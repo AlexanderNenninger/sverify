@@ -15,7 +15,8 @@ nothing and are not counted), and a batch
 2. keeps the left side's change where the new counts keep it (`kept`);
 3. emits the old left rows whose key's count left 0 and retracts those
    whose count returned to 0, the other way round for an anti join
-   (`flipped`: the only read of the left input, for the flipped keys);
+   (`flipped`: beyond the sides' own delta plans, the only read of the left
+   input, for the flipped keys);
 4. passes these weighted rows through the filters and projections above
    the join, with their weights (`finish`).
 

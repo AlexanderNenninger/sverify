@@ -264,10 +264,20 @@ def _as_table(
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
     order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
-        return rows.select(schema.names).cast(schema)
-    if given is None:
-        return to_arrow(rows, schema)
-    return to_arrow(rows, given).select(schema.names).cast(schema)
+        table = rows.select(schema.names)
+        built = table.cast(schema)
+        for col, back, f in zip(table.columns, built.columns, schema, strict=True):
+            if pa.types.is_floating(col.type):  # a string column is cast as before
+                try:
+                    _check_fits(col, back, f)
+                except ValueError as e:
+                    raise ValueError(
+                        f"{e}: cast the column to {f.type} first, if rounding is what you mean"
+                    ) from None
+        return built
+    if given is not None:
+        return _as_table(to_arrow(rows, given), schema)
+    return to_arrow(rows, schema)
 
 
 def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
@@ -662,9 +672,7 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
         back = col.cast(f.type, safe=True)
-        if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-            # Arrow's safe cast rounds a double to a float without a word.
-            raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+        _check_fits(col, back, f)
         cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
 
@@ -685,13 +693,20 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
     return r, _call("min", b).as_py(), end
 
 
+def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
+    """Raise if `back`, `col` cast to field `f`, is not what `col` held:
+    Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
+    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
+        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+
+
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
     """Whether `back`, `col` cast to a narrower float, gives `col` again: NaN
     for NaN, NULL for NULL."""
     again = back.cast(col.type)
     nan = _call("and", _call("is_nan", again), _call("is_nan", col))
     same = _call("or", _call("equal", again, col), nan)
-    return bool(_call("all", same).as_py())  # NULLs skipped
+    return _call("all", same).as_py() is not False  # NULLs skipped; no value, no mismatch
 
 
 def _facts_within(facts: Sequence[Fact], names: Sequence[str]) -> list[Fact]:
@@ -3002,7 +3017,8 @@ class IncrementalView:
             decimal sum is tested against its state's type by the store
             (`_linear.fitted`), on every path that makes a state; the refresh
             holds on either check (`_sums_checked`, `CheckFired`);
-          - a changed row's value times its weight is computed at the
+          - a changed row's value times its weight is computed at 38 digits
+            for an integer, where it always fits, and for a decimal at the
             state's type, as before, and ends the statement where it leaves
             the type the engine gives it, never wrapping or rounding (a
             product Spark would round, the writer refuses);
@@ -3172,13 +3188,32 @@ class IncrementalView:
         spec = self.retention
         if spec is None or record is None or record.get("final_through") is None:
             return
-        if record.get("column") != spec.column:
-            return
         key = (spec.table, spec.ts)
         floor = spec.floor(record["final_through"])
         now: Any = self.pipeline.latest.get(key)
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
+
+    def _refuse_other_buckets(self, stored: Stored) -> None:
+        """Refuse to go on from `stored` where its final buckets are of another column
+        than the one this view drops buckets by (#5866). The watermark of the one says
+        nothing of the other, so a late row would replace a final row of the sink with
+        what the sources still hold, and the next record would name only the new column."""
+        spec, record = self.retention, stored.retention
+        if spec is None or record is None or record["column"] == spec.column:
+            return
+        through = record["final_through"]
+        if through is None and record["expired"] == 0:
+            return  # no bucket was final
+        raise _retention.SinkKept(
+            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            + ("" if through is None else f", through {through}")
+            + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
+            "is on another time column than before. A late row could replace a final bucket "
+            "whose rows the source no longer has. Nothing was written. Put the arrives_within "
+            "back on the earlier column, or write the node to a new sink and keep this one as "
+            "the record."
+        )
 
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
@@ -3187,6 +3222,7 @@ class IncrementalView:
         where a row breaks it the view keeps its own rows, so the next refresh
         checks again. The record's final buckets and its count of expired rows
         hold for this view too: the sink may have their only copy."""
+        self._refuse_other_buckets(stored)
         if (record := stored.retention) is not None:
             self.past_retention = dict(record)
             self.expired_rows = record.get("expired")
@@ -3508,8 +3544,9 @@ class IncrementalView:
         contribution is added to the old state of its group, and the view's
         rows of those groups are finished from the new state
         (`LinearAgg.aggregate_maintained`, `LinearAgg.distinct_maintained`).
-        The input is not read, except with a `MIN` or `MAX`: the groups the
-        change deletes from are recomputed on the new input
+        Beyond what those delta plans join, the input is not read, except with
+        a `MIN` or `MAX`: the groups the change deletes from are recomputed on
+        the new input
         (`ExtremeAgg.extreme_maintained`)."""
         spec, full = self.linear, self.groups
         assert spec is not None and full is not None
@@ -3589,7 +3626,8 @@ class IncrementalView:
         where the new counts keep it, and the old left rows whose key's
         count leaves or returns to 0 are emitted or retracted
         (`SemiDelta.semi_maintained`). The left input is read for those
-        keys only; the right input is not read."""
+        keys only, and the right input not at all, beyond what the inputs' own
+        delta plans join."""
         spec, counts = self.semi, self.groups
         assert spec is not None and counts is not None
         con = self.con

@@ -805,19 +805,24 @@ Lean theorems prove that the old state plus the state of the change finishes to 
 aggregate of the new input the portable semantics allows, with the groups that appear
 and disappear (`LinearAgg.aggregate_maintained`), and the same for
 `DISTINCT` (`LinearAgg.distinct_maintained`). The state keeps one row per
-class of keys equal up to `-0.0` and the NaN's sign, with any key of the
-class, as an engine's `GROUP BY` does. The change only needs the
-right weights, so a change feed that deletes and re-inserts a row is fine
-(`ChangeFeed`). The maintenance reads the change and the touched groups'
-state, and never the view's input. Touched-group recompute
+class of keys equal up to `-0.0` and the NaN's sign. The theorems are about
+the class's canonical key, which for the zeros is `0.0`. DuckDB may keep
+`-0.0` ([duckdb-float-signs](../engines/duckdb/facts/duckdb-float-signs.json)),
+and sverify takes the two as one value. The change only needs the right
+weights, so a change feed that deletes and re-inserts a row is fine
+(`ChangeFeed`). The maintenance reads the change of the aggregate's input and
+the touched groups' state. Computing that change reads a source table only
+where the input joins it: a change on one side is joined with the other side.
+Touched-group recompute
 (`TouchedGroups.touched_sound`) scans the input for the groups a batch
 touches.
 
 An integer `SUM` that may leave 64 bits is assumed to fit and checked on
 the data while the job runs (`Report.assumed`). The maintained sum is the
-exact sum of the group's values, and the engine's `SUM` that adds the
-contributions to it raises when it leaves 64 bits, so the check is the same
-as on a full recompute. A row's value times its weight must fit 64 bits too.
+exact sum of the group's values. A batch's contributions, each a value times
+its weight, are multiplied and added up at 38 digits, so one of them may
+leave 64 bits. The group's new sum is then narrowed to 64 bits, which raises
+when it doesn't fit, so the check is the same as on a full recompute.
 
 `SUM` and `AVG` of doubles keep an exact state: the count, the exact sum of
 the values (an integer in units of `2⁻¹⁰⁷⁴`, which every finite double is a
@@ -877,8 +882,8 @@ maintained aggregate that keeps its keys is maintained
 of the full `SUM`, ten more digits, so it raises where a full recompute
 does. An integer `AVG` with an integer result (`AggFn.iavg`) finishes from
 the same state as `SUM / COUNT` truncated (`ExtremeAgg.finish_iavg`). Ibis
-types `mean()` of integers as a double, which, like a double `SUM`, is
-left to touched-group recompute.
+types `mean()` of integers as a double, which is left to touched-group
+recompute.
 
 `MIN` and `MAX` are linear under inserts: the `MIN` of a group's old values
 and the inserted ones is the `MIN` of the two (`minMax_combine`). A
@@ -887,9 +892,11 @@ the state keeps each `MIN` or `MAX` measure's extreme beside the counts and
 sums. A batch merges the groups it only inserts into. It recomputes the
 groups it deletes from out of the new input, with a semi-join on their keys,
 as touched-group recompute does. A Lean theorem proves the result is an aggregate of
-the new input the portable semantics allows, for any mix of `COUNT`, `SUM`, `MIN` and `MAX`
-(`ExtremeAgg.extreme_maintained`). A time-series rollup whose batches only
-insert never reads its input.
+the new input the portable semantics allows, for any mix of `COUNT`, integer or decimal `SUM`, `MIN` and `MAX`
+(`ExtremeAgg.extreme_maintained`). While a job runs, a batch that only
+inserts into a time-series rollup of one table is merged without reading that
+table. Two cases recompute the touched groups instead: a `MIN` or `MAX` beside a `SUM`, `AVG` or statistical
+aggregate of doubles, and a `MIN` or `MAX` of a column that is never NULL.
 
 A semi join keeps the left rows with a match on the right, and an anti join
 those without. Whether a left row has a match is whether the weight of the
@@ -907,8 +914,10 @@ batch changes the view by
 Lean theorems prove that the old view plus this change has the weights of the new
 view, for any join condition (`SemiDelta.semi_maintained`), and that the
 count of an equi-join only depends on the left row's key
-(`SemiDelta.matchCount_by_key`). The right side is never read, and the left
-side only for the keys whose count crosses 0. The filters and projections
+(`SemiDelta.matchCount_by_key`). Once the changes of both sides are known, the
+right side isn't read, and the left side only for the keys whose count
+crosses 0. A side that is itself a join reads its tables to compute its
+change. The filters and projections
 above the join pass the weights through. A condition other than equal keys,
 or a key that is a double, is recomputed and diffed. The tests
 ([`test_semi.py`](../python/tests/test_semi.py)) compare every refresh with
