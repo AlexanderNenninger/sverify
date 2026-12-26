@@ -168,7 +168,8 @@ def run(
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
-                    drops.append(_attach_widened(table, db, name, widths[name].schema, table=ordered))
+                    schema = widths[name].schema
+                    drops.append(_attach_widened(table, db, name, schema, table=ordered))
                     continue
                 if not ordered:
                     # A view of the Arrow data, without copying it.
