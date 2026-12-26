@@ -3,7 +3,7 @@ An engine plugin's dialect has the engine's name. If your plugin writes another 
 ```python
 from dataclasses import replace
 
-from sverify.sql import dialect_of
+from sverify_duckdb import PLUGIN as DUCKDB
 
-PLUGIN = EnginePlugin(engine="acme", dialect=lambda: replace(dialect_of("duckdb"), name="acme"), ...)
+PLUGIN = EnginePlugin(engine="acme", dialect=lambda: replace(DUCKDB.dialect(), name="acme"), ...)
 ```
