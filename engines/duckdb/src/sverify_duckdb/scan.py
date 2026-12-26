@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 import pyarrow as pa
 
 from sverify.engines import Native, Scan
+from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
@@ -211,7 +212,7 @@ def scan_sql(
 ) -> str:
     """The SELECT over the scan's files: `deleted` names the registered table of
     deleted positions, `partitions` that of the partition values."""
-    types = duckdb_types(db, scan.schema)
+    types = duckdb_types(scan.schema)
     names = scan.schema.names
     if not scan.files:
         cols = ", ".join(f"CAST(NULL AS {t}) AS {_q(c)}" for c, t in zip(names, types, strict=True))
@@ -237,7 +238,7 @@ def scan_sql(
     if scan.deleted is not None or scan.equality or positions or constant:
         options += ", filename = true, file_row_number = true"
     source = f"read_parquet({files}, {options})"
-    present = {r[0] for r in db.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+    present = {r[0] for r in database.fetched(db, f"DESCRIBE SELECT * FROM {source}")}
     # Each column's value, as the scan's rows have it: the partition's, the
     # file's by its physical name, or NULL. An equality delete reads these.
     values = {}
@@ -295,11 +296,19 @@ def _column(t: str, ref: str, present: bool) -> str:
     return f"CAST({ref} AS {t})"
 
 
-def duckdb_types(db: duckdb.DuckDBPyConnection, schema: pa.Schema) -> list[str]:
+def duckdb_types(schema: pa.Schema) -> tuple[str, ...]:
     """The DuckDB type of each column of an Arrow table with `schema`."""
-    name = f"__sverify_schema_{uuid.uuid4().hex}"
-    db.register(name, schema.empty_table())
-    try:
-        return [r[1] for r in db.execute(f"DESCRIBE {_q(name)}").fetchall()]
-    finally:
-        db.unregister(name)
+    return _types(schema.serialize().to_pybytes())
+
+
+@functools.lru_cache(maxsize=256)
+def _types(schema: bytes) -> tuple[str, ...]:
+    """`duckdb_types` of a serialized schema, which has the fields' metadata
+    too. A source's schema is asked for at every refresh."""
+    empty = pa.ipc.read_schema(pa.py_buffer(schema)).empty_table()
+    with database.shared_cursor("sverify_duckdb.scan") as db:
+        db.register("__sverify_schema", empty)
+        try:
+            return tuple(r[1] for r in db.execute("DESCRIBE __sverify_schema").fetchall())
+        finally:
+            db.unregister("__sverify_schema")

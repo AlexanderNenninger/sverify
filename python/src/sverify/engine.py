@@ -17,7 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -305,7 +305,9 @@ class Connection:
                 `Scan` of files, a table it holds), which the Ibis backend
                 views.
 
-        A table the checks refuse leaves the one already under `name` as it was.
+        A table the checks refuse leaves the one already under `name` as it was,
+        and so does an interrupt: the connection holds one of the two at every
+        moment (#6151).
         """
         if isinstance(table, Native):
             _refuse_coarse_timestamps(table.schema)
@@ -318,16 +320,27 @@ class Connection:
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
         old = self._tables.get(name)
-        self.drop(name)
+        try:
+            self._replace(name, table, tables, calendar)
+        except BaseException:
+            if old is None:
+                self.drop(name)
+            else:
+                self._tables[name] = old
+                self._replace(name, old, tables, ())  # it passed the checks before
+            raise
+
+    def _replace(
+        self, name: str, table: pa.Table | Native, tables: Any, calendar: Sequence[tuple[str, str]]
+    ) -> None:
+        """Hold `table` as `name`, here and in Ibis's `tables`, where the
+        engine checks the rows of its `calendar` columns."""
+        self._facts.pop(name, None)
+        if tables is not None and name in self._tables:
+            tables.drop(name)
         self._tables[name] = table
         if tables is not None:
-            try:
-                tables.put(name, table, calendar)  # the engine checks those columns' rows
-            except BaseException:
-                self.drop(name)
-                if old is not None:
-                    self.put(name, old)  # it passed these checks before
-                raise
+            tables.put(name, table, calendar)
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""

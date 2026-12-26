@@ -236,6 +236,17 @@ def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBP
             raise
 
 
+def fetched(db: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
+    """The rows of `sql` on a connection that lives on, such as the one a job's
+    tables are on. An interrupt before `fetchall` leaves the result open, and
+    DuckDB then refuses every `register` on the connection (#6151)."""
+    try:
+        return db.execute(sql).fetchall()
+    except BaseException:
+        db.abort()
+        raise
+
+
 def reset() -> None:
     """Close the process's database; the next `cursor` opens a new one. For
     the sqllogictest replay (`sverify_dev.slt`): a DuckDB `FATAL` error

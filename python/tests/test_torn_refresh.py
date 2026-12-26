@@ -8,14 +8,17 @@ import shutil
 import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import incremental
+from sverify import engine, incremental
+from sverify._scan import Scan
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, _sink, from_query
@@ -454,3 +457,82 @@ def test_a_step_on_a_change_log_leaves_the_one_before():
     assert (three.entries, three.floor) == ([(2, "b"), (3, "c")], 1)
     assert (three.emptied(4).entries, three.emptied(4).floor) == ([], 4)
     assert three.emptied(4).readers is log.readers
+
+
+def _held(con: sv.Connection, name: str) -> list[int]:
+    """The column `v` of table `name`, read through Ibis from the engine."""
+    return sorted(con.table(name).execute()["v"])
+
+
+@pytest.mark.parametrize("old, new", [("rows", "files"), ("files", "rows"), ("files", "files")])
+def test_an_interrupted_put_leaves_one_of_the_two_tables(tmp_path, old, new):
+    """The connection dropped the table before it held the new one, so an
+    interrupt between the two lost it and every retry failed (#6151)."""
+    duckdb_engine = pytest.importorskip("sverify_duckdb.engine")
+    duckdb_scan = pytest.importorskip("sverify_duckdb.scan")
+
+    def table(kind: str, v: int) -> Any:
+        if kind == "rows":
+            return kv([(1, v)])
+        path = tmp_path / f"{v}.parquet"
+        pq.write_table(kv([(1, v)]), path)
+        return Scan(files=(str(path),), schema=kv([]).schema)
+
+    names = {"put", "_replace", "drop", "_attach", "attach_scan"}
+    for module in (engine, duckdb_engine, *([duckdb_scan] if "files" in (old, new) else [])):
+        nth, stopped = 0, True
+        while stopped:
+            nth += 1
+            con = sv.connect("duckdb")
+            con.put("t", table(old, 1))
+            assert _held(con, "t") == [1]
+            stopped = lines_of(names, nth, partial(con.put, "t", table(new, 2)), module=module)
+            assert _held(con, "t") in ([1], [2]), (module, nth)
+            for again in (table(new, 3), table(old, 4)):
+                con.put("t", again)
+            assert _held(con, "t") == [4], (module, nth)
+        assert nth > 2
+
+
+class _Stops:
+    """A DuckDB connection whose queries are interrupted before `fetchall`."""
+
+    def __init__(self, db: Any):
+        self.db, self.results = db, []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.db, name)
+
+    def _query(self, run: Callable[..., Any], *args: Any) -> Any:
+        self.results.append(run(*args))
+        return self
+
+    def sql(self, *args: Any) -> Any:
+        return self._query(self.db.sql, *args)
+
+    def execute(self, *args: Any) -> Any:
+        return self._query(self.db.execute, *args)
+
+    def fetchall(self) -> None:
+        raise KeyboardInterrupt
+
+
+def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
+    """Its open result made DuckDB refuse every later `register` (#6151)."""
+    duckdb = pytest.importorskip("duckdb")
+    from sverify_duckdb.engine import _check_calendar
+    from sverify_duckdb.scan import scan_sql
+
+    path = tmp_path / "t.parquet"
+    pq.write_table(kv([(1, 1)]), path)
+    db = duckdb.connect()
+    db.execute("CREATE TABLE days AS SELECT DATE '2026-01-01' AS d")
+    scan = Scan(files=(str(path),), schema=kv([]).schema)
+    for query in (
+        lambda c: scan_sql(scan, c, "", ""),
+        lambda c: _check_calendar(c, "days", [("d", "dates")]),
+    ):
+        with pytest.raises(KeyboardInterrupt):
+            query(_Stops(db))
+        db.register("next", kv([(1, 1)]))
+        db.unregister("next")
