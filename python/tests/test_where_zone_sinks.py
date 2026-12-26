@@ -244,11 +244,14 @@ class _Events(Source):
         return table.filter(pa.array([k <= cursor for k in table["k"].to_pylist()]))
 
 
+@pytest.mark.parametrize("where", [WHERE, None])
 def test_a_node_that_also_reads_a_source_that_forgets_rows_stops(
-    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str | None
 ) -> None:
     """Ruling 573 Q1 asks whether a source of the node forgets rows, not whether that source has
-    the `where`: a node over a `where` and a source of its own that purged rows stops too."""
+    the `where`: a node over a `where` and a source of its own that purged rows stops too. Without
+    the `where` the entry doesn't apply, so the node resumes: the entry causes the recompute and
+    the forgotten rows the stop."""
     from sverify.nodes import SinkKept
 
     out = str(tmp_path / "out")
@@ -260,7 +263,7 @@ def test_a_node_that_also_reads_a_source_that_forgets_rows_stops(
             return t.join(events, t.id == events.k).select("id", "v")
 
         return (
-            DeltaSource(source, name="t", where=WHERE)
+            DeltaSource(source, name="t", where=where)
             .pipe(joined, events=events)
             .write(DeltaSink(out))
         )
@@ -270,6 +273,9 @@ def test_a_node_that_also_reads_a_source_that_forgets_rows_stops(
         _refresh(node())
     held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
     events.rows = {k: v for k, v in events.rows.items() if k > 2}  # the source purged k = 1, 2
+    if where is None:
+        assert _refresh(node()).startswith("resumed")
+        return
     with pytest.raises(SinkKept):
         node().refresh()
     assert _version(out) == before
