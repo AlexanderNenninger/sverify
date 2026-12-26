@@ -89,12 +89,6 @@ def AVal.sign (a : AVal) : Bound := a.int.elim Bound.top Bound.signPart
 
 variable [Boxes.Ambient]
 
-omit [Boxes.Ambient] in
-theorem AVal.mem_sign {a : AVal} {v : Int} (h : a.Mem (.float v)) : a.sign.Mem (canon v) := by
-  obtain ⟨b, hb, hm, _⟩ := h
-  simp only [AVal.sign, hb, Option.elim]
-  exact Bound.signPart_of_sign hm id id
-
 /-- `b`'s sign part, and whether `b` is away from `0`: above `0` (code `1` on) where `b` is,
 below it where `b` is. -/
 def Bound.zeroPart (b : Bound) : Bound :=

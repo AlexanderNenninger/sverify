@@ -464,22 +464,6 @@ theorem eq_true_same {v w : Value} (h : (BinFn.apply .eq v w).isTrue = true) :
            · simp [hxy]
            · simp [hxy] at h)
 
-/-- `<` with a NULL side is never TRUE, nor is its negation; by `rfl` on each
-value, without unfolding `BinFn.apply` under `simp`. -/
-theorem lt_null_left (w : Value) : (BinFn.apply .lt .null w).isTrue = false := by
-  cases w <;> rfl
-
-theorem lt_null_right (v : Value) : (BinFn.apply .lt v .null).isTrue = false := by
-  cases v <;> rfl
-
-theorem not_lt_null_left (w : Value) :
-    (UnFn.apply .not (BinFn.apply .lt .null w)).isTrue = false := by
-  cases w <;> rfl
-
-theorem not_lt_null_right (v : Value) :
-    (UnFn.apply .not (BinFn.apply .lt v .null)).isTrue = false := by
-  cases v <;> rfl
-
 theorem lt_fields_ord {v w : Value} (h : (BinFn.apply .lt v w).isTrue = true) :
     v.isOrd = true ∧ w.isOrd = true := by
   cases v <;> cases w <;> first | exact ⟨rfl, rfl⟩ |
@@ -1387,12 +1371,6 @@ theorem KsHold.append {ks ks' : Assumptions} {row : Row} (h : KsHold ks row)
   rcases List.mem_append.mp hp with hp | hp
   · exact h p hp
   · exact h' p hp
-
-theorem KsHold.of_append_left {ks ks' : Assumptions} {row : Row} (h : KsHold (ks ++ ks') row) :
-    KsHold ks row := fun p hp => h p (List.mem_append_left _ hp)
-
-theorem KsHold.of_append_right {ks ks' : Assumptions} {row : Row} (h : KsHold (ks ++ ks') row) :
-    KsHold ks' row := fun p hp => h p (List.mem_append_right _ hp)
 
 theorem AltsHold.prod {xs ys : List Assumptions} {row : Row} (hx : AltsHold xs row)
     (hy : AltsHold ys row) : AltsHold (altsProd xs ys) row := by
