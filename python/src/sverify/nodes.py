@@ -83,10 +83,12 @@ from sverify.incremental import (
     VersionedSource,
     _as_arrow,
     _checked_text,
+    changes_of,
     forgets,
     joined_report,
+    known_changes,
+    plan_digest,
     put_back,
-    unseen_changes,
 )
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
@@ -214,6 +216,13 @@ class Node:
             # The clock as a read of the context, as the verifier reads it (#4502 Z27).
             self._plan = written_plan(plan_json_over({}, self._query()._expr))
         return self._plan
+
+    def _digest(self, semantics: str) -> str:
+        """The digest of `internal_plan` for a document about the node, made without opening
+        a table. The node's sink records the same one, unless a source is partitioned by a
+        column `file` (`known_changes`); `same_plan` accepts both."""
+        plan, known = self.internal_plan, known_changes(self._query()._expr, ())
+        return plan_digest(plan, changes_of(plan, known), semantics)
 
     @property
     def report(self) -> Report | None:
@@ -928,8 +937,8 @@ def _set_aside(
     for t, n in versions.items():
         if (was := record.sources[t]) > n:
             return f"it was stored from {t}@v{was}, and {t} is at v{n}"
-    if _recreated(sink, leaves, record):
-        return "a source table was dropped and created again"
+    if (moved := _recreated(sink, leaves, record)) is not None:
+        return moved
     return _set_apart(sink, leaves, record)
 
 
@@ -1249,9 +1258,8 @@ def _refuse_foreign(
         return
     source: Any = sink.source()
     held = source.snapshot().table
-    version = source._record_version()
     try:
-        recorded = None if version is None else source.snapshot(version).table
+        recorded = source._recorded_rows()
     except Exception:  # noqa: BLE001 - its files were vacuumed: what is there now decides
         recorded = None
     rows = None
@@ -1305,28 +1313,36 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     return None
 
 
-def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> bool:
-    """Whether a source of the state `sink` stored is another table now: at
+FIELDS_MOVED = "a column name of a source table stands for another field"
+"""Why a state is set aside whose source is the table it was, with a column
+dropped and added again, or renamed onto another (#5732)."""
+
+
+def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
+    """Why a source of the state `sink` stored is another table now: at
     the stored version, its table id is not the one the sink recorded (it
-    was dropped and created again, #516). Then the stored state is not a
-    state of the sources, and the node is computed again."""
-    from sverify.io._common import _TableSource
+    was dropped and created again, #516, or its column names moved). Then the
+    stored state is not a state of the sources, and the node is computed
+    again. None where every source is the table it was."""
+    from sverify.io._common import _TableSource, same_table
 
     ids = stored.table_ids
     if ids is None:
         committed = sink.contract()
         ids = committed.table_ids if committed is not None else None
-    if not ids:
-        return False
+    why = None
     for leaf in leaves:
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
-        if (
-            leaf.name in ids
-            and isinstance(src, _TableSource)
-            and src._table_id(stored.sources[leaf.name], live=True) != ids[leaf.name]
-        ):
-            return True
-    return False
+        if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
+            continue
+        was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
+        if now is None or not same_table(was, now):
+            return "a source table was dropped and created again"
+        if now != was:
+            why = FIELDS_MOVED
+        else:  # the version is read as the state's process read it (#5732)
+            src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
+    return why
 
 
 def _dropped(view: IncrementalView, sink: Sink) -> bool:
@@ -1467,7 +1483,7 @@ def _rewritten(view: IncrementalView, stored: Stored) -> bool:
     had, and `could_drop` doesn't see into it."""
     from sverify.ibis_substrait.relations import SQLModel
 
-    if unseen_changes(stored.plan, view.plan, view.semantics) is None:
+    if view._unseen(stored) is None:
         return True
     in_sql = isinstance(view.query, str) or bool(view.query.op().find(SQLModel))
     return in_sql and by_time_bucket(view.plan)
@@ -1518,7 +1534,9 @@ def _check_set_aside(
     * a stored node upstream may have lost what it came from
       (`_upstream_may_hold_more`), as one does that moved to a new sink;
     * 0.11 or an earlier release wrote the record, which tells nothing of rows
-      it kept in the sink alone (#5247, ruling 518, amendment H).
+      it kept in the sink alone (#5247, ruling 518, amendment H);
+    * the table's columns moved, which nobody meant as a new start, and
+      another source may no longer return its old rows (#5732).
 
     The result is of the sources as they are now, so a row that new data
     changed since stops it too."""
@@ -1531,7 +1549,8 @@ def _check_set_aside(
     old = _before_retention(stored) and (
         sink.keeps_retired or (record is not None and bool(record.cursors))
     )
-    if missing is not None and missing.num_rows and (old or _upstream_may_hold_more(leaves)):
+    kept = old or (why == FIELDS_MOVED and view._forgetful()) or _upstream_may_hold_more(leaves)
+    if missing is not None and missing.num_rows and kept:
         raise SinkKept(
             f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
             f"node's result doesn't have (`rows` of this error has some), and {why}{now}. Nothing "
