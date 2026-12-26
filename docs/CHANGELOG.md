@@ -121,9 +121,10 @@ sink with `compact_every` and `vacuum_retention`.
 
 - Run `maintain(vacuum_retention=…)` when no job refreshes the sink. If two jobs write one sink, leave
   `vacuum_retention` out of both.
-- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. To repair it, write the
-  node to a new sink, and keep the old table until you have compared the two: the new one has only the rows that the
-  sources still hold.
+- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows, but not for a node with a sum of
+  doubles: there it can raise on a right sink too (the known issue on `refresh(audit=True)` below). To repair it, write
+  the node to a new sink, and keep the old table until you have compared the two: the new one has only the rows that
+  the sources still hold.
 
 #### A source table that is recreated with the same file name can keep its old rows
 
@@ -453,6 +454,13 @@ can't hold can then delete a neighbouring row: a delete of 16777217.0 removes th
 
 Leave out such values, or declare the column `float64`. To repair the source, insert the lost row again with
 `apply(Changes(inserts=…))`; the node's table then has it too.
+
+#### `refresh(audit=True)` can raise on a right sink with a sum of doubles
+
+On 0.12.1, `refresh(audit=True)` after a restart raised `AuditError` on a sink whose rows were right, if its node
+stores a sum of doubles: in each of four audits, on DuckDB and on Polars. The code that compares the rows reads the
+same in 0.12.2, so it probably does too; we haven't run it. Don't use the audit to test such a node. Count the sink's
+rows per group key instead: a group that is in the sink twice is wrong.
 
 #### Two threads that change one `StaticSource` can lose a change
 
