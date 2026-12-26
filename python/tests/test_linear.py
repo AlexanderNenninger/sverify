@@ -577,11 +577,8 @@ REMAINDERS = {
 
 
 @pytest.mark.polars_uninspectable  # "an expression too long"
-@pytest.mark.parametrize(
-    ("name", "engine"),
-    # Polars refuses a CASE or UNION of two decimal scales until #5637.
-    [*((name, "duckdb") for name in REMAINDERS), ("whole digits", "polars")],
-)
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", REMAINDERS)
 def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
     """Its places and its whole digits, in a second refresh too (#5672). The view keeps a state
     only where `exact` knows the remainder's type."""
