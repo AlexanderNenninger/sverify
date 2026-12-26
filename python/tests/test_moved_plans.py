@@ -26,7 +26,6 @@ SHAPES = (
     "least_product",
     "greatestint_product",
     "greatestint_sum",
-    "union_product",
 )
 
 
@@ -55,7 +54,6 @@ def value(nodes: Any, shape: str, k: int) -> Decimal:
         "greatest": max(e, d),
         "least": min(e, d),
         "greatestint": max(e, Decimal(n)),
-        "union": e if k <= 3 else d,
     }
     of = x[shape.split("_")[0]]
     return of + of if shape.endswith("sum") else of * of

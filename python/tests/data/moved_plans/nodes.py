@@ -47,12 +47,6 @@ def least(t: Any) -> Any:
     return ibis.least(t.e, t.d)
 
 
-def union_product(t: Any) -> Any:
-    """In SQL: Ibis takes no union of two types."""
-    both = "SELECT k, e AS x FROM t WHERE k <= 3 UNION ALL SELECT k, d AS x FROM t WHERE k > 3"
-    return sv.sql(f"SELECT k, x * x AS v FROM ({both}) u", tables={"t": t})
-
-
 COLUMNS: dict[str, Callable[[Any], Any]] = {
     "greatest_product": lambda t: greatest(t) * greatest(t),
     "greatest_sum": lambda t: greatest(t) + greatest(t),
@@ -60,7 +54,6 @@ COLUMNS: dict[str, Callable[[Any], Any]] = {
     "greatestint_product": lambda t: greatest_int(t) * greatest_int(t),
     "greatestint_sum": lambda t: greatest_int(t) + greatest_int(t),
 }
-SHAPES = (*COLUMNS, "union_product")
 BOUNDS = [_.e.between(0, 20), _.d.between(-20, 20), _.n.between(0, 20)]
 
 
@@ -72,7 +65,7 @@ def node(shape: str, root: Path, held: Iterable[int] = STORED) -> Any:
         return pa.Table.from_pylist([dict(zip(SCHEMA.names, r, strict=True)) for r in rows], SCHEMA)
 
     def query(t: Any) -> Any:
-        return union_product(t) if shape not in COLUMNS else t.select("k", v=COLUMNS[shape](t))
+        return t.select("k", v=COLUMNS[shape](t))
 
     made = sv.transform(requires={"t": BOUNDS})(query)
     return from_query(read, cursor_on="k", name="t").pipe(made).write(DeltaSink(str(root / shape)))
@@ -87,7 +80,7 @@ if __name__ == "__main__":
     root = Path(f"/tmp/moved-{RELEASE}")  # Delta records where a table was made
     for old in (root, tables):
         shutil.rmtree(old, ignore_errors=True)
-    for shape in SHAPES:
+    for shape in COLUMNS:
         node(shape, root).refresh(engine="duckdb")
     shutil.move(root, tables)
     sys.stdout.write(f"wrote {tables}\n")

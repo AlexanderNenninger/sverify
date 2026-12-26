@@ -764,28 +764,25 @@ class Node:
         out.credentials = self._stage_credentials()
         first = self._stage is None
         before = {} if self._stage is None else dict(self._stage.view.versions)
+        start = functools.partial(self._start, out, leaves, versions, engine, sink, target, audit)
         try:
             if self._stage is None:
-                start = functools.partial(
-                    self._start, out, leaves, versions, engine, sink, target, audit
-                )
                 start()
                 assert self._stage is not None
-                if self._stage.first is not None:
-                    out.report, self._stage.first = self._stage.first, None
-                elif self._stage.view.versions != versions:
-                    view = self._stage.view
-                    compares = bool(view._lost_from or view._by_row_from)
-                    try:
-                        out.report = self._stage.refresh(versions, audit)
-                    except Exception as e:
-                        # It resumed, and only now reads the recorded version.
-                        if not (compares and sink is not None and _lost_version(e, leaves, sink)):
-                            raise
-                        start(gone=e)
             else:
                 self._stage.use(engine)
-                out.report = self._stage.refresh(versions, audit)
+            if self._stage.first is not None:
+                out.report, self._stage.first = self._stage.first, None
+            elif not first or self._stage.view.versions != versions:
+                view = self._stage.view
+                compares = bool(view._lost_from or view._by_row_from)
+                try:
+                    out.report = self._stage.refresh(versions, audit)
+                except Exception as e:
+                    # It resumed, and only now reads the recorded version.
+                    if not (compares and sink is not None and _lost_version(e, leaves, sink)):
+                        raise
+                    start(gone=e)
             view = self._stage.view
             lines = [out.started]
             if not first or (out.started or "").startswith("resumed"):

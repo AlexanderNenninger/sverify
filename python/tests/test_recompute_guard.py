@@ -544,9 +544,10 @@ BESIDE_A_VACUUM = {
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("running", [False, True])
 @pytest.mark.parametrize("query", BESIDE_A_VACUUM)
 def test_a_recompute_inside_the_refresh_keeps_the_only_copy(
-    tmp_path, query: str, audit: bool, engine: str
+    tmp_path, query: str, running: bool, audit: bool, engine: str
 ) -> None:
     """The job resumes, and the refresh then finds the other table's old files gone and
     computes the node again. A union has nothing to compare before that (#6197)."""
@@ -556,13 +557,17 @@ def test_a_recompute_inside_the_refresh_keeps_the_only_copy(
     job.refresh()
     held = job.rows()
     job.ks[:] = [3]
+    node = job.node()
+    if running:  # it has resumed before the vacuum, and its next refresh finds the files gone
+        node.refresh(engine=engine)
     DeltaTable(job.names).update({"y": "y + 1"}, predicate="x = 104")
     DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
     for _again in range(2):
         # The audit may stop first, at the file that is gone (#6149).
         with pytest.raises(Exception if audit else SinkKept):  # noqa: B017, PT011
-            job.node().refresh(engine=engine, audit=audit)
+            node.refresh(engine=engine, audit=audit)
         assert job.rows() == held
+        node = job.node()
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
