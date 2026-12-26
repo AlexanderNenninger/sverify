@@ -1180,3 +1180,32 @@ def test_a_placeholder_inside_a_string_value_stays_as_written():
     prop = {"name": "s", "logicalType": "string", "physicalType": "VARCHAR", "quality": [rule]}
     c = odcs.read(_object_doc({"name": "t", "properties": [prop]}), strict=True)
     assert c.conditions() == ["""NOT COALESCE(("s" = 'x{object}{property}'), FALSE)"""]
+
+
+def test_a_composite_key_member_keeps_its_own_uniqueness():
+    """`unique` on a column of a composite primary key is its own condition; on
+    the only primary key column it is the key's (#5973)."""
+    props = [
+        {"name": "a", "primaryKey": True, "unique": True},
+        {"name": "b", "primaryKey": True},
+    ]
+    doc = {"apiVersion": "v3.2.0", "schema": [{"name": "t", "properties": props}]}
+    got = odcs.read(doc, strict=True).conditions()
+    assert Key(cols=("a", "b")) in got and Unique(cols=("a",)) in got
+    doc["schema"][0]["properties"] = props[:1]
+    assert odcs.read(doc, strict=True).conditions() == [Key(cols=("a",))]
+
+
+@pytest.mark.parametrize(
+    "extra", [{"mustBeGreaterThan": 0}, {"mustBeGreaterOrEqualTo": 1}, {"mustNotBe": 3}]
+)
+def test_a_row_count_rule_with_two_comparisons_is_not_half_read(extra):
+    """A lower bound beside the upper one makes the rule unread, not
+    `max_rows` alone (#5974); a bound every table meets is no loss."""
+    rule = {"metric": "rowCount", "mustBeLessOrEqualTo": 10, **extra}
+    doc = {"apiVersion": "v3.2.0", "schema": [{"name": "t", "quality": [rule]}]}
+    with pytest.raises(ValueError, match="row count"):
+        odcs.read(doc, strict=True)
+    rule = {"metric": "rowCount", "mustBeLessOrEqualTo": 10, "mustBeGreaterOrEqualTo": 0}
+    doc["schema"][0]["quality"] = [rule]
+    assert [x.n for x in odcs.read(doc, strict=True).conditions() if isinstance(x, MaxRows)] == [10]

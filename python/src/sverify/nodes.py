@@ -338,7 +338,7 @@ class Node:
                 twice (as the chained node and by keyword) or unknown; the
                 message names the step's parameters. For a SQL step, a table
                 of the query has no input, the chained node is left unused,
-                or `as_` is not the table left over.
+                or `name` (the step's `as_`) is not the table left over.
             sverify.errors.CompositionError: A precondition on another
                 node's result does not follow from what that node guarantees.
             sverify.errors.VerificationError: A postcondition could not be

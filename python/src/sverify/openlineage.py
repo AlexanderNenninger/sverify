@@ -1038,11 +1038,21 @@ class Query:
         Raises:
             UnsupportedError: No installed package lifts the query's dialect
                 (the message names it and the dialects that are), the events
-                name no dialect, or an input has no `schema` facet.
+                name no dialect, an input has no `schema` facet, or two inputs
+                have one name in two namespaces.
         """
         from sverify._plugins import _dialect_tables, sql_front_ends
         from sverify._unsupported import UnsupportedError
 
+        namespaces: dict[str, str] = {}
+        for up in self.inputs:
+            if namespaces.setdefault(up.name, up.namespace) != up.namespace:
+                raise UnsupportedError(
+                    f"{self.job} reads {up.name} from two namespaces, "
+                    f"{namespaces[up.name]!r} and {up.namespace!r}: the query names a table "
+                    "by its name alone, so sverify cannot tell which schema it means",
+                    construct="datasets of one name",
+                )
         known = sorted(sql_front_ends())
         if self.dialect not in known:
             shown = "names no dialect" if self.dialect is None else f"is {self.dialect!r} SQL"

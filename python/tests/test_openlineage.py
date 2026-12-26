@@ -1190,3 +1190,17 @@ def test_a_success_that_is_not_true_is_no_pass(tmp_path):
     path.write_text(text, encoding="utf-8")
     got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
     assert got == {"a\u2028b": False, "c": True}
+
+
+def test_two_inputs_of_one_name_in_two_namespaces_are_refused():
+    """The query names a table by its name alone, so two datasets of that name
+    would overwrite each other's schema (#5975)."""
+    from sverify._unsupported import UnsupportedError
+
+    a = ol.Upstream("duckdb://a", "orders", [{"name": "id", "type": "BIGINT"}])
+    b = ol.Upstream("duckdb://b", "orders", [{"name": "id", "type": "INTEGER"}])
+    sql = "SELECT id FROM orders"
+    for inputs in ([a, b], [b, a]):
+        query = ol.Query("job", "run", sql, sql, "duckdb", inputs, None)
+        with pytest.raises(UnsupportedError, match="duckdb://a.*duckdb://b|duckdb://b.*duckdb://a"):
+            query._for_verify()

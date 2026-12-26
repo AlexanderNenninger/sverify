@@ -305,7 +305,7 @@ def _target(subject: Any) -> _Target:
             tables,
             {t: list(prov.external.get(t, [])) for t in tables},
             written_plan(to_substrait_json(subject)),
-            _conditions(prov.transform.ensures),
+            _frozen(prov),
             # The transforms it is built from, each once, its own among them.
             [
                 (p.transform.name, p)
@@ -335,17 +335,22 @@ def _target(subject: Any) -> _Target:
         {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves},
         _requirements(node, leaves),
         node.internal_plan,
-        _conditions(query.transform.ensures) if isinstance(query, _Derived) else [],
+        _frozen(_lookup(query._expr.op())) if isinstance(query, _Derived) else [],
         provs,
         *_stated(_lookup(query._expr.op()) if isinstance(query, _Derived) else None),
     )
 
 
-def _conditions(ensures: Sequence[Any]) -> list[Condition]:
-    """The row and table conditions among `ensures`, without the observation
-    (`sv.equivalent`), which says how the output is compared, not what each
-    row meets (#4272)."""
-    return observation.split(ensures)[1]
+def _frozen(prov: Provenance | None) -> list[Condition]:
+    """The postconditions of the call as its proof froze them, and those it
+    checks on the data. A callable in `ensures` that reads a variable would
+    mean something else by now (#5978)."""
+    if prov is None:
+        return []
+    out: dict[str, Condition] = {}
+    for c in [*prov.guarantees, *prov.checked]:
+        out.setdefault(label(c), c)
+    return list(out.values())
 
 
 def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Condition]]:
