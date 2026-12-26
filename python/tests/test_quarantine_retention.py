@@ -99,10 +99,12 @@ def test_a_row_set_aside_after_its_bucket_was_final_stays_there(tmp_path, engine
     assert job.retention()["set_aside"] == 1
 
 
-def test_a_changed_plan_over_the_complete_source_is_computed_again(tmp_path):
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_changed_plan_over_the_complete_source_is_computed_again(tmp_path, restart):
     """The recomputation leaves the row out, as the source still holds every row."""
-    job = Job(tmp_path)
+    job = Job(tmp_path, restart=restart)
     published(job)
+    job.restart = True
     done = job.refresh(ids=True)
     assert str(done.nodes[0].started).startswith("computed")
     assert job.counts() == {4: 1}
@@ -137,16 +139,25 @@ def test_a_released_row_is_not_late(tmp_path, engine, restart):
     assert job.counts() == {0: 1, 4: 1} and job.retention()["expired"] == 0
     job.add((9, 6))
     assert job.counts() == {0: 1, 4: 1, 6: 1}
+    job.restart = True
+    job.refresh(ids=True)  # computed again, it counts the row
+    assert job.counts() == {0: 1, 4: 1, 6: 1}
 
 
-def test_a_released_row_does_not_reach_a_final_bucket(tmp_path):
-    """Both copies were set aside while the hour was open; one goes when it is final."""
-    job = Job(tmp_path)
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_released_row_does_not_reach_a_final_bucket(tmp_path, restart):
+    """Both copies were set aside while the hour was open; one goes when it is final.
+    The source deleted it from a final bucket, so a recomputation is refused."""
+    job = Job(tmp_path, restart=restart)
     job.add((7, 0), (7, 0.5))
     job.add((8, 4))
     *_, q = job.delete(0.5).nodes[0].quarantine
     assert (q.released, q.released_final) == (1, 1)
     job.add((9, 5))
+    assert job.counts() == {4: 1, 5: 1}
+    job.restart = True
+    with pytest.raises(SinkKept, match="expired 1 of their rows"):
+        job.refresh(ids=True)
     assert job.counts() == {4: 1, 5: 1}
 
 

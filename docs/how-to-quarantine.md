@@ -115,9 +115,10 @@ bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
   final, the bucket stays as it is, whether or not it counts the row
   (`released_final`).
 
-A recompute follows the source as it is then, so its bucket can differ. It
-happens, for example, after a change of the node's plan, and only while the
-sources have expired no row of a final bucket.
+In both cases a recompute over a complete source gives the other answer: it
+leaves out a row that is set aside, and counts one that was released. A
+recompute happens, for example, after a change of the node's plan. It is
+refused if the sources have deleted rows of a final bucket.
 
 ## Storing set-aside rows
 
