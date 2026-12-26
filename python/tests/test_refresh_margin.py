@@ -125,14 +125,16 @@ def test_a_sum_near_the_threshold_stops_the_refresh(tmp_path, shape, engine):
     assert _groups(tmp_path) == [1, 2]
 
 
-@pytest.mark.parametrize("engine", [*map(str.upper, PROFILED), "session"])
-def test_a_refresh_makes_the_check_however_its_engine_is_named(tmp_path, engine):
+@pytest.mark.parametrize(
+    ("engine", "on"), [*((e, e.upper()) for e in PROFILED), ("spark", "session")]
+)
+def test_a_refresh_makes_the_check_however_its_engine_is_named(tmp_path, engine, on):
     """In capitals, or by a Spark session (#6016, where `Report.run` made none)."""
-    on: Any = engine
-    if engine == "session":
-        from spark_session import session
+    if engine == "spark":
+        from spark_session import needs_jvm, session
 
-        on = session()
+        needs_jvm()
+        on = session() if on == "session" else on
     _put(str(tmp_path / "t"), FAR)
     node = _node(tmp_path, [_limit])
     node.refresh(engine=on)
