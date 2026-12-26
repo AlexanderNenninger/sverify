@@ -390,7 +390,7 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     let ep ← engineNamed? es engine
     match ep.elemUlps.lookup k with
     | some v => some (2 * v)
-    | none => if ep.sameLibm then some 0 else none
+    | none => if ep.sameLibm.isEmpty then none else some 0
 
 /-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
 multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/

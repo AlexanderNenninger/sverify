@@ -154,23 +154,20 @@ def test_kahan_meets_the_tree_bound(xs: list[float]) -> None:
 @needs_repo
 def test_rows_cite_theorems_float_bounds_has() -> None:
     """The core cannot see `float-bounds`' theorems: the names its engine rows
-    cite (`floatBoundsTheorems`) are the ones `float-bounds` checks exist."""
+    cite (`floatBoundsTheorems`) are the ones `float-bounds` checks exist, and so are
+    the axioms they rest on (`floatBoundsAxioms`)."""
     root = Path(__file__).resolve().parents[2]
     core = (root / "engines" / "Sverify" / "Engines" / "Tables.lean").read_text()
-    names = re.compile(r'"(FloatBounds\.[\w.]+)"')
-    cited = core[core.index("def floatBoundsTheorems") :].split("\n\n")[0]
-    checked = "".join(
-        (root / "float-bounds" / "FloatBounds" / f).read_text().split("run_cmd do")[1]
-        for f in (
-            "Epsilon.lean",
-            "ChanCorr.lean",
-            "SchubertGertz.lean",
-            "CorrSG.lean",
-            "SparkStats.lean",
-            "SparkCov.lean",
-        )
-    )
-    assert set(names.findall(cited)) == set(names.findall(checked)) != set()
+    checked = (root / "float-bounds" / "FloatBridge" / "Cited.lean").read_text()
+
+    def stated(name: str) -> set[str]:
+        text = core[core.index(f"def {name}") :].split("\n\n")[0]
+        return set(re.findall(r'"([\w.]+)"', text))
+
+    names = set(re.findall(r"``([\w.]+)", checked))
+    theorems = {n for n in names if n.startswith("FloatBounds.")}
+    assert stated("floatBoundsTheorems") == theorems != set()
+    assert stated("floatBoundsAxioms") == names - theorems != set()
 
 
 def test_cancellation_is_within_the_bound_but_not_exact() -> None:

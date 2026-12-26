@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Sverify.Engines.Engine
 import Sverify.Engines.ExactKind
 import Sverify.Engines.Families
 import Sverify.Engines.LeanExact
@@ -17,22 +18,28 @@ namespace Substrait
 
 open Lean (Json toJson)
 
-/-- An engine's lowering and what is proved of it. All of it is taken as written: nothing ties the
-lowering, `guardFree` or `marks` to the entry's `Engine`, and an engine package answers for them as it
-does for its translation (`docs/trusted-base.md`, plugins). What is checked is that each name is a
-theorem's, and that `decision` proves its claim of this lowering (`#check_engine_profiles`). Nothing
-ties `decision` to `Engine.lower` either: an engine that selects a kind must lower the plan the kind
-rewrites (`ExactKind.rewrite`), not the plan as written, or the checker calls a plan exact that the
-engine never runs. -/
+/-- An engine's lowering and what is proved of it. The entry that holds it proves that the engine lowers
+by it (`Engine.LowersAs`). `guardFree` and `marks` are taken as written: that each is a theorem's name is
+checked (`#check_engine_profiles`), not that the theorem is about this engine, and an engine package
+answers for them as it does for its translation (`docs/trusted-base.md`, plugins), and so for `renderings` and
+`asks`. `families` and `decision` hold their proofs. -/
 structure LoweredEntry where
   profile : ∀ [Boxes.Ambient], Profile
   lowering : ∀ [Boxes.Ambient], Lowering profile
   /-- The entries proved Lean-exact, which branch (i) of D77 and the exact route read. -/
   flags : ∀ [Boxes.Ambient], lowering.LeanFlags
-  /-- The functions with a parameter, as cases (`Family.Of` proves them the lowering's). -/
-  families : List Family := []
+  /-- The functions with a parameter, as cases. -/
+  families : List Family
+  /-- The cases are the lowering's own entries. -/
+  familiesOf : ∀ [Boxes.Ambient], Family.Of families lowering
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
+  /-- What the engine's rendering of a function asks for, by the option: a call with a mode argument
+  states a behaviour (`Polars.asks`). -/
+  asks : List (Functions.Ctor × String × Behaviour) := []
+  /-- Why the lowering has no entry for a function without a parameter. A manifest states a reason for
+  each it refuses. -/
+  refusals : List (Functions.Ctor × String) := []
   /-- The kind of exactness decision the engine selects, beside its exact entries (#5015), with the
   proof of what the kind claims of the engine. Without one a plan is lowered exactly by exact entries
   alone. -/
@@ -53,6 +60,30 @@ answer. -/
 def LoweredEntry.oneSided (l : LoweredEntry) : Bool :=
   (LoweringExport.unFns.any fun f => (l.lowering.un f).any (!·.exact)) ||
     LoweringExport.binFns.any fun f => (l.lowering.bin f).any (!·.exact)
+
+/-- The plan the lowering is given for `r`: `r` itself, or the selected kind's rewrite of it. -/
+def Lowering.ExactChoice.planOf {p : Profile} {L : Lowering p} : Option L.ExactChoice → Rel → Rel
+  | none, r => r
+  | some d, r => d.kind.rewrite r
+
+/-- The plan an engine that lowers by `l` runs for `r`, or none where the lowering refuses it. -/
+def LoweredEntry.lower (l : LoweredEntry) (r : Rel) : Option Rel :=
+  (l.lowering.lowerRel? (Lowering.ExactChoice.planOf l.decision r)).toOption
+
+/-- **`E` lowers every plan by `l?`**, where its entry states a lowering. So what the checker reads of the
+entry's lowering, and what a manifest prints of it, is of the plan `E.lower` gives, which `E.Sound`
+speaks of. -/
+def Engine.LowersAs (E : Engine) : Option LoweredEntry → Prop
+  | none => True
+  | some l => ∀ r : Rel, E.lower r = l.lower r
+
+/-- An engine whose `lower` is another's lowers by the other's entry, the two theorems aside, which
+are about the other engine. -/
+theorem Engine.LowersAs.of_same {E B : Engine} (h : ∀ r, E.lower r = B.lower r) :
+    ∀ {l? : Option LoweredEntry}, B.LowersAs l? →
+      E.LowersAs (l?.map fun l => { l with guardFree := none, marks := none })
+  | none, _ => trivial
+  | some _, hb => fun r => (h r).trans (hb r)
 
 /-- Is the plan lowered exactly: by exact entries (`Rel.ExactOnB`), or by the kind the engine
 selects (`decision`)? -/

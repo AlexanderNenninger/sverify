@@ -324,8 +324,10 @@ reads such a file back, and says why where it refuses one. `Manifest`
 ([`Manifest.lean`](../engines/Sverify/Engines/Manifest.lean)) is the format: each section is a Lean
 structure, with one key per field.
 
-The header names the engine and its versions, the schema, the build, and the sverify whose sources the
-claims were proved against (`substrait-check --model` prints the checker's own). Its seal is the
+The header names the engine and its versions, the schema, the build, the axioms that the manifest's
+theorems rest on, and the sverify whose sources the claims were proved against (`substrait-check --model`
+prints the checker's own). `functions` and `settings` say which functions the engine runs that not every
+engine runs, and which session settings its facts hold under. Its seal is the
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
@@ -333,10 +335,10 @@ Sverify's own checker can load the manifest of an engine from outside, which its
 (`Profile.manifest`). It loads every installed manifest when it starts, whichever engine it is asked
 about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverify/pull/5631)). Where it
 refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
-engines keep working. This is a preview, to try the format with: the schema is 0, a manifest's proofs
-count as tests, sverify warns at the engine's first use, and the release that completes the format
-refuses it. Until then, a published package brings a checker of its own
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+engines keep working. The checker does not run the proofs again. It counts them as tests where the build
+that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's
+[trusted base](trusted-base.md), or where the header lists no axioms. That the build ran and that the
+file is what it printed is trusted.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
@@ -816,11 +818,11 @@ groups:
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
   with `rerun_unknown`. `ownVerdict` (whether a
   verdict under the engine's own semantics stands for its own run; `false`
-  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, the theorem that covers
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (the facts
+  that the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
-  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
-  none, so an entry that states nothing claims no bound.
+  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false`, none and
+  empty lists, so an entry that states nothing claims no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its entries flagged Lean-exact, the theorems by which the translation
@@ -829,10 +831,13 @@ leaves out checks, and the kind of exactness decision it selects, if any
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
 
-The checker takes `lowered` as written: nothing ties the lowering or the two theorems to
-the engine's `Engine`. An engine that selects a kind must lower the plan the kind
-rewrites, which nothing checks. `#check_engine_profiles` refuses a name that is no
-theorem's, and a decision whose theorem doesn't state the kind's claim.
+An entry with `lowered` proves that the cases of a function with a parameter are the lowering's
+(`familiesOf`), and in its field `lowers` that its engine lowers every plan by it, after the
+rewrite of the kind it selects (`Engine.LowersAs`). The engine's manifest prints that lowering, and an
+entry without one gives a manifest without one. `EngineEntry.runsOn` gives an engine that runs on another
+the other's lowering, for a proof that the two lower alike. The checker takes the two theorems as written:
+`#check_engine_profiles` refuses a name that is no theorem's, and doesn't check that the theorem is about the
+engine. It also refuses a decision whose theorem doesn't state the kind's claim.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
@@ -874,9 +879,9 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. -/
 def toysql : EngineEntry :=
-  (engine_entry% Engine.toy_sound).withRows duckdbRows
+  ((engine_entry% Engine.toy_sound).withRows duckdbRows).runsOn duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 ```
@@ -885,7 +890,7 @@ It has three layers:
 
 - `Engine.toy` is an `Engine`: the engine's name, its profile and table of options, its lowering `lower` from a plan to the plan it runs, and its functions `impl`, with the proof `within` that those functions stay within the table. Toy SQL's takes all of them from DuckDB's.
 - `Engine.toy_sound` states `Engine.Sound`: wherever the engine lowers a plan `r` to `r'` and the side condition holds of `r`, the rows `r'` computes with the engine's functions (`impl`) are a result the reference allows for `r`. The model evaluates `r'` with `impl`, built from the engine's facts, and does not run the engine. The side condition is part of the claim; Toy SQL's is `Engine.NoRaiseSide`, that the lowered plan does not raise.
-- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows. `#check_engine_profiles` checks the entry's rows.
+- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
 
 The package's Lean side requires this repository and proves its engine
 sound. It writes its entry with `engine_entry%` from that theorem and checks

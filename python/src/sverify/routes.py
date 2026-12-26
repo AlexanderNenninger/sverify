@@ -1172,17 +1172,6 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
-def exact_run_theorems(engine: str) -> tuple[str, str]:
-    """The theorems that cover a run on the exact route end to end, for an engine whose entry
-    states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and the reported keys'
-    (ruling 478 amendment H, R2). Named after the engine, as `Engine.lean` pins them for the
-    built-in ones; the entry names the first only, until it states both (`exactKeys`, #5649)."""
-    return (
-        f"ContractCheck.verified_{engine}_runs_exact",
-        f"ContractCheck.keys_{engine}_runs_exact",
-    )
-
-
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1246,7 +1235,8 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     from sverify.engine import written_plan
 
     e = route.engine
-    if route.taken != "translated" or not exact_runs(e):
+    theorems = exact_runs(e)
+    if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
         return route
@@ -1255,8 +1245,8 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     # nothing until the theory advisor rules (ruling 478 amendment G).
     if route.cls != "exact":
         return route
-    # An engine's theorem is about its profile's settings: where the session differs from them,
-    # also in a setting the plan does not rely on, it names nothing (#5021).
+    # A theorem is about the engine under its profile's settings: where the session differs
+    # from them, also in a setting the plan does not rely on, it names nothing (#5021).
     if _engine_settings.differences(e, dict(route.settings)):
         return route
     # Asked whenever the run is on such an engine, once per report (R5).
@@ -1264,8 +1254,12 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
         return route
     if json.loads(plan) != json.loads(written_plan(report.internal_plan)):
         return route
-    post, keys = exact_run_theorems(e)
-    names = (post, keys) if (report._contract or {}).get("ensures_keys") else (post,)
+    post, keys = theorems
+    names: tuple[str, ...] = (post,)
+    if (report._contract or {}).get("ensures_keys"):
+        if keys is None:
+            return route
+        names = (post, keys)
     return replace(route, theorems=(*route.theorems, *names), exact_run=names)
 
 

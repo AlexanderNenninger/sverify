@@ -35,11 +35,13 @@ def checker_engines() -> tuple[str, ...]:
     return tuple(sorted({p["engine"] for p in profiles.values() if p.get("engine")}))
 
 
-def exact_runs(engine: str) -> bool:
-    """Does `engine`'s entry state that its runs on the exact route are covered
-    by a theorem (`exact_runs`, `EngineProfile.exactRuns`; ruling 478 amendment H)?"""
-    p = export("options")["profiles"].get(engine) or {}
-    return p.get("exact_runs") is True
+def exact_runs(engine: str) -> tuple[str, str | None] | None:
+    """The theorems that cover `engine`'s run on its exact route end to end, as its
+    entry names them: the postconditions' and the reported keys', which may be missing
+    (`exact_runs`, `EngineProfile.exactRuns` and `exactKeys`; ruling 478 amendment H,
+    R2). None where no theorem covers it."""
+    got = (export("options")["profiles"].get(engine) or {}).get("exact_runs")
+    return (got["posts"], got["keys"]) if got else None
 
 
 @functools.cache
