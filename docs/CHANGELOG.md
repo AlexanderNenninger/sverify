@@ -508,19 +508,24 @@ A `UNION` whose first branch is a 32-bit integer and whose second groups a BIGIN
 `GROUPING SETS` can stop with "not in range" ([#5988](https://github.com/AlexanderNenninger/sverify/issues/5988)). No wrong row is returned. Cast the first branch to
 `BIGINT`. 0.12.1 does the same.
 
-#### A division widened by a cast can be computed at 32 bits
+#### A division widened by a cast is computed at 32 bits
 
-A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, can be computed at 32 bits. For
-`INTEGER` only `-2147483648 // -1` is affected: the right result is 2147483648
-([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552), [#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)).
+A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, is computed at 32 bits. For `INTEGER`
+only `-2147483648 // -1` is affected: the right result is 2147483648 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
 
-- Under an aggregate or as a `GROUP BY` key, DuckDB stops with `CAST to a 32-bit integer out of range`. Polars computes
-  `NULL` for the pair without an error, so an aggregate leaves the row out. We didn't run Spark.
-- `Report.to_substrait()` and OpenLineage events write the division at 32 bits, so an engine that follows the plan
-  stops. `sv.Report.from_substrait` reads such a plan back as unproved.
+- Under an aggregate or as a `GROUP BY` key, Polars computes `NULL` for the pair without an error, so `max` and the
+  other aggregates leave that row out, under a proved verdict.
+- DuckDB stops with `CAST to a 32-bit integer out of range` in the same places.
 
-Exclude the pair with a filter or a precondition, such as `b > 0`. After the fix, export stored plans again. 0.12.1
-and 0.12.2 behave the same.
+We didn't run Spark. Exclude the pair with a filter or a precondition, such as `b > 0`. 0.12.1 and 0.12.2 behave the
+same.
+
+#### An exported plan writes a widened division at 32 bits
+
+`Report.to_substrait()` and OpenLineage events write `a::BIGINT // b` over `INTEGER` columns as a 32-bit division, so an
+engine that follows the plan stops at `-2147483648 // -1`, where the proved query gives 2147483648
+([#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)). `sv.Report.from_substrait` reads such a plan back as unproved. After the fix, export stored plans
+again. 0.12.1 and 0.12.2 behave the same.
 
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
