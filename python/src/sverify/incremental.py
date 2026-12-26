@@ -4693,7 +4693,7 @@ class Pipeline:
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
-            if (reading := getattr(src, "reading", None)) is None:
+            if (reading := getattr(src, "_reading", None)) is None:
                 batch = src.changes(start) if pin is None else src.changes(start, pin)
             else:
                 # Another node over this source object may have read the table

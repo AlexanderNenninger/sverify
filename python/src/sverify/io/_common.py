@@ -1215,7 +1215,7 @@ class _TableSource(Pipeable, ABC):
         return False
 
     @contextmanager
-    def reading(self, was: str | None) -> Iterator[dict[str, str | None]]:
+    def _reading(self, was: str | None) -> Iterator[dict[str, str | None]]:
         """Within it, `changes` compares the id the caller read at `since`
         (`was`) with the table's now, and tells the id it read now (`"id"`).
         This object remembers the last read only, which another node over it
