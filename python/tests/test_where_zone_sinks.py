@@ -134,6 +134,19 @@ def test_a_node_without_a_where_resumes_and_writes_nothing(
     assert _version(out) == before
 
 
+def test_a_where_with_a_cast_of_a_column_without_a_zone_is_found(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cast to a timestamp with a zone reads the session's zone whatever the column is, and
+    no zoned type shows in the plan: any `where` of a source counts."""
+    out = str(tmp_path / "out")
+    where = "CAST(id AS VARCHAR) < CAST(CAST('2026-01-01' AS TIMESTAMPTZ) AS VARCHAR)"
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(_node(source, out, where=where))
+    assert "#5677" in _refresh(_node(source, out, where=where))
+
+
 def _hourly(src: str, out: str) -> Any:
     @sv.transform(
         requires={
