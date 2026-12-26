@@ -48,7 +48,7 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages, _store
+from sverify import _engine_settings, _engines, _hooks, _quarantine, _stages, _store
 from sverify._cursor import UNRECORDED
 from sverify._fired import fired_check
 from sverify._meta import fresh
@@ -2428,7 +2428,7 @@ class Group:
         except BaseException as e:
             if runs is not None:
                 runs.fail(e)
-            if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+            if (oom := _store.memory_limit_error(e, "refresh", engine)) is not None:
                 _keep_refreshed(oom, done)
                 raise oom from e
             _keep_refreshed(e, done)

@@ -34,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _proof_env, _reply
+from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -376,12 +376,13 @@ def _pinned(table: Any) -> bool:
     import pyarrow
 
     from sverify._parts import Expanded, PartsState
-    from sverify._scan import Resident, Scan
+    from sverify._scan import Scan
+    from sverify._store import held
 
     # The parts of a state are files that no one changes.
-    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
+    if isinstance(table, pyarrow.Table | PartsState | Expanded):
         return True
-    return isinstance(table, Scan) and "@v" in table.origin
+    return "@v" in table.origin if isinstance(table, Scan) else held(table)
 
 
 class InferredWarning(SverifyWarning):
@@ -668,6 +669,10 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _rests_on: str | None = field(default=None, repr=False, compare=False)
+    """The kind of the assumed issue it happens only with (`"SUM overflow"`),
+    as the checker reports it (`"rests_on"`, #5642): the check of that issue
+    covers it. None for any other."""
     _pending: Any = field(default=None, repr=False, compare=False)
     """The proofs that confirm the hints of a report's issues, which run when
     one of `_ADVICE` is first read (`Confirmation`)."""
@@ -1019,6 +1024,9 @@ class Report:
     these values only."""
     _context: pa.Schema | None = field(default=None, repr=False, compare=False)
     """The context's schema where the plan reads it (D80): a run binds it."""
+    _enums: Mapping[str, Collection[str]] = field(default_factory=dict, repr=False, compare=False)
+    """The columns of each input table that its engine holds as an `ENUM` and the
+    plan as text: `to_sql` reads them as text (#5657)."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
     _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
@@ -1475,7 +1483,13 @@ class Report:
         from sverify.engine import write_sql
 
         sql = write_sql(
-            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+            plan,
+            d,
+            stated=stated,
+            deterministic=self._tie_free,
+            finite=finite,
+            rows=self._rows,
+            enums=self._enums,
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
@@ -2620,7 +2634,7 @@ class Report:
                     self.routes[chosen.engine] = chosen
             out = self._with_plan(plan, run_engine, run_one, recheck)
         except Exception as e:
-            if (oom := _duckdb.memory_limit_error(e, "run")) is not None:
+            if (oom := _store.memory_limit_error(e, "run", engine)) is not None:
                 raise oom from e
             raise
         finally:
@@ -2711,7 +2725,7 @@ class Report:
             recorded in `_margin_flags` and warned about (`InferredWarning`).
 
         The check and the plan must read one snapshot: each input the check
-        reads is an Arrow table, a `Resident` table or a `Scan` pinned to a
+        reads is an Arrow table, a table a store holds or a `Scan` pinned to a
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one

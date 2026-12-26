@@ -321,6 +321,10 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.ContractCheck.runs_exact_allowed
 #print axioms Substrait.ContractCheck.verified_polars_runs_exact
 #print axioms Substrait.ContractCheck.keys_polars_runs_exact
+#print axioms Substrait.ContractCheck.verified_spark_runs_exact
+#print axioms Substrait.ContractCheck.keys_spark_runs_exact
+#print axioms Substrait.ContractCheck.verified_duckdb_runs_exact
+#print axioms Substrait.ContractCheck.keys_duckdb_runs_exact
 #print axioms Substrait.Rel.keys_sound_allowed
 #print axioms Substrait.Rel.aeval_sound_allowed
 #print axioms Substrait.contract_sound_allowed_unkeyed
@@ -339,6 +343,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Measure.allowed_eq_of_ties
 #print axioms Substrait.map_eq_of_perm_of_pairwise
 #print axioms Substrait.ContractCheck.check_issues_sound
+#print axioms Substrait.ContractCheck.check_unmarked_issues_sound
 #print axioms Substrait.Rel.floatOpenSafeP_aggregate
 #print axioms Substrait.Engine.polars_sum_example
 #print axioms Substrait.SumOrder.near_tol

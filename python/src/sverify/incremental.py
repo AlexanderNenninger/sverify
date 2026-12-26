@@ -102,12 +102,13 @@ from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
+from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
-from sverify._store import default_store
+from sverify._store import default_store, sql_store
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
+    EngineMissingError,
     SverifyError,
     SverifyWarning,
     UnsupportedError,
@@ -250,19 +251,27 @@ class Changes:
     deletes: pa.Table | Sequence[Row] = field(default_factory=list)
 
 
-def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
+def _as_table(
+    rows: pa.Table | Sequence[Row], schema: pa.Schema, given: pa.Schema | None = None
+) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
-    schema's order."""
+    order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         return rows.select(schema.names).cast(schema)
-    return to_arrow(rows, schema)
+    if given is None:
+        return to_arrow(rows, schema)
+    return to_arrow(rows, given).select(schema.names).cast(schema)
 
 
-def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
+def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
     """`ch` as one weighted table (`sverify._weighted`): each insert with
-    weight 1, each delete with -1, in that order and not added up."""
+    weight 1, each delete with -1, in that order and not added up. Tuples are
+    in the order of `given`, a batch's own schema, where it names one."""
     return concat(
-        [weighted(_as_table(ch.inserts, schema), 1), weighted(_as_table(ch.deletes, schema), -1)]
+        [
+            weighted(_as_table(ch.inserts, schema, given), 1),
+            weighted(_as_table(ch.deletes, schema, given), -1),
+        ]
     )
 
 
@@ -1159,30 +1168,15 @@ def table_digest(table: pa.Table) -> str:
 
 def content_digest(table: pa.Table) -> str:
     """A digest of a table's schema and bag of rows, in no particular order,
-    for tables of any size: the sum of DuckDB's hashes of the rows, and
-    their count. Each row is hashed as the row of every column, named, so no
-    column's name changes what is hashed (#3753). The same rows give the
-    same digest under one DuckDB version; another version may give another,
-    and so does a digest from before #3753, which a sink reads as other
+    for tables of any size (`Store.content_digest` of `_store.sql_store`), or
+    `table_digest`'s where that engine is not installed or can't hash the
+    table. A digest computed another way differs, which a sink reads as other
     contents."""
-    import duckdb
-
-    from sverify import _duckdb
-
-    row = f"hash(ROW({', '.join(_q(c) for c in table.schema.names)}))" if table.num_columns else "0"
-    # The process's database, not a connection of its own: a connection's
-    # setup cost more than hashing a small table.
-    with _duckdb.shared_cursor("sverify.incremental.content_digest") as con:
-        try:
-            con.register("__sverify_digest", table)
-            ((total, count),) = con.execute(
-                f"SELECT sum({row}::HUGEINT), count(*) FROM __sverify_digest"
-            ).fetchall()
-        except duckdb.Error:
-            return table_digest(table)
-        finally:
-            con.unregister("__sverify_digest")
-    return hashlib.sha256(repr(("rows", str(table.schema), total, count)).encode()).hexdigest()
+    try:
+        found = sql_store().content_digest(table)
+    except EngineMissingError:
+        found = None
+    return table_digest(table) if found is None else found
 
 
 class ResumeRefused(PostconditionError):
@@ -1798,14 +1792,12 @@ class IncrementalView:
             pipeline._covers(self)
         self.lens_rows: SqlRows = (
             "multiset"
-            if (contract is None or contract.rows == "multiset")
-            and (self.deterministic or not _open_choices(self.plan))
+            if (contract is None or contract.rows == "multiset") and not self.ties_open
             else "sequence"
         )
         """`to_sql`'s `rows` for the view's plans (ruling 300 Q4). Its state is a
         bag, so they run without the row ordinal unless the view's lens reads the
-        order (`ViewContract.rows`), or the plan has open choices (a `LIMIT` or
-        a window over ties) and the report doesn't make them one result: the
+        order (`ViewContract.rows`), or its ties are open (`ties_open`): the
         state then holds the choices of earlier runs, which a later run, as the
         audit's recomputation, reads only through the ordinal (#2795)."""
         self.requires: dict[str, list[Condition]] = contract.requires if contract else {}
@@ -1994,6 +1986,17 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
+        """Plan the view, and how a batch changes it."""
+        self._plan_strategy(query, standalone=standalone)
+        self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
+        """The plan has open choices (a `LIMIT`, a window over ties or a measure
+        that picks a row) and the report doesn't make them one result: its rows
+        follow the order of its inputs' rows, which every change of them may
+        move. So the view is computed as a whole (ruling 559)."""
+        if self.ties_open and self.touched is not None:
+            self.touched, self.touched_off = None, _TIES_OPEN
+
+    def _plan_strategy(self, query: ir.Table | str, *, standalone: bool) -> None:
         plan = json.loads(plan_json(self.con, query))
         self.columns: list[str] = plan["relations"][0]["root"]["names"]
         self.tables = read_tables(plan)
@@ -2492,7 +2495,7 @@ class IncrementalView:
     def _incomparable(self) -> str | None:
         """Why the resumed rows can differ from the view's although every
         source gives what it gave; None where they can't."""
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+        if self._open_engine or self.ties_open:
             return "the plan leaves a value open"
         if self.unchecked_since is not None:
             return f"sverify {self.unchecked_since} stored them"
@@ -2900,7 +2903,7 @@ class IncrementalView:
             return _shown_args(issue.shown) in {e.args for e in spec.exact}
         return False
 
-    def _first_run(self) -> tuple[pa.Table | Resident, tuple[pa.Table, State] | None]:
+    def _first_run(self) -> tuple[pa.Table | Native, tuple[pa.Table, State] | None]:
         """The view's rows on its inputs as they are, and with exact measures
         the state per group too (`_exact_on`), once the assumed preconditions
         hold on them, a build's among them (`_check_assumed`)."""
@@ -3002,7 +3005,7 @@ class IncrementalView:
             fields.append(f)
         return pa.schema(fields, metadata=schema.metadata)
 
-    def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
+    def _retyped(self, result: pa.Table | Native) -> pa.Table | Native:
         """The view's first rows, with the types it states where a column holds
         only NULLs (`_stated`)."""
         held: list[pa.Table] = []
@@ -3639,6 +3642,13 @@ def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa
     )
 
 
+_TIES_OPEN = (
+    "it may choose among tied rows; an ORDER BY that ends in a key declared with "
+    "sv.unique keeps them"
+)
+"""Why a view that could be kept by touched groups isn't (`ties_open`)."""
+
+
 def _open_choices(plan: str) -> bool:
     """Whether `plan` has nodes whose rows `Rel.Allowed` leaves open
     (`open_choices`); a plan the SQL model does not read counts as one."""
@@ -3667,7 +3677,7 @@ def _run(
 @overload
 def _run(
     con: Connection, plan: str, engine: Any, *, rows: SqlRows, keep: bool, tie_free: bool = False
-) -> pa.Table | Resident: ...
+) -> pa.Table | Native: ...
 
 
 def _run(
@@ -3678,7 +3688,7 @@ def _run(
     rows: SqlRows,
     keep: bool = False,
     tie_free: bool = False,
-) -> pa.Table | Resident:
+) -> pa.Table | Native:
     """`run_plan` for a view whose observation reads `rows` of its result
     (`IncrementalView.lens_rows`): under `"multiset"` a runner that numbers the
     rows to keep Lean's order leaves the numbering out (ruling 300 Q4), as
@@ -4800,11 +4810,11 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
-                if native is not None and not audit:
+                if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
@@ -5024,14 +5034,14 @@ class Pipeline:
         for v in self._views:
             saved = dict(v.__dict__)
             saved["_log"] = list(v._log)
-            if isinstance(v.state, Resident):
+            if v.store.in_place(v.state):
                 # A refresh updates the state in place: keep a copy.
                 saved["state"] = v.store.copy(v.state)
                 tables[v.name] = v.store.expanded(saved["state"])
             views[v.name] = saved
         inputs = dict(self.inputs)
         for t, (state, merge) in inputs.items():
-            if isinstance(state, Resident):
+            if self.store.in_place(state):
                 inputs[t] = (self.store.copy(state), merge)
                 tables[t] = self._expanded(t, inputs[t][0])
         return (
@@ -5117,7 +5127,10 @@ class Pipeline:
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
         in `summed` is consolidated already, and is not added up again. `moved`
-        has what a quarantine did to the change of a table.
+        has what a quarantine did to the change of a table. A view with open
+        ties over a table of `changes` is computed as a whole, also where no
+        row changed: a compaction, or the store's own merge, gives the rows
+        another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
@@ -5154,8 +5167,13 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
+        moved, retied = set(changes), set()
         for v in self._views:
-            if v.recomputed or rerun & set(v.tables):
+            if moved & set(v.tables):
+                moved.add(v.name)
+                if v.ties_open:
+                    retied.add(v.name)
+            if v.recomputed or v.name in retied or rerun & set(v.tables):
                 rerun.add(v.name)
                 read_new.update(v.tables)
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
@@ -5169,7 +5187,7 @@ class Pipeline:
         # in place, at the cost of the change, unless a view or a check reads
         # the new rows.
         new_inputs: dict[str, tuple[State, Merger]] = {}
-        input_updates: dict[str, tuple[Resident, pa.Table, pa.Table, pa.Table]] = {}
+        input_updates: dict[str, tuple[State, pa.Table, pa.Table, pa.Table]] = {}
         for t, ch in changes.items():
             if t in new_tables:
                 continue
@@ -5177,7 +5195,7 @@ class Pipeline:
             store = self.store
             rows = self._pruned(t, ch).cast(merge.schema)
             if (
-                isinstance(state, Resident)
+                store.in_place(state)
                 and not audit
                 and t not in read_new
                 and not any(isinstance(c, TableCondition) for c in self.requires.get(t, []))
@@ -5209,12 +5227,14 @@ class Pipeline:
         # is replaced until every view has its change.
         forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(
-                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            if (
+                v.context is None
+                and v.name not in retied
+                and not any(t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables)
             ):
                 continue
             v._check_margins(new_tables)
-            rerun = v.recomputed or any(t in stale for t in v.tables)
+            rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
@@ -5261,7 +5281,7 @@ class Pipeline:
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))
             updated = (
-                isinstance(v.state, Resident) and not audit and v.name not in read_new and not keyed
+                v.store.in_place(v.state) and not audit and v.name not in read_new and not keyed
             )
             if updated:
                 # Only the state rows the change touches, merged with it.
@@ -5352,10 +5372,10 @@ class Pipeline:
                 ]
                 for name, merged in pending.in_place.items():
                     state = views[name].state
-                    assert isinstance(state, Resident)
+                    assert views[name].store.in_place(state)
                     updates.append((state, pending.deltas[name], merged))
                     undo.append((state, pending.deltas[name], pending.before[name]))
-                # Every state in place is a DuckDB `Resident`: an in-place
+                # Every state in place is one its store changes so: an in-place
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
                 stores = [views[n].store for n in pending.in_place]

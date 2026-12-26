@@ -234,6 +234,7 @@ def test_a_time_bucket_key_reads_only_the_touched_range(engine, monkeypatch):
 # -- windows: the partitions a batch touches ----------------------------------
 
 
+@sv.transform(requires={"samples": [sv.unique("host", "minute")]})
 def windowed(samples):
     w = ibis.window(group_by="host", order_by="minute", preceding=2, following=0)
     return samples.select(
@@ -273,6 +274,14 @@ def test_touched_partitions_match_a_full_recompute(seed, engine):
         if touched := {h for h, _, _ in ins + dels}:
             assert out.report.touched == {"windowed": len(touched)}
         assert rows(node) == recomputed(node, src)
+
+
+def test_a_window_whose_order_may_tie_is_recomputed():
+    """Without the key, the plan may leave ties, whatever the data (ruling 559)."""
+    node = StaticSource(samples([("a", 1, 5)]), name="samples").pipe(windowed.fn)
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "an ORDER BY that ends in a key declared with sv.unique" in str(node.status())
 
 
 def test_windows_with_different_partitions_are_recomputed():
