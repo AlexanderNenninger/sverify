@@ -285,9 +285,10 @@ _NESTED = frozenset({"list", "array", "struct", "map", "union"})
 def content_digest(table: pa.Table) -> str | None:
     """`Store.content_digest`: the sum of DuckDB's hashes of the rows, and their
     count. Each row is hashed as the row of every column, named, so no column's
-    name changes what is hashed (#3753). DuckDB hashes a NULL list like an
-    empty one, and a NULL struct like one of NULLs, so a nested column's text
-    is hashed too, which tells them apart (#6086). Another DuckDB version may hash
+    name changes what is hashed (#3753). DuckDB's hash of a nested value
+    covers the values in it, not where a list ends or what is NULL: a NULL list
+    hashes like an empty one, [[1], [2]] like [[1, 2]]. So a nested column's
+    text is hashed too, which tells them apart (#6086). Another DuckDB version may hash
     otherwise. None for a type DuckDB doesn't hash."""
     # The process's database, not a connection of its own: a connection's
     # setup cost more than hashing a small table.

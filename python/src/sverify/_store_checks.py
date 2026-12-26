@@ -57,6 +57,12 @@ FLAT = ("doubles", "strings", "two columns", "no rows")
 #: apart (#6086).
 ALIKE: dict[str, list[pa.Array]] = {
     "NULL and the empty list": [pa.array([v], pa.list_(pa.int64())) for v in (None, [], [None])],
+    "where a list ends": [
+        pa.array([v], pa.list_(pa.list_(pa.int64()))) for v in ([[1], [2]], [[1, 2]], [[1, 2], []])
+    ],
+    "NULL and the empty map": [
+        pa.array([v], pa.map_(pa.int64(), pa.int64())) for v in (None, [], [(1, None)])
+    ],
     "NULL and a struct of NULL": [
         pa.array([v], pa.struct([("a", pa.int64())])) for v in (None, {"a": None})
     ],

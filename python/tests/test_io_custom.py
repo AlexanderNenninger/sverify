@@ -854,8 +854,9 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
 L, S = pa.list_(pa.int64()), pa.struct([("a", pa.int64())])
 NESTED = [
     (L, [None, [], [None], [None, None], [1], [1, None]]),
-    (pa.list_(L), [None, [], [None], [[]], [[None]]]),
+    (pa.list_(L), [None, [], [None], [[]], [[None]], [[1], [2]], [[1, 2]], [[1, 2], []]]),
     (pa.list_(pa.string()), [None, [], [None], [""], ["NULL"], ["a, b"], ["a", "b"]]),
+    (pa.list_(pa.binary()), [[None, b"NULL"], [b"NULL", None], [b"a, NULL"], [b"a", None]]),
     (S, [None, {"a": None}, {"a": 1}]),
     (pa.struct([("s", S)]), [None, {"s": None}, {"s": {"a": None}}]),
     (pa.map_(pa.string(), L), [None, [], [("k", None)], [("k", [])]]),
