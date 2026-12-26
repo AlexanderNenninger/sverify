@@ -1234,7 +1234,7 @@ def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monk
 
 
 @pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
-def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+def test_a_memory_limit_is_a_whole_number_with_a_unit(capsys, value):
     """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
     code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
     assert code == 2 and out.startswith("usage: ")

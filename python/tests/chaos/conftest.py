@@ -63,7 +63,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Any:
     if not report.failed:
         return
     scenario = getattr(item, "_chaos_scenario", {})
-    rec = record(item, report, call, scenario)
+    rec = record(item, call, scenario)
     chaos.append(chaos.ledger_path(), rec)
     if rec["known"] is not None:
         report.outcome = "skipped"

@@ -104,7 +104,7 @@ def test_warn_and_silent_assume_it(con) -> None:
         sv.verify(expr, on_inferred="never")  # type: ignore[arg-type]
 
 
-def test_a_transform_raises_unless_told(con) -> None:
+def test_a_transform_raises_unless_told() -> None:
     src = StaticSource(pa.table({"id": [1], "amount": [3]}), name="orders")
 
     @sv.transform(requires={"orders": [_.amount >= 0]})

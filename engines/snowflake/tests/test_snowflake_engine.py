@@ -371,7 +371,7 @@ def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
 
 
 def test_the_version_error_names_only_versions_it_accepts() -> None:
-    """#4359 U65: the profile's three minors each have a floor of their own, and the
+    """#4359 U65: each of the profile's minors has a floor of its own, and the
     error named one interval over all of them."""
     import re
 
@@ -381,7 +381,10 @@ def test_the_version_error_names_only_versions_it_accepts() -> None:
     with pytest.raises(routes.EngineVersionError) as raised:
         routes.check_version("snowflake", "1.0.0")
     ranges = re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value))
-    assert [floor for floor, _ in ranges] == list(VERSIONS)
+    floors: dict[str, str] = {}  # the versions are in order: a minor's first is its floor
+    for v in VERSIONS:
+        floors.setdefault(v.rpartition(".")[0], v)
+    assert [floor for floor, _ in ranges] == list(floors.values())
     assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
     assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor
 

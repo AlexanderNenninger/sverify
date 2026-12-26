@@ -184,7 +184,7 @@ def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> N
     assert asked == []
 
 
-def _translated(report: sv.Report) -> routes.Route:
+def _translated() -> routes.Route:
     return routes.Route("polars", "translated", "portable", "", cls="exact")
 
 
@@ -203,11 +203,11 @@ def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -
     assert report is not None and report.internal_plan is not None
     assert not all(c.proved for c in report.ensures)
     plan = written_plan(report.internal_plan)
-    assert not routes.with_exact_run(report, _translated(report), plan, checked=True).exact_run
+    assert not routes.with_exact_run(report, _translated(), plan, checked=True).exact_run
     proved = _plain(con)
     assert proved.internal_plan is not None
     named = routes.with_exact_run(
-        proved, _translated(proved), written_plan(proved.internal_plan), checked=True
+        proved, _translated(), written_plan(proved.internal_plan), checked=True
     )
     assert named.exact_run == (POST,)
 

@@ -21,7 +21,7 @@ pytestmark = pytest.mark.backend("spark")
 def _session(*statements: str) -> sr.Session:
     session = sr.Session()
     for s in statements:
-        assert sr.setup(session, sg.parse_one(s, read="spark"), s) is not None
+        assert sr.setup(session, sg.parse_one(s, read="spark")) is not None
     return session
 
 
@@ -123,7 +123,7 @@ def test_a_view_is_unknown_once_a_table_it_reads_changes() -> None:
         "CREATE TABLE u AS SELECT k FROM t",
     )
     assert s.tables["v"] is not None and s.tables["u"] is not None
-    sr.setup(s, sg.parse_one("INSERT INTO t VALUES (1)", read="spark"), "")
+    sr.setup(s, sg.parse_one("INSERT INTO t VALUES (1)", read="spark"))
     assert s.tables["v"] is None  # Spark reads the view at the query: a row
     assert s.tables["u"] is not None and s.tables["u"].rows == []  # a copy: none
 
@@ -135,7 +135,7 @@ def test_statements_the_reader_cannot_follow_leave_every_table_unknown() -> None
         "ALTER TABLE t ADD COLUMN c INT",
     ):
         s = _session("CREATE TABLE t (k INT)")
-        sr.setup(s, sg.parse_one(stmt, read="spark"), stmt)
+        sr.setup(s, sg.parse_one(stmt, read="spark"))
         assert s.tables["t"] is None, stmt
     s = _session(
         "CREATE TABLE t (k INT)", "DESCRIBE t", "SHOW TABLES", "SET spark.sql.ansi.enabled=true"
@@ -218,13 +218,13 @@ def test_a_view_sqlglot_cannot_print_is_not_read() -> None:
 def test_inserts_the_reader_cannot_follow_leave_the_table_unknown() -> None:
     for stmt in ("INSERT INTO t (v, k) VALUES ('x', 1)", "INSERT OVERWRITE t VALUES (1, 'x')"):
         s = _session("CREATE TABLE t (k INT, v STRING)")
-        sr.setup(s, sg.parse_one(stmt, read="spark"), stmt)
+        sr.setup(s, sg.parse_one(stmt, read="spark"))
         assert s.tables["t"] is None, stmt
 
 
 def test_create_if_not_exists_keeps_the_table() -> None:
     s = _session("CREATE TABLE t (k INT)", "INSERT INTO t VALUES (1)")
-    sr.setup(s, sg.parse_one("CREATE TABLE IF NOT EXISTS t (k STRING)", read="spark"), "")
+    sr.setup(s, sg.parse_one("CREATE TABLE IF NOT EXISTS t (k STRING)", read="spark"))
     t = s.tables["t"]
     assert t is not None and t.rows == [(1,)] and t.schema["k"].is_int32()
 

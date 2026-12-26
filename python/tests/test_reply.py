@@ -189,13 +189,16 @@ def test_a_rebuilt_checker_is_asked_again(monkeypatch):
         ({"polars": True}, True),
     ],
 )
-def test_polars_drops_its_checks_on_an_explicit_yes_only(exact, yes):
+def test_an_engine_drops_its_checks_on_an_explicit_yes_only(exact, yes):
     report = _verify()
     written = json.dumps({"a": "plan"})
     report._exact_lowering = exact
     assert report._lowered_exactly(written, "polars") is yes
+    # Every engine is asked alike (ruling 580): one the answer doesn't name keeps them.
+    assert not report._lowered_exactly(written, "mydb")
     report._run_plan, report._run_exact_lowering = {"a": "plan"}, exact
     assert report._lowered_exactly(written, "polars") is yes
+    assert not report._lowered_exactly(written, "mydb")
 
 
 def test_a_saved_report_says_what_its_findings_say():

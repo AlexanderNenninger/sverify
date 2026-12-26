@@ -62,21 +62,6 @@ def Lowering.LeanFlags.native {p : Profile} (L : Lowering p) : L.LeanFlags where
     simp only [Lowering.nativeBin, he, Option.any_some, beq_iff_eq] at hf
     exact BinEntry.leanExact_of_native hf
 
-/-- Flags with more functions marked, each with its entry's lemma. -/
-def Lowering.LeanFlags.extend {p : Profile} {L : Lowering p} (F : L.LeanFlags) (us : List UnFn)
-    (bs : List BinFn) (hus : ∀ f ∈ us, ∀ e, L.un f = some e → e.LeanExact)
-    (hbs : ∀ f ∈ bs, ∀ e, L.bin f = some e → e.LeanExact) : L.LeanFlags where
-  un f := F.un f || us.contains f
-  bin f := F.bin f || bs.contains f
-  un_exact f hf e he := by
-    rcases Bool.or_eq_true_iff.mp hf with h | h
-    · exact F.un_exact f h e he
-    · exact hus f (List.contains_iff_mem.mp h) e he
-  bin_exact f hf e he := by
-    rcases Bool.or_eq_true_iff.mp hf with h | h
-    · exact F.bin_exact f h e he
-    · exact hbs f (List.contains_iff_mem.mp h) e he
-
 /-! ## Expressions and plans that reach only flagged entries -/
 
 /-- Every call of `e` is of a flagged function. -/

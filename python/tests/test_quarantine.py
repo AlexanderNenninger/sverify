@@ -493,6 +493,10 @@ def test_the_quarantine_table_next_to_an_iceberg_sink(tmp_path):
     assert snap is not None and snap.summary is not None
     record = json.loads(str(snap.summary[_quarantine.RECORD_KEY]))
     assert record["node"] == "paid" and record["format"] == 1
+    # A restarted job finds its rows there and writes none.
+    orders.pipe(make()).write(IcebergSink(cat, "db.paid")).refresh()
+    again = cat.load_table("db.paid_quarantine").current_snapshot()
+    assert again is not None and again.snapshot_id == snap.snapshot_id
     # Fixed upstream: the table empties.
     orders.apply(Changes(deletes=table([(2, -5)])))
     node.refresh()
@@ -579,6 +583,42 @@ def test_another_rule_or_policy_computes_the_node_again(tmp_path):
     restart(uri, ruled(_.amount >= 10), rows, version=1)
     started = restart(uri, ruled(_.amount >= 10, policy="error"), rows, version=1)
     assert started.startswith("computed: the conditions that set rows aside changed")
+
+
+def quarantined_ids(uri) -> list[int]:
+    rows = DeltaTable(uri + "_quarantine").to_pyarrow_table().to_pylist()
+    return sorted(_quarantine.decode_row(r["row"])["id"] for r in rows)
+
+
+def test_another_rule_replaces_as_many_quarantined_rows(tmp_path):
+    """The version, the epoch and the number of rows are the first run's (#4314)."""
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(_.amount < 5))
+    assert (sink_rows(uri), quarantined_ids(uri)) == ([(2, -5)], [1])
+    restart(uri, ruled(_.amount > 5))
+    assert (sink_rows(uri), quarantined_ids(uri)) == ([(1, 30)], [2])
+    # Unchanged rows are not written again.
+    version = DeltaTable(uri + "_quarantine").version()
+    restart(uri, ruled(_.amount > 5))
+    assert DeltaTable(uri + "_quarantine").version() == version
+
+
+def test_a_rule_that_sets_the_same_row_aside_replaces_its_reason(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(_.amount >= 0))
+    restart(uri, ruled(_.amount >= 10))
+    (row,) = DeltaTable(uri + "_quarantine").to_pyarrow_table().to_pylist()
+    assert "10" in row["reason"]
+
+
+def test_a_restart_replaces_quarantined_rows_another_writer_changed(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(_.amount >= 0))
+    held = DeltaTable(uri + "_quarantine").to_pyarrow_table()
+    foreign = held.set_column(1, held.schema.field(1), pa.array(['{"id": 7, "amount": -7}']))
+    write_deltalake(uri + "_quarantine", foreign, mode="overwrite")
+    restart(uri, ruled(_.amount >= 0))
+    assert quarantined_ids(uri) == [2]
 
 
 def test_a_passing_condition_under_the_error_policy_resumes(tmp_path):

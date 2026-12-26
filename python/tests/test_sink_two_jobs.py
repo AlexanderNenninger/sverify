@@ -276,8 +276,8 @@ def test_a_sink_that_cannot_be_read_keeps_its_retired_rows(tmp_path):
     def hourly(s):
         return s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
 
-    def job(node=hourly):
-        return node(DeltaSource(path, name="s")).write(Unread(held))
+    def job():
+        return hourly(DeltaSource(path, name="s")).write(Unread(held))
 
     put(range(7))
     running = job()

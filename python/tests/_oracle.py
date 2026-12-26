@@ -56,14 +56,11 @@ def engine_rows(
     *,
     key: Key | None = None,
     canon: bool = False,
-    tie_free: bool = False,
 ) -> list[list[tuple]]:
     """Each engine's rows of `query`'s written plan over `tables`, in order:
     `engine_rows(tables, q, ("duckdb", target))` is DuckDB's, then the engine's."""
     con, plan = written(tables, query)
-    return [
-        rows_of(run_plan(con, plan, e, tie_free=tie_free), key=key, canon=canon) for e in engines
-    ]
+    return [rows_of(run_plan(con, plan, e), key=key, canon=canon) for e in engines]
 
 
 def reference_rows(
@@ -71,15 +68,14 @@ def reference_rows(
     query: Any,
     engine: Any,
     *,
-    key: Key = repr,
     rows_mode: Literal["sequence", "multiset"] | None = None,
     tie_free: bool = False,
 ) -> tuple[list[tuple], list[tuple]]:
     """The reference's rows of `query`'s written plan over `tables` and the
-    engine's, each sorted by `key`; `rows_mode` and `tie_free` are `_run_plan`'s
+    engine's, each sorted by `repr`; `rows_mode` and `tie_free` are `_run_plan`'s
     `rows` and `tie_free` (`run_plan` takes no `rows`)."""
     con, plan = written(tables, query)
     rows = {name: table.to_pylist() for name, table in tables.items()}
     lean = lean_rows(json.dumps(inline_tables(json.loads(plan), rows)))
     got = _run_plan(con, plan, engine, rows=rows_mode, tie_free=tie_free)
-    return sorted(lean, key=key), rows_of(got, key=key)
+    return sorted(lean, key=repr), rows_of(got, key=repr)

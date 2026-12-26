@@ -569,10 +569,13 @@ def _ibis_type(p: Mapping[str, Any]) -> Any:
     import ibis.expr.datatypes as dt
     from ibis.backends.sql.datatypes import DuckDBType
 
+    from sverify._enums import plain
+    from sverify._plugins import declared_types
+
     nullable = not p.get("required", False)
     if (phys := p.get("physicalType")) is not None:
         try:
-            t = DuckDBType.from_string(str(phys), nullable=nullable)
+            t = plain(declared_types(DuckDBType).from_string(str(phys), nullable=nullable))
         except Exception:  # noqa: BLE001 - another database's type: use the logical one
             t = None
         # DuckDB reads `varchar[3]` as an array, where ODCS's AdventureWorks
