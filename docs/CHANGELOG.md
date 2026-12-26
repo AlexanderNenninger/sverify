@@ -417,8 +417,10 @@ such as `t.f / 3` or `t.f % 0.3`, and a comparison with a constant, such as `t.f
 
 On a `float32` constant's column, `v / 3`, `v % 0.3`, and `+`, `-`, `*` and `//` with a number such as `0.1` or a
 `float64` stopped on DuckDB and Spark in 0.12.1. They now give the value computed in double, as they do over a
-`float32` column of a table, which differs from Ibis on DuckDB in the last digits of single precision. Cast the column
-to `float64` first to make the meaning explicit.
+`float32` column of a table, which differs from Ibis on DuckDB in the last digits of single precision: `v / 3` for
+0.1 gives 0.03333333383, and Ibis gives 0.03333333507. A table's `float32` column gave such values in 0.12.1 already
+for `/`, `+`, `-` and `*`, and Polars gave them for a constant's column too, but refuses `v % 0.3`. Cast the column
+to `float64` first to make the meaning explicit: `v.cast("float64") / 3`.
 
 ### Other known issues
 
