@@ -40,7 +40,8 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import IncrementalView, arrow_rows, delta_plans, read_tables
 from sverify.io import Changes
 from sverify.sql import Unsupported, parse_plan, to_sql
-from sverify.sql.core import kinds, open_choices, order_matters
+from sverify.sql.core import arity, kinds, open_choices, order_matters
+from sverify.sql.core._base import inputs
 from sverify.testing import canonical, duckdb_rows
 from sverify_dev import examples
 from sverify_dev.examples import PIPELINES
@@ -158,6 +159,29 @@ def written(plan_json: str) -> str:
     code, out, err = run_checker(("--write",), plan_json)
     assert code == 0, err
     return out
+
+
+def test_arity_is_the_length_of_the_kinds():
+    """`arity` counts a relation's columns without deriving expression kinds:
+    it gives `len(kinds(r))` at every relation of every accepted fixture, of
+    the example pipelines and of the delta plans the suite maintains."""
+    plans = [json.dumps(fixture(n)) for n in ACCEPTED]
+    con = connect()
+    examples.create_tables(con)
+    plans += [to_substrait_json(expr) for expr in PIPELINES.values()]
+    plans += [d for p in list(plans) for d in delta_plans(p)]
+    seen = 0
+    for plan in plans:
+        try:
+            todo = [parse_plan(json.loads(plan)).root]
+        except Unsupported:  # a plan the writer refuses has no kinds to compare
+            continue
+        while todo:
+            r = todo.pop()
+            assert arity(r) == len(kinds(r)), type(r).__name__
+            todo += inputs(r)
+            seen += 1
+    assert seen > 100
 
 
 def from_lean(plan: dict, rows: list[tuple]) -> list[tuple]:

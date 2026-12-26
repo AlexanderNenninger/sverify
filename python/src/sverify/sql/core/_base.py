@@ -5035,7 +5035,31 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
 
 
 def arity(r: Rel) -> int:
-    return len(kinds(r))
+    """The number of columns `r` gives, `len(kinds(r))` without deriving the
+    kind of any expression."""
+    match r:
+        case Read() | Values():
+            return len(r.kinds)
+        case Filter(input=i) | Fetch(input=i) | OrderBy(input=i) | Distinct(input=i):
+            return arity(i)
+        case Unnest(input=i):
+            return arity(i)
+        case Semi(left=a):
+            return arity(a)
+        case Aggregate(groups=gs, measures=ms):
+            return len(gs) + len(ms)
+        case Project(input=i, exprs=es):
+            return arity(i) + len(es)
+        case Emit(mapping=m):
+            return len(m)
+        case Cross(left=a, right=b) | Join(left=a, right=b):
+            return arity(a) + arity(b)
+        case UnionAll(inputs=xs):
+            return arity(xs[0])
+        case Window(input=i, fns=fns):
+            return arity(i) + len(fns)
+        case _:
+            raise TypeError(f"arity of {type(r).__name__}")
 
 
 def numbers_copies(w: Window) -> bool:
