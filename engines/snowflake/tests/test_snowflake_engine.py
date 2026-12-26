@@ -171,7 +171,7 @@ def test_live_runs_agree_with_duckdb() -> None:
 class _Connection:
     """A Snowflake connection's cursor, as far as the version check reads it."""
 
-    def __init__(self, version: str) -> None:
+    def __init__(self, version: str | None) -> None:
         self.version, self.queries = version, []
 
     def cursor(self) -> _Connection:
@@ -181,7 +181,7 @@ class _Connection:
         self.queries.append(sql)
         return self
 
-    def fetchone(self) -> tuple[str]:
+    def fetchone(self) -> tuple[str | None]:
         return (self.version,)
 
 
@@ -426,6 +426,26 @@ def test_the_enabled_bundles_are_read(answer: str, enabled: str) -> None:
     from sverify_snowflake.engine import enabled_bundles
 
     assert enabled_bundles(_Connection(answer)) == enabled
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '[{"name":"2026_07"}]',
+        '["2026_07"]',
+        '[{"name":null,"isEnabled":true}]',
+        "null",
+        "{}",
+        "",
+        None,
+    ],
+)
+def test_an_answer_in_another_form_is_unreadable(answer: str | None) -> None:
+    """A run then warns: a published package can't be fixed for a new form."""
+    pytest.importorskip("snowflake.connector")
+    from sverify_snowflake.engine import enabled_bundles
+
+    assert enabled_bundles(_Connection(answer)) == "unreadable"
 
 
 def test_bundles_a_role_may_not_read_are_unreadable(monkeypatch) -> None:

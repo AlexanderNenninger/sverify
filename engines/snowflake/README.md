@@ -34,6 +34,17 @@ The directory holds the whole engine package:
   `Snowflake` workflow, not in sverify's test session. The live runs are
   skipped without a connection.
 
+## Building
+
+```bash
+cd engines/snowflake
+lake build substrait-check-snowflake
+uv pip install -e ../../python -e ".[run]"
+```
+
+The connection is the connector's: `$SNOWFLAKE_CONNECTION_NAME`, else the
+connections file's default.
+
 ## Snowflake versions
 
 Snowflake upgrades an account by itself, so the profile covers a range of
@@ -62,14 +73,3 @@ read, goes ahead with an `EngineSettingsWarning`.
 To refuse such runs, turn the warnings into errors:
 `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`, and the
 same for `EngineSettingsWarning`.
-
-## Building
-
-```bash
-cd engines/snowflake
-lake build substrait-check-snowflake
-uv pip install -e ../../python -e ".[run]"
-```
-
-The connection is the connector's: `$SNOWFLAKE_CONNECTION_NAME`, else the
-connections file's default.

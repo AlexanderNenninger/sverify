@@ -180,8 +180,6 @@ def _server_version(conn: Any) -> str | None:
 
 
 def _restore(setting: Setting) -> str:
-    if setting.name == _BUNDLES_SETTING:
-        return "SELECT SYSTEM$DISABLE_BEHAVIOR_CHANGE_BUNDLE('<bundle>')"
     v = setting.expected[0]
     value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
