@@ -185,7 +185,7 @@ def test_a_record_of_0_11_stops_once_at_a_rolled_back_source(lake, kept, tmp_pat
     rollback(cat, 2)  # ids 1-3
     if kept:
         monkeypatch.setattr(nodes, "_before_retention", lambda stored: stored.retention is None)
-        with pytest.raises(ValueError, match="and orders is at v2. Nothing was written"):
+        with pytest.raises(ValueError, match=r"and orders is at v2\). Nothing was written"):
             delta().refresh()
     else:
         delta().refresh()
