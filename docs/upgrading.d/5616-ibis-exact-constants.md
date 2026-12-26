@@ -8,6 +8,12 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
 - A stored node with such an expression counts as changed: its next refresh computes it
   again, or stops if it keeps final time buckets. With the column cast, its plan is the one
   0.12 wrote, and it resumes.
+- An Ibis node that sums a column with such a constant, as in
+  `t.mutate(z=ibis.literal(0.25))` and `z.sum()`, counts as changed too. 0.12.0 and 0.12.1
+  could store that sum rounded to an integer
+  ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). The refresh corrects
+  it, and gives "the plan changed" as its reason, where a SQL node names #6056. Over a
+  `from_query` source it stops with `SinkKept` if the stored sum isn't the right one.
 - `median` and `quantile` of such a number, and a list of them, stop with an
   `UnsupportedError`. The same cast helps.
 - The sum of such a number, `(t.n * 0.1).sum()`, can be `proved_with_checks` where it was
