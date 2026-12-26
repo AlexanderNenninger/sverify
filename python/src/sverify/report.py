@@ -1115,7 +1115,7 @@ class Report:
     """The request the checker proved, for a check under another profile."""
     _transfer: list[dict] | None = field(default=None, repr=False, compare=False)
     """Under `semantics="substrait"`, the options where Substrait allows more
-    than the portable semantics, and under an engine's own, those where the engine orders
+    than the portable semantics, and under `"duckdb"`, those where DuckDB orders
     values otherwise (ruling 575), so that the portable profile's proof does not carry over:
     `{"group", "option", "preferences", "substrait", "reference"}` rows, each
     with the behaviours the profile allows. Empty when it carries over; None
@@ -2988,8 +2988,8 @@ class Report:
         check of `assumed` fails on the data) or `UNPROVED`. With an
         observation (`sv.equivalent`), proved also means that no postcondition
         depends on what it ignores and that some engine's doubles meet it
-        (`floats_unmet`). Under `semantics="substrait"`, the portable profile's proof
-        also carries over (`transfer` is empty)."""
+        (`floats_unmet`). Under `semantics="substrait"` and `"duckdb"`, the
+        portable profile's proof also carries over (`transfer` is empty)."""
         if not self._proved:
             return Verdict.UNPROVED
         return Verdict.PROVED_WITH_CHECKS if self.assumed else Verdict.PROVED

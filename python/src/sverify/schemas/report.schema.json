@@ -440,7 +440,7 @@
       }
     },
     "transfer": {
-      "description": "Under semantics=\"substrait\" or an engine's own, the options where the portable profile's proof does not carry over; null where there are none.",
+      "description": "Under semantics=\"substrait\" or \"duckdb\", the options where the portable profile's proof does not carry over; null under the other profiles.",
       "type": [
         "array",
         "null"

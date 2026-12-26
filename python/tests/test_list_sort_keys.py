@@ -139,6 +139,19 @@ def test_the_engines_semantics_does_not_prove_it(engine: str) -> None:
     assert scalar is not None and "list_null_order" not in scalar.open
 
 
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+def test_the_engines_semantics_does_not_prove_a_comparison(engine: Any) -> None:
+    """The report's verdict is the portable one, which stays proved; `meaning` is the engine's own,
+    and names the option of two lists and not of two integers (#5628)."""
+    pytest.importorskip(f"sverify_{engine}")
+    report = sv.verify(C.select(v=C.a < C.b), semantics=engine, counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED and not report._transfer
+    assert report.meaning is not None and report.meaning.verdict == sv.Verdict.UNPROVED
+    assert "list_null_order" in report.meaning.open
+    scalar = sv.verify(C.select(v=C.i < C.j), semantics=engine, counterexamples=0).meaning
+    assert scalar is not None and scalar.verdict == sv.Verdict.PROVED
+
+
 def test_substrait_does_not_prove_it() -> None:
     """Substrait leaves the order of lists open, and nothing reads it at a sort."""
     report = sv.verify(QUERIES["limit"], semantics="substrait", counterexamples=0)

@@ -777,8 +777,9 @@ refuses the construct or lists it:
   operand is a constant list without a NULL element. Under the portable
   semantics the comparison is proved, and a run on DuckDB gives the NULL.
   Under `semantics="duckdb"` a plan with one isn't proved, since the plan's
-  NULL isn't DuckDB's value: the report names `list_null_order` as open. The
-  same holds under `"polars"`, `"spark"` and `"substrait"`
+  NULL isn't DuckDB's value: the report names `list_null_order` as open. Nor is
+  it proved under `"substrait"`. Under `"polars"` and `"spark"` the verdict is the
+  portable one and stays proved, and `Report.meaning`, the engine's own, isn't
   ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)).
 - `decimal_compare_cast`: a comparison (`=`, `<`, `BETWEEN`, `IS DISTINCT FROM`,
   `NULLIF`, a `CASE` value) of two decimals, or of a decimal and an integer,
