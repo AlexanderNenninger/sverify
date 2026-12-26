@@ -10430,6 +10430,33 @@
    "params": null
   },
   {
+   "construct": "BinFn.like",
+   "exception": false,
+   "facts": [
+    "polars-regex"
+   ],
+   "hook": "like_regex",
+   "params": null
+  },
+  {
+   "construct": "HoFn.anyMatch",
+   "exception": false,
+   "facts": [
+    "polars-list-any-null"
+   ],
+   "hook": "higher_order",
+   "params": null
+  },
+  {
+   "construct": "HoFn.allMatch",
+   "exception": false,
+   "facts": [
+    "polars-list-any-null"
+   ],
+   "hook": "higher_order",
+   "params": null
+  },
+  {
    "construct": "UnFn.ftod",
    "exception": false,
    "facts": [
@@ -12200,6 +12227,24 @@
    "params": null
   },
   {
+   "construct": "UnFn.dayPart",
+   "exception": false,
+   "facts": [
+    "spark-temporal-renderings"
+   ],
+   "hook": "date_part",
+   "params": null
+  },
+  {
+   "construct": "UnFn.dayTrunc",
+   "exception": false,
+   "facts": [
+    "spark-temporal-renderings"
+   ],
+   "hook": "date_trunc",
+   "params": null
+  },
+  {
    "construct": "UnFn.addMonths",
    "exception": false,
    "facts": [
@@ -12233,6 +12278,15 @@
     "spark-round"
    ],
    "hook": "float_round_to",
+   "params": null
+  },
+  {
+   "construct": "UnFn.dtrunc",
+   "exception": false,
+   "facts": [
+    "spark-decimal-trunc-wide"
+   ],
+   "hook": "decimal_to_wide",
    "params": null
   },
   {

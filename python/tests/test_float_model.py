@@ -92,9 +92,10 @@ def test_a_postcondition_that_holds_on_every_engine_is_not_held(con) -> None:
     assert c.proved and c.robust and c.robust_on == ("duckdb", "polars", "spark")
     route = report.route("duckdb")
     assert not route.refused, route.why
-    # Polars's streaming sums are trees, which keep the sign (#2411).
+    # Polars's streaming sums are trees, which keep the sign (#2411). The checks for NaN and an
+    # overflowed partial sum are written by hand, so the route is tested (ruling 576).
     polars = report.route("polars")
-    assert not polars.refused and polars.evidence == "proved", polars
+    assert not polars.refused and polars.evidence == "tested", polars
 
 
 def test_a_sign_postcondition_runs_with_or_without_a_bound(con) -> None:

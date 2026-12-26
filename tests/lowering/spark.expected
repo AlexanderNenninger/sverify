@@ -33,8 +33,8 @@ UnFn.sha256	native
 UnFn.datePart	rendered: date_part, time_part (spark-temporal-renderings)
 UnFn.dateTrunc	rendered: date_trunc (spark-temporal-renderings)
 UnFn.toDate	native
-UnFn.dayPart	native
-UnFn.dayTrunc	native
+UnFn.dayPart	rendered: date_part (spark-temporal-renderings)
+UnFn.dayTrunc	rendered: date_trunc (spark-temporal-renderings)
 UnFn.addMonths	rendered: add_months (spark-temporal-renderings)
 UnFn.timeOfDay	rendered: time_add (spark-time-type)
 UnFn.asTime	native
@@ -56,7 +56,7 @@ UnFn.fmath .atan	fmath(#0)
 UnFn.decimal	native
 UnFn.dkind	native
 UnFn.dround	native
-UnFn.dtrunc	native
+UnFn.dtrunc	rendered: decimal_to_wide (spark-decimal-trunc-wide)
 UnFn.ftod	rendered: decimal_cast (spark-double-to-decimal)
 UnFn.dtof	native
 UnFn.structField	native

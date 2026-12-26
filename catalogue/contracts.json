@@ -116,14 +116,18 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -137,7 +141,9 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -149,12 +155,22 @@
   "avg-within-abs-cap": {
     "engines": {
       "duckdb": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
+          "tolerance bound not proved (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
+          "tolerance bound not proved (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "causes": [
@@ -164,8 +180,13 @@
         "outcome": "tested"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
+          "tolerance bound not proved (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "observation",
@@ -220,8 +241,11 @@
         "reason": "snowflake does not compute decimals as the portable semantics does yet (#27)"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.isum's overflow (#2544)"
+        ],
         "class": "shim",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "control",
@@ -237,8 +261,11 @@
         "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.isum's overflow (#6135)"
+        ],
         "class": "exact",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "causes": [
@@ -248,8 +275,11 @@
         "outcome": "tested"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.isum's overflow (#2544)"
+        ],
         "class": "shim",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "control",
@@ -265,8 +295,11 @@
         "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.isum's overflow (#6135)"
+        ],
         "class": "exact",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "causes": [
@@ -276,8 +309,11 @@
         "outcome": "tested"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.isum's overflow (#2544)"
+        ],
         "class": "shim",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "control",
@@ -294,8 +330,12 @@
         "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.order's nan_order (#2544)",
+          "row tested: agg.order's zero_sign (#2544)"
+        ],
         "class": "shim",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "outcome": "refused",
@@ -349,6 +389,8 @@
       },
       "polars": {
         "causes": [
+          "row tested: agg.order's nan_order (#2544)",
+          "row tested: agg.order's zero_sign (#2544)",
           "row tested: cmp's nan_equality (#2544)",
           "row tested: cmp's nan_order (#2544)",
           "row tested: cmp's zero_sign (#2544)"
@@ -473,14 +515,18 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -491,7 +537,9 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -527,6 +575,8 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_order (#1985)",
           "row tested: cmp's zero_sign (#1985)"
         ],
@@ -536,6 +586,8 @@
       "polars": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_equality (#2544)",
           "row tested: cmp's nan_order (#2544)",
           "row tested: cmp's zero_sign (#2544)"
@@ -553,6 +605,8 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_equality (#2544)",
           "row tested: cmp's nan_order (#2544)",
           "row tested: cmp's zero_sign (#2544)"
@@ -568,6 +622,8 @@
     "engines": {
       "duckdb": {
         "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_order (#1985)",
           "row tested: cmp's zero_sign (#1985)"
         ],
@@ -576,6 +632,8 @@
       },
       "polars": {
         "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_equality (#2544)",
           "row tested: cmp's nan_order (#2544)",
           "row tested: cmp's zero_sign (#2544)"
@@ -592,6 +650,8 @@
       },
       "spark": {
         "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: cmp's nan_equality (#2544)",
           "row tested: cmp's nan_order (#2544)",
           "row tested: cmp's zero_sign (#2544)"
@@ -629,6 +689,7 @@
     "engines": {
       "duckdb": {
         "causes": [
+          "row tested: agg.quant's nan_creation (#6135)",
           "row tested: agg.quant's nan_order (#1985)",
           "row tested: agg.quant's quantile_interp (#1985)"
         ],
@@ -637,6 +698,7 @@
       },
       "polars": {
         "causes": [
+          "row tested: agg.quant's nan_creation (#6135)",
           "row tested: agg.quant's nan_order (#2544)",
           "row tested: agg.quant's quantile_interp (#2544)"
         ],
@@ -649,6 +711,7 @@
       },
       "spark": {
         "causes": [
+          "row tested: agg.quant's nan_creation (#6135)",
           "row tested: agg.quant's nan_order (#2544)",
           "row tested: agg.quant's quantile_interp (#2544)"
         ],
@@ -755,7 +818,10 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: fp.arith's float_overflow (#1985)",
+          "row tested: fp.arith's nan_creation (#6135)",
           "row tested: fp.arith's rounding (#1985)",
           "row tested: fp.arith's zero_sign (#1985)"
         ],
@@ -765,6 +831,10 @@
       "polars": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
+          "row tested: fp.arith's float_overflow (#6135)",
+          "row tested: fp.arith's nan_creation (#6135)",
           "row tested: fp.arith's zero_sign (#2544)"
         ],
         "class": "observed",
@@ -777,6 +847,10 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
+          "row tested: fp.arith's float_overflow (#6135)",
+          "row tested: fp.arith's nan_creation (#6135)",
           "row tested: fp.arith's zero_sign (#2544)"
         ],
         "class": "observed",
@@ -792,6 +866,8 @@
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
           "row tested: agg.fsum's empty_group_aggregates (#1985)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: win.agg's window_sum_algo (#1985)"
         ],
         "class": "observed",
@@ -800,6 +876,8 @@
       "polars": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: win.agg's window_sum_algo (#2544)"
         ],
         "class": "shim",
@@ -813,6 +891,8 @@
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
           "row tested: agg.fsum's empty_group_aggregates (#2544)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)",
           "row tested: win.agg's window_sum_algo (#2544)"
         ],
         "class": "observed",
@@ -827,15 +907,20 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "robust only by the engine's facts (#1045)",
           "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "row tested: agg.var's nan_creation (#6135)",
+          "row tested: agg.var's rounding (#1985)",
+          "row tested: agg.var's stat_algo (#1985)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.var's float_overflow (#6135)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -847,7 +932,8 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -862,14 +948,18 @@
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
           "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "row tested: agg.var's nan_creation (#6135)",
+          "row tested: agg.var's rounding (#1985)",
+          "row tested: agg.var's stat_algo (#1985)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.var's float_overflow (#6135)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -884,7 +974,8 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -943,12 +1034,20 @@
   "sum-cap-approx": {
     "engines": {
       "duckdb": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "causes": [
@@ -958,8 +1057,12 @@
         "outcome": "tested"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "bound",
@@ -1016,14 +1119,18 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1034,7 +1141,9 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1047,14 +1156,18 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1068,7 +1181,9 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1081,14 +1196,18 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1102,7 +1221,9 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1161,12 +1282,20 @@
   "sum-within-rel-cap": {
     "engines": {
       "duckdb": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "causes": [
@@ -1176,8 +1305,12 @@
         "outcome": "tested"
       },
       "spark": {
+        "causes": [
+          "row tested: agg.fsum's float_overflow (#6135)",
+          "row tested: agg.fsum's nan_creation (#6135)"
+        ],
         "class": "observed",
-        "outcome": "proved"
+        "outcome": "tested"
       }
     },
     "pattern": "observation",
@@ -1254,15 +1387,20 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "robust only by the engine's facts (#1045)",
           "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "row tested: agg.var's nan_creation (#6135)",
+          "row tested: agg.var's rounding (#1985)",
+          "row tested: agg.var's stat_algo (#1985)"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
+          "row tested: agg.var's float_overflow (#6135)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1274,7 +1412,8 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's nan_creation (#6135)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1287,19 +1426,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 (tested) of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 (tested) of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 (tested) of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 (tested) of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       }
     },
     "pattern": "observation",

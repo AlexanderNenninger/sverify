@@ -1054,7 +1054,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-R15-double-arith",
      "duckdb-R15-double-modulus",
@@ -1063,6 +1063,8 @@
      "duckdb-float-sum-order"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.duckdb_shim_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "nan_creation",
     "q": {},
     "rerun": {},
@@ -1074,9 +1076,8 @@
      "duckdb-R4",
      "duckdb-float-sum-order"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.duckdb_shim_sound",
     "version": "2.0.0"
    },
    {
@@ -1376,13 +1377,15 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-avg-int",
      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
      "duckdb-avg-int-rendering"
     ],
     "group": null,
+    "issue": 1985,
+    "note": "`Shim.avg_trunc` proves the value. What runs on the engine is tested.",
     "option": "avg_int_result",
     "q": {},
     "rerun": {},
@@ -1392,9 +1395,8 @@
      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
      "duckdb-avg-int-rendering"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 1985,
     "shim": "int_avg",
-    "theorem": "Shim.avg_trunc",
     "version": "2.0.0"
    },
    {
@@ -1619,11 +1621,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-R13"
     ],
     "group": null,
+    "issue": 1985,
+    "note": "`Lowering.duckdb_exact` proves the value. What runs on the engine is tested.",
     "option": "negative_start",
     "q": {},
     "rerun": {},
@@ -1631,9 +1635,8 @@
     "rerun_facts": [
      "duckdb-R13"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 1985,
     "shim": null,
-    "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
    },
    {
@@ -1738,7 +1741,7 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
@@ -1747,6 +1750,8 @@
      "duckdb-stat-arg-types"
     ],
     "group": null,
+    "issue": 1985,
+    "note": "`FloatBounds.StdModel.core_cov_chan` proves the value. What runs on the engine is tested.",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -1766,9 +1771,8 @@
      "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 1985,
     "shim": null,
-    "theorem": "FloatBounds.StdModel.core_cov_chan",
     "version": "2.0.0"
    },
    {
@@ -2205,6 +2209,35 @@
      ],
      "kind": "oneOf"
     },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-R15-math-domain",
+     "duckdb-float-math-double"
+    ],
+    "group": "fp.pow",
+    "issue": 6135,
+    "note": "`Lowering.duckdb_exact` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R15-math-domain",
+     "duckdb-float-math-double"
+    ],
+    "rerun_issue": 6135,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN"
+     ],
+     "kind": "oneOf"
+    },
     "class": "shim",
     "deterministic": true,
     "evidence": "tested",
@@ -2296,12 +2329,14 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-sum-partial-overflow",
      "duckdb-double-overflow"
     ],
     "group": "agg.fsum",
+    "issue": 6135,
+    "note": "`Shim.sum_unexplained` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -2310,9 +2345,8 @@
      "duckdb-sum-partial-overflow",
      "duckdb-double-overflow"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Shim.sum_unexplained",
     "version": "2.0.0"
    },
    {
@@ -2376,14 +2410,15 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-var-stddev",
      "duckdb-var-pop-one-value",
      "duckdb-stat-arg-types"
     ],
     "group": "agg.var",
-    "note": "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257).",
+    "issue": 1985,
+    "note": "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257). `Stat.nanGuard_varStat` proves the value. What runs on the engine is tested.",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -2401,9 +2436,8 @@
      "duckdb-var-pop-one-value",
      "duckdb-stat-arg-types"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 1985,
     "shim": "nan_through",
-    "theorem": "Stat.nanGuard_varStat",
     "version": "2.0.0"
    }
   ],
@@ -2417,7 +2451,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-int-arith",
      "polars-int-divide",
@@ -2425,6 +2459,8 @@
      "polars-int-mod-overflow"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "overflow",
     "q": {},
     "rerun": {},
@@ -2435,9 +2471,8 @@
      "polars-int-abs",
      "polars-int-mod-overflow"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2449,13 +2484,15 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-int-divide",
      "polars-int-modulus",
      "polars-double-modulus"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_division_by_zero",
     "q": {},
     "rerun": {},
@@ -2465,9 +2502,8 @@
      "polars-int-modulus",
      "polars-double-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2479,11 +2515,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-divide"
     ],
     "group": "fp.div",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_division_by_zero",
     "q": {},
     "rerun": {},
@@ -2491,9 +2529,8 @@
     "rerun_facts": [
      "polars-double-divide"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2505,13 +2542,15 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-int-divide",
      "polars-int-modulus",
      "polars-double-modulus"
     ],
     "group": "fp.mod",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_division_by_zero",
     "q": {},
     "rerun": {},
@@ -2521,9 +2560,8 @@
      "polars-int-modulus",
      "polars-double-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2535,7 +2573,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-divide",
      "polars-atan2",
@@ -2544,6 +2582,8 @@
      "polars-math-domain"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -2555,9 +2595,8 @@
      "polars-int-pow-exponent",
      "polars-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2571,7 +2610,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-divide",
      "polars-atan2",
@@ -2580,6 +2619,8 @@
      "polars-math-domain"
     ],
     "group": "fp.atan2",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -2591,9 +2632,8 @@
      "polars-int-pow-exponent",
      "polars-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2602,7 +2642,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-divide",
      "polars-atan2",
@@ -2611,6 +2651,8 @@
      "polars-math-domain"
     ],
     "group": "int.div",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -2622,9 +2664,8 @@
      "polars-int-pow-exponent",
      "polars-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2633,7 +2674,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-divide",
      "polars-atan2",
@@ -2642,6 +2683,8 @@
      "polars-math-domain"
     ],
     "group": "int.pow",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -2653,9 +2696,8 @@
      "polars-int-pow-exponent",
      "polars-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -2988,7 +3030,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-arith",
      "polars-nonfinite-aggregates",
@@ -2997,6 +3039,8 @@
      "polars-double-scalar-divisor"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "nan_creation",
     "q": {},
     "rerun": {},
@@ -3008,9 +3052,8 @@
      "polars-double-modulus",
      "polars-double-scalar-divisor"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -3022,13 +3065,15 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-double-arith",
      "polars-double-divide",
      "polars-nonfinite-aggregates"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Shim.makes_infinite` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -3038,9 +3083,8 @@
      "polars-double-divide",
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Shim.makes_infinite",
     "version": "2.2.0"
    },
    {
@@ -3248,12 +3292,13 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-min-max-nan"
     ],
     "group": "agg.order",
-    "note": "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame.",
+    "issue": 2544,
+    "note": "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame. `Polars.max_nan_greatest` proves the value. What runs on the engine is tested.",
     "option": "nan_order",
     "q": {},
     "rerun": {},
@@ -3261,9 +3306,8 @@
     "rerun_facts": [
      "polars-min-max-nan"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "max_nan_greatest",
-    "theorem": "Polars.max_nan_greatest",
     "version": "2.2.0"
    },
    {
@@ -3423,7 +3467,7 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-var-std-streaming",
      "polars-cov",
@@ -3433,7 +3477,8 @@
      "polars-corr-degenerate-ungrouped"
     ],
     "group": null,
-    "note": "COVAR_* and CORR: Polars's cov and corr meet StatProps on finite values (FloatBounds.StdModel.core_cov_polars, core_corr_polars; ruling 271). The run writes the NULL and NaN cases itself (Polars.corr_degenerate_null, Polars.covGuard_covStat; ruling 374).",
+    "issue": 2544,
+    "note": "COVAR_* and CORR: Polars's cov and corr meet StatProps on finite values (FloatBounds.StdModel.core_cov_polars, core_corr_polars; ruling 271). The run writes the NULL and NaN cases itself (Polars.corr_degenerate_null, Polars.covGuard_covStat; ruling 374). `FloatBounds.StdModel.core_cov_polars` proves the value. What runs on the engine is tested.",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -3454,9 +3499,8 @@
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "corr_degenerate_null",
-    "theorem": "FloatBounds.StdModel.core_cov_polars",
     "version": "2.2.0"
    },
    {
@@ -3498,12 +3542,14 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-avg-int",
      "polars-avg-int-rendering"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "`Polars.avg_int_declared` proves the value. What runs on the engine is tested.",
     "option": "avg_int_result",
     "q": {},
     "rerun": {},
@@ -3512,9 +3558,8 @@
      "polars-avg-int",
      "polars-avg-int-rendering"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "avg_int_declared",
-    "theorem": "Polars.avg_int_declared",
     "version": "2.2.0"
    },
    {
@@ -3607,7 +3652,7 @@
     },
     "class": "refines",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-sort-stability-streaming",
      "polars-first-last",
@@ -3615,6 +3660,8 @@
      "polars-window-values"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "`Polars.tie_order` proves the value. What runs on the engine is tested.",
     "option": "tie_order",
     "q": {},
     "rerun": {
@@ -3627,9 +3674,8 @@
      "polars-rank",
      "polars-window-values"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Polars.tie_order",
     "version": "2.2.0"
    },
    {
@@ -3892,11 +3938,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-decimal-modulus"
     ],
     "group": "dec.mod",
+    "issue": 6135,
+    "note": "`Rel.polars_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_division_by_zero",
     "q": {},
     "rerun": {},
@@ -3904,9 +3952,8 @@
     "rerun_facts": [
      "polars-decimal-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.polars_sound",
     "version": "2.2.0"
    },
    {
@@ -3918,12 +3965,14 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-decimal-arith",
      "polars-decimal-casts"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "`Polars.decimal_round_half_away` proves the value. What runs on the engine is tested.",
     "open_scope": {
      "groups": [
       "dec.arith",
@@ -3939,9 +3988,8 @@
      "polars-decimal-arith",
      "polars-decimal-casts"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "decimal_round_half_away",
-    "theorem": "Polars.decimal_round_half_away",
     "version": "2.2.0"
    },
    {
@@ -4122,12 +4170,14 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-sum-int",
      "polars-decimal-arith"
     ],
     "group": "agg.isum",
+    "issue": 6135,
+    "note": "`Polars.sum_leaves_i64` is about the guard. What runs on the engine is tested.",
     "option": "overflow",
     "q": {},
     "rerun": {},
@@ -4136,9 +4186,8 @@
      "polars-sum-int",
      "polars-decimal-arith"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Polars.sum_leaves_i64",
     "version": "2.2.0"
    },
    {
@@ -4227,13 +4276,14 @@
     },
     "class": "refines",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-zero-order",
      "polars-min-max-zero"
     ],
     "group": "agg.order",
-    "note": "Over a window the fold keeps either zero of a frame's two.",
+    "issue": 2544,
+    "note": "Over a window the fold keeps either zero of a frame's two. `Polars.min_ignore_nan` proves the value. What runs on the engine is tested.",
     "option": "zero_sign",
     "q": {},
     "rerun": {
@@ -4244,9 +4294,8 @@
      "polars-zero-order",
      "polars-min-max-zero"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Polars.min_ignore_nan",
     "version": "2.2.0"
    },
    {
@@ -4388,12 +4437,14 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-sum-partial-overflow",
      "polars-nonfinite-aggregates"
     ],
     "group": "agg.fsum",
+    "issue": 6135,
+    "note": "`Shim.sum_unexplained` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -4402,9 +4453,8 @@
      "polars-sum-partial-overflow",
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Shim.sum_unexplained",
     "version": "2.2.0"
    },
    {
@@ -4416,11 +4466,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-nonfinite-aggregates"
     ],
     "group": "agg.var",
+    "issue": 6135,
+    "note": "`Polars.agg_makes_infinite` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -4428,9 +4480,8 @@
     "rerun_facts": [
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Polars.agg_makes_infinite",
     "version": "2.2.0"
    },
    {
@@ -4442,11 +4493,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-nonfinite-aggregates"
     ],
     "group": "agg.stat",
+    "issue": 6135,
+    "note": "`Polars.agg_makes_infinite` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -4454,9 +4507,8 @@
     "rerun_facts": [
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Polars.agg_makes_infinite",
     "version": "2.2.0"
    },
    {
@@ -4468,11 +4520,13 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "polars-decimal-arith"
     ],
     "group": "dec.div",
+    "issue": 2544,
+    "note": "`Polars.decimal_div_half_away` proves the value. What runs on the engine is tested.",
     "option": "decimal_rescale",
     "q": {},
     "rerun": {},
@@ -4480,9 +4534,8 @@
     "rerun_facts": [
      "polars-decimal-arith"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "decimal_div_half_away",
-    "theorem": "Polars.decimal_div_half_away",
     "version": "2.2.0"
    }
   ],
@@ -5631,13 +5684,15 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-int-divide",
      "spark-int-modulus",
      "spark-double-modulus"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.spark_sound_or_raises` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_division_by_zero",
     "q": {},
     "rerun": {},
@@ -5647,9 +5702,8 @@
      "spark-int-modulus",
      "spark-double-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.spark_sound_or_raises",
     "version": "4.3.0"
    },
    {
@@ -5688,7 +5742,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-math-domain",
      "spark-double-divide",
@@ -5696,6 +5750,8 @@
      "spark-int-pow"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.spark_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -5706,9 +5762,8 @@
      "spark-int-divide",
      "spark-int-pow"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -5727,7 +5782,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-math-domain",
      "spark-double-divide",
@@ -5735,6 +5790,8 @@
      "spark-int-pow"
     ],
     "group": "int.div",
+    "issue": 6135,
+    "note": "`Rel.spark_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -5745,9 +5802,8 @@
      "spark-int-divide",
      "spark-int-pow"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -5871,11 +5927,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-int-modulus"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.spark_sound` proves the value. What runs on the engine is tested.",
     "option": "min_mod_neg_one",
     "q": {},
     "rerun": {},
@@ -5883,9 +5941,8 @@
     "rerun_facts": [
      "spark-int-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -6010,7 +6067,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-double-arith",
      "spark-nonfinite-aggregates",
@@ -6018,6 +6075,8 @@
      "spark-double-modulus"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Rel.spark_sound` covers the values where the profile does not raise. The check that raises is the translation's, and tested.",
     "option": "nan_creation",
     "q": {},
     "rerun": {},
@@ -6028,9 +6087,8 @@
      "spark-double-divide",
      "spark-double-modulus"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -6042,13 +6100,15 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-double-arith",
      "spark-double-divide",
      "spark-nonfinite-aggregates"
     ],
     "group": null,
+    "issue": 6135,
+    "note": "`Shim.makes_infinite` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -6058,9 +6118,8 @@
      "spark-double-divide",
      "spark-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Shim.makes_infinite",
     "version": "4.3.0"
    },
    {
@@ -6136,12 +6195,14 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-zero-sign",
      "spark-float-power-atan2"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
+    "note": "The lowering has no entry for the function (`Lowering.spark_refuses`).",
     "option": "round_zero_sign",
     "q": {},
     "rerun": {},
@@ -6150,9 +6211,8 @@
      "spark-zero-sign",
      "spark-float-power-atan2"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -6164,13 +6224,15 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-math-domain",
      "spark-elem-rounding",
      "spark-float-power-atan2"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "The lowering has no entry for the function (`Lowering.spark_refuses`).",
     "option": "pow_one_inf",
     "q": {},
     "rerun": {},
@@ -6180,9 +6242,8 @@
      "spark-elem-rounding",
      "spark-float-power-atan2"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -6353,7 +6414,7 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-covar",
      "spark-covar-zero-sign",
@@ -6361,7 +6422,8 @@
      "spark-stat-merge-depth"
     ],
     "group": null,
-    "note": "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth).",
+    "issue": 2544,
+    "note": "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth). `FloatBounds.StdModel.core_cov_spark` proves the value. What runs on the engine is tested.",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -6380,9 +6442,8 @@
      "spark-corr",
      "spark-stat-merge-depth"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "FloatBounds.StdModel.core_cov_spark",
     "version": "4.3.0"
    },
    {
@@ -6423,11 +6484,13 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-avg-int"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "`Shim.avg_trunc` proves the value. What runs on the engine is tested.",
     "option": "avg_int_result",
     "q": {},
     "rerun": {},
@@ -6435,9 +6498,8 @@
     "rerun_facts": [
      "spark-avg-int"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "int_avg_decimal",
-    "theorem": "Shim.avg_trunc",
     "version": "4.3.0"
    },
    {
@@ -6672,11 +6734,13 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-substring"
     ],
     "group": null,
+    "issue": 2544,
+    "note": "`Rel.spark_sound` proves the value. What runs on the engine is tested.",
     "option": "negative_start",
     "q": {},
     "rerun": {},
@@ -6684,9 +6748,8 @@
     "rerun_facts": [
      "spark-substring"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -6755,12 +6818,14 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-decimal-negate",
      "spark-decimal-arith"
     ],
     "group": "dec.arith",
+    "issue": 2544,
+    "note": "`Spark.decimal_negate_sub` proves the value. What runs on the engine is tested.",
     "option": "overflow",
     "q": {},
     "rerun": {},
@@ -6769,9 +6834,8 @@
      "spark-decimal-negate",
      "spark-decimal-arith"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "decimal_negate_sub",
-    "theorem": "Spark.decimal_negate_sub",
     "version": "4.3.0"
    },
    {
@@ -7017,12 +7081,14 @@
     },
     "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-sum-int",
      "spark-exec-parallel"
     ],
     "group": "agg.isum",
+    "issue": 2544,
+    "note": "`Spark.partial_sums_fit` proves the value. What runs on the engine is tested.",
     "option": "overflow",
     "q": {},
     "rerun": {},
@@ -7031,9 +7097,8 @@
      "spark-sum-int",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": "int_sum_decimal",
-    "theorem": "Shim.sum_empty_null",
     "version": "4.3.0"
    },
    {
@@ -7185,12 +7250,14 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-sum-partial-overflow",
      "spark-nonfinite-aggregates"
     ],
     "group": "agg.fsum",
+    "issue": 6135,
+    "note": "`Shim.sum_unexplained` is about the guard. What runs on the engine is tested.",
     "option": "float_overflow",
     "q": {},
     "rerun": {},
@@ -7199,9 +7266,8 @@
      "spark-sum-partial-overflow",
      "spark-nonfinite-aggregates"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 6135,
     "shim": null,
-    "theorem": "Shim.sum_unexplained",
     "version": "4.3.0"
    },
    {
@@ -7311,13 +7377,15 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-zero-sign",
      "spark-float-power-atan2",
      "spark-math-domain"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
+    "note": "The lowering has no entry for the function (`Lowering.spark_refuses`).",
     "option": "zero_sign",
     "q": {},
     "rerun": {},
@@ -7327,9 +7395,8 @@
      "spark-float-power-atan2",
      "spark-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -7344,11 +7411,13 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-elem-rounding"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
+    "note": "The lowering has no entry for the function (`Lowering.spark_refuses`).",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -7356,9 +7425,8 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -7373,11 +7441,13 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-elem-rounding"
     ],
     "group": "fp.pow",
+    "issue": 2544,
+    "note": "The lowering has no entry for the function (`Lowering.spark_refuses`).",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -7385,9 +7455,8 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -9306,6 +9375,31 @@
     }
    },
    {
+    "group": "fp.pow",
+    "option": "on_domain_error",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 6135,
+      "tested": [
+       "duckdb-R15-math-domain",
+       "duckdb-float-math-double"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "int.pow",
     "option": "on_domain_error",
     "row": {
@@ -9445,14 +9539,14 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "duckdb-R15-double-arith",
        "duckdb-R15-double-modulus",
        "duckdb-nonfinite-aggregates",
        "duckdb-R4",
        "duckdb-float-sum-order"
-      ],
-      "proved": "Rel.duckdb_shim_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -9737,12 +9831,12 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 1985,
+      "tested": [
        "duckdb-avg-int",
        "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
        "duckdb-avg-int-rendering"
-      ],
-      "proved": "Shim.avg_trunc"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10018,11 +10112,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "duckdb-sum-partial-overflow",
        "duckdb-double-overflow"
-      ],
-      "proved": "Shim.sum_unexplained"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10091,10 +10185,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 1985,
+      "tested": [
        "duckdb-R13"
-      ],
-      "proved": "Lowering.duckdb_exact"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10190,14 +10284,14 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 1985,
+      "tested": [
        "duckdb-var-stddev",
        "duckdb-covar",
        "duckdb-covar-zero-sign",
        "duckdb-corr",
        "duckdb-stat-arg-types"
-      ],
-      "proved": "FloatBounds.StdModel.core_cov_chan"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10220,12 +10314,12 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 1985,
+      "tested": [
        "duckdb-var-stddev",
        "duckdb-var-pop-one-value",
        "duckdb-stat-arg-types"
-      ],
-      "proved": "Stat.nanGuard_varStat"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10300,13 +10394,13 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-int-arith",
        "polars-int-divide",
        "polars-int-abs",
        "polars-int-mod-overflow"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10327,11 +10421,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-sum-int",
        "polars-decimal-arith"
-      ],
-      "proved": "Polars.sum_leaves_i64"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10352,12 +10446,12 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-int-divide",
        "polars-int-modulus",
        "polars-double-modulus"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10378,10 +10472,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-double-divide"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10402,14 +10496,14 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-double-divide",
        "polars-atan2",
        "polars-int-div-domain",
        "polars-int-pow-exponent",
        "polars-math-domain"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10526,10 +10620,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-decimal-modulus"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10604,14 +10698,14 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-double-arith",
        "polars-nonfinite-aggregates",
        "polars-double-divide",
        "polars-double-modulus",
        "polars-double-scalar-divisor"
-      ],
-      "proved": "Rel.polars_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10895,15 +10989,15 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-var-std-streaming",
        "polars-cov",
        "polars-cov-zero-sign",
        "polars-corr-2",
        "polars-var-bound",
        "polars-corr-degenerate-ungrouped"
-      ],
-      "proved": "FloatBounds.StdModel.core_cov_polars"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10979,10 +11073,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-min-max-nan"
-      ],
-      "proved": "Polars.max_nan_greatest"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11051,11 +11145,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-zero-order",
        "polars-min-max-zero"
-      ],
-      "proved": "Polars.min_ignore_nan"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11076,11 +11170,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-avg-int",
        "polars-avg-int-rendering"
-      ],
-      "proved": "Polars.avg_int_declared"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11200,13 +11294,13 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-sort-stability-streaming",
        "polars-first-last",
        "polars-rank",
        "polars-window-values"
-      ],
-      "proved": "Polars.tie_order"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11489,12 +11583,12 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-double-arith",
        "polars-double-divide",
        "polars-nonfinite-aggregates"
-      ],
-      "proved": "Shim.makes_infinite"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11515,11 +11609,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-sum-partial-overflow",
        "polars-nonfinite-aggregates"
-      ],
-      "proved": "Shim.sum_unexplained"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11540,10 +11634,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-nonfinite-aggregates"
-      ],
-      "proved": "Polars.agg_makes_infinite"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11564,10 +11658,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "polars-nonfinite-aggregates"
-      ],
-      "proved": "Polars.agg_makes_infinite"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11709,11 +11803,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-decimal-arith",
        "polars-decimal-casts"
-      ],
-      "proved": "Polars.decimal_round_half_away"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -11734,10 +11828,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "polars-decimal-arith"
-      ],
-      "proved": "Polars.decimal_div_half_away"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -12759,11 +12853,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-sum-int",
        "spark-exec-parallel"
-      ],
-      "proved": "Shim.sum_empty_null"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -12808,12 +12902,12 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-int-divide",
        "spark-int-modulus",
        "spark-double-modulus"
-      ],
-      "proved": "Rel.spark_sound_or_raises"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -12858,13 +12952,13 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-math-domain",
        "spark-double-divide",
        "spark-int-divide",
        "spark-int-pow"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13078,10 +13172,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-int-modulus"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13154,13 +13248,13 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-double-arith",
        "spark-nonfinite-aggregates",
        "spark-double-divide",
        "spark-double-modulus"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13181,12 +13275,12 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-double-arith",
        "spark-double-divide",
        "spark-nonfinite-aggregates"
-      ],
-      "proved": "Shim.makes_infinite"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13207,11 +13301,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 6135,
+      "tested": [
        "spark-sum-partial-overflow",
        "spark-nonfinite-aggregates"
-      ],
-      "proved": "Shim.sum_unexplained"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13381,12 +13475,12 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-zero-sign",
        "spark-float-power-atan2",
        "spark-math-domain"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13407,10 +13501,10 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-elem-rounding"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13431,11 +13525,11 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-zero-sign",
        "spark-float-power-atan2"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13456,10 +13550,10 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-elem-rounding"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13506,12 +13600,12 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-math-domain",
        "spark-elem-rounding",
        "spark-float-power-atan2"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13717,10 +13811,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-avg-int"
-      ],
-      "proved": "Shim.avg_trunc"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13991,10 +14085,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-substring"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -14090,13 +14184,13 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-covar",
        "spark-covar-zero-sign",
        "spark-corr",
        "spark-stat-merge-depth"
-      ],
-      "proved": "FloatBounds.StdModel.core_cov_spark"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -14221,11 +14315,11 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-decimal-negate",
        "spark-decimal-arith"
-      ],
-      "proved": "Spark.decimal_negate_sub"
+      ]
      },
      "q": {
       "decimals": "exact",

@@ -79,7 +79,7 @@ BinFn.concat	native
 BinFn.strpos	hand-built entry: Substrait.Polars.strposEntry
 BinFn.startsWith	native
 BinFn.endsWith	native
-BinFn.like	native
+BinFn.like	rendered: like_regex (polars-regex)
 BinFn.substr	hand-built entry: Substrait.Polars.substrEntry
 BinFn.trim	rendered: string (polars-trim)
 BinFn.strRepeat	rendered: string (polars-string-functions-missing)
