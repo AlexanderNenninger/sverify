@@ -246,7 +246,7 @@ def test_a_node_computed_again_whole_leaves_no_mark(
 
     @sv.transform()
     def other(t: Any) -> Any:
-        return t.select(x=t.x)  # another plan: the rows are computed again whole
+        return t.filter(t.x > 0).select("x")  # another plan: the rows are computed again whole
 
     other(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
     assert _mark(out) == []
