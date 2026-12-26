@@ -50,6 +50,7 @@ from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
+    from sverify import _quarantine
     from sverify.incremental import IncrementalView
 
 KEEP = 64
@@ -512,6 +513,10 @@ class Sink:
     def _quarantine_default(self) -> Sink | None:
         """Where the rows a node sets aside go when `write` names no
         `quarantine`: a table next to this one, or None (kept in memory)."""
+        return None
+
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        """The table that `_write_quarantine` would replace, or None."""
         return None
 
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:

@@ -182,7 +182,10 @@ an error.
   are decided on the capped plan, and every other issue on the plan as it is
   (`Rel.issuesCapped_sound`). Elsewhere the fit is an inferred assumption
   (`Rel.SumsFit`, `Rel.noIssue_of_sumsFit`), which the SQL checks on the data
-  while the job runs.
+  while the job runs. On data where the `SUM`s fit, a plan whose `SUM`s are cut
+  to their types gives the same rows (`Rel.cutSums_eval`), so an issue only
+  such a `SUM`'s value could cause doesn't happen
+  (`Rel.mayIssuesFit_sound`, `check_unmarked_issues_sound`).
 - Bounds that rule out overflow are inferred
   ([`Infer.lean`](../analysis/Sverify/Analysis/Infer.lean)). The range analysis
   runs backwards from each overflow `Rel.mayIssues` reports, down to base-table

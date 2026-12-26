@@ -280,7 +280,7 @@ place, and what retires it.
 | ε path | `"epsilon"`, `"rows_exact"`, `"margin_checks"` | `SubstraitLean/Epsilon.lean`, `core/Sverify/Core/MarginCheck.lean` | The [float bounds](float-bounds.md) and the threshold rule feed the per-engine verdict and the run-time checks; `check_proved_sound` covers the analysis without them | A second lemma that covers them |
 | manifest | `header.seal`, `Profile.manifest` | `engines/Sverify/Engines/Manifest.lean`, `python/src/sverify/_plugins.py` | That the file a plugin names is the one a build printed. The checker recomputes the seal, a SHA-256 of the contents (toolchain, model and generated-proofs setting included), and refuses a file edited, cut short or merged since. The seal doesn't show that such a build ran or that its proofs were checked, and it has no key, so whoever writes the file can compute it: that rests on the package's publisher, as a plugin's checker binary does. A report names each manifest by package and seal (`checker.manifests`), so that a rebuild that gives the same seal confirms the file | |
 | manifest | `header.model`, `Manifest.claimProblem?` | `SubstraitLean/ManifestLoad.lean` | That the model a manifest's theorems are about is this checker's: a manifest that cites a theorem is refused unless it states the hash of the checker's own model (`substrait-check --model`). One that cites none loads under any model. That its options mean here what they meant where it was printed is trusted: the checker checks only that it knows their names. While the format is a preview, its proofs count as tests | |
-| dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and the `zero_sign` of a class pick (`agg.order`) or of an outermost `+` or `-` of doubles (`fp.arith`) whose column is read only up to its class: under a tie-down, or by a comparison with a literal (`memberRead`, rulings 301 and 517) | A lemma that a read outside `liveReads` can't change the output up to its observation |
+| dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, a comparison's or a key's NaN and zeros where no compared value may hold a double (`holdsDouble`, `doubleKeys`), a call of `cmp` that reads no value (`IS NULL`, `NOT`, `AND`, `OR`: `Ctor.valueBlind`), which no table gives another value (proved: `CallExtra.false_of_valueBlind`, `Impl.Within.un_valueBlind`, `Impl.Within.bin_valueBlind`), and the `zero_sign` of a class pick (`agg.order`) or of an outermost `+` or `-` of doubles (`fp.arith`) whose column is read only up to its class: under a tie-down, or by a comparison with a literal (`memberRead`, rulings 301 and 517) | A lemma that a read outside `liveReads` can't change the output up to its observation |
 | Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request, checker binary and loaded manifests, read only from files the user alone can write, so the cache's writers are trusted as the checker is ([how-to-command-line.md](how-to-command-line.md)); a checker named by the environment or a plugin; a manifest named by a plugin, whose rows say what its engine computes: the checker checks their form and the names in them, counts their proofs as tests, and believes the rest; a report read back from a file | |
 | Python glue | `Report.verdict`, `Report._proved`, `Report._verified`, `Report._unproved_reasons` | `python/src/sverify/report.py` | The one place that decides proved from the report's fields: every postcondition `portable` (or `checked`, for `_verified`), and no `errors`, `_transfer`, `needs` or `floats_unmet`. `python/tests/test_trusted_base.py` fails where another module reads `portable` | |
 | Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first, in which a relation's rows change only when dbt builds it ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)). A `ref`'s or `source`'s date and timestamp columns are assumed inside the portable profile's dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (`Connection.put`) and nothing checks under dbt, where dbt reads them ([temporal](portable-semantics.md#temporal)) | |
@@ -382,6 +382,12 @@ Sverify's words claim no more than these theorems give
   no integer or decimal `SUM` of an aggregate leaves its type
   (`Rel.assumedSites_of_sumWraps`,
   [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - `proved_with_checks` also rests on the check of a `SUM` for the issues that
+    happen only where a `SUM` leaves its type (the answer's `rests_on`,
+    [#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)). Where
+    no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
+    happens (`check_unmarked_issues_sound`), so nothing more is trusted than
+    for the `SUM` itself.
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
@@ -480,7 +486,12 @@ Sverify's words claim no more than these theorems give
   is their outside evidence, as the DuckDB replay is DuckDB's.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
-  widths live in the parser.
+  widths live in the parser. The proof of a later step trusts these decimal
+  types: the table that stands for an earlier step's result declares them
+  ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)). No
+  theorem states that a value has no more digits than its type; the tests
+  compare the types with the largest values
+  (`python/tests/test_step_types.py`).
 - A generated lift or lowering entry proves that its template agrees with
   the engine's model (`DuckFn.eval .duckdb f`, the profiles). The template
   and the model are written from the same facts, so a wrong fact gives a
@@ -577,7 +588,12 @@ Sverify's words claim no more than these theorems give
     strings hold fewer than 2³² bytes.
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
-    is a 64-bit integer (`Rel.sumRows`).
+    is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
+    the relation (`aggCap`), so a `COUNT` is below 2⁶³, and a double `SUM` or
+    `AVG` of values with a known range is at most 2⁶³ times the largest of
+    them. Where that rules out an overflow to infinity, the report lists no
+    check for it. An engine leaves its own check out only where its own range
+    shows the result finite ([float bounds](float-bounds.md)).
 
   No machine's memory holds more. Spark's ranking functions are tighter: they
   keep 32-bit counters (Spark v4.3.0, read from its source) and raise
