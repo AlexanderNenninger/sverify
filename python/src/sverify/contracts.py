@@ -373,7 +373,9 @@ def _own_verdict(out: dict, semantics: str) -> dict:
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
     # Where the plan orders values as the portable profile does and this one doesn't, its
     # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
-    orders = [o for o in unbased if o.get("orders")]
+    # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a
+    # comparison alike, never for the order among ties.
+    orders = [{k: v for k, v in o.items() if k != "orders"} for o in unbased if o.get("orders")]
     # The engine's verdict says why a run rests on tests, the translated route's reason at
     # first: a native run's is the profile's own (ruling 527, R7).
     engines = dict(out.get("engines") or {})

@@ -15,6 +15,7 @@ import pytest
 
 import sverify as sv
 from sverify._lean_eval import inline_tables, lean_rows
+from sverify.contracts import _own_verdict
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
 
@@ -224,3 +225,38 @@ def test_the_refusal_names_the_portable_semantics() -> None:
     line = report.meaning.line(portable=True)
     assert "list_null_order" in line and 'semantics="portable"' in line
     assert "under the portable semantics: proved" in line
+
+
+@pytest.mark.parametrize("name", ["limit", "rank"])
+def test_a_sort_by_a_list_stays_proved_under_duckdb(name: str) -> None:
+    """DuckDB sorts lists as the model does, so its own semantics proves the sort with no
+    postcondition, though it doesn't prove a comparison of the same lists (ruling 575)."""
+    report = sv.verify(QUERIES[name], semantics="duckdb", counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED and not report._transfer
+    assert report.meaning is not None and not report.meaning.open
+
+
+@pytest.mark.parametrize(
+    "row", [("rel.sort", "list_null_order"), ("list.order", "list_null_order")], ids=["sort", "lt"]
+)
+def test_one_rule_unproves_an_open_order(row: tuple[str, str]) -> None:
+    """A sort's key and a comparison reach "unproved" by one mark of the checker's, which the
+    report doesn't show. An open option without the mark leaves the plan's verdict alone."""
+    group, option = row
+    opened = {"group": group, "option": option, "duckdb": ["LEAST"], "basis": None}
+
+    def own(options: list[dict]) -> dict:
+        meaning = {"profile": "duckdb", "raises": [], "raises_tested": [], "options": options}
+        meaning |= {"ensures": [], "keys": []}
+        return _own_verdict({"ensures": [], "keys": [], "meaning": meaning}, "duckdb")
+
+    assert own([{**opened, "orders": True}])["transfer"] == {"ok": False, "failures": [opened]}
+    assert "transfer" not in own([opened])
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+def test_ties_leave_a_sort_proved(semantics: Any) -> None:
+    """The order among equal keys is open under a proved plan: it is no order of values that the
+    profile leaves open (ruling 575)."""
+    report = sv.verify(D.order_by(D.i).select("x"), semantics=semantics, counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED and not report._transfer
