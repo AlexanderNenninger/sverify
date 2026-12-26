@@ -708,8 +708,12 @@ def test_versions_continue_through_a_stored_node_in_memory(tmp_path):
     f.add({"id": 3, "ts": 30, "amount": 50})
     node.refresh()
     restarted = job()
+    # The same rows under another number: their digest tells (#6086).
     w = restarted.refresh()["ids"].write
-    assert w is not None and w.mode == "overwrite" and w.contract.sources == {"mid": 3}
+    assert w is not None and w.mode == "skipped"
+    f.add({"id": 4, "ts": 40, "amount": 60})
+    w = restarted.refresh()["ids"].write
+    assert w is not None and w.mode == "merge" and w.contract.sources == {"mid": 4}
 
 
 def test_a_contract_with_fields_it_does_not_know():
