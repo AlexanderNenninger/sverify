@@ -90,9 +90,11 @@ The theorems don't describe sverify in three cases:
 - A node that reads the clock, such as `CURRENT_DATE`. Each refresh computes
   it again and replaces its table, also at a source version that is already
   stored.
-- A source that cannot restore, whose first read after a restart has other
-  contents than the record. The model resumes there and writes a change.
-  sverify computes the node again and replaces the table.
+- A restart that can't resume from the record. A durable source may no longer
+  hold the changes since the record, nor its table at that version. A source
+  that cannot restore may have other contents at its first read than the
+  record. The models resume in both cases. sverify computes the node again and
+  replaces the table, and the report says `computed: could not resume from`.
 
 ## The one limit
 
