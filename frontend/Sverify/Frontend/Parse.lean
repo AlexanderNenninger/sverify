@@ -3694,7 +3694,7 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
 
 -- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0`: a `BIGINT` agrees, an `INTEGER` doesn't. A
 -- double keeps its own width in either order, and a `BIGINT` remainder agrees.
-#guard
+#guard letI := Boxes.Ambient.none
   let column := Json.mkObj [("selection", Json.mkObj [])]
   let wide := Json.mkObj [("cast", Json.mkObj
     [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
