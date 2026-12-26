@@ -17,8 +17,8 @@ open scoped Substrait.DuckDB
 
 /-- Snowflake's entry for the checker. Its table says more than `Rel.AllowedI`
 reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
-join keys, where it allows IEEE's two zeros, which Snowflake's keys may not
-tell apart. It is pending a shim. -/
+join keys, where it allows both one zero, as Snowflake's groups and joins have it,
+and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`). -/
 def snowflake : EngineEntry :=
   (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
     Profile.snowflake.rows

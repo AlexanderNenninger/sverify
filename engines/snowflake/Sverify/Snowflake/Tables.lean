@@ -59,6 +59,8 @@ def Profile.snowflake.table : ProfileTable where
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["IEEE"]),
+    -- Groups and joins hold the two zeros as one; a window's partition may not.
+    (some "rel.keys", "zero_sign", .oneOf ["IEEE", "ONE_ZERO"]),
     (none, "round_zero_sign", .oneOf ["POSITIVE"]),
     (some "fp.floor", "round_zero_sign", .oneOf ["POSITIVE", "IEEE"]),
     (some "fp.atan2", "round_zero_sign", .oneOf ["IEEE"]),
@@ -136,6 +138,12 @@ def Profile.snowflake.obs : ObsTable := [
   (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
   (some "agg.stat", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-008"]).tracking 3854),
   (none, "zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"]).tracking 3854),
+  (some "rel.sort", "zero_sign", ((ObsRow.shimmed "canon_key"
+    "a double's sort key written with one zero" ["sf-ev-047"]).valueBy
+    "Snowflake.canon_key").tracking 3854),
+  (some "rel.keys", "zero_sign", ({ ObsRow.shimmed "canon_key"
+    "a double's partition key written with one zero" ["sf-ev-047"] with
+    note := "Groups and joins hold the two zeros as one natively. A window partitions by the written key, whose value `Snowflake.canon_key` proves. What runs on the engine is tested." } : ObsRow).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
@@ -191,8 +199,8 @@ def Profile.snowflake.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["sf-ev-047", "sf-ev-015"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["sf-ev-047", "sf-ev-015"],
   rerunExactOn (some "cmp") "zero_sign" ["sf-ev-047"],
-  -- A sort puts `-0.0` before `0.0` on every run. The table takes the option-wide `IEEE` there,
-  -- so a plan that sorts by a double stays open under Snowflake's semantics (#6160).
+  -- The table takes the option-wide `IEEE` at a sort, what Snowflake does. The writer's key
+  -- (`canon_key`) ties the two zeros, on every run alike (#6160).
   rerunExactOn (some "rel.sort") "zero_sign" ["sf-ev-047"],
   rerunExactOn (some "fp.arith") "zero_sign" ["sf-ev-048", "sf-ev-017"],
   rerunExactOn (some "fp.div") "zero_sign" ["sf-ev-048", "sf-ev-017"],
@@ -227,6 +235,7 @@ def Profile.snowflake.rows : EngineProfile :=
     executes := "batch", exactRuns := none, ownVerdict := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
+      ("canon_key", .expression),
       ("null_order", .argument), ("sort on the keys", .sort)],
     sameLibm := [],
     elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),
