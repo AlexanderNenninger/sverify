@@ -496,7 +496,7 @@ A refresh can delete stored rows, or store totals that are too small, when all t
 - the refresh is the first one after a restart.
 
 The table then holds only what the sources return now. The report may say only "resumed". Keep the old rows in the
-source. `audit=True` doesn't stop such a refresh, so the advice of the entry before this one doesn't protect this node. We ran it with Delta on DuckDB and
+source. `audit=True` doesn't stop every such refresh, so don't rely on the advice of the entry before this one here. We ran it with Delta on DuckDB and
 Polars, not with Iceberg or Spark. 0.12.1 does the same.
 
 ### Other known issues
