@@ -477,6 +477,11 @@ Spark, in a proved plan ([#5630](https://github.com/AlexanderNenninger/sverify/i
 - In SQL, if a query with a subquery contains the same `CASE` of nothing but `NULL`s twice, as in
   `coalesce(x, x, '007')` where `x` is
   `CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END`. Write `NULL::VARCHAR` in its place.
+- In SQL, if one step has a subquery in its select list and a typed `NULL` as another column, and a later step
+  puts a constant beside that column: `coalesce(o, '007')` over
+  `SELECT a, (SELECT max(a) FROM u) AS n, NULL::VARCHAR AS o FROM t` gives 7, and a table stored from it holds 7.
+  Write a plain `NULL AS o`, or move the subquery into a step of its own. A cast in the later step doesn't help.
+  The later step isn't needed for the wrong column type: without it, the column of `NULL`s is stored as `BIGINT`.
 
 #### An `ENUM` column is read as text
 
