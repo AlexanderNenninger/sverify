@@ -1266,8 +1266,8 @@ class _Kept:
         log = (
             self.log.emptied(version) if change is None else self.log.plus(version, _Write(*change))
         )
-        self.version, self.log, self.table, self.at = version, log, table, at
-        self.other, self._digest = None, None
+        self._digest = None  # first, so that no new rows ever have an old digest
+        self.version, self.log, self.table, self.at, self.other = version, log, table, at, None
 
     def _resume_after(self, version: int, cursor: object = None, digest: object = None) -> None:
         """Number the versions above `version`, which a sink downstream
