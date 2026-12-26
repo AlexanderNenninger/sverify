@@ -193,9 +193,6 @@ theorem key_of_isRef {c : Int} (h : F.IsRef c) : F.key c = 2 * c := by
   have h2 : c ≠ F.negNan := fun e => F.not_isRef_negNan (e ▸ h)
   simp [key, h1, h2]
 
-theorem key_le_iff {a b : Int} (ha : F.IsRef a) (hb : F.IsRef b) : F.key a ≤ F.key b ↔ a ≤ b := by
-  rw [F.key_of_isRef ha, F.key_of_isRef hb]; omega
-
 /-- `-0.0` is right below `+0.0`, and the negative NaN right below the NaN,
 above `+∞`. -/
 theorem key_negZero : F.key F.negZero + 1 = F.key 0 := by

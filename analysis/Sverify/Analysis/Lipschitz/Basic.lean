@@ -264,12 +264,6 @@ theorem filter_of {P : Row → Prop} {Q Q' : Row → Bool} (h : Relation.NearT t
   let ⟨p, f, hp⟩ := h.forall2_mem hb
   ⟨p.filter Q', (f.filter fun x y r => hQ x y r.1 r.2).imp fun _ _ r => r.1, hp.filter Q'⟩
 
-/-- `map`, with what holds of the right side's rows. -/
-theorem map_of {P : Row → Prop} {f g : Row → Row} (h : Relation.NearT t a b) (hb : ∀ y ∈ b, P y)
-    (hf : ∀ x y, t.Rows x y → P y → t'.Rows (f x) (g y)) : Relation.NearT t' (a.map f) (b.map g) :=
-  let ⟨p, fp, hp⟩ := h.forall2_mem hb
-  ⟨p.map g, fp.map fun x y r => hf x y r.1 r.2, hp.map g⟩
-
 /-- Row by row, results within `t'` concatenated. -/
 theorem bind_of {P : Row → Prop} {f g : Row → Relation} (h : Relation.NearT t a b)
     (hb : ∀ y ∈ b, P y) (hf : ∀ x y, t.Rows x y → P y → Relation.NearT t' (f x) (g y)) :

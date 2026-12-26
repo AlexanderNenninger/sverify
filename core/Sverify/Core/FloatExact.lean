@@ -484,17 +484,6 @@ theorem scaled_ofExact {g : Int} (hg : g.natAbs ≤ maxMag) :
   · simp only [hneg, ↓reduceIte, scaled_neg_posCode hm]
   · simp only [hneg, ↓reduceIte, scaled_posCode hm]
 
-/-- The rounded value keeps the sign. -/
-theorem scaled_ofExact_nonneg {g : Int} (hg : g.natAbs ≤ maxMag) (h : 0 ≤ g) : 0 ≤ scaled (ofExact g) := by
-  rw [scaled_ofExact hg]; simp [show ¬ g < 0 by omega]
-
-theorem scaled_ofExact_nonpos {g : Int} (hg : g.natAbs ≤ maxMag) (h : g ≤ 0) : scaled (ofExact g) ≤ 0 := by
-  rw [scaled_ofExact hg]
-  by_cases hneg : g < 0
-  · simp [hneg]
-  · have : g = 0 := by omega
-    subst this; simp [roundMagDiv_zero]
-
 /-- The rounded value is at most the largest double. -/
 theorem scaled_ofExact_le {g : Int} (hg : g.natAbs ≤ maxMag) : (scaled (ofExact g)).natAbs ≤ maxMag := by
   have hm : roundMagDiv g.natAbs 1 ≤ maxMag := by

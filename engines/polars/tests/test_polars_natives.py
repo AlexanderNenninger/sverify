@@ -16,8 +16,6 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as E
 from sverify_polars import expr
 
-I64_MIN, I64_MAX = -(2**63), 2**63 - 1
-
 
 def _run(df: pl.DataFrame, expr: pl.Expr) -> list:
     return df.lazy().select(expr.alias("o")).collect(engine="streaming")["o"].to_list()

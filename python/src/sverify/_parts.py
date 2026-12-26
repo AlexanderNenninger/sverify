@@ -62,7 +62,6 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from sverify._duckdb import in_process
 from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
@@ -83,6 +82,13 @@ _LOCK = ".lock"
 
 #: The open, locked `_LOCK` of this process's run directory.
 _HELD: Any = None
+
+
+def in_process(pid: int, remove: Callable[..., object], *args: object) -> None:
+    """`remove(*args)` in the process `pid` only: a forked child inherits its
+    parent's exit handlers and finalizers, and the files are the parent's."""
+    if os.getpid() == pid:
+        remove(*args)
 
 
 def _locked(path: str) -> Any:
