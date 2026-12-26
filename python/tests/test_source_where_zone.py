@@ -76,3 +76,51 @@ def test_a_where_reads_the_same_rows_in_every_zone() -> None:
     assert utc["ts >= '2026-01-01'"] == {"filter": [2, 3], "delta": [2, 3], "iceberg": [2, 3]}
     for zone in ZONES[1:]:
         assert _read(zone) == utc, zone
+
+
+NODE = textwrap.dedent(
+    """
+    import datetime as d, json, sys, tempfile, warnings
+    warnings.filterwarnings("ignore")
+    import deltalake, pyarrow as pa
+    import sverify as sv
+    from sverify.io import DeltaSink, DeltaSource
+
+    U = d.timezone.utc
+    ts = [d.datetime(2025, 12, 31, 12, tzinfo=U), d.datetime(2026, 1, 1, 0, 30, tzinfo=U),
+          d.datetime(2026, 1, 2, tzinfo=U), d.datetime(2025, 12, 31, 23, 30, tzinfo=U)]
+    t = pa.table({"id": [1, 2, 3, 5], "ts": pa.array(ts, pa.timestamp("us", "UTC"))})
+    src, out = tempfile.mkdtemp(), tempfile.mkdtemp() + "/o"
+    deltalake.write_deltalake(src, t)
+
+    @sv.transform()
+    def ids(t):
+        return t.select("id", "ts")
+
+    node = ids(DeltaSource(src, where="ts >= '2026-01-01'")).write(DeltaSink(out))
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        node.refresh(engine=sys.argv[1])
+    print(json.dumps({
+        "ids": sorted(deltalake.DeltaTable(out).to_pyarrow_table()["id"].to_pylist()),
+        "warned": [str(w.message)[:80] for w in seen if "where" in str(w.message)],
+    }))
+    """
+)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_node_over_a_where_keeps_utcs_rows_on_a_host_outside_utc(engine: str) -> None:
+    """The issue's example through a refresh: the first refresh of a node over a Delta source
+    with `where="ts >= '2026-01-01'"` stores the rows from midnight UTC in New York, and says
+    nothing about the host's zone (Polars lost row 2 before, from the first refresh)."""
+    pytest.importorskip(engine)
+    done = subprocess.run(
+        [sys.executable, "-c", NODE, engine],
+        env={**os.environ, "TZ": "America/New_York"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-800:]
+    assert json.loads(done.stdout.splitlines()[-1]) == {"ids": [2, 3], "warned": []}
