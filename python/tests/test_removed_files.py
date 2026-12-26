@@ -17,13 +17,15 @@ from pyarrow.fs import LocalFileSystem
 
 import sverify as sv
 from _engines import PROFILED
+from sverify import incremental
 from sverify._needs import needs_of
 from sverify.engine import plan_json, written_plan
-from sverify.io import DeltaSink, from_files
+from sverify.io import DeltaSink, DeltaSource, from_files
 from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
 
 pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
 SCHEMA = pa.schema([("i", pa.int64()), ("g", pa.int64())])
 GONE = "1 of the 2 files that events had read are gone (a.parquet)"
@@ -744,6 +746,59 @@ def test_a_removed_file_that_no_stored_row_shows_is_not_forgotten(
         two.put("d", more)
     refresh(*job())
     assert two.held(node) == want
+
+
+def matched(e: Any, d: Any) -> Any:
+    return e.semi_join(d, "g").select("i", "g")
+
+
+def both(e: Any, d: Any) -> Any:
+    return e.select("i", "g").union(d.select(i="j", g="g"))
+
+
+@pytest.mark.parametrize("cause", ["sverify changed", "vacuumed"])
+@pytest.mark.parametrize("node", [matched, both])
+def test_a_recompute_nobody_asked_for_needs_the_removed_file(
+    two: Two, node: Any, cause: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stored rows of `matched` don't show that the file is gone, and all of `both` are
+    computed again where the changes of `groups` can't be read."""
+
+    def group(j: int, g: int, mode: Any) -> None:
+        schema = pa.schema([("j", pa.int64()), ("g", pa.int64())])
+        write_deltalake(
+            two.tmp / "deltas", pa.table({"j": [j], "g": [g]}, schema=schema), mode=mode
+        )
+
+    def refresh() -> None:
+        events = from_files(str(two.tmp / "drop"), name="events", schema=SCHEMA)
+        groups = DeltaSource(str(two.tmp / "deltas"), name="groups")
+        step: Any = sv.transform(requires={"e": [], "d": []})(node)
+        sink = DeltaSink(str(two.tmp / node.__name__))
+        step(events, groups).write(sink).refresh(engine=two.engine)
+
+    group(0, 0, "error")
+    two.put("c", {7: 5})
+    refresh()
+    before = two.held(node)
+    two.remove("c")
+    if cause == "vacuumed":
+        group(0, 0, "overwrite")
+        DeltaTable(two.tmp / "deltas").vacuum(0, dry_run=False, enforce_retention_duration=False)
+    else:
+        changes = (*incremental.MEANING_CHANGES, "#0")
+        monkeypatch.setattr(incremental, "MEANING_CHANGES", changes)
+    with pytest.raises(SinkKept) as e:
+        refresh()
+    if (node, cause) != (both, "sverify changed"):  # which names its lost rows
+        assert "c.parquet" in str(e.value) and BACK in str(e.value)
+    assert two.held(node) == before
+    two.put("c", {7: 5})
+    refresh()
+    assert two.held(node) == before
+    group(1, 5, "append")
+    refresh()
+    assert two.held(node) == sorted([*before, (7, 5) if node is matched else (1, 5)])
 
 
 def small(e: Any) -> Any:

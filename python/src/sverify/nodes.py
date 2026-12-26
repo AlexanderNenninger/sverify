@@ -1061,7 +1061,8 @@ def _differing_at_record(
     except _VersionGone:
         return None
     if not rows.num_rows:
-        stage.view._refuse_recompute(changed)
+        own_source = "give this node a source object of its own, or "
+        stage.view._refuse_recompute("" if changed else own_source)
     return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
 
 
@@ -1592,6 +1593,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             )
         return
     if not missing.num_rows:
+        view._refuse_recompute()
         return
     gone = (
         f"{names} no longer returns the rows they came from"
@@ -1726,6 +1728,8 @@ class _Stage:
             same = (apart or failed is not None) and _refuse_forgotten(
                 node, leaves, engine, sink, found, target, stage.view, why or failed or ""
             )
+            if (apart or failed is not None) and not same:  # they couldn't be compared
+                stage.view._refuse_recompute()
             same = same and not _upstream_may_hold_more(leaves)
             if same and apart:
                 stage.view.resumed = f"computed: {why} (stored at {found.location})"

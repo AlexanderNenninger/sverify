@@ -2321,8 +2321,10 @@ class IncrementalView:
         """The tables of which the source had lost files when this view resumed
         from its sink, each with what is gone in words. Empty for a view that
         this process computed: it is right for the files that were left."""
-        if self.stored is None:
-            return {}
+        return {} if self.stored is None else self._lost_files()
+
+    def _lost_files(self) -> dict[str, str]:
+        """`_gone_files`, also for a view that was computed over a sink's record."""
         sources = {t: self.pipeline.sources.get(t) for t in self.tables}
         return {t: lost for t, s in sources.items() if (lost := getattr(s, "_lost", str)())}
 
@@ -2331,6 +2333,10 @@ class IncrementalView:
         rows can't show it (ruling 548, amendment C)."""
         if not (gone := self._gone_files()):
             return
+        if again := [t for t in self.tables if t in stale and t in self.pipeline.sources]:
+            self._refuse_files(
+                f"the changes of {', '.join(again)} can't be read, so all rows are computed again"
+            )
         batch = {t: d for t in self.tables if (d := deltas.get(t)) is not None and d.num_rows}
         changed = {*batch, *(t for t in self.tables if t in stale)}
         deleting = {t for t in changed if t not in batch or negative(batch[t]).num_rows}
@@ -2347,12 +2353,12 @@ class IncrementalView:
         if (gone := self._gone_files()) and self._needed.measured(gone, changed):
             self._refuse_files(_MEASURE)
 
-    def _refuse_recompute(self, changed: bool) -> None:
-        """Refuse to compute the view again, on another read of its sources,
-        where a later batch may need removed files. Its stored rows can agree
-        with the files that are left and still not show it: a row without a
-        partner in a join so far, or a group below the maximum."""
-        if not (gone := self._gone_files()):
+    def _refuse_recompute(self, instead: str = "") -> None:
+        """Refuse to compute the view again, where nobody asked for it and a
+        later batch may need removed files. Its stored rows can agree with the
+        files that are left and still not show it: a row without a partner in a
+        join so far, or a group below the maximum. `instead` is another way out."""
+        if not (gone := self._lost_files()):
             return
         tables = set(self.tables)
         deleting = {
@@ -2362,12 +2368,10 @@ class IncrementalView:
         if why is None and self._needed.measured(gone, tables):
             why = _MEASURE
         if why is not None:
-            self._refuse_files(
-                why, "" if changed else "give this node a source object of its own, or "
-            )
+            self._refuse_files(why, instead)
 
     def _refuse_files(self, why: str, instead: str = "") -> None:
-        gone = "; ".join(self._gone_files().values())
+        gone = "; ".join(self._lost_files().values())
         raise _retention.SinkKept._of_gone_files(
             f"{self.name}: when this run started, {gone}: put them back, and run the job again. "
             f"Nothing was written. The new rows can't be added without those files: {why}. If they "
