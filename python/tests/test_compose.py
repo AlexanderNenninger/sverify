@@ -9,8 +9,8 @@ from ibis import _
 
 import sverify as sv
 from _pipelines import bound_orders, spy_on
-from sverify.conditions import label
-from sverify.contracts import provenance
+from sverify.conditions import label, range_conditions
+from sverify.contracts import _NO_OVERFLOW, provenance
 from sverify.errors import (
     CompositionError,
     PreconditionError,
@@ -18,6 +18,9 @@ from sverify.errors import (
     VerificationError,
 )
 from sverify_dev.examples import orders
+
+#: What a step hands on of `amount` beside its `ensures` (`Provenance.ranges`).
+FITS = [label(c) for c in range_conditions({"amount": _NO_OVERFLOW})]
 
 
 @sv.transform(
@@ -47,7 +50,12 @@ def test_composed_contracts_connect():
     assert report is not None and report.verdict == sv.Verdict.PROVED
     # `doubled` was proved against `paid`'s guarantees, not against `orders`.
     assert report.requires == {
-        "paid": ["(_.amount >= 0)", "(_.amount < 1000000000)", "_.amount.notnull()"]
+        "paid": [
+            "(_.amount >= 0)",
+            "(_.amount < 1000000000)",
+            "_.amount.notnull()",
+            *FITS,
+        ]
     }
     prov = provenance(result)
     assert prov is not None and prov.transform is doubled
@@ -145,7 +153,13 @@ def test_keys_propagate_through_links():
 
     tagged(big(orders))
     assert tagged.report is not None
-    assert tagged.report.requires == {"big": ["unique(id)", "(_.amount < 1000000000)"]}
+    assert tagged.report.requires == {
+        "big": [
+            "unique(id)",
+            "(_.amount < 1000000000)",
+            *FITS,
+        ]
+    }
     with pytest.raises(CompositionError, match=r"tagged needs unique\(id\)"):
         tagged(paid(orders))
 
