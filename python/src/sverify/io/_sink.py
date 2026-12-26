@@ -20,6 +20,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
+from sverify._retention import READ_BACK, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
@@ -647,9 +648,7 @@ class Sink:
         if since is None and view.retired_through is not None:
             since = self._onto_retired(view)
         if since is None and done is not None and self.keeps_retired and not self._reads_back():
-            from sverify.nodes import _refuse_unread_final
-
-            _refuse_unread_final(view, self, done)
+            refuse_unread_final(view, self, done)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -751,10 +750,8 @@ class Sink:
             # A sink that reads back gives none where another writer changed rows.
             if not self.keeps_retired or self._reads_back():
                 return False
-            from sverify.nodes import _dropped
-
             view._take_retention(done.retention, self.location)
-            if done.retention is None and _dropped(view, self):
+            if done.retention is None and may_have_dropped(view, self):
                 view.expired_rows = None  # the record can't say
             return True
         if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
@@ -1291,12 +1288,10 @@ class _Kept:
     def without(self, location: str) -> None:
         """This process has no row of some final buckets that `location` holds:
         an earlier one or another job wrote them."""
-        from sverify.nodes import _READ_BACK
-
         self.other = (
             f"the sink {location} holds final buckets that this process doesn't have, and they "
             "can't be read back, so a node that reads it would miss them. Nothing was written "
-            f"for that node. To let it read them, {_READ_BACK}; or write both nodes to new sinks"
+            f"for that node. To let it read them, {READ_BACK}; or write both nodes to new sinks"
         )
 
     def _table(self) -> pa.Table:

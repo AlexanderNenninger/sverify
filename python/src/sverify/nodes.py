@@ -56,10 +56,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -1322,13 +1324,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return False
 
 
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
-
-
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1344,7 +1339,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1374,43 +1369,6 @@ def _refuse_over_final(
         "and the source may no longer have their rows. Write the node to a new sink instead, "
         f"and keep this one as the record{back}."
     )
-
-
-def _refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
-    """Refuse to replace the rows of `sink`, which keeps retired rows and can't
-    be read back, where its `record` says that rows of its final buckets had
-    left the sources at the last commit, or can't say: the sink has the only
-    copy of those buckets (ruling 573, amendment A). Where none had, `view` had
-    them all then, and a warning says what may be missing since."""
-    kept = record.retention
-    if kept is None and not _dropped(view, sink):
-        return
-    if kept is not None and kept["expired"] == 0:
-        if kept["final_through"] is not None and _UNCOMPARED not in (view.resumed or ""):
-            warnings.warn(
-                f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
-                f"buckets of {kept['column']} too, as {_UNCOMPARED}. Rows of those buckets that "
-                "the sources expired since the last commit are lost from it. To let a restarted "
-                f"job go on from the sink, {_READ_BACK}",
-                SverifyWarning,
-                stacklevel=2,
-            )
-        return
-    holds = "may hold final buckets"
-    if kept is not None and kept["final_through"] is not None:
-        holds = f"holds final buckets of {kept['column']} through {kept['final_through']}"
-    expired = None if kept is None else kept["expired"]
-    count = "doesn't say how many" if expired is None else f"counts {expired}"
-    raise SinkKept(
-        f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
-        "that the sources had expired. The job would replace those buckets with what is left, as "
-        f"{_UNCOMPARED}. Nothing was written. Write the node to a new sink and keep this one as "
-        f"the record. To let a restarted job go on from its sink, {_READ_BACK}"
-    )
-
-
-_UNCOMPARED = "its rows can't be read back, so they weren't compared"
-_READ_BACK = "implement source() and set writes_atomically = True on the sink's class"
 
 
 def _last_record(sink: Sink) -> Stored | None:
@@ -1452,7 +1410,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1588,10 +1546,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(sink.contract()):
         return
-    view.resumed = f"computed: {why}; {_UNCOMPARED}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {_UNCOMPARED}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
