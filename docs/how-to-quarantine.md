@@ -113,7 +113,8 @@ bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
   lists it as already published and kept (`retracted_final`).
 - If you then delete one copy upstream, the other is released. If its bucket is
   final, the bucket stays as it is, whether or not it counts the row
-  (`released_final`).
+  (`released_final`). That includes a row that arrived late: quarantine set it
+  aside before its time was checked, so it doesn't hold the node.
 
 In both cases a recompute over a complete source gives the other answer: it
 leaves out a row that is set aside, and counts one that was released. A

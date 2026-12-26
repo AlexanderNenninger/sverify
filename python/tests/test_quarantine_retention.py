@@ -205,3 +205,6 @@ def test_a_late_copy_set_aside_on_arrival_does_not_reach_a_final_bucket(tmp_path
     assert "held" not in str(done)
     assert job.counts() == {0: 1, 4: 1}
     assert done.nodes[-1].quarantine[-1].released_final == 1
+    job.restart = True
+    job.refresh(ids=True)  # computed again over the complete source, it counts the row
+    assert job.counts() == {0: 2, 4: 1}
