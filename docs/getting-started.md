@@ -545,7 +545,7 @@ The most common, and what sverify does about each:
 
 | Pitfall | What the engines do | sverify |
 |---|---|---|
-| Ties in `ROW_NUMBER`, `LAG`, `LIMIT`, top-N, dedup (44 of the 139 queries) | no engine promises an order among ties; Snowflake and Spark tables have no row order at all | without a key that rules ties out, nothing is proved (`deterministic=False`); Spark SQL is written with ties and a `LIMIT`'s rows open, as the portable semantics allows; asking for Lean's row order (`rows="sequence"`) needs a proved `deterministic=True` |
+| Ties in `ROW_NUMBER`, `LAG`, `LIMIT`, top-N, dedup (44 of the 139 queries) | no engine promises an order among ties; Snowflake and Spark tables have no row order at all | without a key that rules ties out, only what holds for every order of the ties is proved (`deterministic=False`); Spark SQL is written with ties and a `LIMIT`'s rows open, as the portable semantics allows; asking for Lean's row order (`rows="sequence"`) needs a proved `deterministic=True` |
 | NULL join keys | SQL engines never match them; pandas `merge` does, Polars with `nulls_equal=True` | the portable profile's semantics, on every engine; proofs use it (`merchant` is never NULL after `a.merchant = b.merchant`) |
 | Integer division | PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale | each front end's operator keeps its meaning on every engine: DuckDB SQL's `/` divides as doubles (`4699 / 2` is `2349.5`), and Ibis's integer `//` floors (`-7 // 2` is `-4`) |
 | Division by zero (14 queries) | Snowflake and PostgreSQL raise; DuckDB raises by default and returns NULL with `error_on_division_by_zero` off; Polars null or inf | proved impossible, or reported as `may fail` before the job runs |

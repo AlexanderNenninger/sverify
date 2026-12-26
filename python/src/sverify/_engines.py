@@ -3,7 +3,7 @@
 Internal: not part of sverify's public API. Every engine, sverify's own
 among them, is an `EnginePlugin` registered under `sverify.engines`
 (`sverify._builtin`); the sets the rest of sverify reads are derived from
-them here, once, when sverify is imported. Which engines have a profile of
+them here, on their first use. Which engines have a profile of
 their own is the checker's (`substrait-check --options`, `"profiles"`);
 `tests/test_engines_table.py` checks the types that name them (`Engine`,
 `Semantics`) against it.
@@ -44,36 +44,54 @@ CONTEXT_BACKENDS: frozenset[str]
 CONTEXT_REFUSED: Mapping[str, str]
 
 
-def _refresh() -> None:
-    """Derive the sets above from the registry: when sverify is imported, and
-    again when `_plugins.installed` changes it. The public copies
-    (`sverify.engines.ENGINES`, `sverify.sql.DIALECTS`) follow."""
-    global LOCAL, SUPPORTED, DIALECTS, NAMED, MODULES, CONTEXT, CONTEXT_BACKENDS
-    global CONTEXT_REFUSED
+def _derived() -> dict[str, Any]:
+    """The sets above, from the registry."""
     found = plugins()
-    LOCAL = tuple(e for e, p in found.items() if p.runner and p.runner.local)
-    SUPPORTED = tuple(e for e, p in found.items() if p.runner or p.dialect)
-    DIALECTS = tuple(e for e, p in found.items() if p.dialect)
-    NAMED = frozenset(found)
-    MODULES = {e: p.runner.modules if p.runner else () for e, p in found.items()}
-    CONTEXT = frozenset(e for e, p in found.items() if p.profile and p.profile.context_fact)
-    CONTEXT_BACKENDS = frozenset(name for e in CONTEXT for name in (e, *MODULES[e]))
-    CONTEXT_REFUSED = {
-        name: p.profile.context_refused
-        for e, p in found.items()
-        if p.profile and p.profile.context_refused
-        for name in (e, *MODULES[e])
+    modules = {e: p.runner.modules if p.runner else () for e, p in found.items()}
+    context = frozenset(e for e, p in found.items() if p.profile and p.profile.context_fact)
+    return {
+        "LOCAL": tuple(e for e, p in found.items() if p.runner and p.runner.local),
+        "SUPPORTED": tuple(e for e, p in found.items() if p.runner or p.dialect),
+        "DIALECTS": tuple(e for e, p in found.items() if p.dialect),
+        "NAMED": frozenset(found),
+        "MODULES": modules,
+        "CONTEXT": context,
+        "CONTEXT_BACKENDS": frozenset(name for e in context for name in (e, *modules[e])),
+        "CONTEXT_REFUSED": {
+            name: p.profile.context_refused
+            for e, p in found.items()
+            if p.profile and p.profile.context_refused
+            for name in (e, *modules[e])
+        },
     }
-    if (engine := sys.modules.get("sverify.engine")) is not None:
-        vars(engine)["ENGINES"] = LOCAL
-    if (sql := sys.modules.get("sverify.sql")) is not None:
-        vars(sql)["DIALECTS"] = DIALECTS
+
+
+#: The names `_derived` gives.
+_DERIVED = ("LOCAL", "SUPPORTED", "DIALECTS", "NAMED", "MODULES")
+_DERIVED += ("CONTEXT", "CONTEXT_BACKENDS", "CONTEXT_REFUSED")
+
+
+def __getattr__(name: str) -> Any:
+    """The sets above are read from the registry on first use, not when this
+    module is imported: an engine package may import `sverify.engines.Dialect`
+    or `Connection` while the registry loads it (#6018)."""
+    if name not in _DERIVED:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    found = _derived()
+    globals().update(found)
+    return found[name]
+
+
+def _forget() -> None:
+    """Read the sets again on their next use: `_plugins.installed` changed the
+    registry."""
+    for name in _DERIVED:
+        globals().pop(name, None)
     if (engines := sys.modules.get("sverify.engines")) is not None:
-        vars(engines).pop("ENGINES", None)  # read again on first use
+        vars(engines).pop("ENGINES", None)
 
 
-_refresh()
-_ON_CHANGE.append(_refresh)
+_ON_CHANGE.append(_forget)
 
 
 #: The environment variable that names the engine plans run on where a call
@@ -189,7 +207,10 @@ def rows(plugin: Any) -> str:
     """What `plugin`'s runner and dialect write for the rows (`to_sql`'s
     `rows`): its dialect's (`Dialect.rows`), or Lean's order where it writes
     no SQL."""
-    return plugin.dialect().rows if plugin.dialect is not None else "sequence"
+    from sverify import _plugins
+
+    dialect = _plugins.writes(plugin)
+    return "sequence" if dialect is None else dialect.rows
 
 
 def title(engine: str) -> str:

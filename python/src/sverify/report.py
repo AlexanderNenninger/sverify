@@ -856,7 +856,8 @@ class Report:
     and up to the member of each class of doubles (`-0.0` and `0.0`; every
     NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group
     key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of
-    a class, which leaves the result determined. False when rows may tie in
+    a class, which leaves the result determined (up to the class: two runs
+    may give `-0.0` for `0.0`, or another NaN). False when rows may tie in
     the ORDER BY of a window or of an ordered aggregate (`first`, `last`,
     `group_concat`; without an `order_by` every row ties), when a `LIMIT`
     takes rows that tie in its `ORDER BY` or has none, when an expression
@@ -1376,7 +1377,8 @@ class Report:
         """The verified plan as SQL whose meaning is the proof's, in
         `dialect`.
 
-        The SQL keeps every run-time check, as `run` does. Under the default
+        The SQL computes the proved plan; the checks `run` makes on the data first
+        are left to you (see Returns). Under the default
         observation (`rows="multiset"`) a window over ties is written with its
         own sort keys alone for every dialect: which tied row gets which number
         is open in the portable semantics, so any engine's choice is allowed, and
@@ -1409,11 +1411,12 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with. It starts with a comment for each condition that
-            `run` checks on the data before the plan and that this SQL leaves
-            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
-            proved rows only where no group lies within its bound of the
-            threshold (`docs/float-bounds.md`).
+            verified with. It keeps the checks written into the query, such
+            as integers at their declared width. It leaves to you the
+            preconditions, for which it writes no comment, and the margin
+            checks, each with a comment at its start: a `HAVING` on a `SUM`
+            or `AVG` of doubles keeps the proved rows only where no group
+            lies within its bound of the threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -3006,6 +3009,12 @@ class Report:
         """Proved, or unproved only in postconditions checked on the output
         data (`on_unproved="check"`): what a run may take."""
         return not self._unmet_ensures() and self._otherwise_sound
+
+    @property
+    def _standing(self) -> Literal["proved", "checked", "not_proved"]:
+        """What stands behind the plan's rows, in the word that `sverify
+        check` and a refresh both report."""
+        return "proved" if self._proved else "checked" if self._verified else "not_proved"
 
     @property
     def _otherwise_sound(self) -> bool:

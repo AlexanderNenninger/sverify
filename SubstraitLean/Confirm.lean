@@ -16,7 +16,7 @@ proposal carries a script, a plan or both; no script is the empty script. The
 checker replays the script on the transformation first (`Rel.replay`), so the
 plan `s` it gives refines the transformation up to the order of rows on data
 that meets the request (`Rel.replay_sound`). Where the proposal also carries a
-plan `p`, the checker compares the two (`samePlan`):
+plan `p`, the checker compares the two:
 
 * `p == s`: the answer is `s`, proved by the replay;
 * otherwise by #958's normal form (`Rel.samePlan`, ruling 429): `p` refines
@@ -35,6 +35,9 @@ It refuses:
 * a step that does not apply (the answer names it);
 * a proposed plan that reads a table with another schema than the request's
   plans (`schemaConflict`, #5997);
+* a proposed plan that declares another type for a `VALUES` column, a typed
+  `NULL` or a column of its result than the transformation (`typeConflict`,
+  #6088);
 * a proposed plan the replay does not give and the normal form does not
   match, naming why, or the limit it hit.
 
@@ -96,15 +99,22 @@ def confirmRewrite (K : KnowledgeEnv) (T : Plan) (sc : List ScriptStep) : Except
 
 end Request
 
-/-- Does the plan `proposed` refine the plan `replayed` the script gave, on
-`cat`'s arities (ruling 433)? Equal plans do (P5); otherwise #958's normal
-form decides (`Rel.samePlan`, ruling 429). The error is the refusal's
-reason. -/
-def samePlan (cat : Catalog) (proposed replayed : Rel) : Except String Unit :=
-  if proposed == replayed then .ok ()
-  else match Rel.samePlan cat proposed replayed with
-    | .ok () => .ok ()
-    | .error why => .error s!"the script gives another plan than the one proposed: {why}"
+/-- Where the plan `P` declares another type than `T`, in words. `Rel.values`
+has no schema and `Value.null` no type, so equal relations may differ in what
+their plans declare (#6088). Compared are the parser's own entries
+(`isInternalKey`) that both plans have, and the types of the result's columns,
+as a run gives them (`Rel.kinds`, `Rel.outBits`). An integer `NULL` has no width
+here, since the parser keeps none (`declaredIntBits?`, #5403). -/
+def typeConflict (T P : Plan) : Option String :=
+  let types := fun (s : Json) => (schemaKinds s, schemaBits s)
+  let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
+  if P.tables.any fun (t, _, _) => isInternalKey t &&
+      match T.tables.lookup t, P.tables.lookup t with
+      | some (_, s), some (_, s') => types s != types s'
+      | _, _ => false then
+    some "a constant"
+  else if result T != result P then some "a column of the result"
+  else none
 
 /-- `--confirm`'s answer to a request with a `proposal`. -/
 def confirmJson (input : Json) : Except String Json := do
@@ -148,6 +158,8 @@ def confirmJson (input : Json) : Except String Json := do
         -- name: the schemas are compared here, as `parse` does (#5997).
         if let some t := schemaConflict R.tables P.tables then
           return refused s!"the proposed plan reads table {t} with another schema than the request"
+        if let some what := typeConflict T P then
+          return refused s!"the proposed plan declares another type for {what} than the transformation"
         let p := P.root
         -- Equal plans: the replay's plan, proved by the replay (P5).
         if p == s then return answer "confirmed" ["replay"] s sc.length none
@@ -159,8 +171,9 @@ def confirmJson (input : Json) : Except String Json := do
           return refused "the proposed plan does not determine its rows up to their order"
         if !((R.issuesIn K).isEmpty && ((R.withRoot p).issuesIn K).isEmpty) then
           return refused "the transformation or the proposed plan may raise"
-        match samePlan R.cat p s with
-        | .error why => return refused why
+        match Rel.samePlan R.cat p s with
+        | .error why =>
+          return refused s!"the script gives another plan than the one proposed: {why}"
         | .ok () => return answer "confirmed" (replayed ++ ["normal-form"]) p sc.length none
 
 end ContractCheck

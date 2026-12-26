@@ -39,6 +39,7 @@ from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_q
 from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
     _window_functions,
+    frame_guard,
     window,
     window_inputs,
 )
@@ -57,6 +58,7 @@ from sverify.plan_json import (
     logical,
     numbered_rel,
     project_rel,
+    range_guarded,
     read_rel,
     select,
     semantics,
@@ -403,12 +405,16 @@ def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exp
     width = len(parent.schema)
     staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
     x = Exprs({parent: 0}, staged)
-    windowed = {
-        "project": {
-            "input": _stage(input, parent, staged),
-            "expressions": [window(x, w) for w in wins],
-        }
-    }
+    functions = [window(x, w) for w in wins]
+    windowed: Json = {"project": {"input": _stage(input, parent, staged), "expressions": functions}}
+    # In a filter, so that a function's value stays a column: read in an expression, a
+    # `min` of doubles would no longer be determined. Above the window, since the checker
+    # doesn't apply a filter's bound on the key to the condition of the next one.
+    guards = [g for w, f in zip(wins, functions, strict=True) if (g := frame_guard(w, f))]
+    if guards:
+        one = literal(1, dt.int64)
+        checks = [call("equal", [range_guarded(g, one, dt.int64), one]) for g in guards]
+        windowed = {"filter": {"input": windowed, "condition": logical("and", checks)}}
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     return windowed, width + len(wins), Exprs({parent: 0}, cols)

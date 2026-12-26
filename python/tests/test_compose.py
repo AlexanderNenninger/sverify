@@ -2,8 +2,10 @@
 upstream result is proved from the upstream contract, never checked on data."""
 
 from datetime import datetime
+from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 from ibis import _
 
@@ -17,6 +19,7 @@ from sverify.errors import (
     UnprovedWarning,
     VerificationError,
 )
+from sverify.io import StaticSource
 from sverify_dev.examples import orders
 
 #: What a step hands on of `amount` beside its `ensures` (`Provenance.ranges`).
@@ -404,8 +407,6 @@ def _ids(u):
 def _amounts():
     import pyarrow as pa
 
-    from sverify.io import StaticSource
-
     return StaticSource(pa.table({"id": [1, 2], "amount": [30, 30]}), name="t")
 
 
@@ -459,8 +460,47 @@ def test_a_projection_over_an_engines_open_option_is_not_determined(semantics, s
     assert ids.report is not None and ids.report.deterministic and not ids.report._own_open
     assert view_contract(result).deterministic is same
     # The same through nodes, whose view the store reads.
-    from sverify.io import StaticSource
-
     rows = pa.table({"id": [1, 2], "x": [0.5, 1.5]})
     node = StaticSource(rows, name="t").pipe(smallest).pipe(ids)
     assert view_contract(node._query()._expr).deterministic is same
+
+
+@pytest.mark.parametrize("requires", [None, {"t": [_.n >= 0, _.n < 1000]}])
+@pytest.mark.parametrize("node", [False, True])
+def test_a_transform_that_only_calls_others(requires, node):
+    """#5234: its own body reads no table, and a condition on its input raised a
+    `KeyError`."""
+
+    @sv.transform(ensures=[sv.unique("g")])
+    def counts(t):
+        return t.group_by("g").aggregate(n=t.count())
+
+    @sv.transform()
+    def many(c):
+        return c.filter(c.n > 1)
+
+    @sv.transform(requires=requires)
+    def busy(t):
+        return many(counts(t))
+
+    def source(rows: pa.Table) -> Any:
+        if node:
+            return StaticSource(rows, name="t")
+        con = sv.connect()
+        con.put("t", rows)
+        return con.table("t")
+
+    rows = pa.table({"g": [1, 1, 2], "n": [3, 4, 5]})
+    result: Any = busy(source(rows))
+    assert busy.report is not None and busy.report.verdict == sv.Verdict.PROVED
+    if node:
+        result.refresh()
+        assert result.to_arrow().to_pylist() == [{"g": 1, "n": 2}]
+    bad = pa.table({"g": [1], "n": [1000]})
+    if requires is None:
+        busy(source(bad))
+        return
+    with pytest.raises(PreconditionError, match="n < 1000"):
+        result = busy(source(bad))
+        if node:
+            result.refresh()

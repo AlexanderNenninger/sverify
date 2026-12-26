@@ -46,6 +46,7 @@ from typing import Any
 import ibis
 import pyarrow as pa
 import sverify.engine as eng
+from sverify.errors import UnsupportedError
 from sverify_polars import engine as polars_engine
 from sverify.sql import Unsupported, parse_plan
 from sverify.sql import to_sql as plan_sql
@@ -352,14 +353,13 @@ def lean(plan: str, tables: dict[str, pa.Table]) -> tuple[str, str, Rows | None]
 def backends(
     con: eng.Connection, written: str, tables: dict[str, pa.Table], spark: bool
 ) -> dict[str, tuple[str, Rows | None]]:
-    from sverify_polars import engine as polars_engine
     from sverify_snowflake.dialect import SNOWFLAKE
 
     out: dict[str, tuple[str, Rows | None]] = {}
     for engine in eng.ENGINES:
         try:
             out[engine] = ("ran", positional(eng.run_plan(con, written, engine)))
-        except (Unsupported, polars_engine.Unsupported) as e:
+        except UnsupportedError as e:
             out[engine] = (f"refused: {short(e)}", None)
         except Exception as e:  # noqa: BLE001
             out[engine] = (failed(e), None)

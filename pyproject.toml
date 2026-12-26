@@ -396,6 +396,11 @@ help = "Rewrite the tour notebooks to install local wheels, as the Wheels workfl
 cmd = "python scripts/release/notebooks_from_wheels.py"
 cwd = "python"
 
+[tool.poe.groups.release.tasks.release-notebooks-guard]
+help = "Whether `published` holds the notebooks of a newer release: `poe release-notebooks-guard 0.12.1 0.12.2` prints newer or older"
+cmd = "python scripts/release/notebooks_guard.py"
+cwd = "python"
+
 [tool.poe.groups.release.tasks.release-check-packages]
 help = "The Wheels workflow's install check of one extra: `poe release-check-packages base|duckdb|polars|spark|spark-light|dbt|delta`"
 cmd = "python scripts/release/check_packages.py"
