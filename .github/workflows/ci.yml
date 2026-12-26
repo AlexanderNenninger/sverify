@@ -365,6 +365,12 @@ jobs:
       - *merge
       - uses: ./.github/actions/checker
       - uses: ./.github/actions/setup-uv
+      # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
+      # its unauthenticated download with a 403 on 26 December (job 160450932559).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/sverify/dat
+          key: delta-dat-${{ hashFiles('python/tests/test_delta_dat.py') }}
       - env:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
