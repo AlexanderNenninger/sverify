@@ -9,6 +9,9 @@ and for transforms called on tables. Products, sums, means and maxima of decimal
 decimals combined with doubles, were concerned. The table now has the types that the earlier
 step's plan gives, and such a condition is refused, as it always was in one transform.
 
+The checker's own type of a `greatest`, a `least`, a `CASE` or a union could also have too few
+digits, where one input was a narrower decimal or an integer. It now has those of the wider input.
+
 This also ends a stop on Polars: a `sum` or `mean` over a stored product of decimals, both nodes
 in one job, failed with `the plan expects Decimal(precision=9, scale=2)`
 ([#5683](https://github.com/AlexanderNenninger/sverify/issues/5683)).

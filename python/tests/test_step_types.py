@@ -29,6 +29,7 @@ TYPES = {
     "d": "decimal(9,2)",
     "e": "decimal(4,2)",
     "z": "decimal(6,0)",
+    "w": "decimal(38,0)",
     "s": "string",
     "day": "date",
 }
@@ -137,6 +138,8 @@ OPERATIONS: dict[str, Callable[[Any, Any], Any]] = {
     "-": lambda a, b: a - b,
     "coalesce": lambda a, b: ibis.coalesce(a, b),
     "case": lambda a, b: (a > 1).ifelse(a, b),
+    "greatest": lambda a, b: ibis.greatest(a, b),
+    "least": lambda a, b: ibis.least(a, b),
 }
 
 
@@ -166,6 +169,109 @@ def test_the_next_step_reads_the_types_of_the_proof(name: str) -> None:
             apart += held.copy(nullable=True) != made.v.type()
     assert compared >= 20
     assert apart
+
+
+#: The largest value of each column, an integer's too.
+LARGEST = {"d": D("9999999.99"), "e": D("99.99"), "z": D(999999), "w": D(10**38 - 1)}
+LARGEST["k"] = D(2**63 - 1)
+#: What each operation may give for the values `a` and `b`.
+VALUES: dict[str, Callable[[D, D], tuple[D, ...]]] = {
+    "+": lambda a, b: (a + b,),
+    "-": lambda a, b: (a - b,),
+    "*": lambda a, b: (a * b,),
+    "coalesce": lambda a, b: (a, b),
+    "case": lambda a, b: (a, b),
+    "greatest": lambda a, b: (max(a, b),),
+    "least": lambda a, b: (min(a, b),),
+}
+
+
+@pytest.mark.parametrize("name", OPERATIONS)
+def test_the_declared_type_holds_the_values(name: str) -> None:
+    """Of the operation on two columns, and on a column and a literal of more digits."""
+    literal = D("5000.25")
+    # 38 digits have no room for a sum or a product, which then raises.
+    columns = [c for c in LARGEST if c != "w" or name not in "+-*"]
+    compared = 0
+    for a in columns:
+        for b in [*columns, None]:
+            if a == b == "k":  # an integer
+                continue
+
+            def step(t: Any, a: str = a, b: str | None = b) -> Any:
+                return OPERATIONS[name](t[a], literal if b is None else t[b])
+
+            try:
+                made_by = provenance(first(step))
+            except (IbisTypeError, UnsupportedError):  # no type for the pair
+                continue
+            assert made_by is not None
+            held = made_by.report.output["v"]
+            compared += 1
+            assert held.is_decimal(), (a, b, held)
+            x, y = LARGEST[a], literal if b is None else LARGEST[b]
+            signed = [(i, j) for i in (x, x.copy_negate()) for j in (y, y.copy_negate())]
+            for value in (v for i, j in signed for v in VALUES[name](i, j)):
+                _sign, digits, places = value.as_tuple()
+                assert isinstance(places, int) and -places <= held.scale, (a, b, held, value)
+                assert len(digits) + places <= held.precision - held.scale, (a, b, held, value)
+    assert compared >= 10
+
+
+@pytest.mark.parametrize("name", ["greatest", "least"])
+@pytest.mark.parametrize("other", ["d", D("5000.25")], ids=["a column", "a literal"])
+def test_a_bound_of_the_narrower_argument_is_not_proved(name: str, other: Any) -> None:
+    made = first(lambda t: OPERATIONS[name](t.e, t[other] if other == "d" else other))
+    bound = [_.v <= D("99.99")] if name == "greatest" else [_.v >= D("-99.99")]
+    if name == "greatest" or other == "d":
+        assert not proved(made, lambda u: u.select("k", "v"), bound)
+
+
+@pytest.mark.parametrize("wider_first", [True, False])
+def test_a_bound_of_one_side_of_a_union_is_not_proved(wider_first: bool) -> None:
+    @sv.transform(requires=NOT_NULL)
+    def step(t: Any) -> Any:
+        sides = [t.select("k", v=t.e + t.e), t.select("k", v=t.e)]
+        one, other = sides if wider_first else sides[::-1]
+        return one.union(other)
+
+    assert not proved(step(T), lambda u: u.select("k", "v"), [_.v <= D("99.99")])
+    assert proved(step(T), lambda u: u.select("k", "v"), [_.v <= D("999.99")])
+
+
+UNREAD: dict[str, Value] = {
+    "hash": lambda t: t.s.hash(),
+    "random": lambda t: ibis.random(),
+}
+
+
+@pytest.mark.parametrize("name", UNREAD)
+def test_an_expression_that_sverify_cannot_read_has_ibis_s_types(name: str) -> None:
+    @sv.transform()
+    def later(u: Any) -> Any:
+        return u.select("k", "v")
+
+    made = later(T.drop("day").mutate(v=UNREAD[name](T)))
+    assert later.report is not None and later.report.verdict == "proved"
+    assert made.v.type().is_numeric()
+
+
+def test_and_hands_on_the_decimals_of_the_step_before() -> None:
+    made = first(lambda t: t.d * t.e)
+    beside = made.mutate(r=ibis.random())
+    assert not proved(beside, lambda u: u.select("k", "v"), [_.v <= D("9999999.99")])
+    assert proved(beside, lambda u: u.select("k", "v"), [_.v <= D("9999999999.9999")])
+
+
+def test_unless_it_computes_a_decimal() -> None:
+    """Whose type may have too few digits."""
+
+    @sv.transform()
+    def later(u: Any) -> Any:
+        return u.select("k")
+
+    with pytest.raises(UnsupportedError, match="hash"):
+        later(T.drop("day").mutate(v=T.s.hash(), p=T.d * T.e))
 
 
 # -- what is handed on ------------------------------------------------------------

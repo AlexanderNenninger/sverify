@@ -276,13 +276,13 @@ def wkind (cols : List WKind) : Expr → WKind
     | _ => match wkind cols e with
       | .other => litWKind v
       | k => k
-  -- Decimal branches of one scale: the widest, as `Expr.kind` has it (#2693).
-  | .ifThen _ t e => match wkind cols t with
-    | .dec p s => match wkind cols e with
-      | .dec p' s' => if s == s' then .dec (max p p') s else .dec p s
-      | _ => .dec p s
-    | .other => wkind cols e
-    | k => k
+  | .ifThen _ t e =>
+    let a := wkind cols t
+    let b := wkind cols e
+    match a.toKind, b.toKind with
+    | .dec _ _, _ | _, .dec _ _ => .ofKind (Parse.widerKind a.toKind b.toKind)
+    | .other, _ => b
+    | _, _ => a
   | e => .ofKind (e.kind (cols.map WKind.toKind))
 
 /-- How to write the operands of `a ± b`, in a context of kind `ctx`: a

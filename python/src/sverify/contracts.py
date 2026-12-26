@@ -3170,19 +3170,29 @@ def _nested_calendar(t: dt.DataType) -> bool:
     return any(_calendar_typed(k) or _nested_calendar(k) for k in kids)
 
 
-def _passes_through(table: ir.Table, col: str) -> bool:
-    """Whether `col` of `table` is a column read as it is, through projections
-    and operations that only keep, drop or order rows; False where unsure."""
+def _read_type(table: ir.Table, col: str) -> dt.DataType | None:
+    """The type of the table column that `col` of `table` reads as it is, through
+    projections and operations that only keep, drop or order rows; None where unsure."""
+    from sverify.ibis_substrait._base import AsIbis
+
     op = table.op()
     while True:
         if isinstance(op, (ops.UnboundTable, ops.DatabaseTable, ops.InMemoryTable)):
-            return True
-        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct)):
+            return op.schema[col]
+        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct, ops.DropColumns)):
             op = op.parent
-        elif isinstance(op, ops.Project) and isinstance(v := op.values.get(col), ops.Field):
-            col, op = v.name, v.rel
-        else:
-            return False
+            continue
+        value = op.values.get(col) if isinstance(op, ops.Project) else None
+        if isinstance(value, AsIbis):
+            value = value.arg
+        if not isinstance(value, ops.Field):
+            return None
+        col, op = value.name, value.rel
+
+
+def _passes_through(table: ir.Table, col: str) -> bool:
+    """Whether `col` of `table` is a table column of the same type (`_read_type`)."""
+    return _read_type(table, col) == table.schema()[col]
 
 
 def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
@@ -4094,13 +4104,26 @@ class ContractedTransform:
         # producer guarantees, so a requirement resting on it is not proved
         # by the link (#4623).
         seen = _observation.split(prov.transform.ensures)[0] if prov is not None else None
-        report = self._verify(
-            inner.body,
-            inner.assumptions,
-            needed if seen is None else [seen, *needed],
-            f"link {param}",
-            counterexamples=counterexamples,
-        )
+        try:
+            report = self._verify(
+                inner.body,
+                inner.assumptions,
+                needed if seen is None else [seen, *needed],
+                f"link {param}",
+                counterexamples=counterexamples,
+            )
+        except _Unsupported:
+            # sverify can't read the expression, a call of `hash()` say. Its types are
+            # then Ibis's, except a decimal's, which may be too small (#5685).
+            decimals = {
+                c: _read_type(inner.body, c)
+                for c, t in value.schema().items()
+                if "decimal" in str(t)
+            }
+            if needed or None in decimals.values():
+                raise
+            out.output = decimals
+            return out
         if prov is None:
             out.output = report.output
         # `portable`, as the report's verdict: a proof that rests on what the

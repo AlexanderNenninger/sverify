@@ -13,6 +13,11 @@ true, state it in the `ensures` of the step that computes the column:
 The earlier step proves the bound from its own `requires`, such as `_.rate.between(0, 1)`.
 Comparisons with a column, sums of decimals and arithmetic on integers need no change.
 
+A call also stops with `UnsupportedError` if its input is a plain Ibis expression that sverify can't
+read, such as one with `t.s.hash()`, and that expression computes a decimal column. sverify can't
+tell how many digits the column needs. Compute the decimal column in a `sv.transform` of its own
+first, and add the hash to its result.
+
 A table that an earlier release stored may hold a row that breaks a condition this release
 no longer proves, or a value that a checked run would have refused. The stored values are the
 ones the query gives, so a node resumes as before and isn't computed again for this. To test a
