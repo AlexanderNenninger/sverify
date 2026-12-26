@@ -15,7 +15,9 @@ pytest.importorskip("deltalake")
 
 from deltalake import DeltaTable, write_deltalake
 
-from sverify.io import DeltaSink, DeltaSource
+from sverify.io import DeltaSink, DeltaSource, from_query
+
+SCHEMA = pa.schema([("id", pa.int64())])
 
 
 @sv.transform()
@@ -36,13 +38,25 @@ def missing(t, s):
 class Lake:
     """Source t, `shared` as its stored copy, and the job under test."""
 
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, path, kind: str):
+        self.path, self.kind = path, kind
+        self.ids: list[int] = []
         self.add(1)
-        self.source = DeltaSource(str(path / "t"), name="t")
+        self.source = self.read()
         self.shared = copy(self.source).write(self.sink("shared"))
 
+    def read(self):
+        """t, as each job opens it. Jobs number their reads of a query each for itself."""
+        if self.kind == "delta":
+            return DeltaSource(str(self.path / "t"), name="t")
+
+        def query(since):
+            return pa.table({"id": [i for i in self.ids if since is None or i > since]}, SCHEMA)
+
+        return from_query(query, cursor_on="id", name="t", schema=SCHEMA)
+
     def add(self, i: int) -> None:
+        self.ids.append(i)
         write_deltalake(str(self.path / "t"), pa.table({"id": [i]}), mode="append")
 
     def sink(self, name: str) -> DeltaSink:
@@ -54,12 +68,15 @@ class Lake:
     def other_job(self, i: int) -> None:
         """Another job sees a new row of t first, and brings `shared` to it."""
         self.add(i)
-        copy(DeltaSource(str(self.path / "t"), name="t")).write(self.sink("shared")).refresh()
+        copy(self.read()).write(self.sink("shared")).refresh()
 
 
 @pytest.fixture
-def lake(tmp_path):
-    return Lake(tmp_path)
+def lake(tmp_path, request):
+    return Lake(tmp_path, getattr(request, "param", "delta"))
+
+
+either_source = pytest.mark.parametrize("lake", ["delta", "from_query"], indirect=True)
 
 
 @pytest.fixture
@@ -83,6 +100,7 @@ def meanwhile(lake, monkeypatch):
     return patch
 
 
+@either_source
 @pytest.mark.parametrize("when", ["before", "after"])
 @pytest.mark.parametrize("first", ["the stored node's reader", "the source's reader"])
 def test_two_nodes_of_a_group_agree(lake, meanwhile, when, first):
@@ -98,6 +116,7 @@ def test_two_nodes_of_a_group_agree(lake, meanwhile, when, first):
     assert lake.rows("through") == lake.rows("straight") == [{"n": 3}]
 
 
+@either_source
 @pytest.mark.parametrize("when", ["before", "after"])
 def test_a_node_that_reads_both_sees_one_state(lake, meanwhile, when):
     node = missing(lake.source, lake.shared).write(lake.sink("missing"))
@@ -121,6 +140,30 @@ def test_a_job_that_always_comes_between_stops_the_refresh(lake, meanwhile):
     node.refresh()
     assert lake.rows("missing") == []
     assert len(lake.rows("shared")) == 4
+
+
+def test_another_plan_in_the_shared_table_stops_the_refresh(lake, monkeypatch):
+    """As after a deploy: this job may be the older one, so it doesn't try again."""
+    node = missing(lake.source, lake.shared).write(lake.sink("missing"))
+    node.refresh()
+    commit = DeltaSink._commit
+
+    @sv.transform()
+    def deployed(t):
+        return t.filter(t.id > 1).select("id")
+
+    def around(self):
+        out = commit(self)
+        if self is lake.shared.sink:
+            deployed(lake.read()).write(lake.sink("shared")).refresh()
+        return out
+
+    monkeypatch.setattr(DeltaSink, "_commit", around)
+    lake.add(2)
+    with pytest.raises(ConcurrentWriteError, match="another plan committed.*newer plan"):
+        node.refresh()
+    assert lake.rows("missing") == []
+    assert lake.rows("shared") == [{"id": 2}]
 
 
 def test_a_chain_goes_on_with_the_other_jobs_rows(lake, meanwhile):
