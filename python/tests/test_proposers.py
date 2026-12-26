@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -218,6 +219,50 @@ def test_a_bare_plan_is_confirmed_by_the_normal_form():
     other = _transform(_join(B, A, B.y == A.x))
     q = proposers.propose_rewrite(report, _Fixed(Script((), other)))
     assert _v(q).code == "refused" and "another plan" in (_v(q).reason or "")
+
+
+def _with_schema(plan: dict, change: str) -> dict:
+    """`plan`, reading its one table with another schema."""
+    plan = copy.deepcopy(plan)
+
+    def schemas(node: object) -> Iterator[dict]:
+        if isinstance(node, dict):
+            if "baseSchema" in node:
+                yield node["baseSchema"]
+            node = list(node.values())
+        if isinstance(node, list):
+            for v in node:
+                yield from schemas(v)
+
+    (schema,) = schemas(plan)
+    types = schema["struct"]["types"]
+    if change == "width":
+        schema["names"].append("more")
+        types.append(types[-1])
+    elif change == "type":
+        types[-1] = {"string": next(iter(types[-1].values()))}
+    elif change == "nullability":
+        types[-1] = {k: {**v, "nullability": "NULLABILITY_REQUIRED"} for k, v in types[-1].items()}
+    elif change == "name":
+        schema["names"][-1] = "other"
+    return plan
+
+
+@pytest.mark.parametrize("change", ["width", "type", "nullability", "name"])
+@pytest.mark.parametrize("steps", [False, True], ids=["bare", "script"])
+def test_a_plan_that_reads_its_table_with_another_schema_is_refused(change: str, steps: bool):
+    """A read names its table only, so such a plan was confirmed (#5997)."""
+    report = _keyed()
+    script: tuple[Step, ...] = ()
+    plan = _transform(report)
+    if steps:
+        script = (Step(_distinct_path(report), DISTINCT_KEY),)
+        plan = proposers.confirm(report, Script(script))[1]
+    verdict, _ = proposers.confirm(report, Script(script, _with_schema(plan, "none")))
+    assert verdict == Confirmation("confirmed", ("replay",))
+    verdict, _ = proposers.confirm(report, Script(script, _with_schema(plan, change)))
+    assert verdict.code == "refused"
+    assert "reads table t with another schema" in (verdict.reason or "")
 
 
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():

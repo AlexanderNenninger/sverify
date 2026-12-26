@@ -1344,6 +1344,16 @@ structure Request where
   transform : Option Plan
   tables : Tables
 
+/-- The first table that `reads` reads under another schema than `tables` has
+for it. Every read of a table declares the same column types, nullability and
+names, since the entry in `tables` is the table's environment for every
+analysis. The parser's own entries (`isInternalKey`; it refuses a plan's table
+named so) are keyed by their contents, and it merges their schemas where reads
+differ. -/
+def schemaConflict (tables reads : Tables) : Option String :=
+  (reads.find? fun (t, n, s) => !isInternalKey t &&
+    (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s).map (·.1)
+
 /-- Read a request: its plans, their tables (one schema per table), and the
 preconditions, each plan a selection of conditions from one table. -/
 def parse (input : Json) : Except String Request := do
@@ -1362,15 +1372,8 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  -- Every read of a table declares the same column types and nullability:
-  -- the first read's schema is the table's environment for every analysis.
-  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
-  -- named so) are keyed by their contents, and it merges their schemas where
-  -- reads differ.
-  for (t, n, s) in reads do
-    if isInternalKey t then continue
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
-      throw s!"table {t} has different schemas in different plans"
+  if let some t := schemaConflict tables reads then
+    throw s!"table {t} has different schemas in different plans"
   -- Keys name columns by position (`natListsOk`).
   let keys := match (input.getObjVal? "keys").toOption with
     | some (.obj kvs) => kvs.toList
