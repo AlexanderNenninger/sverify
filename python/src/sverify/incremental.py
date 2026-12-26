@@ -5167,10 +5167,10 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
-        moved, retied = set(changes), set()
+        shifted, retied = set(changes), set()
         for v in self._views:
-            if moved & set(v.tables):
-                moved.add(v.name)
+            if shifted & set(v.tables):
+                shifted.add(v.name)
                 if v.ties_open:
                     retied.add(v.name)
             if v.recomputed or v.name in retied or rerun & set(v.tables):
