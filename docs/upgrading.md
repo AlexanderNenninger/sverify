@@ -91,8 +91,8 @@ Some touched nodes can't be computed again without a risk to rows that only the
 table holds, and the refresh stops with a `SinkKept` error before it writes:
 
 - a node whose time buckets are final (`arrives_within`), if its source has deleted rows of
-  those buckets and the node was refreshed since, or if the source version it last read is
-  gone, for example after a vacuum;
+  those buckets and the node was refreshed since, if the source version it last read is
+  gone, for example after a vacuum, or if 0.11 or earlier first wrote the table;
 - a node over a source that may forget rows, such as `from_query`, if a stored row
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
