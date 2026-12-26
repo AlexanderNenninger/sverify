@@ -2,7 +2,7 @@
   "id": "F582",
   "date": "2026-12-26",
   "decided_by": "fable",
-  "scope": "store",
+  "scope": "architecture",
   "status": "in-force",
   "summary": "#5728, a first read used up by its schema, is case R2 of ruling 563: the fix merges now, 0.12.3 gets an entry in the upgrading notes' list of faults in stored tables (who, how to check with `refresh(audit=True)`, how to repair), and the entry that computes a node again is for an own source with `restore` only, built in 0.13 with ruling 563's second action.",
   "issues": [
