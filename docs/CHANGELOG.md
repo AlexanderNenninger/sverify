@@ -507,9 +507,8 @@ A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, c
 `INTEGER` only `-2147483648 // -1` is affected: the right result is 2147483648
 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552), [#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)).
 
-- Under an aggregate or as a `GROUP BY` key, DuckDB stops with `CAST to a 32-bit integer out of range`. On Polars,
-  0.12.0 returned a wrong value without an error: `max(a::BIGINT // b)` gave 2. We didn't run this on 0.12.2 with
-  Polars.
+- Under an aggregate or as a `GROUP BY` key, DuckDB stops with `CAST to a 32-bit integer out of range`. Polars computes
+  `NULL` for the pair without an error, so an aggregate leaves the row out. We didn't run Spark.
 - `Report.to_substrait()` and OpenLineage events write the division at 32 bits, so an engine that follows the plan
   stops. `sv.Report.from_substrait` reads such a plan back as unproved.
 
