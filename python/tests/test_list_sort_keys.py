@@ -190,25 +190,36 @@ C = ibis.table({"a": "array<int64>", "b": "array<int64>", "i": "int64", "j": "in
 )
 def test_a_comparison_of_lists_names_where_its_null_elements_go(compare: Any) -> None:
     """`[1, NULL] < [1, 3]` is NULL here, and no engine's own answer: of two lists the report names
-    the option, of two integers it doesn't, and no other semantics proves it (#5628)."""
+    the option, of two integers it doesn't, and no other semantics proves it (#5628, ruling 575).
+    Substrait's leaves the comparison of doubles open too, so it proves neither."""
 
     def reads(a: Any, b: Any, semantics: str) -> tuple[bool, sv.Verdict]:
         report = sv.verify(C.select(v=compare(a, b)), semantics=semantics, counterexamples=0)
-        own = report.meaning
         found = report._transfer if semantics == "substrait" else report._depends
         named = any(d["option"] == "list_null_order" for d in found or ())
-        return named, report.verdict if own is None else own.verdict
+        return named, report.verdict
 
     assert reads(C.a, C.b, "portable") == (True, sv.Verdict.PROVED)
     assert reads(C.a, C.b, "substrait") == (True, sv.Verdict.UNPROVED)
     assert reads(C.a, C.b, "duckdb") == (True, sv.Verdict.UNPROVED)
-    for semantics in ("portable", "substrait", "duckdb"):
+    for semantics in ("portable", "duckdb"):
         assert reads(C.i, C.j, semantics) == (False, sv.Verdict.PROVED)
+    assert not reads(C.i, C.j, "substrait")[0]
 
 
 def test_the_refusal_names_the_portable_semantics() -> None:
-    """Ruling 575: under DuckDB's own semantics the report says what to do instead."""
-    report = sv.verify(C.select(v=C.a < C.b), semantics="duckdb", counterexamples=0)
+    """Ruling 575: under DuckDB's own semantics the report, and the run it refuses, say what to do
+    instead. The run would give the NULL that DuckDB doesn't."""
+    query = C.select(v=C.a < C.b)
+    report = sv.verify(query, semantics="duckdb", counterexamples=0)
+    con = sv.connect()
+    lists = pa.list_(pa.int64())
+    rows = {"a": pa.array([[1, None]], lists), "b": pa.array([[1, 3]], lists)}
+    con.put("t", pa.table({**rows, "i": [0], "j": [0]}))
+    with pytest.raises(sv.errors.RouteError, match=r"list_null_order.*semantics=\"portable\""):
+        report.run(con, "duckdb")
+    portable = sv.verify(query, counterexamples=0)
+    assert portable.run(con, "duckdb").to_pylist() == [{"v": None}]
     assert report.meaning is not None
     line = report.meaning.line(portable=True)
     assert "list_null_order" in line and 'semantics="portable"' in line

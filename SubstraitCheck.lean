@@ -506,7 +506,9 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
       if anyValue.contains (g, o) then [("open_scope", toJson openScopeLabel)] else [])
   let rows := rows ++ orders.map fun (g, o, ps) => Json.mkObj [("group", toJson g),
     ("option", toJson o), ("preferences", toJson ps), (name, toJson (u.allows g o ps)),
-    ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null)]
+    ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null),
+    -- The plan's own values aren't this profile's, whatever is asked of them (ruling 575).
+    ("orders", true)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
   -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and

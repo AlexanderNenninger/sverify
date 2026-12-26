@@ -58,7 +58,7 @@ from sverify.engine import (
 )
 from sverify.observation import Lenses
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.routes import RouteError
+from sverify.routes import RouteError, _where
 
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
@@ -115,12 +115,12 @@ def _data_size(n: int) -> str:
     return f"{size:,.1f} {units[i]}"
 
 
-def _transfer_failure(f: Mapping[str, Any]) -> str:
-    """Why the portable profile's proof does not carry over to Substrait at one option."""
-    where = f"{f['group']}'s {f['option']}" if f.get("group") else f["option"]
+def _transfer_failure(f: Mapping[str, Any], semantics: str) -> str:
+    """Why the portable profile's proof does not carry over to `semantics` at one option."""
+    where = _where(f.get("group"), f["option"])
     return (
-        f'not proved under semantics="substrait": {where} allows '
-        f"{', '.join(f['substrait'])}, the portable semantics only "
+        f'not proved under semantics="{semantics}": {where} allows '
+        f"{', '.join(f[semantics])}, the portable semantics only "
         f"{', '.join(f['reference']) or 'nothing'}"
     )
 
@@ -250,10 +250,7 @@ class Meaning:
         if self._any_value:
             why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
         if "list_null_order" in self.open:
-            why += (
-                f"; {self.semantics} orders a NULL inside a list or a struct in its own way: "
-                'verify with semantics="portable", which has one rule for it'
-            )
+            why += '; semantics="portable" has one place for a NULL inside a list or a struct'
         return why
 
     def _own_line(self) -> str:
@@ -1112,7 +1109,8 @@ class Report:
     """The request the checker proved, for a check under another profile."""
     _transfer: list[dict] | None = field(default=None, repr=False, compare=False)
     """Under `semantics="substrait"`, the options where Substrait allows more
-    than the portable semantics, so that the portable profile's proof does not carry over:
+    than the portable semantics, and under an engine's own, those where the engine orders
+    values otherwise (ruling 575), so that the portable profile's proof does not carry over:
     `{"group", "option", "preferences", "substrait", "reference"}` rows, each
     with the behaviours the profile allows. Empty when it carries over; None
     under every other profile."""
@@ -3039,13 +3037,24 @@ class Report:
         reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
-            reasons.append("the proof does not carry over to Substrait (see report.details())")
+            reasons.append(f"{self._transfer_text} (see report.details())")
         reasons += [f"needs {n}" for n in self._needs_lines()]
         if self.floats_unmet:
             reasons.append(f"no engine meets the lenses' doubles: {self.floats_unmet}")
         if self._profile is None:
             reasons.append("the checker's answer names no profile its verdict is under")
         return reasons
+
+    @property
+    def _transfer_text(self) -> str:
+        """Why the portable profile's proof does not carry over to the report's semantics
+        (`_transfer`), in one line."""
+        from sverify import _user_text
+
+        where = ", ".join(_where(f.get("group"), f["option"]) for f in self._transfer or ())
+        if self.semantics == "substrait":
+            return f"Substrait allows more than the portable semantics at {where}"
+        return _user_text.own_order(_engines.title(self.semantics), where)
 
     @property
     def floats_unmet(self) -> str | None:
@@ -3342,7 +3351,7 @@ class Report:
         if needed := len(self.needs):
             out.append(n(needed, "precondition") + " needed")
         if self._transfer:
-            out.append(n(len(self._transfer), "option") + " where Substrait allows more")
+            out.append(self._transfer_text)
         if self.floats_unmet:
             out.append("no engine's doubles meet the lenses")
         return out or ["see the report"]
@@ -3492,7 +3501,7 @@ class Report:
             (f"may fail: {i.message}", [f"hint: {i.hint}"] if i.hint else []) for i in self.errors
         ]
         if self._transfer:
-            out.append((f"Substrait allows more at {len(self._transfer)} option(s)", []))
+            out.append((self._transfer_text, []))
         if self.floats_unmet:
             out.append((f"doubles: {self.floats_unmet}", []))
         return out
@@ -3533,7 +3542,7 @@ class Report:
         lines.append(f"semantics: {self.semantics}")
         if self.meaning is not None:
             lines.append(self.meaning.line(self._proved))
-        lines += [f"  {_transfer_failure(f)}" for f in self._transfer or ()]
+        lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
         lines += [
@@ -3697,7 +3706,7 @@ def error_text(report: Report) -> str:
             hints.append(i.hint)
             lines.append(f"    hint: {i.hint}")
     lines += [f"  hint: {h}" for h in report._all_hints() if h not in hints]
-    lines += [f"  {_transfer_failure(f)}" for f in report._transfer or ()]
+    lines += [f"  {_transfer_failure(f, report.semantics)}" for f in report._transfer or ()]
     if report.floats_unmet:
         lines.append(f"  doubles: {report.floats_unmet}")
     return "\n".join(lines)

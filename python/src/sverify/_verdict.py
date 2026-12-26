@@ -134,7 +134,7 @@ def verdict(
         _sequence_determined=out.get("sequence_determined", False),
         _checker=checker_record(),
         _contract=dict(request),
-        _transfer=(out.get("transfer") or {}).get("failures") if semantics == "substrait" else None,
+        _transfer=(out.get("transfer") or {}).get("failures"),
         meaning=Meaning._from_checker(out.get("meaning")),
         _profile=out.get("profile"),
         engine_version=probed_version(semantics),

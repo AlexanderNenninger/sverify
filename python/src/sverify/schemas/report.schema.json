@@ -440,7 +440,7 @@
       }
     },
     "transfer": {
-      "description": "Under semantics=\"substrait\", the options where the portable profile's proof does not carry over; null under the other profiles.",
+      "description": "Under semantics=\"substrait\" or an engine's own, the options where the portable profile's proof does not carry over; null where there are none.",
       "type": [
         "array",
         "null"

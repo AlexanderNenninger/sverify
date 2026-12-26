@@ -369,6 +369,9 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # Where the plan orders values as the portable profile does and this one doesn't, its
+    # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
+    orders = [o for o in unbased if o.get("orders")]
     # The engine's verdict says why a run rests on tests, the translated route's reason at
     # first: a native run's is the profile's own (ruling 527, R7).
     engines = dict(out.get("engines") or {})
@@ -385,6 +388,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         "keys": keys,
         "profile": semantics,
         "meaning": {**meaning, "portable": portable},
+        **({"transfer": {"ok": False, "failures": orders}} if orders else {}),
     }
 
 

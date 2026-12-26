@@ -833,6 +833,15 @@ def open_measures(plan: Mapping[str, Any] | None, boxes: Iterable[str] = ()) -> 
     return "; ".join(clauses) or "an aggregate's result is open, and the proof covers one value"
 
 
+def own_order(engine: str, where: str) -> str:
+    """Why nothing is proved under `engine`'s own semantics of a plan that orders values at the
+    options `where`: the plan computes the portable order (ruling 575)."""
+    return (
+        f"{engine} orders values in its own way at {where}, and the plan gives the portable "
+        'order: verify with semantics="portable"'
+    )
+
+
 def profile_options(engine: str, opened: Sequence[str], pinned: Sequence[str]) -> str:
     """Why a condition the portable semantics proves is not proved under
     `engine`'s own profile (`Postcondition.why` for `profile_open`), from the

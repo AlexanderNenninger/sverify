@@ -1614,10 +1614,7 @@ def not_verified(report: Report) -> str:
     if report.needs:
         see.append("report.needs")
     if report._transfer:
-        parts.append(
-            "the portable profile's proof does not carry over to Substrait's semantics on "
-            + ", ".join(_where(f.get("group"), f["option"]) for f in report._transfer)
-        )
+        parts.append(report._transfer_text)
         if "report.details()" not in see:
             see.append("report.details()")
     where = f" (see {', '.join(see)})" if see else ""
