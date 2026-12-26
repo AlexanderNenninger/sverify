@@ -335,8 +335,9 @@ def _(mo):
     `sv.arrives_within("ts", "PT1H")` in `requires` says that no row arrives
     more than an hour behind the latest one. The refresh's `retention` line
     shows what that promise buys. The watermark is the latest `ts` seen
-    before the batch, minus an hour. The hours before the watermark are final. The node drops them from its state
-    and keeps them in the sink (`Retention.expiry_sound`):
+    before the batch, minus an hour. An hour that ends at or before the watermark
+    is final: no later batch changes it (`Retention.final_stable`). The node
+    drops it from its state and keeps it in the sink:
     """)
     return
 

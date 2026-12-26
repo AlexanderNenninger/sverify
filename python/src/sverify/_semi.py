@@ -15,7 +15,8 @@ nothing and are not counted), and a batch
 2. keeps the left side's change where the new counts keep it (`kept`);
 3. emits the old left rows whose key's count left 0 and retracts those
    whose count returned to 0, the other way round for an anti join
-   (`flipped`: the only read of the left input, for the flipped keys);
+   (`flipped`: beyond the sides' own delta plans, the only read of the left
+   input, for the flipped keys);
 4. passes these weighted rows through the filters and projections above
    the join, with their weights (`finish`).
 
@@ -36,7 +37,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._linear import WEIGHT_IN
+from sverify._linear import WEIGHT_IN, held_schema, held_table
 from sverify._retention import _own_tree, _row_local, _under
 
 COUNT = "__count"
@@ -113,23 +114,22 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
         return rows.group_by(keys).aggregate(**{COUNT: rows[COUNT].sum()})
 
     init = added(counted(r, ibis.literal(1, "int64")))
-    rin = ibis.table({**r.schema(), WEIGHT_IN: "int64"}, name=f"{name}$rin")
+    rin = held_table(r, f"{name}$rin")
     contrib = counted(rin, rin[WEIGHT_IN])
-    old = ibis.table(init.schema(), name=f"{name}$old")
-    new = ibis.table(init.schema(), name=f"{name}$contrib")
+    held = held_schema(init)
+    old = ibis.table(held, name=f"{name}$old")
+    new = ibis.table(held, name=f"{name}$contrib")
     merge = added(old.union(new, distinct=False))
-    state = ibis.table(init.schema(), name=f"{name}$state")
+    state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
-    lin = ibis.table({**lt.schema(), WEIGHT_IN: "int64"}, name=f"{name}$lin")
+    lin = held_table(lt, f"{name}$lin")
     match = [a == live[k] for a, k in zip(on(left, lkeys, lin), keys, strict=True)]
     kept = lin.anti_join(live, match) if anti else lin.semi_join(live, match)
-    flip = ibis.table(
-        {**{k: init.schema()[k] for k in keys}, WEIGHT_IN: "int64"}, name=f"{name}$flip"
-    )
+    flip = ibis.table({**{k: held[k] for k in keys}, WEIGHT_IN: "int64"}, name=f"{name}$flip")
     pairs = [a == flip[k] for a, k in zip(on(left, lkeys, lt), keys, strict=True)]
     joined = lt.inner_join(flip, pairs)
     flipped = joined.select(*lt.columns, **{WEIGHT_IN: joined[WEIGHT_IN]})
-    rows = ibis.table(lin.schema(), name=f"{name}$rows")
+    rows = held_table(lt, f"{name}$rows")
     finish = _carry(query.op(), node, rows.op())  # type: ignore[arg-type]
     return Semi(
         anti=anti,
