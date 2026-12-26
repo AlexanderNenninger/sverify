@@ -51,7 +51,7 @@ import random
 import re
 import time
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -804,11 +804,17 @@ def engine_kinds(error: BaseException) -> frozenset[str]:
     return SPARK_RAISES.get(str(name).split(".", 1)[0], frozenset())
 
 
+def lean_found(plan_with_data: str) -> Iterator[str]:
+    """The issues the checker finds on the data, by `--may-raise`, `--assumed` and
+    `--raises`, each asked only when the one before didn't settle it."""
+    for ask in (lean_may_raise, lean_assumed, lean_raises):
+        if found := ask(plan_with_data):
+            yield found.rsplit(".", 1)[-1]
+
+
 def lean_finds(plan_with_data: str, kinds: frozenset[str]) -> bool:
-    """Whether the checker finds an issue of one of `kinds` on the data, by
-    `--may-raise`, `--assumed` or `--raises`."""
-    found = [ask(plan_with_data) for ask in (lean_may_raise, lean_assumed, lean_raises)]
-    names = {f.rsplit(".", 1)[-1] for f in found if f}
+    """Whether the checker finds an issue of one of `kinds` on the data."""
+    names = lean_found(plan_with_data)
     return any(n in kinds or (n in ISSUE_CONSTRUCTORS and issue_name(n) in kinds) for n in names)
 
 
@@ -821,12 +827,13 @@ def lean_kind(error: LeanRaised) -> frozenset[str]:
 def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     """Whether the data breaks an assumption the report lists, as Lean finds
     it (`lean_assumed`): DuckDB's SQL runs without the written plan's check
-    of it, so its value or its raise there is its own (#2162). False where the
-    writer refuses the plan."""
+    of it, so its value or its raise there is its own (#2162). Where the
+    writer refuses the plan (#2508), Lean reads it as lifted."""
     try:
-        kind = lean_assumed(s.written_with_data(plan))
+        data = s.written_with_data(plan)
     except UnsupportedError:
-        return False
+        data = json.dumps(inline_tables(json.loads(plan), s.tables))
+    kind = lean_assumed(data)
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
@@ -838,10 +845,7 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
     one the checker names is of another kind (ruling 236, amendment B);
     `checked`, the replay's, needs exactly one listed (C1)."""
     kinds, lean = _kinds(message.split("sverify:", 1)[1].strip())
-    return bool(_named(kinds, listed)) and any(
-        (found := ask(plan_with_data)) and found.rsplit(".", 1)[-1] in lean
-        for ask in (lean_may_raise, lean_assumed, lean_raises)
-    )
+    return bool(_named(kinds, listed)) and any(n in lean for n in lean_found(plan_with_data))
 
 
 #: The raises the fuzz's own rules excused, each as its group, engine and SQL, for

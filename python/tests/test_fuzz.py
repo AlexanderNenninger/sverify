@@ -17,6 +17,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify import routes, verify
+from sverify.errors import UnsupportedError
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
@@ -146,6 +147,19 @@ def test_a_portable_mean_is_rounded_only_beyond_the_doubles_integers(top, agree)
         return fuzz.rows_agree("duckdb", query, rows, [(0.6,)], [(0.2,)], portable=portable)
 
     assert (same(True), same(False)) == (agree, False)
+
+
+def test_a_listed_overflow_is_no_finding_where_the_writer_refuses_the_plan():
+    """The report lists the sum's check, but `EXCEPT` beside a decimal isn't written (#2508)."""
+    query = Query(
+        "SELECT SUM(x) AS c0 FROM (SELECT q.x, 1.25 AS z FROM"
+        " (SELECT i AS x FROM t EXCEPT SELECT k AS x FROM u) AS q) AS q",
+        {"c0": fuzz.INT},
+    )
+    rows = {"t": [(x, None, None, None, None, None) for x in (2**63 - 1, 2**62)]}
+    with pytest.raises(UnsupportedError, match="#27"):
+        fuzz.written_plan(fuzz.Session(rows).plan(query.sql))
+    assert check(query, rows) == []
 
 
 def test_proved_postconditions_are_checked_on_the_output():
