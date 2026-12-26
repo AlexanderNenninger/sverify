@@ -1,0 +1,145 @@
+{
+  "id": "polars-exact-division",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A division by one value is exact through a divisor of the dividend's length",
+  "verdict": "`x / (y * (1.0 - x.is_null().cast(Float64)))` is IEEE's quotient however Polars holds `x` and `y`",
+  "area": "doubles",
+  "options": [
+    "rounding",
+    "float_overflow"
+  ],
+  "rows": [
+    {
+      "group": "fp.div",
+      "option": "rounding",
+      "types": [
+        "fp64"
+      ]
+    },
+    {
+      "group": "fp.div",
+      "option": "float_overflow",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "/"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": [
+    "Polars divides two or more rows by one value through its reciprocal (polars-double-scalar-divisor). Two things follow. A quotient past the largest double can stay finite: `49 * 2^1018 / 0.765625` is infinite, and Polars gives 1.7976931348623157e308, so a check of the result for infinity doesn't fire. And the last digits depend on how many rows are computed together: a frame of no more rows than threads streams one row at a time, which divides exactly.",
+    "The factor `1.0 - x.is_null().cast(Float64)` is a column of the dividend's length, 1.0 wherever `x` has a value. The product with `y` has that length too, so Polars takes the kernel for equal lengths, which divides row by row. Where `x` is NULL the quotient is NULL whatever the divisor is. A NaN, an infinity, both zeros and a subnormal as `y` keep their bits through a product by 1.0. If `x` is itself one value over one row, both sides are one row, which is exact.",
+    "The rules of the optimizer: none turns `is_null`, or `+ - *` of a column and a literal, into a literal, also not where a column is known to hold no NULL. `is_null` of such a column, and of a column held as one value, is a mask of the full length. The one rewrite of `is_null` by a null count is `is_null().sum()`.",
+    "Forms that fail: `when(x.is_null()).then(None).otherwise(y)` and `y + repeat(0.0, len)` are held as one value where the divisor is; `y - is_null(x)` divides exactly and gives a divisor `-0.0` or `0.0` the wrong sign.",
+    "sverify reads 32-bit doubles as 64-bit ones, so no 32-bit division reaches Polars.",
+    "Cost over 40 million rows on Linux x86-64: a sum of quotients took 16 ms for 10 ms, and 106 ms for 85 ms from Parquet."
+  ],
+  "reference": "`divide` of doubles is IEEE's quotient, rounded once, and an infinite quotient of finite values raises (`float_overflow`). `sverify_polars.expr.fdiv` writes the form at every double division. The plan's bound stays the reciprocal's, an overestimate, and `%` and `//` by a constant stay refused (ruling 574 R6).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "source-reading",
+      "checked_by": "Claude session lean-codex-fixes-b32ddc (#5996, ruling 574)",
+      "evidence": [
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/arity.rs#L910-L939",
+          "note": "equal lengths take the array kernel; a length-1 right side against a longer left one takes the scalar kernel, for a division the reciprocal"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/frame/column/mod.rs#L660-L668",
+          "note": "`Column::is_null`: a column held as one value gives a mask of its full length"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/nulls.rs#L7-L10",
+          "note": "`ChunkedArray::is_null` without a NULL: `BooleanChunked::full(name, false, len)`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/dispatch/boolean.rs#L124-L126",
+          "note": "the expression `is_null` calls these and nothing else"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-compute/src/arithmetic/float.rs#L59-L76",
+          "note": "`1.0 - x` is computed per value, and a product by a scalar returns the column itself for 1.0 and its negation for -1.0, both the product's bits"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-compute/src/arithmetic/float.rs#L109-L119",
+          "note": "the array kernel divides per value, the scalar one multiplies by `1 / rhs`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/simplify_expr/simplify_functions.rs#L19-L70",
+          "note": "`is_null` and `is_not_null` are rewritten only under `any` and `all`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/simplify_expr/simplify_functions.rs#L226-L237",
+          "note": "and under `not`, each to the other"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/simplify_expr/mod.rs#L854",
+          "note": "`is_null().sum()` becomes `null_count()`; `is_null` alone has no rule"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/simplify_expr/arity.rs",
+          "note": "`simplify_binary` has rules for comparisons and `and`/`or`, none for `+ - * /`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/aggregate_from_statistics.rs#L108-L113",
+          "note": "table statistics replace global aggregates only, never a value per row"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-plan/src/plans/optimizer/cse/csee.rs",
+          "note": "a repeated expression becomes a column of its own, never a literal"
+        }
+      ],
+      "notes": "Read at py-2.2.0. Searched for `is_null` and `IsNull` in fused.rs, collapse_and_project.rs, filter_constraint.rs, window_top_one.rs, stack_opt.rs, sortedness.rs, predicate_pushdown/hive.rs and the streaming lowering (polars-stream/src/physical_plan/lower_expr.rs): none rewrites it. Of lower_expr.rs only the first part was read in full."
+    },
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "Claude session lean-codex-fixes-b32ddc (#5996, ruling 574)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/exact_division.py",
+          "note": "12 divisors (NaN, infinity, both zeros and a subnormal among them) by 20,000 dividends with and without NULLs, in ten shapes: a literal, a projected literal, a caller's literal column, a hive partition's column as divisor and as dividend, a window's and a group's maximum of one, a one-row join, one value by a column. In memory and streaming, 1 and 4 threads, default and 64-row morsels: IEEE's bits in every shape. Plain `/` and the three failing forms differ in each configuration."
+        }
+      ],
+      "notes": "Polars 2.2.0, macOS arm64. An earlier version of the probe gave the same on Linux x86-64."
+    },
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "Claude session lean-codex-fixes-b32ddc (#5996, ruling 574)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/probes-streaming.json",
+          "probe": "s-exact-division"
+        },
+        {
+          "file": "engines/polars/probes/probes-streaming.json",
+          "probe": "s-exact-division-1t"
+        },
+        {
+          "file": "engines/polars/probes/probes-streaming.json",
+          "probe": "s-exact-division-no-null"
+        },
+        {
+          "file": "engines/polars/probes/probes-streaming.json",
+          "probe": "s-exact-division-small"
+        }
+      ],
+      "notes": "The canary reruns these on each pinned version (D70): the form differs from IEEE nowhere, and plain `/` somewhere in each."
+    }
+  ],
+  "issues": [
+    5996
+  ]
+}

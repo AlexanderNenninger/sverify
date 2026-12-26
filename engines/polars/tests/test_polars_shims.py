@@ -867,46 +867,35 @@ def test_month_arithmetic_is_native_and_the_calendars(months):
             assert got == want
 
 
-def _ulps(a: float, b: float) -> float:
-    return abs(a - b) / math.ulp(b) if b != 0.0 else abs(a) / math.ulp(0.0)
-
-
-@pytest.mark.parametrize("n", [2])
-def test_double_division_is_within_two_ulps(n):
-    """PL-3 (polars-double-scalar-divisor): Polars divides by a constant
-    through its reciprocal, on both engines and from 2 rows on. The
-    reference's `/` is `approx` there, 2 ulps per division, for a divisor
-    that is not subnormal; `ROUND`'s division by `10^d` is exact. (`%` of
-    doubles is refused on Polars, #1270.)"""
-    xs = [49.0, 0.0, 1e-300, 7.0, -3.3, 1e308, 5e-324]
-    lf = pl.LazyFrame({"x": xs * n})
-    out = polars_engine.collect(
-        lf.select(
-            q=polars_expr.fdiv(pl.col("x"), pl.lit(49.0)),
-        )
-    )
-    for x, (q,) in zip(xs, out.rows()[: len(xs)], strict=True):
-        assert _ulps(q, x / 49.0) <= 2
-    rows = [(0, 49.0), (1, 0.0), (2, 1e-300)] * n
-    sql = "SELECT g, x / 49.0 AS q, ROUND(x / 7.0, 2) AS r FROM r"
-    lean, polars = lean_and_polars(FLOATS, rows[:6], sql, doubles=True)
-    for (g, q, r), (h, q2, r2) in zip(polars, lean, strict=True):
-        assert g == h and math.isclose(q, q2, abs_tol=1e-6)
-        assert math.isclose(r, r2, abs_tol=1e-6)
-
-
-def test_a_constant_expression_divisor_is_the_reciprocal_too():
-    """H2 of ruling 157: Polars takes the reciprocal kernel for any length-1 divisor, a
-    constant expression included, so the plan's bound for it is the reciprocal's. Many rows,
-    since a frame shorter than the thread count divides exactly."""
+@pytest.mark.parametrize("engine", ["in-memory", "streaming"])
+def test_double_division_is_exact_by_one_value(engine):
+    """polars-exact-division: Polars multiplies many rows by the reciprocal of a divisor that it
+    holds as one value (PL-3), and divides by `fdiv`'s. Many rows, since a frame shorter than the
+    thread count divides exactly either way."""
     rng = random.Random(7)
-    xs = [rng.uniform(-1e6, 1e6) for _ in range(20_000)]
-    lf = pl.LazyFrame({"x": xs}).select(q=polars_expr.fdiv(pl.col("x"), pl.lit(7.0) * pl.lit(7.0)))
-    qs = polars_engine.collect(lf)["q"].to_list()
-    assert sum(q != x / 49.0 for q, x in zip(qs, xs, strict=True)) > 0
-    assert all(
-        abs(q - x / 49.0) <= 3 * 2.0**-53 * abs(x / 49.0) for q, x in zip(qs, xs, strict=True)
-    )
+    xs = [49.0, 0.0, -0.0, 1e-300, 1e308, 5e-324, math.inf, None]
+    xs += [rng.uniform(-1e6, 1e6) for _ in range(20_000)]
+    held = pl.DataFrame({"x": xs}).with_columns(w=pl.lit(49.0)).lazy()
+    x, w = pl.col("x"), pl.col("w")
+    divisors = {"literal": pl.lit(49.0), "constant": pl.lit(7.0) * pl.lit(7.0), "column": w}
+    divisors["window"] = w.max().over(pl.lit(1))
+    exact = held.select(**{k: polars_expr.fdiv(x, y) for k, y in divisors.items()})
+    want = [None if v is None else v / 49.0 for v in xs]
+    for name, got in exact.collect(engine=engine).to_dict(as_series=False).items():
+        assert list(map(repr, got)) == list(map(repr, want)), name
+    plain = held.select(q=x / pl.lit(49.0)).collect(engine=engine)["q"].to_list()
+    assert plain != want
+
+
+def test_a_quotient_past_the_largest_double_stops():
+    """#5996: by the reciprocal the quotient is the largest double, and nothing stopped."""
+    x = 49 * 2.0**1018
+    assert x * (1.0 / 0.765625) == 1.7976931348623157e308 and math.isinf(x / 0.765625)
+    con = connect()
+    con.create("r", FLOATS, [(i, x) for i in range(5000)])
+    plan = written_plan(substrait_json(con, "SELECT x / 0.765625 AS q FROM r", "portable"))
+    with pytest.raises(polars_engine.InfiniteResult):
+        run_plan(con, plan, "polars")
 
 
 def test_a_subnormal_divisor_is_refused():
@@ -915,7 +904,7 @@ def test_a_subnormal_divisor_is_refused():
     plan = written_plan(substrait_json(con, "SELECT x / 1e-310 AS q FROM r", "portable"))
     with pytest.raises(polars_engine.SubnormalDivisor):
         run_plan(con, plan, "polars")
-    # Without the check, the reciprocal overflows: 1 / 1e-310 is inf.
+    # Without the check the quotient is IEEE's, infinite here: 1 / 1e-310 is past the range.
     out = polars_engine.run(plan, {"r": con._arrow["r"]}, guards=set())
     assert math.isinf(out["q"].to_pylist()[0])
 

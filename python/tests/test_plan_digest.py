@@ -170,7 +170,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504"),
+        *("#5538", "#5543", "#5504", "#5996"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -225,6 +225,13 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # Broad: Polars's quotient by a column is held as many values, and its own.
+    "SELECT x / 49.0 AS v FROM u": {"#5996"},
+    "SELECT x / nullif(x, 0) AS v FROM u": {"#5996"},
+    "SELECT i / 49 AS v FROM u": {"#5996"},
+    "SELECT i // 49 AS v FROM (SELECT i FROM u) q": {"#5996"},
+    "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
+    "SELECT avg(x) AS v FROM u": set(),
 }
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 

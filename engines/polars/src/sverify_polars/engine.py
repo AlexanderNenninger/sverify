@@ -122,6 +122,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _float_key,
     and3,
     col,
+    fdiv,
     i128,
     is_decimal,
     is_true,
@@ -475,7 +476,7 @@ class Measure:
             # (the difference overflowed) is `lo`; equal neighbours are the value, and
             # the sum is kept between the neighbours, which rounding may leave.
             lo, hi, rest = self.neighbours(values)
-            raw = lo + (hi - lo) * (rest.cast(pl.Float64) / float(self.q[1]))
+            raw = lo + (hi - lo) * fdiv(rest.cast(pl.Float64), pl.lit(float(self.q[1])))
             inf = float("inf")
             return (
                 pl.when(values.list.len() == 0)

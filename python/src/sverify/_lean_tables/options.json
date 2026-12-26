@@ -2910,6 +2910,7 @@
      "polars-scalar-divisor",
      "polars-double-scalar-divisor",
      "polars-materialized-divisor",
+     "polars-exact-division",
      "polars-fp-ieee",
      "polars-ieee-arith-linux-x86-64",
      "polars-ieee-arith-macos-arm64",
@@ -2917,7 +2918,7 @@
     ],
     "group": "fp.div",
     "issue": 2544,
-    "note": "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`).",
+    "note": "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. The writer gives every divisor the dividend's length, so its divisions are IEEE's (polars-exact-division, ruling 574); the bound and the precondition stay as overestimates. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`).",
     "open_scope": {
      "groups": [
       "fp.div"
@@ -2937,6 +2938,7 @@
      "polars-scalar-divisor",
      "polars-double-scalar-divisor",
      "polars-materialized-divisor",
+     "polars-exact-division",
      "polars-fp-ieee",
      "polars-ieee-arith-linux-x86-64",
      "polars-ieee-arith-macos-arm64",
@@ -3026,6 +3028,7 @@
     "facts": [
      "polars-double-arith",
      "polars-double-divide",
+     "polars-exact-division",
      "polars-nonfinite-aggregates"
     ],
     "group": null,
@@ -3036,6 +3039,7 @@
     "rerun_facts": [
      "polars-double-arith",
      "polars-double-divide",
+     "polars-exact-division",
      "polars-nonfinite-aggregates"
     ],
     "rerun_issue": 3638,
@@ -11205,6 +11209,7 @@
        "polars-scalar-divisor",
        "polars-double-scalar-divisor",
        "polars-materialized-divisor",
+       "polars-exact-division",
        "polars-fp-ieee",
        "polars-ieee-arith-linux-x86-64",
        "polars-ieee-arith-macos-arm64",
@@ -11342,6 +11347,7 @@
       "facts": [
        "polars-double-arith",
        "polars-double-divide",
+       "polars-exact-division",
        "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
