@@ -1094,7 +1094,7 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
         else measure (arg own fs env m.arg) m false r.maxRows
-      | f => f.abs same.isSome env r.maxRows
+      | f => f.abs env (capRows same.isSome windowCap r.maxRows)
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums

@@ -15307,7 +15307,7 @@
   },
   "duckdb": {
    "engine": "duckdb",
-   "exact_runs": false,
+   "exact_runs": true,
    "executes": "",
    "missing": [],
    "own_verdict": true,
@@ -15364,7 +15364,7 @@
   },
   "spark": {
    "engine": "spark",
-   "exact_runs": false,
+   "exact_runs": true,
    "executes": "batch",
    "missing": [],
    "own_verdict": false,
