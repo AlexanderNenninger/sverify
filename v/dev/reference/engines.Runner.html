@@ -1931,7 +1931,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L273-L374" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L313-L416" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Runner</span>(</span>
@@ -2024,7 +2024,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">refuse_declared_types</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[Any, Any], None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p><code>refuse_declared_types(backend, table_op)</code> refuses an Ibis base table of the engine’s backend by the types the engine declares for its columns, which Ibis may type as another kind (DuckDB’s ENUM is <code>string</code> to Ibis), raising <code>ValueError</code> with the exit. Called once for each base table of an expression that <a href="Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> compiles.</p>
+<p><code>refuse_declared_types(backend, table_op)</code> refuses an Ibis base table of the engine’s backend by the types the engine declares for its columns (those of <code>table_op.schema</code>, which may leave some out), which Ibis may type as another kind (DuckDB’s ENUM is <code>string</code> to Ibis), raising <code>ValueError</code> with the exit. Called once for each base table of an expression that <a href="Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> compiles, and for the columns of one that a SQL query of <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reads.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">fired_check</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[BaseException], str | None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

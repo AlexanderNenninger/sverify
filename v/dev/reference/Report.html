@@ -1931,7 +1931,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L748-L3523" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L822-L3598" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -2106,7 +2106,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_exact_lowering</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, bool] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (<code>Rel.ExactOnB</code>): Polars runs it guard-free only where it is (<code>Engine.PolarsSide</code>, ruling 282). None where the checker wrote none (an older one).</p>
+<p>Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (<code>Rel.ExactOnB</code>): an engine runs it guard-free only where it is (<code>Engine.PolarsSide</code>, ruling 282). None where the checker wrote none (an older one).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_run_exact_lowering</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, bool] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2270,7 +2270,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_checker</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The checker that made this report (<code>sverify._checker.checker_record</code>, #3705): the <a href="io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> version that verified the plan (#4961), <code>generated_proofs</code>, its binary’s <code>sha256</code> and its <a href="io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, and the host it ran on, its <code>platform</code> and <code>libm</code> (#3794). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.</p>
+<p>The checker that made this report (<code>sverify._checker.checker_record</code>, #3705): the <a href="io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> version that verified the plan (#4961), <code>generated_proofs</code>, its binary’s <code>sha256</code> and its <a href="io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, and the host it ran on, its <code>platform</code> and <code>libm</code> (#3794), and the package and seal of each manifest it loaded an engine from (#5018). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_sorted</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

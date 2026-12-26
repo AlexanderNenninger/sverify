@@ -162,7 +162,7 @@ The gate that kept the plan as written (`RewriteGate`), or None where the plan t
 For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`), the engines that read marks and keep a check the reference leaves out, each with its `"marks"` and the checks it `"kept"`, by kind and operation: where an operation on a double the engine rounds is not shown finite on the engine, its check stays written (`Rel.marks` with `ok`, \#5230).
 
 `_exact_lowering: dict[str, bool] | None = None`  
-Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
+Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
 
 `_run_exact_lowering: dict[str, bool] | None = None`  
 `_exact_lowering` for `_run_plan`.
@@ -285,7 +285,7 @@ Per engine, whether every filter, key and sort of the plan keeps the same rows a
 Per engine, the checker's verdict on the plan's translation from the portable semantics (`SubstraitLean/Realize.lean`, \#1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.
 
 `_checker: Mapping[str, Any] = dict()`  
-The checker that made this report (`sverify._checker.checker_record`, \#3705): the [sverify](io.Stored.md#sverify.io.Stored.sverify) version that verified the plan (#4961), `generated_proofs`, its binary's `sha256` and its [source](io.Sink.md#sverify.io.Sink.source), and the host it ran on, its `platform` and `libm` (#3794). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.
+The checker that made this report (`sverify._checker.checker_record`, \#3705): the [sverify](io.Stored.md#sverify.io.Stored.sverify) version that verified the plan (#4961), `generated_proofs`, its binary's `sha256` and its [source](io.Sink.md#sverify.io.Sink.source), and the host it ran on, its `platform` and `libm` (#3794), and the package and seal of each manifest it loaded an engine from (#5018). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.
 
 `_sorted: bool | None = None`  
 Whether the plan's result comes out of a sort, as the checker reads it.

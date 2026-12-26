@@ -20,7 +20,8 @@ types.Issue(
     needs=list(),
     suggested_requires=dict(),
     unconfirmed=None,
-    assumed=False
+    assumed=False,
+    _pending=None
 )
 ```
 
@@ -69,6 +70,9 @@ The hint to show instead where a proof does not confirm [hint](types.Issue.md#sv
 
 `assumed: bool = ``False`  
 Assumed not to happen, and checked on the data while the job runs ([Issue.assumed](types.Issue.md#sverify.types.Issue.assumed) in `SubstraitLean/Issue.lean`, as the checker reports it): a `SUM` that may leave its type, or an operation on finite doubles that may give `±∞`.
+
+`_pending: Any = None`  
+The proofs that confirm the hints of a report's issues, which run when one of `_ADVICE` is first read (`Confirmation`).
 
 
 ## Attributes

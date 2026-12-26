@@ -1451,7 +1451,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>Double to decimal</td>
-<td><code>round(x · 10ˢ)</code> computed in doubles, half away from zero (<code>-2.675</code> gives <code>-2.68</code>). NaN, <code>±∞</code> and a product that overflows raise. Monotone, so a double’s bounds bound the decimal, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports neither the failed cast nor the precision overflow where the casts of the bounds fit (<code>FloatCode.toDecimal?_between</code>).</td>
+<td><code>round(x · 10ˢ)</code> computed in doubles, half away from zero (<code>-2.675</code> gives <code>-2.68</code>). It raises for NaN and <code>±∞</code>, and where the rounded product isn’t below <code>10ᵖ</code> in magnitude, as a number and as a double: <code>1e28</code> has no <code>DECIMAL(38, 10)</code>, since its product is the double nearest <code>10³⁸</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-cast-double-decimal.json">duckdb-cast-double-decimal</a>). Monotone, so a double’s bounds bound the decimal, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports no failed cast where the casts of the bounds fit (<code>FloatCode.toDecimal?_between</code>).</td>
 <td>✓</td>
 </tr>
 <tr class="even">
@@ -2107,130 +2107,136 @@ main section.level2 {
 <tr class="odd">
 <td><code>f == 0.1</code> with a float32 <code>f</code></td>
 <td>compared as a float32: true for the float32 0.1. With an exponent (<code>1e-05</code>) the constant is a double</td>
-<td>same</td>
+<td>same (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>)</td>
 <td>compared as a double: false. <code>f.cast("float64") == 0.1</code> and <code>f == ibis.literal(0.1).cast("float32")</code> mean the same on both, and on Spark</td>
 </tr>
 <tr class="even">
-<td><code>f / 0.1</code>, <code>f + 0.1</code>, <code>f.fill_null(0.1)</code> with a float32 <code>f</code></td>
-<td>computed in double, and compared so: <code>f / 0.1 &gt;= 7</code> is false for the float32 0.7 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5507">#5507</a>)</td>
-<td>computed as a float32: true</td>
-<td>same</td>
+<td><code>f.fill_null(0.1)</code>, <code>coalesce</code>, <code>ifelse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a> with a float32 <code>f</code> and a constant</td>
+<td>the constant as a float32: 0.10000000149011612, typed <code>float64</code></td>
+<td>same (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>)</td>
+<td>the double 0.1</td>
 </tr>
 <tr class="odd">
+<td><code>f / 2</code>, <code>f + 0.1</code> with a float32 <code>f</code></td>
+<td>refused: cast <code>f</code> with <code>.cast("float64")</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/417">#417</a>)</td>
+<td>computed as a float32</td>
+<td>computed as a double</td>
+</tr>
+<tr class="even">
 <td><code>x.round(2)</code> of a double</td>
 <td>the double product rounded half away from zero: <code>2.675</code> is <code>2.68</code></td>
 <td>the exact product decides: <code>2.67</code>; <code>semantics="duckdb"</code> refuses these digits</td>
 <td>half to even: <code>2.68</code>, and <code>0.125</code> is <code>0.12</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>d * f</code>, a decimal and a double</td>
 <td>the double: <code>0.75 * 0.5</code> is <code>0.375</code>, typed <code>float64</code></td>
 <td>the double rounded to the decimal Ibis declares: <code>0.38</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-21.json">IB-21</a>)</td>
 <td>same as DuckDB</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.corr(w)</code> with the default <code>how="sample"</code></td>
 <td>the correlation</td>
 <td>error: only <code>how="pop"</code> is implemented</td>
 <td>the correlation</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>n.cast("interval('s')")</code> with <code>n</code> past 32 bits</td>
 <td>the interval</td>
 <td>error: the count is cast to a 32-bit integer (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-22.json">IB-22</a>)</td>
 <td>the interval</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>e.as_timestamp("us")</code></td>
 <td>the instant</td>
 <td>error: the unit is refused (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-23.json">IB-23</a>)</td>
 <td>the instant</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>rows_window(preceding=3, following=-1)</code></td>
 <td>the offset on the other side: <code>3 PRECEDING</code> to <code>1 PRECEDING</code></td>
 <td>error: a negative <code>FOLLOWING</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-4.json">IB-4</a>); write <code>preceding=(3, 1)</code></td>
 <td>error: no translation of a window function</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x &lt;&lt; 1</code> with <code>x = -3</code></td>
 <td><code>-6</code>: the bits shifted out are dropped</td>
 <td>error: a left shift of a negative number</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.corr(w)</code> of one pair, or a side with no spread</td>
 <td>NULL</td>
 <td>NaN</td>
 <td>NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.sign()</code> with <code>v = NaN</code></td>
 <td>NaN</td>
 <td><code>0</code></td>
 <td>NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x.argmin(y)</code>, <code>x.argmax(y)</code></td>
 <td>skips a row with a NULL on either side: <code>7</code> from rows <code>(NULL, 1.0)</code> and <code>(7, 2.0)</code></td>
 <td>keeps the NULL <code>x</code>, and gives a value where every <code>y</code> is NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json">IB-3</a>)</td>
 <td>keeps the NULL <code>x</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>s.find(t, start)</code></td>
 <td><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning</td>
 <td>same for such a start</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v == 0.0</code> with <code>v = -0.0</code></td>
 <td>true: one zero</td>
 <td>true</td>
 <td>true</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x == ibis.null()</code></td>
 <td><code>x IS NULL</code> (TRUE for NULL rows)</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>ibis.row_number()</code></td>
 <td>0-based</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>order_by(...)</code></td>
 <td>NULLs last in both directions</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>window with <code>order_by</code>, no frame</td>
 <td>the whole partition</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>64-bit overflow of <code>+ - *</code></td>
 <td>an error at the declared width</td>
 <td>error</td>
 <td>wraps</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.max()</code> of doubles</td>
 <td>NaN, the greatest double</td>
 <td>NaN</td>
 <td>skips NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ts.day_of_week.index()</code></td>
 <td>Monday = 0</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>s.upper()</code>, <code>s.lower()</code>, <code>re_search</code></td>
 <td>the case mapping DuckDB, Polars and Spark agree on (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>) and <code>regex</code> classes; SQL engines raise on the scalars they map differently, and a class on non-ASCII text</td>
 <td>utf8proc, RE2</td>

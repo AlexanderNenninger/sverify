@@ -838,7 +838,7 @@ The engine's version is not one its profile's facts were probed at,
 An engine setting differs from its profile's, where only behaviour
 
 [errors.EnginePluginWarning](errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning)  
-An entry point of `sverify.engines` did not load.
+An entry point of `sverify.engines` did not load, or an engine's
 
 [errors.SverifyDeprecationWarning](errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning)  
 A deprecated name, parameter or form is used. It keeps working for at

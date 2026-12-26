@@ -2195,7 +2195,7 @@ refuse_plan(plan)
 ```
 
 
-for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is not refused here.
+for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is refused too: every run reads it first.
 
 It writes a plain run's SQL first, which [to_sql](sql.to_sql.md#sverify.sql.to_sql) keeps for the run, and where that fails the other runs': the same without ties, and without checks, the rows as a multiset, with and without ties.
 

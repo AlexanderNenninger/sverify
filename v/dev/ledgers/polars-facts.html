@@ -1752,6 +1752,7 @@ Provenance
 <p>A decimal cast to <code>Float64</code> is correctly rounded: one division where the unscaled value and <code>10ˢ</code> are exact doubles, else the decimal’s text through Rust’s float parser. A decimal cast to an integer truncates toward zero, and raises outside the integer’s range (strict) or is NULL (<code>strict=False</code>).</p>
 <p>A cast to a smaller precision raises where the value does not fit (strict) or is NULL. <code>to_physical</code> gives the unscaled value as an <code>Int128</code> (1.25 at scale 2 is 125), and <code>Int128</code> arithmetic wraps silently (2¹²⁶ · 2 is -2¹²⁷).</p>
 <p>Rendering of a double to a decimal (#2824 P11, ruling 314): <code>x · 10ˢ</code> as a double, rounded half away from zero (<code>round_half_away</code>, where Polars’s own cast rounds half to even), then to Int128 and the decimal; NaN and ±∞ raise (<code>badCast</code>), a value past the precision raises, and a scale above 22 is refused (the double <code>10ˢ</code> is inexact). A proved plan reaches it: the Polars route of <code>CAST(x AS DECIMAL(10, 2))</code> under a filter <code>|x| &lt; 10⁶</code> is the translation’s shim (<code>decimal_round_half_away</code>), not a generated entry, so ruling 278 does not apply. <code>Rel.eval</code>’s value at scales 0, 1, 2, 3, 9, 18 and 22 for ±0.0, ±0.5, 1.5, ±2.5, 0.125, 1.005, 2.675, 123.456, -0.004, 1e-9 and 99999.99.</p>
+<p>The end of a double cast’s range is Polars’s own: ±1e28 to <code>Decimal(38, 10)</code> give ±9999999999999999774880982345.6034029568, and ±1e38 to <code>Decimal(38, 0)</code> raise. The reference raises at both, where the product is the double nearest 10^38 (ruling 546). <code>Profile.polars</code> states the reference’s end, which no route reads: the run path renders the reference’s cast.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -1838,6 +1839,10 @@ Provenance
 <li>probe <code>int128-wrap</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a></li>
 <li>probe <code>int128-wrap</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a></li>
 <li>test <code>engines/polars/tests</code> sverify’s Polars tests on 2.2.0, sverify’s version gate lifted for the run: 568 of 570 pass, the 2 others being test_probe_polars’s checks that probes.json and probes-streaming.json are 2.1.0’s; all 570 pass on 2.1.0</li>
+</ul></li>
+<li>2026-12-25, probe, by API lane (#5502), polars 2.2.0, Python 3.12, macOS arm64
+<ul>
+<li>test <code>engines/polars/tests/test_polars_decimal.py::test_polars_own_double_cast_ends_elsewhere</code> in memory and streaming: 1e28 to Decimal(38, 10) gives 9999999999999999774880982345.6034029568, 1e38 to Decimal(38, 0) raises InvalidOperationError</li>
 </ul></li>
 </ul>
 </details>

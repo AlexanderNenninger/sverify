@@ -11,4 +11,4 @@ Report.details()
 ```
 
 
-postcondition with its status, the semantics, the evidence for each engine and the routes, as an auditor reads it. `str(report)` is the contract in plain words.
+postcondition with its status, the semantics, the evidence for each engine, the manifests that engines from outside were loaded from, and the routes, as an auditor reads it. `str(report)` is the contract in plain words.

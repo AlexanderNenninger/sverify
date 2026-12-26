@@ -9,7 +9,9 @@ Usage
 ``` python
 engines.Profile(
     checker=None,
+    manifest=None,
     versions=(),
+    version_range=None,
     settings=(),
     translation="",
     guard_free_theorem="",
@@ -30,8 +32,14 @@ engines.Profile(
 `checker: str | Path | None = None`  
 A `substrait-check` built over the built-in profiles and this one; None: sverify's own, which holds the profiles of sverify's engines. A profile from outside names the checker its Lean package builds. `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles that name different checkers raise [PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError) until `$SVERIFY_CHECKER` names one built over both.
 
+`manifest: str | Path | None = None`  
+The engine's manifest, the file its Lean build prints (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when it starts, so the package needs no checker of its own. A manifest the checker refuses raises [PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError) wherever the engine is used. A profile names a [manifest](engines.Profile.md#sverify.engines.Profile.manifest) or a [checker](engines.Profile.md#sverify.engines.Profile.checker), not both. The format is a preview: a manifest's proofs count as tests, sverify warns at the engine's first use, and the release that completes the format refuses it. A published package names a [checker](engines.Profile.md#sverify.engines.Profile.checker).
+
 `versions: tuple[str, …] = ()`  
 The engine versions its facts were probed at. Empty for a profile the checker carries the versions of (sverify's own).
+
+`version_range: tuple[str, str] | None = None`  
+The versions the profile covers: the lowest one and the first one above them, `("1.2.0", "2.0")`. For a service, whose users don't choose the version they run. A verified run on a version inside the range that is not one of [versions](Node.versions.md#sverify.Node.versions) warns ([EngineVersionWarning](errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and marks its route ([Route.unprobed_version](types.Route.md#sverify.types.Route.unprobed_version)); one outside it is refused. None: the minor releases that hold a probed version, each from its lowest probed patch up. Only a profile that states [versions](Node.versions.md#sverify.Node.versions) states a range, and every one of them lies in it.
 
 `settings: tuple[Setting, …] = ()`  
 The engine settings the profile assumes, checked before a routed run.
@@ -40,7 +48,7 @@ The engine settings the profile assumes, checked before a routed run.
 The translation from the portable profile to the engine, with what makes it sound, as a route line names it. Empty: no translation of its own, so a route takes the portable profile's.
 
 `guard_free_theorem: str = ``""`  
-The theorem that covers `Runner.run_tables(..., guard_free=True)`, as the checker names it (`"guard_free_theorem"`); empty: no guard-free run.
+The theorem that covers `Runner.run_tables(..., guard_free=True)`, as the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a [manifest](engines.Profile.md#sverify.engines.Profile.manifest), the name in its `theorems.guardFree`: another one is refused at the engine's first use.
 
 `floor_division: bool = ``False`  
 The engine's integer `//` and `%` floor (the remainder takes the divisor's sign): under its profile, the Ibis producer writes them as the engine computes them (`division_type: FLOOR`), and no division hint is given.

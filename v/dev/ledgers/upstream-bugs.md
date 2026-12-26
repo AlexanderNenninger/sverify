@@ -2229,11 +2229,11 @@ Reproduction:
 
 How sverify handles it:
 
-- The SQL lift forces scale 0 for a `DECIMAL(p)` (`sql_lift/casts.py`).
+- `declared_types` (`_plugins.py`) reads a type's name with Ibis's mapper corrected: a `DECIMAL(p)` has scale 0, in a cast of the SQL lift, in `tables=`, a schema file, an ODCS contract and an OpenLineage event.
 
 Status: Reproduces on Ibis 12.0.0, the latest release. No upstream issue found.
 
-See: files [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/casts.py).
+See: files [`python/src/sverify/_plugins.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_plugins.py), [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/casts.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/sql_lift/casts.py.
 
@@ -2672,6 +2672,40 @@ See: files [`python/src/sverify/ibis_substrait/relations.py`](https://github.com
 Found by comparing Ibis's [asof_join](../reference/asof_join.md#sverify.asof_join) on DuckDB and Polars for the Ibis producer's rule (#60).
 
 - Checked 2026-12-23 against ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0: the repro above
+
+
+## IB-27: Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares `f == 0.1` at `float64`. Its DuckDB SQL writes the constant as a bare `0.1`, a DECIMAL, which DuckDB brings to a FLOAT beside the column. (A constant it writes with an exponent, such as `1e-05`, is a DOUBLE on DuckDB, so `f + 1e-05` is computed in double there.) So the sum of the float32 0.7 and 0.1 is 0.800000011920929 on DuckDB and 0.799999988079071 on Polars and PySpark, and `f == 0.7` holds on DuckDB only. `ibis.literal(0.1, 'float32')` loses its type the same way: PySpark reads the `0.1` it writes as a DECIMAL and compares at DOUBLE.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'f': pa.array([0.7], pa.float32())}))
+  e = t.select(x=t.f + 0.1)
+  print(e.x.type())  # float64
+  ibis.duckdb.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.800000011920929}]
+  ibis.polars.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.799999988079071}]
+  len(ibis.duckdb.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 1
+  len(ibis.polars.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 0
+  ```
+
+How sverify handles it:
+
+- The Ibis front end follows Ibis on DuckDB (rulings 539 and 540): a constant beside a float32 is rounded to a float32 in comparisons and in `coalesce`, `ifelse`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) and the like, and arithmetic on a float32 is refused, naming `.cast('float64')` on the column. If Ibis writes the constant as a DOUBLE one day, the anchor moves with the pinned version: the comparisons go back to double, and the refusal can be lifted.
+
+Status: Reproduces on Ibis 12.0.0, the release uv.lock pins, with DuckDB 2.0.1 and Polars 2.2.0. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: facts [duckdb-coerce-real](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-real); issues [\#5483](https://github.com/AlexanderNenninger/sverify/issues/5483), [\#5507](https://github.com/AlexanderNenninger/sverify/issues/5507); files [`python/src/sverify/ibis_substrait/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/_base.py), [`python/src/sverify/ibis_substrait/core.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/core.py), [`python/tests/test_float32.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_float32.py).
+
+Found by a random comparison of `bucket` with Ibis on DuckDB (#5449).
+
+- Checked 2026-12-24 against ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0: the repro above; the PySpark values from the table on \#5483 (PySpark 4.3.0)
 
 
 # Polars

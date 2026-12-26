@@ -1,7 +1,7 @@
 ## errors.EnginePluginWarning
 
 
-An entry point of `sverify.engines` did not load.
+An entry point of `sverify.engines` did not load, or an engine's
 
 
 Usage
@@ -9,3 +9,6 @@ Usage
 ``` python
 errors.EnginePluginWarning()
 ```
+
+
+manifest is of a format that is still a preview.

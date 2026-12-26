@@ -1937,7 +1937,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L545-L630" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L606-L704" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Issue</span>(</span>
@@ -1953,8 +1953,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">needs</span><span class="op">=</span><span class="bu">list</span>(),</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">suggested_requires</span><span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">unconfirmed</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="cn-bool">False</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="va">_pending</span><span class="op">=</span><span class="cn-none">None</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>(<code>Rel.mayIssues_sound</code> in <code>analysis/Sverify/Analysis/Safety.lean</code>).</p>
@@ -2013,7 +2014,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">assumed</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-Assumed not to happen, and checked on the data while the job runs (<a href="types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">Issue.assumed</a> in <code>SubstraitLean/Issue.lean</code>, as the checker reports it): a <code>SUM</code> that may leave its type, or an operation on finite doubles that may give <code>±∞</code>.
+<p>Assumed not to happen, and checked on the data while the job runs (<a href="types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">Issue.assumed</a> in <code>SubstraitLean/Issue.lean</code>, as the checker reports it): a <code>SUM</code> that may leave its type, or an operation on finite doubles that may give <code>±∞</code>.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_pending</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Any</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+The proofs that confirm the hints of a report’s issues, which run when one of <code>_ADVICE</code> is first read (<code>Confirmation</code>).
 </dd>
 </dl>
 </div>

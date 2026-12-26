@@ -4908,15 +4908,16 @@ Provenance
 </div>
 <p>Verdict: <code>ENUM</code> compares, orders and aggregates by declaration position, not by text</p>
 <p>An <code>ENUM</code> column orders by the position of its value in the type’s declaration. For <code>ENUM('sad', 'ok', 'happy')</code>, <code>ORDER BY</code> gives sad, ok, happy; <code>min</code> is sad and <code>max</code> happy; <code>'happy' &lt; 'sad'</code> is false. Arrow exports the column as <code>dictionary&lt;string&gt;</code>, which a text model orders by spelling.</p>
+<p>The type stays an <code>ENUM</code> through <code>CASE</code>, <code>COALESCE</code>, <code>NULLIF</code>, <code>UNION</code>, <code>lag</code> and list and struct elements where every value has the same <code>ENUM</code>. Beside a <code>VARCHAR</code>, a string literal or an <code>ENUM</code> of other values, the common type is <code>VARCHAR</code> and the order is by text.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
 <dd>
-sverify refuses the column by its declared type (<code>sverify_duckdb.declared</code>, #1253): Arrow exports it as another kind, and the lift would compare it as that kind. The exit is a cast to text in the source query.
+sverify refuses the column by its declared type (<code>sverify_duckdb.declared</code>, #1253): Arrow exports it as another kind, and the lift would compare it as that kind. The exit is a cast to text in the source query. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> of a SQL query, whose <code>tables=</code> can declare the type, refuses only an order of ENUMs (<code>_Lift.enum_order</code>, #5377); <code>CAST(s AS VARCHAR)</code> in the query is the exit there.
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1253">#1253</a>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1253">#1253</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5377">#5377</a>
 </dd>
 </dl>
 </div>
@@ -4934,6 +4935,12 @@ Provenance
 <li>2026-11-29, probe, by #2824’s DuckDB 2.0.1 sweep (duckdb 2.0.1, Python 3.12, macOS arm64): DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 3 recorded queries (a multi-statement entry checked statement by statement).
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_replay.py"><code>engines/duckdb/probes/facts_replay.py</code></a> each recorded SQL query of this fact, run again: python facts_replay.py duckdb-enum-order</li>
+</ul></li>
+<li>2026-12-25, probe, by #5377, duckdb 2.0.1 Python package, macOS arm64
+<ul>
+<li><code>CREATE TYPE lvl AS ENUM ('low','mid','high'); CREATE TABLE e(a INT, s lvl, s2 lvl); INSERT INTO e VALUES (1,'low','mid'),(2,'mid','high'),(3,'high','low'); SELECT s &lt; 'mid', s &lt; s2, s BETWEEN s2 AND 'mid' FROM e ORDER BY a</code> gives <code>(true, true, false), (false, true, true), (true, false, false)</code></li>
+<li><code>SELECT typeof(coalesce(s, s2)), typeof(nullif(s, 'low')), typeof(CASE WHEN a = 1 THEN s END), typeof(coalesce(s, 'x')) FROM e LIMIT 1</code> gives <code>ENUM('low', 'mid', 'high'), ENUM('low', 'mid', 'high'), ENUM('low', 'mid', 'high'), VARCHAR</code></li>
+<li>test <code>python/tests/test_enum_order.py</code></li>
 </ul></li>
 </ul>
 </details>
@@ -6409,11 +6416,12 @@ Provenance
 </div>
 <p>Verdict: <code>CAST(0.5::DOUBLE AS DECIMAL(38, 37))</code> is 0.4999999999999999769381329101060571136: 10^37 is no double, so the product is not exact</p>
 <p>A DOUBLE is cast to a <code>DECIMAL(p, s)</code> by multiplying it by 10^s in doubles and rounding. The result is the double’s exact value where that product is exact, as for 0.5 and s = 22; at s = 37 the power of ten itself is rounded, and 0.5 comes out as 0.4999999999999999769381329101060571136.</p>
+<p>The cast raises where the rounded product isn’t below 10^p, as a number and as a double: 99.5 to <code>DECIMAL(2, 0)</code> raises, since it rounds to 100, and so does 1e28 to <code>DECIMAL(38, 10)</code>, whose product is the double nearest 10^38, although that is smaller than 10^38. The double nearest 10^p is smaller at the precisions 23, 24, 28, 29, 31, 33, 34, 35, 37 and 38. In 300 of the 322 types of those precisions some double reaches it (#5502).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
 <dd>
-The lift folds a constant double to its exact value only where the product is exact, decided in exact arithmetic (<code>_scales_exactly</code> in <code>sql_lift/toolkit.py</code>); elsewhere the plan casts it.
+<code>UnFn.ftod p s</code> (<code>FloatCode.toDecimal?</code>): the rounded product in doubles, and no value where it isn’t below <code>10ᵖ</code> as a number and as a double (ruling 546). The lift folds a constant double to its exact value only where the product is exact, decided in exact arithmetic (<code>_scales_exactly</code> in <code>sql_lift/toolkit.py</code>); elsewhere the plan casts it.
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -6421,7 +6429,7 @@ The lift folds a constant double to its exact value only where the product is ex
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5502">#5502</a>
 </dd>
 </dl>
 </div>
@@ -6433,6 +6441,10 @@ Provenance
 <li>2026-12-22, probe, by session claude/sql-lift-refusals-4351 (store lane): DuckDB 2.0.1 (Python), macOS arm64.
 <ul>
 <li><code>SELECT CAST(0.5::DOUBLE AS DECIMAL(38,37)), CAST(0.5::DOUBLE AS DECIMAL(38,22))</code> gives <code>(0.4999999999999999769381329101060571136, 0.5000000000000000000000)</code></li>
+</ul></li>
+<li>2026-12-25, probe, by API lane (#5502), duckdb 2.0.1, Python 3.12, macOS arm64
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/double_to_decimal_end.py"><code>engines/duckdb/probes/double_to_decimal_end.py</code></a> 18934 of 18934 casts raise or give a value as stated, over all 779 types; types per precision where a double reaches the end: 23: 24, 24: 25, 28: 29, 29: 30, 31: 29, 33: 33, 34: 28, 35: 35, 37: 29, 38: 38</li>
 </ul></li>
 </ul>
 </details>
@@ -6515,7 +6527,7 @@ The SQL lift brings a REAL and an integer or decimal to REAL and a REAL and a DO
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1908">#1908</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/upstream-bugs.md#IB-27">IB-27</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1908">#1908</a>
 </dd>
 </dl>
 </div>

@@ -1186,9 +1186,9 @@ __str__(self) -> 'str'
 details(self) -> 'str'
 
 The full text of the report: the preconditions and `needs`, each
-postcondition with its status, the semantics, the evidence for each engine
-and the routes, as an auditor reads it. `str(report)` is the contract in
-plain words.
+postcondition with its status, the semantics, the evidence for each engine,
+the manifests that engines from outside were loaded from, and the routes,
+as an auditor reads it. `str(report)` is the contract in plain words.
 
 
 ## What a report holds
@@ -1197,7 +1197,7 @@ The types a `Report` holds: its issues and the preconditions that would settle t
 
 
 
-Issue(kind: 'str', expr: 'str', error: 'bool', hint: 'str | None' = None, column: 'str | None' = None, constant: 'bool' = False, under_and_or: 'bool' = False, _labels: 'tuple[str, ...]' = (), shown: 'str | None' = None, needs: 'list[Needed]' = <factory>, suggested_requires: 'dict[str, list[Condition]]' = <factory>, unconfirmed: 'str | None' = None, assumed: 'bool' = False) -> None
+Issue(kind: 'str', expr: 'str', error: 'bool', hint: 'str | None' = None, column: 'str | None' = None, constant: 'bool' = False, under_and_or: 'bool' = False, _labels: 'tuple[str, ...]' = (), shown: 'str | None' = None, needs: 'list[Needed]' = <factory>, suggested_requires: 'dict[str, list[Condition]]' = <factory>, unconfirmed: 'str | None' = None, assumed: 'bool' = False, _pending: 'Any' = None) -> None
 
 Something that may go wrong when the transformation runs
 (`Rel.mayIssues_sound` in `analysis/Sverify/Analysis/Safety.lean`).
@@ -3692,9 +3692,10 @@ Assert that every engine gives the same rows for a node on `data`.
 
 The outputs must have the same columns. Their rows are compared under
 the observation the contract states, where it states one: doubles the
-plan's are within twice the plan's bound of each other, since each run
-is within it of the portable value (F281), and a stated tolerance is
-itself. Where the report has no such bound, doubles are compared exactly.
+plan's are within the sum of the two engines' bounds of each other, since
+each run is within its engine's bound of the portable value (F281), and a
+stated tolerance is itself. Without such a bound, doubles are compared
+exactly.
 Where the contract states no observation, the fallback compares the rows
 as bags, doubles to 12 significant digits. The data must meet the node's
 preconditions: outside them the engines may rightly disagree. Each output
@@ -4313,7 +4314,7 @@ reads its plugins, and any use of the engine's name raises
 `PluginConflictError`. The portable semantics and the other engines keep
 working.
 
-Profile(checker: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), settings: 'tuple[Setting, ...]' = (), translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, context_fact: 'str' = '', context_refused: 'str' = '', refuse_plan: 'Callable[[Any], None] | None' = None) -> None
+Profile(checker: 'str | Path | None' = None, manifest: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), version_range: 'tuple[str, str] | None' = None, settings: 'tuple[Setting, ...]' = (), translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, context_fact: 'str' = '', context_refused: 'str' = '', refuse_plan: 'Callable[[Any], None] | None' = None) -> None
 
 How the checker's profile of an engine is reached (Lean's
 `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
@@ -4863,9 +4864,9 @@ PluginConflictError
 
 The installed engine packages disagree: two register one engine or
 one SQL dialect, an engine's record did not load or names a function,
-guard, dialect or option sverify does not know, or two profiles name
-different checkers. The message names the packages and what to
-uninstall or set. A `ValueError`.
+guard, dialect or option sverify does not know, the checker refuses an
+engine's manifest, or two profiles name different checkers. The message
+names the packages and what to uninstall or set. A `ValueError`.
 
 SecretError
 
@@ -4922,7 +4923,8 @@ sverify does not rely on changes.
 
 EnginePluginWarning
 
-An entry point of `sverify.engines` did not load.
+An entry point of `sverify.engines` did not load, or an engine's
+manifest is of a format that is still a preview.
 
 SverifyDeprecationWarning
 

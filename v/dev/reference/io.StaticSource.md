@@ -61,6 +61,7 @@ What a refresh does with a batch that breaks a precondition, for transforms that
 
 | Name | Description |
 |----|----|
+| [__getstate__()](#__getstate__) | The state to copy: a copy gets a lock of its own. |
 | [apply()](#apply) | Insert and delete rows (an Arrow table, or tuples in schema |
 | [changes()](#changes) | The change from version `since` to the current one, as a refresh |
 | [consumed()](#consumed) | `reader` has committed [version](types.Reading.md#sverify.types.Reading.version) (`ChangeLog.consumed`). |
@@ -68,6 +69,22 @@ What a refresh does with a batch that breaks a precondition, for transforms that
 | [replace()](#replace) | Swap in a new table at [version](types.Reading.md#sverify.types.Reading.version), above the current one. The |
 | [schema()](#schema) | The current table's schema. |
 | [snapshot()](#snapshot) | The current table, as a refresh reads it. |
+
+------------------------------------------------------------------------
+
+
+#### \_\_getstate\_\_()
+
+
+The state to copy: a copy gets a lock of its own.
+
+
+Usage
+
+``` python
+__getstate__()
+```
+
 
 ------------------------------------------------------------------------
 

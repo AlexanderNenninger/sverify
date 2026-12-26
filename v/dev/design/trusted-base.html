@@ -637,7 +637,7 @@ main section.level2 {
 <td><code>tests/contracts/</code> (<code>python/tests/test_golden.py</code>)</td>
 </tr>
 <tr class="even">
-<td>A manifest (<code>substrait-check --manifest</code>) reads back as the engine it was printed from. No verdict rests on one yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/4928">#4928</a>)</td>
+<td>A manifest (<code>substrait-check --manifest</code>) reads back as the engine it was printed from. A verdict can rest on one that a plugin names (the rows on Python glue under <a href="#trusted">Trusted</a>; <a href="https://github.com/AlexanderNenninger/sverify/issues/4928">#4928</a>)</td>
 <td>the <code>#guard</code>s of <code>SubstraitLean/Manifests.lean</code>, for each built-in engine, and <code>python/tests/test_manifest.py</code></td>
 </tr>
 <tr class="odd">
@@ -1202,6 +1202,20 @@ main section.level2 {
 <td>A second lemma that covers them</td>
 </tr>
 <tr class="even">
+<td>manifest</td>
+<td><code>header.seal</code>, <a href="../reference/engines.Profile.html#sverify.engines.Profile.manifest" class="gdls-link gdls-code">Profile.manifest</a></td>
+<td><code>engines/Sverify/Engines/Manifest.lean</code>, <code>python/src/sverify/_plugins.py</code></td>
+<td>That the file a plugin names is the one a build printed. The checker recomputes the seal, a SHA-256 of the contents (toolchain, model and generated-proofs setting included), and refuses a file edited, cut short or merged since. The seal doesn’t show that such a build ran or that its proofs were checked, and it has no key, so whoever writes the file can compute it: that rests on the package’s publisher, as a plugin’s checker binary does. A report names each manifest by package and seal (<code>checker.manifests</code>), so that a rebuild that gives the same seal confirms the file</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>manifest</td>
+<td><code>header.model</code>, <code>Manifest.claimProblem?</code></td>
+<td><code>SubstraitLean/ManifestLoad.lean</code></td>
+<td>That the model a manifest’s theorems are about is this checker’s: a manifest that cites a theorem is refused unless it states the hash of the checker’s own model (<code>substrait-check --model</code>). One that cites none loads under any model. That its options mean here what they meant where it was printed is trusted: the checker checks only that it knows their names. While the format is a preview, its proofs count as tests</td>
+<td></td>
+</tr>
+<tr class="even">
 <td>dependency report</td>
 <td><code>"depends"</code>, <code>liveReads</code>, <code>dependsReads</code></td>
 <td><code>SubstraitLean/Epsilon.lean</code></td>
@@ -1212,7 +1226,7 @@ main section.level2 {
 <td>Python glue</td>
 <td><a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>, <code>_proof_cache</code>, <code>SVERIFY_CHECKER</code>, <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a></td>
 <td><code>python/src/sverify/</code></td>
-<td>The one report of an answer; a cached answer for the same request and checker binary, read only from files the user alone can write, so the cache’s writers are trusted as the checker is (<a href="../examples/how-to-command-line.html">how-to-command-line.md</a>); a checker named by the environment or a plugin; a report read back from a file</td>
+<td>The one report of an answer; a cached answer for the same request, checker binary and loaded manifests, read only from files the user alone can write, so the cache’s writers are trusted as the checker is (<a href="../examples/how-to-command-line.html">how-to-command-line.md</a>); a checker named by the environment or a plugin; a manifest named by a plugin, whose rows say what its engine computes: the checker checks their form and the names in them, counts their proofs as tests, and believes the rest; a report read back from a file</td>
 <td></td>
 </tr>
 <tr class="even">
@@ -1343,82 +1357,89 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>Python glue</td>
+<td><code>MEANING_TESTS</code>, the narrow entries</td>
+<td><code>python/src/sverify/incremental.py</code></td>
+<td>That a test’s no is right: a fix whose test says it can’t move a plan leaves that plan’s digest, so a sink that an earlier release wrote resumes with its rows (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/development.md#when-a-fix-changes-a-stored-result">when a fix changes a stored result</a>). Each test states its reason beside it, from the rule that the fix changed; a wrong yes only computes a node again. <code>test_plan_digest.py</code> pins the answers</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
 <td><code>contracts._own_verdict</code></td>
 <td><code>python/src/sverify/contracts.py</code></td>
 <td>Under <code>semantics="duckdb"</code>, puts the verdict under DuckDB’s profile (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, covered by <code>contract_sound_profile</code> and <code>keys_sound_profile</code> and their <code>_assumed</code> and <code>_reset</code> variants) in place of the portable profile’s</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>_context.of_sql</code>, <code>of_ibis</code>, <code>bind</code></td>
 <td><code>python/src/sverify/_context.py</code>, <code>python/src/sverify/sql_lift/surface.py</code></td>
 <td>The context source (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d80-environment-values-are-inputs-the-context-source">D80</a>): the frontends read <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> as the columns of <code>sverify_context</code>, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock’s range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>)</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Python glue</td>
 <td><code>Report._bind_context</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a></td>
 <td><code>python/src/sverify/report.py</code>, <code>python/src/sverify/sql/core/_base.py</code></td>
 <td>The context source in written SQL (ruling 395): <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> adds a first CTE, <code>sverify_context</code>, that binds <code>now</code> and <code>today</code> to the engine’s own <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-current-timestamp-per-query.json">spark-current-timestamp-per-query</a>), that the engine’s clock reads a time in the clock’s range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn’t the function’s and SQL of more than one statement are refused. Tested by <code>python/tests/test_context.py</code> and <code>engines/spark/tests/test_spark_context.py</code></td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>lean_rows</code>, <code>lean_values</code></td>
 <td><code>python/src/sverify/_lean_eval.py</code></td>
 <td>The oracle of the differential tests and the counterexamples: prints <code>Rel.eval</code>’s rows and parses them back. <code>--raises</code> reports the portable profile’s raises, except a raise inside a window, and one on a join pair that the key index skips</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Polars’s divided <code>AVG</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_div" class="gdls-link gdls-code">decimal_div</a>, <code>decimal_div_half_away</code></td>
 <td><code>engines/polars/src/sverify_polars/expr.py</code>, <code>shims.py</code></td>
 <td>A decimal <code>AVG</code> runs as the quotient <code>DecimalAvg.divideFirst</code> writes. The theorem (<code>Rel.polars_sound_divided</code>) is about the plan Lean rewrites, and Python computes the same quotient on its own, compared by tests (<code>engines/polars/tests/test_polars_decimal.py</code>)</td>
 <td>The plan that runs comes from the checker, rewritten (<a href="https://github.com/AlexanderNenninger/sverify/issues/5482">#5482</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>plugins</td>
 <td><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> (<a href="../reference/engines.Profile.html#sverify.engines.Profile.checker" class="gdls-link gdls-code">Profile.checker</a>, <a href="../reference/engines.Runner.html#sverify.engines.Runner.run" class="gdls-link gdls-code">Runner.run</a>, <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a>, <a href="../reference/engines.Profile.html#sverify.engines.Profile.settings" class="gdls-link gdls-code">Profile.settings</a>, <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a>)</td>
 <td><code>python/src/sverify/_plugins.py</code></td>
 <td>An engine package’s checker, runner, dialect and settings, trusted as sverify’s own are; each plugin checks <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> against the version it was built for. Its checker’s registry entry is taken as written where it says how the engine’s plans are lowered (<code>LoweredEntry</code>): the lowering and the theorems it cites for leaving out checks are not tied to its <code>Engine</code></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>engines</td>
 <td>DuckDB 2.0, Polars 2.2, Spark 4.3</td>
 <td></td>
 <td>That the engine returns a result its table allows for the plan it is given (<code>Engine.Runs</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a>)</td>
 <td>Each engine’s facts and replays test it</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>NATIVE_VERDICT</code>, <code>EngineProfile.ownVerdict</code></td>
 <td><code>python/src/sverify/plan_json.py</code>, <code>engines/Sverify/Engines/Tables.lean</code></td>
 <td>For an engine that states <code>ownVerdict</code> (DuckDB alone), a verdict under its own semantics stands for its own run. Beyond the lift’s rows, that trusts that the engine reads the SQL text as sverify’s parser does, and that the engine package’s runner runs that text unchanged on the native route</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>frontends</td>
 <td>The Ibis producer, the SQLGlot lift, the request builder</td>
 <td><code>python/src/sverify/ibis_substrait/</code>, <code>python/src/sverify/sql_lift/</code>, <code>python/src/sverify/contracts.py</code></td>
 <td>That the plan is the one the user meant</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>engine facts</td>
 <td><code>docs</code>, <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>probe</code>, <code>fuzz</code>, <code>proof</code></td>
 <td><code>engines/&lt;engine&gt;/facts/</code></td>
 <td>What an engine computes, by provenance: its documentation, its source, a probe, a fuzzer, a proof (<code>engine-fact</code> skill)</td>
 <td>Each fact’s evidence</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>size hypothesis</td>
 <td><code>Rel.Small</code>, <code>Text.sizeCap</code></td>
 <td><code>analysis/Sverify/Analysis/Contracts/Sound.lean</code>, <code>core/Sverify/Core/Text.lean</code></td>
 <td>Fewer than 2⁶² rows a window reads, strings under 2³² characters (<a href="../semantics/portable-semantics.html#overrides">the size hypothesis</a>)</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>toolchain</td>
 <td>Lean <code>v4.35.0</code></td>
 <td><code>lean-toolchain</code></td>
@@ -1491,9 +1512,9 @@ main section.level2 {
 <li><p>The parser and the writer, <code>Parse.lean</code> and <code>Write.lean</code>. The CLI checks that every plan it writes parses back to the same <code>Rel</code>. The golden tests (<code>python/tests/test_golden.py</code>) run that round trip on every fixture. The round trip shows the writer loses nothing. It says nothing about whether the parser reads the input faithfully.</p>
 <p>The other direction, that <code>write (parse j)</code> agrees with <code>j</code>, has no test that compares whole plans. The writer rewrites calls: <code>gt</code> to <code>lt</code>, <code>is_not_null</code> to <code>not (is_null)</code>, <code>between</code> to <code>not</code> and <code>lt</code>. So a comparison of a plan with its written form by names is noise. What the tests check is each option. <code>test_parse_options.py</code> states every option value on a call of every function that reads options. It fails where the parser refuses nothing and reads two values alike.</p>
 <p>The parser’s choice of function by kind is checked. <code>checkPlan</code> refuses a plan <code>Rel.inferKinds</code> does not type (<code>Rel.kinds_sound</code>). Each kind has its own constructor of <code>Value</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d29-a-value-has-its-kind">a value has its kind</a>).</p></li>
-<li><p>The code that writes a checked plan for an engine. This is the SQL printers (<code>Pretty.lean</code>, <code>python/src/sverify/sql/</code>) and the Polars translator. A shimmed plan’s <code>isNum</code>, written as <code>IS NOT NULL</code>, is included. The interpreters of the generated lowering tables are among them. <code>sverify/sql/lowering.py</code> writes a DuckDB template as SQL. <code>sverify_polars/lowering.py</code> writes a Polars template as a <code>pl.Expr</code> (#271).</p>
+<li><p>The code that writes a checked plan for an engine. This is the SQL printers (<code>Pretty.lean</code>, <code>python/src/sverify/sql/</code>) and the Polars translator. A shimmed plan’s <code>isNum</code>, written as <code>IS NOT NULL</code>, is included. The interpreters of the generated lowering tables are among them. <code>sverify/sql/lowering.py</code> writes a DuckDB or Spark template as SQL, and each engine’s <code>dialect.py</code> the calls that engine spells its own way. <code>sverify_polars/lowering.py</code> writes a Polars template as a <code>pl.Expr</code> (#271).</p>
 <p>Polars’s writes rest on two claims about Int128, where <code>Profile.polars</code> takes the portable profile’s exact integers. <code>dadd</code> and <code>dsub</code> are exact on 64-bit operands, and <code>dmul</code> is exact below <code>2¹²⁷</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>). Every template calls <code>dmul</code> within a proved bound (<code>Polars.dmul_bound</code>; ruling 282). A <code>#guard</code> in <code>Polars/Engine.lean</code> checks that no other template calls it. Golden, round-trip and differential tests cover this code (<a href="../design/engine-profiles.html#the-translations-today">the translations</a>).</p></li>
-<li><p>The CLI’s glue: <code>Main.lean</code>, <code>SubstraitCheck.lean</code>, <code>ContractCheck.lean</code> and <code>ShardCheck.lean</code>. They call the checkers and print JSON. <code>ContractCheck.check_proved_sound</code> carries a postcondition <code>check</code> reports proved to <code>contract_sound_all</code> on the data. It holds for any data with the request’s tables that meets its schemas, preconditions, keys and row caps. It leaves the steps before and after trusted:</p>
+<li><p>The CLI’s glue: <code>Main.lean</code>, <code>SubstraitCheck.lean</code>, <code>SubstraitModel.lean</code>, <code>ContractCheck.lean</code> and <code>ShardCheck.lean</code>. They call the checkers and print JSON. <code>ContractCheck.check_proved_sound</code> carries a postcondition <code>check</code> reports proved to <code>contract_sound_all</code> on the data. It holds for any data with the request’s tables that meets its schemas, preconditions, keys and row caps. It leaves the steps before and after trusted:</p>
 <ul>
 <li><code>parse</code>, from JSON to plans. It includes <code>schemaEnv</code>, the declared types as abstract values. A decimal column’s declared precision is among them, and Polars’s guard-free decimal products rest on it (<code>Decimal128.productSafe</code>).</li>
 <li><code>Report.json</code>, and the <code>--serve</code> loop and <code>runOn</code>, which call <code>check</code> and print its report.</li>
