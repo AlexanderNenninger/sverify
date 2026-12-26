@@ -114,10 +114,22 @@ def Call.param (c : Call) : Option Int := match c.fn with
   | .bin f => f.family?.bind (·.2.2)
   | _ => none
 
-/-- May an operand of the call be a decimal? One of a kind that is not known may. -/
-def Call.mayDecimal (c : Call) : Bool := c.args.any fun a => match a.kindT c.env.get with
-  | some (.kind (.dec ..)) | some (.kind .other) | none => true
-  | _ => false
+/-- May the expression be a decimal? One of a kind that is not known may. A `NULL` is none, and a
+`CASE` is one where a branch is: a lifted `AND` compares a `CASE` of `1`, `0` and `NULL`
+(`Expr.andG`). -/
+def Expr.mayDecimal (env : List Kind) : Expr → Bool
+  | .lit .null => false
+  | .ifThen _ t e => t.mayDecimal env || e.mayDecimal env
+  | e => match e.kindT env with
+    | some (.kind (.dec ..)) | some (.kind .other) | none => true
+    | _ => false
+
+#guard !(Expr.ifThen (.field 0) (.lit (.int 1)) (.lit .null)).mayDecimal [.bool]
+#guard (Expr.ifThen (.field 0) (.field 1) (.lit .null)).mayDecimal [.bool, .dec 10 2]
+#guard [Kind.other, .dec 10 2, .str].map (fun k => (Expr.field 0).mayDecimal [k]) == [true, true, false]
+
+/-- May an operand of the call be a decimal? -/
+def Call.mayDecimal (c : Call) : Bool := c.args.any (·.mayDecimal c.env.get)
 
 /-- The calls of an expression, before `acc`. -/
 def Expr.callsOver (env : Thunk (List Kind)) : Expr → List Call → List Call
