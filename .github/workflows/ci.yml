@@ -694,7 +694,7 @@ jobs:
         run: |
           uv venv --python 3.12 .no-engine
           export VIRTUAL_ENV="$PWD/.no-engine"
-          uv pip install -e python -e engines/duckdb
+          uv pip install -e python -e engines/duckdb pandas # pandas: a coverage case
           export PYTHONPATH="$PWD/python/tools" # the coverage cases
           reports() { "$VIRTUAL_ENV/bin/python" python/scripts/ci/engine_free_reports.py "$@"; }
           reports write full.json --engines duckdb
