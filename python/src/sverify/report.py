@@ -669,6 +669,10 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _rests_on: str | None = field(default=None, repr=False, compare=False)
+    """The kind of the assumed issue it happens only with (`"SUM overflow"`),
+    as the checker reports it (`"rests_on"`, #5642): the check of that issue
+    covers it. None for any other."""
     _pending: Any = field(default=None, repr=False, compare=False)
     """The proofs that confirm the hints of a report's issues, which run when
     one of `_ADVICE` is first read (`Confirmation`)."""
