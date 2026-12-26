@@ -60,6 +60,7 @@ import re
 import threading
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -4927,17 +4928,28 @@ class Pipeline:
         return Discharged(t, label(c), f"no NULLs, {seen}; each batch checked at refresh")
 
     def _arrivals(
-        self, changes: Mapping[str, pa.Table]
-    ) -> tuple[list[Discharged], dict, dict[str, int]]:
-        """Check `arrives_within` on a batch: every changed row at or after
-        the watermark. Returns how, the largest times seen after it, and by
-        view the rows that expired from its final buckets."""
+        self,
+        changes: Mapping[str, pa.Table],
+        moved: Mapping[str, _quarantine.Moves] | None = None,
+    ) -> tuple[list[Discharged], dict, Counter[str]]:
+        """Check `arrives_within` on a batch: every row the source changed at or
+        after the watermark. Rows that a quarantine set aside or released (`moved`)
+        are neither late nor expired; a final bucket stays as it is (ruling 569).
+        So a late row with a repeated key, set aside as it arrives, is never judged:
+        released later, it is left out of a final bucket and counted in
+        `released_final`. Returns how, the largest times seen after it, and how many
+        rows of each view's final buckets expired: the commit adds them up, since a
+        held batch comes again."""
         found: list[Discharged] = []
-        gone: dict[str, int] = {}
         latest: dict[tuple[str, str], object] = {}
-        for t, ch in changes.items():
+        gone = Counter[str]()
+        for t, kept in changes.items():
+            moves = (moved or {}).get(t)
+            ch = kept if moves is None else moves.own(self.store)
             for c in self.requires.get(t, []):
-                if not isinstance(c, ArrivesWithin) or not ch.num_rows:
+                if not isinstance(c, ArrivesWithin):
+                    continue
+                if not ch.num_rows and (moves is None or not moves.changes):
                     continue
                 before: Any = self.latest.get((t, c.col))
                 # Deletes before the watermark are expiries where every view
@@ -4978,6 +4990,11 @@ class Pipeline:
                         condition=c,
                         rows=_rows(_retention.late_rows, ch, c.col, bad.watermark, ROWS_SHOWN),
                     )
+                if moves is not None:
+                    seen = _retention.latest_of(positive(kept).column(c.col))
+                    if seen is not None and (before is None or seen > before):
+                        latest[(t, c.col)] = seen
+                    expired += self._moved_final(moves, c.col, ends)
                 mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
@@ -4986,10 +5003,21 @@ class Pipeline:
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
-                    for v in retiring:
-                        gone[v.name] = gone.get(v.name, 0) + expired
+                    gone.update({v.name: expired for v in retiring})
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
         return found, latest, gone
+
+    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> int:
+        """Count, for the report, the rows of final buckets that a quarantine set aside
+        or released, where the views' final buckets end at `ends`. Returns how many rows
+        set aside the source deleted from final buckets: they are expired, as the bucket
+        may hold them."""
+        for end in ends:
+            out = _retention.count_before(moves.out, col, end)
+            moves.out_final = max(moves.out_final, out)
+            back = _retention.count_before(moves.back, col, end)
+            moves.back_final = max(moves.back_final, back)
+        return _retention.count_before(moves.gone, col, min(ends) if ends else None)
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
@@ -5329,6 +5357,7 @@ class Pipeline:
                 whole=whole,
                 audit=audit,
                 summed=summed,
+                moved=moved,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
@@ -5559,6 +5588,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
+        moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -5566,10 +5596,11 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again. A view
-        with open ties over a table of `changes` is computed as a whole, also
-        where no row changed: a compaction, or the store's own merge, gives the
-        rows another order (ruling 559).
+        in `summed` is consolidated already, and is not added up again. `moved`
+        has what a quarantine did to the change of a table. A view with open
+        ties over a table of `changes` is computed as a whole, also where no
+        row changed: a compaction, or the store's own merge, gives the rows
+        another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
@@ -5608,10 +5639,10 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
-        moved, retied = set(changes), set()
+        shifted, retied = set(changes), set()
         for v in self._views:
-            if moved & set(v.tables):
-                moved.add(v.name)
+            if shifted & set(v.tables):
+                shifted.add(v.name)
                 if v.ties_open:
                     retied.add(v.name)
             if v.recomputed or v.name in retied or rerun & set(v.tables):
@@ -5656,7 +5687,7 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest, expired = self._arrivals(changes)
+        arrived, latest, expired = self._arrivals(changes, moved)
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -5758,13 +5789,13 @@ class Pipeline:
             input_updates=input_updates,
             before=before,
             latest=latest,
-            expired=dict(expired),
             checked=checked,
             touched=touched,
             framed=framed,
             diffed=diffed,
             assumed=assumed,
             groups=groups,
+            expired=dict(expired),
         )
 
     def _commit(self, pending: _Commit) -> None:

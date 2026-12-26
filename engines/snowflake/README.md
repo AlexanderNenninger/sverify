@@ -34,6 +34,14 @@ The directory holds the whole engine package:
   `Snowflake` workflow, not in sverify's test session. The live runs are
   skipped without a connection.
 
+## What is proved and what is tested
+
+The SQL this package writes is tested, not proved. The Lean theorems
+(`Engine.snowflake_sound`) are about the plan the generated lowering writes,
+and the SQL writer doesn't take its SQL from that lowering yet
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). So a
+report on Snowflake calls its route tested.
+
 ## Building
 
 ```bash
