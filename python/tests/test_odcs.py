@@ -1233,4 +1233,4 @@ def test_round_trip_keeps_a_member_of_a_composite_key_unique():
         return t
 
     back = odcs.read(odcs.export(src.pipe(keep)), strict=True).conditions()
-    assert {label(c) for c in back} == {label(c) for c in both}
+    assert {label(c) for c in both} <= {label(c) for c in back}

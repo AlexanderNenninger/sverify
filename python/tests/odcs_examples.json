@@ -35,6 +35,7 @@
           "conditions": [
             "Key(cols=('id', 'country_code'))",
             "NOT \"id\" IS NULL",
+            "unique(id)",
             "NOT \"country_code\" IS NULL",
             "NOT \"receiver_name\" IS NULL",
             "references(receiver_type, receiver_types.type_code)"
