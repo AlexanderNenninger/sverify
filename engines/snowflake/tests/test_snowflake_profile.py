@@ -98,9 +98,13 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "canon_key",
         "null_order",
         "sort on the keys",
     }
+    sort, keys = rows[("rel.sort", "zero_sign")], rows[("rel.keys", "zero_sign")]
+    assert sort["shim"] == keys["shim"] == "canon_key"
+    assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
         assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
     # No theorem covers the SQL the package's writer writes (ruling 554).
