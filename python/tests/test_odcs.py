@@ -1209,3 +1209,28 @@ def test_a_row_count_rule_with_two_comparisons_is_not_half_read(extra):
     rule = {"metric": "rowCount", "mustBeLessOrEqualTo": 10, "mustBeGreaterOrEqualTo": 0}
     doc["schema"][0]["quality"] = [rule]
     assert [x.n for x in odcs.read(doc, strict=True).conditions() if isinstance(x, MaxRows)] == [10]
+
+
+def test_round_trip_keeps_a_member_of_a_composite_key_unique():
+    """`key(tenant, ord)` with `unique(ord)` exports and reads back with both
+    conditions, so rows (1, 10) and (2, 10) stay refused (#5973)."""
+    both = [sv.key("tenant", "ord"), sv.unique("ord")]
+    src = StaticSource(
+        pa.table(
+            {"tenant": [1, 2], "ord": [10, 11]},
+            schema=pa.schema(
+                [
+                    pa.field("tenant", pa.int64(), nullable=False),
+                    pa.field("ord", pa.int64(), nullable=False),
+                ]
+            ),
+        ),
+        name="t",
+    )
+
+    @sv.transform(requires={"t": both}, ensures=both)
+    def keep(t):
+        return t
+
+    back = odcs.read(odcs.export(src.pipe(keep)), strict=True).conditions()
+    assert {label(c) for c in back} == {label(c) for c in both}
