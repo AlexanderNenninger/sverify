@@ -10,7 +10,7 @@
     "sverify": {"description": "The version of sverify that wrote the document.", "type": "string"},
     "command": {"description": "The command.", "enum": ["check", "refresh", "explain"]},
     "exit": {"description": "The exit code, from the best to the worst (sverify.cli.ExitCode): 0 proved (a refresh committed every row), 1 not proved, 2 usage error, 3 unsupported, 4 refused (no route to the engine), 5 time or memory budget exceeded, 6 a refresh quarantined rows, 7 a refresh held a node (a condition failed, or a run-time check fired), 8 error.", "type": "integer", "minimum": 0, "maximum": 8},
-    "status": {"description": "The exit code in words. 1.x may add values.", "type": "string", "examples": ["proved", "not_proved", "usage", "unsupported", "refused", "budget_exceeded", "quarantined", "held", "error", "skipped"]},
+    "status": {"description": "The exit code in words. With exit 0 it says what stands behind the rows: proved; checked, where a postcondition is only checked on the data; and, for a refresh, unverified, where a node ran although its contract is not proved. 1.x may add values.", "type": "string", "examples": ["proved", "checked", "unverified", "not_proved", "usage", "unsupported", "refused", "budget_exceeded", "quarantined", "held", "error", "skipped"]},
     "file": {"description": "The pipeline's file, as given.", "type": "string"},
     "target": {"description": "The node or transform asked for (file.py:<target>); null for the whole file.", "type": ["string", "null"]},
     "items": {
@@ -77,6 +77,7 @@
           "summary": {"description": "StageRefresh.summary(): one line, or the full entry where something is notable.", "type": "string"},
           "started": {"type": ["string", "null"]},
           "outcome": {"type": "string", "examples": ["ok", "quarantined", "held"]},
+          "status": {"description": "What stands behind the node's rows: \"proved\"; \"checked\", what is not proved is checked on the data (on_unproved=\"check\"); \"unverified\", the refresh ran although it was not proved (on_unproved=\"warn\", or refresh(unverified=True)); null for a node that waits for another. 1.x may add values.", "type": ["string", "null"], "examples": ["proved", "checked", "unverified"]},
           "held": {"description": "Why the node did not take the batch (on_violation=\"hold\", or a stored node it reads with no state yet); null if it took it.", "type": ["string", "null"]},
           "quarantined": {"description": "How many rows of the node's sources were quarantined.", "type": "integer"},
           "quarantine_table": {"description": "The quarantine table the rows went to; null if none.", "type": ["string", "null"]},

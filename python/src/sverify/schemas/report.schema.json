@@ -39,7 +39,7 @@
       "type": "boolean"
     },
     "verdict": {
-      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string.",
+      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string. From format 3 on, Report.from_json refuses a document whose verdict is not the one its findings add up to.",
       "type": "string"
     },
     "summary": {
@@ -673,6 +673,17 @@
                     "type": "string"
                   }
                 },
+                "depends": {
+                  "description": "The components of an observation the condition's value depends on (Postcondition.depends). Absent: not known.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ties": {
+                  "description": "Unproved only because rows may tie in an ORDER BY (Postcondition.ties). Absent: false.",
+                  "type": "boolean"
+                },
                 "approx": {
                   "type": "boolean"
                 },
@@ -889,6 +900,13 @@
         },
         "engine_facts": {
           "description": "The engine facts behind the choices the class rests on.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exact_run": {
+          "description": "Those of theorems that cover the run end to end, on the engine's exact route (Route.exact_run). Absent: none.",
           "type": "array",
           "items": {
             "type": "string"

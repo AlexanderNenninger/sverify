@@ -3000,6 +3000,12 @@ class Report:
         return not self._unmet_ensures() and self._otherwise_sound
 
     @property
+    def _standing(self) -> Literal["proved", "checked", "not_proved"]:
+        """What stands behind the plan's rows, in the word that `sverify
+        check` and a refresh both report."""
+        return "proved" if self._proved else "checked" if self._verified else "not_proved"
+
+    @property
     def _otherwise_sound(self) -> bool:
         """What a proved verdict needs besides its postconditions."""
         return not (
