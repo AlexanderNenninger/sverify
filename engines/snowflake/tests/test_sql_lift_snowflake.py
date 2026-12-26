@@ -667,6 +667,51 @@ def test_a_table_with_unread_columns_is_verified_and_run() -> None:
     assert r.run(_mixed()).to_pylist() == [{"id": Decimal(5), "g": "y"}]
 
 
+@pytest.mark.parametrize(
+    ("v", "n", "values"),
+    [
+        ("string", "decimal(38, 0)", ("{}", Decimal(3))),
+        ("json", "int64", ("[1]", 3)),
+        ("string", "float64", ("x", 3.5)),
+    ],
+)
+def test_a_run_takes_an_unread_column_of_any_type(v: str, n: str, values: tuple) -> None:
+    """The plan says `binary` of `v` and `n`; the table that is run holds something else."""
+    con = sv.connect()
+    types = ibis.schema({"id": "decimal(18, 0)", "v": v, "n": n, "g": "string"})
+    con.create("t", types, [(Decimal(1), *values, "x"), (Decimal(5), *values, "y")])
+    requires = {"t": ["v IS NOT NULL", "n IS NOT NULL"]}
+    r = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires=requires)
+    assert r.run(con).to_pylist() == [{"id": Decimal(5), "g": "y"}]
+
+
+def test_the_written_sql_names_no_unread_column() -> None:
+    sql = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake").to_sql("snowflake")
+    assert '"id"' in sql and '"g"' in sql, sql
+    assert '"v"' not in sql and '"n"' not in sql, sql
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "EXISTS (SELECT v FROM u WHERE u.v = t.v)",
+        "NOT EXISTS (SELECT 1 FROM u WHERE u.id = t.id AND t.n > u.id)",
+        "id IN (SELECT n FROM u WHERE u.id = t.id)",
+        "v IN (SELECT id FROM u WHERE u.id = t.id)",
+    ],
+)
+def test_a_correlated_subquery_s_refusal_has_no_name_of_the_lift(where: str) -> None:
+    with pytest.raises(Unsupported, match="a column in the condition of a corr") as e:
+        lift_snowflake(
+            f"SELECT id FROM t WHERE {where}",
+            {
+                n: t.schema()
+                for n, t in dialect_tables("snowflake", MIXED | {"u": MIXED["t"]}).items()
+            },
+        )
+    assert "__" not in str(e.value)
+
+
 def test_a_precondition_on_an_unread_column_is_checked_on_the_data() -> None:
     r = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires={"t": ["v IS NOT NULL"]})
     with pytest.raises(PreconditionError, match=r"1 row\(s\) of t"):

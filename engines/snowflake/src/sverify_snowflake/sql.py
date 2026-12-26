@@ -898,8 +898,14 @@ def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     e = SHARED[sge.Column](lf, node, sub, scope)
     if reads(e.type) or _carried(node):
         return e
+    # The shared lift gives the columns of a correlated subquery's condition names of its own.
+    what = (
+        "a column in the condition of a correlated subquery"
+        if node.table in ("__inner", "__outer")
+        else f"the column {node.name} of {node.table}"
+    )
     raise _refuse(
-        f"the column {node.name} of {node.table} is of a type that is not read in Snowflake "
+        f"{what} is of a type that is not read in Snowflake "
         "SQL yet, or a NUMBER listed without its precision and scale",
         "leave the column out, or write a NUMBER in full, in a dbt project's YAML for "
         "example as `data_type: number(12,2)`",
