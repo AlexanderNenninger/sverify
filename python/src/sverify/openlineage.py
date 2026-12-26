@@ -235,7 +235,6 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
     from sverify.report import Report, proved_not_null
 
@@ -266,7 +265,7 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
         "format": FACET_FORMAT,
         "sverify": VERSION,
         "node": node.name,
-        "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+        "plan": node._digest(report.semantics),
         "proved": report._proved,
         "verdict": report.verdict,
         "semantics": report.semantics,
@@ -565,12 +564,17 @@ class _Runs:
         return leaves, out
 
     def start(self, n: Node) -> None:
-        """Emit the START of `n`'s run; a failure to build it warns."""
+        """Emit the START of `n`'s run, once where the refresh tries twice; a
+        failure to build it warns."""
+        if id(n) in self.started:
+            return
         self.started.add(id(n))
         self._guard(self._start, n)
 
     def complete(self, n: Node, entry: StageRefresh) -> None:
-        """Emit the end of `n`'s run: COMPLETE, or FAIL if it was held."""
+        """Emit the end of `n`'s run, once: COMPLETE, or FAIL if it was held."""
+        if id(n) in self.ended:
+            return
         self.ended.add(id(n))
         self._guard(self._complete, n, entry)
 

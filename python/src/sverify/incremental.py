@@ -60,11 +60,11 @@ import re
 import threading
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from itertools import chain
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -99,6 +99,7 @@ from sverify import (
 )
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
+from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
     column_names,
@@ -108,7 +109,7 @@ from sverify._plan_read import (
     without_last,
 )
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport
+from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
@@ -754,6 +755,9 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5504",
     "#5678",
     "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
+    "#5801",
+    "#5807",
+    "#5870",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1047,6 +1051,11 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+def _named(node: Any, *names: str) -> bool:
+    """Whether a read's schema or a plan's root names a column as one of `names`, in any case."""
+    return any(isinstance(n, str) and n.lower() in names for n in node.get("names", ()))
+
+
 # The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
 # group, or a count per key of a semi join, held each decimal at Ibis's type. It has too few
 # places in two operations: a product has the sum of its factors' scales, where Ibis takes the
@@ -1193,6 +1202,14 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5678": _keeps_a_product,
     # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
     "#6056": _sums_a_constant,
+    # DuckDB found a sink's rows to delete by columns of these names beside the sink's own. The
+    # root names those; no other column was read with a position.
+    "#5801": lambda plan: any(
+        _named(n["root"], "__sverify_file", "__sverify_pos") for n in objects(plan) if "root" in n
+    ),
+    # The query knows (`known_changes`): a name from a middle step isn't in the plan.
+    "#5807": lambda plan: False,
+    "#5870": lambda plan: False,  # the same
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1206,24 +1223,62 @@ sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
 
-def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
+KNOWABLE = ("#5801", "#5807", "#5870")
+"""The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
+query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
+node as if the plan's test had said yes."""
+
+
+def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, ...]:
+    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
+    partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
+    path (#5801; a record names only the last engine, so any engine's counts); or a step of
+    the query has a column with the name of a range's bound (#5807). The names that this
+    release gives the bounds wouldn't do: it may keep a view by another strategy, with no
+    bounds, than the release that stored the rows did. Nor would today's choice of the count
+    per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
+    file = any(c.lower() == "file" for c in columns)
+    weight = any(c.lower() == WEIGHT for c in _step_names(query))
+    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
+    return tuple(c for c in KNOWABLE if found[c])
+
+
+def _knowable() -> Iterator[tuple[str, ...]]:
+    """What a node may know: each choice of `KNOWABLE`."""
+    sizes = range(1 + len(KNOWABLE))
+    return itertools.chain.from_iterable(itertools.combinations(KNOWABLE, n) for n in sizes)
+
+
+def same_plan(recorded: str, plan: str, semantics: str) -> bool:
+    """Whether `recorded` is today's digest of `plan`, whatever the view knew."""
+    return any(recorded == plan_digest(plan, changes_of(plan, k), semantics) for k in _knowable())
+
+
+def unseen_changes(
+    recorded: str, plan: str, semantics: str, known: tuple[str, ...] = ()
+) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'. Only those that are in the plan's digest (`changes_of`).
+    another semantics'. Only those that are in the digest of the view, which
+    knows `known` (`changes_of`). The view that wrote the record may have
+    known others, such as a source's partition columns before a change of them.
     The plan is the recorded one also where its tables have gained columns
     since that it doesn't read (`_before_added`)."""
-    return _unseen_changes(recorded, plan, semantics, MEANING_CHANGES)
+    return _unseen_changes(recorded, plan, semantics, MEANING_CHANGES, known)
 
 
 @functools.lru_cache(maxsize=64)
 def _unseen_changes(
-    recorded: str, plan: str, semantics: str, changes: tuple[str, ...]
+    recorded: str, plan: str, semantics: str, changes: tuple[str, ...], known: tuple[str, ...]
 ) -> tuple[str, ...] | None:
     for form in itertools.chain([plan], _before_added(plan)):
-        can = _changes_of(form, changes)
-        for k in range(len(can), -1, -1):
-            if recorded == plan_digest(form, can[:k], semantics):
-                return can[k:]
+        shown = _changes_of(form, changes, ())
+        may = [tuple(c for c in changes if c in shown or c in k) for k in (known, *_knowable())]
+        # The choices share their first entries: each digest is computed once.
+        for held in dict.fromkeys(m[:k] for m in may for k in range(len(m), -1, -1)):
+            if recorded == plan_digest(form, held, semantics):
+                return tuple(c for c in may[0] if c not in held)
     return None
 
 
@@ -1249,15 +1304,16 @@ def _before_added(plan: str) -> Iterator[str]:
                 yield json.dumps(form)
 
 
-def changes_of(plan: str) -> tuple[str, ...]:
-    """The entries of `MEANING_CHANGES` that `plan`'s digest holds, in their order: those
-    from before entries could be narrow, and of the later ones each that can move the plan."""
-    return _changes_of(plan, MEANING_CHANGES)
+def changes_of(plan: str, known: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The entries of `MEANING_CHANGES` that the digest of a view of `plan` holds, in their
+    order: those from before entries could be narrow, and of the later ones each that can move
+    the plan, or that the view knows (`known`)."""
+    return _changes_of(plan, MEANING_CHANGES, known)
 
 
 @functools.lru_cache(maxsize=64)
-def _changes_of(plan: str, changes: tuple[str, ...]) -> tuple[str, ...]:
-    later = (c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
+def _changes_of(plan: str, changes: tuple[str, ...], known: tuple[str, ...]) -> tuple[str, ...]:
+    later = (c for c in changes[BEFORE_NARROW:] if c in known or can_move(c, plan))
     return (*changes[:BEFORE_NARROW], *later)
 
 
@@ -1495,13 +1551,13 @@ class StaticSource(Pipeable):
     ) -> None:
         self.name = name
         self.on_violation = _quarantine.check_policy(on_violation)
-        self._log: ChangeLog[pa.Table] = ChangeLog(floor=version)
+        self._log: ChangeLog[pa.Table]
         """Each `apply`'s change, as a weighted table, since the last
         `replace`."""
         self._lock = threading.Lock()
         """Held while the table, its version and the log are read or changed
         together: several threads may call `apply`, also during a refresh."""
-        self._set(table, version)
+        self._set(table, version, ChangeLog(floor=version))
 
     def __getstate__(self) -> dict[str, object]:
         """The state to copy: a copy gets a lock of its own."""
@@ -1511,8 +1567,9 @@ class StaticSource(Pipeable):
         self.__dict__.update(state)
         self._lock = threading.Lock()
 
-    def _set(self, table: pa.Table, version: int) -> None:
-        self.table, self.version, self.digest = table, version, table_digest(table)
+    def _set(self, table: pa.Table, version: int, log: ChangeLog[pa.Table]) -> None:
+        digest = table_digest(table)
+        self.table, self.version, self.digest, self._log = table, version, digest, log
 
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
@@ -1531,8 +1588,7 @@ class StaticSource(Pipeable):
         """
         with self._lock:
             self._check_above(version)
-            self._set(table, version)
-            self._log.reset(version)
+            self._set(table, version, self._log.emptied(version))
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1580,8 +1636,8 @@ class StaticSource(Pipeable):
             version = self.version + 1 if version is None else version
             self._check_above(version)
             change = change_table(changes, self.table.schema)
-            self._set(_apply_change(self.table, change, self.name), version)
-            self._log.add(version, change)
+            table = _apply_change(self.table, change, self.name)
+            self._set(table, version, self._log.plus(version, change))
 
     def _check_above(self, version: int) -> None:
         if version <= self.version:
@@ -2337,7 +2393,7 @@ class IncrementalView:
         (ruling 518, amendment C): a sink may then hold their only copy."""
         bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
         conds = (self.pipeline.requires.get(b, []) for b in bases)
-        return _retention.declared(chain(*self.requires.values(), *conds))
+        return _retention.declared(itertools.chain(*self.requires.values(), *conds))
 
     def _resumes_unchecked(self, record: Stored | Contract, keeps_retired: bool) -> bool:
         """Whether this view resumes on `record` across the changes of meaning
@@ -2360,8 +2416,8 @@ class IncrementalView:
             # expiry would reach the final ones, or 0.11 stored wrong ones
             # (#4465, #4475).
             return False
-        unseen = unseen_changes(record.plan, self.plan, self.semantics)
-        return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+        unseen, known = self._unseen(record), self._known_at(record)
+        return bool(unseen) and not any(c in known or can_move(c, self.plan) for c in unseen)
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2379,13 +2435,51 @@ class IncrementalView:
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
         """`record` under today's digest where this view resumes on it: across
-        changes of meaning (`_resumes_unchecked`), or with columns added to its
-        tables that it doesn't read. A sink compares digests to tell whether it
-        holds this view's state."""
-        same = unseen_changes(record.plan, self.plan, self.semantics) == ()
-        if not same and not self._resumes_unchecked(record, keeps_retired):
+        changes of meaning (`_resumes_unchecked`), with columns added to its
+        tables that it doesn't read, or where only what the view knows differs
+        (`unseen_changes`). A sink compares digests to tell whether it holds
+        this view's state."""
+        if record.plan == self.digest:
             return record
-        return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
+        if self._unseen(record) == () or self._resumes_unchecked(record, keeps_retired):
+            return replace(record, plan=self.digest)
+        return record
+
+    @functools.cached_property
+    def known(self) -> tuple[str, ...]:
+        """What this view and those that it reads know (`known_changes`)."""
+        read = (self.pipeline.sources[t] for t in self.tables if t in self.pipeline.sources)
+        found = set(known_changes(self.query, read))
+        views = (self.pipeline.views.get(t) for t in self.tables)
+        found.update(c for v in views if v is not None for c in v.known)
+        return tuple(c for c in KNOWABLE if c in found)
+
+    @functools.cached_property
+    def digest(self) -> str:
+        """The digest that this view's sinks record (`plan_digest`)."""
+        return plan_digest(self.plan, changes_of(self.plan, self.known), self.semantics)
+
+    def _known_at(self, record: Stored | Contract) -> tuple[str, ...]:
+        """`known`, with #5801 also where a source was partitioned by `file` at the version
+        `record` read, or that version's metadata can't be read any more. A record of 0.13
+        or later, which have the entry, holds in its digest what its view knew."""
+        wrote = release(record.sverify or "")
+        if "#5801" in self.known or (wrote is not None and wrote >= (0, 13, 0)):
+            return self.known
+        for t, version in record.sources.items():
+            columns = getattr(self.pipeline.sources.get(t), "_partitioned_by", None)
+            if columns is None:
+                continue
+            try:
+                was = any(c.lower() == "file" for c in columns(version))
+            except Exception:  # noqa: BLE001 - expired from the log, or any other reason
+                was = True
+            if was:
+                return tuple(c for c in KNOWABLE if c in ("#5801", *self.known))
+        return self.known
+
+    def _unseen(self, record: Stored | Contract) -> tuple[str, ...] | None:
+        return unseen_changes(record.plan, self.plan, self.semantics, self._known_at(record))
 
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
@@ -2393,7 +2487,7 @@ class IncrementalView:
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
-        unseen = unseen_changes(stored.plan, self.plan, self.semantics)
+        unseen = self._unseen(stored)
         if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
@@ -2703,7 +2797,7 @@ class IncrementalView:
         # On the engine: only the rows that differ come to the process.
         given = self.store.weighted(
             run_plan_on(
-                self.con,
+                self.pipeline,
                 self.plan,
                 self.engine,
                 {},
@@ -3160,7 +3254,7 @@ class IncrementalView:
         self._refuse_rounded(target)
         if not self.margins:
             return
-        with _at_new(self.con, new_tables, self.tables):
+        with _at_new(self.pipeline, new_tables, self.tables):
             for report, renamed in self.margins:
                 try:
                     report._check_margins(
@@ -3279,7 +3373,7 @@ class IncrementalView:
         assumed = self.assumed if assumed is None else assumed
         if not assumed:
             return
-        with _at_new(self.con, new_tables, self.tables):
+        with _at_new(self.pipeline, new_tables, self.tables):
             for a in assumed:
                 if broken := a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues):
                     # Named as the plan's own guards name a check, the issue,
@@ -3428,26 +3522,31 @@ class IncrementalView:
         the view's. A guarantee their record lacks is checked, as at a resume;
         where a row breaks it the view keeps its own rows, so the next refresh
         checks again. The record's final buckets and its count of expired rows
-        hold for this view too: the sink may have their only copy."""
+        hold for this view too, once it has the rows: the sink may have their
+        only copy."""
         self._refuse_other_buckets(stored)
-        if (record := stored.retention) is not None:
-            self.past_retention = dict(record)
-            self.expired_rows = record.get("expired")
-            self._floor_watermark(record)
-        if not change.num_rows:
-            return
-        back = negated(change)
+        pipe, theirs = self.pipeline, negated(change)
         before = self.state, self.serial, self._log
-        self.state = self._merge(self.state, back, keep=self.store.keep)
-        self._record(back)
-        self._publish()
-        try:
+        final = self.past_retention, self.expired_rows, dict(pipe.latest)
+
+        def back() -> None:
+            self.state, self.serial, self._log = before
+            self.past_retention, self.expired_rows, pipe.latest = final
+            if change.num_rows:
+                self._publish()
+
+        with _Changing(pipe, back):
+            if (record := stored.retention) is not None:
+                self.past_retention = dict(record)
+                self.expired_rows = record.get("expired")
+                self._floor_watermark(record)
+            if not change.num_rows:
+                return
+            self.state = self._merge(self.state, theirs, keep=self.store.keep)
+            self._record(theirs)
+            self._publish()
             self._check_resumed(stored)
             self._check(self.table, self.checked, "row(s)")
-        except BaseException:
-            self.state, self.serial, self._log = before
-            self._publish()
-            raise
         self._took = stored.location
 
     def changes_since(self, serial: int) -> pa.Table | None:
@@ -3536,7 +3635,7 @@ class IncrementalView:
         if not parts:
             return empty, 0, "groups"
         rows = pa.concat_tables(
-            [r.drop_columns([r.column_names[-1]]).rename_columns(spec.input_names) for r in parts]
+            [r.select(range(r.num_columns - 1)).rename_columns(spec.input_names) for r in parts]
         )
         fr = spec.framed
         if fr is not None and rows.column(fr.ts).null_count:
@@ -3565,10 +3664,12 @@ class IncrementalView:
                 # range can't be written, so the whole view is recomputed.
                 self._refuse_lost()
                 return self._diff(self._finished_on(new_tables)), 0, "diff"
-            frame = _one_row(_FRAME, span, t.type)
+            frame = _one_row(fr.bounds, span, t.type)
 
         def run(plan: str, tables: Mapping[str, pa.Table | Native]) -> pa.Table:
-            return run_plan_on(con, plan, self.engine, tables, self.tables, rows=self.lens_rows)
+            return run_plan_on(
+                self.pipeline, plan, self.engine, tables, self.tables, rows=self.lens_rows
+            )
 
         try:
             if spec.keys is not None:
@@ -3592,7 +3693,7 @@ class IncrementalView:
                 # With a time bucket among the keys, read only the touched range.
                 if (ranged := _bucket_range(spec.ranged, keys)) is not None:
                     read, lo, hi = ranged
-                    bounds = _one_row(("__lo", "__hi"), [lo, hi], keys.column(read.key).type)
+                    bounds = _one_row(read.bounds, [lo, hi], keys.column(read.key).type)
                     put_table(con, names[2], bounds)
                     plan = read.plan
             if self._lost_from is None:
@@ -3715,7 +3816,7 @@ class IncrementalView:
             return None
         with _sums_checked(self.linear):
             init = run_plan_on(
-                self.con,
+                self.pipeline,
                 spec.init,
                 self.engine,
                 new_tables,
@@ -3764,8 +3865,7 @@ class IncrementalView:
         parts = [r for r in self._run_deltas(spec.deltas, deltas) if r.num_rows]
         if not parts:
             return weighted(self.schema.empty_table(), 1), None
-        names = [*spec.input_names, _linear.WEIGHT_IN]
-        rows = pa.concat_tables([r.rename_columns(names) for r in parts])
+        rows = pa.concat_tables([r.rename_columns(spec.input_names) for r in parts])
         tables = {s: f"{self.name}${s}" for s in ("in", "old", "contrib", "state", "keys")}
         try:
             put_table(con, tables["in"], rows)
@@ -3804,7 +3904,7 @@ class IncrementalView:
                     put_table(con, tables["keys"], gone)
                     with _sums_checked(spec):
                         again = run_plan_on(
-                            con,
+                            self.pipeline,
                             spec.regroup,
                             self.engine,
                             new_tables,
@@ -3850,16 +3950,13 @@ class IncrementalView:
         tables = {
             s: f"{self.name}${s}" for s in ("rin", "old", "contrib", "state", "lin", "flip", "rows")
         }
-        w = _linear.WEIGHT_IN
         new_counts = counts
         parts: list[pa.Table] = []
         try:
             flip = None
             if rights:
-                names = [*spec.right_names, w]
-                put_table(
-                    con, tables["rin"], pa.concat_tables([r.rename_columns(names) for r in rights])
-                )
+                changed = [r.rename_columns(spec.right_names) for r in rights]
+                put_table(con, tables["rin"], pa.concat_tables(changed))
                 contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
                 schema = self._group_schema
                 contrib = contrib.rename_columns(schema.names).cast(schema)
@@ -3874,14 +3971,12 @@ class IncrementalView:
                     raise ValueError(
                         f"changes delete rows that are not in the inputs of {self.name}"
                     )
-                flip = _flips(before, after, spec.keys, spec.anti)
+                flip = _flips(before, after, spec)
                 live = after.filter(_call("greater", after.column(_semi.COUNT), pa.scalar(0)))
                 new_counts = self._groups_after(counts, before, live)
             if lefts:
-                names = [*spec.left_names, w]
-                put_table(
-                    con, tables["lin"], pa.concat_tables([r.rename_columns(names) for r in lefts])
-                )
+                changed = [r.rename_columns(spec.left_names) for r in lefts]
+                put_table(con, tables["lin"], pa.concat_tables(changed))
                 # The counts as rows, on the engine: the plan joins them to the left change.
                 put_table(con, tables["state"], self.store.expanded(new_counts))
                 parts.append(_run(con, spec.kept, self.engine, rows=self.lens_rows))
@@ -3915,7 +4010,7 @@ class IncrementalView:
     def _result_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
         """The view computed on the new inputs; nothing is replaced."""
         return run_plan_on(
-            self.con, self.plan, self.engine, new_tables, self.tables, rows=self.lens_rows
+            self.pipeline, self.plan, self.engine, new_tables, self.tables, rows=self.lens_rows
         )
 
     def _recomputed(
@@ -3973,9 +4068,6 @@ class IncrementalView:
         return _retention.after(arrow_of(result), spec.column, cutoff)
 
 
-_FRAME = ("__lo", "__hi", "__olo", "__ohi")
-
-
 def _one_row(names: Sequence[str], values: Sequence[Any], type_: pa.DataType) -> pa.Table:
     return pa.table({c: pa.array([v], type_) for c, v in zip(names, values, strict=True)})
 
@@ -3991,18 +4083,18 @@ def _between(rows: pa.Table, column: str, lo: Any, hi: Any) -> pa.Table:
     return rows.filter(_call("coalesce", inside, pa.scalar(False)))
 
 
-def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa.Table:
+def _flips(before: pa.Table, after: pa.Table, spec: _semi.Semi) -> pa.Table:
     """The keys whose count leaves 0 (weight 1: a semi join emits their
     left rows) or returns to 0 (weight -1), from the counts `before` and
     `after` a change of the keys it touches; the weights negated for an
     anti join."""
+    keys, w = spec.keys, spec.weight
     positive = _call("greater", before.column(_semi.COUNT), pa.scalar(0))
     was = before.filter(positive).select(keys)
     now = after.filter(_call("greater", after.column(_semi.COUNT), pa.scalar(0))).select(keys)
     up = by_keys(now, keys, was, keep=False)
     down = by_keys(was, keys, now, keep=False)
-    sign = -1 if anti else 1
-    w = _linear.WEIGHT_IN
+    sign = -1 if spec.anti else 1
     return pa.concat_tables(
         [
             up.append_column(w, pa.array([sign] * up.num_rows, pa.int64())),
@@ -4066,7 +4158,7 @@ def _run(
 
 
 def run_plan_on(
-    con: Connection,
+    pipeline: Pipeline,
     plan: str,
     engine: Any,
     new_tables: Mapping[str, pa.Table | Native],
@@ -4078,24 +4170,55 @@ def run_plan_on(
     """`plan` run with each of `tables` that `new_tables` has at its new
     contents, as `_run` runs it (with `keep`, left on the engine); nothing
     is replaced."""
-    with _at_new(con, new_tables, tables):
-        return _run(con, plan, engine, rows=rows, keep=keep)
+    with _at_new(pipeline, new_tables, tables):
+        return _run(pipeline.con, plan, engine, rows=rows, keep=keep)
+
+
+class _Changing:
+    """A block that changes what `pipeline` holds: all of it takes effect, or,
+    where the block fails, none, as `back` then puts everything back.
+
+    `Pipeline.torn` is set from before the first change until the block or
+    `back` is through. So a `KeyboardInterrupt` between two statements, or a
+    `back` that fails itself, leaves it set, and nothing goes on from tables,
+    states and versions that don't belong together (#6089). Without `back` a
+    block that fails can't be undone, and leaves it set too.
+
+    A class, since a generator's cleanup may run late, at its collection."""
+
+    def __init__(self, pipeline: Pipeline, back: Callable[[], None] | None):
+        self.pipeline, self.back = pipeline, back
+
+    def __enter__(self) -> None:
+        self.was = self.pipeline.torn
+        self.pipeline.torn = True
+
+    def __exit__(self, kind: object, *_: object) -> None:
+        if kind is not None:
+            if self.back is None:
+                return
+            self.back()
+        self.pipeline.torn = self.was
 
 
 @contextmanager
 def _at_new(
-    con: Connection, new_tables: Mapping[str, pa.Table | Native], tables: Sequence[str]
+    pipeline: Pipeline, new_tables: Mapping[str, pa.Table | Native], tables: Sequence[str]
 ) -> Iterator[None]:
-    """Each of `tables` that `new_tables` has at its new contents in `con`
-    for the block, and as it was afterwards."""
+    """Each of `tables` that `new_tables` has at its new contents in the
+    pipeline's connection for the block, and as it was afterwards."""
+    con = pipeline.con
     old = {t: con.get(t) for t in tables if t in new_tables}
-    try:
+
+    def back() -> None:
+        for t, table in old.items():
+            put_table(con, t, table)
+
+    with _Changing(pipeline, back):
         for t in old:
             put_table(con, t, new_tables[t])
         yield
-    finally:
-        for t, table in old.items():
-            put_table(con, t, table)
+        back()
 
 
 @contextmanager
@@ -4358,6 +4481,9 @@ class Pipeline:
         self.preconditions: list[Discharged] = []
         """How each precondition was established on the full base tables."""
         self.sources: dict[str, VersionedSource] = {}
+        self.torn = False
+        """Whether a step stopped part-way (`_Changing`): the pipeline holds
+        the state of no version, and has to be built again."""
         self.versions: dict[str, int] = {}
         """The version of each source table the pipeline's state reflects."""
         self._read_ids: dict[str, str] = {}
@@ -4885,14 +5011,29 @@ class Pipeline:
         seen = "no rows yet" if latest is None else f"latest {_retention.show_time(latest)}"
         return Discharged(t, label(c), f"no NULLs, {seen}; each batch checked at refresh")
 
-    def _arrivals(self, changes: Mapping[str, pa.Table]) -> tuple[list[Discharged], dict]:
-        """Check `arrives_within` on a batch: every changed row at or after
-        the watermark. Returns how, and the largest times seen after it."""
+    def _arrivals(
+        self,
+        changes: Mapping[str, pa.Table],
+        moved: Mapping[str, _quarantine.Moves] | None = None,
+    ) -> tuple[list[Discharged], dict, Counter[str]]:
+        """Check `arrives_within` on a batch: every row the source changed at or
+        after the watermark. Rows that a quarantine set aside or released (`moved`)
+        are neither late nor expired; a final bucket stays as it is (ruling 569).
+        So a late row with a repeated key, set aside as it arrives, is never judged:
+        released later, it is left out of a final bucket and counted in
+        `released_final`. Returns how, the largest times seen after it, and how many
+        rows of each view's final buckets expired: the commit adds them up, since a
+        held batch comes again."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
-        for t, ch in changes.items():
+        gone = Counter[str]()
+        for t, kept in changes.items():
+            moves = (moved or {}).get(t)
+            ch = kept if moves is None else moves.own(self.store)
             for c in self.requires.get(t, []):
-                if not isinstance(c, ArrivesWithin) or not ch.num_rows:
+                if not isinstance(c, ArrivesWithin):
+                    continue
+                if not ch.num_rows and (moves is None or not moves.changes):
                     continue
                 before: Any = self.latest.get((t, c.col))
                 # Deletes before the watermark are expiries where every view
@@ -4933,6 +5074,11 @@ class Pipeline:
                         condition=c,
                         rows=_rows(_retention.late_rows, ch, c.col, bad.watermark, ROWS_SHOWN),
                     )
+                if moves is not None:
+                    seen = _retention.latest_of(positive(kept).column(c.col))
+                    if seen is not None and (before is None or seen > before):
+                        latest[(t, c.col)] = seen
+                    expired += self._moved_final(moves, c.col, ends)
                 mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
@@ -4941,11 +5087,21 @@ class Pipeline:
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
-                    for v in retiring:
-                        if v.expired_rows is not None:
-                            v.expired_rows += expired
+                    gone.update({v.name: expired for v in retiring})
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
-        return found, latest
+        return found, latest, gone
+
+    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> int:
+        """Count, for the report, the rows of final buckets that a quarantine set aside
+        or released, where the views' final buckets end at `ends`. Returns how many rows
+        set aside the source deleted from final buckets: they are expired, as the bucket
+        may hold them."""
+        for end in ends:
+            out = _retention.count_before(moves.out, col, end)
+            moves.out_final = max(moves.out_final, out)
+            back = _retention.count_before(moves.back, col, end)
+            moves.back_final = max(moves.back_final, back)
+        return _retention.count_before(moves.gone, col, min(ends) if ends else None)
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
@@ -4992,12 +5148,14 @@ class Pipeline:
             if behind:
                 report.waiting = f"sink {behind[0]} writes them"
             elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
-                report.retired = v.store.retire(v, spec.column, cutoff)
-                v.retired_rows += report.retired
-                if v.groups is not None:
-                    v.groups = v._trimmed(v.groups, cutoff)
-                v.retired_through = cutoff
-                v._publish()
+                # An engine that drops them in place has no way back.
+                with _Changing(self, None):
+                    report.retired = v.store.retire(v, spec.column, cutoff)
+                    v.retired_rows += report.retired
+                    if v.groups is not None:
+                        v.groups = v._trimmed(v.groups, cutoff)
+                    v.retired_through = cutoff
+                    v._publish()
             state = arrow_of(v.state)
             report.open = _retention.buckets(state, spec.column)
             report.rows = state.num_rows
@@ -5105,6 +5263,7 @@ class Pipeline:
         moved: dict[str, _quarantine.Moves] = {}
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
         read_ids: dict[str, str] = {}
+        uncounted: set[str] = set()
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
@@ -5188,8 +5347,7 @@ class Pipeline:
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
                     # unseen as deletes: how many the source expired is lost.
-                    for v in self._retiring(t):
-                        v.expired_rows = None
+                    uncounted.update(v.name for v in self._retiring(t))
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
@@ -5283,6 +5441,7 @@ class Pipeline:
                 whole=whole,
                 audit=audit,
                 summed=summed,
+                moved=moved,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
@@ -5290,13 +5449,14 @@ class Pipeline:
             raise
         if audit:
             self._audit(pending)
-        backup = self._backup() if rebuild else None
-        self._commit(pending)
-        for t, moves in moved.items():
-            self.quarantined[t] = moves.quarantined
-        if rebuild:
-            assert backup is not None
-            try:
+        pending.expired.update(dict.fromkeys(uncounted))
+        pending.quarantined.update({t: moves.quarantined for t, moves in moved.items()})
+        if not rebuild:
+            self._commit(pending)
+        else:
+            backup = self._backup()
+            with _Changing(self, lambda: self._restore(backup)):
+                self._commit(pending)
                 for t, (snap, _) in rebuild.items():
                     put_table(self.con, t, snap)
                     self.inputs.pop(t, None)
@@ -5311,9 +5471,6 @@ class Pipeline:
                     if t in read_ids:
                         self.table_ids[t] = read_ids[t]
                     self._digest(t)
-            except BaseException:
-                self._restore(backup)
-                raise
             for t, (snap, entry) in rebuild.items():
                 names = [v.name for v in self._reading({t})]
                 entry.detail += (
@@ -5454,8 +5611,7 @@ class Pipeline:
     def _restore(self, backup: tuple) -> None:
         tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
         for t, table in tables.items():
-            if self.con.get(t) is not table:
-                put_table(self.con, t, table)
+            put_table(self.con, t, table)
         for v in self._views:
             state = views[v.name]
             v.__dict__.clear()
@@ -5516,6 +5672,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
+        moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -5523,15 +5680,18 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again. A view
-        with open ties over a table of `changes` is computed as a whole, also
-        where no row changed: a compaction, or the store's own merge, gives the
-        rows another order (ruling 559).
+        in `summed` is consolidated already, and is not added up again. `moved`
+        has what a quarantine did to the change of a table. A view with open
+        ties over a table of `changes` is computed as a whole, also where no
+        row changed: a compaction, or the store's own merge, gives the rows
+        another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
         contents are read before then: by a view recomputed on the new
         tables, or by the `audit`. Then its new state is a full merge."""
+        if self.torn:
+            raise RuntimeError("an earlier step stopped part-way: build the pipeline again")
         fresh = True
         for v in self._views:
             if v.context is not None:
@@ -5563,10 +5723,10 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
-        moved, retied = set(changes), set()
+        shifted, retied = set(changes), set()
         for v in self._views:
-            if moved & set(v.tables):
-                moved.add(v.name)
+            if shifted & set(v.tables):
+                shifted.add(v.name)
                 if v.ties_open:
                     retied.add(v.name)
             if v.recomputed or v.name in retied or rerun & set(v.tables):
@@ -5611,7 +5771,7 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest = self._arrivals(changes)
+        arrived, latest, expired = self._arrivals(changes, moved)
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -5719,6 +5879,7 @@ class Pipeline:
             diffed=diffed,
             assumed=assumed,
             groups=groups,
+            expired=dict(expired),
         )
 
     def _commit(self, pending: _Commit) -> None:
@@ -5730,21 +5891,41 @@ class Pipeline:
         last, in its own transaction. An exception anywhere restores the
         old values, and puts the state rows the change touched back
         (`_Commit.before`), so a retry in the same process applies the
-        batch once (#515)."""
+        batch once (#515); one that stops this too leaves the pipeline
+        `torn`."""
         views = self.views
         touched = [*pending.changes, *pending.in_place, *pending.states]
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
-        ids = dict(self.table_ids)
-        inputs = dict(self.inputs)
+        ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
+        aside = dict(self.quarantined)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
-            n: (views[n].state, views[n].serial, views[n]._log, views[n].groups) for n in names
+            n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
+            for n in {*names, *pending.expired}
+            for v in [views[n]]
         }
+        undo: list[tuple[State, pa.Table, pa.Table]] = []
+        stores: list[_plugins.Store] = []
         # Read before the store commits: a source's digest is its own code,
         # and one that raises after the commit would leave the change applied.
         digests = {t: getattr(self.sources[t], "digest", None) for t in pending.versions}
-        try:
+
+        def back() -> None:
+            if undo:
+                # Committed or not, the rows the change touches go back to
+                # the ones `_prepare` read.
+                stores[0].apply(undo)
+            for t, table in tables.items():
+                put_table(self.con, t, table)
+            self.versions, self.latest, self.inputs = versions, latest, inputs
+            self.table_ids, self.digested, self.quarantined = ids, digested, aside
+            for n, (state, serial, log, groups, expired) in saved.items():
+                v = views[n]
+                v.state, v.serial, v._log, v.groups = state, serial, log, groups
+                v.expired_rows = expired
+
+        with _Changing(self, back):
             for t in pending.changes:
                 put_table(self.con, t, pending.new_tables[t])
             self.inputs.update(pending.inputs)
@@ -5753,6 +5934,10 @@ class Pipeline:
                 {t: i for t, i in self._read_ids.items() if t in pending.versions}
             )
             self.latest.update(pending.latest)
+            self.quarantined.update(pending.quarantined)
+            for name, n in pending.expired.items():
+                known = views[name].expired_rows
+                views[name].expired_rows = None if known is None or n is None else known + n
             for name, state in pending.states.items():
                 views[name].state = state
                 put_table(self.con, name, pending.new_tables[name])
@@ -5769,40 +5954,25 @@ class Pipeline:
                 updates = [
                     (self.inputs[t][0], r, m) for t, (_, r, m, _) in pending.input_updates.items()
                 ]
-                undo = [
+                before = [
                     (self.inputs[t][0], r, o) for t, (_, r, _, o) in pending.input_updates.items()
                 ]
                 for name, merged in pending.in_place.items():
                     state = views[name].state
                     assert views[name].store.in_place(state)
                     updates.append((state, pending.deltas[name], merged))
-                    undo.append((state, pending.deltas[name], pending.before[name]))
+                    before.append((state, pending.deltas[name], pending.before[name]))
                 # Every state in place is one its store changes so: an in-place
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
-                stores = [views[n].store for n in pending.in_place]
+                stores += [views[n].store for n in pending.in_place]
                 stores += [self.store] * bool(pending.input_updates)
-                store = stores[0]
-                if any(type(s) is not type(store) for s in stores):
+                if any(type(s) is not type(stores[0]) for s in stores):
                     raise RuntimeError(f"one commit updates states of two stores: {stores}")
-                try:
-                    store.apply(updates)
-                except BaseException:
-                    # Committed or not, the rows the change touches go back
-                    # to the ones `_prepare` read.
-                    store.apply(undo)
-                    raise
+                undo += before
+                stores[0].apply(updates)
             for t, d in digests.items():
                 self._pin_digest(t, d)
-        except BaseException:
-            for t, table in tables.items():
-                put_table(self.con, t, table)
-            self.versions, self.latest, self.inputs = versions, latest, inputs
-            self.table_ids = ids
-            for n, (state, serial, log, groups) in saved.items():
-                v = views[n]
-                v.state, v.serial, v._log, v.groups = state, serial, log, groups
-            raise
 
 
 def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | None:
@@ -5860,6 +6030,11 @@ class _Commit:
     they are before the commit: what a failed commit puts back."""
     latest: dict[tuple[str, str], object] = field(default_factory=dict)
     """The largest time seen after the batch, per `arrives_within`."""
+    expired: dict[str, int | None] = field(default_factory=dict)
+    """By view, the rows that expired from its final buckets with the batch;
+    None where how many is lost."""
+    quarantined: dict[str, Quarantined] = field(default_factory=dict)
+    """The rows of each source set aside after the batch, where it changed them."""
     checked: list[Discharged] = field(default_factory=list)
     """The views' runtime-checked postconditions, checked on the batch."""
     touched: dict[str, int] = field(default_factory=dict)
