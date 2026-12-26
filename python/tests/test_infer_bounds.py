@@ -440,7 +440,7 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
     ("ty", "to", "shown"),
     [
         ("BIGINT[]", "DECIMAL(10)", "CAST(element AS DECIMAL(10, 0))"),
-        ("DECIMAL(10,2)[]", "DECIMAL(5)", "CAST(element AS DECIMAL(5, 0))"),
+        ("DECIMAL(10,2)[]", "DECIMAL(5)", "DECIMAL_5_0(DROUND_2(element))"),
         ("BIGINT[]", "INTEGER", "INT32(element)"),
     ],
 )
