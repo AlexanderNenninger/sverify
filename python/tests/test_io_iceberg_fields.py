@@ -55,9 +55,9 @@ def _now(catalog, name: str) -> list[dict]:
     return _rows(catalog.load_table(name).scan().to_arrow())
 
 
-def _add_y(t: Table) -> None:
+def _add_long(t: Table, name: str = "y") -> None:
     with t.update_schema() as update:
-        update.add_column("y", LongType())
+        update.add_column(name, LongType())
 
 
 def _drop(t: Table, name: str = "y") -> None:
@@ -67,7 +67,7 @@ def _drop(t: Table, name: str = "y") -> None:
 
 def _readd(t: Table) -> None:
     _drop(t)
-    _add_y(t)
+    _add_long(t)
 
 
 def _rename(t: Table, old: str = "y", new: str = "b") -> None:
@@ -230,7 +230,7 @@ def test_an_older_snapshot_has_todays_names_unless_one_was_another_fields(catalo
     assert _rows(source.snapshot(1).table) == [{"x": 1, "b": 7}]
     # `y` again, as another field: v1 has the `y` it was written with.
     _drop(catalog.load_table("db.t"), "b")
-    _add_y(catalog.load_table("db.t"))
+    _add_long(catalog.load_table("db.t"))
     catalog.load_table("db.t").append(_table([(3, 9)]))
     assert _rows(source.snapshot(1).table) == [{"x": 1, "y": 7}]
     native = source._native(1)
@@ -475,3 +475,32 @@ def test_a_replaced_sink_keeps_the_field_whose_nullability_alone_changes(catalog
     assert iceberg._fields(t.schema()) == iceberg._fields(first.schema())
     t.manage_snapshots().rollback_to_snapshot(first.current_snapshot().snapshot_id).commit()
     assert _now(catalog, "db.out") == [{"x": 1, "y": 7}]
+
+
+@sv.transform()
+def above(t):
+    return t.filter(t.y > 3).select("k", "y")
+
+
+@sv.transform()
+def every(t):
+    return t.select("k", "y")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("given", [False, True], ids=["query", "where"])
+def test_a_file_the_old_column_ruled_out_is_read(catalog, given, engine):
+    """In one running job: `y` is 0 in the file, so its statistics rule it out,
+    and `x` is 4, which then takes the name. The names and types stay the same."""
+    schema = pa.schema([(n, pa.int64()) for n in "kyx"])
+    catalog.create_table("db.t", schema=schema).append(_table([(1, 0, 4)], schema))
+    source = IcebergSource(catalog, "db.t", name="t", where="y > 3" if given else None)
+    node = (every if given else above)(source).write(IcebergSink(catalog, "db.out"))
+    node.refresh(engine=engine)
+    assert _rows(node.to_arrow()) == []
+    t = catalog.load_table("db.t")
+    _drop(t)
+    _rename(t, "x", "y")
+    _add_long(t, "x")
+    node.refresh(engine=engine)
+    assert _now(catalog, "db.out") == _rows(node.to_arrow()) == [{"k": 1, "y": 4}]

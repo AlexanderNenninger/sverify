@@ -749,7 +749,7 @@ class IcebergSource(_TableSource):
             return files
         schema = _arrow_schema(t)
         stats = {e["data_file"]["file_path"]: _stats(e, schema.names) for e in files}
-        keep = self._keep(stats, schema, record=record)
+        keep = self._keep(stats, schema, fields=_fields(t.schema()), record=record)
         return [e for e in files if e["data_file"]["file_path"] in keep]
 
     def _filter(self, rows: pa.Table) -> pa.Table:

@@ -1235,14 +1235,16 @@ class _TableSource(Pipeable, ABC):
         files: Mapping[str, Mapping[str, ColumnStats]],
         schema: pa.Schema,
         *,
+        fields: Mapping[str, int] | None = None,
         record: bool = True,
     ) -> set[str]:
         """The files (by path, with their statistics) that may hold rows
         passing `where` (`prune`); with `record`, records the others in
-        `skipped`."""
+        `skipped`. `fields` has the field each column name stands for, where
+        that can change: a file ruled out before is then asked about again (#5732)."""
         if self.where is None:
             return set(files)
-        key = str(schema)
+        key = f"{schema} {fields}"
         new = {p: s for p, s in files.items() if (p, key) not in self._kept}
         if new:
             kept = prune(new, schema, self.where, hi_slack=self._hi_slack)
