@@ -3,6 +3,7 @@ import Sverify.Analysis.Keys
 import Sverify.Core.Functions
 import Sverify.Core.Options
 import Sverify.Core.Kinds
+import Sverify.Core.NoDouble
 import Sverify.Frontend.Guard
 import Sverify.Frontend.GuardedColumns
 
@@ -444,6 +445,14 @@ def _root_.Substrait.WinFn.kind (cols : List Kind) : WinFn → Kind
   | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
     cols.getD c .other
   | .agg m _ _ => m.kind cols
+
+/-- May the value of `e` hold a double, over columns of the kinds `cols`: by its kind
+(`Kind.mayDouble`), which a literal and a raise don't need. A literal shows what it holds, and a
+raise gives no value; the kind of `NULL` and of a raise is unknown. -/
+def _root_.Substrait.holdsDouble (cols : List Kind) : Expr → Bool
+  | .lit v => v.hasDouble
+  | .un (.raise _) _ => false
+  | e => (e.kind cols).mayDouble
 
 /-- The kinds the source plan declares for a projection of `es` (`projectKey`),
 `[]` where it declares none. A plan without such an entry never prints its
@@ -2216,6 +2225,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if ["lt", "gt", "lte", "gte", "list_lt"].contains (baseName name) then
       if parsed.any fun e => e.kind cols matches .list (.list _) then
         throw s!"{baseName name} of lists of lists is not supported"
+    -- Which elements equal a value depends on `nan_equality` and `zero_sign`, and these functions'
+    -- group names no option (ruling 561). An engine may compare an integer as a double, so one
+    -- side that may hold a double is enough.
+    if ["list_contains", "list_position"].contains (baseName name) then
+      if parsed.any (holdsDouble cols) then
+        throw s!"{baseName name} of a list or a value that may hold a double is not supported (#348)"
     -- A date literal is days and a timestamp literal microseconds, both
     -- integers in the model: comparing one with the other kind would compare
     -- the codes (#206). Producers cast one side; a plan that does not is refused.
