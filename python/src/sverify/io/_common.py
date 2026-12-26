@@ -901,6 +901,19 @@ def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, An
     return out
 
 
+def same_table(was: str, now: str) -> bool:
+    """Whether two ids (`_TableSource._table_id`) are of one table read by one
+    `where`: they differ at most in the field ids an Iceberg id adds."""
+
+    def bare(table_id: str) -> str:
+        head, fields, rest = table_id.partition(" fields ")
+        if not fields or " " in head:  # none, or the word is in the `where`
+            return table_id
+        return head + rest[json.JSONDecoder().raw_decode(rest)[1] :]
+
+    return bare(was) == bare(now)
+
+
 def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, str]:
     """The id of every source table of `view` that has one
     (`_TableSource._table_id`), at the version `view` is at."""
