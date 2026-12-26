@@ -6,6 +6,7 @@ and a row that arrived at or below the cursor while the job was down is in the
 restored table but not in the sink. Before the comparison, `refresh(audit=True)`
 resumed and the sink silently lacked the row."""
 
+import shutil
 from datetime import timedelta
 
 import pyarrow as pa
@@ -16,6 +17,7 @@ from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 from sverify.errors import AuditError
 from sverify.io import DeltaSink, DeltaSource, from_query
 from test_io_custom import AtomicParquetSink, payments_source
@@ -243,3 +245,43 @@ def test_an_audit_error_in_the_resume_is_not_a_failure_to_resume(monkeypatch, tm
     monkeypatch.setattr(nodes._Stage, "_load", staticmethod(load_then_refuse))
     with pytest.raises(AuditError, match="refused while resuming"):
         job(f, out).refresh(audit=True)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("how", ["vacuumed", "created again"])
+@pytest.mark.parametrize("again", [True, False], ids=["restarted", "resumed earlier"])
+def test_an_audit_goes_on_where_the_files_of_the_stored_version_are_gone(
+    tmp_path, engine, how, again
+):
+    """#6149: the audit compared the stored rows with the tables as they were, whose
+    files DuckDB no longer found, and a job that audits on each restart never went on."""
+    old = pa.table({"k": [1, 2], "w": [10, 20]})
+    write_deltalake(tmp_path / "o", pa.table({"k": [1, 2, 3], "v": [1, 2, 3]}))
+    write_deltalake(tmp_path / "c", old)
+
+    @sv.transform()
+    def both(o, c):
+        return o.join(c, "k").select("k", "v", "w")
+
+    def job():
+        sources = (DeltaSource(str(tmp_path / t), name=t) for t in ("o", "c"))
+        return both(*sources).write(DeltaSink(str(tmp_path / "both")))
+
+    job().refresh(engine=engine)
+    node = job()
+    if not again:
+        node.refresh(engine=engine)
+    if how == "vacuumed":
+        table = DeltaTable(str(tmp_path / "c"))
+        table.update({"w": "w + 1"})
+        table.vacuum(retention_hours=0, dry_run=False, enforce_retention_duration=False)
+    else:
+        shutil.rmtree(tmp_path / "c")
+        write_deltalake(tmp_path / "c", old)
+        DeltaTable(str(tmp_path / "c")).update({"w": "w + 1"})
+    entry = node.refresh(engine=engine, audit=True)["both"]
+    if again and how == "vacuumed":
+        assert "the stored rows are not compared, the files of c@v0 are gone" in entry.started
+    stored = DeltaTable(str(tmp_path / "both")).to_pyarrow_table().to_pylist()
+    assert sorted((r["k"], r["v"], r["w"]) for r in stored) == [(1, 1, 11), (2, 2, 21)]
+    node.refresh(engine=engine, audit=True)

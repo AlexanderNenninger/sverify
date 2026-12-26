@@ -2644,13 +2644,17 @@ class IncrementalView:
         equals the table as of the cursor only under the source's
         assumption, so only the stored rows still carry what the earlier
         process read. Once per resume; the line the stage's start shows, or
-        None where the state was compared already."""
+        None where the state was compared already. Where a table's files are gone
+        there is nothing to compare with: the batch computes the view again."""
         at = self._uncompared
         if at is None:
             return None
         if self._open_engine:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
+        if gone := [t for t in self.tables if _files_gone(self.con.get(t))]:
+            at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
+            return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
         if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
@@ -5197,7 +5201,7 @@ class Pipeline:
             scanned = isinstance(current, Scan)
             # A table held as files stays so: at `end`, it is the files of `end`.
             native = self._native(src, batch.end) if scanned and not evolved else None
-            gone = scanned and not current.readable()
+            gone = _files_gone(current)
             if batch.changes is None or gone:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
@@ -5975,6 +5979,11 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
     return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+
+
+def _files_gone(table: object) -> bool:
+    """Whether `table` is read from files of its source that were removed since."""
+    return isinstance(table, Scan) and not table.readable()
 
 
 def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:
