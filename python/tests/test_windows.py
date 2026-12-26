@@ -824,23 +824,32 @@ def test_a_range_frames_guard_takes_every_kind_of_value(kind):
             assert bounded.verdict != sv.Verdict.UNPROVED, (name, str(bounded))
 
 
-@pytest.mark.parametrize("kind", ["float64", "timestamp('UTC')", "decimal(10, 2)", "string"])
-def test_a_range_frames_guard_leaves_the_rest_of_the_report(kind):
-    """Read in an expression, a `min` of doubles would no longer be determined, and a
-    refresh is refused: the guard is on the window's input."""
-    r = ibis.table({"k": "int64", "v": kind}, name="r")
+@pytest.mark.parametrize("above", [False, True], ids=["", "filter above"])
+@pytest.mark.parametrize("bound", ["requires", "filter"])
+@pytest.mark.parametrize("kind", ["int64", "float64", "timestamp('UTC')", "decimal(10, 2)"])
+def test_a_range_frames_guard_leaves_the_rest_of_the_report(kind, bound, above):
+    """A bound from the query's own filter counts too, and a `min` of doubles stays
+    determined, without which a refresh is refused."""
+    r = ibis.table({"k": "int64", "g": "int64", "v": kind}, name="r")
+    rows = r.filter(r.k.between(0, 1000)) if bound == "filter" else r
+    requires = {"r": [_.k.between(0, 1000)] if bound == "requires" else []}
 
     def report(how):
-        value = r.v.min().over(how(order_by="k", preceding=1, following=0))
-        return sv.verify(r.select("k", x=value), requires={"r": [_.k.between(0, 1000)]})
+        value = rows.v.min().over(how(order_by="k", preceding=1, following=0))
+        query = rows.select("k", "g", x=value)
+        return sv.verify(query.filter(query.g == 1) if above else query, requires=requires)
 
     guarded, plain = report(ibis.range_window), report(ibis.window)
-    assert guarded.verdict == plain.verdict == sv.Verdict.PROVED
-    assert guarded.deterministic
+    assert guarded.verdict == plain.verdict == sv.Verdict.PROVED, str(guarded)
+    assert guarded.deterministic, str(guarded)
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_node_with_a_range_frame_of_doubles_is_refreshed(engine):
+def test_a_node_with_a_range_frame_of_doubles_is_refreshed(engine, tmp_path):
+    """Into a sink, which takes only a result that a rerun gives again."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
     held = pa.table({"k": [1, 2, 3], "v": [1.5, -0.0, 0.0]})
 
     @sv.transform(requires={"r": [_.k.between(0, 1000)]})
@@ -848,6 +857,6 @@ def test_a_node_with_a_range_frame_of_doubles_is_refreshed(engine):
         w = ibis.range_window(order_by="k", preceding=1, following=0)
         return r.select("k", x=r.v.min().over(w))
 
-    node = rolling(from_frame(lambda: held, name="r"))
+    node = rolling(from_frame(lambda: held, name="r")).write(DeltaSink(str(tmp_path / "out")))
     [entry] = node.refresh(engine=engine).nodes
     assert entry.started == "computed"

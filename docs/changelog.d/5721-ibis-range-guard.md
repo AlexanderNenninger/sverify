@@ -17,3 +17,6 @@ still refused there.
 In SQL, `sum`, `min`, `max`, `avg`, `first_value` and `last_value` of a `DECIMAL` over such a
 frame are now read too, as are `min` and `max` of a timestamp with a time zone or in
 nanoseconds. They were refused.
+
+A filter whose condition is a `CASE`, or a function of comparisons with literals, no longer
+makes a result with a `min` or `max` of doubles count as undetermined.

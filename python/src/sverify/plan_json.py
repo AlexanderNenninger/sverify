@@ -689,7 +689,7 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     (duckdb-range-offset-widens). The condition on the sort `key` (of a
     column) that a row's bound overflows, or None for a frame without integer
     offsets or where no row overflows. The SQL lift guards the function's
-    value with it (`range_guarded`), Ibis's writer the window's input."""
+    value with it (`range_guarded`), Ibis's writer a filter above the window."""
     if not t.is_integer() or not range_offsets(frame):
         return None
     lo, hi = int_bounds(t)

@@ -19,7 +19,7 @@
   },
   "description": [
     "sverify's translation finds a RANGE frame's rows with a `search_sorted` of the key plus the offset, both `Int128` (`Windows.bound`, `sverify_polars/engine.py`). The bound of an int8 to int64 key fits, so nothing overflows and nothing raises: at the least int64, `1 PRECEDING` gives the frame of the key's peers. Polars's own `k - 1` in the key's type wraps there and raises nothing either.",
-    "The plan carries the check instead, a `sverify_raise` (in a filter on the window's input from Ibis, around the function's value from SQL) where the key is past the end less the offset (`RANGE_GUARD`). With it the run stops with a `RuntimeIssue` at the same keys where DuckDB raises, in memory and streaming. A NULL key has no bound and raises nothing, and an offset past the key's type never overflows, as on DuckDB (duckdb-range-offset-widens)."
+    "The plan carries the check instead, a `sverify_raise` (in a filter above the window from Ibis, around the function's value from SQL) where the key is past the end less the offset (`RANGE_GUARD`). With it the run stops with a `RuntimeIssue` at the same keys where DuckDB raises, in memory and streaming. A NULL key has no bound and raises nothing, and an offset past the key's type never overflows, as on DuckDB (duckdb-range-offset-widens)."
   ],
   "reference": "The reference raises on a bound that leaves the key's type; both frontends write that as the guard (`plan_json.range_guard`).",
   "status": "no-finding",

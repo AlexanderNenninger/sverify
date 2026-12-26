@@ -406,15 +406,15 @@ def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exp
     staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
     x = Exprs({parent: 0}, staged)
     functions = [window(x, w) for w in wins]
-    input = _stage(input, parent, staged)
-    # On the input, so that the functions' values stay columns: read in an
-    # expression, a `min` of doubles would no longer be determined.
+    windowed: Json = {"project": {"input": _stage(input, parent, staged), "expressions": functions}}
+    # In a filter, so that a function's value stays a column: read in an expression, a
+    # `min` of doubles would no longer be determined. Above the window, since the checker
+    # doesn't apply a filter's bound on the key to the condition of the next one.
     guards = [g for w, f in zip(wins, functions, strict=True) if (g := frame_guard(w, f))]
     if guards:
         one = literal(1, dt.int64)
         checks = [call("equal", [range_guarded(g, one, dt.int64), one]) for g in guards]
-        input = {"filter": {"input": input, "condition": logical("and", checks)}}
-    windowed = {"project": {"input": input, "expressions": functions}}
+        windowed = {"filter": {"input": windowed, "condition": logical("and", checks)}}
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     return windowed, width + len(wins), Exprs({parent: 0}, cols)

@@ -68,18 +68,18 @@ def Expr.cmpLitSafe : Expr → Expr → Bool
   | .lit v, b => b.classCongr && v.scalar
   | _, _ => false
 
-/-- A condition with one value on every row of a class of rows equal up to
-canonical codes (D31): comparisons (`=`, `<`) of a class-congruent expression
-with a scalar literal (`Expr.cmpLitSafe`), `IS NULL` of one, and literals,
-under `AND`, `OR` and `NOT`. Other conditions may tell the members apart
+/-- An expression with one value on every row of a class of rows equal up to
+canonical codes (D31): literals, comparisons (`=`, `<`) of a class-congruent
+expression with a scalar literal (`Expr.cmpLitSafe`), `IS NULL` of a
+class-congruent one, and any function or `CASE` of such expressions, a guard's
+raise included. Other expressions may tell the members apart
 (`atan2(-0.0, -1) < 0 < atan2(0.0, -1)`). -/
 def Expr.canonSafe : Expr → Bool
   | .lit _ => true
-  | .bin .and a b | .bin .or a b => a.canonSafe && b.canonSafe
-  | .un .not a => a.canonSafe
-  | .un .isNull a => a.classCongr
-  | .bin .eq a b | .bin .lt a b => Expr.cmpLitSafe a b
-  | _ => false
+  | .un f a => a.canonSafe || (f = .isNull && a.classCongr)
+  | .bin f a b => (a.canonSafe && b.canonSafe) || ((f = .eq || f = .lt) && Expr.cmpLitSafe a b)
+  | .ifThen c t e => c.canonSafe && t.canonSafe && e.canonSafe
+  | .field _ | .hof _ _ _ => false
 
 theorem isNull_canonV {u w : Value} (h : u.canonV = w.canonV) :
     UnFn.apply .isNull u = UnFn.apply .isNull w := by
@@ -108,28 +108,33 @@ theorem Expr.cmpLitSafe_eval {x y : Row} (h : x.canon = y.canon) {f : BinFn}
     rw [← cmp_canonV_right hf _ hs.2, Expr.classCongr_canonV h hs.1, cmp_canonV_right hf _ hs.2]
   · simp at hs
 
-/-- **A class-safe condition has one value on a class of rows.** -/
+/-- **A class-safe expression has one value on a class of rows.** -/
 theorem Expr.canonSafe_eval {x y : Row} (h : x.canon = y.canon) (e : Expr)
     (hs : e.canonSafe = true) : e.eval x = e.eval y := by
   induction e with
   | lit v => rfl
+  | field i => simp [Expr.canonSafe] at hs
+  | hof f l b => simp [Expr.canonSafe] at hs
   | un f a ih =>
-    cases f
-    case not =>
-      simp only [Expr.canonSafe] at hs
-      simp only [Expr.eval]; rw [ih hs]
-    case isNull =>
-      simp only [Expr.canonSafe] at hs
-      simp only [Expr.eval]; exact isNull_canonV (Expr.classCongr_canonV h hs)
-    all_goals simp [Expr.canonSafe] at hs
+    simp only [Expr.canonSafe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
+    rcases hs with hs | ⟨rfl, hs⟩
+    · simp only [Expr.eval]; rw [ih hs]
+    · simp only [Expr.eval]; exact isNull_canonV (Expr.classCongr_canonV h hs)
   | bin f a b iha ihb =>
-    cases f <;>
-      simp (config := { failIfUnchanged := false }) only [Expr.canonSafe,
-        Bool.and_eq_true, Bool.false_eq_true] at hs
-    all_goals first
-      | (simp only [Expr.eval]; rw [iha hs.1, ihb hs.2]; done)
-      | exact Expr.cmpLitSafe_eval h (by simp) hs
-  | _ => simp [Expr.canonSafe] at hs
+    simp only [Expr.canonSafe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
+    rcases hs with ⟨ha, hb⟩ | ⟨hf, hs⟩
+    · simp only [Expr.eval]; rw [iha ha, ihb hb]
+    · exact Expr.cmpLitSafe_eval h hf hs
+  | ifThen c t e ihc iht ihe =>
+    simp only [Expr.canonSafe, Bool.and_eq_true] at hs
+    simp only [Expr.eval]; rw [ihc hs.1.1, iht hs.1.2, ihe hs.2]
+
+-- The filter that guards a `RANGE` frame: its key is an integer column (#5721).
+#guard
+  let guard : Expr := .bin .lt (.field 0) (.lit (.int (-9223372036854775807)))
+  let ok : Expr := .bin .or (.un .not guard) (.un .isNull guard)
+  (Expr.bin .eq (.ifThen ok (.lit (.int 1)) (.un (.raise "") guard)) (.lit (.int 1))).canonSafe
+#guard !(Expr.bin .lt (.un .neg (.field 0)) (.lit (.int 0))).canonSafe
 
 /-- A fact that holds on every row of a class of rows equal up to canonical
 codes (`-0.0` and `0.0`, D31): the comparisons of numbers, which read
