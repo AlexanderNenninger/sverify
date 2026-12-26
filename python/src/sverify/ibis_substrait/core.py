@@ -16,6 +16,7 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 
 from sverify.ibis_substrait._base import (
+    AsIbis,
     Exprs,
     _common,
     _common_exact,
@@ -417,6 +418,7 @@ register(
         ops.Field: _field,
         ops.Literal: _literal,
         ops.Alias: lambda x, op: x(op.arg),  # a name, not another value
+        AsIbis: lambda x, op: x(op.arg),
         ops.Add: _arith("add"),
         ops.Subtract: _arith("subtract"),
         ops.Multiply: _arith("multiply"),

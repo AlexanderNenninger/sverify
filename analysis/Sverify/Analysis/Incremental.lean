@@ -17,7 +17,8 @@ cancels `+1` against `-1`), so every `Perm` result below also holds for Z-sets.
 `WSet` theorems at `Int`. For the incremental fragment (`Rel.Incremental`:
 reads, values, filters, projections, emits, sorts, cross and inner joins and
 `UNION ALL`; not left joins, fetches, windows, semi and anti joins, `DISTINCT`,
-aggregates or unnests, whose delta rules keep a state of their own, #4322):
+aggregates or unnests, #4322. Of those, semi and anti joins, `DISTINCT` and
+aggregates per group have rules that keep a state of their own):
 
 * `Rel.zeval_add`: evaluating on an updated database equals the old result
   plus a delta, `Q(D + ΔD) ~ Q(D) + ΔQ`.

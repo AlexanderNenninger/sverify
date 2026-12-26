@@ -38,7 +38,8 @@ The state location is where the parts live: a temporary directory for a local
 session, else `SVERIFY_STATE_LOCATION`, a directory or a URI (`s3://bucket/state`,
 `hdfs://...`) that every executor and the driver read and write. A part's
 row count and weight range come from its Parquet footers, which the driver
-reads where it can see the files; elsewhere the backend measures them.
+reads where it can see the files; elsewhere, as on a cluster, the backend measures them.
+Every write leaves a file, so a listing without one is no empty part (`part_files`).
 """
 
 from __future__ import annotations
@@ -155,6 +156,9 @@ def state_dir() -> str:
             _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
             return _DIR
         parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
+        # Spark resolves a relative path in the directory it started in, Python in the one the
+        # process is in now (#5832).
+        parent = os.path.abspath(parent)
         os.makedirs(parent, exist_ok=True)
         # This host's run directories only: on a location several hosts mount,
         # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
@@ -192,12 +196,16 @@ def write_part(backend: Backend, frame: Any, schema: pa.Schema, *, merged: bool 
         raise
 
 
-def part_glob(path: str, files: str = "*.parquet") -> str:
-    """The pattern of a part's files in its directory `path`, a glob that
-    Python and DuckDB both read: the directory's own `[`, `*` and `?` are
-    escaped, so a state location named with them still finds its files
-    (#4321)."""
-    return os.path.join(glob.escape(path), files)
+def part_files(directory: str, prefix: str = "") -> list[str]:
+    """The Parquet files named `<prefix>...` that an engine wrote in `directory`. A write leaves at
+    least one, also of no rows, so a directory that can't be read or lists none is an error
+    (`OSError`), never an empty part (#5803)."""
+    with os.scandir(directory) as entries:
+        names = sorted(e.name for e in entries)
+    files = [n for n in names if n.startswith(prefix) and n.endswith(".parquet") and n[0] != "."]
+    if not files:
+        raise FileNotFoundError(f"{directory} lists no Parquet file, and a write leaves one")
+    return [os.path.join(directory, n) for n in files]
 
 
 class Backend(ABC):
@@ -243,7 +251,8 @@ class Backend(ABC):
     def kept_off_driver(self) -> str | None:
         """Why a whole state must not be read into the driver, where the
         session keeps it elsewhere (a cluster), else None: the driver may
-        add a state up when no merge plan does (`sverify._state.Merger`)."""
+        add a state up when no merge plan does (`sverify._state.Merger`), and
+        list and read a part's files (`Part`)."""
         return None
 
     def remove(self, path: str) -> None:
@@ -338,9 +347,9 @@ class Part:
         self.checked = False
         weakref.finalize(self, in_process, os.getpid(), backend.remove, path)
         weighted = WEIGHT in schema.names
-        if "://" not in path:
+        if "://" not in path and backend.kept_off_driver() is None:
             try:
-                self.rows, self.low, self.high = footers(glob.glob(part_glob(path)), weighted)
+                self.rows, self.low, self.high = footers(part_files(path), weighted)
                 return
             except (OSError, ValueError, LookupError):
                 pass
@@ -574,8 +583,11 @@ class Expanded(Native):
 
 
 def _globs(parts: Sequence[Part]) -> str:
-    """The parts' Parquet files as DuckDB's `read_parquet` list."""
-    return ", ".join("'" + part_glob(p.path).replace("'", "''") + "'" for p in parts)
+    """The parts' Parquet files as DuckDB's `read_parquet` list: a pattern for
+    each part, with its directory's own `[`, `*` and `?` escaped (#4321).
+    DuckDB raises where one matches no file."""
+    globs = (os.path.join(glob.escape(p.path), "*.parquet") for p in parts)
+    return ", ".join("'" + g.replace("'", "''") + "'" for g in globs)
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:
