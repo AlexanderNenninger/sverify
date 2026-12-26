@@ -198,6 +198,12 @@ def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
     return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
 
 
+def equal_or_both_null(a: Any, b: Any) -> Any:
+    """`a.identical_to(b)` in the form that is written back beside decimal
+    arithmetic, where `identical_to` is refused (#2508)."""
+    return (a == b) | (a.isnull() & b.isnull())
+
+
 def held_table(rows: ir.Table, name: str, weighted: bool = True) -> ir.Table:
     """The table `name` of `rows`: their columns, each at the type that holds it, and where
     `weighted`, `__weight`. An expression over `rows` reads it with the types it was written for."""
@@ -420,7 +426,6 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         # The groups a batch deletes from, recomputed on the new input.
         touched = ibis.table({k: at[k] for k in keys}, name=f"{name}$keys")
         whole = contributions(parent)
-        from sverify._touched import equal_or_both_null  # it imports this module
 
         on = [equal_or_both_null(whole[k], touched[k]) for k in keys]
         regroup = write(narrowed(added(whole.semi_join(touched, on))))

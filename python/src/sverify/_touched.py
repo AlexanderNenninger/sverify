@@ -33,7 +33,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._linear import held_schema, held_table
+from sverify._linear import equal_or_both_null, held_schema, held_table
 from sverify._retention import (
     OTHER_GROUPS,
     _aggregate,
@@ -125,12 +125,6 @@ class Ranged:
     plan: str
     rows: ir.Table
     """The input rows `plan` reads."""
-
-
-def equal_or_both_null(a: Any, b: Any) -> Any:
-    """`a.identical_to(b)` in the form that is written back beside decimal
-    arithmetic, where `identical_to` is refused (#2508)."""
-    return (a == b) | (a.isnull() & b.isnull())
 
 
 def plan(name: str, query: ir.Table | str) -> Touched | str:
