@@ -169,15 +169,15 @@ def test_a_sort_by_a_double_is_open() -> None:
     assert "zero_sign" not in m.open, m
 
 
-@pytest.mark.parametrize("key", ["x", "i"])
-def test_a_portable_sort_by_a_double_goes_through_the_written_key(key: str) -> None:
+@pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
+def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str]) -> None:
     """The key has one zero (`canon_key`), so the route is taken even where the
     postcondition tells `-0.0` from `0.0`, and it names the shim."""
-    expr = _table().select("i", "x").order_by([key, "i"]).limit(1)
+    expr = _table().select("i", "x").order_by(keys).limit(1)
     for ensures in ([], [sv.equivalent()]):
         route = routes.choose(sv.verify(expr, ensures=ensures), "snowflake")
         assert not route.refused, route
-        assert any("canon_key" in x for x in route.shims) == (key == "x"), route
+        assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
 
 
 def test_every_grouping_is_open_at_its_keys() -> None:
