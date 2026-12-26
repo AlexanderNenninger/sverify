@@ -39,7 +39,7 @@ from sverify_dbt.result import (
 def check(
     project: str | Path | Project,
     *,
-    target_path: str | Path = "target",
+    target_path: str | Path | None = None,
     select: Iterable[str] | None = None,
     counterexamples: int = 200,
 ) -> CheckResult:
@@ -47,7 +47,8 @@ def check(
 
     Args:
         project: The dbt project's directory, or a `Project` already loaded.
-        target_path: The project's target directory, relative to it.
+        target_path: The project's target directory, relative to it
+            (default `target`). Not with a loaded `Project`, which has its own.
         select: Model names to report on (all by default). Their upstream
             models are checked too, since their tests are the inputs'.
         counterexamples: How many small inputs sverify tries for each
@@ -60,8 +61,17 @@ def check(
     Raises:
         sverify_dbt.ProjectError: No manifest, or no installed sverify
             profile reads the project's adapter.
+        ValueError: `counterexamples` is negative, or `target_path` comes with a
+            loaded `Project`.
     """
-    proj = project if isinstance(project, Project) else load(project, target_path)
+    if counterexamples < 0:
+        raise ValueError(f"counterexamples must be 0 or more, not {counterexamples}")
+    if isinstance(project, Project):
+        if target_path is not None:
+            raise ValueError("target_path belongs to sverify_dbt.load: pass it there")
+        proj = project
+    else:
+        proj = load(project, "target" if target_path is None else target_path)
     return _Checker(proj, counterexamples).run(set(select) if select else None)
 
 
@@ -807,8 +817,9 @@ class _Checker:
         res.deterministic = report.deterministic and opened is not None and not opened
         if not report.deterministic:
             res.notes.append(
-                "rows may tie in an ORDER BY of a window or ordered aggregate, so "
-                f"{self.engine.title} picks the order: a test that depends on it is not proved"
+                "two runs may give different results: rows may tie where the query picks "
+                f"among them, or {self.engine.title} picks a value the semantics leaves open. "
+                "A test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
         engine_open = self._engine_open(report)
