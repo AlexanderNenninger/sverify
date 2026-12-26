@@ -79,7 +79,8 @@ them is computed again as well. A table that Polars or Spark wrote was right. On
 wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two
 values that are `float32` before the cast: the engine computed it in single precision, about
 7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a
-`float64` column were right.
+`float64` column were right. The same holds on DuckDB for a `float32` column from the first of two joined
+subqueries, where the second has an integer cast to `BIGINT` at the same position.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
