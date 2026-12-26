@@ -101,7 +101,7 @@ from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport
+from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
 from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
@@ -716,6 +716,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5504",
     "#5801",
     "#5807",
+    "#5870",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1042,6 +1043,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # The query knows (`known_changes`): a name from a middle step isn't in the plan.
     "#5807": lambda plan: False,
+    "#5870": lambda plan: False,  # the same
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1055,7 +1057,7 @@ sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807")
+KNOWABLE = ("#5801", "#5807", "#5870")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1067,10 +1069,12 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
     the query has a column with the name of a range's bound (#5807). The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
-    bounds, than the release that stored the rows did."""
+    bounds, than the release that stored the rows did. Nor would today's choice of the count
+    per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
-    found = {"#5801": file, "#5807": _touched.names_a_bound(query)}
+    weight = WEIGHT in _step_names(query)
+    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
     return tuple(c for c in KNOWABLE if found[c])
 
 
@@ -3256,7 +3260,7 @@ class IncrementalView:
         if not parts:
             return empty, 0, "groups"
         rows = pa.concat_tables(
-            [r.drop_columns([r.column_names[-1]]).rename_columns(spec.input_names) for r in parts]
+            [r.select(range(r.num_columns - 1)).rename_columns(spec.input_names) for r in parts]
         )
         fr = spec.framed
         if fr is not None and rows.column(fr.ts).null_count:
@@ -3481,8 +3485,7 @@ class IncrementalView:
         parts = [r for r in self._run_deltas(spec.deltas, deltas) if r.num_rows]
         if not parts:
             return weighted(self.schema.empty_table(), 1), None
-        names = [*spec.input_names, _linear.WEIGHT_IN]
-        rows = pa.concat_tables([r.rename_columns(names) for r in parts])
+        rows = pa.concat_tables([r.rename_columns(spec.input_names) for r in parts])
         tables = {s: f"{self.name}${s}" for s in ("in", "old", "contrib", "state", "keys")}
         try:
             put_table(con, tables["in"], rows)
@@ -3564,16 +3567,13 @@ class IncrementalView:
         tables = {
             s: f"{self.name}${s}" for s in ("rin", "old", "contrib", "state", "lin", "flip", "rows")
         }
-        w = _linear.WEIGHT_IN
         new_counts = counts
         parts: list[pa.Table] = []
         try:
             flip = None
             if rights:
-                names = [*spec.right_names, w]
-                put_table(
-                    con, tables["rin"], pa.concat_tables([r.rename_columns(names) for r in rights])
-                )
+                changed = [r.rename_columns(spec.right_names) for r in rights]
+                put_table(con, tables["rin"], pa.concat_tables(changed))
                 contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
                 schema = self._group_schema
                 contrib = contrib.rename_columns(schema.names).cast(schema)
@@ -3588,14 +3588,12 @@ class IncrementalView:
                     raise ValueError(
                         f"changes delete rows that are not in the inputs of {self.name}"
                     )
-                flip = _flips(before, after, spec.keys, spec.anti)
+                flip = _flips(before, after, spec)
                 live = after.filter(_call("greater", after.column(_semi.COUNT), pa.scalar(0)))
                 new_counts = self._groups_after(counts, before, live)
             if lefts:
-                names = [*spec.left_names, w]
-                put_table(
-                    con, tables["lin"], pa.concat_tables([r.rename_columns(names) for r in lefts])
-                )
+                changed = [r.rename_columns(spec.left_names) for r in lefts]
+                put_table(con, tables["lin"], pa.concat_tables(changed))
                 # The counts as rows, on the engine: the plan joins them to the left change.
                 put_table(con, tables["state"], self.store.expanded(new_counts))
                 parts.append(_run(con, spec.kept, self.engine, rows=self.lens_rows))
@@ -3702,18 +3700,18 @@ def _between(rows: pa.Table, column: str, lo: Any, hi: Any) -> pa.Table:
     return rows.filter(_call("coalesce", inside, pa.scalar(False)))
 
 
-def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa.Table:
+def _flips(before: pa.Table, after: pa.Table, spec: _semi.Semi) -> pa.Table:
     """The keys whose count leaves 0 (weight 1: a semi join emits their
     left rows) or returns to 0 (weight -1), from the counts `before` and
     `after` a change of the keys it touches; the weights negated for an
     anti join."""
+    keys, w = spec.keys, spec.weight
     positive = _call("greater", before.column(_semi.COUNT), pa.scalar(0))
     was = before.filter(positive).select(keys)
     now = after.filter(_call("greater", after.column(_semi.COUNT), pa.scalar(0))).select(keys)
     up = by_keys(now, keys, was, keep=False)
     down = by_keys(was, keys, now, keep=False)
-    sign = -1 if anti else 1
-    w = _linear.WEIGHT_IN
+    sign = -1 if spec.anti else 1
     return pa.concat_tables(
         [
             up.append_column(w, pa.array([sign] * up.num_rows, pa.int64())),

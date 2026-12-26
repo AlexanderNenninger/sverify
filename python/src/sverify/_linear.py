@@ -107,11 +107,10 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _decimals, _exact_sum
+from sverify._meta import WEIGHT, fresh
 from sverify._retention import _aggregate, _own_tree, _row_local, _under
 
 COUNT = "__count"
-WEIGHT_IN = "__weight"
-"""The weight column of the input's change, as `contrib` reads it."""
 
 
 @dataclass(frozen=True)
@@ -127,7 +126,8 @@ class Linear:
     deltas: list[str]
     """The delta plans of the aggregate's (or `DISTINCT`'s) input."""
     input_names: list[str]
-    """The input's columns."""
+    """The columns of the input's change: the input's, then the weight's, under a name
+    that none of them has (#5870)."""
     init: str
     """The state, from the whole input."""
     contrib: str
@@ -351,8 +351,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         )
 
     init = built(added(contributions(parent)))
-    changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
-    contrib = contributions(changed, changed[WEIGHT_IN])
+    weight = fresh(WEIGHT, parent.columns)
+    changed = ibis.table({**parent.schema(), weight: "int64"}, name=f"{name}$in")
+    contrib = contributions(changed, changed[weight])
     if exact:
         # Added up per group and limb in the engine: what reaches the driver
         # is bounded by the touched groups, not the changed rows (#1447).
@@ -411,7 +412,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         keys=keys,
         columns=[names[g] for g in groups],
         deltas=deltas,
-        input_names=list(parent.columns),
+        input_names=list(changed.columns),
         init=write(init),
         contrib=write(contrib),
         merge=merge,

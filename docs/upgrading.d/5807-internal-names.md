@@ -7,7 +7,8 @@ An earlier release may have stored wrong rows for a node if
 - it reads a Delta table that is partitioned by a column named `file`, which DuckDB read wrong
   (#5801), or was when the node last read it;
 - a table it reads, a step of its query or its output has a column named `__lo`, `__hi`, `__olo`
-  or `__ohi` ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)).
+  or `__ohi` ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)), or named
+  `__weight` ([#5870](https://github.com/AlexanderNenninger/sverify/issues/5870)).
 
 The names count in any case, so `FILE` is one of them. The first refresh with this release computes
 such a node again, also if its rows are right or another engine stored them. `started` in the

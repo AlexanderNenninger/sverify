@@ -218,6 +218,14 @@ def _aggregate(op: ops.Relation) -> tuple[ops.Aggregate, dict[str, str]] | None:
     return None if found is None else (found[0], found[1])  # type: ignore[return-value]
 
 
+def _step_names(query: ir.Table | str) -> set[str]:
+    """The columns of every step of `query`, the tables that it reads and its output
+    included; none for SQL."""
+    if isinstance(query, str):
+        return set()
+    return {c for r in query.op().find(ops.Relation) for c in r.schema.names}
+
+
 def _under(
     op: ops.Relation, top: Callable[[ops.Relation], bool]
 ) -> tuple[ops.Relation, dict[str, str], bool] | None:

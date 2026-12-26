@@ -8,6 +8,10 @@ cases stored or returned wrong rows:
   computed again, over a time column named `__hi`: the changed bucket was lost. A window with a
   `RANGE` frame and no `PARTITION BY`, over a time column named `__olo`: rows were stored twice
   ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)).
+- A constant or an expression named `__weight` in a step above a semi or anti join, which a later step
+  renames: a new row got the value 1, and a deleted row could stay. Below the join, or below an
+  aggregate per group, such a column raised an error
+  ([#5870](https://github.com/AlexanderNenninger/sverify/issues/5870)).
 - A Delta or Iceberg sink with a column named `__sverify_pos`: DuckDB could delete another row than
   the one that left, in most runs
   ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).

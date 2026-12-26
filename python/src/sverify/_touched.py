@@ -42,6 +42,7 @@ from sverify._retention import (
     _group_local,
     _own_tree,
     _row_local,
+    _step_names,
     _under,
 )
 
@@ -146,9 +147,7 @@ def _bounds(
 def names_a_bound(query: ir.Table | str) -> bool:
     """Whether a step of `query`, a table it reads and its output included, has a column
     with the name of a bound of a range (#5807). SQL is never kept by touched groups."""
-    if isinstance(query, str):
-        return False
-    return any(c.lower() in _FRAME for r in query.op().find(ops.Relation) for c in r.schema.names)
+    return any(c.lower() in _FRAME for c in _step_names(query))
 
 
 def plan(name: str, query: ir.Table | str) -> Touched | str:

@@ -4,7 +4,8 @@ record shows, over sinks that sverify 0.12.1 from PyPI wrote (ruling 544, amendm
 this file; tests/test_internal_names.py goes on from them. A step between the table and the
 output names a time `__hi`: 0.12.1 lost the hour, or the window's rows, that a batch touched
 (#5807). A table is partitioned by a column `FILE`, or by `file` under a column
-mapping: DuckDB read it as the data file's path, or as NULL (#5801)."""
+mapping: DuckDB read it as the data file's path, or as NULL (#5801). A step above a semi
+join names a constant `__weight`: a new row got 1 for it (#5870)."""
 
 import shutil
 import sys
@@ -21,10 +22,12 @@ import sverify as sv
 from sverify.io import DeltaSink, DeltaSource
 
 DAY = datetime(2026, 11, 3)
-#: Each node's name for the time, or its partition column. The last of each kind is right.
+#: Each node's name for the time, its partition column, or its name for a constant 7. The
+#: nodes `*_right` are right.
 TIMES = {"hour": "__hi", "frame": "__hi", "hour_right": "at", "frame_right": "at"}
 PARTS = {"path": "FILE", "mapped": "file", "parts_right": "k"}
-NAMES = (*TIMES, *PARTS)
+SEVENS = {"weight": "__weight", "weight_right": "seven"}
+NAMES = (*TIMES, *PARTS, *SEVENS)
 
 
 def rows(ids: Any) -> pa.Table:
@@ -48,8 +51,18 @@ def _frame(t: Any, at: str) -> Any:
     return named.select("i", "ts", before=named[at], high=named.i.max().over(near))
 
 
+def _sevens(t: Any, keys: Any, seven: str) -> Any:
+    held = t.semi_join(keys, t.i == keys.i).mutate(**{seven: ibis.literal(7)})
+    return held.filter(held[seven] > 0).select("i", amount=held[seven])
+
+
 def node(name: str, root: Path) -> Any:
     source = DeltaSource(str(root / (name + "_in" if name in PARTS else "in")), name="t")
+
+    if name in SEVENS:
+        keys = DeltaSource(str(root / "keys_in"), name="keys")
+        kept = sv.transform()(lambda t, keys: _sevens(t, keys, SEVENS[name]))
+        return kept(source, keys).write(DeltaSink(str(root / name)))
 
     @sv.transform()
     def made(t: Any) -> Any:
@@ -72,6 +85,7 @@ if __name__ == "__main__":
         shutil.rmtree(old, ignore_errors=True)
     feed = {"delta.enableChangeDataFeed": "true"}
     write_deltalake(root / "in", rows([0, 1, 3, 4]), configuration=feed)
+    write_deltalake(root / "keys_in", pa.table({"i": range(5)}), configuration=feed)
     for name, column in PARTS.items():
         mapping = {"delta.columnMapping.mode": "name"} if name == "mapped" else {}
         write_deltalake(
@@ -80,7 +94,7 @@ if __name__ == "__main__":
     for name in NAMES:
         node(name, root).refresh(engine="duckdb")
     write_deltalake(root / "in", rows([2]), mode="append")
-    for name in TIMES:
+    for name in (*TIMES, *SEVENS):
         node(name, root).refresh(engine="duckdb")
     shutil.move(root, tables)
     sys.stdout.write(f"wrote {tables}\n")

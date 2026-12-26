@@ -1,5 +1,5 @@
 """Sinks that sverify 0.12.1 filled with wrong rows for a column named like one of its
-own (#5801, #5807). Neither the plan nor the record shows the name, so the view tells
+own (#5801, #5807, #5870). Neither the plan nor the record shows the name, so the view tells
 that it was affected (`IncrementalView.known`, ruling 544, amendment A)."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from sverify.incremental import plan_digest
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
-from sverify.io import DeltaSource  # noqa: E402
+from sverify.io import Changes, DeltaSource, StaticSource  # noqa: E402
 from sverify.io._common import drift  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "internal_names"
@@ -34,6 +34,7 @@ AFFECTED = {
     "frame": ("#5807", "frame_right"),
     "path": ("#5801", "parts_right"),
     "mapped": ("#5801", "parts_right"),
+    "weight": ("#5870", "weight_right"),
 }
 
 
@@ -192,3 +193,62 @@ def test_a_record_of_a_release_with_the_entry_needs_no_old_metadata(
 
     monkeypatch.setattr(DeltaSource, "_partitioned_by", gone)
     assert view._unseen(replace(record, sverify=wrote)) == (("#5801",) if known else ())
+
+
+def _above(t: Any, keys: Any, name: str) -> Any:
+    held = t.semi_join(keys, t.k == keys.k).select("k", **{name: t.v})
+    return held.filter(held[name] > 0).select("k", amount=held[name])
+
+
+def _below(t: Any, keys: Any, name: str) -> Any:
+    held = t.select("k", **{name: t.v})
+    held = held.filter(held[name] > 0)
+    kept = held.semi_join(keys, held.k == keys.k)
+    return kept.select("k", amount=kept[name])
+
+
+def _largest(t: Any, keys: Any, name: str) -> Any:
+    held = t.select("k", **{name: t.v})
+    held = held.filter(held[name] > 0)
+    return held.group_by("k").aggregate(largest=held[name].max(), n=held.count())
+
+
+def _distinct(t: Any, keys: Any, name: str) -> Any:
+    held = t.select("k", **{name: t.v})
+    held = held.filter(held[name] > 0)
+    return held.group_by("k").aggregate(n=held[name].nunique())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", ["__weight", "__Weight"])
+@pytest.mark.parametrize("query", [_above, _below, _largest, _distinct])
+def test_a_step_may_name_a_column_like_the_weight(query: Any, name: str, engine: str) -> None:
+    """The weight of a changed row has a name that no step has (#5870): before, these
+    raised or were computed whole."""
+    if query is _largest or query is _distinct:
+        made = sv.transform()(lambda t: query(t, None, name))
+    else:
+        made = sv.transform()(lambda t, keys: query(t, keys, name))
+    rows = pa.table({"k": [1, 1, 2], "v": [5, 5, 6]})
+    new, gone = pa.table({"k": [1, 3], "v": [9, 8]}), pa.table({"k": [2], "v": [6]})
+    now = pa.table({"k": [1, 1, 1, 3], "v": [5, 5, 9, 8]})
+
+    def over(t: pa.Table) -> tuple[Any, Any]:
+        source = StaticSource(t, name="t")
+        others = [] if query is _largest or query is _distinct else [_keys()]
+        return source, made(source, *others)
+
+    source, node = over(rows)
+    node.refresh(engine=engine)
+    source.apply(Changes(inserts=new, deletes=gone))
+    node.refresh(engine=engine)
+    assert node._stage.view.strategy in ("state per group", "touched groups")
+    _, fresh = over(now)
+    fresh.refresh(engine=engine)
+    assert sorted(map(str, node.to_arrow().to_pylist())) == sorted(
+        map(str, fresh.to_arrow().to_pylist())
+    )
+
+
+def _keys() -> StaticSource:
+    return StaticSource(pa.table({"k": [1, 2, 3]}), name="keys")

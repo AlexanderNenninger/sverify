@@ -17,6 +17,7 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify._fired import fired_check
+from sverify._meta import WEIGHT
 from sverify.io import from_frame
 
 HALF = Decimal(10) ** 37 * 5
@@ -421,7 +422,6 @@ def test_a_product_past_its_type_stops(engine, p, monkeypatch):
     """Ruling 489 D3, D4: `contrib`'s product `x.cast(state) * weight`, at
     the plan's type, stops the statement when it leaves that type: here
     `(10^p - 1) * 2 * 10^(38 - p)`, past 38 digits."""
-    from sverify import _linear
     from sverify.io import Changes, StaticSource
 
     view, top = _sums_p(p)
@@ -429,7 +429,7 @@ def test_a_product_past_its_type_stops(engine, p, monkeypatch):
     node = src.pipe(view)
     node.refresh(engine=engine)
     src.apply(Changes(inserts=_decs([top], p)))
-    _feed(monkeypatch, "in", lambda t: _column(t, _linear.WEIGHT_IN, 2 * 10 ** (38 - p)))
+    _feed(monkeypatch, "in", lambda t: _column(t, WEIGHT, 2 * 10 ** (38 - p)))
     how = _stops(node, engine)
     # On Polars the lowering computes a decimal product on its unscaled
     # values and checks it against the plan's digits (`sverify_polars.expr`,
