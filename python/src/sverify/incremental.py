@@ -251,19 +251,27 @@ class Changes:
     deletes: pa.Table | Sequence[Row] = field(default_factory=list)
 
 
-def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
+def _as_table(
+    rows: pa.Table | Sequence[Row], schema: pa.Schema, given: pa.Schema | None = None
+) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
-    schema's order."""
+    order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         return rows.select(schema.names).cast(schema)
-    return to_arrow(rows, schema)
+    if given is None:
+        return to_arrow(rows, schema)
+    return to_arrow(rows, given).select(schema.names).cast(schema)
 
 
-def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
+def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
     """`ch` as one weighted table (`sverify._weighted`): each insert with
-    weight 1, each delete with -1, in that order and not added up."""
+    weight 1, each delete with -1, in that order and not added up. Tuples are
+    in the order of `given`, a batch's own schema, where it names one."""
     return concat(
-        [weighted(_as_table(ch.inserts, schema), 1), weighted(_as_table(ch.deletes, schema), -1)]
+        [
+            weighted(_as_table(ch.inserts, schema, given), 1),
+            weighted(_as_table(ch.deletes, schema, given), -1),
+        ]
     )
 
 
@@ -4746,7 +4754,7 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
