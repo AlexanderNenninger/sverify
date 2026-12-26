@@ -121,9 +121,9 @@ sink with `compact_every` and `vacuum_retention`.
 
 - Run `maintain(vacuum_retention=…)` when no job refreshes the sink. If two jobs write one sink, leave
   `vacuum_retention` out of both.
-- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. For a node with a sum of
-  doubles it can raise on a right sink too: count the rows per group key there instead (the known issue on
-  `refresh(audit=True)` below). To repair it, write
+- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. For a node with a sum or mean of
+  doubles beside a `min` or `max` it can raise on a right sink too: count the rows per group key there instead (the
+  known issue [#5564](https://github.com/AlexanderNenninger/sverify/issues/5564) below). To repair it, write
   the node to a new sink, and keep the old table until you have compared the two: the new one has only the rows that
   the sources still hold.
 
@@ -456,12 +456,16 @@ can't hold can then delete a neighbouring row: a delete of 16777217.0 removes th
 Leave out such values, or declare the column `float64`. To repair the source, insert the lost row again with
 `apply(Changes(inserts=…))`; the node's table then has it too.
 
-#### `refresh(audit=True)` can raise on a right sink with a sum of doubles
+#### `refresh(audit=True)` can raise on a right table, with doubles beside a `min` or `max`
 
-On 0.12.1, `refresh(audit=True)` after a restart raised `AuditError` on a sink whose rows were right, if its node
-stores a sum of doubles: in each of four audits, on DuckDB and on Polars. The code that compares the rows reads the
-same in 0.12.2, so it probably does too; we haven't run it. Don't use the audit to test such a node. Count the sink's
-rows per group key instead: a group that is in the sink twice is wrong.
+On 0.12.1, `refresh(audit=True)` after a restart can raise `AuditError` on a table that is right, if the node computes
+a sum or a mean of doubles beside a `min` or a `max`
+([#5564](https://github.com/AlexanderNenninger/sverify/issues/5564)). The message says that the table was changed
+outside sverify, or that sverify is wrong. No row is changed, and a refresh without `audit=True` goes on. A sum, a
+mean or a `min` alone passed. It happened in each of four audits on DuckDB and on Polars. The fix is on main and not in
+0.12.2; we haven't run 0.12.2 itself, so it probably raises too. Wherever this section advises `refresh(audit=True)`
+after a restart, the false alarm is possible if the node has such columns: count the sink's rows per group key
+instead, since a group that is in the sink twice is wrong.
 
 #### Two threads that change one `StaticSource` can lose a change
 
