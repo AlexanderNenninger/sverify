@@ -79,6 +79,29 @@ def test_a_model_refused_before_it_is_read_keeps_its_tests(make_project) -> None
     assert "DuckDB cannot plan the compiled SQL" in (res["bad"].refused or "")
     assert statuses(res["bad"]) == {"unique(x)": "not_checked", "not_null(x)": "not_checked"}
     assert "2 test(s)" in res.summary()
+    assert not res["bad"].deterministic  # no verdict, so no claim (#5976)
+    refused = [i for i in res.to_dict()["items"] if i["refused"]]
+    assert refused and not any(i["deterministic"] for i in refused)
+
+
+def test_a_refused_model_is_not_deterministic(result: sverify_dbt.CheckResult) -> None:
+    """A model with no verdict under dbt's engine profile is not shown as
+    deterministic (#5976)."""
+    assert not result["org_depth"].deterministic
+    assert not sverify_dbt.ModelResult(ref="m").deterministic
+
+
+def test_a_negative_counterexample_budget_is_an_error(shop: Path) -> None:
+    """The budget is checked before any model, as `sv.verify` checks it (#5977)."""
+    with pytest.raises(ValueError, match="counterexamples"):
+        sverify_dbt.check(shop, counterexamples=-1)
+
+
+def test_target_path_belongs_to_load(shop: Path) -> None:
+    """A loaded `Project` has its target directory: a second one is refused
+    instead of ignored (#5981)."""
+    with pytest.raises(ValueError, match="target_path"):
+        sverify_dbt.check(sverify_dbt.load(shop), target_path="staging")
 
 
 def test_a_surrogate_key_is_never_null(result: sverify_dbt.CheckResult) -> None:

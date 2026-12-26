@@ -121,7 +121,7 @@ class ModelResult:
     assumed to stay finite. DuckDB checks neither: its integer `SUM` returns
     a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM`
     within 64 bits."""
-    deterministic: bool = True
+    deterministic: bool = False
     """Two runs on dbt's engine give the same result up to row order, as far as
     sverify proves it: no rows tie in an `ORDER BY` that picks among them, and
     the engine's own profile leaves no option of the model open
