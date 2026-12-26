@@ -708,7 +708,7 @@ def compile_alone(dbt: list[str], project: Path, vars_: list[str], record: dict[
             break
         left_out |= named
         ok = True
-    record["compile"] = "" if ok else output[-1500:]
+    record["compile"] = "" if ok else output[-1500:] or "dbt failed without a message"
 
 
 def as_written(
