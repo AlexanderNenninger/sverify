@@ -191,7 +191,7 @@ def window(x: Exprs, op: Any) -> Json:
         args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
             ty = func.default.dtype
-            if func.arg.dtype.is_null() and not (ty.is_integer() or ty.is_null()):
+            if isinstance(func.arg.dtype, dt.Null) and not (ty.is_integer() or ty.is_null()):
                 # The plan holds a column of NULLs as integers, and the default with it.
                 raise ProducerUnsupported(
                     f"{name} of a column of NULLs without a type, with a default of type {ty}",

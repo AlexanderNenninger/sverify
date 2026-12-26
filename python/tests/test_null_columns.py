@@ -152,7 +152,8 @@ def test_a_default_beside_a_column_of_nulls(name: str) -> None:
     assert rows(typed)[name == "lead"].endswith("'007')")
     # A plan with the text itself as the default.
     plan, casts = re.subn(
-        r'\{"cast": \{"type": \{"i64": [^}]*\}\}, "input": (\{"literal": \{)"i8": 7(\}\}), [^}]*\}\}',
+        r'\{"cast": \{"type": \{"i64": [^}]*\}\}, "input": '
+        r'(\{"literal": \{)"i8": 7(\}\}), [^}]*\}\}',
         r'\1"string": "007"\2',
         sv.verify(shifted(U, 7)).internal_plan or "",
     )
