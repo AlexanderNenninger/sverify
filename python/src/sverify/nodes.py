@@ -2819,7 +2819,10 @@ def _route(
 
 
 def _status(n: Node, route: Route | None) -> ProofStatus:
-    """`StageRefresh.status`: the worst over the reports of `n`'s stage."""
+    """`StageRefresh.status`: the worst over the reports of `n`'s stage. The
+    reports are enough. Every node that refreshes has one, a plain function's
+    too, and a stage that reads a condition an earlier step didn't prove
+    (`Provenance.unproved_links`) is refused by `view_contract`."""
     standing = {prov.report._standing for prov in _chain(n)}
     if route is None or route.taken == "unverified" or "not_proved" in standing:
         return "unverified"

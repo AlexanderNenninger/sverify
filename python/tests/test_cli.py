@@ -1027,6 +1027,23 @@ CHECKED = NOT_PROVED.replace(
 
 
 WARNED = CHECKED.replace('"check"', '"warn"')
+# A plain function has a report of its own: that no run raises.
+PLAIN = """
+p = orders.pipe(lambda t: t.filter(t.amount > 10))
+"""
+LINKED = """
+@sv.transform()
+def every(orders):
+    return orders.select("id", "amount")
+
+
+@sv.transform(requires={"t": [_.amount >= 20]}, on_unproved="warn")
+def large(t):
+    return t.select("id", "amount")
+
+
+p = orders.pipe(every)STORED.pipe(large)
+"""
 
 
 @pytest.mark.parametrize(
@@ -1035,12 +1052,13 @@ WARNED = CHECKED.replace('"check"', '"warn"')
         (PROVED, "proved", "proved", ": computed"),
         (CHECKED, "checked", "checked", ": computed"),
         (WARNED, "unverified", "unverified", ": unverified, computed"),
+        (PLAIN, "proved", "proved", ": computed"),
     ],
-    ids=["proved", "checked", "warned"],
+    ids=["proved", "checked", "warned", "plain function"],
 )
 @pytest.mark.filterwarnings("ignore::sverify.routes.UnverifiedRunWarning")
 def test_a_refresh_says_what_stands_behind_its_rows(tmp_path, capsys, code, status, node, line):
-    """Only a proved node's refresh says `proved`; all three exit 0 (#5971)."""
+    """Only a proved node's refresh says `proved`; all exit 0 (#5971)."""
     path = write(tmp_path, HEAD + code)
     got, doc = run_json(capsys, "refresh", f"{path}:p")
     assert (got, doc["outcome"], doc["status"]) == (0, "ok", status)
@@ -1048,6 +1066,20 @@ def test_a_refresh_says_what_stands_behind_its_rows(tmp_path, capsys, code, stat
     assert entry["status"] == node and line in entry["summary"]
     got, out = run(capsys, "refresh", f"{path}:p")
     assert got == 0 and line in out
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["fused", "stored"])
+@pytest.mark.filterwarnings("ignore::sverify.errors.UnprovedWarning")
+def test_a_refresh_over_a_precondition_only_warned_about_is_not_proved(tmp_path, capsys, stored):
+    """The step before doesn't guarantee the precondition, and `"warn"` lets the
+    node be built: its refresh is refused, and never `proved` (#5971)."""
+    sink = f".write(DeltaSink({str(tmp_path / 'lake')!r}))" if stored else ""
+    path = write(tmp_path, HEAD + LINKED.replace("STORED", sink))
+    got, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert (got, doc["status"]) == (1, "not_proved")
+    # The stored step before it is proved, and written first.
+    assert [n["node"] for n in doc["nodes"]] == (["lake"] if stored else [])
+    assert "(_.amount >= 20) on t" in doc["error"]["message"]
 
 
 def test_require_proved_fails_a_node_that_is_only_checked_on_the_data(tmp_path, capsys):
