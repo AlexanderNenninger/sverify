@@ -798,12 +798,16 @@ class DeltaSource(_TableSource):
         if not all(_cdf_on(t) for t in check):
             raise ValueError(f"{CDF_KEY} is not set for every commit")
 
-    def changes(self, since: int, until: int | None = None) -> SourceBatch:
+    def changes(
+        self, since: int, until: int | None = None, *, read: str | None = None
+    ) -> SourceBatch:
         """The change from version `since` to `until`, as a refresh reads it.
 
         Args:
             since: The version the node's state was computed from.
             until: The version to read up to. Default: the latest.
+            read: The table id the caller read at `since`, where this object
+                may have been read by another node since.
 
         Returns:
             The net change from the Change Data Feed, with facts from the
@@ -814,7 +818,7 @@ class DeltaSource(_TableSource):
         dt = self._at(until)
         end = dt.version()
         now = _table_id(dt)
-        was = self._other_table(since, now)
+        was = self._other_table(since, now, read)
         self._read_at(dt)
         files = file_stats(dt)
         snapshot_facts = self._facts(dt, files, f"file stats @v{end}")

@@ -4398,13 +4398,13 @@ class Pipeline:
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
         for t, src in self.sources.items():
             start = self.versions[t]
-            if (was := self.table_ids.get(t)) is not None:
-                # Another node may have read the table created again since, at
-                # this very version: the id this pipeline read is the one to
-                # compare (#5729).
-                src._seen(start, was)  # type: ignore[attr-defined]
             pin = (until or {}).get(t)
-            batch = src.changes(start) if pin is None else src.changes(start, pin)
+            # Another node over this source object may have read the table
+            # created again since, at this very version: the id this pipeline
+            # read is the one to compare (#5729). Passed, not set on the
+            # object, which refreshes in other threads share.
+            kw = {"read": self.table_ids[t]} if t in self.table_ids else {}
+            batch = src.changes(start, pin, **kw)  # type: ignore[call-arg]
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;
                 # a source's deletes are valid against that version only.

@@ -1200,10 +1200,12 @@ class _TableSource(Pipeable, ABC):
         format without rollback answers False."""
         return False
 
-    def _other_table(self, since: int, now: str) -> str | None:
+    def _other_table(self, since: int, now: str, read: str | None = None) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
-        table was dropped and created again since (#516, #533)."""
-        was = self._ids.get(since)
+        table was dropped and created again since (#516, #533). `read` is the
+        id the caller read there: this object remembers the last read only,
+        which another node over it may have made (#5729)."""
+        was = read or self._ids.get(since)
         return was if was is not None and was != now else None
 
     def _restricted(self, implied: str) -> Self:
