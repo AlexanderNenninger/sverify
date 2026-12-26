@@ -828,6 +828,15 @@ Sverify's words claim no more than these theorems give
   properties it asserts: each write commits its rows and its record
   together, and nothing else writes its table (ruling 430). Sverify reads
   the record before and after the rows and resumes only if they agree.
+- A source recognised by a digest. A source that can't restore its table from a
+  cursor has its sink record a digest of the source's schema and rows
+  (`content_digest`). A restarted job whose first read has an equal digest
+  resumes from the sink, and sverify trusts that the contents are the same. The
+  digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
+  hashes of the rows. Different contents can share that sum, which is unlikely
+  by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
+  against someone who builds rows to collide. A different digest only costs a
+  recompute.
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is

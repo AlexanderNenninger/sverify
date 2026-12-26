@@ -1304,13 +1304,13 @@ def test_an_inner_budget_leaves_the_outer_one_running():
 
 
 def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
-    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    was = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
     assert "SVERIFY_MEMORY_LIMIT" not in os.environ
-    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    now = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert now == was
 
 
