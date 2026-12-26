@@ -125,7 +125,9 @@ deletes, overwrites) sverify diffs the data files that changed. For Delta
 (CDF off, files vacuumed) it reads the whole snapshot at the new version,
 diffs it against the stored state, and recomputes the nodes that read the
 table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and
-each node with a recompute, each before its own commit (`AuditError`).
+each node with a recompute, each before its own commit (`AuditError`). The first audit after a restart
+compares the rows that the sink stored too. Where the files of the version they were computed from are
+gone, it can't, and the report says so; the node is recomputed from the new version.
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
 as the Parquet files of its version, with the rows that deletion vectors or
