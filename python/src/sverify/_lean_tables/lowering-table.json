@@ -1310,10 +1310,44 @@
    "BinFn.dmod",
    "BinFn.greatest",
    "BinFn.least",
-   "BinFn.bbox2"
+   "BinFn.bbox2",
+   "AggFn.count",
+   "AggFn.min",
+   "AggFn.max",
+   "AggFn.collect",
+   "AggFn.bit",
+   "AggFn.pick",
+   "AggFn.concat",
+   "AggFn.bbox",
+   "AggFn.quantile",
+   "AggFn.mode",
+   "WinFn.rowNumber",
+   "WinFn.lag",
+   "WinFn.lead",
+   "WinFn.rank",
+   "WinFn.denseRank",
+   "WinFn.ntile",
+   "WinFn.agg",
+   "WinFn.firstValue",
+   "WinFn.lastValue",
+   "WinFn.nthValue",
+   "Measure.countDistinct"
+  ],
+  "judged": [
+   "AggFn.sum",
+   "AggFn.fsum",
+   "AggFn.avg",
+   "AggFn.iavg",
+   "AggFn.var",
+   "AggFn.cov",
+   "AggFn.corr"
   ],
   "unwritten": [
-   "UnFn.structField"
+   "UnFn.structField",
+   "HoFn.anyMatch",
+   "HoFn.allMatch",
+   "HoFn.transform",
+   "HoFn.filter"
   ]
  },
  "duckdb_renderings": [
@@ -1739,6 +1773,96 @@
     1,
     22
    ]
+  },
+  {
+   "construct": "AggFn.min",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "bool_extreme",
+   "operands": [
+    "bool"
+   ],
+   "params": null
+  },
+  {
+   "construct": "AggFn.max",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "bool_extreme",
+   "operands": [
+    "bool"
+   ],
+   "params": null
+  },
+  {
+   "construct": "AggFn.quantile",
+   "exception": false,
+   "facts": [
+    "duckdb-quantile-cont-interpolation"
+   ],
+   "hook": "quantile_cont",
+   "operands": [],
+   "params": [
+    1,
+    1
+   ]
+  },
+  {
+   "construct": "WinFn.percentRank",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "percent_rank",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.cumeDist",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "cume_dist",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.filter",
+   "exception": false,
+   "facts": [
+    "duckdb-filter-argument"
+   ],
+   "hook": "kept_values",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.distinct",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "first_of_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.countDistinct",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-measures"
+   ],
+   "hook": "first_of_value",
+   "operands": [
+    "double",
+    "list"
+   ],
+   "params": null
   }
  ],
  "floor": {
@@ -10740,7 +10864,24 @@
    "BinFn.endsWith",
    "BinFn.fatan2",
    "BinFn.flogb",
-   "BinFn.listFn"
+   "BinFn.listFn",
+   "AggFn.count",
+   "AggFn.sum",
+   "AggFn.min",
+   "AggFn.max",
+   "WinFn.lag",
+   "WinFn.lead",
+   "HoFn.transform"
+  ],
+  "judged": [
+   "AggFn.fsum",
+   "AggFn.avg",
+   "AggFn.iavg",
+   "AggFn.var",
+   "AggFn.cov",
+   "AggFn.corr",
+   "AggFn.quantile",
+   "AggFn.mode"
   ],
   "unwritten": [
    "UnFn.md5",
@@ -10750,7 +10891,8 @@
    "UnFn.bbox",
    "UnFn.flatten",
    "BinFn.levenshtein",
-   "BinFn.bbox2"
+   "BinFn.bbox2",
+   "AggFn.bbox"
   ]
  },
  "polars_renderings": [
@@ -11237,6 +11379,224 @@
     "polars-min-max-nan"
    ],
    "hook": "mode",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.eq",
+   "exception": false,
+   "facts": [
+    "polars-nan-equality",
+    "polars-zero-order"
+   ],
+   "hook": "compared_double",
+   "operands": [
+    "double"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.lt",
+   "exception": false,
+   "facts": [
+    "polars-nan-order",
+    "polars-zero-order"
+   ],
+   "hook": "compared_double",
+   "operands": [
+    "double"
+   ],
+   "params": null
+  },
+  {
+   "construct": "AggFn.collect",
+   "exception": false,
+   "facts": [
+    "polars-collect-empty"
+   ],
+   "hook": "result",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.pick",
+   "exception": false,
+   "facts": [
+    "polars-first-last"
+   ],
+   "hook": "result",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.concat",
+   "exception": false,
+   "facts": [
+    "polars-first-last"
+   ],
+   "hook": "result",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.bit",
+   "exception": false,
+   "facts": [
+    "polars-composed-measures"
+   ],
+   "hook": "sum_empty_null",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.max",
+   "exception": false,
+   "facts": [
+    "polars-min-max-nan"
+   ],
+   "hook": "max_nan_greatest",
+   "operands": [
+    "double"
+   ],
+   "params": null
+  },
+  {
+   "construct": "WinFn.rowNumber",
+   "exception": false,
+   "facts": [
+    "polars-composed-measures"
+   ],
+   "hook": "row_number",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.rank",
+   "exception": false,
+   "facts": [
+    "polars-rank"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.denseRank",
+   "exception": false,
+   "facts": [
+    "polars-rank"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.percentRank",
+   "exception": false,
+   "facts": [
+    "polars-rank"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.cumeDist",
+   "exception": false,
+   "facts": [
+    "polars-rank"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.ntile",
+   "exception": false,
+   "facts": [
+    "polars-rank"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.agg",
+   "exception": false,
+   "facts": [
+    "polars-window-agg"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.firstValue",
+   "exception": false,
+   "facts": [
+    "polars-window-values"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.lastValue",
+   "exception": false,
+   "facts": [
+    "polars-window-values"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.nthValue",
+   "exception": false,
+   "facts": [
+    "polars-window-values"
+   ],
+   "hook": "window_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "HoFn.filter",
+   "exception": false,
+   "facts": [
+    "polars-list-any-null"
+   ],
+   "hook": "higher_order",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.filter",
+   "exception": false,
+   "facts": [
+    "polars-filter-argument"
+   ],
+   "hook": "kept_values",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.distinct",
+   "exception": false,
+   "facts": [
+    "polars-composed-measures"
+   ],
+   "hook": "distinct_values",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.countDistinct",
+   "exception": false,
+   "facts": [
+    "polars-composed-measures"
+   ],
+   "hook": "distinct_values",
    "operands": [],
    "params": null
   }
@@ -12998,7 +13358,33 @@
    "BinFn.dmul",
    "BinFn.dmod",
    "BinFn.greatest",
-   "BinFn.least"
+   "BinFn.least",
+   "AggFn.count",
+   "AggFn.min",
+   "AggFn.max",
+   "AggFn.bit",
+   "AggFn.concat",
+   "AggFn.mode",
+   "WinFn.rowNumber",
+   "WinFn.lag",
+   "WinFn.lead",
+   "WinFn.rank",
+   "WinFn.denseRank",
+   "WinFn.ntile",
+   "WinFn.agg",
+   "WinFn.firstValue",
+   "WinFn.lastValue",
+   "WinFn.nthValue",
+   "Measure.countDistinct"
+  ],
+  "judged": [
+   "AggFn.fsum",
+   "AggFn.avg",
+   "AggFn.iavg",
+   "AggFn.var",
+   "AggFn.cov",
+   "AggFn.corr",
+   "AggFn.quantile"
   ],
   "unwritten": [
    "UnFn.epochUs",
@@ -13007,7 +13393,12 @@
    "UnFn.flatten",
    "BinFn.bbox2",
    "BinFn.listFn",
-   "UnFn.structField"
+   "UnFn.structField",
+   "AggFn.bbox",
+   "HoFn.anyMatch",
+   "HoFn.allMatch",
+   "HoFn.transform",
+   "HoFn.filter"
   ]
  },
  "spark_renderings": [
@@ -13417,6 +13808,139 @@
    "hook": "quantile",
    "operands": [],
    "params": null
+  },
+  {
+   "construct": "AggFn.sum",
+   "exception": false,
+   "facts": [
+    "spark-sum-int"
+   ],
+   "hook": "int_sum, window_int_sum",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.min",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "bool_extreme",
+   "operands": [
+    "bool"
+   ],
+   "params": null
+  },
+  {
+   "construct": "AggFn.max",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "bool_extreme",
+   "operands": [
+    "bool"
+   ],
+   "params": null
+  },
+  {
+   "construct": "AggFn.collect",
+   "exception": false,
+   "facts": [
+    "spark-collect-empty"
+   ],
+   "hook": "_sorted",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "AggFn.pick",
+   "exception": false,
+   "facts": [
+    "spark-first-last-rendering"
+   ],
+   "hook": "_sorted",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.percentRank",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "percent_rank",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "WinFn.cumeDist",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "cume_dist",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.filter",
+   "exception": false,
+   "facts": [
+    "spark-filter-argument"
+   ],
+   "hook": "kept_values",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.distinct",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "first_of_value",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "Measure.countDistinct",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "first_of_value",
+   "operands": [
+    "double",
+    "list"
+   ],
+   "params": null
+  },
+  {
+   "construct": "WinFn.lag",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "same_row",
+   "operands": [],
+   "params": [
+    0,
+    0
+   ]
+  },
+  {
+   "construct": "WinFn.lead",
+   "exception": false,
+   "facts": [
+    "spark-composed-measures"
+   ],
+   "hook": "same_row",
+   "operands": [],
+   "params": [
+    0,
+    0
+   ]
   }
  ]
 }

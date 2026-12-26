@@ -364,6 +364,21 @@ class Dialect:
         """`NTILE(n) over` for a positive constant `n` of 64 bits."""
         return f"NTILE({n}) {over}"
 
+    def percent_rank(self, over: str, whole: str) -> str:
+        """`WinFn.percentRank`: the rank over the peers' window `over`, less one, by the rows of
+        the partition `whole`, less one; 0 for one row."""
+        n, one = f"COUNT(*) {whole}", self.int_lit(1)
+        ratio = self.float_div(
+            self.int_to_float(f"(RANK() {over} - {one})"), self.int_to_float(f"({n} - {one})")
+        )
+        return self.case_when(f"{n} <= {one}", self.float_lit(0.0), ratio)
+
+    def cume_dist(self, over: str, whole: str) -> str:
+        """`WinFn.cumeDist`: the rows up to the last peer by the partition's."""
+        return self.float_div(
+            self.int_to_float(f"COUNT(*) {over}"), self.int_to_float(f"COUNT(*) {whole}")
+        )
+
     def int_lit(self, i: int) -> str:
         """A BIGINT constant; `i` is in the 64-bit range."""
         return self.cast(str(i), "int")
@@ -1165,6 +1180,22 @@ class Dialect:
         """`AggFn.min`/`max` (`fn` is `MIN` or `MAX`) of the doubles of `v`, over
         the window `over` or the group: by their codes, NaN above `+∞` (#371)."""
         raise self.to_duckdb(f"{fn} of doubles is not yet supported on {self.name}")
+
+    def bool_extreme(self, fn: str, v: str, over: str) -> str:
+        """`AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of
+        1 and 0, FALSE below TRUE."""
+        as_int = self.case_when(v, self.int_lit(1), self.int_lit(0))
+        inner = self.case_when(f"{v} IS NULL", self.null("int"), as_int)
+        return f"({fn}({inner}){over and ' ' + over} = {self.int_lit(1)})"
+
+    def kept_values(self, keep: str, v: str, kind: Kind | None) -> str:
+        """A measure's argument on the rows its `FILTER` keeps, NULL elsewhere: an engine
+        evaluates a bare column on every row (duckdb-filter-argument, spark-filter-argument)."""
+        return self.case_when(keep, v, self.null(kind))
+
+    def first_of_value(self, first: str, v: str, kind: Kind | None) -> str:
+        """A DISTINCT measure's argument on the `first` row of each value, NULL elsewhere."""
+        return self.case_when(first, v, self.null(kind))
 
     # Three-valued logic and comparisons (NULL-propagating)
 
@@ -6043,11 +6074,9 @@ class _Writer:
                 if d.keeps_nulls(ms.fn):
                     kept, skips = _without_null_skip(ms)
                 if kept is not None:
-                    # The argument and its checks only on the rows the filter keeps:
-                    # an engine evaluates a bare column on every row
-                    # (duckdb-filter-argument, spark-filter-argument).
+                    # The argument and its checks only on the rows the filter keeps.
                     keep = d.is_true(self.expr(kept, ref, ks, "bool"))
-                    x = d.case_when(keep, x, d.null(k))
+                    x = d.kept_values(keep, x, k)
                     if d.keeps_nulls(ms.fn) and not skips:
                         f_cols[j] = d.quote(f"f{j}")
                         items.append(f"{keep} AS {f_cols[j]}")
@@ -6128,7 +6157,7 @@ class _Writer:
                 part = [*keys, col(c)]
                 order = [self.asc(self.ordinal(b))] if needs else part
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
-                value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
+                value = d.first_of_value(first, col(c), expr_kind(ms.arg, ks))
                 items.append(f"{value} AS {dc}")
             level = self.select(items, d.subquery(level, b))
             b = self.alias()
@@ -6388,8 +6417,7 @@ class _Writer:
         # `Value.le`: strings by code point (no collation), FALSE < TRUE.
         f = "MIN" if m.fn == "min" else "MAX"
         if kind == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            return f"({f}({d.case_when(f'{v} IS NULL', d.null('int'), as_int)}) = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, "")
         if kind == "float":
             return d.float_extreme(f, v, "")
         return f"{f}({v})"
@@ -6597,17 +6625,10 @@ class _Writer:
                 # Snowflake compute it, in the same row order as ROW_NUMBER.
                 # A bare literal: the count is a positive constant (`positive`).
                 sql = d.ntile(int(f.offset), over())
-            elif f.fn in ("percent_rank", "cume_dist"):
-                n = f"COUNT(*) {whole()}"
-                if f.fn == "percent_rank":
-                    r = f"(RANK() {d.over(partition, peers)} - {d.int_lit(1)})"
-                    ratio = d.float_div(
-                        d.int_to_float(r), d.int_to_float(f"({n} - {d.int_lit(1)})")
-                    )
-                    sql = d.case_when(f"{n} <= {d.int_lit(1)}", d.float_lit(0.0), ratio)
-                else:
-                    upto = f"COUNT(*) {d.over(partition, peers)}"
-                    sql = d.float_div(d.int_to_float(upto), d.int_to_float(n))
+            elif f.fn == "percent_rank":
+                sql = d.percent_rank(d.over(partition, peers), whole())
+            elif f.fn == "cume_dist":
+                sql = d.cume_dist(d.over(partition, peers), whole())
             else:
                 exact = f.measure is not None and f.measure.fn in ("count", "sum", "min", "max")
                 if f.frame == WHOLE and f.fn == "agg" and exact:
@@ -6807,9 +6828,7 @@ class _Writer:
                 return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            inner = d.case_when(f"{v} IS NULL", d.null("int"), as_int)
-            return f"({f}({inner}) {w} = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, w)
         if expr_kind(m.arg, ks) == "float":
             return d.float_extreme(f, v, w)
         return f"{f}({v}) {w}"

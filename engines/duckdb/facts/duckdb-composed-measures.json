@@ -1,0 +1,40 @@
+{
+  "id": "duckdb-composed-measures",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "The window functions and measures sverify composes on DuckDB give the reference's values",
+  "verdict": "Each composition gives the reference's value on every edge probed",
+  "area": "aggregates",
+  "constructs": [
+    "percent_rank",
+    "cume_dist",
+    "min",
+    "max",
+    "DISTINCT"
+  ],
+  "settings": {},
+  "description": [
+    "`PERCENT_RANK` is the rank less one by the rows of the partition less one, as doubles, and 0 for a partition of one row. `CUME_DIST` is the count of rows up to the last peer by the count of the partition.",
+    "`MIN` and `MAX` of a boolean are those of 1 and 0, compared with 1, over a group or a window; a NULL stays NULL.",
+    "A `DISTINCT` measure reads its argument on the first row of each value in the group, NULL elsewhere. `COUNT(DISTINCT x)` is the engine's own but for doubles and lists."
+  ],
+  "reference": "`WinFn.percentRank`, `WinFn.cumeDist`, `AggFn.min` and `AggFn.max` of booleans, and `Measure.eval` with `distinct`.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "the Lean lane's session (#6093, ruling 576)",
+      "evidence": [
+        {
+          "file": "python/tests/test_composed_measures.py",
+          "note": "test_a_composition_gives_the_references_rows: partitions of one to five rows with ties, a NULL and a repeated order key, a partition whose values are all NULL and one whose key is NULL, NaN, both zeros and both infinities, and a filter that keeps no row."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6093
+  ]
+}

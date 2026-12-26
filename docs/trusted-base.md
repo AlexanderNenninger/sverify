@@ -157,7 +157,7 @@ What a test checks and no proof does.
 | DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | the samples' `#guard`; the catalogue itself is in the snapshot of Lean's tables, next row |
 | The tables Python reads with the checker sverify ships (`sverify._lean_tables`: the options, the function tables, the lowering's and the lift's templates, the black boxes, the issues) are the ones that checker prints. The writers and the lift use these templates, so a proof covers what they write only where the two agree. Another checker is asked for its own (`_checker.lean_table`) | `python/tests/test_functions.py`: `test_the_snapshot_is_the_checkers`; `python -m sverify_dev.lean_tables --check` in CI's `lean` job; for each wheel, `python/scripts/release/wheel_tests.sh` compares them before any test |
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
-| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
+| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. What a measure's filter is written as is under [its renderings](#renderings-of-aggregates-window-functions-and-lambdas) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
 | Each commit of a refresh is decided against the record it replaces, which `Refresh.Sources.forward` assumes: a write fails where the sink's record is no longer the one that was read. `Sink._commit` decides as `Refresh.next` for one source and as `Refresh.Sources.order` for several | `python/tests/test_io_delta_race.py` and `python/tests/test_io_iceberg_race.py`: `test_an_older_write_does_not_land_on_a_newer_state`; `python/tests/test_refresh_next.py`: `test_commit_decides_as_next`, `test_commit_decides_as_order_over_two_sources` |
 | Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). With the open buckets, these rows are a full recompute over every row the source received, less the deletes at or after the watermark: `Retention.expiry_sound` proves it for one batch, and repeating it over a stream of batches is trusted. A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. `Retention.final_stable` proves over a stream without expiries that the rows of a final bucket don't change. No Lean theorem states the other claims over a stream | `python/tests/test_retention.py`: `test_retention_matches_a_full_recompute`, `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
@@ -185,7 +185,7 @@ engine, with no branch, no check that raises and no cast that can change a value
 or raise. Every native entry that is no rendering is an own call or one the
 writer refuses. The lists `Lowering.<engine>Own` and
 `Lowering.<engine>Unwritten` name them, and the build fails where a native
-entry is in none of the three (`Rendering.partition`). Lean doesn't see the
+entry is in no list (`Rendering.partition`). Lean doesn't see the
 writer, so [`test_own_calls.py`](../python/tests/test_own_calls.py) writes each
 own call with its checks and fails where the text is more. On Polars a check
 that an observation row states, such as an integer's overflow, stays with the
@@ -296,6 +296,8 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Polars | `UnFn.asTime` | `as_time` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.dateTime` | `date_time` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.strftime` | `ts_only` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.eq` | `compared_double` | [polars-nan-equality](../engines/polars/facts/polars-nan-equality.json), [polars-zero-order](../engines/polars/facts/polars-zero-order.json) | `engines/polars/tests/test_polars_renderings.py`, of doubles |
+| Polars | `BinFn.lt` | `compared_double` | [polars-nan-order](../engines/polars/facts/polars-nan-order.json), [polars-zero-order](../engines/polars/facts/polars-zero-order.json) | `engines/polars/tests/test_polars_renderings.py`, of doubles |
 | Spark | `UnFn.dtrunc` | `decimal_to_wide` | [spark-decimal-trunc-wide](../engines/spark/facts/spark-decimal-trunc-wide.json) | `engines/spark/tests/test_spark_decimal_wide.py` |
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.datePart` | `date_part`, `time_part` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
@@ -336,19 +338,80 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Spark | `UnFn.narrow` | `narrowed` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.wrap` | `narrowed` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
 
-### Named renderings with no lowering row
+### Renderings of aggregates, window functions and lambdas
 
-Two of Polars's renderings compose its expressions for one model function
-the same way. The lowering table has no row for their function, so the
-coverage cannot label them. Each is tested like the ones above. A plan that
-calls the first is tested on Polars, as `Lowering.polarsRenderings` lists it.
-A plan that takes the second is tested by its comparison's rows
-(`nan_order`, `zero_sign`).
+The lowering table has no entry for these, so the coverage doesn't label them.
+The same lists name them, and the build fails where a constructor of `AggFn`,
+`WinFn` or `HoFn` is in none (`Rendering.beyond`). A measure's `FILTER` and
+`DISTINCT` are listed as `Measure.filter` and `Measure.distinct`. A plan that
+calls one is tested on the engine, as a plan that calls a rendering above is.
 
-| Engine | Model function | Translation hook | Fact | Test |
+A fourth list, `Lowering.<engine>Judged`, names the aggregates whose
+composition or check an observation row states, such as a double `AVG`. Every
+plan that calls one reads a tested row, or the report names the function as an
+exception. `test_a_judged_aggregate_is_tested` in
+[`test_composed_measures.py`](../python/tests/test_composed_measures.py)
+holds each to it.
+
+These lists cover functions and a measure's `FILTER` and `DISTINCT`. How a
+join, sort, group or limit is translated is the assumption the engine theorems
+state (`Engine.Runs`), and the rows of its options judge it.
+
+A measure's filter is written as a NULL mask on its argument where the engine's
+function skips NULLs. Where its `agg_nulls` row says that the function keeps
+them, the filter is the aggregate's `FILTER (WHERE …)` (`Dialect.keeps_nulls`,
+ruling 347), and the argument is masked too, so that no engine evaluates it on
+a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)).
+
+| Engine | Model function | Hook | Fact | Test |
 |---|---|---|---|---|
-| Polars | `HoFn.anyMatch`, `HoFn.allMatch` | `higher_order` | [polars-list-any-null](../engines/polars/facts/polars-list-any-null.json) | `engines/polars/tests/test_polars_renderings.py` |
-| Polars | none (the table has no row) | `abs` of a double (`if x < 0 then -x else x`) | [polars-abs-zero](../engines/polars/facts/polars-abs-zero.json) | the same |
+| DuckDB | `AggFn.min` | `bool_extreme` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py`, of booleans |
+| DuckDB | `AggFn.max` | `bool_extreme` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py`, of booleans |
+| DuckDB | `AggFn.quantile` | `quantile_cont` | [duckdb-quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json) | `python/tests/test_quantile_mode.py`, of `QUANTILE_CONT` |
+| DuckDB | `WinFn.percentRank` | `percent_rank` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| DuckDB | `WinFn.cumeDist` | `cume_dist` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| DuckDB | `Measure.filter` | `kept_values` | [duckdb-filter-argument](../engines/duckdb/facts/duckdb-filter-argument.json) | `python/tests/test_composed_measures.py` |
+| DuckDB | `Measure.distinct` | `first_of_value` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| DuckDB | `Measure.countDistinct` | `first_of_value` | [duckdb-composed-measures](../engines/duckdb/facts/duckdb-composed-measures.json) | `python/tests/test_composed_measures.py`, of doubles and lists |
+| Polars | `HoFn.anyMatch` | `higher_order` | [polars-list-any-null](../engines/polars/facts/polars-list-any-null.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `HoFn.allMatch` | `higher_order` | [polars-list-any-null](../engines/polars/facts/polars-list-any-null.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `AggFn.collect` | `result` | [polars-collect-empty](../engines/polars/facts/polars-collect-empty.json) | `python/tests/test_composed_measures.py` |
+| Polars | `AggFn.pick` | `result` | [polars-first-last](../engines/polars/facts/polars-first-last.json) | `python/tests/test_composed_measures.py` |
+| Polars | `AggFn.concat` | `result` | [polars-first-last](../engines/polars/facts/polars-first-last.json) | `python/tests/test_composed_measures.py` |
+| Polars | `AggFn.bit` | `sum_empty_null` | [polars-composed-measures](../engines/polars/facts/polars-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Polars | `AggFn.max` | `max_nan_greatest` | [polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json) | `python/tests/test_composed_measures.py`, of doubles |
+| Polars | `WinFn.rowNumber` | `row_number` | [polars-composed-measures](../engines/polars/facts/polars-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.rank` | `window_value` | [polars-rank](../engines/polars/facts/polars-rank.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.denseRank` | `window_value` | [polars-rank](../engines/polars/facts/polars-rank.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.percentRank` | `window_value` | [polars-rank](../engines/polars/facts/polars-rank.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.cumeDist` | `window_value` | [polars-rank](../engines/polars/facts/polars-rank.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.ntile` | `window_value` | [polars-rank](../engines/polars/facts/polars-rank.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.agg` | `window_value` | [polars-window-agg](../engines/polars/facts/polars-window-agg.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.firstValue` | `window_value` | [polars-window-values](../engines/polars/facts/polars-window-values.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.lastValue` | `window_value` | [polars-window-values](../engines/polars/facts/polars-window-values.json) | `python/tests/test_composed_measures.py` |
+| Polars | `WinFn.nthValue` | `window_value` | [polars-window-values](../engines/polars/facts/polars-window-values.json) | `python/tests/test_composed_measures.py` |
+| Polars | `HoFn.filter` | `higher_order` | [polars-list-any-null](../engines/polars/facts/polars-list-any-null.json) | `python/tests/test_lambdas.py` |
+| Polars | `Measure.filter` | `kept_values` | [polars-filter-argument](../engines/polars/facts/polars-filter-argument.json) | `python/tests/test_composed_measures.py` |
+| Polars | `Measure.distinct` | `distinct_values` | [polars-composed-measures](../engines/polars/facts/polars-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Polars | `Measure.countDistinct` | `distinct_values` | [polars-composed-measures](../engines/polars/facts/polars-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Spark | `AggFn.sum` | `int_sum`, `window_int_sum` | [spark-sum-int](../engines/spark/facts/spark-sum-int.json) | `python/tests/test_composed_measures.py` |
+| Spark | `AggFn.min` | `bool_extreme` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py`, of booleans |
+| Spark | `AggFn.max` | `bool_extreme` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py`, of booleans |
+| Spark | `AggFn.collect` | `_sorted` | [spark-collect-empty](../engines/spark/facts/spark-collect-empty.json) | `python/tests/test_composed_measures.py` |
+| Spark | `AggFn.pick` | `_sorted` | [spark-first-last-rendering](../engines/spark/facts/spark-first-last-rendering.json) | `python/tests/test_composed_measures.py` |
+| Spark | `WinFn.percentRank` | `percent_rank` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Spark | `WinFn.cumeDist` | `cume_dist` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Spark | `Measure.filter` | `kept_values` | [spark-filter-argument](../engines/spark/facts/spark-filter-argument.json) | `python/tests/test_composed_measures.py` |
+| Spark | `Measure.distinct` | `first_of_value` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py` |
+| Spark | `Measure.countDistinct` | `first_of_value` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py`, of doubles and lists |
+| Spark | `WinFn.lag` | `same_row` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py`, at offset 0 |
+| Spark | `WinFn.lead` | `same_row` | [spark-composed-measures](../engines/spark/facts/spark-composed-measures.json) | `python/tests/test_composed_measures.py`, at offset 0 |
+
+The `abs` of a double has no entry in the lowering table either. The model
+reads it as `if x < 0 then -x else x`, and Polars's translation calls its own
+`abs` ([polars-abs-zero](../engines/polars/facts/polars-abs-zero.json)). A plan
+that calls it is tested through the model's comparison, since `<` of doubles is
+a rendering on Polars. `test_polars_renderings.py` runs both.
 
 ### Aggregates written as other aggregates
 

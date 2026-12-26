@@ -15,13 +15,14 @@ namespace Substrait
 /-- A kind of operand a writer hook runs on, where the engine's own call serves the others:
 `"decimal"` for DuckDB's `=` and `<`. -/
 inductive Operand where
-  | decimal | list | timestamp | timeOfDay
+  | decimal | list | timestamp | timeOfDay | bool | double
   deriving Repr, DecidableEq
 
 /-- Is a value of the kind such an operand? One of a kind that is not known may be. -/
 def Operand.mayBe : Operand → Kind → Bool
   | _, .other => true
   | .decimal, .dec .. | .list, .list _ | .timeOfDay, .tod => true
+  | .bool, .bool | .double, .float => true
   | .timestamp, .time | .timestamp, .timeTz | .timestamp, .timeNs | .timestamp, .timeTzNs => true
   | _, _ => false
 
@@ -56,6 +57,28 @@ structure Rendering where
 /-- Does the hook write every call of its construct? -/
 def Rendering.whole (r : Rendering) : Bool := !r.exception && r.params.isNone && r.operands.isEmpty
 
+/-! ## Aggregates, window functions and lambdas, which the coverage has no row for -/
+
+/-- The constructs of `T` with their type's name, `"WinFn.rank"`. -/
+def Rendering.names (type : String) (ctors : List String) : List String := ctors.map (s!"{type}.{·}")
+
+def aggNames : List String := Rendering.names "AggFn" (constructors% AggFn)
+def winNames : List String := Rendering.names "WinFn" (constructors% WinFn)
+def hofNames : List String := Rendering.names "HoFn" (constructors% HoFn)
+
+/-- What a measure adds to its aggregate: a `FILTER`, a `DISTINCT`, and the `DISTINCT` of a `COUNT`,
+which the SQL engines have. -/
+def measureNames : List String := ["Measure.filter", "Measure.distinct", "Measure.countDistinct"]
+
+/-- The constructs the writers write that no entry of a lowering stands for. -/
+def Rendering.beyond : List String := aggNames ++ winNames ++ hofNames ++ measureNames
+
+def AggFn.construct (f : AggFn) : String := aggNames[f.ctorIdx]?.getD ""
+def WinFn.construct (f : WinFn) : String := winNames[f.ctorIdx]?.getD ""
+
+#guard (AggFn.quantile true 5 1).construct == "AggFn.quantile"
+#guard (WinFn.nthValue 0 1 [] .all).construct == "WinFn.nthValue"
+
 /-- A coverage row's label: `rendered: <hook> (<facts>)` where a rendering
 names the construct, else the table's own. -/
 def Rendering.label (rs : List Rendering) (construct how : String) : String :=
@@ -74,28 +97,31 @@ the lowering refuses where `stated` says the profile states the engine's own fun
 for it (`UnFn.polarsTmpl`'s `ftod`, ruling 369, P2): the lowering never reaches the
 construct, and the run path writes the rendering instead. A rendering of a family
 (`params`) is checked per value by its engine's `#guard`, since the coverage has one
-row for the family. An exception (ruling 369, K1) and a higher-order function are not
+row for the family. An exception (ruling 369, K1) and a construct `beyond` the table are not
 checked here: the table has no row for them. -/
 def Rendering.onNative (rs : List Rendering) (coverage : List (String × String × Nat))
     (stated : String → Bool := fun _ => false) : Bool :=
-  rs.all fun r => r.params.isSome || r.exception || r.construct.startsWith "HoFn." || coverage.any fun (c, how, _) =>
+  rs.all fun r => r.params.isSome || r.exception || beyond.contains r.construct || coverage.any fun (c, how, _) =>
     c == r.construct && (how == "native" || (how == "refused" && stated c))
 
 /-- **No native construct is left unnamed** (ruling 576, Q4). `native` says only that the table adds
-no template, not who writes the call, so each construct the coverage calls native is one of three:
-a rendering, the engine's own call (`own`), or one the writer refuses (`unwritten`). A construct
+no template, not who writes the call, so each construct the coverage calls native, and each `beyond`
+it, is one of four: a rendering, the engine's own call (`own`), one the writer refuses (`unwritten`),
+or an aggregate `judged` by its group's rows, which state what the writer adds and which every plan
+that calls it reads (`test_a_judged_aggregate_is_tested`). A construct
 rendered at some operands or numbers only is the engine's own call at the others, so it is in `own`
 too, and so is one with a hand-built entry whose template is the call itself (`froundTo`). An own
 call is one function or operator, with no branch, no check that raises and no cast that
 can change a value or raise. That an `own` construct is written so is a test's
 (`test_an_own_call_is_one_call`), since Lean doesn't see the writer. -/
-def Rendering.partition (rs : List Rendering) (own unwritten : List String)
+def Rendering.partition (rs : List Rendering) (own unwritten judged : List String)
     (coverage : List (String × String × Nat)) : Bool :=
-  let native := (coverage.filter (·.2.1 == "native")).map (·.1)
+  let native := (coverage.filter (·.2.1 == "native")).map (·.1) ++ beyond
   let whole := (rs.filter (·.whole)).map (·.construct)
   let byHand := (coverage.filter (·.2.1.startsWith "hand-built")).map (·.1)
-  native.all (fun c => [whole, own, unwritten].countP (·.contains c) == 1) &&
+  native.all (fun c => [whole, own, unwritten, judged].countP (·.contains c) == 1) &&
     own.all (native ++ byHand).contains && unwritten.all native.contains &&
+    judged.all aggNames.contains &&
     rs.all fun r => r.whole || r.exception || own.contains r.construct
 
 /-- The renderings, as JSON: the construct, the hook, the facts and the range
@@ -109,10 +135,12 @@ def Rendering.json (rs : List Rendering) : Lean.Json :=
     ("operands", Lean.toJson (r.operands.map fun o => (reprStr o).splitOn "." |>.getLast!)),
     ("exception", Lean.toJson r.exception)]).toArray
 
-/-- The native constructs that are the engine's own call, and those the writer refuses, as JSON
+/-- The constructs that are the engine's own call, those the writer refuses, and the aggregates
+`judged` by their rows, as JSON
 (`--lowering-table`'s `"<engine>_own"`): the test of the writers reads them there. -/
-def Rendering.ownJson (own unwritten : List String) : Lean.Json :=
-  Lean.Json.mkObj [("calls", Lean.toJson own), ("unwritten", Lean.toJson unwritten)]
+def Rendering.ownJson (own unwritten judged : List String) : Lean.Json :=
+  Lean.Json.mkObj [("calls", Lean.toJson own), ("unwritten", Lean.toJson unwritten),
+    ("judged", Lean.toJson judged)]
 
 namespace LoweringExport
 

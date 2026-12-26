@@ -61,8 +61,8 @@ UnFn.approx	native
 BinFn.add	rendered: narrow (polars-composed-functions)
 BinFn.sub	rendered: narrow (polars-composed-functions)
 BinFn.mul	native
-BinFn.eq	native
-BinFn.lt	native
+BinFn.eq	rendered: compared_double (polars-nan-equality, polars-zero-order)
+BinFn.lt	rendered: compared_double (polars-nan-order, polars-zero-order)
 BinFn.and	native
 BinFn.or	native
 BinFn.fadd	native

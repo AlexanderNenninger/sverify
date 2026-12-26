@@ -140,6 +140,7 @@ call's own arguments, tested against the reference in
 `engines/polars/tests/test_polars_renderings.py` (#2824). -/
 def Lowering.polarsRenderings : List Rendering :=
   let test := "engines/polars/tests/test_polars_renderings.py"
+  let measured := "python/tests/test_composed_measures.py"
   [ { construct := "BinFn.greatest", hook := "pick", facts := ["polars-min-max-nan"], test },
     { construct := "BinFn.least", hook := "pick", facts := ["polars-min-max-nan"], test },
     { construct := "BinFn.ipow", hook := "_ipow", facts := ["polars-int-pow-exponent"], test },
@@ -237,7 +238,51 @@ def Lowering.polarsRenderings : List Rendering :=
       test := "python/tests/test_quantile_mode.py" },
     { construct := "mode", hook := "mode", exception := true,
       facts := ["polars-mode", "polars-min-max-nan"],
-      test := "python/tests/test_quantile_mode.py" } ]
+      test := "python/tests/test_quantile_mode.py" },
+    -- `=` and `<` of doubles take one zero and one NaN for each.
+    { construct := "BinFn.eq", hook := "compared_double",
+      facts := ["polars-nan-equality", "polars-zero-order"], test, operands := [.double] },
+    { construct := "BinFn.lt", hook := "compared_double",
+      facts := ["polars-nan-order", "polars-zero-order"], test, operands := [.double] },
+    -- Aggregates and window functions, which the lowering has no entry for.
+    { construct := "AggFn.collect", hook := "result", facts := ["polars-collect-empty"],
+      test := measured },
+    { construct := "AggFn.pick", hook := "result", facts := ["polars-first-last"],
+      test := measured },
+    { construct := "AggFn.concat", hook := "result", facts := ["polars-first-last"],
+      test := measured },
+    { construct := "AggFn.bit", hook := "sum_empty_null", facts := ["polars-composed-measures"],
+      test := measured },
+    { construct := "AggFn.max", hook := "max_nan_greatest", facts := ["polars-min-max-nan"],
+      test := measured, operands := [.double] },
+    { construct := "WinFn.rowNumber", hook := "row_number", facts := ["polars-composed-measures"],
+      test := measured },
+    { construct := "WinFn.rank", hook := "window_value", facts := ["polars-rank"],
+      test := measured },
+    { construct := "WinFn.denseRank", hook := "window_value", facts := ["polars-rank"],
+      test := measured },
+    { construct := "WinFn.percentRank", hook := "window_value", facts := ["polars-rank"],
+      test := measured },
+    { construct := "WinFn.cumeDist", hook := "window_value", facts := ["polars-rank"],
+      test := measured },
+    { construct := "WinFn.ntile", hook := "window_value", facts := ["polars-rank"],
+      test := measured },
+    { construct := "WinFn.agg", hook := "window_value", facts := ["polars-window-agg"],
+      test := measured },
+    { construct := "WinFn.firstValue", hook := "window_value", facts := ["polars-window-values"],
+      test := measured },
+    { construct := "WinFn.lastValue", hook := "window_value", facts := ["polars-window-values"],
+      test := measured },
+    { construct := "WinFn.nthValue", hook := "window_value", facts := ["polars-window-values"],
+      test := measured },
+    { construct := "HoFn.filter", hook := "higher_order", facts := ["polars-list-any-null"],
+      test := "python/tests/test_lambdas.py" },
+    { construct := "Measure.filter", hook := "kept_values", facts := ["polars-filter-argument"],
+      test := measured },
+    { construct := "Measure.distinct", hook := "distinct_values", facts := ["polars-composed-measures"],
+      test := measured },
+    { construct := "Measure.countDistinct", hook := "distinct_values", facts := ["polars-composed-measures"],
+      test := measured } ]
 
 /-- The refused constructs a rendering stands for: those where Polars's profile states its
 own function (`UnFn.polarsTmpl`), which the run path does not call. -/
@@ -247,23 +292,29 @@ def Lowering.polarsStated (c : String) : Bool :=
 /-- The constructs `sverify_polars.expr` writes as Polars's own call or operator: one of them, with no
 branch, no check that raises and no cast that can change a value or raise. -/
 def Lowering.polarsOwn : List String :=
-  ["UnFn.not", "UnFn.isNull", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil",
-   "UnFn.fround", "UnFn.froundEven", "UnFn.froundTo", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull", "UnFn.widen",
+  ["UnFn.not", "UnFn.isNull", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil", "UnFn.fround",
+   "UnFn.froundEven", "UnFn.froundTo", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull", "UnFn.widen",
    "UnFn.atUtc", "UnFn.length", "UnFn.fmath", "UnFn.dkind", "UnFn.dtof", "UnFn.structField",
-   "UnFn.listElement", "UnFn.cardinality", "UnFn.raise", "UnFn.isNum", "UnFn.approx",
-   "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt", "BinFn.and", "BinFn.or",
-   "BinFn.fadd", "BinFn.fsub", "BinFn.fmul", "BinFn.fdiv", "BinFn.fdivIeee", "BinFn.fpow",
-   "BinFn.concat", "BinFn.startsWith", "BinFn.endsWith", "BinFn.fatan2", "BinFn.flogb",
-   "BinFn.listFn"]
+   "UnFn.listElement", "UnFn.cardinality", "UnFn.raise", "UnFn.isNum", "UnFn.approx", "BinFn.add",
+   "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt", "BinFn.and", "BinFn.or", "BinFn.fadd",
+   "BinFn.fsub", "BinFn.fmul", "BinFn.fdiv", "BinFn.fdivIeee", "BinFn.fpow", "BinFn.concat",
+   "BinFn.startsWith", "BinFn.endsWith", "BinFn.fatan2", "BinFn.flogb", "BinFn.listFn",
+   "AggFn.count", "AggFn.sum", "AggFn.min", "AggFn.max", "WinFn.lag", "WinFn.lead", "HoFn.transform"]
 
 /-- The native constructs the Polars writer refuses. -/
 def Lowering.polarsUnwritten : List String :=
   ["UnFn.md5", "UnFn.sha256", "UnFn.epochUs", "UnFn.fit", "UnFn.bbox", "UnFn.flatten",
-   "BinFn.levenshtein", "BinFn.bbox2"]
+   "BinFn.levenshtein", "BinFn.bbox2", "AggFn.bbox"]
+
+/-- The aggregates whose composition or check a row of `Profile.polars` states, or a named exception
+(`quantile_disc`, `mode`). -/
+def Lowering.polarsJudged : List String :=
+  ["AggFn.fsum", "AggFn.avg", "AggFn.iavg", "AggFn.var", "AggFn.cov", "AggFn.corr",
+   "AggFn.quantile", "AggFn.mode"]
 
 #guard Rendering.onNative Lowering.polarsRenderings polarsOn.coverage Lowering.polarsStated
 #guard Rendering.partition Lowering.polarsRenderings Lowering.polarsOwn Lowering.polarsUnwritten
-  polarsOn.coverage
+  Lowering.polarsJudged polarsOn.coverage
 
 /-! ## The entries with a parameter, as cases (#5013) -/
 

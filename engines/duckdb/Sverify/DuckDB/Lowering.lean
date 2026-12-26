@@ -56,6 +56,7 @@ to 22 digits is `round(x * 10^d) / 10^d`, since DuckDB 2.0.1's own call lets the
 exact product decide a midpoint there (duckdb-round-digits-3, #2825). -/
 def Lowering.duckdbRenderings : List Rendering :=
   let test := "engines/duckdb/tests/test_duckdb_renderings.py"
+  let measured := "python/tests/test_composed_measures.py"
   [ { construct := "BinFn.listFn", hook := "list_fn", facts := ["duckdb-list-contains-null"], test },
     { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
@@ -140,7 +141,25 @@ def Lowering.duckdbRenderings : List Rendering :=
     { construct := "BinFn.ddiv", hook := "decimal_div", facts := ["duckdb-decimal-div-rendering"],
       test := "engines/duckdb/tests/test_duckdb_decimal_div.py" },
     { construct := "UnFn.froundTo", hook := "float_round_to", facts := ["duckdb-round-digits-3"],
-      test := "python/tests/test_round_midpoints.py", params := some (1, 22) } ]
+      test := "python/tests/test_round_midpoints.py", params := some (1, 22) },
+    -- Aggregates and window functions, which the lowering has no entry for.
+    { construct := "AggFn.min", hook := "bool_extreme", facts := ["duckdb-composed-measures"],
+      test := measured, operands := [.bool] },
+    { construct := "AggFn.max", hook := "bool_extreme", facts := ["duckdb-composed-measures"],
+      test := measured, operands := [.bool] },
+    { construct := "AggFn.quantile", hook := "quantile_cont", params := some (1, 1),
+      facts := ["duckdb-quantile-cont-interpolation"],
+      test := "python/tests/test_quantile_mode.py" },
+    { construct := "WinFn.percentRank", hook := "percent_rank", facts := ["duckdb-composed-measures"],
+      test := measured },
+    { construct := "WinFn.cumeDist", hook := "cume_dist", facts := ["duckdb-composed-measures"],
+      test := measured },
+    { construct := "Measure.filter", hook := "kept_values", facts := ["duckdb-filter-argument"],
+      test := measured },
+    { construct := "Measure.distinct", hook := "first_of_value", facts := ["duckdb-composed-measures"],
+      test := measured },
+    { construct := "Measure.countDistinct", hook := "first_of_value", facts := ["duckdb-composed-measures"],
+      test := measured, operands := [.double, .list] } ]
 
 /-- The constructs `sverify_duckdb.dialect` writes as DuckDB's own call or operator: one of them, with no
 branch, no check that raises and no cast that can change a value or raise. A black box (`bbox`) is the
@@ -153,14 +172,24 @@ def Lowering.duckdbOwn : List String :=
    "UnFn.cardinality", "UnFn.raise", "UnFn.isNum", "UnFn.bbox", "UnFn.flatten", "UnFn.approx",
    "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt", "BinFn.and", "BinFn.or",
    "BinFn.concat", "BinFn.strpos", "BinFn.startsWith", "BinFn.endsWith", "BinFn.trim",
-   "BinFn.dadd", "BinFn.dsub", "BinFn.dmod", "BinFn.greatest", "BinFn.least", "BinFn.bbox2"]
+   "BinFn.dadd", "BinFn.dsub", "BinFn.dmod", "BinFn.greatest", "BinFn.least", "BinFn.bbox2",
+   "AggFn.count", "AggFn.min", "AggFn.max", "AggFn.collect", "AggFn.bit", "AggFn.pick",
+   "AggFn.concat", "AggFn.bbox", "AggFn.quantile", "AggFn.mode", "WinFn.rowNumber", "WinFn.lag",
+   "WinFn.lead", "WinFn.rank", "WinFn.denseRank", "WinFn.ntile", "WinFn.agg", "WinFn.firstValue",
+   "WinFn.lastValue", "WinFn.nthValue", "Measure.countDistinct"]
 
 /-- The native constructs the DuckDB writer refuses. -/
-def Lowering.duckdbUnwritten : List String := ["UnFn.structField"]
+def Lowering.duckdbUnwritten : List String :=
+  ["UnFn.structField", "HoFn.anyMatch", "HoFn.allMatch", "HoFn.transform", "HoFn.filter"]
+
+/-- The aggregates whose composition or check a row of `Profile.duckdb` states. A `QUANTILE_CONT` is
+another: `quantile_interp`'s row judges it, and `QUANTILE_DISC` is DuckDB's own call. -/
+def Lowering.duckdbJudged : List String :=
+  ["AggFn.sum", "AggFn.fsum", "AggFn.avg", "AggFn.iavg", "AggFn.var", "AggFn.cov", "AggFn.corr"]
 
 #guard Rendering.onNative Lowering.duckdbRenderings duckdbOn.coverage
 #guard Rendering.partition Lowering.duckdbRenderings Lowering.duckdbOwn Lowering.duckdbUnwritten
-  duckdbOn.coverage
+  Lowering.duckdbJudged duckdbOn.coverage
 
 variable [Boxes.Ambient]
 /-- The DuckDB table, exported. `"on"` names the setting of

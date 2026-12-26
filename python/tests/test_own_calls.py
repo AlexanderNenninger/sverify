@@ -32,8 +32,9 @@ UNCALLED = {
 }  # fmt: skip
 
 
-def _list(engine: str, name: Literal["calls", "unwritten"]) -> set[str]:
-    """The engine's own calls, or what its writer refuses (`--lowering-table`)."""
+def _list(engine: str, name: Literal["calls", "unwritten", "judged"]) -> set[str]:
+    """The engine's own calls, what its writer refuses, or the aggregates its rows judge
+    (`--lowering-table`)."""
     from sverify.engine import run_checker
 
     code, out, err = run_checker(("--lowering-table",), "")
@@ -183,7 +184,7 @@ def _composed(text: str, expr: B.Expr) -> bool:
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
 def test_an_own_call_is_one_call(engine: str) -> None:
     """With its checks on: one that raises is a `CASE`, so it makes a composition too."""
-    own = _list(engine, "calls") - UNCALLED
+    own = {c for c in _list(engine, "calls") if not c.startswith(BEYOND)} - UNCALLED
     assert not own - SQL.keys(), "no example"
     timed = {"BinFn.add", "BinFn.sub"}  # with a timestamp, a rendering
     composed = {}
@@ -193,6 +194,95 @@ def test_an_own_call_is_one_call(engine: str) -> None:
             if _composed(text, expr) and not (construct in timed and "time" in kinds):
                 composed[construct, str(kinds)] = text
     assert not composed
+
+
+#: What the lowering has no entry for (`Rendering.beyond`).
+BEYOND = ("AggFn.", "WinFn.", "HoFn.", "Measure.")
+BASE = ibis.table(
+    {"i": "int64", "g": "int64", "x": "int64", "f": "float64", "s": "string", "d": "date",
+     "ts": "timestamp", "p": "decimal(10, 2)", "l": "array<int64>"},
+    name="r",
+)  # fmt: skip
+R_KINDS = (BASE.x, BASE.f, BASE.s, BASE.d, BASE.ts, BASE.p)
+#: Every form the SQL writers have for a measure and a window function, but those a rendering
+#: covers: the function with each kind its construct's rendering leaves, over a group or a window.
+MEASURES: dict[str, list[Any]] = {
+    "AggFn.count": [BASE.count(), *(v.count() for v in R_KINDS)],
+    "AggFn.min": [v.min() for v in R_KINDS],
+    "AggFn.max": [v.max() for v in R_KINDS],
+    "AggFn.collect": [BASE.x.collect(order_by=BASE.i)],
+    "AggFn.bit": [BASE.x.bit_and(), BASE.x.bit_or(), BASE.x.bit_xor()],
+    "AggFn.pick": [BASE.x.first(order_by=BASE.i), BASE.x.last(order_by=BASE.i)],
+    "AggFn.concat": [BASE.s.group_concat("|", order_by=BASE.i)],
+    "AggFn.mode": [BASE.x.mode(), BASE.s.mode()],
+    "Measure.countDistinct": [v.nunique() for v in (BASE.x, BASE.s, BASE.d, BASE.p)],
+}
+WINDOWS: dict[str, list[Any]] = {
+    "WinFn.rowNumber": [ibis.row_number()],
+    "WinFn.lag": [BASE.x.lag(), BASE.x.lag(2, 5), BASE.s.lag()],
+    "WinFn.lead": [BASE.x.lead(), BASE.x.lead(2, 5), BASE.s.lead()],
+    "WinFn.rank": [ibis.rank()],
+    "WinFn.denseRank": [ibis.dense_rank()],
+    "WinFn.ntile": [ibis.ntile(3)],
+    "WinFn.agg": [BASE.x.count(), BASE.s.min(), BASE.d.max()],
+    "WinFn.firstValue": [BASE.x.first(include_null=True)],
+    "WinFn.lastValue": [BASE.s.last(include_null=True)],
+    "WinFn.nthValue": [BASE.x.nth(1)],
+}
+#: Words before a bracket in a query that compute no value of a measure. The rows a measure skips
+#: are `FILTER`'s, the engine's own clause.
+QUERY_WORDS = {"FROM", "OVER", "BY", "FILTER", "GROUP", "WHERE", "AS"}
+
+
+def _query_calls(engine: str, table: ibis.Table) -> list[str]:
+    """The calls, operators and branches in the whole SQL of `table`, with its checks on, without
+    the row numbers DuckDB's writer keeps a stable order with and Ibis's change of base."""
+    text = B.to_sql(written_plan(to_substrait_json(table)), _dialect(engine))
+    order = r'ROW_NUMBER\(\) OVER \([^()]*\) AS (?:s\d+\.)?["`]o["`]'
+    text = re.sub(order, "", text)
+    text = re.sub(r"\(CAST\(([^()]*) AS BIGINT\) - CAST\(1 AS BIGINT\)\)", r"\1", text)
+    text = re.sub(r"CAST\(NULL AS [A-Z]+(?:\([0-9, ]+\))?\)", "NULL", text)
+    text = re.sub(r"ROWS BETWEEN [A-Z ]+", "", text)
+    text = re.sub(r"FILTER \(WHERE \S+ IS NOT NULL\)", "", text)
+    calls = [c for c in _sql_calls(text) if c.upper() not in QUERY_WORDS]
+    return calls + _casts(text)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_an_own_measure_is_one_call(engine: str) -> None:
+    """A measure and a window function too, read from the SQL of a whole query."""
+    own = {c for c in _list(engine, "calls") if c.startswith(BEYOND)}
+    apart = {"AggFn.bbox", "AggFn.quantile"}  # the two tests below
+    assert not own - apart - MEASURES.keys() - WINDOWS.keys(), "no example"
+    window = ibis.window(group_by=BASE.g, order_by=BASE.i)
+    composed = {}
+    for construct in sorted(own - apart):
+        for value in MEASURES.get(construct, ()):
+            calls = _query_calls(engine, BASE.group_by("g").aggregate(o=value))
+            if len(calls) != 1:
+                composed[construct, str(value)] = calls
+        for value in WINDOWS.get(construct, ()):
+            calls = _query_calls(engine, BASE.select("i", o=value.over(window)))
+            if len(calls) != 1:
+                composed[construct, str(value)] = calls
+    assert not composed
+
+
+def test_quantile_disc_is_one_call() -> None:
+    """DuckDB's `quantile_disc` is its own; its `quantile_cont` is a rendering."""
+    assert _sql_calls(_dialect("duckdb").quantile(False, "x", "0.5")) == ["quantile_disc"]
+    assert "CASE" in _sql_calls(_dialect("duckdb").quantile(True, "x", "0.5"))
+    assert "AggFn.quantile" in _list("duckdb", "calls") & _list("spark", "judged")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_no_sql_writer_has_a_lambda(engine: str) -> None:
+    named = {c for c in _list(engine, "unwritten") if c.startswith("HoFn.")}
+    assert named == {f"HoFn.{f}" for f in ("anyMatch", "allMatch", "transform", "filter")}
+    for value in (BASE.l.map(lambda v: v + 1), BASE.l.filter(lambda v: v > 1), BASE.l.contains(1)):
+        plan = written_plan(to_substrait_json(BASE.select(o=value)))
+        with pytest.raises(UnsupportedError):
+            B.to_sql(plan, _dialect(engine))
 
 
 def test_a_black_box_is_the_sql_of_its_row() -> None:
@@ -211,6 +301,12 @@ def test_a_black_box_is_the_sql_of_its_row() -> None:
         assert _write("duckdb", expr, kinds) == row.sql.format(*"xy"[: len(kinds)]), name
         with pytest.raises(UnsupportedError):
             _write("spark", expr, kinds)
+    assert "AggFn.bbox" in _list("duckdb", "calls")
+    assert "AggFn.bbox" in _list("spark", "unwritten") & _list("polars", "unwritten")
+    for name, row in black_box.AGGREGATES.items():
+        assert _dialect("duckdb").black_box_agg(row, "x") == row.sql.format("x"), name
+        with pytest.raises(UnsupportedError):
+            _dialect("spark").black_box_agg(row, "x")
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
@@ -369,7 +465,7 @@ def _polars_calls(build: Callable[[Any], Any], call: str = "", options: Any = ()
 
 
 def test_an_own_call_is_one_call_on_polars() -> None:
-    own = _list("polars", "calls") - UNCALLED
+    own = {c for c in _list("polars", "calls") if not c.startswith(BEYOND)} - UNCALLED
     assert not own - POLARS.keys() - OPTIONED.keys(), "no example"
     forms: list[tuple[str, tuple[Any, ...]]] = [
         (c, (build,)) for c in sorted(own & POLARS.keys()) for build in POLARS[c]
@@ -381,6 +477,43 @@ def test_an_own_call_is_one_call_on_polars() -> None:
         if len(calls) > 1 or "CASE" in calls:
             composed[construct] = (calls, str(_translated(*form).expr))
     assert not composed
+
+
+def test_an_own_measure_is_one_call_on_polars() -> None:
+    """`COUNT`, `SUM`, `MIN`, `MAX`, `LAG`, `LEAD` and a list's transform, read from the
+    expressions the engine module builds."""
+    pl = pytest.importorskip("polars")
+    from sverify._run_schema import empty_inputs
+    from sverify_polars.engine import Measure, to_lazy
+    from sverify_polars.expr import Val
+
+    own = {c for c in _list("polars", "calls") if c.startswith(BEYOND)}
+    aggregates = {"sum": "sum", "count": "count", "min": "min", "max": "max", "fmin": "min"}
+    shifts = {"WinFn.lag": BASE.x.lag(2), "WinFn.lead": BASE.s.lead()}
+    lists = {"HoFn.transform": lambda r: r.l.map(lambda v: v + 1)}
+    assert own == {f"AggFn.{f}" for f in aggregates.values()} | shifts.keys() | lists.keys()
+
+    def calls(text: str) -> list[str]:
+        bare = re.sub(r'"[^"]*"', '""', " ".join(text.split()))
+        found = [w for w in re.findall(r"([A-Za-z_0-9]+)\(", bare) if w not in POLARS_WORDS]
+        return found + (["CASE"] if ".when(" in bare else [])
+
+    for fn, call in aggregates.items():
+        dtypes = {"fmin": [pl.Float64], "sum": [pl.Int64]}.get(fn, [pl.Int64, pl.String])
+        for dtype in dtypes:
+            native = Measure(fn, Val(pl.col("c0"), dtype), False, None).native("m")
+            assert native is not None and calls(str(native.aggs["m"])) == [call]
+            # The check that a sum fits 64 bits is a row's (`agg.isum overflow`).
+            assert [kind.__name__ for _, kind, _ in native.flags] == ["SumOverflow"] * (fn == "sum")
+            assert ("CASE" in calls(str(native.result))) == (fn == "sum"), str(native.result)
+    window = ibis.window(group_by=BASE.g, order_by=BASE.i)
+    for construct, value in shifts.items():
+        plan = json.loads(written_plan(to_substrait_json(BASE.select("i", o=value.over(window)))))
+        plans = to_lazy(plan, empty_inputs(plan) or {}).explain(optimized=False)
+        texts = [t for t in re.findall(r"col\([^\n]*", plans) if ".shift" in t]
+        assert [calls(t) for t in texts] == [["shift_and_fill", "over", "alias"]], construct
+    for construct, build in lists.items():
+        assert calls(str(_translated(build).expr)) == ["eval", "element"], construct
 
 
 def test_a_composition_is_not_one_call() -> None:

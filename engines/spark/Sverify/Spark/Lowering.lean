@@ -146,6 +146,7 @@ for these native entries, tested against the reference in
 `engines/spark/tests/test_spark_renderings.py`. -/
 def Lowering.sparkRenderings : List Rendering :=
   let test := "engines/spark/tests/test_spark_renderings.py"
+  let measured := "python/tests/test_composed_measures.py"
   [ { construct := "BinFn.ddiv", hook := "decimal_div", facts := ["spark-decimal-div-rendering"], test },
     { construct := "UnFn.datePart", hook := "date_part, time_part",
       facts := ["spark-temporal-renderings"], test },
@@ -223,7 +224,32 @@ def Lowering.sparkRenderings : List Rendering :=
     -- rank, which a plan's reads cannot label without demoting the group's `MIN` and `MAX`.
     { construct := "quantile_disc", hook := "quantile", exception := true,
       facts := ["spark-quantile", "spark-nan-order"],
-      test := "python/tests/test_quantile_mode.py" } ]
+      test := "python/tests/test_quantile_mode.py" },
+    -- Aggregates and window functions, which the lowering has no entry for.
+    { construct := "AggFn.sum", hook := "int_sum, window_int_sum", facts := ["spark-sum-int"],
+      test := measured },
+    { construct := "AggFn.min", hook := "bool_extreme", facts := ["spark-composed-measures"],
+      test := measured, operands := [.bool] },
+    { construct := "AggFn.max", hook := "bool_extreme", facts := ["spark-composed-measures"],
+      test := measured, operands := [.bool] },
+    { construct := "AggFn.collect", hook := "_sorted", facts := ["spark-collect-empty"],
+      test := measured },
+    { construct := "AggFn.pick", hook := "_sorted", facts := ["spark-first-last-rendering"],
+      test := measured },
+    { construct := "WinFn.percentRank", hook := "percent_rank", facts := ["spark-composed-measures"],
+      test := measured },
+    { construct := "WinFn.cumeDist", hook := "cume_dist", facts := ["spark-composed-measures"],
+      test := measured },
+    { construct := "Measure.filter", hook := "kept_values", facts := ["spark-filter-argument"],
+      test := measured },
+    { construct := "Measure.distinct", hook := "first_of_value", facts := ["spark-composed-measures"],
+      test := measured },
+    { construct := "Measure.countDistinct", hook := "first_of_value", facts := ["spark-composed-measures"],
+      test := measured, operands := [.double, .list] },
+    { construct := "WinFn.lag", hook := "same_row", facts := ["spark-composed-measures"],
+      test := measured, params := some (0, 0) },
+    { construct := "WinFn.lead", hook := "same_row", facts := ["spark-composed-measures"],
+      test := measured, params := some (0, 0) } ]
 
 /-- The refused constructs a rendering stands for: those where Spark's profile states its
 own function (`sparkUn`'s `ftod`, `Spark.doubleToDecimal`, ruling 414), which the run path
@@ -239,18 +265,28 @@ def Lowering.sparkOwn : List String :=
    "UnFn.atUtc", "UnFn.length", "UnFn.replace", "UnFn.md5", "UnFn.sha256", "UnFn.toDate",
    "UnFn.decimal", "UnFn.dkind", "UnFn.dround", "UnFn.dtof", "UnFn.cardinality", "UnFn.raise",
    "UnFn.isNum", "UnFn.approx", "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt",
-   "BinFn.and", "BinFn.or", "BinFn.concat", "BinFn.strpos", "BinFn.startsWith",
-   "BinFn.endsWith", "BinFn.trim", "BinFn.dadd", "BinFn.dsub", "BinFn.dmul", "BinFn.dmod",
-   "BinFn.greatest", "BinFn.least"]
+   "BinFn.and", "BinFn.or", "BinFn.concat", "BinFn.strpos", "BinFn.startsWith", "BinFn.endsWith",
+   "BinFn.trim", "BinFn.dadd", "BinFn.dsub", "BinFn.dmul", "BinFn.dmod", "BinFn.greatest",
+   "BinFn.least", "AggFn.count", "AggFn.min", "AggFn.max", "AggFn.bit", "AggFn.concat",
+   "AggFn.mode", "WinFn.rowNumber", "WinFn.lag", "WinFn.lead", "WinFn.rank", "WinFn.denseRank",
+   "WinFn.ntile", "WinFn.agg", "WinFn.firstValue", "WinFn.lastValue", "WinFn.nthValue",
+   "Measure.countDistinct"]
 
 /-- The native constructs the Spark writer refuses. -/
 def Lowering.sparkUnwritten : List String :=
   ["UnFn.epochUs", "UnFn.fit", "UnFn.bbox", "UnFn.flatten", "BinFn.bbox2", "BinFn.listFn",
-   "UnFn.structField"]
+   "UnFn.structField", "AggFn.bbox", "HoFn.anyMatch", "HoFn.allMatch", "HoFn.transform",
+   "HoFn.filter"]
+
+/-- The aggregates whose composition or check a row of `Profile.spark` states, or a named exception
+(`quantile_disc`). -/
+def Lowering.sparkJudged : List String :=
+  ["AggFn.fsum", "AggFn.avg", "AggFn.iavg", "AggFn.var", "AggFn.cov", "AggFn.corr",
+   "AggFn.quantile"]
 
 #guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage Lowering.sparkStated
 #guard Rendering.partition Lowering.sparkRenderings Lowering.sparkOwn Lowering.sparkUnwritten
-  sparkOn.coverage
+  Lowering.sparkJudged sparkOn.coverage
 
 /-- The Spark table, exported: its entries that are not the native call. -/
 def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn

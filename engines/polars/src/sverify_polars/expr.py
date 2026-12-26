@@ -250,6 +250,11 @@ def _float_key(e: pl.Expr) -> pl.Expr:
     )
 
 
+def compared_double(e: pl.Expr) -> pl.Expr:
+    """An operand of `BinFn.eq` and `lt` of doubles."""
+    return _float_key(e)
+
+
 #: `BinFn.greatest`/`least`, as Lean writes them.
 _PICKS = ("greatest", "least", "greatest_skip_null", "least_skip_null")
 
@@ -2078,7 +2083,9 @@ class Exprs:
             t = unify(ta, tb, name)
             if name == "lt" and t not in (*ORDERED, pl.Null):
                 raise Unsupported(f"lt of {t}")
-            ka, kb = ordered(relabel(a.expr, ta, t), t), ordered(relabel(b.expr, tb, t), t)
+            ka, kb = relabel(a.expr, ta, t), relabel(b.expr, tb, t)
+            if t == pl.Float64:
+                ka, kb = compared_double(ka), compared_double(kb)
             return compare(name, a, b, ka, kb)
         raise Unsupported(f"unsupported function {name}/2 on {[ta, tb]}")
 

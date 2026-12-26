@@ -74,6 +74,14 @@ def test_p2_greatest_least_of_doubles(fn):
     _same(lean, got)
 
 
+@pytest.mark.parametrize("op", ["=", "<"])
+def test_a_comparison_of_doubles(op):
+    """One zero and one NaN, above every number and equal to itself."""
+    rows = [(a, b) for a in DOUBLES for b in DOUBLES]
+    lean, got = _sql(f"SELECT a {op} b AS o FROM r", {"a": pa.float64(), "b": pa.float64()}, rows)
+    _same(lean, got)
+
+
 # P4, P5
 @pytest.mark.parametrize(
     "sql",

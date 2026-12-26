@@ -1,0 +1,40 @@
+{
+  "id": "polars-composed-measures",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "The window functions and measures sverify composes on Polars give the reference's values",
+  "verdict": "Each composition gives the reference's value on every edge probed",
+  "area": "aggregates",
+  "constructs": [
+    "cum_sum",
+    "bitwise_and",
+    "bitwise_or",
+    "bitwise_xor",
+    "unique"
+  ],
+  "settings": {},
+  "description": [
+    "`ROW_NUMBER` is a running sum of ones over the partition's rows in the window's order.",
+    "`BIT_AND`, `BIT_OR` and `BIT_XOR` are Polars's own beside a test that the group has a value: NULL for none.",
+    "A `DISTINCT` measure aggregates `unique()` of its argument, with one zero and one NaN for the doubles of each class (polars-nan-equality, polars-zero-order)."
+  ],
+  "reference": "`WinFn.rowNumber`, `AggFn.bit`, and `Measure.eval` with `distinct`.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "the Lean lane's session (#6093, ruling 576)",
+      "evidence": [
+        {
+          "file": "python/tests/test_composed_measures.py",
+          "note": "test_a_composition_gives_the_references_rows: partitions of one to five rows with ties, a NULL and a repeated order key, a partition whose values are all NULL and one whose key is NULL, NaN, both zeros and both infinities, and a filter that keeps no row."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6093
+  ]
+}

@@ -99,20 +99,38 @@ def LoweredEntry.exceptions (l : LoweredEntry) : List (String × List String) :=
 
 /-! ## The renderings a plan reaches (ruling 576, Q4) -/
 
-/-- A call of a plan: its function, its operands, and the kinds of the columns they read. -/
+/-- What a plan calls: a function, a window function, or what a measure adds to its aggregate
+(`measureNames`). -/
+inductive Callee where
+  | fn (f : Functions.Ctor)
+  | win (f : WinFn)
+  | modifier (name : String)
+
+/-- A function's constructor without its parameters, `BinFn.substr` for every length. -/
+def Functions.Ctor.construct (f : Functions.Ctor) : String :=
+  (Functions.ctorName f).takeWhile (!·.isWhitespace) |>.toString
+
+/-- The callee as a rendering names it. -/
+def Callee.construct : Callee → String
+  | .fn (.agg f) => f.construct
+  | .fn f => f.construct
+  | .win f => f.construct
+  | .modifier name => name
+
+/-- The number the callee takes (`froundTo`'s digits, `LAG`'s offset, 1 for `QUANTILE_CONT` and 0
+for `QUANTILE_DISC`), where it takes one. -/
+def Callee.param : Callee → Option Int
+  | .fn (.un f) => f.family?.bind (·.2)
+  | .fn (.bin f) => f.family?.bind (·.2.2)
+  | .fn (.agg (.quantile cont _ _)) => some (if cont then 1 else 0)
+  | .win (.lag _ n _) | .win (.lead _ n _) => some n
+  | _ => none
+
+/-- A call of a plan: its callee, its operands, and the kinds of the columns they read. -/
 structure Call where
-  fn : Functions.Ctor
+  callee : Callee
   args : List Expr
   env : Thunk (List Kind)
-
-/-- The function as a rendering names it, `BinFn.substr` for every length. -/
-def Call.construct (c : Call) : String := (Functions.ctorName c.fn).takeWhile (!·.isWhitespace) |>.toString
-
-/-- The number the call's function takes (`froundTo`'s digits), where it takes one. -/
-def Call.param (c : Call) : Option Int := match c.fn with
-  | .un f => f.family?.bind (·.2)
-  | .bin f => f.family?.bind (·.2.2)
-  | _ => none
 
 /-- May the expression be such an operand (`Operand.mayBe`)? One of a kind that is not known may. A
 `NULL` is none, and a `CASE` is one where a branch is: a lifted `AND` compares a `CASE` of `1`, `0`
@@ -137,14 +155,20 @@ def Call.mayHold (c : Call) (o : Operand) : Bool := c.args.any (·.mayHold o c.e
 /-- The calls of an expression, before `acc`. -/
 def Expr.callsOver (env : Thunk (List Kind)) : Expr → List Call → List Call
   | .lit _, acc | .field _, acc => acc
-  | .un f a, acc => ⟨.un f, [a], env⟩ :: a.callsOver env acc
-  | .bin f a b, acc => ⟨.bin f, [a, b], env⟩ :: a.callsOver env (b.callsOver env acc)
+  | .un f a, acc => ⟨.fn (.un f), [a], env⟩ :: a.callsOver env acc
+  | .bin f a b, acc => ⟨.fn (.bin f), [a, b], env⟩ :: a.callsOver env (b.callsOver env acc)
   | .ifThen c t e, acc => c.callsOver env (t.callsOver env (e.callsOver env acc))
   | .hof f l b, acc =>
     let elem := Thunk.mk fun _ => (((l.kindT env.get).bind KT.elem?).getD .other) :: env.get
-    ⟨.hof f, [l], env⟩ :: l.callsOver env (b.callsOver elem acc)
+    ⟨.fn (.hof f), [l], env⟩ :: l.callsOver env (b.callsOver elem acc)
 
-/-- The calls of a plan's expressions, a measure's argument and filter included. -/
+/-- What a measure adds to its aggregate over the rows of a group. -/
+def Measure.modifiers (m : Measure) : List String :=
+  (if m.filter.isSome then ["Measure.filter"] else []) ++
+    if !m.distinct then [] else if m.fn == .count then ["Measure.countDistinct"] else ["Measure.distinct"]
+
+/-- The calls of a plan: of its expressions, its measures and its window functions. A window's
+measure takes no `DISTINCT`, and its one filter is `IGNORE NULLS`, so it has no modifier. -/
 def Rel.callsOver (cat : Catalog) (tk : String → List Kind) : Rel → List Call
   | .read _ | .values _ _ => []
   | .filter r c => over (kinds r) [c] ++ r.callsOver cat tk
@@ -153,11 +177,15 @@ def Rel.callsOver (cat : Catalog) (tk : String → List Kind) : Rel → List Cal
   | .cross a b | .unionAll a b => a.callsOver cat tk ++ b.callsOver cat tk
   | .join a b _ on | .semi a b _ on =>
     over (Thunk.mk fun _ => (kinds a).get ++ (kinds b).get) [on] ++ a.callsOver cat tk ++ b.callsOver cat tk
-  | .aggregate r gs ms => over (kinds r) (gs ++ ms.flatMap inputs) ++ r.callsOver cat tk
-  | .window r _ _ fns => over (kinds r) ((WinFn.aggs fns).flatMap inputs) ++ r.callsOver cat tk
+  | .aggregate r gs ms => over (kinds r) (gs ++ ms.flatMap inputs) ++
+      ms.flatMap (fun m => measure (kinds r) m ++ m.modifiers.map (⟨.modifier ·, [m.arg], kinds r⟩)) ++
+      r.callsOver cat tk
+  | .window r _ _ fns => over (kinds r) ((WinFn.aggs fns).flatMap inputs) ++
+      (WinFn.aggs fns).flatMap (measure (kinds r)) ++ fns.map (⟨.win ·, [], kinds r⟩) ++ r.callsOver cat tk
 where
   kinds (r : Rel) : Thunk (List Kind) := Thunk.mk fun _ => (r.inferKinds cat tk).getD []
   inputs (m : Measure) : List Expr := m.arg :: m.filter.toList
+  measure (env : Thunk (List Kind)) (m : Measure) : List Call := [⟨.fn (.agg m.fn), [m.arg], env⟩]
   over (env : Thunk (List Kind)) (es : List Expr) : List Call :=
     es.foldr (fun e acc => e.callsOver env acc) []
 
@@ -166,7 +194,7 @@ writer holds by hand, which no theorem covers, so the plan is tested on the engi
 reached at the numbers its hook renders, and a hook for one kind of operand by a call that may hold
 one. An exception is the report's own line (`exceptions`). -/
 def LoweredEntry.rendered (l : LoweredEntry) (cs : List Call) : List Rendering :=
-  let named := cs.map fun c => (c.construct, c.param, c)
+  let named := cs.map fun c => (c.callee.construct, c.callee.param, c)
   l.renderings.filter fun r => !r.exception && named.any fun (name, k?, c) => name == r.construct &&
     (r.params.all fun (lo, hi) => k?.all fun k => lo ≤ k && k ≤ hi) &&
     (r.operands.isEmpty || r.operands.any c.mayHold)

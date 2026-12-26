@@ -817,6 +817,12 @@ elab "finite_values% " t:ident : term => do
       out := out ++ (ks.map fun k => mkAppN (Lean.mkConst c) (k.args.map Lean.mkConst)).toArray
   mkListLit (Lean.mkConst ind) out.toList
 
+/-- `constructors% T`: the names of the inductive `T`'s constructors, in their order, so that a new one
+is in every check that reads them. -/
+elab "constructors% " t:ident : term => do
+  let ctors := (← getConstInfoInduct (← realizeGlobalConstNoOverloadWithInfo t)).ctors
+  return toExpr (ctors.map (·.getString!))
+
 /-- Search for a template for the construct `k`, test the candidates on the
 samples, prove the first that passes, and emit `tbl.k_agree` and the entry
 `tbl.k`. Hand-written schemas come first; a construct the engine does not

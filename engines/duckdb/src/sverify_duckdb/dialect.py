@@ -481,8 +481,12 @@ class DuckDBDialect(Dialect):
         return f"list({v}{_order_by(order)}){self.agg_filter(keep)}"
 
     def quantile(self, cont: bool, v: str, q: str) -> str:
-        # DuckDB reads a decimal fraction exactly (#53). Its `RN = (n - 1)·q`
-        # is a double and its interpolation `lo·(1 - d) + hi·d` rounds, so
+        # DuckDB reads a decimal fraction exactly (#53).
+        return self.quantile_cont(v, q) if cont else f"quantile_disc({v}, {q})"
+
+    def quantile_cont(self, v: str, q: str) -> str:
+        """`QUANTILE_CONT` of the column `v`, between the model's neighbours."""
+        # Its `RN = (n - 1)·q` is a double and its interpolation `lo·(1 - d) + hi·d` rounds, so
         # `QUANTILE_CONT` leaves the model's neighbours in two places
         # (`duckdb-quantile-cont-interpolation`, #900):
         # - where the exact position is whole and its double is not, it
@@ -507,8 +511,6 @@ class DuckDBDialect(Dialect):
         # Between -inf and +inf the interpolation is NaN, which no operation
         # creates (#561): raise where it is NaN and no value is, or where
         # those are the position's neighbours.
-        if not cont:
-            return f"quantile_disc({v}, {q})"
         qc = f"quantile_cont({v}, {q})"
         value = f"LEAST(GREATEST({qc}, MIN({v})), MAX({v}))"
         frac = Fraction(q)

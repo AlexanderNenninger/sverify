@@ -1066,10 +1066,10 @@ class SparkDialect(Dialect):
         return super().over_frame(partition, order, frame)
 
     def lag(self, x: str, offset: int, default: str, over: str) -> str:
-        return x if offset == 0 else super().lag(x, offset, default, over)
+        return same_row(x) if offset == 0 else super().lag(x, offset, default, over)
 
     def lead(self, x: str, offset: int, default: str, over: str) -> str:
-        return x if offset == 0 else super().lead(x, offset, default, over)
+        return same_row(x) if offset == 0 else super().lead(x, offset, default, over)
 
     # Relations
 
@@ -1079,6 +1079,11 @@ class SparkDialect(Dialect):
 
 #: The Spark SQL dialect `Node.to_sql` and `Report.to_sql` write.
 SPARK: Dialect = SparkDialect("spark")
+
+
+def same_row(x: str) -> str:
+    """`LAG` and `LEAD` of `x` at offset 0: the row's own value, never the default."""
+    return x
 
 
 def _sorted(v: str, order: Sequence[str], keep: str | None = None) -> str:

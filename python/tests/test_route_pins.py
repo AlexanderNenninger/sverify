@@ -100,7 +100,7 @@ INLINE = {
 #: called with: only the rest of its functions is a rendering.
 OWN = {
     ("polars", "string"): {"str_concat", "starts_with", "ends_with", "strpos"},
-    ("polars", "higher_order"): {"transform", "filter"},
+    ("polars", "higher_order"): {"transform"},
 }
 
 

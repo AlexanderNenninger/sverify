@@ -454,7 +454,7 @@ class Measure:
             if self.arg.dtype in (US, NS, INSTANT, pl.Date)
             else self.arg.expr
         )
-        return a if self.filter is None else pl.when(is_true(self.filter.expr)).then(a)
+        return a if self.filter is None else kept_values(self.filter.expr, a)
 
     def result(self, values: pl.Expr) -> pl.Expr:
         """`ARRAY_AGG`, `STRING_AGG`, `FIRST`, `LAST`, `QUANTILE_DISC` and
@@ -542,14 +542,10 @@ class Measure:
         if self.fn in _LISTED:
             return None
         if self.distinct:
-            # `dedup` by `Value` equality: one zero and one NaN for doubles.
             # Integers to be summed are widened first: `unique` must be the
             # last step before the reduction for it to stream.
-            if self.arg.dtype == pl.Float64:
-                v = _float_key(v)
-            elif self.fn in ("sum", "iavg"):
-                v = v.cast(pl.Int128)
-            v = v.unique()
+            wide = self.fn in ("sum", "iavg")
+            v = distinct_values(v.cast(pl.Int128) if wide else v, self.arg.dtype)
         if self.fn == "sum":
             total = shims.int_sum(v)
             return NativeAgg(
@@ -791,10 +787,31 @@ def window_frame(w: dict) -> tuple:
     return (bt != "BOUNDS_TYPE_ROWS", bound(w.get("lowerBound")), bound(w.get("upperBound")))
 
 
+def kept_values(cond: pl.Expr, a: pl.Expr) -> pl.Expr:
+    """A measure's argument on the rows its filter keeps, NULL elsewhere."""
+    return pl.when(is_true(cond)).then(a)
+
+
+def distinct_values(v: pl.Expr, dtype: DType, *, in_order: bool = False) -> pl.Expr:
+    """The values of `v`, each once (`dedup`): one zero and one NaN for doubles.
+    `in_order` keeps the first of equal values in its place."""
+    v = _float_key(v) if dtype == pl.Float64 else v
+    return v.unique(maintain_order=in_order)
+
+
+def _running_count() -> pl.Expr:
+    """1, 2, 3, …: a running sum of ones, which streams (a bare `int_range` does not)."""
+    return pl.repeat(1, pl.len(), dtype=pl.Int64).cum_sum()
+
+
+def row_number() -> pl.Expr:
+    """`WinFn.rowNumber` over rows in the window's order."""
+    return _running_count()
+
+
 def running_index() -> pl.Expr:
-    """Each row's position, from 0: a running count, which streams (a bare
-    `int_range` does not)."""
-    return pl.repeat(1, pl.len(), dtype=pl.Int64).cum_sum() - 1
+    """Each row's position, from 0."""
+    return _running_count() - 1
 
 
 #: Block levels for a frame of unknown width: Polars counts rows in `UInt32`
@@ -1040,7 +1057,7 @@ class Windows:
     def dtype_of(self, x: pl.Expr) -> DType:
         return self.lf.select(x).collect_schema().dtypes()[0]
 
-    def value(self, f: WindowSpec) -> pl.Expr:
+    def window_value(self, f: WindowSpec) -> pl.Expr:
         """The window function `f` of each row."""
         ps, pe, g = self.ps, self.pe, self.g
         m = pe - ps + 1
@@ -1426,8 +1443,7 @@ class Translator:
             name = ex.function(w.get("functionReference"))
             args = [a["value"] for a in w.get("arguments", [])]
             if name == "row_number" and not args:
-                # A running count, which streams; a bare `int_range` does not.
-                e: pl.Expr = pl.repeat(1, pl.len(), dtype=pl.Int64).cum_sum()
+                e: pl.Expr = row_number()
                 t: DType = pl.Int64
             elif name in ("lag", "lead") and 1 <= len(args) <= 3:
                 arg = self.column(ex, args[0])
@@ -1457,7 +1473,7 @@ class Translator:
         lf = lf.with_columns(new)
         if framed:
             win = Windows(lf, dtypes + out, keys, self.sort_specs(ex, sorts), restore=self.sequence)
-            outs = {o: win.value(f).cast(f.dtype) for o, f in framed}
+            outs = {o: win.window_value(f).cast(f.dtype) for o, f in framed}
             win.lf = self.guard(win.lf, [Val(pl.lit(None), pl.Null, tuple(win.issues))])
             lf = win.finish(outs)
         return lf, dtypes + out
@@ -1649,9 +1665,7 @@ class Translator:
                 )
             v = v.drop_nulls()
             if m.distinct:
-                # The first of equal values, in order (`dedup`).
-                key = _float_key(v) if m.arg.dtype == pl.Float64 else v
-                v = key.unique(maintain_order=True)
+                v = distinct_values(v, m.arg.dtype, in_order=True)
             if m.fn == "qcont":
                 # Sorted once here, NaN last (polars-nan-order): `neighbours` reads it.
                 v = v.cast(pl.Float64).sort()
