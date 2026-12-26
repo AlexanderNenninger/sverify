@@ -27,7 +27,7 @@ import threading
 import uuid
 import weakref
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -205,7 +205,8 @@ def _apply_limits() -> None:
 def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
     """`owner`'s cursor of the process's database, used under `owner`'s lock
     for the length of the `with` block: made at the first use, kept across
-    calls (a cursor costs a connection's setup) and dropped by `reset`. Each
+    calls (a cursor costs a connection's setup) and dropped by `reset`, and by
+    a block that ends with an exception (it may have left a temporary name). Each
     owner has a cursor of its own, so one owner's calls never wait on
     another's. With `sweep`, the residents nothing refers to any more are
     dropped first (`collect`)."""
@@ -219,9 +220,20 @@ def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBP
             db = own.db = cursor()
         else:
             _apply_limits()
-        if sweep:
-            collect(db)
-        yield db
+        try:
+            if sweep:
+                collect(db)
+            yield db
+        except BaseException:
+            # An interrupt may land between a block's `CREATE VIEW` and the
+            # clean-up it registers after it, leaving a temporary name on the
+            # cursor that every later call would meet (#6114). The owner's
+            # lock is held, so no other thread uses the cursor: give it up,
+            # and the next call makes a new one, without the names.
+            own.db = None
+            with suppress(Exception):
+                db.close()
+            raise
 
 
 def reset() -> None:
