@@ -282,7 +282,7 @@ def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
     assert duck._rows_exact is not None and duck._rows_exact["duckdb"] is False
     con = sv.connect()
     con.put("t", _GROUPS)
-    with pytest.raises(PreconditionError, match="chose by a sum or mean of doubles.*requires"):
+    with pytest.raises(PreconditionError, match="depend on a sum or mean of doubles.*requires"):
         duck.run(con, "duckdb")
 
 
@@ -316,10 +316,13 @@ _SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
         ),
         (f"SELECT SUM(CASE WHEN s > 1 THEN m END) AS q FROM {_SUMS}", "sum_order"),
         (
-            f"SELECT SUM(CASE WHEN s > 1 THEN m::DECIMAL(20, 2) END) AS q FROM {_SUMS}",
+            f"SELECT SUM(CASE WHEN s > 1 THEN m::DECIMAL(30, 2) END) AS q FROM {_SUMS}",
             "sum_order",
         ),
-        (f"SELECT SUM(CAST(s AS BIGINT)) AS q FROM {_SUMS}", "sum_order"),
+        (
+            f"SELECT SUM(CAST(least(greatest(s, 0.0), 1000.0) AS BIGINT)) AS q FROM {_SUMS}",
+            "sum_order",
+        ),
         (f"SELECT g, SUM(CASE WHEN s > 1 THEN m END) OVER () AS q FROM {_SUMS}", "sum_order"),
         ("SELECT SUM(n) AS q FROM t", None),
         ("SELECT SUM(CASE WHEN x > 1 THEN n END) AS q FROM t", None),
