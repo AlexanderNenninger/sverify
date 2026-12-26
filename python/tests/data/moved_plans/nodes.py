@@ -39,19 +39,20 @@ def greatest(t: Any) -> Any:
     return ibis.greatest(t.e, t.d)
 
 
+def greatest_int(t: Any) -> Any:
+    return ibis.greatest(t.e, t.n)
+
+
 def least(t: Any) -> Any:
     return ibis.least(t.e, t.d)
-
-
-def case(t: Any) -> Any:
-    return ibis.cases((t.k > 3, t.e), else_=t.n)
 
 
 SHAPES: dict[str, Callable[[Any], Any]] = {
     "greatest_product": lambda t: greatest(t) * greatest(t),
     "greatest_sum": lambda t: greatest(t) + greatest(t),
     "least_product": lambda t: least(t) * least(t),
-    "case_product": lambda t: case(t) * case(t),
+    "greatestint_product": lambda t: greatest_int(t) * greatest_int(t),
+    "greatestint_sum": lambda t: greatest_int(t) + greatest_int(t),
 }
 BOUNDS = [_.e.between(0, 20), _.d.between(-20, 20), _.n.between(0, 20)]
 

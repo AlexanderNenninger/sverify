@@ -20,7 +20,13 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "moved_plans"
-SHAPES = ("greatest_product", "greatest_sum", "least_product", "case_product")
+SHAPES = (
+    "greatest_product",
+    "greatest_sum",
+    "least_product",
+    "greatestint_product",
+    "greatestint_sum",
+)
 
 
 @pytest.fixture
@@ -44,7 +50,7 @@ def stored(root: Path, shape: str) -> pa.Table:
 
 def value(nodes: Any, shape: str, k: int) -> Decimal:
     _, e, d, n = nodes.row(k)
-    x = {"greatest": max(e, d), "least": min(e, d), "case": e if k > 3 else Decimal(n)}
+    x = {"greatest": max(e, d), "least": min(e, d), "greatestint": max(e, Decimal(n))}
     of = x[shape.split("_")[0]]
     return of + of if shape.endswith("sum") else of * of
 
