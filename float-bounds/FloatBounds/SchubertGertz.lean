@@ -1237,10 +1237,3 @@ theorem StdModel.epsilon_stddev_polars {xs : List ℝ} {s : ℕ × ℝ × ℝ} (
 end FloatBounds
 
 end
-
-open Lean in
-run_cmd do
-  for thm in ["FloatBounds.StdModel.core_var_polars", "FloatBounds.StdModel.epsilon_var_polars",
-      "FloatBounds.StdModel.epsilon_stddev_polars"] do
-    unless (← getEnv).contains thm.toName do
-      throwError "no theorem {thm}"

@@ -212,7 +212,7 @@ def test_a_time_bucket_key_reads_only_the_touched_range(engine, monkeypatch):
     monkeypatch.setattr(
         incremental,
         "run_plan_on",
-        lambda con, plan, *a, **k: ran.append(plan) or real(con, plan, *a, **k),
+        lambda pipe, plan, *a, **k: ran.append(plan) or real(pipe, plan, *a, **k),
     )
     for step in range(15):
         ins: list[tuple[str, int | None, int]] = [
@@ -231,9 +231,44 @@ def test_a_time_bucket_key_reads_only_the_touched_range(engine, monkeypatch):
     assert ran.count(spec.ranged.plan) == 14
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("col", ["__lo", "__hi", "__olo", "__OHI"])
+def test_a_column_named_like_a_bound_of_the_range(col, engine):
+    """Of an hourly distinct count and of a RANGE frame over time (#5807)."""
+    named = pa.schema([("host", pa.string()), (col, pa.timestamp("us")), ("cpu", pa.int64())])
+    first = [("a", 5, 1), ("a", 3000, 2), ("a", 7300, 3), ("b", 10, 4)]
+
+    def hourly(samples):
+        return samples.group_by(hour=samples[col].truncate("h")).aggregate(
+            hosts=samples.host.nunique(), n=samples.cpu.nunique()
+        )
+
+    def recent(samples, by=None):
+        frame = ibis.window(
+            group_by=by, order_by=samples[col], range=(-ibis.interval(minutes=30), 0)
+        )
+        return samples.select("host", col, "cpu", high=samples.cpu.max().over(frame))
+
+    def recent_by_host(samples):
+        return recent(samples, samples.host)
+
+    for query in (hourly, recent, recent_by_host):
+        src = StaticSource(timed(first).rename_columns(named.names), name="samples")
+        node = src.pipe(query)
+        node.refresh(engine=engine)
+        spec = view(node).touched
+        assert spec is not None and (spec.ranged or spec.framed) is not None
+        for ins, dels in ([[("c", 20, 9)], []], [[("a", 3100, 5)], [("a", 5, 1)]]):
+            inserts, deletes = (timed(x).rename_columns(named.names) for x in (ins, dels))
+            src.apply(Changes(inserts=inserts, deletes=deletes))
+            node.refresh(engine=engine, audit=True)
+            assert rows(node) == recomputed(node, src)
+
+
 # -- windows: the partitions a batch touches ----------------------------------
 
 
+@sv.transform(requires={"samples": [sv.unique("host", "minute")]})
 def windowed(samples):
     w = ibis.window(group_by="host", order_by="minute", preceding=2, following=0)
     return samples.select(
@@ -273,6 +308,14 @@ def test_touched_partitions_match_a_full_recompute(seed, engine):
         if touched := {h for h, _, _ in ins + dels}:
             assert out.report.touched == {"windowed": len(touched)}
         assert rows(node) == recomputed(node, src)
+
+
+def test_a_window_whose_order_may_tie_is_recomputed():
+    """Without the key, the plan may leave ties, whatever the data (ruling 559)."""
+    node = StaticSource(samples([("a", 1, 5)]), name="samples").pipe(windowed.fn)
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "an ORDER BY that ends in a key declared with sv.unique" in str(node.status())
 
 
 def test_windows_with_different_partitions_are_recomputed():

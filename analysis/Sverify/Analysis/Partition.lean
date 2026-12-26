@@ -1500,10 +1500,6 @@ theorem filterMap_getD_take {α β : Type} (f : α → Option β) (l : List α) 
   rw [hl]
   simp [List.getD_eq_getElem?_getD]
 
-omit [Boxes.Ambient] in
-theorem algParts_length_ge (ms : List Measure) : ms.length ≤ (algParts ms).length := by
-  simp [algParts]
-
 /-- `algFinish` turns a group's partials into its result. -/
 theorem algFinish_eval {k : Nat} {ms : List Measure} {key : Row} (hk : key.length = k)
     {g : Relation} (hint : ∀ m ∈ ms, m.fn = .iavg → ∀ row ∈ g, (m.arg.eval row).intOrNull = true) :
@@ -1764,11 +1760,6 @@ def absExact (cs : List Int) : Nat := (cs.map fun c => (FloatCode.scaled c).natA
 omit [Boxes.Ambient] in
 theorem absExact_append (a b : List Int) : absExact (a ++ b) = absExact a + absExact b := by
   simp [absExact, List.sum_append]
-
-omit [Boxes.Ambient] in
-theorem absExact_flatten : ∀ L : List (List Int), absExact L.flatten = (L.map absExact).sum
-  | [] => rfl
-  | l :: L => by simp [absExact_append, absExact_flatten L]
 
 omit [Boxes.Ambient] in
 theorem absExact_perm {a b : List Int} (h : a.Perm b) : absExact a = absExact b := by

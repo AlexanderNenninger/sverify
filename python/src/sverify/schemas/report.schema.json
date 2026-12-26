@@ -39,7 +39,7 @@
       "type": "boolean"
     },
     "verdict": {
-      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string.",
+      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string. From format 3 on, Report.from_json refuses a document whose verdict is not the one its findings add up to.",
       "type": "string"
     },
     "summary": {
@@ -457,7 +457,7 @@
       ]
     },
     "checker": {
-      "description": "The checker that proved the plan. sverify: the version of sverify that verified the plan, which writing the report again keeps; null where that is unknown, as in a report written before 0.11 and written again since. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0. sha256: the checker binary's SHA-256, null where it can't be read. source: where the checker comes from, in order of precedence: env (SVERIFY_CHECKER), the distribution of the installed engine profile that names it, or bundled (the wheel's). platform: the host the checker ran on, its system and machine such as Linux-x86_64. libm: that host's C library, which the checker's elementary functions come from, such as glibc 2.39 or libSystem 15.2 (macOS, by its OS version); null where it can't be told. A zero error bound from sameLibm holds on that host only. sha256 and source are absent in a report written before 1.0, platform and libm in one written before #3794.",
+      "description": "The checker that proved the plan. sverify: the version of sverify that verified the plan, which writing the report again keeps; null where that is unknown, as in a report written before 0.11 and written again since. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0. sha256: the checker binary's SHA-256, null where it can't be read. source: where the checker comes from, in order of precedence: env (SVERIFY_CHECKER), the distribution of the installed engine profile that names it, or bundled (the wheel's). platform: the host the checker ran on, its system and machine such as Linux-x86_64. libm: that host's C library, which the checker's elementary functions come from, such as glibc 2.39 or libSystem 15.2 (macOS, by its OS version); null where it can't be told. A zero error bound from sameLibm holds on that host only. manifests: the engines from outside that the checker loaded from their manifests, each with the package that names the file (null for an engine registered in code) and the seal the checker computed, a SHA-256 of the manifest's contents; absent where it loaded none. sha256 and source are absent in a report written before 1.0, platform and libm in one written before #3794.",
       "type": "object",
       "properties": {
         "sverify": {
@@ -489,6 +489,27 @@
             "string",
             "null"
           ]
+        },
+        "manifests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "package": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "seal": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "package",
+              "seal"
+            ]
+          }
         }
       }
     },
@@ -651,6 +672,17 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "depends": {
+                  "description": "The components of an observation the condition's value depends on (Postcondition.depends). Absent: not known.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ties": {
+                  "description": "Unproved only because rows may tie in an ORDER BY (Postcondition.ties). Absent: false.",
+                  "type": "boolean"
                 },
                 "approx": {
                   "type": "boolean"
@@ -868,6 +900,13 @@
         },
         "engine_facts": {
           "description": "The engine facts behind the choices the class rests on.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exact_run": {
+          "description": "Those of theorems that cover the run end to end, on the engine's exact route (Route.exact_run). Absent: none.",
           "type": "array",
           "items": {
             "type": "string"

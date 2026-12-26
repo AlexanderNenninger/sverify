@@ -243,11 +243,11 @@ def node_for(name: str, src, sink: bool):
 
 
 def duckdb_bytes() -> int:
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     try:
         row = (
-            _duckdb.cursor()
+            database.cursor()
             .execute("SELECT coalesce(sum(memory_usage_bytes), 0) FROM duckdb_memory()")
             .fetchone()
         )

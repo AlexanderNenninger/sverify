@@ -129,18 +129,6 @@ def variants (σ : Nat → List Nat) : List Nat → List (List Nat)
     (σ c).flatMap fun p => rest.map (p :: ·)
 
 omit [Boxes.Ambient] in
-theorem variants_keyOf {σ : Nat → List Nat} {row row' : Row} :
-    ∀ {k k' : List Nat}, (∀ c ∈ k, ∀ p ∈ σ c, (row'.getD p .null).canonV = (row.getD c .null).canonV) →
-      k' ∈ variants σ k → keyOf k' row' = keyOf k row
-  | [], k', _, hk' => by simp [variants] at hk'; subst hk'; rfl
-  | c :: k, k', hσ, hk' => by
-      simp only [variants, List.mem_flatMap, List.mem_map] at hk'
-      obtain ⟨p, hp, k'', hk'', rfl⟩ := hk'
-      simp only [keyOf, List.map_cons, List.cons.injEq]
-      exact ⟨hσ c (by simp) p hp,
-        variants_keyOf (fun c' hc' => hσ c' (by simp [hc'])) hk''⟩
-
-omit [Boxes.Ambient] in
 /-- `variants` for substitutes that are injective rather than equal: rows
 that agree on a variant agree on the original key. -/
 theorem variants_inj {σ : Nat → List Nat} {r₁ r₂ r₁' r₂' : Row} :

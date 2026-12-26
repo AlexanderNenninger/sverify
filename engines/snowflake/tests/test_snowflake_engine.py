@@ -171,7 +171,7 @@ def test_live_runs_agree_with_duckdb() -> None:
 class _Connection:
     """A Snowflake connection's cursor, as far as the version check reads it."""
 
-    def __init__(self, version: str) -> None:
+    def __init__(self, version: str | None) -> None:
         self.version, self.queries = version, []
 
     def cursor(self) -> _Connection:
@@ -181,7 +181,7 @@ class _Connection:
         self.queries.append(sql)
         return self
 
-    def fetchone(self) -> tuple[str]:
+    def fetchone(self) -> tuple[str | None]:
         return (self.version,)
 
 
@@ -354,6 +354,31 @@ def test_early_years_are_written_with_four_digits() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("micros", "text"),
+    [
+        # glibc's `%Y` writes year 1 as `1`; the writer pads it.
+        (-62_135_596_800_000_000, "0001-01-01 00:00:00.000000"),
+        (1_767_225_599_000_001, "2025-12-31 23:59:59.000001"),
+        (253_402_300_799_999_999, "9999-12-31 23:59:59.999999"),
+    ],
+)
+def test_a_timestamp_literal_has_no_time_zone(micros: int, text: str) -> None:
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    assert SNOWFLAKE.timestamp_lit(micros) == f"CAST('{text}' AS TIMESTAMP_NTZ(6))"
+
+
+def test_a_timestamp_literal_of_another_form_is_not_passed_on(monkeypatch) -> None:
+    """Passed on, `TIMESTAMP '…'` would be the session's type, which may have a zone."""
+    from sverify.sql.core import Dialect
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    monkeypatch.setattr(Dialect, "timestamp_lit", lambda self, micros: "CAST('x' AS TIMESTAMP)")
+    with pytest.raises(AssertionError, match="another form"):
+        SNOWFLAKE.timestamp_lit(0)
+
+
 def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
     """#4492: the loader created `"a.b"` and the plan read `"a"."b"`."""
     pytest.importorskip("snowflake.connector")
@@ -371,16 +396,103 @@ def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
 
 
 def test_the_version_error_names_only_versions_it_accepts() -> None:
-    """#4359 U65: the profile's three minors each have a floor of their own, and the
-    error named one interval over all of them."""
+    """#4359 U65: the error names the range the profile states, and no other."""
     import re
 
     from sverify import routes
-    from sverify_snowflake import VERSIONS
+    from sverify_snowflake import VERSION_RANGE
 
     with pytest.raises(routes.EngineVersionError) as raised:
         routes.check_version("snowflake", "1.0.0")
-    ranges = re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value))
-    assert [floor for floor, _ in ranges] == list(VERSIONS)
-    assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
-    assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor
+    assert re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value)) == [VERSION_RANGE]
+
+
+@pytest.mark.parametrize(
+    ("answer", "enabled"),
+    [
+        (
+            '[{"name":"2026_08","isEnabled":true},{"name":"2026_07","isEnabled":true}]',
+            "2026_07, 2026_08",
+        ),
+        (
+            '[{"name":"2026_07","isEnabled":true},{"name":"2026_08","isEnabled":false}]',
+            "2026_07",
+        ),
+        ("[]", "none"),
+    ],
+)
+def test_the_enabled_bundles_are_read(answer: str, enabled: str) -> None:
+    pytest.importorskip("snowflake.connector")
+    from sverify_snowflake.engine import enabled_bundles
+
+    assert enabled_bundles(_Connection(answer)) == enabled
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '[{"name":"2026_07"}]',
+        '["2026_07"]',
+        '[{"name":null,"isEnabled":true}]',
+        "null",
+        "{}",
+        "",
+        None,
+    ],
+)
+def test_an_answer_in_another_form_is_unreadable(answer: str | None) -> None:
+    """A run then warns: a published package can't be fixed for a new form."""
+    pytest.importorskip("snowflake.connector")
+    from sverify_snowflake.engine import enabled_bundles
+
+    assert enabled_bundles(_Connection(answer)) == "unreadable"
+
+
+def test_bundles_a_role_may_not_read_are_unreadable(monkeypatch) -> None:
+    pytest.importorskip("snowflake.connector")
+    from snowflake.connector.errors import ProgrammingError
+
+    from sverify_snowflake.engine import enabled_bundles
+
+    def refuse(self: _Connection, sql: str) -> _Connection:
+        raise ProgrammingError("insufficient privileges")
+
+    monkeypatch.setattr(_Connection, "execute", refuse)
+    assert enabled_bundles(_Connection("")) == "unreadable"
+
+
+def test_a_list_column_is_read_and_not_written() -> None:
+    """The engine gives an ARRAY's elements by their type (#4359), a list of lists too."""
+    from sverify.sql.core import Lst, Unsupported
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    for kind in (Lst("int"), Lst(Lst("date")), Lst(None)):
+        SNOWFLAKE.read_kind(kind)
+        with pytest.raises(Unsupported, match="lists are not yet supported"):
+            SNOWFLAKE.type_name(kind)
+    with pytest.raises(Unsupported, match="time zone"):
+        SNOWFLAKE.read_kind(Lst(Lst("instant")))
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT k FROM r ORDER BY xs, k LIMIT 1",
+        "SELECT k, row_number() OVER (ORDER BY xs, k) AS v FROM r",
+        "SELECT k, rank() OVER (PARTITION BY k ORDER BY xs DESC) AS v FROM r",
+    ],
+)
+def test_a_sort_on_a_list_is_refused(query: str) -> None:
+    """#3004: the profile leaves open where a NULL in a list sorts."""
+    import ibis
+
+    import sverify as sv
+    from sverify.routes import RouteError
+
+    r = ibis.table({"k": "int64", "xs": "array<int64>"}, name="r")
+    report = sv.verify(sv.sql(query, tables={"r": r}))
+    with pytest.raises(RouteError, match="sort keys with lists"):
+        report.to_sql("snowflake")
+    # A list that isn't a sort key is still read.
+    plain = sv.verify(sv.sql("SELECT k, xs FROM r ORDER BY k", tables={"r": r}))
+    assert "ORDER BY" in plain.to_sql("snowflake")

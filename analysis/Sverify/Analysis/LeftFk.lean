@@ -59,11 +59,6 @@ theorem Value.ne_null_of_canonV {v w : Value} (h : v.canonV = w.canonV) (hw : w 
   intro hv; subst hv; apply hw
   cases w <;> simp_all [Value.canonV]
 
-omit [Boxes.Ambient] in
-theorem Value.canonV_ne_null {v : Value} (h : v ≠ .null) : v.canonV ≠ .null := by
-  cases v <;> simp_all [Value.canonV]
-
-
 theorem Rel.originS_sound_all {cat : Catalog} (hcat : cat.WF) :
     ∀ {r : Rel}, r.WF cat → OriginOkAll cat r
   | .read _, _ => fun h out hout x hx _ => by

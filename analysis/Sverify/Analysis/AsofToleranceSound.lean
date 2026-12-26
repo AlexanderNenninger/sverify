@@ -285,13 +285,6 @@ theorem AsofLayer.apply_wf_congr {cat : Catalog} {q r : Rel} (h : q.arity cat = 
     cases l <;> simp only [AsofLayer.apply, Rel.WF] at hw ⊢ <;>
       rw [AsofLayer.apply_arity_congr h ls] <;> exact ⟨AsofLayer.apply_wf_congr h hq ls hw.1, hw.2⟩
 
-omit [Boxes.Ambient] in
-theorem AsofLayer.apply_closedB_congr {q r : Rel} (h : q.closedB = r.closedB) :
-    ∀ ls : List AsofLayer, (AsofLayer.apply ls q).closedB = (AsofLayer.apply ls r).closedB
-  | [] => h
-  | l :: ls => by
-    cases l <;> simp only [AsofLayer.apply, Rel.closedB, AsofLayer.apply_closedB_congr h ls]
-
 /-! ## Conditions -/
 
 theorem Expr.andList_isTrue (row : Row) :

@@ -35,13 +35,22 @@ T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 def _copy(engine: str, name: str) -> dict[str, Any]:
     """The checker's manifest of its own `engine` as one of `name`, sealed
     again. It selects no decision, which the checker applies to its own engines
-    alone (#5482)."""
+    alone (#5482), and claims no verdict for its own run."""
     path = str(_checker.checker_path())
     text = subprocess.run([path, "--manifest", engine], capture_output=True, check=True).stdout
     manifest = json.loads(text)
     manifest["header"]["engine"] = name
     manifest["lowering"]["decisions"] = []
+    if "lift" in manifest:
+        manifest["lift"]["ownVerdict"] = False
     return _sealed(manifest)
+
+
+def generated_proofs() -> bool:
+    """Did the checker's own build check the generated proofs?"""
+    path = str(_checker.checker_path())
+    done = subprocess.run([path, "--build"], capture_output=True, text=True, check=True)
+    return done.stdout == "generated proofs checked\n"
 
 
 def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -52,7 +61,6 @@ def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
     return manifest | {"header": header | {"seal": hashlib.sha256(text.encode()).hexdigest()}}
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     """Two engines from outside, side by side, each judged by its own table."""
     engines(mydb=_copy("polars", "mydb"), sparky=_copy("spark", "sparky"))
@@ -63,22 +71,14 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     choices = _checker.lean_table("options")["choices"]
     stated = {e: [(r["group"], r["option"], r["choice"]) for r in choices[e]] for e in choices}
     assert stated["mydb"] == stated["polars"] != stated["sparky"] == stated["spark"]
-    # The format is a preview, so a proof from outside counts as a test.
+    # A proof from outside counts where the build that printed the manifest checked its own.
     evidence = {e: {r.get("evidence") for r in choices[e]} for e in choices}
-    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    assert ("proved" in evidence["mydb"]) == generated_proofs()
     templates = _checker.lean_table("lowering-table")
     assert templates["mydb"] == templates["polars"]
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
-def test_the_checker_says_that_the_format_is_a_preview(engines) -> None:
-    _checker._warn_preview.cache_clear()
-    engines(mydb=_copy("polars", "mydb"))
-    with pytest.warns(_plugins.EnginePluginWarning, match=r"a preview \(schema 0\)"):
-        _plugins.plugins()["mydb"]
-
-
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     edited = _copy("polars", "mydb")
     edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
@@ -92,7 +92,25 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
+    """#5018: each loaded engine's package and seal, which a report read back keeps."""
+    query = T.mutate(y=T.x + 1)
+    assert "manifests" not in json.loads(sv.verify(query).to_json())["checker"]
+    mydb = _copy("polars", "mydb")
+    engines(mydb=mydb, broken="{")
+    monkeypatch.setitem(_plugins._registry().packages, "mydb", "acme-mydb==1.2")
+    report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
+    seal = mydb["header"]["seal"]
+    written = report.to_json()
+    named = {"mydb": {"package": "acme-mydb==1.2", "seal": seal}}
+    assert json.loads(written)["checker"]["manifests"] == named
+    line = f"manifest of mydb: acme-mydb==1.2, seal {seal}"
+    assert line in report.details().splitlines()
+    back = sv.Report.from_json(written)
+    assert json.loads(back.to_json())["checker"]["manifests"] == named
+    assert line in back.details().splitlines()
+
+
 def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
     install_plugins, tmp_path: Path
 ) -> None:
@@ -113,7 +131,6 @@ def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
         _plugins.plugins()["misspelt"]
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     """Ruling 547: the report's bound speaks for sverify's engines alone."""
     m = ibis.table({"g": "int64", "v": "float64"}, name="m")
@@ -155,8 +172,8 @@ def load(texts):
             continue
         if m.get("dies"):
             os._exit(3)
-        what = ("refused",) if "refused" in m else ("seal", "preview")
-        out.append({{k: m[k] for k in ("engine", *what) if k in m}})
+        what = "refused" if "refused" in m else "seal"
+        out.append({{k: m[k] for k in ("engine", what) if k in m}})
     names = [e["engine"] for e in out]
     for e in out:
         if "seal" in e and names.count(e["engine"]) > 1:
@@ -263,6 +280,16 @@ def test_a_process_loads_the_manifests_first_and_once(log: Path, engines) -> Non
         "--rows",
         "--rows",
     ]
+
+
+def test_the_checker_record_names_the_manifests_that_were_taken(log: Path, engines) -> None:
+    """The seals are the checker's, and a refused manifest has none."""
+    assert "manifests" not in _checker.checker_record()
+    assert log.read_text(encoding="utf-8") == ""  # no process is started for the record
+    engines(mydb=_named("mydb"), bad=_named("bad", refused="seal: it does not match"))
+    assert _checker.checker_record()["manifests"] == {
+        "mydb": {"package": None, "seal": "seal-mydb"}
+    }
 
 
 def test_a_restarted_process_loads_them_again(log: Path, engines) -> None:
@@ -392,16 +419,6 @@ def test_the_tables_with_rows_by_engine_come_from_the_process(log: Path, engines
         "lowering-table",
         "lift-table",
     }
-
-
-def test_a_preview_warns_at_the_engines_first_use(log: Path, engines) -> None:
-    _checker._warn_preview.cache_clear()
-    engines(mydb=_named("mydb", preview="schema 0"), other=_named("other"))
-    with pytest.warns(_plugins.EnginePluginWarning, match=r"'mydb' is a preview \(schema 0\)") as w:
-        for _ in range(2):
-            _plugins.plugins()["mydb"]
-            _plugins.plugins()["other"]
-    assert len(w) == 1
 
 
 def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:

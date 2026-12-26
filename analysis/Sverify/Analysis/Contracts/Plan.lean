@@ -308,18 +308,6 @@ def Rel.maxRowsK (cat : Catalog) (T : WindowKeys) : Rel → Option Nat
   | .aggregate r gs _ => if gs.isEmpty then some 1 else r.maxRowsK cat T
   | .unnest _ _ => none
 
-omit [Boxes.Ambient] in
-/-- With no keys known, `Rel.maxRowsK` is `Rel.maxRows`. -/
-theorem Rel.maxRowsK_none (cat : Catalog) : ∀ r : Rel, r.maxRowsK cat .none = r.maxRows
-  | .read _ | .values _ _ | .unnest _ _ => rfl
-  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r | .semi r _ _ _
-  | .window r _ _ _ => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-  | .fetch r _ cnt => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-  | .cross a b | .unionAll a b => by simp only [maxRowsK, maxRows, maxRowsK_none cat a, maxRowsK_none cat b]
-  | .join a b ty _ => by
-    cases ty <;> simp [maxRowsK, maxRows, WindowKeys.none, maxRowsK_none cat a, maxRowsK_none cat b]
-  | .aggregate r _ _ => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-
 /-- **Keyed row bounds hold on every order**, given a sound key oracle. -/
 theorem Rel.maxRowsK_sound_all {cat : Catalog} (hcat : cat.WF) {T : WindowKeys}
     (hT : T.SoundAll cat) :
@@ -655,32 +643,44 @@ def Measure.abs (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Boo
   -- A black box's laws over values; its `empty` value without (#325).
   | .bbox n => BlackBox.aggAbs n valued
 
-/-- The largest value `ROW_NUMBER`, a rank or a tile can take over a window
-input of at most `rows` rows: at most that many, and at most `Text.rowCap`
-by the size hypothesis for relations (`Rel.Small`) when `sz` says to use it
-(#4676). -/
-def WinFn.rankHi (sz : Bool) (rows : Option Nat) : Option Int :=
-  match sz, rows with
-  | true, some n => some (min Text.rowCap n)
-  | true, none => some Text.rowCap
-  | false, some n => some n
-  | false, none => none
+/-- The bound on a node's input rows: the plan's own, `rows`, and also `cap`
+when `sz` says to use the size hypothesis for relations (`Rel.Small`). -/
+def capRows : (sz : Bool) → (cap : Nat) → (rows : Option Nat) → Option Nat
+  | false, _, rows => rows
+  | true, cap, rows => some (rows.elim cap (min cap))
+
+omit [Boxes.Ambient] in
+/-- `capRows` bounds `k` rows, when `k` is within the size hypothesis's bound
+and within `rows`. -/
+theorem le_capRows {sz : Bool} {cap : Nat} {rows : Option Nat} {k : Nat}
+    (hcap : sz = true → k ≤ cap) (hrows : ∀ n, rows = some n → k ≤ n) :
+    ∀ n, capRows sz cap rows = some n → k ≤ n := fun n h =>
+  match sz, rows, h with
+  | false, _, h => hrows n h
+  | true, none, rfl => hcap rfl
+  | true, some m, rfl => Nat.le_min.mpr ⟨hcap rfl, hrows m rfl⟩
+
+/-- The most rows a window reads, by the size hypothesis: `Text.rowCap` (#4676). -/
+def windowCap : Nat := 2 ^ 62
+
+/-- The most rows an aggregate reads, by the size hypothesis: `COUNT(*)` of a
+group is a BIGINT (#437). So a `COUNT` is at most this (#5642). -/
+def aggCap : Nat := 2 ^ 63 - 1
 
 /-- `ROW_NUMBER` and the ranks are positive integers, at most the rows of the
-window's input where `rows` bounds them, and at most `Text.rowCap` by the size
-hypothesis for relations (`Rel.Small`) when `sz` says to use
-it (`WinFn.rankHi`); `LAG`/`LEAD` read a
+window's input where `rows` bounds them (`capRows`); `LAG`/`LEAD` read a
 value of the same column of another input row, or give the default;
 `PERCENT_RANK` and `CUME_DIST` are doubles. An aggregate over a frame is
 described like one over a group (`Measure.abs`); `FIRST_VALUE` and friends
 may be anything. -/
-def WinFn.abs (sz : Bool) (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
+def WinFn.abs (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ =>
-    { int := some ⟨some 1, WinFn.rankHi sz rows⟩, nk := some .int }
+    { int := some ⟨some 1, rows.map Int.ofNat⟩, nk := some .int }
   | .percentRank _ | .cumeDist _ => { int := some Bound.top, nk := some .float }
   -- An aggregate over a frame, rows of the input: a sum of non-negative
-  -- integers is not negative, `MIN` and `MAX` are among the inputs (#229).
-  | .agg m _ _ => m.abs env []
+  -- integers is not negative, `MIN` and `MAX` are among the inputs (#229), and a
+  -- `COUNT` is at most the input's rows (#5642).
+  | .agg m _ _ => m.abs env [] false rows
   | .firstValue _ _ _ | .lastValue _ _ _ | .nthValue _ _ _ _ => AVal.top
   | .lag c _ d | .lead c _ d => (env.getD c AVal.top).join (AVal.ofValue d)
 
@@ -704,17 +704,17 @@ def Measure.absA (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Bo
 /-- A window function under an engine's approximate choices: a double `SUM` or `AVG`
 over a frame may be kept as a sliding sum (`SlidingSum`), which the model leaves
 any value; another aggregate over a frame is `Measure.absA`'s. -/
-def WinFn.absA (sz approx : Bool) (env : List AVal) (rows : Option Nat := none) (f : WinFn) :
+def WinFn.absA (approx : Bool) (env : List AVal) (rows : Option Nat := none) (f : WinFn) :
     AVal :=
   match approx, f with
-  | true, .agg m _ _ => if m.fn = .fsum ∨ m.fn = .avg then AVal.top else m.absA env [] false none true
-  | _, _ => f.abs sz env rows
+  | true, .agg m _ _ => if m.fn = .fsum ∨ m.fn = .avg then AVal.top else m.absA env [] false rows true
+  | _, _ => f.abs env rows
 
 @[simp] theorem Measure.absA_false (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Bool)
     (rows : Option Nat) : m.absA env fs nonEmpty rows false = m.abs env fs nonEmpty rows := rfl
 
-@[simp] theorem WinFn.absA_false (sz : Bool) (env : List AVal) (rows : Option Nat) :
-    WinFn.absA sz false env rows = WinFn.abs sz env rows := rfl
+@[simp] theorem WinFn.absA_false (env : List AVal) (rows : Option Nat) :
+    WinFn.absA false env rows = WinFn.abs env rows := rfl
 
 /-- The `ratio` fact of a `SUM` in column `s` and a `COUNT` in column `c` of the
 same values, which a decimal `AVG` divides (#237): the sum is of as many
@@ -849,8 +849,8 @@ def Rel.aeval (cat : Catalog) (A : String → List AVal) (F : String → List Fa
   | .window r _ _ fns =>
       let env := r.aeval cat A F T sz approx L
       -- The window's input rows bound its ranks, as the aggregate's bound its counts.
-      let n := if approx then r.maxRows else r.maxRowsK cat T
-      env ++ fns.map (WinFn.absA sz approx env n)
+      let n := capRows sz windowCap (if approx then r.maxRows else r.maxRowsK cat T)
+      env ++ fns.map (WinFn.absA approx env n)
   | .semi a _ _ _ => a.aeval cat A F T sz approx L
   | .orderBy r _ | .distinct r => r.aeval cat A F T sz approx L
   -- An element of the column's list in its place (#925).
@@ -862,7 +862,7 @@ def Rel.aeval (cat : Catalog) (A : String → List AVal) (F : String → List Fa
       let fs := r.facts cat F T
       -- The keyed bound reads `T`'s keys, which hold on `Rel.eval`'s rows, not on
       -- an approximate run's (`Rel.AllowedI`): there the product bound stays.
-      let n := if approx then r.maxRows else r.maxRowsK cat T
+      let n := capRows sz aggCap (if approx then r.maxRows else r.maxRowsK cat T)
       gs.map (·.absD env fs) ++ ms.map fun m => Measure.absA env fs m (aggNonEmpty gs (r.minRows L)) n approx
 
 /-- Facts about an aggregate's or a window's rows that need its input's
@@ -940,7 +940,7 @@ def Rel.laneStep (cat : Catalog) (A : String → List AVal) (F : String → List
   | .window r part sort fns, l, _ =>
       ⟨l.arity + fns.length,
         l.facts.filter (·.inRange l.arity) ++ winFacts part sort (T r part sort) l.arity fns,
-        l.env ++ fns.map (WinFn.absA sz approx l.env l.rows), winRatioFacts l.arity l.env l.facts fns, l.rows,
+        l.env ++ fns.map (WinFn.absA approx l.env (capRows sz windowCap l.rows)), winRatioFacts l.arity l.env l.facts fns, l.rows,
         l.least⟩
   | .semi _ _ _ _, l, _ =>
       ⟨l.arity, l.facts, l.env, [], l.rows, 0⟩
@@ -951,7 +951,8 @@ def Rel.laneStep (cat : Catalog) (A : String → List AVal) (F : String → List
   | .aggregate _ gs ms, l, _ =>
       ⟨gs.length + ms.length, aggFacts gs.length ms,
         gs.map (·.absD l.env l.facts) ++
-          ms.map fun m => Measure.absA l.env l.facts m (aggNonEmpty gs l.least) l.rows approx,
+          (let n := capRows sz aggCap l.rows
+          ms.map fun m => Measure.absA l.env l.facts m (aggNonEmpty gs l.least) n approx),
         ratioFacts gs.length l.env l.facts ms, if gs.isEmpty then some 1 else l.rows,
         if gs.isEmpty then 1 else min 1 l.least⟩
   | .unnest _ c, l, _ =>
@@ -1012,6 +1013,18 @@ omit [Boxes.Ambient] in
     (((Rel.window (.values 1 [[.int 1], [.int 2], [.int 3]]) [] [] [.rowNumber]).aeval
       (fun _ => ⟨0, []⟩) (fun _ => []) (fun _ => []) (fun _ _ _ => false) sz approx).getD 1
       AVal.top).int == some ⟨some 1, some 3⟩
+
+-- A `COUNT` of a table's rows is at most what the size hypothesis allows, and has no
+-- bound without it, over a group and over a window (#5642).
+#guard letI := Boxes.Ambient.none
+  let count : Measure := { fn := .count, arg := .lit (.int 1) }
+  let hi (r : Rel) (sz approx : Bool) : Option Bound := ((r.aeval (fun _ => ⟨1, []⟩)
+    (fun _ => []) (fun _ => []) (fun _ _ _ => false) sz approx).getLastD AVal.top).int
+  [false, true].all fun approx =>
+    hi (.aggregate (.read "t") [] [count]) true approx == some ⟨some 0, some (2 ^ 63 - 1)⟩ &&
+      hi (.aggregate (.read "t") [] [count]) false approx == some ⟨some 0, none⟩ &&
+      hi (.window (.read "t") [] [] [.agg count [] .all]) true approx ==
+        some ⟨some 0, some Text.rowCap⟩
 
 -- A `VALUES` is described by its own rows: `r + 100` over 0 to 2 lies in [100, 102], a NULL row
 -- leaves the column nullable, and `VALUES (2147483647)` says so (#5415).

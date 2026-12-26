@@ -49,6 +49,30 @@ Behaviour stays the same: an improvement changes no result and weakens no
 proof. Shorter must also stay clear. Golfed code or a cryptic proof doesn't
 count.
 
+## Before you push: the four commonest causes of wrong results
+
+These caused 248 of the 330 bugs in which somebody saw wrong rows or a false
+proof (October to December 2026). Do the ones your change touches, and put what
+you looked at in the PR body under "Neighbours". The reviewer checks that list.
+
+- **State or a guard in a refresh, sink or source:** write down what happens
+  when the commit lands and then raises, the job restarts, a second job commits
+  in between, the source is replaced, and rows expire. New stored state also
+  names each path that must carry it, rollback included. Test the two likeliest;
+  start from `test_sink_two_jobs.py`, `test_two_jobs_cursor.py` or
+  `test_retention.py`. Why: 25 % of wrong results, such as #5412.
+- **A belief about an engine, SQLGlot, Ibis or a file format:** run it on the
+  pinned version before you code on it, also nested in itself, on NULL, and on
+  the narrowest and widest type. An engine's answer becomes a fact (the
+  `engine-fact` skill). Why: 22 %, such as #5352.
+- **Code that reads SQL, a plan, a contract, a schema or a setting:** refuse
+  every part it doesn't read, and test one such part. `sql_lift/arguments.py`
+  is the pattern. Why: 16 %, such as #5973.
+- **A fix or a new check:** `git grep` the rule and list each other place that
+  needs it: `Report.run`, first build, refresh, restart and `to_sql`; SQL lift
+  and Ibis producer; each engine's writer. Fix them in the same PR or name the
+  issue, and test the fix on an empty and a NULL value. Why: 12 %, such as #5207.
+
 ## Running QA
 
 The poe tasks, what each costs and where it runs are in
@@ -207,6 +231,19 @@ Once it holds its slots it still needs 6 GB available and a 1-minute load of
 at most 8 (the user's services share the box), checked inside the lock.
 `--slots N` and `--exclusive` choose the weight (the script's full `poe qa`
 takes 2, a light task `--slots 1`); `homelab-run` has the same options. `capacity homelab` lists the holders and waiters.
+
+On homelab, a light run of at most 2 GB takes half a slot (`--slots 0.5`).
+`--urgent` goes before all waiting runs; only the coordinator says which run
+may use it.
+
+When homelab's slots are taken, a script that needs no private evidence and
+no timing runs on GitHub's runners: `gh-run --ref BRANCH --checker --shards 8
+-- 'CMD'` starts the Script workflow (`.github/workflows/script.yml`), waits
+and downloads the results. Its scripts, logs and artifacts are public:
+nothing about Snowflake's or Fabric's behaviour, no private notes or paths.
+It runs at most 10 shards, and the workflow refuses a run while two others
+are active or past 12 shards together, to leave CI its jobs. Timings stay on
+homelab.
 
 - **Three slots.** A `/tmp/substrait-lean-*` directory means a run is going.
   Long jobs that aren't QA (a replay, fuzzing) go through `homelab-run`

@@ -133,6 +133,13 @@ reads the settings the plan runs under and compares them:
   refuse every unprobed version, turn the warning into an error:
   `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
+  An engine that is a service may state a wider range in its profile
+  (`version_range`), because you don't choose the version it runs: there an
+  unprobed release warns too. A published package
+  can't know what a later release of the service changed. If one changes a value
+  that sverify relies on, the next release of the package lowers the range and
+  its changelog says so.
+
 For SQL of your own, use `lines.get_backend()`, the connection's Ibis
 DuckDB backend (the backend of a table of the connection). For example:
 `lines.get_backend().raw_sql("SELECT current_setting('threads')")`.
@@ -158,7 +165,8 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 `sverify.engines.run_sharded(plan, shards, broadcast=...)`
 runs a plan, such as `report.internal_plan`, on each shard of its data and
 combines the results. A Lean theorem proves that the combined result equals
-the result on all the data.
+the result on all the data, except for a `SUM` or `AVG` of doubles, which
+agrees within a bound (below).
 Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.
@@ -173,6 +181,10 @@ Each kind of plan combines its own way:
   raises where a row's bound exceeds the tolerance. `tolerance=True` returns
   that bound per row, on how far each row is from the one-pass sum
   ([Sharded `SUM` and `AVG`](float-bounds.md#sharded-sum-and-avg)).
+  Where a `HAVING` reads such a double, the bound does not cover which groups
+  survive: a group near the threshold may be kept or dropped, and
+  `Sharded.rows_exact` is False. `run_sharded` raises `ValueError` there
+  unless `floats="plan"` and `tolerance=True` ask for the bound.
 
 Anything else raises `NotShardable` with the reason.
 

@@ -83,9 +83,10 @@ import pyarrow.parquet as pq
 from ibis import _
 
 import sverify as sv
-from sverify import _duckdb, _exact_sum, _parts
+from sverify import _exact_sum, _parts
 from sverify._state import arrow_of
 from sverify.io import Changes, StaticSource
+from sverify_duckdb import database
 
 #: Spark's driver heap where `SVERIFY_MEMORY_LIMIT` is unset (#2906), for the Spark
 #: cases' processes only (DuckDB reads it as its `memory_limit`). The local session
@@ -325,7 +326,7 @@ def memory(sources: list, base: int) -> dict[str, int | None]:
     rss = rss_trimmed()
     try:
         row = (
-            _duckdb.cursor()
+            database.cursor()
             .execute("SELECT coalesce(sum(memory_usage_bytes), 0) FROM duckdb_memory()")
             .fetchone()
         )

@@ -23,9 +23,4 @@ theorem nodup_of_nodupB {α : Type} [BEq α] [LawfulBEq α] :
       beq_eq_false_iff_ne] at h
     exact List.nodup_cons.mpr ⟨fun hx => h.1 x hx rfl, nodup_of_nodupB h.2⟩
 
-/-- A check of every element, read as the bounded quantifier. -/
-theorem forall_of_all {α : Type} {p : α → Bool} {l : List α} (h : l.all p = true) :
-    ∀ x ∈ l, p x = true :=
-  List.all_eq_true.mp h
-
 end Substrait

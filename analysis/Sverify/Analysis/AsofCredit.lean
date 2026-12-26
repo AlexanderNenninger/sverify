@@ -541,21 +541,6 @@ theorem asofUpper_set {a c : Nat} {ps : List Expr} {em : List Nat} {cond : Expr}
   rw [Expr.eval_congr_cols cond fun i hi => asofEm_set hw v (hcond i hi),
     List.map_congr_left fun p hp => asofEm_set hw v (hm p hp)]
 
-omit [Boxes.Ambient] in
-/-- Setting a column of the partition key keeps a key of rows of one
-partition. -/
-theorem keyOn_map_set {c kcol : Nat} (hck : kcol ≠ c) {L : Relation}
-    (hshare : ∀ r ∈ L, ∀ r' ∈ L, keyOf [c] r = keyOf [c] r') (h : KeyOn ([c] ++ [kcol]) L)
-    (v : Value) : KeyOn ([c] ++ [kcol]) (L.map (·.set c v)) := by
-  unfold KeyOn at h ⊢
-  rw [List.pairwise_map]
-  refine h.imp_of_mem fun {r r'} hr hr' hne he => hne ?_
-  have hs := hshare r hr r' hr'
-  simp only [keyOf, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
-    List.cons.injEq, and_true] at hs he ⊢
-  rw [getD_set_ne hck, getD_set_ne hck] at he
-  exact ⟨hs, he.2⟩
-
 /-! ## The credited site -/
 
 /-- The plan of an as-of site below the emit that drops the number: the left

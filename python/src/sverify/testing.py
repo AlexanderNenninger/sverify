@@ -805,7 +805,8 @@ def assert_store(store: type[Store[Any]]) -> None:
     structs compare by element. This runs the store's operations on small tables
     of such rows: the nine a store must implement beside `merge`, `with_keys`,
     `without_keys`, and `read` where the store has one, on Parquet files with
-    deleted rows, renamed columns and partition values. It doesn't run `merge`,
+    deleted rows, renamed columns and partition values. `content_digest` and
+    `filter_rows` are checked where they give an answer. It doesn't run `merge`,
     which a refresh on the engine tests.
 
     Args:

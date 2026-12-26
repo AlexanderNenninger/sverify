@@ -46,9 +46,6 @@ theorem int_div_mod (a : Int) {b : Int} (hb : b ≠ 0) : exactDiv (a - a.tmod b)
 
 /-! ## Aggregates: `SUM` and `AVG` of integers -/
 
-/-- 38 digits are within Snowflake's `NUMBER` range. -/
-theorem decimal38_lt : (10 : Nat) ^ 38 < 2 ^ 127 := by decide
-
 variable [Boxes.Ambient]
 
 /-- `int_sum_exact`, the written `SUM` of 64-bit integers: Snowflake's exact

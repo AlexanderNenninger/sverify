@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 165 entries ([README](README.md)). 38 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 167 entries ([README](README.md)). 39 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -41,6 +41,7 @@ Sverify's upstream ledger holds 165 entries ([README](README.md)). 38 are bugs t
 | [IB-16](bugs/IB-16.json) | Ibis | Ibis's Polars backend gives each `ibis.now()` in a query a value of its own | ibis-framework 12.0.0, ibis main f836ea6e, polars 2.2.0 (2026-12-10) |
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
 | [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
+| [IB-29](bugs/IB-29.json) | Ibis | Ibis's DuckDB type parser reads `TIME WITH TIME ZONE` as `time`, without its offset | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-25) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
 | [DL-7](bugs/DL-7.json) | delta-rs | `get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without | deltalake 1.6.6 (2026-12-24) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -66,7 +67,9 @@ An open upstream issue covers these; the case is worth a comment there.
 | [IB-8](bugs/IB-8.json) | Ibis | [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) |
 | [IB-9](bugs/IB-9.json) | Ibis | [ibis-project/ibis#12240](https://github.com/ibis-project/ibis/pull/12240) |
 | [IB-13](bugs/IB-13.json) | Ibis | [ibis-project/ibis#11311](https://github.com/ibis-project/ibis/pull/11311) |
+| [IB-20](bugs/IB-20.json) | Ibis | [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) |
 | [IB-24](bugs/IB-24.json) | Ibis | [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) |
+| [IB-28](bugs/IB-28.json) | Ibis | [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) |
 | [DL-2](bugs/DL-2.json) | delta-rs | [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) |
 | [DL-4](bugs/DL-4.json) | delta-rs | [delta-io/delta-rs#4991](https://github.com/delta-io/delta-rs/issues/4991) |
 | [GD-1](bugs/GD-1.json) | Great Docs | [posit-dev/great-docs#774](https://github.com/posit-dev/great-docs/issues/774) |
@@ -134,13 +137,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
-| Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 10 | 27 |
+| Ibis | 12 | 0 | 0 | 8 | 0 | 0 | 9 | 29 |
 | delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 38 | 21 | 31 | 22 | 12 | 15 | 26 | 165 |
+| total | 39 | 21 | 31 | 24 | 12 | 15 | 25 | 167 |
 
 The classes:
 

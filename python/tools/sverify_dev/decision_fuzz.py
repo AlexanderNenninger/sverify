@@ -62,6 +62,7 @@ REFUSALS = (
     "PreconditionError",
     "RouteError",
     "Unsupported",
+    "UnsupportedError",
     "UnverifiedRunError",
     "VerificationError",
 )

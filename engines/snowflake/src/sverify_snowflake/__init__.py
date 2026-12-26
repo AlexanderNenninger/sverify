@@ -1,5 +1,6 @@
 """sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
-(`sverify_snowflake.dialect`) and the runner on a Snowflake connection
+(`sverify_snowflake.dialect`), the front-end that reads its SQL
+(`sverify_snowflake.sql`) and the runner on a Snowflake connection
 (`sverify_snowflake.engine`), registered as the `EnginePlugin` `PROFILE`
 under the entry-point group `sverify.engines`.
 
@@ -21,16 +22,30 @@ from __future__ import annotations
 import json
 import os
 import re
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
-from sverify.engines import EnginePlugin, Profile, Runner, Setting
+import ibis.expr.datatypes as dt
+from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
+
+from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
 from sverify.engines.plan import RANGE_GUARD
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
-VERSIONS = ("10.40.102", "10.41.102", "10.42.104")
+VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
+
+#: The versions a run goes ahead on: Snowflake upgrades an account by itself, so
+#: a version in the range that is not one of `VERSIONS` warns. A later version
+#: found to change a value the profile states lowers the upper bound.
+VERSION_RANGE = (VERSIONS[0], "11.0")
+
+#: The behaviour change bundles that were enabled where the profile was checked.
+#: A bundle changes what an account computes without a new version.
+BUNDLES = ("2026_07",)
+_BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
 TARGET = "substrait-check-snowflake"
@@ -85,6 +100,18 @@ SETTINGS: tuple[Setting, ...] = (
             "the NULL placement of a key that states none, which the written SQL never leaves open"
         ),
     ),
+    # Not a parameter: `engine.enabled_bundles` reads it. An account may have any
+    # of `BUNDLES` disabled, or part of a release already.
+    Setting(
+        _BUNDLES_SETTING,
+        tuple(
+            ", ".join(c) or "none"
+            for n in range(len(BUNDLES) + 1)
+            for c in combinations(BUNDLES, n)
+        ),
+        "warn",
+        affects="what Snowflake computes, without a new version",
+    ),
 )
 
 
@@ -126,7 +153,12 @@ def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     # This package's own connection, once opened, has `engine.SESSION`.
     opened = engine.connection.cache_info().currsize > 0
     conn = session if session is not None else engine.connection() if opened else None
-    return engine.session_parameters(conn, names) if conn is not None else {}
+    if conn is None:
+        return {}
+    values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
+    if _BUNDLES_SETTING in names:
+        values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
+    return values
 
 
 def _is_session(obj: Any) -> bool:
@@ -155,6 +187,71 @@ def _restore(setting: Setting) -> str:
     v = setting.expected[0]
     value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
+
+
+#: The parameters the front-end assumes (`sverify_snowflake.sql`), at their defaults. No
+#: session shows a collation: a database, a schema, a table or a column may have one, and
+#: with it text compares otherwise.
+ASSUMES = (
+    f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
+    "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, no collation on the columns read "
+    "(DEFAULT_DDL_COLLATION unset)"
+)
+
+
+def _whole(cls: Any, nullable: bool | None = None) -> dt.Decimal:
+    return dt.Decimal(38, 0, nullable=nullable)
+
+
+class SnowflakeType(IbisSnowflakeType):
+    """Ibis's Snowflake types, with a number as Snowflake has it: `NUMBER` without
+    parameters is `NUMBER(38,0)`, and every integer type is a name of it. Ibis reads
+    a number of scale 0 as 64 bits."""
+
+    default_decimal_precision = 38
+    default_decimal_scale = 0
+
+    @classmethod
+    def _from_sqlglot_DECIMAL(
+        cls, precision: Any = None, scale: Any = None, nullable: bool | None = None
+    ) -> dt.Decimal:
+        p = 38 if precision is None else int(precision.this.this)
+        s = 0 if scale is None else int(scale.this.this)
+        return dt.Decimal(p, s, nullable=nullable)
+
+    _from_sqlglot_TINYINT = classmethod(_whole)
+    _from_sqlglot_SMALLINT = classmethod(_whole)
+    _from_sqlglot_INT = classmethod(_whole)
+    _from_sqlglot_BIGINT = classmethod(_whole)
+
+
+#: A name of the decimal type that states no precision: SQLGlot reads it as `(38, 0)`.
+_BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
+
+
+class SnowflakeColumn(SnowflakeType):
+    """The type names of a table's columns, as a schema file or a catalog states them. A
+    cast to `NUMBER` is one to `NUMBER(38,0)`, but a column listed as `NUMBER` may have
+    any scale: it is a decimal of unknown precision, which the lift refuses."""
+
+    @classmethod
+    def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
+        if _BARE_NUMBER.fullmatch(text.strip()):
+            return dt.Decimal(None, None, nullable=nullable is not False)
+        return super().from_string(text, nullable)
+
+
+def _lift(query: str, schemas: Any, semantics: str) -> Any:
+    """Snowflake's SQL lifted to a plan (`sverify_snowflake.sql`, no connection)."""
+    from sverify_snowflake.sql import lift_snowflake
+
+    return lift_snowflake(query, schemas, semantics)
+
+
+#: Snowflake's SQL front-end. `PROFILE` doesn't name it yet, so no dialect, command or
+#: dbt project reads Snowflake SQL through it (#3262).
+FRONT_END = SQLFrontEnd("snowflake", _lift, assumes=ASSUMES, types=SnowflakeColumn)
 
 
 #: What a route through this profile rests on, as its line names it.
@@ -226,6 +323,7 @@ PROFILE = EnginePlugin(
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,
+        version_range=VERSION_RANGE,
         settings=SETTINGS,
         translation=TRANSLATION,
         # One CURRENT_TIMESTAMP and CURRENT_DATE per statement (ruling 386 K4):

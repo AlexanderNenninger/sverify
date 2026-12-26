@@ -31,7 +31,11 @@ A running process may crash at any point, so the safety theorems cover it (with
 the plan deployed; a job of an older plan starts over with its own, which the
 model leaves out). Outside this model is a source that couldn't restore
 its table at the record's cursor: the rows up to it have changed, so the cursor
-names no state, and the source is numbered above the record. A cursor that
+names no state, and the source is numbered above the record. The model also
+differs for a source without a cursor whose first read after a restart has
+another digest than the record: `refreshW` resumes there too, and
+`no_needless_rewrite` says the next write is a change, where sverify computes
+the node again and replaces the table (#5880). A cursor that
 can't be recorded is replaced by the digest itself, for that commit.
 
 A job may store several nodes over one source, and each node is a process of
@@ -347,18 +351,6 @@ theorem record_appkey {log : List Commit} {r : Key} (h : record log = some r) : 
   | some c =>
     simp only [hf, Option.map_some, Option.some.injEq] at h
     exact ⟨c, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf, h⟩
-
-/-- A step that keeps the log and the table, and starts no write. -/
-theorem inv_of_keep {s t : World} (hs : Inv s) (hlog : t.log = s.log) (htbl : t.tbl = s.tbl)
-    (hws : ∀ i, (t.ws i).written = (s.ws i).written ∧ (t.ws i).last = (s.ws i).last)
-    (hp : ∀ o, Pending t o → Pending s o) : Inv t := by
-  refine ⟨?_, fun o ho => ?_, fun i hi => ?_⟩
-  · have := hs.1; unfold TblOK at this ⊢; rw [hlog, htbl]; exact this
-  · have := hs.2.1 o (hp o ho); unfold OutOK at this ⊢; rw [hlog, htbl]; exact this
-  · obtain ⟨hw, hl⟩ := hws i
-    rw [hw] at hi
-    obtain ⟨k, hk, hk2, hk3⟩ := hs.2.2 i hi
-    exact ⟨k, by rw [hl]; exact hk, by rw [hw]; exact hk2, by rw [hlog]; exact hk3⟩
 
 theorem sameOf_iff {r : Key} {k : Bool} {w : Writer} :
     sameOf r k w = true ↔ r.plan = w.plan ∧ k = true ∧ r.dig = w.c := by

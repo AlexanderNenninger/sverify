@@ -69,6 +69,14 @@ translation numbered a left join's input and read it twice, and the two
 reads could number the rows differently
 ([#3072](https://github.com/AlexanderNenninger/sverify/issues/3072)).
 
+Snowflake's written SQL is tested, not proved. `Engine.snowflake_sound` is
+about the plan its lowering writes, and the `sverify-snowflake` package's
+writer doesn't take its SQL from that lowering yet
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). A
+Snowflake row becomes `proved` again only where the lowering has an entry for
+it that the soundness theorem covers, and the SQL that runs is taken from that
+entry.
+
 ## Kernel-checked
 
 This table lists the top-level theorems and what each rests on beyond Lean's
@@ -101,6 +109,10 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `Engine.polars_soundRuns` | D77's branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (`Engine.RunsWritten`), is one its approximate table allows (`ProfileTable.approx`), where the plan clause the checker decides holds (`Engine.loweredPlanB`) and the lowered expressions reach only entries exact under Lean's functions (`Rel.leanB`); joined with `Engine.polars_sound` by `Engine.polars_sound_join`; the checker decides a plan's branch on request (`Engine.branchB`, `d77_branch`, ruling 366), and a default verdict rests on branch (ii) | `Polars/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.spark_soundRuns` | … for Spark, joined with `Engine.spark_sound` by `Engine.spark_sound_join`; its ordered `first`, `last` and `array_agg` rest on the writer's sort ([trusted](#trusted)) | `Spark/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.duckdb_soundRuns` | … for DuckDB (default settings), joined with `Engine.duckdb_sound` by `Engine.duckdb_sound_join`; its branch, too, is decided on request | `DuckDB/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.runs_exact_allowed` | An engine's run on the exact route (`Request.exactRoute`) is a result the reference allows, from the engine's branch (i) claim (`Engine.SoundRuns`) and the checker's decision; `<engine>_runs_exact_allowed` states it for each engine | `Statements.lean` | propext, Classical.choice, Quot.sound |
+| `ContractCheck.verified_polars_runs_exact` | A verified postcondition holds on Polars's run on the exact route, on the reference's verdict (`keys_polars_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_spark_runs_exact` | A verified postcondition holds on Spark's run on the exact route, on the reference's verdict (`keys_spark_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_duckdb_runs_exact` | A verified postcondition holds on DuckDB's run on the exact route, on the reference's verdict (`keys_duckdb_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.contract_sound_runsWritten` | A proved contract holds on an engine's run on branch (i), given `Engine.RunsWritten`, with no transfer check and the float side condition over the approximate table; the census (`sverify_dev.d77_census`) reports which catalogue plans branch (i) covers | `LoweredRuns.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.transfer_of_noDouble` | A result a table allows for a plan without doubles, the portable semantics allows, where the table with the portable profile's choices at the options only doubles read (`floatOnlyOptions`) transfers (`transferB`) | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.floatOpenSafeP_of_noDouble` | … and such a plan without open measures is `Rel.FloatOpenSafeP` over the table | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
@@ -131,7 +143,8 @@ What a test checks and no proof does.
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
 | The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
-| Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. No Lean theorem states it | `python/tests/test_retention.py`: `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
+| Each commit of a refresh is decided against the record it replaces, which `Refresh.Sources.forward` assumes: a write fails where the sink's record is no longer the one that was read. `Sink._commit` decides as `Refresh.next` for one source and as `Refresh.Sources.order` for several | `python/tests/test_io_delta_race.py` and `python/tests/test_io_iceberg_race.py`: `test_an_older_write_does_not_land_on_a_newer_state`; `python/tests/test_refresh_next.py`: `test_commit_decides_as_next`, `test_commit_decides_as_order_over_two_sources` |
+| Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). With the open buckets, these rows are a full recompute over every row the source received, less the deletes at or after the watermark: `Retention.expiry_sound` proves it for one batch, and repeating it over a stream of batches is trusted. A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. `Retention.final_stable` proves over a stream without expiries that the rows of a final bucket don't change. No Lean theorem states the other claims over a stream | `python/tests/test_retention.py`: `test_retention_matches_a_full_recompute`, `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
 ### Renderings
 
@@ -267,6 +280,7 @@ place, and what retires it.
 | opaque, `implemented_by`, unsafe def | `evalSparkSem`, `evalSparkFn`, `evalSparkAgg`, `evalSparkSemImpl`, `evalSparkFnImpl`, `evalSparkAggImpl` | `engines/spark/Sverify/Spark/LiftSearch.lean` | Spark's lift surface's, the same | |
 | opaque, `implemented_by`, unsafe def | `evalProfile`, `evalBoxes`, `evalUnFn`, `evalBinFn`, `evalHints`, `evalSchemas`, `evalProfileImpl`, `evalBoxesImpl`, `evalUnFnImpl`, `evalBinFnImpl`, `evalHintsImpl`, `evalSchemasImpl` | `engines/Sverify/Engines/LoweringSearch.lean` | The lowering generator's, the same | |
 | opaque, `implemented_by`, unsafe def | `evalEngines`, `evalEnginesUnsafe` | `SubstraitLean/Obligations.lean` | The engine profiles' evaluation while the obligations elaborate | |
+| opaque, `implemented_by`, unsafe def | `evalCites`, `evalCitesUnsafe` | `SubstraitLean/Manifests.lean` | The names of the theorems the manifests cite, evaluated while the checker is built (`with_axioms%`) to list the axioms they rest on | |
 | sorry | `checkGenerated` | `engines/Sverify/Engines/Generated.lean` | With `check_generated` off (a plain `lake build`, every editable install), the generated entries' proofs are `sorryAx`; CI, the wheels and `poe check-proofs` check them. `substrait-check --build` says which build it is (`generated proofs checked` or `unchecked`); the report records it as `checker.generated_proofs`, and `str(report)` says "proved by a checker whose generated proofs are unchecked" for the second | |
 | compiled checker | `partial def` on the evaluation path, IO, `Lean.Json` | `SubstraitLean/`, `SubstraitCheck.lean`, `Main.lean` | The compiled code runs what the definitions state; a `partial def` is opaque to proofs | |
 | CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the portable profile's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
@@ -274,8 +288,10 @@ place, and what retires it.
 | ε path | `sameLibm`, `opExtra` | `engines/Sverify/Engines/Tables.lean`, `SubstraitLean/Epsilon.lean` | An elementary function without an `elemUlps` entry on an engine with `sameLibm` (DuckDB and Polars) gets no error beyond the portable profile's, whose value is the checker's host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with `Report.from_json`, or a proof from the cache ([#3718](https://github.com/AlexanderNenninger/sverify/issues/3718)). The report records that host as `checker.platform` and `checker.libm` ([#3794](https://github.com/AlexanderNenninger/sverify/issues/3794)) | No zero bound on another host ([#3654](https://github.com/AlexanderNenninger/sverify/issues/3654)) |
 | ε path | `sizeBound`, `sizedOrders`, `ownSize` | `SubstraitLean/Epsilon.lean` | An engine's `SUM` or `AVG` has at most three times the size of its values, so an operation on it that stays finite there runs without its check against an infinity. The bound is `FloatBounds.StdModel.FitSum.size` and `FitSum.mean_size`, over the reals; that `sizeBound` states them in the core's codes is read, not proved. It holds of a run whose sum does not overflow, which the aggregate's own check decides; where `3 · 2⁶⁴ · B` is in range, as for values that fit an integer or a decimal type, no sum of up to `2⁶⁴` of them overflows (`FloatBounds.StdModel.TreeSum.fitSum`), and no check is needed. Under an engine's own verdict, where no check runs, the size is read only up to `ownSize`, `2¹²⁸`, where `fitSum` rules an overflow out, and it answers only whether a value leaves its integer or decimal type (`Issue.leavesType`) | A lemma that carries `FitSum` to the core's codes, as `FloatBridge.FloatSums.sumBound` does for the error |
 | ε path | `"epsilon"`, `"rows_exact"`, `"margin_checks"` | `SubstraitLean/Epsilon.lean`, `core/Sverify/Core/MarginCheck.lean` | The [float bounds](float-bounds.md) and the threshold rule feed the per-engine verdict and the run-time checks; `check_proved_sound` covers the analysis without them | A second lemma that covers them |
-| dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and the `zero_sign` of a class pick (`agg.order`) or of an outermost `+` or `-` of doubles (`fp.arith`) whose column is read only up to its class: under a tie-down, or by a comparison with a literal (`memberRead`, rulings 301 and 517) | A lemma that a read outside `liveReads` can't change the output up to its observation |
-| Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request, checker binary and loaded manifests, read only from files the user alone can write, so the cache's writers are trusted as the checker is ([how-to-command-line.md](how-to-command-line.md)); a checker named by the environment or a plugin; a manifest named by a plugin, whose rows say what its engine computes: the checker checks their form and the names in them, counts their proofs as tests, and believes the rest; a report read back from a file | |
+| manifest | `header.seal`, `Profile.manifest` | `engines/Sverify/Engines/Manifest.lean`, `python/src/sverify/_plugins.py` | That the file a plugin names is the one a build printed. The checker recomputes the seal, a SHA-256 of the contents (toolchain, model and generated-proofs setting included), and refuses a file edited, cut short or merged since. The seal doesn't show that such a build ran or that its proofs were checked, and it has no key, so whoever writes the file can compute it: that rests on the package's publisher, as a plugin's checker binary does. A report names each manifest by package and seal (`checker.manifests`), so that a rebuild that gives the same seal confirms the file | |
+| manifest | `header.model`, `Manifest.claimProblem?` | `SubstraitLean/ManifestLoad.lean` | That the model a manifest's theorems are about is this checker's: a manifest that cites a theorem is refused unless it states the hash of the checker's own model (`substrait-check --model`). One that cites none loads under any model. That its options mean here what they meant where it was printed is trusted: the checker checks only that it knows their names. While the format is a preview, its proofs count as tests | |
+| dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, a comparison's or a key's NaN and zeros where no compared value may hold a double (`holdsDouble`, `doubleKeys`), a call of `cmp` that reads no value (`IS NULL`, `NOT`, `AND`, `OR`: `Ctor.valueBlind`), which no table gives another value (proved: `CallExtra.false_of_valueBlind`, `Impl.Within.un_valueBlind`, `Impl.Within.bin_valueBlind`), and the `zero_sign` of a class pick (`agg.order`) or of an outermost `+` or `-` of doubles (`fp.arith`) whose column is read only up to its class: under a tie-down, or by a comparison with a literal (`memberRead`, rulings 301 and 517) | A lemma that a read outside `liveReads` can't change the output up to its observation |
+| Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request, checker binary and loaded manifests, read only from files the user alone can write, so the cache's writers are trusted as the checker is ([how-to-command-line.md](how-to-command-line.md)); a checker named by the environment or a plugin; a manifest named by a plugin, whose rows say what its engine computes: the checker checks their form and the names in them and believes the rest. It counts their proofs as proofs only where the header says that the build checked the generated ones and lists no axiom outside `trustedAxioms`. Nothing checks that the build ran, that the file is what it printed (the seal finds accidents, and whoever writes a file can compute it), or that the reader inverts the printer; a report read back from a file | |
 | Python glue | `Report.verdict`, `Report._proved`, `Report._verified`, `Report._unproved_reasons` | `python/src/sverify/report.py` | The one place that decides proved from the report's fields: every postcondition `portable` (or `checked`, for `_verified`), and no `errors`, `_transfer`, `needs` or `floats_unmet`. `python/tests/test_trusted_base.py` fails where another module reads `portable` | |
 | Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first, in which a relation's rows change only when dbt builds it ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)). A `ref`'s or `source`'s date and timestamp columns are assumed inside the portable profile's dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (`Connection.put`) and nothing checks under dbt, where dbt reads them ([temporal](portable-semantics.md#temporal)) | |
 | Python glue | `Lenses.reads_members`, `routes.reproducibility` | `python/src/sverify/observation.py`, `python/src/sverify/routes.py` | The step from an observation to a level of determinism (D48): an observation that reads one zero and one NaN (`zeros="canon"`, `floats="plan"` or a tolerance) is met by `Report.deterministic`, the class level (`check_class_determined_sound`, and `check_class_determined_determined` for `Rel.DeterminedUpTo` at `Obs.classes`); one that reads the members asks for the exact level (`check_deterministic_sound`, `check_deterministic_determined`). The bridge from `Row.canon` to `Relation.Equiv` is proved (`Relation.Equiv_classes_of_canon_perm`); what stays trusted is that the kinds the Python side passes read every column that may hold a double as a double (`Relation.DoublesKinded`) | `Rel.kinds_sound` (`core/Sverify/Core/Kinds.lean`) gives a result's kinds; the lemma that they meet `DoublesKinded`, and `data.HasKinds` beside `DataMeets`, are not yet proved |
@@ -300,7 +316,7 @@ place, and what retires it.
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
 | Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the portable profile's raises, except a raise inside a window, and one on a join pair that the key index skips | |
 | Polars's divided `AVG` | `decimal_div`, `decimal_div_half_away` | `engines/polars/src/sverify_polars/expr.py`, `shims.py` | A decimal `AVG` runs as the quotient `DecimalAvg.divideFirst` writes. The theorem (`Rel.polars_sound_divided`) is about the plan Lean rewrites, and Python computes the same quotient on its own, compared by tests (`engines/polars/tests/test_polars_decimal.py`) | The plan that runs comes from the checker, rewritten ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)) |
-| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `Profile.settings`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner, dialect and settings, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry is taken as written where it says how the engine's plans are lowered (`LoweredEntry`): the lowering and the theorems it cites for leaving out checks are not tied to its `Engine` | |
+| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `Profile.settings`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner, dialect and settings, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites for leaving out checks (`guardFree`, `marks`) are taken as written: that they are about its `Engine` is not checked | |
 | engines | DuckDB 2.0, Polars 2.2, Spark 4.3 | | That the engine returns a result its table allows for the plan it is given (`Engine.Runs`, [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)) | Each engine's facts and replays test it |
 | Python glue | `NATIVE_VERDICT`, `EngineProfile.ownVerdict` | `python/src/sverify/plan_json.py`, `engines/Sverify/Engines/Tables.lean` | For an engine that states `ownVerdict` (DuckDB alone), a verdict under its own semantics stands for its own run. Beyond the lift's rows, that trusts that the engine reads the SQL text as sverify's parser does, and that the engine package's runner runs that text unchanged on the native route | |
 | frontends | The Ibis producer, the SQLGlot lift, the request builder | `python/src/sverify/ibis_substrait/`, `python/src/sverify/sql_lift/`, `python/src/sverify/contracts.py` | That the plan is the one the user meant | |
@@ -376,6 +392,12 @@ Sverify's words claim no more than these theorems give
   no integer or decimal `SUM` of an aggregate leaves its type
   (`Rel.assumedSites_of_sumWraps`,
   [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - `proved_with_checks` also rests on the check of a `SUM` for the issues that
+    happen only where a `SUM` leaves its type (the answer's `rests_on`,
+    [#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)). Where
+    no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
+    happens (`check_unmarked_issues_sound`), so nothing more is trusted than
+    for the `SUM` itself.
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
@@ -474,7 +496,12 @@ Sverify's words claim no more than these theorems give
   is their outside evidence, as the DuckDB replay is DuckDB's.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
-  widths live in the parser.
+  widths live in the parser. The proof of a later step trusts these decimal
+  types: the table that stands for an earlier step's result declares them
+  ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)). No
+  theorem states that a value has no more digits than its type; the tests
+  compare the types with the largest values
+  (`python/tests/test_step_types.py`).
 - A generated lift or lowering entry proves that its template agrees with
   the engine's model (`DuckFn.eval .duckdb f`, the profiles). The template
   and the model are written from the same facts, so a wrong fact gives a
@@ -562,16 +589,32 @@ Sverify's words claim no more than these theorems give
   orders it greatest. So their writers refuse a sort key that holds a list:
   in an `ORDER BY`, a window's order or an ordered aggregate
   ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)).
-  Under `semantics="polars"`, `"spark"` or `"substrait"`, the order of lists
-  is not the portable profile's. There the checker proves nothing of such a plan
-  (`Epsilon.listSortKey`).
+
+- The options of a sort key's order. The core sorts by one fixed order, `Value.le`,
+  under every table, so no theorem has a hypothesis on how a profile orders NaN
+  and the zeros of a double key, or a NULL element of a list key. The hypotheses
+  of the statements are the options in `Rel.reads`. For a sort, those are where
+  NULL keys go and `clustered`. The checker adds a condition of its own by the
+  kinds of the keys (`Epsilon.sortKeyReads`): `nan_order` and `zero_sign` where a
+  key may hold a double, and `list_null_order` where it may hold a list or a
+  struct. A key of unknown kind counts as both. The condition only withholds
+  verdicts: the report names these options among those the plan depends on, and
+  under a profile whose table differs from the portable one at any of them, the
+  checker proves nothing of the plan. That is so for lists under
+  `semantics="polars"` and `"spark"`, and for doubles and lists under
+  `"substrait"`.
 
 - The size hypothesis. It bounds three sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's
     strings hold fewer than 2³² bytes.
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
-    is a 64-bit integer (`Rel.sumRows`).
+    is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
+    the relation (`aggCap`), so a `COUNT` is below 2⁶³, and a double `SUM` or
+    `AVG` of values with a known range is at most 2⁶³ times the largest of
+    them. Where that rules out an overflow to infinity, the report lists no
+    check for it. An engine leaves its own check out only where its own range
+    shows the result finite ([float bounds](float-bounds.md)).
 
   No machine's memory holds more. Spark's ranking functions are tighter: they
   keep 32-bit counters (Spark v4.3.0, read from its source) and raise
@@ -621,7 +664,8 @@ Sverify's words claim no more than these theorems give
   printers (`Pretty.lean`, `python/src/sverify/sql/`) and the Polars
   translator. A shimmed plan's `isNum`, written as `IS NOT NULL`, is
   included. The interpreters of the generated lowering tables are among
-  them. `sverify/sql/lowering.py` writes a DuckDB template as SQL.
+  them. `sverify/sql/lowering.py` writes a DuckDB or Spark template as SQL, and
+  each engine's `dialect.py` the calls that engine spells its own way.
   `sverify_polars/lowering.py` writes a Polars template as a `pl.Expr`
   (#271).
 
@@ -825,6 +869,15 @@ Sverify's words claim no more than these theorems give
   properties it asserts: each write commits its rows and its record
   together, and nothing else writes its table (ruling 430). Sverify reads
   the record before and after the rows and resumes only if they agree.
+- A source recognised by a digest. A source that can't restore its table from a
+  cursor has its sink record a digest of the source's schema and rows
+  (`content_digest`). A restarted job whose first read has an equal digest
+  resumes from the sink, and sverify trusts that the contents are the same. The
+  digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
+  hashes of the rows, each with the text of its lists and structs. Different contents can share that sum, which is unlikely
+  by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
+  against someone who builds rows to collide. A different digest only costs a
+  recompute.
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is

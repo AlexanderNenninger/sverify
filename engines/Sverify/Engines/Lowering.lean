@@ -426,16 +426,6 @@ theorem Lowering.argsOk_hof {p : Profile} {L : Lowering p} {f : HoFn} {l b : Exp
       simp only [Value.dbl_list] at hl; exact hl _ hx
     · exact hr v hv
 
-theorem Lowering.exactOn_un {p : Profile} {L : Lowering p} {f : UnFn} {a : Expr}
-    {en : UnEntry p f} (hen : L.un f = some en) (h : L.exactOn (.un f a) = true) :
-    en.exact = true ∧ L.exactOn a = true := by
-  simpa [exactOn, hen] using h
-
-theorem Lowering.exactOn_bin {p : Profile} {L : Lowering p} {f : BinFn} {a b : Expr}
-    {en : BinEntry p f} (hen : L.bin f = some en) (h : L.exactOn (.bin f a b) = true) :
-    en.exact = true ∧ L.exactOn a = true ∧ L.exactOn b = true := by
-  simp only [exactOn, hen, Option.all_some, Bool.and_eq_true] at h; exact ⟨h.1.1, h.1.2, h.2⟩
-
 /-- **`exactOn` at one row** (ruling 296): each binary entry the expression uses agrees with
 the reference on the values its arguments take at `row`, which an exact entry does at every
 row (`Lowering.exactRow_of_exactOn`) and a one-sided one where its raise cannot fire. Unary
@@ -1132,14 +1122,6 @@ def Lowering.lowerRelWith {p : Profile} (L : Lowering p) (keep : String → Bool
 
 /-- A plan lowered with the table: every expression lowered. -/
 def Lowering.lowerRel {p : Profile} (L : Lowering p) (r : Rel) : Rel := r.mapExprs L.lowerE
-
-/-- With every guard kept, `lowerWith` is `lower` and `lowerRelWith` is `lowerRel`. -/
-theorem Lowering.lowerWith_all {p : Profile} (L : Lowering p) : L.lowerWith (fun _ => true) = L.lower :=
-  rfl
-
-theorem Lowering.lowerRelWith_all {p : Profile} (L : Lowering p) :
-    L.lowerRelWith (fun _ => true) = L.lowerRel :=
-  rfl
 
 /-- **A lowered plan runs correctly on the engine, or raises.** Unless one of
 its expressions raises on a row the engine evaluates it on, the engine's

@@ -6,7 +6,7 @@ Windows, a timer interrupts the main thread through SIGINT instead), which stops
 requests and is never caught by user code that catches `Exception`. A
 watchdog thread ends the process if the main thread does not get back to
 Python in time (a long native call). The memory budget is DuckDB's
-`memory_limit` with a spill directory (`sverify._duckdb.limits`).
+`memory_limit` with a spill directory (`sverify_duckdb.database.limits`).
 """
 
 from __future__ import annotations

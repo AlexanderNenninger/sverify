@@ -16,11 +16,11 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify._scan import Resident
 from sverify.engine import put_table
 from sverify.incremental import Pipeline
 from sverify.io import Changes
 from sverify.plan_json import Unsupported
+from sverify_duckdb.database import Resident
 
 SCHEMA = pa.schema([("k", pa.int64()), ("ts", pa.timestamp("us"))])
 #: Moved by a day, the timestamp lands in the year 10000: moving it does not

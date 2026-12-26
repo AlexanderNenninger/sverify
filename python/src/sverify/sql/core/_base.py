@@ -10,7 +10,7 @@ import math
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -343,6 +343,11 @@ class Dialect:
 
     def cast(self, sql: str, kind: Kind) -> str:
         return f"CAST({sql} AS {self.type_name(kind)})"
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """Raise `Unsupported` if a table's column cannot have this kind, as `type_name` says.
+        A dialect that reads a type it doesn't write overrides this."""
+        self.type_name(_asked(kind, self.decimals))
 
     def result_kind(self, kind: Kind | None) -> None:
         """Raise `Unsupported` if a result column cannot have this kind."""
@@ -1954,31 +1959,24 @@ def _get(ks: list, i: int) -> Any:
     return ks[i] if i < len(ks) else None
 
 
-def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
-    if v is None:
+def _lean_lit_kind(e: Lit) -> LeanKind:
+    """`litKind`: a constant's kind is its value's. An interval is an integer of
+    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    if e.value is None:
         return "other"
-    if isinstance(v, bool):
-        return "bool"
-    # A list's, from its first element (`.list (v :: _)`); an empty one says nothing.
-    if isinstance(v, tuple):
-        return Lst(_lean_lit_kind(v[0])) if v else "other"
-    return "str" if isinstance(v, str) else "int"
-
-
-def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
-    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
-    date and a decimal from an integer."""
-    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
-        return lean_expr_kind(e, cols)
+    if isinstance(e.value, tuple):
+        elem = e.kind.elem if isinstance(e.kind, Lst) else None
+        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+    if e.kind in (None, "interval"):
+        return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
     """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
     `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = _branch_kind(a, cols)
-    return _branch_kind(b, cols) if k == "other" else k
+    k = lean_expr_kind(a, cols)
+    return lean_expr_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2006,8 +2004,8 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return "int"
         case Un(op="dtof"):
             return "float"
-        case Lit(value=v):
-            return _lean_lit_kind(v)
+        case Lit():
+            return _lean_lit_kind(e)
         case Field(index=i):
             return cols[i] if i < len(cols) else "other"
         case Un(op="neg", arg=a):
@@ -2052,7 +2050,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=t, orelse=o):
             k = lean_expr_kind(t, cols)
             if k == "other":
-                return _branch_kind(o, cols)
+                return lean_expr_kind(o, cols)
             return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
@@ -2107,6 +2105,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
                 return "interval"
             return ka if ka in ("time", "interval") or kb is None else kb
         case Bin(op="mul" | "greatest" | "least", left=a, right=b):
+            if e.op != "mul" and _only_null(a):
+                a, b = b, a
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
@@ -2117,8 +2117,32 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
+            if _only_null(t):
+                t, o = o, t
             kt = expr_kind(t, cols)
+            if _only_null(o):
+                return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
+
+
+def _nulls_at(e: Expr, k: Kind) -> Expr:
+    """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
+    if isinstance(e, If):
+        return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
+    if isinstance(e, Bin):
+        return replace(e, left=_nulls_at(e.left, k), right=_nulls_at(e.right, k))
+    return Lit(None, k)
+
+
+def _only_null(e: Expr) -> bool:
+    """A `NULL` constant, or a `CASE`, `greatest` or `least` of nothing else. Its kind says little:
+    the checker writes a `NULL` without a type as an integer, so beside another operand it has that
+    one's (#5504)."""
+    if isinstance(e, If):
+        return _only_null(e.then) and _only_null(e.orelse)
+    if isinstance(e, Bin) and e.op in ("greatest", "least"):
+        return _only_null(e.left) and _only_null(e.right)
+    return isinstance(e, Lit) and e.value is None
 
 
 # --------------------------------------------------------------------------
@@ -2293,8 +2317,7 @@ _ARITHMETIC_FNS = (
 
 def _declared_double(fns: dict[int, str], j: Any) -> bool:
     """`Parse.doubleJ`: does the JSON expression `j` declare a double, though
-    its parsed expression may be a double's code, which `lean_expr_kind`
-    calls an integer (#205, #341)?"""
+    its parsed expression may not say so, as a typed `NULL` (#205, #341)?"""
     if not isinstance(j, dict):
         return False
     if isinstance(lit := j.get("literal"), dict):
@@ -2349,6 +2372,19 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
             lean, sql = _type_kinds(elem)
             return Lst(lean), Lst(sql)
     return "other", None
+
+
+def _asked(kind: Kind | None, decimals: bool) -> Kind:
+    """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
+    every dialect has, stands for a type the model doesn't know (a binary column), and for a
+    decimal without `decimals` (`Dialect.decimals`). There `type_name` refuses the arithmetic,
+    not a type the engine lacks, so the column is still read; the exception goes when the last
+    dialect computes decimals."""
+    if isinstance(kind, Lst):
+        return Lst(_asked(kind.elem, decimals))
+    if kind is None or (isinstance(kind, Dec) and not decimals):
+        return "int"
+    return kind
 
 
 def _lean_type_kind(ty: Any) -> LeanKind:
@@ -3300,8 +3336,7 @@ class _Parser:
                     "add", "subtract", "multiply", "divide", "modulus", "negate", "abs", "power",
                     "floor", "ceil", "round", *DOUBLE_FNS,
                 )  # fmt: skip
-                # A double literal is its code in Lean, which `lean_expr_kind`
-                # calls an integer; its declared kind says double (`doubleJ`).
+                # A `NULL` of a double says so only by its declared kind (`doubleJ`).
                 has_float = any(
                     lean_expr_kind(e, cols.lean) == "float" or _declared_double(self.fns, a)
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -4377,8 +4412,7 @@ class _Parser:
             sort = (SortKey(by.index, name == "arg_max", False),)
             keep = Un("not", Un("is_null", by))
             cond = keep if cond is None else Bin("and", cond, keep)
-        # A double constant is its code, which `lean_expr_kind` calls an
-        # integer (#205): its declared kind says double (#341).
+        # A `NULL` of a double says so only by its declared kind (#205, #341).
         value_args = args[:1] if len(args) == 2 and name != "count" else args
         k = (
             "float"
@@ -5448,6 +5482,8 @@ class _Writer:
     one, numbered by its keys, and ties are open as `Rel.Allowed` leaves them.
     Below a window or an ordered aggregate it is on again: they read the
     ordinal."""
+    enums: Mapping[str, Collection[str]] = field(default_factory=dict)
+    """The columns of each table to read as text (`to_sql`)."""
     binds: list[tuple[str, str]] | None = None
     """While a projection's expressions are written: the subexpressions bound once
     as columns of a layer below it, as (name, SQL); None elsewhere."""
@@ -5630,6 +5666,15 @@ class _Writer:
             kept.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
         return self.select(kept, d.subquery(self.select(items, join), a))
 
+    def as_text(self, column: str, kind: Kind | None) -> str:
+        """The table's `column`, an `ENUM` or a list of one, as the text the plan holds."""
+        if kind is None:
+            raise WriterUnsupported(
+                f"column {column} holds an ENUM inside another type, which has no cast to text; "
+                "cast it to text in a view, and verify the query over that"
+            )
+        return self.d.cast(self.d.quote(column), kind)
+
     def rel(self, r: Rel, ordered: bool) -> str:
         d = self.d
         n = arity(r)
@@ -5658,10 +5703,20 @@ class _Writer:
                 if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
+                read = [i for i in range(n) if keep is None or i in keep]
+                for i in read:
+                    try:
+                        d.read_kind(r.kinds[i])
+                    except Unsupported as e:
+                        where = f"column {columns[i]} of table {'.'.join(name)}"
+                        why = f"{where}: {e.why}"
+                        raise Unsupported(f"{where}: {e}", hint=e.hint, why=why) from e
+                enums = self.enums.get(".".join(name), ())
                 items = [
-                    f"{d.quote(col)} AS {self.c(i)}"
+                    f"{self.as_text(col, r.kinds[i]) if col in enums else d.quote(col)} "
+                    f"AS {self.c(i)}"
                     for i, col in enumerate(columns)
-                    if keep is None or i in keep
+                    if i in read
                 ]
                 if ordered:
                     ordinal = d.row_ordinal()
@@ -7069,6 +7124,8 @@ class _Writer:
             case Bin(op="greatest" | "least" as op, left=a, right=b):
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
+                if k := kind(e):
+                    a, b = (_nulls_at(x, k) if _only_null(x) else x for x in (a, b))
                 ka, kb = kind(a), kind(b)
                 k = ka or kb
                 d.require_ordered(k)
@@ -7104,6 +7161,7 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
+                t, o = (_nulls_at(x, k) if k and _only_null(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
@@ -7673,6 +7731,7 @@ def to_sql(
     unchecked: dict | None = None,
     finite: Finite = True,
     rows: Literal["sequence", "multiset"] | None = None,
+    enums: Mapping[str, Collection[str]] | None = None,
 ) -> str:
     """SQL for a Substrait JSON plan, with the semantics `Rel.eval` gives it.
 
@@ -7724,6 +7783,10 @@ def to_sql(
             `±∞` (`Dialect.finite`), the portable profile's precondition (#575).
             Default: True; False for a plan verified with
             `semantics="duckdb"`.
+        enums: The columns of each table that its engine holds as an `ENUM`
+            and the plan as text. The SQL casts them to text where it reads
+            the table, since the engine orders an `ENUM` by its values'
+            positions (#5657). Default: None.
 
     Returns:
         One SQL query in the dialect. It reads the plan's tables by their
@@ -7775,6 +7838,7 @@ def to_sql(
         json.dumps(unchecked),
         finite,
         rows,
+        frozenset((t, frozenset(cs)) for t, cs in (enums or {}).items()),
         PRUNE_COLUMNS,
         checker_build(),
     )
@@ -7790,6 +7854,7 @@ def to_sql(
         unchecked,
         finite,
         rows,
+        enums or {},
     )
     with _WRITTEN_LOCK:
         _WRITTEN[key] = sql
@@ -7831,6 +7896,7 @@ def _write(
     unchecked: dict | None,
     finite: Finite,
     rows: Literal["sequence", "multiset"],
+    enums: Mapping[str, Collection[str]],
 ) -> str:
     """`to_sql`'s writing, unmemoized."""
     if not guards:
@@ -7848,7 +7914,7 @@ def _write(
         )
     for k in kinds(p.root):
         dialect.result_kind(k)
-    w = _Writer(dialect, deterministic, seq=rows == "sequence")
+    w = _Writer(dialect, deterministic, seq=rows == "sequence", enums=enums)
     w.equated = _equated(p.root, w.sources)
     w.keyed_by_risk = _keyed_by_risk(p.root, w.sources)
     w.native = p.native

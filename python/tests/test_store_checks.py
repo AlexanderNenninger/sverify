@@ -167,9 +167,9 @@ def test_the_overlay_reads_a_base_table_duckdb_holds():
     overlay connection a request's own name binds; the overlay reads it where
     it is, in the process's database."""
     pytest.importorskip("sverify_duckdb")
-    from sverify._scan import Resident
     from sverify._state import Merger
     from sverify_duckdb import DuckDBStore
+    from sverify_duckdb.database import Resident
 
     con = sv.connect("duckdb")
     rows = table([(1, 30), (2, 7)])

@@ -53,6 +53,28 @@ CASES: dict[str, tuple[pa.Table, list[int]]] = {
 #: nested keys (ruling 403, amendment D, D-3).
 FLAT = ("doubles", "strings", "two columns", "no rows")
 
+#: Values an engine's hash can take for one another, though a query tells them
+#: apart (#6086).
+ALIKE: dict[str, list[pa.Array]] = {
+    "NULL and the empty list": [pa.array([v], pa.list_(pa.int64())) for v in (None, [], [None])],
+    "where a list ends": [
+        pa.array([v], pa.list_(pa.list_(pa.int64()))) for v in ([[1], [2]], [[1, 2]], [[1, 2], []])
+    ],
+    "NULL and the empty map": [
+        pa.array([v], pa.map_(pa.int64(), pa.int64())) for v in (None, [], [(1, None)])
+    ],
+    "NULL and a struct of NULL": [
+        pa.array([v], pa.struct([("a", pa.int64())])) for v in (None, {"a": None})
+    ],
+}
+
+#: A condition in DuckDB's SQL with DuckDB's meaning, by a table and the values
+#: of `x` it keeps: NaN is above every number, `//` divides integers.
+CONDITIONS: tuple[tuple[str, pa.Table, list[object]], ...] = (
+    ("x > 1", pa.table({"x": [0.5, 2.0, NAN, None]}), [2.0, NAN]),
+    ("x // 2 = 1", pa.table({"x": [1, 2, 3, 4, None]}), [2, 3]),
+)
+
 #: A check: the operation, what it gives, and what it should give.
 Check = tuple[str, Callable[[], object], object]
 
@@ -226,6 +248,38 @@ def _reads(store: Store[Any], directory: str) -> Iterator[tuple[str, Check]]:
     )
 
 
+def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
+    """`content_digest` and `filter_rows`, each where the store gives an answer."""
+    for case, (t, _) in CASES.items():
+        if (digest := store.content_digest(t)) is None:
+            continue
+        back = t.take(pa.array(range(t.num_rows - 1, -1, -1), pa.int64()))
+        yield case, ("content_digest", lambda b=back: store.content_digest(b), digest)
+        others = {
+            "a row less": t.slice(1),
+            "a row twice": pa.concat_tables([t, t.slice(0, 1)]),
+            "a column renamed": t.rename_columns([f"{c}_" for c in t.column_names]),
+        }
+        for what, other in others.items():
+            if other != t:
+                same = (lambda o=other, d=digest: store.content_digest(o) == d, False)
+                yield f"{case}, {what}", ("content_digest", *same)
+    for case, values in ALIKE.items():
+        one, *others = (store.content_digest(pa.table({"k": v})) for v in values)
+        if one is not None:
+            yield case, ("content_digest", lambda d=one, o=others: d in o, False)
+    for where, t, kept in CONDITIONS:
+        if store.filter_rows(t, where) is not None:
+            want = (t.schema, Counter(value_key((x,)) for x in kept))
+
+            def got(t: pa.Table = t, where: str = where) -> object:
+                rows = store.filter_rows(t, where)
+                assert rows is not None
+                return rows.schema, _bag(rows)
+
+            yield where, ("filter_rows", got, want)
+
+
 def problems(store: Store[Any]) -> list[str]:
     """One line for each check `store` fails: the operation, the case, what it
     gave and what it should give. `read` is checked where the store has one."""
@@ -241,6 +295,7 @@ def problems(store: Store[Any]) -> list[str]:
             yield f"  {op} ({case}) gives {got}, not {want}"
 
     out = [p for case in CASES for c in _operations(store, case) for p in run(case, c)]
+    out += [p for case, c in _contents(store) for p in run(case, c)]
     if type(store).read is not Store.read:
         with TemporaryDirectory() as directory:
             out += [p for case, c in _reads(store, directory) for p in run(case, c)]

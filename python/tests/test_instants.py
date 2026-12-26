@@ -19,11 +19,11 @@ from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
-from sverify import _duckdb
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engines import ENGINES
 from sverify.ibis_substrait import to_substrait_json
 from sverify.io import DeltaSink, DeltaSource, from_query
+from sverify_duckdb import database
 
 U = lambda *a: dt.datetime(*a, tzinfo=dt.UTC)  # noqa: E731
 NTZ = pa.timestamp("us")
@@ -123,7 +123,7 @@ def _us(v):
 
 @pytest.fixture
 def duckdb_zone() -> Iterator:
-    cursor = _duckdb.cursor()
+    cursor = database.cursor()
     cursor.execute("SET GLOBAL TimeZone = 'UTC'").fetchall()
 
     def set_zone(zone: str) -> None:

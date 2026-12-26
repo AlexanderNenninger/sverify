@@ -24,11 +24,11 @@ import pyarrow.parquet as pq
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
+from sverify.engines.parts import fresh
 
 if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
 
-_FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
 _FIELD_ID = b"PARQUET:field_id"
 
 
@@ -74,10 +74,6 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     does not read alike."""
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Polars does not read")
-    if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
-        raise Unsupported(
-            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
-        )
     dtypes = pl.from_arrow(scan.schema.empty_table()).schema  # type: ignore[union-attr]
     if not scan.files:
         return pl.LazyFrame(schema=dtypes)
@@ -88,16 +84,17 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     # one `scan_parquet` of two types fails before the cast to the table's.
     kinds = {f: tuple(str(store.footer(f).field(c).type) for c in names[f]) for f in scan.files}
     values, constant = scan.partition_values(), scan.partition_columns()
+    tag = fresh("__sverify_file", scan.schema.names)
     pieces = []
     for files in scan.runs(lambda f: (names[f], kinds[f])):
         here = dict(zip(constant, values.get(files[0], ()), strict=False))
         pieces.append(
-            _read(files, names[files[0]], scan, store, dtypes, here, deleted.get(files[0]))
+            _read(files, names[files[0]], scan, store, dtypes, here, tag, deleted.get(files[0]))
         )
     lf = pl.concat(pieces, how="vertical")
     for e in scan.equality:
-        lf = _equality(lf, e, store, dtypes)
-    return lf.drop(_FILE)
+        lf = _equality(lf, e, store, dtypes, tag)
+    return lf.drop(tag)
 
 
 def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
@@ -136,27 +133,30 @@ def _read(
     store: _Store,
     dtypes: pl.Schema,
     constants: dict[str, Any],
+    tag: str,
     positions: list[int] | None = None,
 ) -> pl.LazyFrame:
+    """The rows of `files`, with their file in the column `tag` where it is one file."""
+    pos = fresh("__sverify_pos", (c for f in files for c in store.footer(f).names))
     lf = pl.scan_parquet(
         files,
-        row_index_name=_POS if positions is not None else None,
+        row_index_name=pos if positions is not None else None,
         storage_options=store.options,
     )
     if positions is not None:
-        lf = lf.filter(~pl.col(_POS).is_in(positions)).drop(_POS)
+        lf = lf.filter(~pl.col(pos).is_in(positions)).drop(pos)
     # With no column to read (all missing from the file, or all partition
     # constants) a projection of literals alone has one row: the file's row
     # numbers keep its height.
     lf = (
         lf.select(cs.by_name(*names)).rename(names)
         if names
-        else lf.select(pl.int_range(pl.len()).alias(_FILE))
+        else lf.select(pl.int_range(pl.len()).alias(tag))
     )
     # The partition values are literals keyed by the descriptor's own file string:
     # no match between it and the path Polars reports can fail silently.
     return lf.with_columns(
-        pl.lit(files[0] if len(files) == 1 else None, dtype=pl.String).alias(_FILE),
+        pl.lit(files[0] if len(files) == 1 else None, dtype=pl.String).alias(tag),
         *(
             (
                 pl.lit(constants[c])
@@ -169,20 +169,21 @@ def _read(
             .alias(c)
             for c in scan.schema.names
         ),
-    ).select(pl.col(_FILE), *(cs.by_name(c) for c in scan.schema.names))
+    ).select(pl.col(tag), *(cs.by_name(c) for c in scan.schema.names))
 
 
 def _equality(
-    lf: pl.LazyFrame, e: EqualityDelete, store: _Store, dtypes: pl.Schema
+    lf: pl.LazyFrame, e: EqualityDelete, store: _Store, dtypes: pl.Schema, tag: str
 ) -> pl.LazyFrame:
-    """Rows of `e.applies_to` that match a row of the delete file on `e.columns`
-    (NULLs equal) leave; the order of the rows stays."""
+    """Rows of `e.applies_to` (by their file, the column `tag`) that match a row of
+    the delete file on `e.columns` (NULLs equal) leave; the order of the rows stays."""
+    hit = fresh("__sverify_hit", dtypes)
     delete = (
         pl.scan_parquet(e.file, storage_options=store.options)
         .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
         .select([cs.by_name(c).cast(dtypes[c]) for c in e.columns])
         .unique()
-        .with_columns(pl.lit(True).alias(_HIT))
+        .with_columns(pl.lit(True).alias(hit))
     )
     # Selectors, not `on=` names: a name is read as a wildcard or a regex there.
     keys = cs.by_name(*e.columns)
@@ -190,8 +191,8 @@ def _equality(
         delete, left_on=keys, right_on=keys, how="left", nulls_equal=True, maintain_order="left"
     )
     # A run of several unaffected files has no file tag: NULL is not in the list.
-    gone = pl.col(_FILE).is_in(list(e.applies_to)).fill_null(False) & pl.col(_HIT).is_not_null()
-    return joined.filter(~gone).drop(_HIT)
+    gone = pl.col(tag).is_in(list(e.applies_to)).fill_null(False) & pl.col(hit).is_not_null()
+    return joined.filter(~gone).drop(hit)
 
 
 def _physical(e: EqualityDelete, schema: pa.Schema) -> list[str]:
