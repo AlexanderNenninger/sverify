@@ -79,13 +79,13 @@ def test_a_partition_by_a_list_of_integers_is_written() -> None:
     assert "PARTITION BY" in sql and " = 0 THEN" not in sql, sql
 
 
-@pytest.mark.parametrize("by", [["x"], ["s", "x"], ["s"]], ids=["x", "s, x", "s"])
+@pytest.mark.parametrize("by", [["x"], ["s", "x"], ["s"], []], ids=["x", "s, x", "s", "none"])
 @pytest.mark.parametrize("fn", ["sum", "mean", "count"])
 def test_a_distinct_aggregate_by_or_over_a_double_counts_a_value_once(fn: str, by: list) -> None:
     """The query has no window, but the writer numbers the rows of each group and value to
     keep the first: with two partitions for one group, a value would count twice."""
     arg = T.v if fn == "count" else T.id
-    sql = _sql(T.group_by(by).aggregate(r=getattr(arg, fn)()), distinct=True)
+    sql = _sql((T.group_by(by) if by else T).aggregate(r=getattr(arg, fn)()), distinct=True)
     partition = re.search(r"PARTITION BY (.*?) ORDER BY", sql)
     assert partition, sql
     # The group's double, and the argument where it is one: a mean averages doubles.
