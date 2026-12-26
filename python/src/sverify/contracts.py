@@ -371,6 +371,11 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # Where the plan orders values as the portable profile does and this one doesn't, its
+    # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
+    # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a
+    # comparison alike, never for the order among ties.
+    orders = [{k: v for k, v in o.items() if k != "orders"} for o in unbased if o.get("orders")]
     # The engine's verdict says why a run rests on tests, the translated route's reason at
     # first: a native run's is the profile's own (ruling 527, R7).
     engines = dict(out.get("engines") or {})
@@ -387,6 +392,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         "keys": keys,
         "profile": semantics,
         "meaning": {**meaning, "portable": portable},
+        **({"transfer": {"ok": False, "failures": orders}} if orders else {}),
     }
 
 
@@ -1923,14 +1929,15 @@ def _prove_once(
 
     differences: dict[DialectDifference, None] = {}
 
-    def plan(query: Transform, where: str = "the query") -> Any:
-        text, found = plan_and_differences(sql_schemas, query, lift(query))
+    def plan(query: Transform, where: str = "the query", under: Semantics | None = None) -> Any:
+        under = under or lift(query)
+        text, found = plan_and_differences(sql_schemas, query, under)
         differences.update(dict.fromkeys(replace(d, where=where) for d in found))
         out = json.loads(text)
         # A plan the profile it is verified under refuses (`Profile.refuse_plan`).
         from sverify import _plugins
 
-        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse_plan:
+        if (p := _plugins.find(under)) is not None and p.profile and p.profile.refuse_plan:
             p.profile.refuse_plan(out)
         return out
 
@@ -1982,7 +1989,10 @@ def _prove_once(
         #4935)."""
         side: Literal["requires", "ensures"] = "ensures" if t is None else "requires"
         try:
-            return plan(condition_query(table, c, lift(c)), f"the {side} condition {_label(c)}")
+            # An inferred bound is read as its SQL would be.
+            under = lift(c) if isinstance(c, Inferred) else None
+            query = condition_query(table, c, lift(c))
+            return plan(query, f"the {side} condition {_label(c)}", under)
         except _Unsupported as e:
             err = e
         except IbisError as e:  # the condition does not type-check (#687)
@@ -4461,13 +4471,15 @@ class ContractedTransform:
         abstraction = _abstract(result, placeholders, taken, outputs)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
-        # A `references()` target the transform takes but does not read.
+        # A table the transform takes but does not read, that a `references()`
+        # names or that has a precondition of its own (#6013).
         read = leaf_tables(abstraction.body)
-        targets = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named |= {t for t, cs in assumptions.items() if cs}
         unread = {
             t: value.schema()
             for t, (_, value) in bound_inputs.items()
-            if t in targets and t not in read
+            if t in named and t not in read
         }
         report = self.report = self._verify(
             abstraction.body,

@@ -58,7 +58,7 @@ from sverify.engine import (
 )
 from sverify.observation import Lenses
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.routes import RouteError
+from sverify.routes import RouteError, _where
 
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
@@ -116,12 +116,12 @@ def _data_size(n: int) -> str:
     return f"{size:,.1f} {units[i]}"
 
 
-def _transfer_failure(f: Mapping[str, Any]) -> str:
-    """Why the portable profile's proof does not carry over to Substrait at one option."""
-    where = f"{f['group']}'s {f['option']}" if f.get("group") else f["option"]
+def _transfer_failure(f: Mapping[str, Any], semantics: str) -> str:
+    """Why the portable profile's proof does not carry over to `semantics` at one option."""
+    where = _where(f.get("group"), f["option"])
     return (
-        f'not proved under semantics="substrait": {where} allows '
-        f"{', '.join(f['substrait'])}, the portable semantics only "
+        f'not proved under semantics="{semantics}": {where} allows '
+        f"{', '.join(f[semantics])}, the portable semantics only "
         f"{', '.join(f['reference']) or 'nothing'}"
     )
 
@@ -235,10 +235,7 @@ class Meaning:
         if self._portable is not None:
             return self._own_line()
         if self.verdict == Verdict.UNPROVED:
-            why = f": {', '.join(self.open)} allow more" if self.open else ""
-            if self._any_value:
-                why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
-            return f"under {self.semantics}'s own profile: not proved{why}"
+            return f"under {self.semantics}'s own profile: not proved{self._why}"
         checks = self._checks
         if portable:
             return f"under {self.semantics}'s own profile: proved{checks}"
@@ -247,16 +244,23 @@ class Meaning:
             "route, which runs rest on"
         )
 
+    @property
+    def _why(self) -> str:
+        """What leaves the verdict unproved, from the options left open."""
+        why = f": {', '.join(self.open)} allow more" if self.open else ""
+        if self._any_value:
+            why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
+        if "list_null_order" in self.open:
+            why += '; semantics="portable" has one place for a NULL inside a list or a struct'
+        return why
+
     def _own_line(self) -> str:
         """The verdict in one line where it is the report's own, with the
         portable profile's beside it."""
         if self.verdict != Verdict.UNPROVED:
             head = f"verdict under {self.semantics}'s own profile: proved{self._checks}"
         else:
-            why = f": {', '.join(self.open)} allow more" if self.open else ""
-            if self._any_value:
-                why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
-            head = f"verdict under {self.semantics}'s own profile: not proved{why}"
+            head = f"verdict under {self.semantics}'s own profile: not proved{self._why}"
         tail = "proved" if self._portable else "not proved"
         return f"{head}; under the portable semantics: {tail}"
 
@@ -856,7 +860,8 @@ class Report:
     and up to the member of each class of doubles (`-0.0` and `0.0`; every
     NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group
     key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of
-    a class, which leaves the result determined. False when rows may tie in
+    a class, which leaves the result determined (up to the class: two runs
+    may give `-0.0` for `0.0`, or another NaN). False when rows may tie in
     the ORDER BY of a window or of an ordered aggregate (`first`, `last`,
     `group_concat`; without an `order_by` every row ties), when a `LIMIT`
     takes rows that tie in its `ORDER BY` or has none, when an expression
@@ -1111,7 +1116,8 @@ class Report:
     """The request the checker proved, for a check under another profile."""
     _transfer: list[dict] | None = field(default=None, repr=False, compare=False)
     """Under `semantics="substrait"`, the options where Substrait allows more
-    than the portable semantics, so that the portable profile's proof does not carry over:
+    than the portable semantics, and under `"duckdb"`, those where DuckDB orders
+    values otherwise (ruling 575), so that the portable profile's proof does not carry over:
     `{"group", "option", "preferences", "substrait", "reference"}` rows, each
     with the behaviours the profile allows. Empty when it carries over; None
     under every other profile."""
@@ -1376,7 +1382,8 @@ class Report:
         """The verified plan as SQL whose meaning is the proof's, in
         `dialect`.
 
-        The SQL keeps every run-time check, as `run` does. Under the default
+        The SQL computes the proved plan; the checks `run` makes on the data first
+        are left to you (see Returns). Under the default
         observation (`rows="multiset"`) a window over ties is written with its
         own sort keys alone for every dialect: which tied row gets which number
         is open in the portable semantics, so any engine's choice is allowed, and
@@ -1409,11 +1416,12 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with. It starts with a comment for each condition that
-            `run` checks on the data before the plan and that this SQL leaves
-            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
-            proved rows only where no group lies within its bound of the
-            threshold (`docs/float-bounds.md`).
+            verified with. It keeps the checks written into the query, such
+            as integers at their declared width. It leaves to you the
+            preconditions, for which it writes no comment, and the margin
+            checks, each with a comment at its start: a `HAVING` on a `SUM`
+            or `AVG` of doubles keeps the proved rows only where no group
+            lies within its bound of the threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -2983,8 +2991,8 @@ class Report:
         check of `assumed` fails on the data) or `UNPROVED`. With an
         observation (`sv.equivalent`), proved also means that no postcondition
         depends on what it ignores and that some engine's doubles meet it
-        (`floats_unmet`). Under `semantics="substrait"`, the portable profile's proof
-        also carries over (`transfer` is empty)."""
+        (`floats_unmet`). Under `semantics="substrait"` and `"duckdb"`, the
+        portable profile's proof also carries over (`transfer` is empty)."""
         if not self._proved:
             return Verdict.UNPROVED
         return Verdict.PROVED_WITH_CHECKS if self.assumed else Verdict.PROVED
@@ -3052,13 +3060,24 @@ class Report:
         reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
-            reasons.append("the proof does not carry over to Substrait (see report.details())")
+            reasons.append(f"{self._transfer_text} (see report.details())")
         reasons += [f"needs {n}" for n in self._needs_lines()]
         if self.floats_unmet:
             reasons.append(f"no engine meets the lenses' doubles: {self.floats_unmet}")
         if self._profile is None:
             reasons.append("the checker's answer names no profile its verdict is under")
         return reasons
+
+    @property
+    def _transfer_text(self) -> str:
+        """Why the portable profile's proof does not carry over to the report's semantics
+        (`_transfer`), in one line."""
+        from sverify import _user_text
+
+        where = ", ".join(_where(f.get("group"), f["option"]) for f in self._transfer or ())
+        if self.semantics == "substrait":
+            return f"Substrait allows more than the portable semantics at {where}"
+        return _user_text.own_order(_engines.title(self.semantics), where)
 
     @property
     def floats_unmet(self) -> str | None:
@@ -3355,7 +3374,7 @@ class Report:
         if needed := len(self.needs):
             out.append(n(needed, "precondition") + " needed")
         if self._transfer:
-            out.append(n(len(self._transfer), "option") + " where Substrait allows more")
+            out.append(self._transfer_text)
         if self.floats_unmet:
             out.append("no engine's doubles meet the lenses")
         return out or ["see the report"]
@@ -3513,7 +3532,7 @@ class Report:
             (f"may fail: {i.message}", [f"hint: {i.hint}"] if i.hint else []) for i in self.errors
         ]
         if self._transfer:
-            out.append((f"Substrait allows more at {len(self._transfer)} option(s)", []))
+            out.append((self._transfer_text, []))
         if self.floats_unmet:
             out.append((f"doubles: {self.floats_unmet}", []))
         return out
@@ -3554,7 +3573,7 @@ class Report:
         lines.append(f"semantics: {self.semantics}")
         if self.meaning is not None:
             lines.append(self.meaning.line(self._proved))
-        lines += [f"  {_transfer_failure(f)}" for f in self._transfer or ()]
+        lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
         lines += [
@@ -3718,7 +3737,7 @@ def error_text(report: Report) -> str:
             hints.append(i.hint)
             lines.append(f"    hint: {i.hint}")
     lines += [f"  hint: {h}" for h in report._all_hints() if h not in hints]
-    lines += [f"  {_transfer_failure(f)}" for f in report._transfer or ()]
+    lines += [f"  {_transfer_failure(f, report.semantics)}" for f in report._transfer or ()]
     if report.floats_unmet:
         lines.append(f"  doubles: {report.floats_unmet}")
     return "\n".join(lines)
@@ -4096,7 +4115,11 @@ def condition_query(table: Transform, cond: Condition, semantics: str = "portabl
     """A query selecting one condition column from a table or transformation:
     SQL for a SQL condition on a SQL transformation, an Ibis expression
     otherwise (a SQL condition on an Ibis table is a SQL model over it, with
-    `semantics`)."""
+    `semantics`; an inferred bound needs no SQL reader, `Inferred.over`)."""
+    if isinstance(cond, Inferred) and isinstance(table, ir.Table):
+        bound = cond.over(table)
+        if bound is not None:
+            return table.select(c=bound)
     if isinstance(cond, str):
         # Not `str.format`: a regular expression's `{8}` is no placeholder.
         select = f'SELECT ({cond}) AS "c" FROM '
@@ -4171,7 +4194,9 @@ def violations(
         assert isinstance(q, ir.Table)  # an Ibis table's condition query is Ibis
         broken = q.filter(~q.c.fill_null(False))
         broken = broken.aggregate(n=broken.count())
-        plan = written_plan(plan_json(con, broken, semantics))
+        # An inferred bound is read as its SQL would be.
+        under = _read_under(cond, semantics) if isinstance(cond, Inferred) else semantics
+        plan = written_plan(plan_json(con, broken, under))
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)

@@ -221,6 +221,14 @@ def _aggregate(op: ops.Relation) -> tuple[ops.Aggregate, dict[str, str]] | None:
     return None if found is None else (found[0], found[1])  # type: ignore[return-value]
 
 
+def _step_names(query: ir.Table | str) -> set[str]:
+    """The columns of every step of `query`, the tables that it reads and its output
+    included; none for SQL."""
+    if isinstance(query, str):
+        return set()
+    return {c for r in query.op().find(ops.Relation) for c in r.schema.names}
+
+
 def _under(
     op: ops.Relation, top: Callable[[ops.Relation], bool]
 ) -> tuple[ops.Relation, dict[str, str], bool] | None:
@@ -348,7 +356,10 @@ warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kep
 class SinkKept(SverifyError, ValueError):
     """A refresh would replace a sink that may hold the only copy of its rows,
     and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
+    so that `sverify refresh` shows it; `rows` has some of them,
+    where sverify has read them."""
+
+    code = "sink_kept"
 
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)

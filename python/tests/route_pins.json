@@ -515,9 +515,9 @@
   "spark": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": ["agg.isum's overflow: int_sum_decimal"]}
 },
 "coverage: windows: rolling sum (range)": {
-  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
-  "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": ["agg.isum's empty_group_aggregates: sum_empty_null"]},
-  "spark": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": ["agg.isum's overflow: int_sum_decimal"]}
+  "duckdb": {"class": "refused", "evidence": null, "refused": ["raised by a guard"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "polars": {"class": "refused", "evidence": null, "refused": ["raised by a guard"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "refused", "evidence": null, "refused": ["raised by a guard"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: windows: last, nth": {
   "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},

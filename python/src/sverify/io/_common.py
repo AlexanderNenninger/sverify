@@ -35,7 +35,7 @@ from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.ibis_substrait.numbers import exact_text
-from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
+from sverify.incremental import IncrementalView, Snapshot, SourceBatch, same_plan
 from sverify.plan_json import is_utc
 from sverify.report import Condition
 
@@ -523,9 +523,10 @@ class Contract:
     unique: list[list[str]]
     digests: dict[str, str] = field(default_factory=dict)
     """Content digest of each static table (`StaticSource`) the node read,
-    and of each source that cannot restore (`Source` without `restore`), at
-    its version in `sources`: their versions do not tell contents apart
-    across processes (#889, #965)."""
+    of each source that cannot restore (`Source` without `restore`), and of
+    each stored node whose sink cannot be read back, at its version in
+    `sources`: their versions do not tell contents apart across processes
+    (#889, #965, #6086)."""
     cursors: dict[str, Any] = field(default_factory=dict)
     """The cursor of each source the node read whose cursors last across
     processes (`sverify.io.Source.restore`), at its version in `sources`, as
@@ -825,8 +826,8 @@ def drift(committed: Contract, node: Any) -> Drift:
         "checks": [t for t in checks.values() if t not in committed.checks.values()],
         "unique": [u for u in unique if u not in committed.unique],
     }
-    plan = plan_digest(node.internal_plan, semantics=vc.semantics)
-    return Drift(weakened, added, plan != committed.plan, (committed.semantics, vc.semantics), why)
+    moved = not same_plan(committed.plan, node.internal_plan, vc.semantics)
+    return Drift(weakened, added, moved, (committed.semantics, vc.semantics), why)
 
 
 def view_contract_record(view: IncrementalView) -> Contract:
@@ -844,7 +845,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
     )
     return Contract(
         node=view.name,
-        plan=plan_digest(view.plan, semantics=view.semantics),
+        plan=view.digest,
         sources=versions,
         epoch=sum(versions.values()),
         not_null=not_null,
@@ -908,6 +909,19 @@ def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, An
         if value is not UNRECORDED and (data := cursor_json(value)) is not UNRECORDED:
             out[t] = data
     return out
+
+
+def same_table(was: str, now: str) -> bool:
+    """Whether two ids (`_TableSource._table_id`) are of one table read by one
+    `where`: they differ at most in the field ids an Iceberg id adds."""
+
+    def bare(table_id: str) -> str:
+        head, fields, rest = table_id.partition(" fields ")
+        if not fields or " " in head:  # none, or the word is in the `where`
+            return table_id
+        return head + rest[json.JSONDecoder().raw_decode(rest)[1] :]
+
+    return bare(was) == bare(now)
 
 
 def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, str]:
@@ -1170,8 +1184,9 @@ class _TableSource(Pipeable, ABC):
     def snapshot(self, version: int | None = None) -> Snapshot: ...
 
     @abstractmethod
-    def _record_version(self) -> int | None:
-        """The version of the last sverify commit; None without one."""
+    def _recorded_rows(self) -> pa.Table | None:
+        """The table as sverify's last commit left it, in the columns it
+        wrote; None without one."""
 
     @abstractmethod
     def _last_change(self) -> str:
@@ -1269,7 +1284,8 @@ class _TableSource(Pipeable, ABC):
             return set(files)
         key = str(schema)
         # A decision holds for the statistics it was made from: a table created
-        # again may give another file the same path (#5730).
+        # again may give another file the same path (#5730), and a renamed Iceberg
+        # column another field the same name (#5732).
         known = {p: k[0] for p in files if (k := self._kept.get((p, key))) is not None}
         new = {p: s for p, s in files.items() if p not in known or known[p] != s}
         if new:

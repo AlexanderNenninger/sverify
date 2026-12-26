@@ -252,6 +252,12 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
     expect "an unknown function" (fun m => whyClaims { m with profile := m.profile.map fun p =>
         { p with missing := ("no_such", []) :: p.missing } })
       "profile.missing[0]: no_such: a function this sverify does not know",
+    expect "a negative bound" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with elemUlps := ("ln", -1) :: p.elemUlps } })
+      "profile.elemUlps[0]: ln: a negative bound",
+    expect "functions without a bound" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with sameLibm := none, elemUlps := p.elemUlps.filter (·.1 == "logb") } })
+      "profile.elemUlps: no bound for ln, ",
     expect "an unknown theorem" (fun m => whyClaims <| edited m (evidenceOf (.proved "NoSuchTheorem" [])))
       "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
     expect "a setting of an unknown option" (fun m =>

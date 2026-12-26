@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import json
 import math
+import operator
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Context, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -29,6 +30,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import observation as _observation
 from sverify._duration import Duration, duration
+from sverify._meta import fresh
 from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, ConditionTypeError, SverifyError
 from sverify.counterexample import Counterexample
 from sverify.observation import Lenses
@@ -937,20 +939,21 @@ class NonOverlapping(TableCondition):
         bad = table.filter(lo.isnull() | (hi < lo))
         cols = [*self.by, self.lo, self.hi]
         ranges = table.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
-        a = ranges.group_by(cols).aggregate(__sverify_m=ibis._.count())
-        other = {f"__sverify_b{i}": c for i, c in enumerate([*cols, "__sverify_m"])}
-        b = a.rename(other)
-        b_lo, b_hi, b_m = (b[f"__sverify_b{len(self.by) + i}"] for i in range(3))
-        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)]
+        m, p = (fresh(f"__sverify_{c}", cols) for c in "mp")
+        a = ranges.group_by(cols).aggregate(**{m: ibis._.count()})
+        others = [fresh(f"__sverify_b{i}", cols) for i in range(len(cols) + 1)]
+        b = a.rename(dict(zip(others, [*cols, m], strict=True)))
+        b_lo, b_hi, b_m = (b[c] for c in others[len(self.by) :])
+        on = [a[c].identical_to(b[o]) for c, o in zip(self.by, others, strict=False)]
         on.append(~_apart(a[self.lo], a[self.hi], b_lo, b_hi))
-        partners = a.join(b, on).group_by([*cols, "__sverify_m"]).aggregate(__sverify_p=b_m.sum())
+        partners = a.join(b, on).group_by([*cols, m]).aggregate(**{p: b_m.sum()})
         itself = (partners[self.hi].isnull() | (partners[self.hi] > partners[self.lo])).cast(
             "int64"
         )
-        overlapping = partners.filter(partners["__sverify_p"] > itself)
+        overlapping = partners.filter(partners[p] > itself)
         counts = ibis.union(
             bad.aggregate(v=bad.count().cast("int64")),
-            overlapping.aggregate(v=overlapping["__sverify_m"].sum().cast("int64")),
+            overlapping.aggregate(v=overlapping[m].sum().cast("int64")),
             distinct=False,
         )
         return counts.aggregate(v=counts.v.sum())
@@ -1665,6 +1668,48 @@ class Inferred(str):
             return "IS NOT NULL", None
         m = re.fullmatch(re.escape(col) + r" (>=|<=|<>|<|>) (.+)", rest)
         return (m[1], m[2]) if m else (None, None)
+
+    def over(self, table: ir.Table) -> ir.BooleanValue | None:
+        """The bound as an Ibis expression over `table`, so that `verify` reads
+        its own bounds without a SQL reader (#3396). It holds of the
+        rows the SQL holds of, and gives its plan but for a constant's declared
+        type (decimals, `float32`), the cast to microseconds that SQL adds to a
+        coarser timestamp, and `decimal(38, 38)`, which SQL compares as doubles
+        and Ibis exactly. None where it is not of `parts`' form."""
+        op, value = self.parts()
+        if op is None or self.column is None:
+            return None
+        col: Any = table[self.column]
+        if value is None:
+            return col.notnull()
+        holds = _COMPARE[op](col, _constant(value, col.type()))
+        return col.isnull() | holds if " IS NULL OR " in self else holds
+
+
+_COMPARE = {
+    ">=": operator.ge,
+    "<=": operator.le,
+    "<>": operator.ne,
+    "<": operator.lt,
+    ">": operator.gt,
+}
+
+
+def _constant(text: str, dtype: dt.DataType) -> Any:
+    """The SQL constant of an inferred bound on a column of `dtype`
+    (`Inferred.parts`) as Ibis takes it."""
+    own = dtype.copy(nullable=False)
+    if m := re.fullmatch(r"(TIMESTAMP|DATE) '(.+)'", text):
+        if isinstance(own, dt.Timestamp) and own.scale == 9:
+            own = own.copy(scale=6)  # no literal has nanoseconds (#2318)
+        read = datetime if m[1] == "TIMESTAMP" else date
+        return ibis.literal(read.fromisoformat(m[2]), type=own)
+    if dtype.is_integer():
+        return ibis.literal(int(text), type=own)
+    if dtype.is_floating():
+        return float(text)
+    m = re.fullmatch(r"CAST\('(.+)' AS DECIMAL\(38, 0\)\)", text)
+    return Decimal(m[1] if m else text)
 
 
 def range_conditions(ranges: Mapping[str, tuple[int, int]]) -> list[Condition]:

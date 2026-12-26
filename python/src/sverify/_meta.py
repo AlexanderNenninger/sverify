@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 21
+PROTOCOL = 22
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -42,8 +42,11 @@ PROTOCOL = 21
 #: `memory_limit_error` and `in_place`, asked of the engine a run or a view is
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
+#: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
+#: `Dialect.canon_key` is additive: a dialect without it writes its sort and
+#: partition keys as before (#6160).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
@@ -69,9 +72,10 @@ def release(v: str) -> tuple[int, int, int] | None:
 
 def fresh(base: str, taken: Iterable[str]) -> str:
     """`base`, or `base` with a number added: a name for a temporary column that
-    none of `taken`, the user's columns beside it, has (#4322)."""
-    names = set(taken)
+    none of `taken`, the user's columns beside it, has (#4322). Names are compared
+    without case, as DuckDB and Spark do."""
+    names = {n.lower() for n in taken}
     name, i = base, 1
-    while name in names:
+    while name.lower() in names:
         name, i = f"{base}_{i}", i + 1
     return name

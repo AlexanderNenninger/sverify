@@ -2399,8 +2399,8 @@ knows more, the columns' types and what the preconditions rule out, and its
   side that may hold a double;
 * `min_mod_neg_one`, where every integer `%`'s dividend is bounded above
   `-2⁶³` by the preconditions;
-* `list_null_order`, where no call that reads it takes an argument that may be
-  a list (`listOrders`): its scope is a list argument (#2439);
+* `list_null_order` in `agg.order`, where no measure that reads it takes an argument that
+  may be a list (`listOrders`): its scope is a list argument (#2439);
 * `zero_sign` in `agg.order`, where no `MIN`, `MAX` or other call of the group
   takes an argument that may be a double (`zeroOrders`): a value of another kind
   has no zero sign (ruling 291, by ruling 282's per-function scopes);
@@ -2414,7 +2414,8 @@ knows more, the columns' types and what the preconditions rule out, and its
   compute such a column and raise.
 
 `avg_int_result` needs no filter: since reads are per function (D34,
-`ctorReads`), only an integer `AVG` reads it. -/
+`ctorReads`), only an integer `AVG` reads it. The options that depend on the kinds of what a plan
+orders are added to these (`kindReads`). -/
 
 /-- Every aggregate of a plan: its input, keys and measures. A window's
 aggregates count as ungrouped: a frame may be empty. -/
@@ -2506,7 +2507,7 @@ where
 /-- **How the plan's sorts order their keys' values** (`sortKeyOptions`): NaN and the zeros where a
 key may hold a double, a NULL element where one may hold a list. A key of unknown kind may hold
 both. `Rel.reads` has none of them, so the dependencies (`dependsReads`) and the verdicts under a
-profile's own table (`SubstraitCheck.sortKeysOpen`) ask here (ruling 561). -/
+profile's own table (`SubstraitCheck.ordersOpen`) ask here, through `kindReads` (ruling 561). -/
 def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let ks := sortKeyKinds schemas cat r
   sortKeyOptions.filter fun p =>
@@ -2538,44 +2539,99 @@ def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read
   kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
     (others.flatMap below).all (named k · == [])
 
-/-- Does a call that reads `list_null_order` (`ctorReads`: `MIN`, `MAX`, `list_lt`, …)
-take an argument that may be a list? Its scalar calls are found in `exprs` (each with its
-input's kinds), and its measures, a window's among them, in `aggNodes`. Where none does,
-no call meets the option's scope (`optionScope`, #2439). -/
-def listOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × List Kind))
-    (r : Rel) : Bool :=
-  exprs.any (fun (e, cols) => (subExprs e).any (onList cols)) ||
-    (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
-      let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      (reads (.agg m.fn) && mayListKind (m.arg.kind cols)) ||
-        (m.arg :: m.filter.toList).any fun e => (subExprs e).any (onList cols)
+/-- May the value of `e` be a list or a struct, over columns of the kinds `cols`? A literal shows
+what it is, and a raise gives no value (`holdsDouble` is the same for doubles). -/
+def holdsList (cols : List Kind) : Expr → Bool
+  | .lit v => v.mayList
+  | .un (.raise _) _ => false
+  | e => mayListKind (e.kind cols)
+
+/-- Does an expression order two lists (`Ctor.ordersScalars`)? Both arguments may be one: a list
+beside a value of another kind, or beside `NULL`, is not compared. It follows a lambda's body too,
+whose column 0 is the element. -/
+def ordersLists (cols : List Kind) : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un _ a => ordersLists cols a
+  | .bin f a b => ordersLists cols a || ordersLists cols b ||
+      Functions.Ctor.ordersScalars (.bin f) && holdsList cols a && holdsList cols b
+  | .ifThen c t e => ordersLists cols c || ordersLists cols t || ordersLists cols e
+  | .hof _ l b => ordersLists cols l || ordersLists (elemKind (l.kind cols) :: cols) b
+
+/-- Does an expression of the plan order two lists? A measure's and a window's among them. -/
+def comparesLists (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
+  | .read _ | .values _ _ => false
+  | .emit r _ | .fetch r _ _ | .distinct r | .unnest r _ | .orderBy r _ => comparesLists schemas cat r
+  | .filter r c => over [r] [c] || comparesLists schemas cat r
+  | .project r es => over [r] es || comparesLists schemas cat r
+  | .window r _ _ fns =>
+    over [r] ((WinFn.aggs fns).flatMap Measure.exprs) || comparesLists schemas cat r
+  | .aggregate r gs ms => over [r] (gs ++ ms.flatMap Measure.exprs) || comparesLists schemas cat r
+  | .cross a b | .unionAll a b => comparesLists schemas cat a || comparesLists schemas cat b
+  | .join a b _ on | .semi a b _ on =>
+    over [a, b] [on] || comparesLists schemas cat a || comparesLists schemas cat b
 where
-  reads (c : Functions.Ctor) : Bool := (ctorReads c).any (·.2.1 == "list_null_order")
-  onList (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && mayListKind (a.kind cols)
-    | .bin f a b => reads (.bin f) && (mayListKind (a.kind cols) || mayListKind (b.kind cols))
-    -- A lambda's body sees the elements, whose kinds `cols` does not give.
-    | .hof _ _ b => b.ctors.any reads
-    | _ => false
+  over (rs : List Rel) (es : List Expr) : Bool :=
+    -- The input's kinds, only where a call orders its arguments.
+    es.any (·.ctors.any (·.ordersScalars)) &&
+      let cols := rs.flatMap fun r => (Write.relKinds schemas cat r).map Write.WKind.toKind
+      es.any (ordersLists cols)
+
+/-- **The options a plan meets by the kinds of what it orders** (`kindOptions`): its sort keys'
+(`sortKeyReads`) and, where it compares lists, `listOrderOptions`. -/
+def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  sortKeyReads schemas cat r ++ if comparesLists schemas cat r then listOrderOptions else []
+
+-- **Every place an expression stands names a comparison of lists**, by its arguments' kinds, and
+-- `=` of lists, which `list_null_order` doesn't move, is none.
+#guard letI := Boxes.Ambient.none
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let lists := [list (ty "i64"), struct [ty "i64", ty "i64"], list (list (ty "i64")), ty "unheard_of"]
+  let scalars := [ty "i64", ty "string", ty "fp64", ty "date"]
+  let t : Rel := .read "t"
+  let (c, zero) : Expr × Expr := (.field 0, .lit (.int 0))
+  let count (e : Expr) : Measure := { fn := .count, arg := e }
+  let places (e : Expr) : List Rel := [.filter t e, .project t [zero, e], .join t t .inner e,
+    .semi t t false e, .aggregate t [e] [], .aggregate t [] [count e],
+    .aggregate t [] [{ count zero with filter := some e }], .window t [] [] [.agg (count e) [] .all]]
+  let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let named (k : Json) (r : Rel) : List Read :=
+    kindReads ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])], false⟩
+      (fun _ => ⟨1, []⟩) r
+  let orders : List Expr := [BinFn.lt, .greatest, .least].flatMap fun f =>
+    [.bin f c c, .un .isNull (.bin f c c), .hof .anyMatch (.lit (.list [])) (.bin f (.field 1) (.field 1))]
+  let others : List Expr := [.bin .eq c c, .bin .lt c zero, .bin .greatest c (.lit .null), c]
+  (orders.flatMap fun e => (places e).flatMap below).all (fun r =>
+      lists.all (named · r == listOrderOptions) && scalars.all (named · r == [])) &&
+    (others.flatMap fun e => (places e).flatMap below).all fun r =>
+      (lists ++ scalars).all (named · r == [])
+
+-- A lambda over a list of lists orders lists, over a list of integers it doesn't.
+#guard letI := Boxes.Ambient.none
+  let e : Expr := .hof .filter (.field 0) (.bin .lt (.field 0) (.field 0))
+  ordersLists [.list (.list .int)] e && !ordersLists [.list .int] e && ordersLists [.other] e
+
+/-- Does a measure that reads `list_null_order` (`ctorReads`: `MIN`, `MAX`, …), a window's among
+them, take an argument that may be a list? Where none does, no call meets the option's scope
+(`optionScope`, #2439). -/
+def listOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
+  (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
+    (ctorReads (.agg m.fn)).any (·.2.1 == "list_null_order") &&
+      holdsList ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
 
 /-- Does a call that reads `zero_sign` in `agg.order` (`MIN`, `MAX`, …) take an argument
 that may hold a double? Where none does, the plan picks no zero there: the call is outside
 the option's scope (`Scopes.optionScope`: a zero argument or result), and the dependency
 report drops the read (ruling 291). Found as `listOrders` finds its calls. -/
-def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × List Kind))
-    (r : Rel) : Bool :=
-  exprs.any (fun (e, cols) => (subExprs e).any (onDouble cols)) ||
-    (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
-      let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      reads (.agg m.fn) && holdsDouble cols m.arg
-where
-  reads (c : Functions.Ctor) : Bool :=
-    (ctorReads c).any fun (g, o, _) => g == "agg.order" && o == "zero_sign"
-  onDouble (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && holdsDouble cols a
-    | .bin f a b => reads (.bin f) && (holdsDouble cols a || holdsDouble cols b)
-    | .hof _ _ b => b.ctors.any reads
-    | _ => false
+def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
+  (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
+    (ctorReads (.agg m.fn)).any (fun (g, o, _) => g == "agg.order" && o == "zero_sign") &&
+      holdsDouble ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
+
+-- Only aggregates read what the two look for, so the scalar calls need no search.
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  c matches .agg _ || (ctorReads c).all fun (g, o, _) => g != "agg.order" && o != "list_null_order"
 
 /-- Does a grouping, `DISTINCT`, join, window or measure compare values as keys that may hold a
 double (`Kind.mayDouble`)? -/
@@ -2809,10 +2865,8 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
   let ctx := exprCtx (ps) cat A F T plan.root
   let cmp := ctx.any fun (e, cols, _) => cmpDouble cols e
   let minMod := ctx.any fun (e, _, env) => (subExprs e).any (minModPossible env)
-  let lists := listOrders (ps) cat (ctx.map fun (e, cols, _) => (e, cols))
-    plan.root
-  let zeros := zeroOrders (ps) cat (ctx.map fun (e, cols, _) => (e, cols))
-    plan.root
+  let lists := listOrders ps cat plan.root
+  let zeros := zeroOrders ps cat plan.root
   -- Error-side options count wherever they are met (an engine may evaluate a
   -- column nothing reads, and raise); the others where they reach the output.
   -- Without its repeats: a read per call, and every read is looked up in it (#1902).
@@ -2827,7 +2881,7 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
       !(g == "cmp" && !cmp) &&
       !(o == "min_mod_neg_one" && !minMod) && !(o == "list_null_order" && !lists) &&
       !(g == "agg.order" && o == "zero_sign" && !zeros)
-  return some (reads ++ sortKeyReads ps cat plan.root)
+  return some (reads ++ kindReads ps cat plan.root)
 
 /-- `"depends"` of a `--contract` request. -/
 def depends (P : Parsed) : Except String Json :=

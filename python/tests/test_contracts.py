@@ -1057,3 +1057,14 @@ def test_concurrent_verify_calls_return_their_own_reports(monkeypatch) -> None:
     for th in threads:
         th.join()
     assert {d: str(t) for d, t in got.items()} == {"int64": "int64", "float64": "float64"}
+
+
+def test_a_precondition_on_a_table_the_query_does_not_read() -> None:
+    """A table the transform takes and does not read, with a precondition of its
+    own, is proved like any other: its schema comes with the call (#6013)."""
+
+    @sv.transform(requires={"customers": [_.name.notnull()]})
+    def one(orders, customers):
+        return orders.select("id", "amount")
+
+    one(orders, customers)
