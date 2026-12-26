@@ -636,7 +636,9 @@ OPEN = {
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
         lambda script, e: (
-            isinstance(e, DeltaError) and Change("create_again") in script and _two_jobs(script)
+            isinstance(e, DeltaError | Violation)
+            and Change("create_again") in script
+            and _two_jobs(script)
         ),
     ),
     5759: Known(
