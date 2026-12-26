@@ -112,6 +112,29 @@ def test_a_column_that_is_read_stays(query) -> None:
     assert without_last(plan, {"t": 1}, bare=True) is None
 
 
+def _relation(node: dict, kind: str) -> dict:
+    """The first relation of `kind` below `node`."""
+    while kind not in node:
+        (body,) = node.values()
+        node = body["input"]
+    return node[kind]
+
+
+@pytest.mark.parametrize("shape", ["emit of a filter", "older groupings"])
+def test_an_unknown_shape_counts_as_reading(shape: str) -> None:
+    t = ibis.table({"x": "int64", "y": "int64", "note": "string"}, name="t")
+    query = t.filter(t.y > 1).group_by("x").aggregate(n=ibis._.count())
+    plan = json.loads(written_plan(to_substrait_json(query)))
+    assert without_last(plan, {"t": 1}, bare=True) is not None
+    root = plan["relations"][0]["root"]["input"]
+    if shape == "older groupings":
+        aggregate = _relation(root, "aggregate")
+        aggregate["groupings"] = [{"groupingExpressions": aggregate.pop("groupingExpressions")}]
+    else:
+        _relation(root, "filter")["common"] = {"emit": {"outputMapping": [0, 1, 2]}}
+    assert without_last(plan, {"t": 1}, bare=True) is None
+
+
 NAMES = pa.table({"x": pa.array([1, 2], pa.int64()), "y": pa.array([7, 8], pa.int64())})
 
 

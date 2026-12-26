@@ -703,6 +703,8 @@ def without_last(plan: Mapping[str, Any], drop: Mapping[str, int], *, bare: bool
 
     def rel(node: Mapping[str, Any]) -> tuple[dict, _Places]:
         ((kind, body),) = node.items()
+        if kind != "project" and "emit" in (body.get("common") or {}):
+            raise _Read
         if kind == "read":
             body, places = read(body)
             return {"read": body}, places
@@ -722,6 +724,8 @@ def without_last(plan: Mapping[str, Any], drop: Mapping[str, int], *, bare: bool
                 raise _Read
             return {kind: out}, places
         if kind == "aggregate" and len(body.get("groupings", [])) <= 1:
+            if any("groupingExpressions" in g for g in body.get("groupings", [])):
+                raise _Read  # the older form
             inner, places = rel(body["input"])
             n = len(body.get("groupingExpressions", [])) + len(body.get("measures", []))
             out = {**over(body, places, "input", "groupings"), "input": inner}
