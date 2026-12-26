@@ -421,16 +421,25 @@ FINITE_ASSUMED = (
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
-#: What it adds for a statistic of pairs, whose issue doesn't say which one it is (#5221).
-PAIR_ASSUMED = (
-    f"; a run of CORR also needs that {_stops.STOPS[_stops.INFINITE, 'corr'].condition}, "
-    "or it raises (docs/float-bounds.md)"
+#: What it adds for a statistic, whose run needs more than a finite value (#5221, #6141). An issue
+#: over pairs doesn't say which statistic it is.
+_VARIANCE, _COVARIANCE, _CORR = (
+    _stops.STOPS[_stops.INFINITE, op].condition for op in ("variance", "covariance", "corr")
 )
+_RAISES = "or it raises (docs/float-bounds.md)"
 
 
 def _finite_assumed(issue: Issue) -> str:
     """How a report explains `issue`, an operation it assumes stays finite."""
-    return FINITE_ASSUMED + (PAIR_ASSUMED if " PAIR " in (issue.shown or issue.expr) else "")
+    of = issue.shown or issue.expr
+    if " PAIR " in of:
+        return (
+            f"{FINITE_ASSUMED}; a run of COVAR also needs that {_COVARIANCE}, and one of CORR that "
+            f"{_CORR}, {_RAISES}"
+        )
+    if of.startswith(("var(", "std(")):
+        return f"{FINITE_ASSUMED}; its run also needs that {_VARIANCE}, {_RAISES}"
+    return FINITE_ASSUMED
 
 
 #: The kind of an operation on finite doubles that may give `±∞` (#575).
@@ -1870,18 +1879,19 @@ class Report:
             return None
         return marks
 
-    def _kept_checks(self, engine: str) -> tuple[str, ...]:
+    def _kept_checks(self, engine: str, *, own: bool = False) -> tuple[str, ...]:
         """The checks `engine`'s run may stop on at a limit of the engine, where the
         reference has a value, as the checker lists them (`_unchecked_on`) and
         `sverify._stops` words them (#5230, #6141, rulings 521 T1 and 578). The checks of
         the plan as written and of its rewrite together: a run runs one of them, so a
-        route may list a check the rewrite has removed."""
+        route may list a check the rewrite has removed. `own`: the run is under the
+        engine's own semantics."""
         kept = (
             (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
             for which in ("plan", "run")
         )
         found = dict.fromkeys((k["kind"], k["operation"]) for ks in kept for k in ks)
-        return tuple(_stops.route_line(*k) for k in found if _stops.applies(*k, engine))
+        return tuple(_stops.route_line(*k) for k in found if _stops.applies(*k, engine, own=own))
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under

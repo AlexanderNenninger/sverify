@@ -6,6 +6,8 @@ data (`Route.kept_checks`, and the route's line):
 
 - an `AVG` of doubles, grouped or over a window, whose sum passes the largest double. A range for the
   column together with a row cap (`sv.max_rows`) removes the check from the list;
+- a `VARIANCE`, `STDDEV` or `COVAR` whose sum of squared deviations passes the largest double,
+  though the result would fit. The report's own sentence on it says so too;
 - a `CORR` whose spreads are too small or too large for the engine's arithmetic. The report's own
   sentence on it says so too ([#5221](https://github.com/AlexanderNenninger/sverify/issues/5221));
 - a division on Polars by a column that may be subnormal (below about 2.2e-308, and not zero);

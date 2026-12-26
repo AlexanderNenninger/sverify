@@ -10,16 +10,18 @@ from ibis import _
 
 import sverify as sv
 from sverify import _stops, routes
-from sverify._stops import INFINITE, STOPS, route_line
+from sverify._stops import INFINITE, NAN, STOPS, route_line
 from sverify.io import DeltaSink, StaticSource
 
 ENGINES = ["duckdb", "polars", "spark"]
 BIG = 1.7e308
 WIDE = ["d BETWEEN -1.7e308 AND 1.7e308"]
 UNIT = ["d BETWEEN 0 AND 1", "e BETWEEN 0 AND 1"]
-SMALL = {"d": [1.0, 2.0], "e": [1.0, 2.0]}
 TINY = {"d": [1e-170, 2e-170, 4e-170], "e": [1e-170, 3e-170, 4e-170]}
 NINES = "9" * 38
+#: The variance of 40 of them is 9e306, and the sum of their squared deviations 3.6e308.
+SPREAD = ["d BETWEEN -3e153 AND 3e153", "e BETWEEN -3e153 AND 3e153"]
+APART = {"d": [-3e153, 3e153] * 20, "e": [-3e153, 3e153] * 20}
 
 
 def mean(tail: str) -> str:
@@ -33,6 +35,11 @@ CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
     (INFINITE, "avg"): ("SELECT avg(d) AS x FROM t", WIDE, {"d": [BIG, BIG]}),
     # Finite for the 2^63 rows of the model, which no theorem on the order of a sum reaches.
     (INFINITE, "sum"): ("SELECT sum(d) AS x FROM t", ["d BETWEEN 0 AND 10"], None),
+    (INFINITE, "variance"): ("SELECT var_pop(d) AS x FROM t", SPREAD, APART),
+    (INFINITE, "covariance"): ("SELECT covar_pop(d, e) AS x FROM t", SPREAD, APART),
+    # No data found on which Polars's own sums end in a NaN and not in an infinity.
+    (NAN, "variance"): ("SELECT var_pop(d) AS x FROM t", SPREAD, None),
+    (NAN, "covariance"): ("SELECT covar_pop(d, e) AS x FROM t", SPREAD, None),
     (INFINITE, "corr"): ("SELECT corr(d, e) AS x FROM t", UNIT, TINY),
     (INFINITE, "add"): (mean("a + 1.6e308"), ["d BETWEEN 0 AND 1e307"], None),
     (INFINITE, "subtract"): (mean("a - 1.6e308"), ["d BETWEEN -1e307 AND 0"], None),
@@ -83,6 +90,19 @@ def listed(sql: str, requires: list, engine: str = "duckdb", **options) -> tuple
 
 def test_every_check_of_the_table_has_a_case():
     assert set(CASES) == set(STOPS)
+
+
+def test_every_check_of_polars_alone_has_an_entry():
+    """The issues that Polars's runs name and the portable semantics doesn't have. A sum's or a
+    statistic's in SQL names its entry where it is written (`agg_finite`)."""
+    pytest.importorskip("sverify_polars")
+    from sverify._tables import export
+
+    from sverify_polars.expr import ALL_GUARDS, InfiniteAggregate
+
+    own = ALL_GUARDS - {i["name"] for i in export("issues")}
+    kinds = {INFINITE if name == InfiniteAggregate.issue else name for name in own}
+    assert kinds <= {kind for kind, op in STOPS if _stops.applies(kind, op, "polars")}
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -167,6 +187,33 @@ def test_under_an_engines_own_rules_the_route_has_the_check(window):
     con.put("t", table({"d": [BIG, BIG]}))
     with pytest.raises(Exception, match=STOPS[INFINITE, "avg"].condition):
         report.run(con, "duckdb")
+
+
+def test_under_an_engines_own_rules_no_operation_is_listed():
+    """DuckDB lets the infinity of a product through, so the run doesn't check it."""
+    sql, requires, _ = CASES[INFINITE, "multiply"]
+    assert route_line(INFINITE, "multiply") in listed(sql, requires)
+    report = verified(sql, requires, semantics="duckdb")
+    assert routes.choose(report, "duckdb").kept_checks == (route_line(INFINITE, "avg"),)
+    assert report.to_sql("duckdb").count("overflow to infinity") == 1
+
+
+@pytest.mark.parametrize("window", ["", " OVER ()"], ids=["group", "window"])
+@pytest.mark.parametrize("fn", ["var_samp", "stddev_pop", "stddev_samp"])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_every_variance_lists_its_sums(fn, window, engine):
+    pytest.importorskip(f"sverify_{engine}")
+    report = verified(f"SELECT {fn}(d){window} AS x FROM t", SPREAD)
+    assert route_line(INFINITE, "variance") in routes.choose(report, engine).kept_checks
+    con = sv.connect("duckdb")
+    con.put("t", table(APART))
+    with pytest.raises(Exception, match=STOPS[INFINITE, "variance"].condition):
+        report.run(con, engine)
+
+
+def test_a_variance_says_what_its_run_needs():
+    report = verified("SELECT var_pop(d) AS x FROM t", SPREAD)
+    assert STOPS[INFINITE, "variance"].condition in str(report)
 
 
 def test_a_correlation_says_what_its_run_needs():

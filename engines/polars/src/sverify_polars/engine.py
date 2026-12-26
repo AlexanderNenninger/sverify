@@ -644,13 +644,12 @@ class Measure:
                 ((pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                  # `agg_makes_infinite`, its two halves read after the aggregation.
                  (pl.col(fin) & r.is_infinite(), InfiniteAggregate,
-                  f"{self.fn} overflows to infinity (the result, or a step of Polars's "
-                  "algorithm)"),
+                  _overflow("variance")),
                  # Finite values give no NaN in the reference; Polars's algorithm
                  # overflows to one (polars-var-bound): its limit, not an overflow
                  # of the reference's value.
                  (pl.col(fin) & r.is_nan(), VarianceNaN,
-                  f"{self.fn} of finite values: Polars's algorithm overflows to NaN")),
+                  _stops.route_line(VarianceNaN.issue, "variance"))),
             )  # fmt: skip
         if self.fn in _PAIR_FNS:
             return self.pair_native(name)
@@ -719,12 +718,12 @@ class Measure:
                 (
                     pl.col(fin) & result.is_infinite(),
                     InfiniteAggregate,
-                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
+                    _overflow("corr" if self.fn == "corr" else "covariance"),
                 ),
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
-                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
+                    _stops.route_line(VarianceNaN.issue, "covariance"),
                 ),
             ),
         )

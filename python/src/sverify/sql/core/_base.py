@@ -6326,6 +6326,7 @@ class _Writer:
                     d.case_when(none, d.null("float"), engine),
                     nan_free=clean,
                     result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
+                    stops="corr" if m.fn == "corr" else "covariance",
                 )
                 if m.fn == "corr" and d.finite:
                     # Where the reference has a number, an engine's NULL is the
@@ -6386,6 +6387,7 @@ class _Writer:
                     shape(engine),
                     nan_free=self.no_nan_count(v),
                     result=shape(d.clamp_stat(m.fn, engine)),
+                    stops="variance",
                 )
                 if not d.guards:
                     return value
@@ -6845,6 +6847,7 @@ class _Writer:
             shape(engine),
             nan_free=self.no_nan_count(v, w),
             result=shape(d.clamp_stat(fn, engine)),
+            stops="variance",
         )
         if not d.guards:
             return value
@@ -7533,7 +7536,8 @@ class _Writer:
         dep: str | None = None,
         nan_free: str | None = None,
         result: str | None = None,
-        stops: str | None = None,
+        *,
+        stops: str,
     ) -> str:
         """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
@@ -7551,7 +7555,7 @@ class _Writer:
         statistic's clamped form, so that the check reads the engine's own
         number, which a clamp would turn from `-∞` into `0` or `±1`. `stops` is the
         operation by which `sverify._stops` names the check, whose condition the
-        error then gives (None for a statistic, whose overflow the report lists)."""
+        error then gives."""
         d = self.d
         result = value if result is None else result
         if not d.finite:
@@ -7567,7 +7571,7 @@ class _Writer:
         )
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
-        said = _stops.INFINITE if stops is None else _stops.message(_stops.INFINITE, stops)
+        said = _stops.message(_stops.INFINITE, stops)
         return d.case_when(cond, d.raise_(said, dep or value, "float", "infinite"), result)
 
     def finite(self, sql: str, args: list[str]) -> str:

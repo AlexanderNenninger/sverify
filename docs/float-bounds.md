@@ -313,7 +313,8 @@ the bound the checker proves on that column (`ε`, below).
   route lists that check (`Route.kept_checks`), and a run may stop on it with
   the verdict standing. It lists every other check at a limit of the engine
   too: a sum past the largest double under an `AVG`, unless a range and a row
-  cap (`sv.max_rows`) rule it out, a `CORR` whose spreads leave the range above,
+  cap (`sv.max_rows`) rule it out, a sum of squared deviations past it under a
+  `VARIANCE`, `STDDEV` or `COVAR`, a `CORR` whose spreads leave the range above,
   a subnormal divisor on Polars, a `QUANTILE_CONT` of more than 10^14 values on
   DuckDB, and a decimal `SUM` whose partial sums leave 128 bits
   ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` still speak of the

@@ -1833,8 +1833,9 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
 
 /-- What stops the measure `m` over the rows of `r` on an engine, where the reference has a value
 (ruling 578): its sum, unless no summation order overflows (`Measure.finiteAnyOrder`), a
-correlation's spreads, a continuous quantile's position past `10¹⁴` values and a decimal sum's
-partial sums, past 128 bits. `desc` describes the argument, `rows` bounds the input's rows, and a
+variance's or covariance's sums, whose result may be finite where they are not (no theorem rules that
+out), a correlation's spreads, a continuous quantile's position past `10¹⁴` values and a decimal
+sum's partial sums, past 128 bits. `desc` describes the argument, `rows` bounds the input's rows, and a
 double `SUM` whose overflow the report lists already (`listed`) isn't said twice. -/
 def measureStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRows : Nat)
     (listed : Issue × Expr → Bool) : List Stop :=
@@ -1843,6 +1844,8 @@ def measureStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRo
   | .fsum =>
     if m.finiteAnyOrder desc rows || listed (.infinite, m.arg) then []
     else [("overflow to infinity", "sum")]
+  | .var _ _ => [("overflow to infinity", "variance"), ("variance computed as NaN", "variance")]
+  | .cov _ => [("overflow to infinity", "covariance"), ("variance computed as NaN", "covariance")]
   | .corr => [("overflow to infinity", "corr")]
   -- The position of a fraction `k / 2ⁿ` is exact.
   | .quantile true num scale =>
@@ -1902,7 +1905,7 @@ where
   /-- The stops of the measures `ms` over the rows of `r`. -/
   measures (r : Rel) (ms : List Measure) : List Stop :=
     if ms.all fun m => match m.fn with
-      | .avg | .fsum | .corr | .quantile .. | .sum => false
+      | .avg | .fsum | .var _ _ | .cov _ | .corr | .quantile .. | .sum => false
       | _ => true then [] else
     let env := r.aeval cat A F T true
     let fs := r.facts cat F T
@@ -1969,10 +1972,13 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
       (fun _ => false) r)
   let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
   let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
+  let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
   let quotient : Rel := .project (.read "t") [.bin .fdiv (.field 0) (.field 1)]
   let tiny := ("subnormal divisor", "divide")
   stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
     stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
+    (stops [v 0 1e150, v 0 1] none variance).all
+      (·.2.contains ("overflow to infinity", "variance")) &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
     ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
 

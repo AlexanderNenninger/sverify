@@ -10,7 +10,7 @@ by zero, a `SUM` that leaves its type) is not here: a report names it (`Report.i
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 INFINITE = "overflow to infinity"
 
@@ -28,18 +28,33 @@ class Stop:
 
 _RESULT = Stop("the engine's own result stays within the largest double")
 _SUM = Stop("the sum of a group stays within the largest double")
+_VARIANCE = Stop("the sum of a group's squared deviations stays within the largest double")
+_COVARIANCE = Stop(
+    "the sum of the products of a group's deviations stays within the largest double"
+)
 _CORR = Stop(
     "each spread and their product lie in the range the engine's arithmetic holds "
     "(about 3e-145 to 8e140)"
 )
 
+#: The operations on doubles that check their own result. A run under an engine's own semantics
+#: lets their infinity through (`finite="aggregates"`), and keeps every other check.
+OPERATIONS = ("add", "subtract", "multiply", "divide", "power", "exp")
+
+NAN = "variance computed as NaN"
+_POLARS = frozenset({"polars"})
+
 #: Each check by its kind and operation, as the checker names them.
 STOPS: Mapping[tuple[str, str], Stop] = {
-    **{(INFINITE, op): _RESULT for op in ("add", "subtract", "multiply", "divide", "power", "exp")},
+    **{(INFINITE, op): _RESULT for op in OPERATIONS},
     (INFINITE, "avg"): _SUM,
     (INFINITE, "sum"): _SUM,
+    (INFINITE, "variance"): _VARIANCE,
+    (INFINITE, "covariance"): _COVARIANCE,
     (INFINITE, "corr"): _CORR,
-    ("subnormal divisor", "divide"): Stop("the divisor is not subnormal", frozenset({"polars"})),
+    (NAN, "variance"): replace(_VARIANCE, engines=_POLARS),
+    (NAN, "covariance"): replace(_COVARIANCE, engines=_POLARS),
+    ("subnormal divisor", "divide"): Stop("the divisor is not subnormal", _POLARS),
     ("quantile count beyond 10^14", "quantile_cont"): Stop(
         "a group has at most 10^14 values", frozenset({"duckdb"})
     ),
@@ -58,7 +73,10 @@ def message(kind: str, operation: str) -> str:
     return f"{kind}: {STOPS[kind, operation].condition}"
 
 
-def applies(kind: str, operation: str, engine: str) -> bool:
-    """Whether `engine`'s run writes the check."""
+def applies(kind: str, operation: str, engine: str, *, own: bool = False) -> bool:
+    """Whether `engine`'s run writes the check; `own`: of a plan verified under the engine's own
+    semantics."""
+    if own and kind == INFINITE and operation in OPERATIONS:
+        return False
     engines = STOPS[kind, operation].engines
     return engines is None or engine in engines
