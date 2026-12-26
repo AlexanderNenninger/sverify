@@ -78,6 +78,15 @@ def _logical(name: str, kind: type) -> Callable[[Exprs, Any], Json]:
     return go
 
 
+def _single(t: Any, j: Json) -> Json:
+    """The call `j`, stated as a FLOAT's where Ibis computes it in the float32 `t`. The
+    checker refuses such a call. By itself it sees a FLOAT column, and no FLOAT constant's
+    (#6122)."""
+    if t.is_float32():
+        j["scalarFunction"]["outputType"] = type_json(t)
+    return j
+
+
 def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     """Ibis computes in the operation's type: cast the operands to it. The
     model computes decimals at their exact scales itself."""
@@ -85,7 +94,7 @@ def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
         if exact(op).is_decimal():
             return call(name, [x.operand(op.left), x.operand(op.right)])
-        return call(name, [x(op.left, exact(op)), x(op.right, exact(op))])
+        return _single(exact(op), call(name, [x(op.left, exact(op)), x(op.right, exact(op))]))
 
     return rule
 
@@ -135,7 +144,7 @@ def _power(x: Exprs, op: Any) -> Json:
     if op.left.dtype.is_integer() and op.right.dtype.is_integer():
         t = _common(op.left.dtype, op.right.dtype)
         return cast_json(call("power", [x(op.left, t), x(op.right, t)]), op.dtype)
-    return call("power", [x(op.left, op.dtype), x(op.right, op.dtype)])
+    return _single(op.dtype, call("power", [x(op.left, op.dtype), x(op.right, op.dtype)]))
 
 
 def _divide(x: Exprs, op: Any) -> Json:
@@ -182,6 +191,8 @@ def _rounding(name: str) -> Callable[[Exprs, Any], Json]:
         if getattr(op, "digits", None) is not None:
             args.append(x(op.digits))
         e = call(name, args)
+        if name == "round":
+            e = _single(op.arg.dtype, e)
         return e if same_type(op.arg.dtype, op.dtype) else cast_json(e, op.dtype)
 
     return rule
