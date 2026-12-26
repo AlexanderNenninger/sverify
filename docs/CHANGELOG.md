@@ -2,7 +2,9 @@
 
 ## 0.12.2 (2026-12-26)
 
-0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), sums over a column that holds a `DOUBLE` constant ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
+0.12.2 fixes three faults that ordinary use can meet: a refresh that is interrupted right after its Delta commit deleted the files that commit names, and the table could not be read any more ([#6026](https://github.com/AlexanderNenninger/sverify/issues/6026)); a run on a Spark session or with an engine name in capitals skipped a check and could return a group that isn't in the result ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)); and a proved `SUM` over a `DOUBLE` constant that an earlier step had put in a column was rounded ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)).
+
+It also fixes other queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session. A stop on Polars is fixed too ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and sverify warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
 Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
 
@@ -140,6 +142,10 @@ A table that is already unreadable can be recovered: with the `deltalake` packag
 `table = DeltaTable(uri)` and `table.restore(table.version() - 1)` bring back the rows from before
 the interrupted refresh, and the next refresh brings them up to date. After an interrupted first
 write there are no older rows: move the table's directory away and refresh again.
+
+### Snowflake 10.44
+
+Verified runs on Snowflake accept versions 10.44.101 and 10.44.109. A run on a later patch of 10.44 warns, as for the other versions, and another release is still refused.
 
 ### Known issues that ordinary use can meet
 
@@ -302,6 +308,60 @@ A stored table keeps the wrong rows, also when a later refresh runs on DuckDB. T
 sink and refresh it on DuckDB. Keep the old table until you have compared the two: the new one holds only the rows that
 the sources still have.
 
+#### A running job can stop at every refresh when a table changes that the query doesn't read
+
+A running job stops with `ValueError: no view reads …`, and so does every later refresh, when a table changes that the
+transform takes but its query doesn't read, also where only a rule such as `references` names it
+([#6105](https://github.com/AlexanderNenninger/sverify/issues/6105)). No wrong row is stored. Starting the job again
+helps until the next change of that table. 0.12.1 does the same.
+
+#### A refresh interrupted while it computes the view can leave the old rows of a recreated source table
+
+If a source table is dropped and created again while a job keeps running, and the next refresh is interrupted or raises
+while it computes the view, the retry in the same process reports success and the sink keeps the old table's rows;
+later refreshes skip it ([#6089](https://github.com/AlexanderNenninger/sverify/issues/6089)). We caused it with Ctrl-C
+at four calls inside the computation and with an ordinary exception, on Delta and Iceberg sinks, with DuckDB and
+Polars, on 0.12.1; the new table had the same columns and other values. We didn't try Spark, Snowflake, other sources
+or sinks, or an error of the engine itself.
+
+Stop the job before you drop the table and start it after. After an interruption, restart the job instead of
+retrying. If the sink already has the old rows, a restart alone keeps them: write the node to a new sink, and keep the
+old table until you have compared the two. `refresh(audit=True)` after a restart finds them with an `AuditError` and
+repairs nothing. In the job that is still running, an audit reports success on Iceberg and stops with an `IOException`
+on Delta.
+
+#### In Ibis, arithmetic on the elements of an unnested decimal list is computed in doubles
+
+In Ibis, adding, subtracting or multiplying the elements of an unnested decimal list (`u = t.unnest("a")`, then
+`u.a * u.a`) is computed in doubles, so the last digits can be wrong under a `proved` verdict, and the result is a
+double column ([#6110](https://github.com/AlexanderNenninger/sverify/issues/6110)). With `1234567.89` squared, the
+result is `1524157875019.0518`, where `1524157875019.0521` is exact. Cast the elements to a decimal type that is wider
+than the list's right after the `unnest`, for example `u.a.cast("decimal(18,2)")` for a list of `decimal(9,2)`, or
+write the query in SQL. A cast to the list's own type doesn't help, since Ibis drops it.
+
+We tried it on 0.12.1 with DuckDB 2.0.1 and Polars 2.2.0 over `array<decimal(9,2)>` in an Arrow table. `a * a`, `a * y`,
+`a + y`, `a - y` and `a * 0.1` gave wrong digits and a double, with or without a cast to the same type or a `mutate`
+into a new column, and were right with the wider cast, inline or in a `mutate`. `a + 1` had right digits in our rows
+and was a double, until the wider cast. `sum(a)` and `max(a)` were right. `sum(a * a)` is refused as it stands and was
+right with the wider cast. Comparing an unnested decimal with a constant or a column stops with an `IbisTypeError`,
+which gives no wrong rows. In SQL, with `unnest` in a subquery, the rows were right; we didn't run `a - y` there. We
+haven't tried Spark, other decimal types than `decimal(9,2)`, or files.
+
+#### Two jobs that refresh the same two nodes can lose rows for good
+
+Where two jobs refresh the same two nodes, and the first node's sink can't be read back (`sink_from`, or a sink of
+your own without `source()`), rows can be missing for good from the table of the node that reads it, under a proved
+verdict ([#6086](https://github.com/AlexanderNenninger/sverify/issues/6086)). `refresh(audit=True)` finds it with an
+`AuditError`. To avoid it, let one job alone write these nodes, or give the first one a sink that can be read back,
+such as `DeltaSink`. We ran the issue's script on 0.12.1: the row was missing after both jobs refreshed again, and
+`audit=True` raised the `AuditError`.
+
+#### An interrupted refresh can make later refreshes in the same process fail
+
+If a refresh on DuckDB is interrupted, for example with Ctrl-C in a notebook, every later refresh in that process can
+fail with `View with name "z" already exists` ([#6114](https://github.com/AlexanderNenninger/sverify/issues/6114)). The stored rows are right. Restart the process.
+0.12.1 does the same.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
@@ -358,6 +418,22 @@ Rounding a `float32` column itself is refused.
 
 Cast before you round: `t.l[0].cast("float64").round(2)`, or the whole list to `array<float64>`. Ibis and sverify
 then give the same values.
+
+#### On DuckDB, adding or multiplying elements of a `float32` list can give wrong last digits
+
+On DuckDB, a query that adds or multiplies elements of a list can give rows with wrong last digits under a proved
+verdict, if the table holds a list of `float32` and the query declares a list of `float64`
+([#4877](https://github.com/AlexanderNenninger/sverify/issues/4877)). Cast the column to a list of `float64` in the
+table before you pass it to the run. Declaring the list as `FLOAT[]` doesn't help: that is the case above
+([#5576](https://github.com/AlexanderNenninger/sverify/issues/5576)). We tried in-memory Arrow tables with DuckDB 2.0.1
+and Polars 2.2.0. Polars gave the right rows when the query declares `float64`, and plain columns, lists of integers
+and the division or `round` of an element were right on both.
+
+On DuckDB a plain `float32` column is affected too, if you pass Parquet files to `sv.connect().put` as a
+`sverify.engines.Scan` whose `schema` says `float32` and the query declares `float64`: give the `Scan` the `float64`
+schema instead. A Delta source whose `schema=` says `float64` over a `float32` table is refused. We tried plain columns
+with `a * a` and `b + c` on DuckDB 2.0.1, and Polars was right both ways. We haven't tried Spark, or the `float64`
+schema on a `Scan` with a list column, so don't read the advice that far.
 
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
@@ -455,7 +531,7 @@ refuses such data.
 
 If you drop a Delta or Iceberg source table and create it again, a second node that is built on the same
 source object (`DeltaSource`, `IcebergSource`) and writes to the same sink can keep the old table's rows
-([#5711](https://github.com/AlexanderNenninger/sverify/issues/5711)). It happens where the new table is at
+([#5711](https://github.com/AlexanderNenninger/sverify/issues/5711), [#5729](https://github.com/AlexanderNenninger/sverify/issues/5729)). It happens where the new table is at
 the version that the sink was written from. Refreshing the same node again is right, unless a data file of the new
 table has the name of an old one ([#5730](https://github.com/AlexanderNenninger/sverify/issues/5730)).
 
