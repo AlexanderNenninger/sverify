@@ -129,6 +129,29 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id::VARCHAR || '/' || amount::TEXT AS s FROM orders WHERE id < 3",
         [("1/1.50",), ("2/-2.50",)],
     ),
+    # A literal has no zeros after its last digit: `1.50` has the type of `1.5`.
+    "a literal's zeros as text": (
+        "SELECT NVL(cust, 0.0)::VARCHAR AS a, 1.50::VARCHAR AS b, 0.050::VARCHAR AS c,"
+        " (-2.0)::VARCHAR AS e, NVL(amount, 0.00)::VARCHAR AS f FROM orders WHERE id IN (3, 4)",
+        [("20", "1.5", "0.05", "-2", "0.00"), ("0", "1.5", "0.05", "-2", "0.05")],
+    ),
+    "a number past 64 bits": (
+        "SELECT 99999999999999999999 AS a, -99999999999999999999 AS b FROM cust WHERE id = 10",
+        [(D(99999999999999999999), D(-99999999999999999999))],
+    ),
+    "case with an operand": (
+        "SELECT id, CASE status WHEN 'x' THEN 1 WHEN NULL THEN 2 ELSE 0 END AS c FROM orders",
+        [(1, 1), (2, 0), (3, 0), (4, 1)],
+    ),
+    "an alias of a CTE is not one of the query around it": (
+        "WITH a AS (SELECT id AS cust FROM cust WHERE cust = 10)"
+        " SELECT o.id FROM orders o JOIN a ON o.cust = a.cust",
+        [(1,), (2,)],
+    ),
+    "in a subquery": (
+        "SELECT id, cust IN (SELECT id FROM cust) AS a FROM orders",
+        [(1, True), (2, True), (3, False), (4, None)],
+    ),
     "a text beside a date": (
         "SELECT id FROM orders WHERE d BETWEEN '2024-01-01' AND '2024-01-31'",
         [(1,), (4,)],
@@ -207,6 +230,10 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "COALESCE of a division": ("SELECT COALESCE(x, 1 / x) AS v FROM raw", "may raise there"),
     "NVL of a cast": ("SELECT NVL(id, amount::INT) AS v FROM orders", "may raise there"),
+    "COALESCE of a number that may not fit": (
+        "SELECT COALESCE(amount, id) AS v FROM orders",
+        "also where an earlier argument has a value",
+    ),
     "COALESCE of one argument": ("SELECT COALESCE(id) AS v FROM orders", "one argument"),
     "an alias of the name of a USING key": (
         "SELECT id::VARCHAR AS id FROM orders JOIN cust USING (id) WHERE id = 1",
@@ -223,6 +250,14 @@ REFUSED: dict[str, tuple[str, str]] = {
     "in an ORDER BY's expression": (
         "SELECT amount AS id FROM orders ORDER BY -id",
         "input column too",
+    ),
+    "a subquery's alias of an outer column's name": (
+        "SELECT id FROM orders o WHERE EXISTS (SELECT c.id AS cust FROM cust c WHERE cust = 10)",
+        "a name of the query around it",
+    ),
+    "a subquery's alias of an outer alias's name": (
+        "SELECT id AS n FROM orders WHERE EXISTS (SELECT name AS n FROM cust WHERE n = 'ann')",
+        "a name of the query around it",
     ),
     "a quoted lower-case name": ('SELECT "id" FROM orders', "differ only in case"),
     "QUALIFY without a window": ("SELECT id FROM orders QUALIFY id = 1", "window function"),
@@ -243,12 +278,52 @@ REFUSED: dict[str, tuple[str, str]] = {
         "not read",
     ),
     "a comparison past 38 digits": ("SELECT id FROM orders WHERE id = amount", "38 digits"),
+    "the same in CASE": (
+        "SELECT CASE id WHEN amount THEN 1 END AS v FROM orders",
+        "38 digits",
+    ),
+    "the same in the operand of a CASE": (
+        "SELECT CASE CASE id WHEN amount THEN 1 END WHEN 1 THEN 1 END AS v FROM orders",
+        "38 digits",
+    ),
+    "the same in IN": (
+        "SELECT id FROM orders WHERE id IN (SELECT amount FROM orders)",
+        "38 digits",
+    ),
+    "the same in NOT IN": (
+        "SELECT id FROM orders WHERE id NOT IN (SELECT amount FROM orders)",
+        "38 digits",
+    ),
+    "the same in a correlated IN": (
+        "SELECT id FROM orders o"
+        " WHERE id IN (SELECT i.amount::NUMBER(38, 2) FROM orders i WHERE i.id = o.id)",
+        "38 digits",
+    ),
+    "a number of more than 38 digits": (f"SELECT 0.{'0' * 38}1 AS a FROM orders", "38 digits"),
+    "CASE of a date and another text": (
+        "SELECT CASE d WHEN '01/02/2024' THEN 1 END AS v FROM orders",
+        "YYYY-MM-DD",
+    ),
     "a number as a condition": ("SELECT id FROM orders WHERE id", "not a condition"),
     "a double to a number": ("SELECT x::NUMBER(10, 2) AS n FROM raw", "not read"),
     "the order of text": ("SELECT MAX(status) AS m FROM orders", "orders string"),
+    "the order of text in a window": (
+        "SELECT ROW_NUMBER() OVER (PARTITION BY cust ORDER BY status DESC) AS r FROM orders",
+        "orders string",
+    ),
+    "the order of booleans in a window": (
+        "SELECT id FROM orders QUALIFY ROW_NUMBER() OVER (ORDER BY id, flag) = 1",
+        "orders boolean",
+    ),
     "a sum of a scaled number": ("SELECT SUM(amount) AS s FROM orders", "not read"),
     "FILTER": ("SELECT COUNT(*) FILTER (WHERE flag) AS n FROM orders", "not read"),
     "a semi join": ("SELECT o.id FROM orders o SEMI JOIN cust c ON o.id = c.id", "SEMI JOIN"),
+    "EXCEPT ALL": ("SELECT cust FROM orders EXCEPT ALL SELECT id FROM cust", "no EXCEPT ALL"),
+    "MINUS ALL": ("SELECT cust FROM orders MINUS ALL SELECT id FROM cust", "no EXCEPT ALL"),
+    "INTERSECT ALL": (
+        "SELECT cust FROM orders INTERSECT ALL SELECT id FROM cust",
+        "no INTERSECT ALL",
+    ),
     "UNION BY NAME": (
         "SELECT id FROM orders UNION ALL BY NAME SELECT id FROM cust",
         "BY NAME",
