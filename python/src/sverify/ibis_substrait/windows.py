@@ -190,6 +190,14 @@ def window(x: Exprs, op: Any) -> Json:
             )
         args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
+            ty = func.default.dtype
+            if func.arg.dtype.is_null() and not (ty.is_integer() or ty.is_null()):
+                # The plan holds a column of NULLs as integers, and the default with it.
+                raise ProducerUnsupported(
+                    f"{name} of a column of NULLs without a type, with a default of type {ty}",
+                    f'give the column that type where it is made: ibis.null("{ty}")',
+                    construct=f"function {name}",
+                )
             args.append(x(func.default, exact(func)))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):
         if getattr(func, "where", None) is not None:

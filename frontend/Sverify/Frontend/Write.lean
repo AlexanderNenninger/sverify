@@ -1058,6 +1058,8 @@ def mixedColumnIn (schemas : Schemas) (cat : Catalog) :
     let (ka, m) := mixedColumnIn schemas cat a
     (kindsOver schemas cat r ka [], m <|> fns.findSome? fun
       | .agg f _ _ => f.exprs.findSome? (mixedColumn? ka)
+      -- The column and the default meet, as the branches of a `CASE` do.
+      | .lag c _ d | .lead c _ d => mixedColumn? ka (.ifThen (.lit .null) (.field c) (.lit d))
       | _ => none)
   | r@(.cross a b) | r@(.unionAll a b) =>
     let (ka, m) := mixedColumnIn schemas cat a
@@ -1072,7 +1074,7 @@ def mixedColumnIn (schemas : Schemas) (cat : Catalog) :
 def mixedRefusal? (schemas : Schemas) (cat : Catalog) (root : Rel) : Option String :=
   (mixedColumnIn schemas cat root).2.map fun (i, ty) =>
     s!"column {i + 1} of a step is an integer or a NULL without a type, and a CASE, COALESCE, \
-      GREATEST or LEAST has it beside {ty}: give it that type where it is made, for example \
+      GREATEST, LEAST, LAG or LEAD has it beside {ty}: give it that type where it is made, for example \
       CAST(NULL AS VARCHAR) for text"
 
 def writeSortKey (cols : List WKind) (k : SortKey) : Json :=

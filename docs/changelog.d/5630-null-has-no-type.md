@@ -7,5 +7,9 @@ and has a proof that this keeps the plan's rows
 ([#5630](https://github.com/AlexanderNenninger/sverify/issues/5630)). An expression that would
 still mix two types stops with a message that names the column.
 
+In Ibis, `lag` and `lead` over such a column converted a default of another type to an integer:
+`t.n.lag(1, "007")` gave 7, and a default of 2.5 gave 2. They are refused now, with the type to give
+the column.
+
 A typed `NULL` alone in a result column keeps its width: `NULL::BIGINT AS c` is a `BIGINT`
 column, where it was a `TINYINT`.

@@ -2625,7 +2625,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         if let some (.int i) ← constOf? fns o then return Expr.lit (.float (FloatCode.ofInt i))
       parseExpr fns cols bits o
     let ks := (v :: opts).map (·.kind cols)
-    if !ks.any (· matches .dec _ _) then oneKind "IN" ks
+    if !ks.any (· matches .dec _ _) || ks.any Kind.isStrictTime then oneKind "IN" ks
     -- Decimals compare at one scale, as `equal` compares them (#4441 W15).
     let eq (o : Expr) : J Expr := do
       if [v, o].any (·.kind cols matches .dec _ _) then

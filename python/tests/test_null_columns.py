@@ -3,6 +3,7 @@ also where an earlier step made it a column. The checker wrote such a column as 
 DuckDB and Spark then read `'007'` beside it as the number 7."""
 
 import json
+import re
 from decimal import Decimal
 
 import duckdb
@@ -73,6 +74,7 @@ def test_a_column_of_nulls_does_not_type_a_value(form: str, engine: str) -> None
 
 SQL = {
     "in a subquery": "SELECT a, coalesce(n, '007') AS c FROM (SELECT a, NULL AS n FROM t) q",
+    "in a union": "SELECT a, NULL AS c FROM t UNION ALL SELECT a, '007' FROM t",
     "written twice": """SELECT a, coalesce(CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL
         END, CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END, '007') AS c,
         (SELECT max(a) FROM t) AS k FROM t""",
@@ -134,6 +136,29 @@ def test_a_column_of_another_type_is_refused() -> None:
     assert branch["then"]["selection"]["directReference"]["structField"].pop("field") == 1
     with pytest.raises(SverifyError, match=r"CASE of an integer and text: .*cast one to the other"):
         written_plan(json.dumps(plan))
+
+
+@pytest.mark.parametrize("name", ["lag", "lead"])
+def test_a_default_beside_a_column_of_nulls(name: str) -> None:
+    """The plan wrote the default as the integer that it held the column as: 7, 2 and 1."""
+
+    def shifted(u: ibis.Table, default: object) -> ibis.Table:
+        return u.select("a", c=getattr(u.n, name)(1, default).over(ibis.window(order_by=u.a)))
+
+    for default, ty in [("007", "string"), (2.5, "float64"), (True, "boolean")]:
+        with pytest.raises(SverifyError, match=rf'{name} of a column .*: ibis\.null\("{ty}"\)'):
+            sv.verify(shifted(U, default))
+    typed = run(sv.verify(shifted(T.mutate(n=ibis.null("string")), "007")), "duckdb")
+    assert rows(typed)[name == "lead"].endswith("'007')")
+    # A plan with the text itself as the default.
+    plan, casts = re.subn(
+        r'\{"cast": \{"type": \{"i64": [^}]*\}\}, "input": (\{"literal": \{)"i8": 7(\}\}), [^}]*\}\}',
+        r'\1"string": "007"\2',
+        sv.verify(shifted(U, 7)).internal_plan or "",
+    )
+    assert casts == 1
+    with pytest.raises(SverifyError, match="LAG or LEAD has it beside text"):
+        written_plan(plan)
 
 
 @pytest.mark.parametrize(
