@@ -1032,7 +1032,7 @@ def _run_plan(
     (`IncrementalView.lens_rows`)."""
     from sverify import _plugins
 
-    engine = engine or con.engine
+    engine = con.engine if engine is None else engine
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
