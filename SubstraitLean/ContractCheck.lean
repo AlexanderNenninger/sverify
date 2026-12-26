@@ -507,10 +507,13 @@ def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (c
 /-- **The root the checker writes for a plan** (`--write`): the plan with the
 arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
 writers' guards read a column where they would copy a call, where that parses
-back as itself; decimal arithmetic stays as the parser read it (#27). -/
+back as itself; decimal arithmetic stays as the parser read it (#27). A plan with a call that
+has to say its width (`Write.wideArgs`) keeps its arguments where they stand: it was written so
+before the text could say it, and a stored table's record holds that text (#5552). -/
 def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
   let bound := plan.boundRoot plan.catalog
-  if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
+  if plan.root.decimalOps ||
+      !Write.roundtrips { plan with root := bound } (statesWidths := false) then plan.root
   else bound
 
 /-- **The written form of a plan**, as `--write` gives it: `writtenRoot` with every sort

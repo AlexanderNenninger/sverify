@@ -15,6 +15,12 @@ engine computed them right:
   result of a subquery, a join or another calculation then counts whatever its type
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
   `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
+- A query that divides narrower integers at 64 bits, as in `a::BIGINT // b` over `INTEGER`
+  columns, also where its rows were right
+  ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)). A Substrait plan
+  whose 64-bit integer arithmetic states `overflow` as `SILENT` or `SATURATE` over narrower
+  operands counts too. `started` says `the plan changed`, since this release writes these
+  plans differently.
 - A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a `NULL` and another value,
   if sverify can't tell from the plan that both have one type
   ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
@@ -52,5 +58,5 @@ computed again once, or stops in the two cases above and needs a new sink.
 If 0.12.2 has already refreshed a node, this release resumes it, except where `started` says
 `the plan changed`: a constant beside an untyped `NULL`, as in
 `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
-`t.a.nullif(ibis.null("float64"))` over an integer column, and the `NOT IN` and `IN` queries above.
+`t.a.nullif(ibis.null("float64"))` over an integer column, and the division, `NOT IN` and `IN` queries above.
 Such a node is computed again with the same rows, or stops in the two cases above.

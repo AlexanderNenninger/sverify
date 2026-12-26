@@ -525,8 +525,9 @@ Sverify's words claim no more than these theorems give
     around the call; `--write-engine` and `--write-sorts` read it. The plans the checker
     returns (the precondition, margin and assumed checks, a rewritten plan) are in it, so an
     engine runs them as they are. Every other command reads a front end's plan. `--shard`
-    does too, and returns the plans the shards run in the written form. A division is read
-    alike in both (`python/tests/test_widened_arithmetic.py`);
+    does too, and returns the plans the shards run in the written form. A division is as
+    wide as its arguments in both, so the written form casts both operands of a 64-bit
+    division to `i64` where they are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser
