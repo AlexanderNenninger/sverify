@@ -300,8 +300,10 @@ def alert(runs: list[dict[str, Any]]) -> str:
         f"(unsupported) or {ExitCode.REFUSED.value} (refused): the data or the pipeline "
         "changed. Run `sverify check` on the file, or comment `@claude fix this` here.",
         f"- exit {ExitCode.BUDGET.value} (budget): raise `SVERIFY_MEMORY_LIMIT` or the timeout.",
-        f"- exit {ExitCode.QUARANTINED.value} (quarantined) or {ExitCode.HELD.value} (held): "
-        "rows broke a precondition and were set aside; the alert above names them.",
+        f"- exit {ExitCode.QUARANTINED.value} (quarantined): rows broke a precondition and "
+        "were set aside; the alert above names them.",
+        f"- exit {ExitCode.HELD.value} (held): the batch was held back, and its rows may "
+        "not be named; fix the source or the promise, and the next refresh retries it.",
         f"- exit {ExitCode.USAGE.value} (usage) or {ExitCode.ERROR.value} (error): "
         "read the log of the run.",
         "",

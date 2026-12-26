@@ -29,7 +29,8 @@ def _():
     import sverify as sv
     from sverify import display
 
-    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    # DuckDB and Polars are both installed here: DuckDB runs what names no
+    # engine, unless SVERIFY_ENGINE in the environment says otherwise.
     os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     return dt, display, ibis, json, math, mo, pa, sv
@@ -563,11 +564,12 @@ def _(base, mo, monday):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Feed the pipeline with the buttons. Each button changes `orders` and
-    `customers` and refreshes both reports with `audit=True`. Every batch
-    is also compared with a recompute before it is applied. The first
-    button is valid. The other two each insert an order that breaks a
-    precondition of `paid`.
+    Feed the pipeline with the buttons. The first button changes `orders`
+    and `customers`; the other two change `orders` only. Each refreshes both
+    reports with `audit=True`, so every batch is also compared with a
+    recompute before it is applied. The first button is valid. The other two
+    each insert an order that breaks a precondition of `paid`; the demo then
+    deletes that order from the feed again, so `customers` stays as it was.
     """)
     return
 
@@ -696,8 +698,11 @@ def _(mo):
     ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
 
     A row is set aside when a row condition is not TRUE on it, or when
-    another row shares its key. Both rows of a repeated `id` go, so the
-    rule needs no order between them. Every precondition holds on the rows
+    another, different row shares its key. Both rows of a conflicting `id`
+    go, so the rule needs no order between them. An exact copy of a row is a
+    redelivery: one copy stays and the extra one goes. A row that a row
+    condition removed first never counts toward a key. A row cap such as
+    `sv.max_rows(2)` cannot name rows, so a batch that breaks it is held. Every precondition holds on the rows
     that stay (`Catalog.kept_sound` in
     [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Quarantine.lean)),
     so `paid`'s proof holds as before.
@@ -925,7 +930,12 @@ def _(base, cities, lake, pa):
 
         def write(self, change):
             pq.write_table(change.table, self.path)
-            self.record.write_text(change.contract.to_json())
+            # The contract goes last and whole: a partial file would fail every
+            # `contract()`. A crash between the two writes leaves new rows under
+            # the old contract, so this sink is not exactly-once.
+            tmp = self.record.with_suffix(".tmp")
+            tmp.write_text(change.contract.to_json())
+            tmp.replace(self.record)
 
     crm = from_query(signed_up_after, cursor_on="signed_up", name="crm")
     report = base.pipe(cities, customers=crm).write(ParquetFile(lake / "city_report.parquet"))
@@ -975,9 +985,9 @@ def _(mo):
 
     The rest of the toolkit is in `sverify.io`:
 
-    * `from_frame(fn)` reads the whole table on every refresh and diffs it
+    * `from_frame(fn, name="orders")` reads the whole table on every refresh and diffs it
       against the last read, so the change is exact and nothing is assumed.
-      `from_files(path)` reads the files that are new in a directory.
+      `from_files(path, name="orders")` reads the files that are new in a directory.
       Subclass `Source` for anything else. A batch can be a whole table
       (`kind="snapshot"`) or rows added and removed (`kind="changes"`).
     * A sink's `write` gets a `SinkChange` with the contract to record.
@@ -985,7 +995,7 @@ def _(mo):
       whole table on the first. `contract()` reads that contract back, so
       each state is written once even across restarts. Without
       `contract()`, sverify remembers for the life of the process.
-      `sink_from(fn)` hands the whole table to a function.
+      `sink_from(fn, name="orders")` hands the whole table to a function.
     * These sources have no metadata, so preconditions on them are checked
       on the rows. They keep the table in memory. A restarted job reads
       them again. A source that can restore its table as of a recorded
@@ -1420,9 +1430,13 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    dialect = mo.ui.radio(
-        ["duckdb", "snowflake", "spark"], value="duckdb", label="dialect", inline=True
+    import importlib.util
+
+    # Snowflake's writer is a package of its own: offer it where it is installed.
+    _dialects = ["duckdb", "spark"] + (
+        ["snowflake"] if importlib.util.find_spec("sverify_snowflake") else []
     )
+    dialect = mo.ui.radio(_dialects, value="duckdb", label="dialect", inline=True)
     sql_query = mo.ui.text_area(
         value="select k, qty * 2 as doubled from t where qty between 0 and 1000",
         label="query over t(k, qty, v)",

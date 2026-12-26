@@ -4,7 +4,7 @@
 #     "deltalake",
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb,delta]",
+#     "sverify[duckdb,delta,polars,testing]",
 # ]
 #
 # [tool.uv.sources]
@@ -31,6 +31,9 @@ def _():
     import marimo as mo
     import pyarrow as pa
     import sverify as sv
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     return (
         Path,
@@ -135,15 +138,21 @@ def _(mo):
     payment with `qty = 0` raises a division by zero, at 3 a.m., on the
     first such row. `--diff` shows the precondition that rules it out, as a
     change to the decorator. `--fix` writes it. The exit code is 1 while
-    something is not proved, so the job fails until it is:
+    something is not proved, so the job fails until it is. A postcondition
+    that the pipeline checks on the data (`on_unproved="check"`) exits 0
+    unless you pass `--require-proved`, the flag for a proof-only gate:
     """)
     return
 
 
 @app.cell
-def _(sverify):
-    assert sverify("check", "payments.py", "--fix") == 0
-    return
+def _(project, sverify):
+    # The fix goes into a copy: payments.py stays as the author wrote it, so
+    # the diff above holds however often it runs.
+    fixed = project / "payments_fixed.py"
+    fixed.write_text((project / "payments.py").read_text())
+    assert sverify("check", fixed.name, "--fix") == 0
+    return (fixed,)
 
 
 @app.cell(hide_code=True)
@@ -171,14 +180,14 @@ def _(mo):
 
 
 @app.cell
-def _(project, sys):
+def _(fixed, project, sys):
     import importlib.util
 
     from sverify.testing import assert_contract
 
-    _spec = importlib.util.spec_from_file_location("payments", project / "payments.py")
+    _spec = importlib.util.spec_from_file_location("payments_fixed", fixed)
     pipeline = importlib.util.module_from_spec(_spec)
-    sys.modules["payments"] = pipeline
+    sys.modules["payments_fixed"] = pipeline
     _spec.loader.exec_module(pipeline)
 
     def test_unit_prices():
@@ -243,8 +252,9 @@ def _(mo):
     the totals it read, and what holds of that version. OpenLineage is the
     standard for that. Airflow, Spark and dbt emit its events, and Marquez,
     DataHub and the cloud catalogs read them. A refresh with `lineage=`
-    emits a run per node. Each run carries the node's contract and the
-    columns each output column comes from.
+    emits a run per node. Each run of a stored node carries its contract
+    and the columns each output column comes from, where the plan exports
+    to Substrait; a node nothing stores has no output to carry them.
 
     The payments are a Delta table with its change feed, and the node totals
     each merchant's payments:
@@ -391,7 +401,7 @@ def _(mo):
     mo.md(r"""
     Nothing was applied, so the closed hour finance reported on stays as it
     was. The message names the number of late rows, the watermark and the
-    promise they broke, and `rows` on the exception holds the rows. In the morning, whoever is on call decides whether the source or
+    promise they broke, and `rows` on the exception holds up to ten of them. In the morning, whoever is on call decides whether the source or
     the promise is wrong.
 
     ## What you got

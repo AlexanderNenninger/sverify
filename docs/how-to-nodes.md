@@ -3,6 +3,8 @@
 The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
+import os
+
 import ibis
 import pyarrow as pa
 import sverify as sv
@@ -294,15 +296,19 @@ print(sv.group(report, totals).refresh())  # paid is refreshed and written once
 # ...
 ```
 
-You choose the engine at refresh time: `"duckdb"` (the default, in memory),
-`"polars"`, `"spark"` or a Spark session. The nodes keep their state while
+You choose the engine at refresh time: `"duckdb"` (in memory), `"polars"`,
+`"spark"` or a Spark session. A call that names none runs on the one local
+engine installed, and raises where DuckDB and Polars are both installed until
+you pass `engine=` or set `SVERIFY_ENGINE`. The nodes keep their state while
 the process runs, and a stored node's table is its durable state.
 
 For a job that refreshes every minute, log `summary()`, one line per node.
 `str()` keeps the full report. A node's entry is in full when its refresh
 did something notable: its first refresh, a source recomputed for want of a
 change feed, a schema change, or a sink overwriting its table. A failed
-check raises, and its message says which rows failed what:
+precondition raises, and its message counts the rows that failed and names
+what they broke; the exception's `rows` holds up to ten examples of them. A
+failed postcondition reports its condition and a count only:
 
 ```python
 customers.apply(Changes(inserts=[("dan", "Oslo")]))

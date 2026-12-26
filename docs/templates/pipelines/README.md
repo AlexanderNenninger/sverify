@@ -111,9 +111,9 @@ datasets. Its limits:
 
 An enterprise keeps its own store, catalog and orchestrator, and GitHub
 stays the control plane for pull requests, checks, approvals and alerts.
-The workflows reach your bucket on S3, GCS, Azure or MinIO with
-short-lived credentials, through OIDC (MinIO's through OpenBao over
-Tailscale). R2 has no OIDC federation, so it takes a stored R2 API token,
+The workflows reach your bucket on S3, GCS or Azure with
+short-lived credentials, through OIDC. MinIO's keys come from OpenBao over
+Tailscale, short-lived where its secrets engine mints them. R2 has no OIDC federation, so it takes a stored R2 API token,
 which only a job whose store is R2 receives. The repository variables `SVERIFY_STORE` and
 `SVERIFY_BUCKET` switch it on, and the workflows and the catalog stay the
 same. [The enterprise guide](docs/for-enterprise.md) has the setup and the
