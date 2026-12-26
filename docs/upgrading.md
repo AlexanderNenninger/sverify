@@ -113,8 +113,9 @@ stops in the two cases above and needs a new sink.
 
 An Ibis query with `+`, `-`, `*` or `round` over a `float32` constant's column ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)) is refused, also
 where Polars computed it right. A refresh of its node stops before it writes, and the table stays as it was. Cast the
-column to `float64` before the arithmetic. A table that Polars wrote with 0.12.1 can hold wrong values in the columns
-computed this way: compute it again after the change, since sverify doesn't detect such tables.
+column to `float64` before the arithmetic. A table that 0.12.1 wrote with Polars, or on any engine with `greatest` of a `float32` constant and a column, can hold
+wrong values in the columns computed this way: compute it again after the change, since sverify doesn't detect such
+tables.
 
 ### A query with a `CASE` of nothing but `NULL`s can stop
 

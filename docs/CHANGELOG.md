@@ -42,7 +42,7 @@ proved verdict ([#6122](https://github.com/AlexanderNenninger/sverify/issues/612
 0.10000000149011612, and `(u.v * u.v).cast("float64")` gave 0.010000000298023226 for 0.010000000707805157. The same
 happened where the column is an `ifelse` or `cases` of such constants, a union whose first input is one, a difference
 or an intersection, `max` of the constant's column, a group key or a window. Polars returned and stored these values in
-0.12.1; DuckDB stopped.
+0.12.1; DuckDB and Spark stopped.
 
 0.12.2 refuses `+`, `-`, `*` and `round` over such a column with
 `… of FLOAT (fp32) values is not modelled; cast them to DOUBLE first`, as it does over a `float32` column of a table.
@@ -410,7 +410,7 @@ the 0.12.0 section, whose notes advise comparing the column types: that doesn't 
 #### Ibis: `fill_null(0.1)` on a `float32` column gives 0.1, not the `float32` value
 
 `t.f.fill_null(0.1)` over a `float32` column gives 0.1 for a `NULL`, where Ibis on DuckDB gives 0.10000000149011612,
-under a proved verdict, on every engine compared (DuckDB and Polars) ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)). Write the constant with its
+under a proved verdict, on DuckDB, Polars and Spark ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)). Write the constant with its
 type: `t.f.fill_null(ibis.literal(0.1, "float32"))`. For the same reason a division of a `float32` column, such as
 `t.f / 3`, and a comparison with a constant, such as `t.f > 0.1`, are computed in double. 0.12.1 does the same.
 
