@@ -132,8 +132,11 @@ def checker_record() -> dict[str, Any]:
     installed engine profile that names it, or `"bundled"`, in that order of
     precedence (`"bundled"` also says that Lean's tables were read from the
     snapshot in the package, `lean_table`); and the host it runs on (#3794): its
-    `platform` and `libm` (`_proof_cache.host_record`). No path: a report reads the
-    same on every machine that ran the same checker on the same platform and libm."""
+    `platform` and `libm` (`_proof_cache.host_record`). Where the checker loaded
+    engines from their manifests, `manifests` holds each one's `package` (None for
+    an engine registered in code) and its `seal` as the checker computed it (#5018).
+    No path: a report reads the same on every machine that ran the same checker on
+    the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         # Its package alone: the engine's version would ask the engine (#4278).
@@ -150,6 +153,19 @@ def checker_record() -> dict[str, Any]:
         "sha256": sha256,
         "source": source,
         **_proof_cache.host_record(),
+        **({"manifests": loaded} if (loaded := _loaded_manifests()) else {}),
+    }
+
+
+def _loaded_manifests() -> dict[str, dict[str, str | None]]:
+    """The engines the checker in use answers for from their manifests, each with
+    its package and seal; not the ones it refused."""
+    if not _manifests.installed():
+        return {}
+    return {
+        engine: {"package": _plugins._package(engine), "seal": answer.seal}
+        for engine, answer in _manifest_answers().items()
+        if answer.seal is not None
     }
 
 
@@ -551,14 +567,19 @@ def _answers(path: str, build: _Build, manifests: tuple[Handed, ...]) -> Mapping
         return _CHECKER.load(manifests)
 
 
+def _manifest_answers() -> Mapping[str, Answer]:
+    """What became of each installed manifest in the checker in use."""
+    at = str(_checker_file())
+    return _answers(at, _build(at), _manifests.installed())
+
+
 def _manifest_refused(engine: str, path: str | Path) -> str | None:
     """Why `engine` can't be used with its manifest at `path`, or None once the
     checker in use has answered with the manifest's seal. Asked in each process,
     whatever answers of the checker the disk keeps: they are no word on the file."""
     if reason := _manifests.unreadable(engine, path):
         return reason
-    at = str(_checker_file())
-    return _answers(at, _build(at), _manifests.installed())[engine].refused
+    return _manifest_answers()[engine].refused
 
 
 _plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]

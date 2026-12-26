@@ -46,13 +46,10 @@ def _template(p: probe.Probe) -> str | None:
         return None
     kind = "float" if p.result == "float64" else "int"
     args = [f"{{{i}}}" for i in range(len(p.args))]
-    return lowering.render(
+    return D.template(
         fn,
         args,
         lambda m, dep: D.raise_(m, dep, kind, "raised"),
-        D.float_lit,
-        D.int_lit,
-        engine=TABLE,
     )
 
 
@@ -86,16 +83,22 @@ def test_template_gives_the_reference_outcome(p):
 def test_guard_free_sql_has_no_errors():
     """Without guards the template's raising arms are left out; what stays is
     the semantics (`MIN % -1` is 0, `<<` wraps around)."""
-    sql = lowering.render(
+    sql = D.template(
         "bit:bitwise_shift_left",
         ["x", "y"],
         lambda m, dep: f"error({m})",
-        D.float_lit,
-        D.int_lit,
         guards=False,
-        engine=TABLE,
     )
     assert sql is not None and "error(" not in sql and "HUGEINT" in sql
+
+
+@pytest.mark.parametrize("fn", ["idiv", "dadd", "bit:bitwise_shift_right"])
+def test_the_core_writes_no_spelling_of_one_engine(fn):
+    """`//`, a HUGEINT sum and `>>` are DuckDB's: without its `call`, the writer
+    all SQL engines share refuses them, and writes no other engine DuckDB's SQL."""
+    tmpl = {"fn": fn, "args": [{"field": 0}, {"field": 1}]}
+    with pytest.raises(ValueError, match="no SQL for"):
+        lowering.render_template(tmpl, ["x", "y"], lambda m, dep: m, D.float_lit, D.int_lit)
 
 
 def _raise_arms(t, chain: bool) -> list[bool]:
@@ -137,13 +140,10 @@ def test_the_split_entry_is_the_reference_on_duckdb():
     """`sverify_split_first`'s entry (ruling 286, ruling 290): `split_part(s, t, 1)`,
     with an empty `t` passed through as `s`, where DuckDB would give the first code
     point (duckdb-split-part)."""
-    sql = lowering.render(
+    sql = D.template(
         "Substrait.BinFn.splitFirst",
         ["s", "t"],
         lambda m, dep: D.raise_(m, dep, "str", "raised"),
-        D.float_lit,
-        D.int_lit,
-        engine=TABLE,
     )
     assert sql is not None and "split_part(s, t, 1)" in sql
     cases = [("héllo wörld", "ö"), ("aaa", "aa"), ("abc", "d"), ("abc", ""), ("", ""),

@@ -508,10 +508,6 @@ theorem Value.EquivList.eq_of_valExact (hq : q.valExact = true) :
   | [], _ :: _, e | _ :: _, [], e => e.elim
 end
 
-theorem Value.equiv_iff_eq (hq : q.valExact = true) {a b : Value} :
-    Value.Equiv q ctx col a b ↔ a = b :=
-  ⟨Value.Equiv.eq_of_valExact hq a b, fun e => e ▸ Value.Equiv.refl (ctx.reflAt_of_valExact hq) a⟩
-
 end
 
 /-! ## Rows -/

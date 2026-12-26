@@ -30,7 +30,7 @@ from sverify.engines.plan import RANGE_GUARD
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
-VERSIONS = ("10.40.102", "10.41.102", "10.42.104")
+VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
 
 
 TARGET = "substrait-check-snowflake"
