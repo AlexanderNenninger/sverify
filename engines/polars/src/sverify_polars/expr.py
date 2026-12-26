@@ -22,7 +22,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from sverify import _case_tables, _decimals, _plan_read
+from sverify import _case_tables, _decimals, _plan_read, _stops
 from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
 from sverify.engines import UnsupportedError as _Unsupported
@@ -1972,7 +1972,7 @@ class Exprs:
             )  # fmt: skip
             tiny = (
                 (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       "divide by a subnormal double"),)
+                       _stops.route_line("subnormal divisor", "divide")),)
                 if name == "divide" else ()
             )  # fmt: skip
             if name != "divide":

@@ -1,0 +1,16 @@
+{
+  "id": "F578",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6141: a run that stops at a limit of its engine, where the portable semantics has a value, is the route's to report: Route.kept_checks lists every such check, and the verdict and Report.assumed keep speaking of the portable semantics. AVG of doubles stays proved.",
+  "issues": [
+    6141,
+    5425,
+    5221,
+    5230
+  ],
+  "source": "fable-ruling-578-6141-a-stop-at-an-engines-limit-is-named-on-the-route-and-the-verdict-stands.md",
+  "note": "Applies F521 (T), F417, F520, D16 and D25. One entry per check gives the writer's error and the route's line (sverify._stops). A check is left out only where a theorem shows the engine's value. A raise in the reference where the sum overflows, and a mean that can't overflow, are declined for 1.0."
+}

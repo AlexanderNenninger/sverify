@@ -1,0 +1,175 @@
+"""A run may stop at a limit of its engine although every declared condition holds, and then the
+route to the engine lists the check (#6141, ruling 578). `sverify._stops` has each such check once:
+these tests walk it."""
+
+import importlib
+
+import pyarrow as pa
+import pytest
+from ibis import _
+
+import sverify as sv
+from sverify import _stops, routes
+from sverify._stops import INFINITE, STOPS, route_line
+from sverify.io import StaticSource
+
+ENGINES = ["duckdb", "polars", "spark"]
+BIG = 1.7e308
+WIDE = ["d BETWEEN -1.7e308 AND 1.7e308"]
+UNIT = ["d BETWEEN 0 AND 1", "e BETWEEN 0 AND 1"]
+SMALL = {"d": [1.0, 2.0], "e": [1.0, 2.0]}
+TINY = {"d": [1e-170, 2e-170, 4e-170], "e": [1e-170, 3e-170, 4e-170]}
+NINES = "9" * 38
+
+
+def mean(tail: str) -> str:
+    return f"SELECT {tail} AS x FROM (SELECT avg(d) AS a FROM t)"
+
+
+#: For each check a query whose route lists it, the conditions on its columns, and data that meets
+#: them on which the run stops; None for the engine's own result of an operation, which passes the
+#: largest double only by a rounding of an uncapped mean (`test_partial_functions`).
+CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
+    (INFINITE, "avg"): ("SELECT avg(d) AS x FROM t", WIDE, {"d": [BIG, BIG]}),
+    # Finite for the 2^63 rows of the model, which no theorem on the order of a sum reaches.
+    (INFINITE, "sum"): ("SELECT sum(d) AS x FROM t", ["d BETWEEN 0 AND 10"], None),
+    (INFINITE, "corr"): ("SELECT corr(d, e) AS x FROM t", UNIT, TINY),
+    (INFINITE, "add"): (mean("a + 1.79e308"), ["d BETWEEN 0 AND 1e305"], None),
+    (INFINITE, "subtract"): (mean("a - 1.79e308"), ["d BETWEEN -1e305 AND 0"], None),
+    (INFINITE, "multiply"): (mean("a * 1e18"), ["d BETWEEN 0 AND 1e290"], None),
+    (INFINITE, "divide"): (mean("1.0 / a"), ["d BETWEEN 1 AND 1e300"], None),
+    (INFINITE, "power"): (mean("power(a, 2.0)"), ["d BETWEEN 0 AND 1e154"], None),
+    (INFINITE, "exp"): (mean("exp(a)"), ["d BETWEEN 0 AND 400"], None),
+    ("subnormal divisor", "divide"): (
+        "SELECT d / e AS x FROM t",
+        ["d BETWEEN 0 AND 1000000", "e > 0", "e <= 1000000"],
+        {"d": [0.0, 2.0], "e": [5e-324, 1.0]},
+    ),
+    ("quantile count beyond 10^14", "quantile_cont"): (
+        "SELECT quantile_cont(d, 0.3) AS x FROM t",
+        ["d BETWEEN 0 AND 10"],
+        {"d": [1.0, 2.0, 3.0]},
+    ),
+    ("SUM overflow", "decimal sum"): (
+        "SELECT sum(m) AS x FROM t",
+        [],
+        {"m": [NINES, NINES, f"-{NINES}", f"-{NINES}"]},
+    ),
+}
+
+SCHEMA = pa.schema([("d", pa.float64()), ("e", pa.float64()), ("m", pa.decimal128(38, 0))])
+
+
+def table(data: dict) -> pa.Table:
+    """The test's table, NULL in a column that `data` leaves out."""
+    n = len(next(iter(data.values())))
+    text = {c: data.get(c, [None] * n) for c in SCHEMA.names}
+    read = {f.name: pa.string() if f.name == "m" else f.type for f in SCHEMA}
+    return pa.table({c: pa.array(text[c], read[c]) for c in SCHEMA.names}).cast(SCHEMA)
+
+
+def verified(sql: str, requires: list, **options) -> sv.Report:
+    return sv.verify(
+        sql, tables={"t": SCHEMA}, requires={"t": requires}, counterexamples=0, **options
+    )
+
+
+def listed(sql: str, requires: list, engine: str = "duckdb", **options) -> tuple[str, ...]:
+    route = routes.choose(verified(sql, requires, **options), engine)
+    assert not route.refused, route.why
+    return route.kept_checks
+
+
+def test_every_check_of_the_table_has_a_case():
+    assert set(CASES) == set(STOPS)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("stop", STOPS, ids=" ".join)
+def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch):
+    pytest.importorskip(f"sverify_{engine}")
+    sql, requires, data = CASES[stop]
+    report = verified(sql, requires)
+    assert report.verdict is not sv.Verdict.UNPROVED
+    route = routes.choose(report, engine)
+    assert not route.refused, route.why
+    applies = _stops.applies(stop[0], stop[1], engine) and (
+        stop != ("subnormal divisor", "divide") or engine == "polars"
+    )
+    assert (route_line(*stop) in route.kept_checks) == applies
+    if not applies or data is None:
+        return
+    assert route_line(*stop) in str(route)
+    if stop[1] == "quantile_cont":
+        # No test holds 10^14 rows.
+        monkeypatch.setattr(importlib.import_module("sverify_duckdb.dialect"), "QUANTILE_ROWS", 2)
+    con = sv.connect("duckdb")
+    con.put("t", table(data))
+    with pytest.raises(Exception) as raised:
+        report.run(con, engine)
+    if stop[0] == "SUM overflow":  # the engine's own error
+        assert "overflow" in str(raised.value).lower()
+    else:
+        assert STOPS[stop].condition in str(raised.value)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize(
+    ("sql", "requires"),
+    [
+        ("SELECT avg(d) AS x FROM t", ["d BETWEEN 0 AND 10", sv.max_rows(1000)]),
+        ("SELECT d / 2.0 AS x FROM t", ["d BETWEEN 0 AND 10"]),
+        ("SELECT d / e AS x FROM t", ["d BETWEEN 0 AND 10", "e BETWEEN 1 AND 10"]),
+        ("SELECT CASE WHEN e > 1 THEN d / e END AS x FROM t", ["d BETWEEN 0 AND 10"]),
+        ("SELECT sum(CAST(d AS DECIMAL(18, 2))) AS x FROM t", ["d BETWEEN 0 AND 10"]),
+        ("SELECT quantile_cont(d, 0.5) AS x FROM t", ["d BETWEEN 0 AND 10"]),
+        ("SELECT quantile_cont(d, 0.3) AS x FROM t", ["d BETWEEN 0 AND 10", sv.max_rows(1000)]),
+    ],
+    ids=["capped mean", "constant", "range", "case", "narrow decimal", "median", "capped quantile"],
+)
+def test_a_check_that_cannot_fire_is_not_listed(sql, requires, engine):
+    pytest.importorskip(f"sverify_{engine}")
+    assert listed(sql, requires, engine) == ()
+
+
+def test_a_check_the_marks_leave_written_is_listed():
+    """#5425: the marks don't read the row cap, so the product's check is written."""
+    cap = sv.max_rows(1000)
+    sql = "SELECT s * 1e18 AS x FROM (SELECT sum(d) AS s FROM t)"
+    report = verified(sql, ["d BETWEEN 0 AND 1e280", cap])
+    assert report.verdict is sv.Verdict.PROVED
+    for engine in ENGINES:
+        pytest.importorskip(f"sverify_{engine}")
+        checked = "overflow to infinity" in (report.to_sql("duckdb") if engine == "duckdb" else "")
+        kept = routes.choose(report, engine).kept_checks
+        assert engine != "duckdb" or checked == bool(kept)
+
+
+def test_an_assumed_overflow_is_not_listed_twice():
+    """The report names an operation it assumes finite, so no route does."""
+    report = verified("SELECT sum(d) AS x FROM t", WIDE)
+    assert [i.kind for i in report.assumed] == [INFINITE]
+    assert routes.choose(report, "duckdb").kept_checks == ()
+
+
+def test_under_an_engines_own_rules_the_verdict_has_the_check():
+    report = verified("SELECT avg(d) AS x FROM t", WIDE, semantics="duckdb")
+    assert report.verdict is sv.Verdict.PROVED_WITH_CHECKS
+    assert routes.choose(report, "duckdb").kept_checks == ()
+
+
+def test_a_correlation_says_what_its_run_needs():
+    """#5221: the report's sentence has the route's words."""
+    report = verified("SELECT corr(d, e) AS x FROM t", UNIT)
+    assert STOPS[INFINITE, "corr"].condition in str(report)
+
+
+def test_a_stored_node_lists_the_check_of_its_query():
+    source = StaticSource(pa.table({"d": [1.0, 3.0]}), name="t")
+    means = sv.transform(requires={"t": [_.d.between(-BIG, BIG)]})(means_of)
+    route = means(source).route("duckdb")
+    assert route_line(INFINITE, "avg") in route.kept_checks
+
+
+def means_of(t):
+    return t.aggregate(x=t.d.mean())

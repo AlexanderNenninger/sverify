@@ -77,7 +77,7 @@ from typing import Any, Literal
 import polars.selectors as cs
 import pyarrow as pa
 
-from sverify import _plan_read, _support
+from sverify import _plan_read, _stops, _support
 from sverify.engines.plan import (
     avg_digits,
     function_names,
@@ -597,7 +597,7 @@ class Measure:
                 aggs,
                 result,
                 ((both, DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
-                 (inf, InfiniteAggregate, f"{self.fn} overflows to infinity")),
+                 (inf, InfiniteAggregate, _overflow(self.fn))),
             )  # fmt: skip
         if self.fn == "count":
             return NativeAgg({name: v.count().cast(pl.Int64)}, r)
@@ -704,9 +704,7 @@ class Measure:
                 (
                     pl.col(fin) & outside,
                     InfiniteAggregate,
-                    "corr of finite values whose spreads are outside the range "
-                    "sverify allows (about 3e-145 to 8e140 for a spread "
-                    "and for the product of both)",
+                    _overflow("corr"),
                 ),
             )
         else:
@@ -746,6 +744,12 @@ _PAIR_FNS = frozenset({"cov_samp", "cov_pop", "corr"})
 #: The statistics, whose result is a double read from Polars's own algorithm.
 _STAT_FNS = _WINDOW_VARS | _PAIR_FNS
 _STREAMED_ONLY = frozenset({"fsum", "avg"}) | _STAT_FNS
+
+
+def _overflow(fn: str) -> str:
+    """What a run says that stops on the check of the aggregate `fn` at Polars's limit, as its
+    route lists it (`sverify._stops`)."""
+    return _stops.route_line(_stops.INFINITE, "sum" if fn == "fsum" else fn)
 
 
 @dataclass(frozen=True)
@@ -1109,9 +1113,7 @@ class Windows:
             self.issues.append(
                 issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
-            self.issues.append(
-                issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
-            )
+            self.issues.append(issue(some & bad, InfiniteAggregate, _overflow(f.agg)))
             return pl.when(some).then(s if f.agg == "fsum" else s / n)
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many

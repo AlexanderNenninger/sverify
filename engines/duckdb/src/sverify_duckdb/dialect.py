@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
 
+from sverify import _stops
 from sverify.black_box import BlackBox
 from sverify.sql.core import (
     I64_MAX,
@@ -137,6 +138,11 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
             f"CAST({xs[0]} AS {width})" if name == "Substrait.UnFn.dtrunc" else _call(name, xs)
         ),
     )
+
+
+#: The rows past which `quantile_disc` may not hold the position `QUANTILE_CONT` rounds to
+#: (`DuckDBDialect.quantile`).
+QUANTILE_ROWS = 10**14
 
 
 @dataclass(frozen=True)
@@ -552,9 +558,12 @@ class DuckDBDialect(Dialect):
         # An engine limit the reference does not have, so a `guard_free`
         # report cannot prove it absent: it is written with `guards=False`
         # too, like integer `SUM`'s check and `finite`.
-        beyond = f"({n1} >= {10**14})"
+        beyond = f"({n1} >= {QUANTILE_ROWS})"
         raise_ = self.raise_(
-            "quantile count beyond 10^14", f"COUNT({v})", "float", "quantilePosition"
+            _stops.message("quantile count beyond 10^14", "quantile_cont"),
+            f"COUNT({v})",
+            "float",
+            "quantilePosition",
         )
         return self.case_when(beyond, raise_, value)
 

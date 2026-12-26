@@ -13,6 +13,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
+from sverify._stops import INFINITE, route_line
 from sverify.report_json import route_json
 
 T = ibis.table({"g": "!int64", "x": "!float64", "y": "!float64"}, name="t")
@@ -21,6 +22,9 @@ MEAN = G.aggregate(a=_.x.mean())
 CAP = sv.max_rows(1000)
 TENTH = [_.x.between(0, 0.1), CAP]
 ENGINES = ["duckdb", "polars", "spark"]
+#: The mean without a row cap has a check of its own on every engine (#6141).
+AVG = route_line(INFINITE, "avg")
+DIVIDE, MULTIPLY, EXP = (route_line(INFINITE, op) for op in ("divide", "multiply", "exp"))
 
 REFUSED = {
     "sqrt": (0.1 - MEAN.a).sqrt(),
@@ -133,11 +137,11 @@ def test_a_route_lists_the_check_it_keeps_where_the_engine_is_not_shown_finite()
     assert report.verdict == sv.Verdict.PROVED
     route = routes.choose(report, "duckdb")
     assert not route.refused
-    assert route.kept_checks == ("overflow to infinity (divide)",)
-    assert "checks at run time: overflow to infinity (divide)" in str(route)
+    assert route.kept_checks == (DIVIDE,)
+    assert f"checks at run time: {DIVIDE}" in str(route)
     assert marked(report) - marked(report, "duckdb")
     assert marked(report, "duckdb") <= marked(report)
-    assert route_json(route)["kept_checks"] == ["overflow to infinity (divide)"]
+    assert route_json(route)["kept_checks"] == [DIVIDE]
     for engine in ("polars", "spark"):
         assert routes.choose(report, engine).kept_checks == ()
 
@@ -163,7 +167,7 @@ HUGE = [_.x.between(0, 1e290)]
 
 @pytest.mark.parametrize(
     ("factor", "kept"),
-    [(1e17, ()), (1e18, ("overflow to infinity (multiply)",)), (1.797e18, None)],
+    [(1e17, ()), (1e18, (MULTIPLY,)), (1.797e18, None)],
     ids=["finite at three times the bound", "between", "at the largest double"],
 )
 def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
@@ -182,14 +186,14 @@ def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
 def test_a_windowed_mean_has_the_same_size():
     """No engine sums a window's frame by adding and taking away (`windowSumsBounded`)."""
     mean = T.mutate(a=_.x.mean().over(group_by="g"))
-    for factor, kept in ((1e17, ()), (1e18, ("overflow to infinity (multiply)",))):
+    for factor, kept in ((1e17, ()), (1e18, (MULTIPLY,))):
         report = sv.verify(mean.select("g", v=mean.a * factor), requires={"t": HUGE})
         assert routes.choose(report, "duckdb").kept_checks == kept
 
 
 def test_exp_of_a_mean_has_its_three_zones_too():
     """`exp` is the one function of one argument that can overflow: finite up to 709."""
-    for top, kept in ((200, ()), (400, ("overflow to infinity (exp)",))):
+    for top, kept in ((200, ()), (400, (EXP,))):
         report = sv.verify(MEAN.select("g", v=MEAN.a.exp()), requires={"t": [_.x.between(0, top)]})
         assert report.verdict == sv.Verdict.PROVED
         route = routes.choose(report, "duckdb")

@@ -20,7 +20,15 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 if TYPE_CHECKING:
     from sverify._plugins import Finite
 
-from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
+from sverify import (
+    _case_tables,
+    _decimals,
+    _functions,
+    _plan_read,
+    _stops,
+    _support,
+    black_box,
+)
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
@@ -6310,7 +6318,12 @@ class _Writer:
                     )
                     value = d.case_when(
                         f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
-                        d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
+                        d.raise_(
+                            _stops.message(_stops.INFINITE, "corr"),
+                            f"MIN({x})",
+                            "float",
+                            "infinite",
+                        ),
                         value,
                     )
                 if not d.guards:
@@ -7479,7 +7492,7 @@ class _Writer:
         total = d.case_when(f"{count} = {d.int_lit(0)}", d.null("float"), total)
         # A sum its inputs do not explain (#575, ruling 417), kept without guards.
         infs = (d.float_eq(top, d.float_lit(math.inf)), d.float_eq(low, d.float_lit(-math.inf)))
-        total = self.agg_finite(total, infs, low, nan_free)
+        total = self.agg_finite(total, infs, low, nan_free, stops="avg" if fn == "avg" else "sum")
         if not d.guards:
             return total
         # `+∞` and `-∞` would sum to NaN, which no operation creates (#257).
@@ -7494,6 +7507,7 @@ class _Writer:
         dep: str | None = None,
         nan_free: str | None = None,
         result: str | None = None,
+        stops: str | None = None,
     ) -> str:
         """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
@@ -7509,7 +7523,9 @@ class _Writer:
 
         `result` is what is returned where nothing raises (None: `value`): a
         statistic's clamped form, so that the check reads the engine's own
-        number, which a clamp would turn from `-∞` into `0` or `±1`."""
+        number, which a clamp would turn from `-∞` into `0` or `±1`. `stops` is the
+        operation by which `sverify._stops` names the check, whose condition the
+        error then gives (None for a statistic, whose overflow the report lists)."""
         d = self.d
         result = value if result is None else result
         if not d.finite:
@@ -7525,9 +7541,8 @@ class _Writer:
         )
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
-        return d.case_when(
-            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), result
-        )
+        said = _stops.INFINITE if stops is None else _stops.message(_stops.INFINITE, stops)
+        return d.case_when(cond, d.raise_(said, dep or value, "float", "infinite"), result)
 
     def finite(self, sql: str, args: list[str]) -> str:
         """`sql`, raising where its finite arguments `args` (those that are not

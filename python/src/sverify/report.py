@@ -34,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
+from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _stops, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -421,6 +421,17 @@ FINITE_ASSUMED = (
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
+#: What it adds for a statistic of pairs, whose issue doesn't say which one it is (#5221).
+PAIR_ASSUMED = (
+    f"; a run of CORR also needs that {_stops.STOPS[_stops.INFINITE, 'corr'].condition}, "
+    "or it raises (docs/float-bounds.md)"
+)
+
+
+def _finite_assumed(issue: Issue) -> str:
+    """How a report explains `issue`, an operation it assumes stays finite."""
+    return FINITE_ASSUMED + (PAIR_ASSUMED if " PAIR " in (issue.shown or issue.expr) else "")
+
 
 #: The kind of an operation on finite doubles that may give `±∞` (#575).
 INFINITE = issue_name("infinite")
@@ -512,7 +523,7 @@ def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
         return f"SUM of {issue.what} {_sum_assumed(issue)}"
-    return f"{issue.shown or issue.expr} {FINITE_ASSUMED}"
+    return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
 
 
 def _cause(issue: Issue) -> str:
@@ -807,9 +818,9 @@ class Verdict(StrEnum):
     PROVED = "proved"
     """Every postcondition holds on every result the portable semantics allows for the
     transformation, and no run raises (`verdict_proved_sound`), except on a check a
-    route lists (`Route.kept_checks`): an engine's own value of a double may overflow
-    where the portable semantics' does not, so a run may stop on it with the verdict
-    standing (ruling 521 T). On an engine
+    route lists (`Route.kept_checks`): an engine's arithmetic may have no value where
+    the portable semantics has one, so a run may stop on it with the verdict
+    standing (rulings 521 T and 578). On an engine
     they hold by its evidence line: that the model matches the engine, and
     that the writer computes the lowered plan, rest on tests
     (`docs/trusted-base.md`)."""
@@ -949,10 +960,12 @@ class Report:
     its expressions (ruling 226)."""
     _unchecked_on: dict | None = field(default=None, repr=False)
     """For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`),
-    the engines that read marks and keep a check the reference leaves out,
-    each with its `"marks"` and the checks it `"kept"`, by kind and operation:
-    where an operation on a double the engine rounds is not shown finite on
-    the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
+    the engines whose run may stop at a limit of the engine, each with those
+    checks (`"kept"`), by kind and operation (`Rel.engineStops`, #6141). An
+    engine that reads marks and keeps a check the reference leaves out has
+    `"marks"` of its own: where an operation on a double the engine rounds is
+    not shown finite there, its check stays written (`Rel.marks` with `ok`,
+    #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
@@ -1858,16 +1871,17 @@ class Report:
         return marks
 
     def _kept_checks(self, engine: str) -> tuple[str, ...]:
-        """The run-time checks `engine`'s run keeps although the reference
-        proves the operation finite, as the checker lists them (`_unchecked_on`),
-        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1). The checks of the
-        plan as written and of its rewrite together: a run runs one of them, so a route
-        may list a check the rewrite has removed."""
+        """The checks `engine`'s run may stop on at a limit of the engine, where the
+        reference has a value, as the checker lists them (`_unchecked_on`) and
+        `sverify._stops` words them (#5230, #6141, rulings 521 T1 and 578). The checks of
+        the plan as written and of its rewrite together: a run runs one of them, so a
+        route may list a check the rewrite has removed."""
         kept = (
             (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
             for which in ("plan", "run")
         )
-        return tuple(dict.fromkeys(f"{k['kind']} ({k['operation']})" for ks in kept for k in ks))
+        found = dict.fromkeys((k["kind"], k["operation"]) for ks in kept for k in ks)
+        return tuple(_stops.route_line(*k) for k in found if _stops.applies(*k, engine))
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under
@@ -3608,7 +3622,7 @@ class Report:
         inferred += [
             f"SUM of `{i.what}` {_sum_assumed(i)}"
             if _sum(i)
-            else f"`{i.shown or i.expr}` {FINITE_ASSUMED}"
+            else f"`{i.shown or i.expr}` {_finite_assumed(i)}"
             for i in self._assumed()
         ]
         rows += [f"| hint | {h.replace('|', '\\|')} |" for h in self._all_hints()]
