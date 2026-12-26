@@ -33,6 +33,8 @@ It refuses:
 * an observation that keeps the order of rows (ruling 428, Q3);
 * a script past `maxScript` steps (O4), or with a rule it does not know;
 * a step that does not apply (the answer names it);
+* a proposed plan that reads a table with another schema than the request's
+  plans (`schemaConflict`, #5997);
 * a proposed plan the replay does not give and the normal form does not
   match, naming why, or the limit it hit.
 
@@ -142,6 +144,10 @@ def confirmJson (input : Json) : Except String Json := do
       match parseJsonPlan pj with
       | .error e => return refused s!"the proposed plan: {e}"
       | .ok P =>
+        -- A read names its table only, so the plans below compare tables by
+        -- name: the schemas are compared here, as `parse` does (#5997).
+        if let some t := schemaConflict R.tables P.tables then
+          return refused s!"the proposed plan reads table {t} with another schema than the request"
         let p := P.root
         -- Equal plans: the replay's plan, proved by the replay (P5).
         if p == s then return answer "confirmed" ["replay"] s sc.length none

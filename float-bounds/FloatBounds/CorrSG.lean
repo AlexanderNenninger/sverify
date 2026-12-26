@@ -386,9 +386,3 @@ theorem StdModel.core_corr_polars {ps : List (ℝ × ℝ)} {s : PState} (h : M.P
 end FloatBounds
 
 end
-
-open Lean in
-run_cmd do
-  for thm in ["FloatBounds.StdModel.core_cov_polars", "FloatBounds.StdModel.core_corr_polars"] do
-    unless (← getEnv).contains thm.toName do
-      throwError "no theorem {thm}"
