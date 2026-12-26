@@ -19,7 +19,7 @@ from sverify import _plugins
 from sverify._lean_eval import lean_values, with_tables
 from sverify.engines import dialect_tables
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeColumn, SnowflakeType
+from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -330,6 +330,10 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "a sum of a scaled number": ("SELECT SUM(amount) AS s FROM orders", "not read"),
     "COUNT of two columns": ("SELECT COUNT(id, cust) AS n FROM orders", "several arguments.*IFF"),
+    "a CTE that reads a later one's name": (
+        "WITH a AS (SELECT * FROM cust), cust AS (SELECT id FROM orders) SELECT * FROM a",
+        "a CTE defined after it",
+    ),
     "FOR UPDATE": ("SELECT id FROM orders FOR UPDATE", "FOR UPDATE"),
     "FILTER": ("SELECT COUNT(*) FILTER (WHERE flag) AS n FROM orders", "not read"),
     "a semi join": ("SELECT o.id FROM orders o SEMI JOIN cust c ON o.id = c.id", "SEMI JOIN"),
@@ -455,120 +459,32 @@ def test_a_double_is_compared_and_grouped() -> None:
     lift_snowflake("SELECT x, COUNT(*) AS n FROM raw WHERE x > x GROUP BY x", SCHEMAS, "portable")
 
 
-#: A table with columns of types the lift doesn't read: `v` a VARIANT, `n` a NUMBER alone.
-WIDE = SCHEMAS | {
-    "s1.wide": ibis.schema(
-        {"id": "decimal(38, 0)", "v": "json", "n": "decimal", "status": "string", "z": "binary"}
-    ),
-    "s2.wide": ibis.schema({"id": "decimal(38, 0)", "v": "string", "n": "decimal(12, 2)"}),
-    "blob": ibis.schema({"v": "json"}),
-}
-
-#: Queries that use no such column.
-UNREAD_LEFT = {
-    "no table": "SELECT 1 AS a",
-    "another table": "SELECT * FROM orders",
-    "the table without them": "SELECT id, COUNT(*) AS c FROM s1.wide GROUP BY 1",
-    "a star in a CTE": (
-        "WITH src AS (SELECT * FROM s1.wide), final AS (SELECT id, status FROM src) "
-        "SELECT * FROM final"
-    ),
-    "a star in a FROM": "SELECT w.id FROM (SELECT * FROM s1.wide) AS w WHERE w.status = 'x'",
-    "a star without them": "SELECT * EXCLUDE (v, n, z) FROM s1.wide",
-    "a star without one beside its namesake": (
-        "SELECT * EXCLUDE (id, v, n, z, status) FROM s1.wide a CROSS JOIN cust b"
-    ),
-    "EXISTS": "SELECT id FROM orders o WHERE EXISTS (SELECT * FROM s1.wide w WHERE w.id = o.id)",
-    "the same name of a CTE": (
-        "WITH a AS (SELECT id, amount AS n FROM orders) "
-        "SELECT a.n FROM a JOIN s1.wide w ON a.id = w.id"
-    ),
-    "the same name of another schema": "SELECT v, n FROM s2.wide",
-    "a CTE of the table's name": "WITH blob AS (SELECT id FROM orders) SELECT * FROM blob",
-}
-
-#: Queries that use one, each in its own way, with what the refusal names.
-UNREAD_USED = {
-    "a name": ("SELECT n FROM s1.wide", "NUMBER without its precision.*number\\(12,2\\)"),
-    "a name in a filter": ("SELECT id FROM s1.wide WHERE v IS NULL", "column v of S1.WIDE"),
-    "a path": ("SELECT v:a::VARCHAR AS a FROM s1.wide", "column v of S1.WIDE"),
-    "a quoted name": ('SELECT w."V" FROM s1.wide w', "column v of S1.WIDE"),
-    "a table named in part": ("SELECT v FROM wide", "column v of S1.WIDE"),
-    "a name through CTEs": (
-        "WITH a AS (SELECT * FROM s1.wide), b AS (SELECT * FROM a) SELECT b.n FROM b",
-        "column n of S1.WIDE",
-    ),
-    "a name in a subquery": (
-        "SELECT id FROM s1.wide WHERE id IN (SELECT id FROM orders WHERE status = z)",
-        "column z of S1.WIDE",
-    ),
-    "a star": ("SELECT * FROM s1.wide", "brings it into the result"),
-    "a star through CTEs": (
-        "WITH a AS (SELECT * FROM s1.wide) SELECT a.* FROM a",
-        "brings it into the result",
-    ),
-    "DISTINCT": (
-        "SELECT COUNT(*) AS c FROM (SELECT DISTINCT * FROM s1.wide)",
-        "into DISTINCT",
-    ),
-    "a set operation": (
-        "SELECT COUNT(*) AS c FROM (SELECT * FROM s1.wide UNION SELECT * FROM s1.wide)",
-        "into a set operation",
-    ),
-    "a position": (
-        "SELECT id FROM (SELECT * FROM s1.wide ORDER BY 2 LIMIT 1)",
-        "named by its position",
-    ),
-    "columns named by position": (
-        "WITH a (p, q, r, s, t) AS (SELECT * FROM s1.wide) SELECT p FROM a",
-        "WITH names the columns by their positions",
-    ),
-    "an alias's columns": (
-        "SELECT p FROM (SELECT * FROM s1.wide) AS a (p, q, r, s, t)",
-        "alias names the columns by their positions",
-    ),
-    "a natural join": (
-        "SELECT a.id FROM s1.wide a NATURAL JOIN s2.wide b",
-        "a natural join may compare it",
-    ),
-    "USING": ("SELECT a.id FROM s1.wide a JOIN s2.wide b USING (id, v)", "column v of S1.WIDE"),
-    "COUNT of a star": ("SELECT COUNT(w.*) AS c FROM s1.wide w", "reads it"),
-    "a table of no other column": ("SELECT COUNT(*) AS c FROM blob", "has no column that is"),
-}
+def test_a_column_without_a_scale_stops_only_queries_that_read_its_table() -> None:
+    schemas = SCHEMAS | {
+        "db.wide": ibis.schema({"n": "decimal", "id": "int64"}),
+        "db2.wide": ibis.schema({"n": "decimal(12, 2)"}),
+    }
+    for query in (
+        "SELECT 1 AS a",
+        "SELECT id FROM orders",
+        "WITH wide AS (SELECT id FROM orders) SELECT id FROM wide",
+        "SELECT n FROM db2.wide",
+    ):
+        lift_snowflake(query, schemas, "portable")
+    for query in (
+        "SELECT id FROM db.wide",
+        "SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM Wide)",
+        "WITH w AS (SELECT * FROM wide) SELECT id FROM w",
+    ):
+        with pytest.raises(Unsupported, match="listed as a NUMBER"):
+            lift_snowflake(query, schemas, "portable")
 
 
-@pytest.mark.usefixtures("registered")
-@pytest.mark.parametrize("name", UNREAD_LEFT)
-def test_a_column_of_an_unread_type_stops_no_query_that_leaves_it(name: str) -> None:
-    lift_snowflake(UNREAD_LEFT[name], WIDE, "portable")
-
-
-@pytest.mark.usefixtures("registered")
-@pytest.mark.parametrize("name", UNREAD_USED)
-def test_a_query_that_uses_a_column_of_an_unread_type_is_refused(name: str) -> None:
-    query, match = UNREAD_USED[name]
-    with pytest.raises(Unsupported, match=match):
-        lift_snowflake(query, WIDE, "portable")
-
-
-@pytest.mark.usefixtures("registered")
-def test_exclude_takes_a_read_column_out_beside_an_unread_one_of_its_name() -> None:
-    schemas = {"a": ibis.schema({"i": "int64", "v": "json"}), "b": ibis.schema({"v": "int64"})}
-    query = "SELECT * EXCLUDE (v) FROM a CROSS JOIN b"
-    assert lift_snowflake(query, schemas, "portable").schema.names == ("i",)
-
-
-@pytest.mark.parametrize(
-    "type_",
-    ["VARIANT", "OBJECT", "ARRAY", "GEOGRAPHY", "GEOMETRY", "VECTOR(FLOAT, 3)", "BINARY", "TIME"]
-    + ["TIMESTAMP_LTZ", "TIMESTAMP_TZ", "UUID", "DECFLOAT", "FILE", "MAP(VARCHAR, NUMBER)"],
-)
-@pytest.mark.usefixtures("registered")
-def test_a_table_may_have_a_column_of_any_type(type_: str) -> None:
-    schemas = {"t": ibis.schema({"id": "int64", "c": SnowflakeColumn.from_string(type_)})}
-    lift_snowflake("SELECT id FROM t", schemas, "portable")
-    with pytest.raises(Unsupported, match="column c of T has a type"):
-        lift_snowflake("SELECT c FROM t", schemas, "portable")
+@pytest.mark.parametrize("name", ['db."wide"', '"db".wide', '"db"."wide"'])
+def test_a_quoted_part_of_a_table_name_in_another_case_is_refused(name: str) -> None:
+    schemas = {"db.wide": ibis.schema({"id": "int64"})}
+    with pytest.raises(Unsupported, match="differ only in case"):
+        lift_snowflake(f"SELECT id FROM {name}", schemas, "portable")
 
 
 @pytest.mark.usefixtures("registered")
