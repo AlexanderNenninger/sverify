@@ -17,4 +17,5 @@ restart raised `PostconditionError`. A deleted parent did the same to
   stored rows.
 
 A sink that already holds such rows keeps raising at a restart. Correct the rows
-in the source, or move the table away and refresh again.
+in the source, write the node to a new sink, and keep the old table until you
+have compared them.

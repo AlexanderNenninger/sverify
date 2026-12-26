@@ -554,11 +554,13 @@ def references(
     referenced table whose columns `to` equal them, part by part (SQL's MATCH
     SIMPLE: a row with a NULL part is exempt).
 
-    Only for `requires`, where it is checked on the data like `unique` (the
-    referenced table must be bound to the same backend). With a key on the
-    referenced column it lets `Rel.optimize` turn a left join on it into an
-    inner join (one column only; the report keeps it internally). Not
-    supported by incremental views.
+    In `requires` it is checked on the data like `unique` (the referenced
+    table must be bound to the same backend). With a key on the referenced
+    column it lets `Rel.optimize` turn a left join on it into an inner join
+    (one column only; the report keeps it internally). Incremental views do
+    not check it on batches there yet, and refuse it. In `ensures` with
+    `on_unproved="check"` they check it on each batch once every table has its
+    change: the rows it inserts, and those that refer to a row it deletes.
 
     Args:
         *cols: The referencing columns of the input the condition is on.
@@ -568,7 +570,7 @@ def references(
             and the backend know them, with a list of columns for several.
 
     Returns:
-        A `References` condition, for `requires`.
+        A `References` condition, for `requires` and `ensures`.
 
     Raises:
         TypeError: `to` is missing, or is not columns of one named table.

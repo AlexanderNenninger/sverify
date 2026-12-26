@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pytest
 import sqlglot as sg
-from deltalake import DeltaTable, write_deltalake
+from deltalake import write_deltalake
 from hypothesis import given
 from hypothesis import strategies as st
 from ibis import _
@@ -335,22 +335,25 @@ def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, monkeypatch, engi
         node("before", {}).refresh(engine=engine, audit=True)
 
 
-def test_a_constraint_that_proves_the_preconditions_keeps_the_filter(tmp_path):
-    """Delta enforces it on every row, so no row is read to check them."""
+def test_a_source_filter_that_proves_the_preconditions_keeps_the_view_filter(tmp_path):
+    """It holds on every row that is read, so no row is read to check them. A NOT NULL can be
+    dropped later, so it proves none, with another fact beside it or not."""
     path = str(tmp_path / "t")
-    write_deltalake(path, pa.table({"id": [1, 2]}))
-    DeltaTable(path).alter.add_constraint({"positive": "id >= 1"})
-    write_deltalake(path, pa.table({"id": [30, 40]}), mode="append")
+    schema = pa.schema([pa.field("id", pa.int64()), pa.field("n", pa.int64(), nullable=False)])
+    write_deltalake(path, pa.table([[1, 2], [0, 0]], schema=schema))
+    write_deltalake(path, pa.table([[30, 40], [0, 0]], schema=schema), mode="append")
 
-    def filtered(cond):
+    def filtered(cond, **kw):
         body = sv.transform(requires={"t": [cond]})(lambda t: t.filter(t.id >= 10))
-        node = body(DeltaSource(path, name="t"))
+        node = body(DeltaSource(path, name="t", **kw))
         node.refresh(audit=True)
-        assert rows(node) == [(30,), (40,)]
+        assert rows(node) == [(30, 0), (40, 0)]
         return node._stage.pipe.sources["t"]
 
-    assert len(filtered(_.id >= 0).skipped) == 1
-    assert filtered(_.id < 100).implied is None
+    assert len(filtered(_.id >= 0, where="id >= 1").skipped) == 1
+    assert filtered(_.id < 100, where="id >= 1").implied is None
+    assert filtered(_.n.notnull(), where="id >= 1").implied is None
+    assert filtered(_.n.notnull()).implied is None
 
 
 def test_no_implied_predicate_through_a_left_join(tmp_path):
