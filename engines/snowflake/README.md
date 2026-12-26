@@ -34,6 +34,35 @@ The directory holds the whole engine package:
   `Snowflake` workflow, not in sverify's test session. The live runs are
   skipped without a connection.
 
+## Snowflake versions
+
+Snowflake upgrades an account by itself, so the profile covers a range of
+versions: from 10.40.102 up to, but not including, 11.0. It was checked on
+these:
+
+| Version | Checked on |
+|---|---|
+| 10.40.102 | 2026-11-05 |
+| 10.41.102 | 2026-11-19 |
+| 10.42.104 | 2026-11-21 |
+| 10.44.101 | 2026-12-08 |
+| 10.44.109 | 2026-12-25 |
+
+On another version in the range a verified run goes ahead with an
+`EngineVersionWarning`, and its route names the version
+(`Route.unprobed_version`). Outside the range it is refused. A package that is
+already published can't learn that a later version changed a value: the next
+release lowers the range's upper bound, and its changelog says so.
+
+A behaviour change bundle can change what an account computes without a new
+version. The profile was checked with bundle 2026_07 enabled. A run on an
+account with another bundle enabled, or on one whose bundles the role can't
+read, goes ahead with an `EngineSettingsWarning`.
+
+To refuse such runs, turn the warnings into errors:
+`warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`, and the
+same for `EngineSettingsWarning`.
+
 ## Building
 
 ```bash

@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,16 @@ __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
 VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
+
+#: The versions a run goes ahead on: Snowflake upgrades an account by itself, so
+#: a version in the range that is not one of `VERSIONS` warns. A later version
+#: found to change a value the profile states lowers the upper bound.
+VERSION_RANGE = (VERSIONS[0], "11.0")
+
+#: The behaviour change bundles that were enabled where the profile was checked.
+#: A bundle changes what an account computes without a new version.
+BUNDLES = ("2026_07",)
+_BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
 TARGET = "substrait-check-snowflake"
@@ -85,6 +96,18 @@ SETTINGS: tuple[Setting, ...] = (
             "the NULL placement of a key that states none, which the written SQL never leaves open"
         ),
     ),
+    # Not a parameter: `engine.enabled_bundles` reads it. An account may have any
+    # of `BUNDLES` disabled, or part of a release already.
+    Setting(
+        _BUNDLES_SETTING,
+        tuple(
+            ", ".join(c) or "none"
+            for n in range(len(BUNDLES) + 1)
+            for c in combinations(BUNDLES, n)
+        ),
+        "warn",
+        affects="what Snowflake computes, without a new version",
+    ),
 )
 
 
@@ -126,7 +149,12 @@ def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     # This package's own connection, once opened, has `engine.SESSION`.
     opened = engine.connection.cache_info().currsize > 0
     conn = session if session is not None else engine.connection() if opened else None
-    return engine.session_parameters(conn, names) if conn is not None else {}
+    if conn is None:
+        return {}
+    values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
+    if _BUNDLES_SETTING in names:
+        values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
+    return values
 
 
 def _is_session(obj: Any) -> bool:
@@ -152,6 +180,8 @@ def _server_version(conn: Any) -> str | None:
 
 
 def _restore(setting: Setting) -> str:
+    if setting.name == _BUNDLES_SETTING:
+        return "SELECT SYSTEM$DISABLE_BEHAVIOR_CHANGE_BUNDLE('<bundle>')"
     v = setting.expected[0]
     value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
@@ -226,6 +256,7 @@ PROFILE = EnginePlugin(
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,
+        version_range=VERSION_RANGE,
         settings=SETTINGS,
         translation=TRANSLATION,
         # One CURRENT_TIMESTAMP and CURRENT_DATE per statement (ruling 386 K4):

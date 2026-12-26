@@ -1,0 +1,16 @@
+{
+  "id": "F552",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "The profile of an engine that is a service states its own version range, and an unprobed version inside it warns and is marked. No limit on how far past the last probed version the warning reaches: it names that version. Outside the range a verified run is refused.",
+  "issues": [
+    2051
+  ],
+  "prs": [
+    5662
+  ],
+  "source": "fable-ruling-552-a-services-profile-states-its-version-range.md",
+  "note": "Puts F199's range over a service's major version and D70's stated range into code: `sverify.engines.Profile.version_range`, a lower and an upper bound, which DuckDB, Polars and Spark leave out. A service's switch that changes behaviour without a new version is a setting of the profile (`EngineSettingsWarning`), with no public name of its own. A published package can't learn that a later version changed a value: the next release lowers the upper bound and its changelog says so. Public wording only."
+}
