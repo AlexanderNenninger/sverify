@@ -127,7 +127,7 @@ def _floors() -> bool:
     as that engine computes them."""
     from sverify import _plugins
 
-    p = _plugins.plugins().get(semantics())
+    p = _plugins.need(semantics())
     return p is not None and p.profile is not None and p.profile.floor_division
 
 

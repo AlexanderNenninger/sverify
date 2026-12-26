@@ -695,6 +695,7 @@ jobs:
           uv venv --python 3.12 .no-engine
           export VIRTUAL_ENV="$PWD/.no-engine"
           uv pip install -e python
+          export PYTHONPATH="$PWD/python/tools" # the coverage cases
           reports() { "$VIRTUAL_ENV/bin/python" python/scripts/ci/engine_free_reports.py "$@"; }
           reports write free.json --engines none
           uv pip install -e engines/duckdb

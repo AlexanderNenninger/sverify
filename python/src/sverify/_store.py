@@ -29,12 +29,13 @@ def store_for(engine: object) -> Store[Any]:
     plugin's `Store`.
 
     Raises:
+        EngineMissingError: The engine's package is not installed.
         ValueError: The engine's plugin has no store, so it keeps no
             pipeline state.
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     name = plugin.engine if plugin is not None else engine
     if plugin is None or plugin.store is None:
         stores = sorted(e for e, p in _plugins.plugins().items() if p.store)
@@ -191,7 +192,7 @@ def holds_tables(engine: object) -> Any:
     where its store names none: the call named its engine (ruling 514, R1)."""
     from sverify import _engines, _plugins
 
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     if plugin is None:
         return None
     if plugin.engine in _engines.LOCAL:
