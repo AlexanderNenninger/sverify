@@ -539,6 +539,14 @@ engine that follows the plan stops at `-2147483648 // -1`, where the proved quer
 ([#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)). `sv.Report.from_substrait` reads such a plan back as unproved. After the fix, export stored plans
 again. 0.12.1 and 0.12.2 behave the same.
 
+#### Snowflake: `-0.0` and `0.0` in window keys and sorts
+
+Where a `FLOAT` column holds both `-0.0` and `0.0` and is a window's partition key or a sort key, Snowflake may return
+other rows than sverify's semantics, which treats the two as equal. This affects `ROW_NUMBER`, removing duplicates with
+it, `RANK`, `DENSE_RANK`, running sums, and a sort with further keys or a `LIMIT`; a sorted or ranked query can be
+reported as proved all the same. `GROUP BY`, `DISTINCT` and joins are not affected. 0.12.1 does the same. Use a key
+without the sign, for example `(t.x == 0).ifelse(0.0, t.x)` in Ibis in place of `t.x`.
+
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
 Ibis gives a product of two decimals the larger number of decimal places of its factors, though the
