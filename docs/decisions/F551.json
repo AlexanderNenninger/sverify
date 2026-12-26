@@ -11,5 +11,5 @@
     5588
   ],
   "source": "fable-ruling-551-5576-a-function-that-returns-one-of-its-arguments-values-has-that-arguments-width.md",
-  "note": "Amendment A withdraws the integer part: through Ibis an int32 sum is int64 already (F465), and through SQL the call's declared type bounds the check. The functions stand in one list, `Rel.outBits` is unchanged, and a cast to DOUBLE is left out only on a known DOUBLE. The advisor ran nothing."
+  "note": "Amendment A withdraws the integer part: through Ibis an int32 sum is int64 already (F465), and through SQL the call's declared type bounds the check. The functions stand in one list, `Rel.outBits` is unchanged, and a cast to DOUBLE is left out only on a known DOUBLE. Amendment B: a list's or a struct's element whose width isn't known is refused where the width matters, in a plan that names a FLOAT; a list the plan builds from doubles of a known width has that width. Tracking a list column's elements is an issue of its own. The advisor ran nothing."
 }

@@ -632,6 +632,31 @@ def _root_.Substrait.BinFn.returnsOperand : BinFn → Bool
 list's element, a black box's result): no width a type has, and wide wherever integers ask. -/
 def untracked : Nat := 65
 
+/-- The width of a double that comes out of a list or a struct whose elements' widths the parser
+doesn't know. In a plan that names `FLOAT` what depends on the width is refused (`floatArg`). -/
+def element : Nat := 66
+
+/-- The width of a list whose elements are doubles of the known width `w`: one the plan builds,
+as `FIRST(x ORDER BY y)` in SQL is `first([x])[1]`. Any other list has 64. -/
+def listOf (w : Nat) : Nat := if w == 32 || w == 64 then 100 + w else 64
+
+/-- The width of a double out of a list of width `w`. -/
+def elementOf (w : Nat) : Nat := if w > 100 then w - 100 else element
+
+/-- Is the expression, if a double, a `DOUBLE` for certain over columns of widths `cols`? A
+`FLOAT` literal is not told from a `DOUBLE` one, so a literal says nothing. -/
+def _root_.Substrait.Expr.isDouble (cols : List Nat) : Expr → Bool
+  | .field i => cols[i]? == some 64
+  | .un .widen _ | .un (.listElement _) (.hof .transform _ (.un .widen _)) => true
+  | .un (.listElement _) (.field i) => cols[i]? == some (listOf 64)
+  | .ifThen _ t e =>
+    (t.isDouble cols || t matches .lit _) && (e.isDouble cols || e matches .lit _) &&
+      !(t matches .lit _ && e matches .lit _)
+  | .bin f a b =>
+    f.returnsOperand && (a.isDouble cols || a matches .lit _) &&
+      (b.isDouble cols || b matches .lit _) && !(a matches .lit _ && b matches .lit _)
+  | _ => false
+
 /-- The width of an integer or double expression over columns of kinds `ks` and widths `cols`
 (64 for anything else). `GREATEST` and `LEAST` have their operands' width for doubles alone:
 a dropped cast to `BIGINT` leaves an integer operand's too narrow (ruling 551). A literal does
@@ -649,24 +674,22 @@ def _root_.Substrait.Expr.bits (ks : Thunk (List Kind)) (cols : List Nat) : Expr
     if (Expr.ifThen c t (.ifThen c' t' e')).isFloorMod then e'.bits ks cols
     else max (t.bits ks cols) (max (t'.bits ks cols) (e'.bits ks cols))
   | .ifThen _ t e => max (t.bits ks cols) (e.bits ks cols)
+  | .bin (.listFn .prepend) a b =>
+    if a.kind ks.get == .float then
+      let w := a.bits ks cols
+      let l := listOf (if w == 64 && !a.isDouble cols then untracked else w)
+      if b == .lit (.list []) || b.bits ks cols == l then l else 64
+    else 64
   | .bin f a b =>
     if f.returnsOperand && (Expr.bin f a b).kind ks.get == .float then
       max (a.bits ks cols) (b.bits ks cols)
     else 64
+  | .hof .transform _ (.un .widen _) => listOf 64
+  | .un (.listElement i) a =>
+    if (Expr.un (.listElement i) a).kind ks.get == .float then elementOf (a.bits ks cols) else 64
+  | .un (.structField i) a =>
+    if (Expr.un (.structField i) a).kind ks.get == .float then element else 64
   | _ => 64
-
-/-- Is the expression, if a double, a `DOUBLE` for certain over columns of widths `cols`? A
-`FLOAT` literal is not told from a `DOUBLE` one, so a literal says nothing. -/
-def _root_.Substrait.Expr.isDouble (cols : List Nat) : Expr → Bool
-  | .field i => cols[i]? == some 64
-  | .un .widen _ => true
-  | .ifThen _ t e =>
-    (t.isDouble cols || t matches .lit _) && (e.isDouble cols || e matches .lit _) &&
-      !(t matches .lit _ && e matches .lit _)
-  | .bin f a b =>
-    f.returnsOperand && (a.isDouble cols || a matches .lit _) &&
-      (b.isDouble cols || b matches .lit _) && !(a matches .lit _ && b matches .lit _)
-  | _ => false
 
 /-- The width of a column computed by `e`. A literal column is a `BIGINT`, the
 model's and the written plan's integer: `Expr.bits`'s 8 for a literal only keeps
@@ -678,6 +701,11 @@ def _root_.Substrait.Expr.colBits (ks : Thunk (List Kind)) (cols : List Nat) : E
     | 64 => if e.isDouble cols then 64 else untracked
     | n => n
 
+/-- The width of a lambda's parameter over the list `l`, of elements of kind `k`. -/
+def _root_.Substrait.Expr.paramBits (ks : List Kind) (cols : List Nat) (k : Kind) (l : Expr) :
+    Nat :=
+  if k == .float then elementOf (l.bits (.pure ks) cols) else 64
+
 /-- How a relation's column widths follow from its expressions': `Expr.colBits` or
 `Expr.outBits`. -/
 abbrev ColBits := Thunk (List Kind) → List Nat → Expr → Nat
@@ -686,10 +714,16 @@ abbrev ColBits := Thunk (List Kind) → List Nat → Expr → Nat
 for every function that returns an argument's value, if that is a double. -/
 def _root_.Substrait.Measure.bits (eb : ColBits) (floats : Bool) (ks : Thunk (List Kind))
     (cols : List Nat) (m : Measure) : Nat :=
-  match m.fn with
-  | .min | .max => eb ks cols m.arg
-  | .quantile true _ _ | .bbox _ => if floats then untracked else 64
-  | f => if floats && f.returnsArg && m.arg.kind ks.get == .float then eb ks cols m.arg else 64
+  match m.fn, m.arg with
+  | .min, e | .max, e => eb ks cols e
+  | .quantile true _ _, _ | .bbox _, _ => if floats then untracked else 64
+  -- A double constant has an integer's kind here (`Expr.kind`): its width isn't known.
+  | f, .lit _ => if floats && f.returnsArg then untracked else 64
+  | .collect, e => if floats && e.kind ks.get == .float then listOf (eb ks cols e) else 64
+  | f, e =>
+    if floats && f.returnsArg && [.float, .list .float].contains (e.kind ks.get) then
+      eb ks cols e
+    else 64
 
 def _root_.Substrait.WinFn.bits (eb : ColBits) (floats : Bool) (ks : Thunk (List Kind))
     (cols : List Nat) : WinFn → Nat
@@ -723,8 +757,9 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
       bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => r.kinds tables) bs)
   | .semi a _ _ _ => a.bitsBy eb floats tables proj
   | .orderBy r _ | .distinct r => r.bitsBy eb floats tables proj
-  -- A list element's width is not tracked.
-  | .unnest r c => (r.bitsBy eb floats tables proj).set c (if floats then untracked else 64)
+  | .unnest r c =>
+      let bs := r.bitsBy eb floats tables proj
+      bs.set c (if floats then elementOf (bs.getD c 64) else 64)
   | .aggregate r gs ms =>
       let bs := r.bitsBy eb floats tables proj
       let ks : Thunk (List Kind) := .mk fun _ => r.kinds tables
@@ -843,8 +878,24 @@ partial def branchBits (j : Json) : Nat :=
     (Expr.bin f a (.field 1)).bits (.pure [k, k]) [32, w]
   (AggFn.min :: .max :: picks).all (of .float · == 32) && picks.all (of .int · == 64) &&
     [AggFn.count, .fsum, .avg].all (of .float · == 64) &&
+    Measure.bits Expr.colBits true (.pure []) [] ⟨.pick false, .lit (.float 0), false, none, []⟩
+      == untracked &&
     [BinFn.greatest, .least].all fun f =>
       two .float f 32 == 32 && two .float f 64 == 64 && two .int f 32 == 64
+
+-- A list the plan builds has its elements' width, any other's elements none (#5576).
+#guard letI := Boxes.Ambient.none
+  let bits (e : Expr) (k : Kind) (w : Nat) := e.bits (.pure [k]) [w]
+  let one : Expr := .bin (.listFn .prepend) (.field 0) (.lit (.list []))
+  let two : Expr := .bin (.listFn .prepend) (.field 0) one
+  let at0 (e : Expr) : Expr := .un (.listElement 0) e
+  [one, two].all (fun l => bits (at0 l) .float 32 == 32 && bits (at0 l) .float 64 == 64 &&
+      bits (at0 l) .float element == element && bits (at0 l) .int 32 == 64) &&
+    bits (at0 (.field 0)) (.list .float) 64 == element &&
+    bits (at0 (.field 0)) (.list .float) (listOf 32) == 32 &&
+    bits (at0 (.field 0)) (.list .int) 64 == 64 &&
+    (at0 (.field 0)).isDouble [listOf 64] && !(at0 (.field 0)).isDouble [64] &&
+    bits (at0 (.hof .transform (.field 0) (.un .widen (.field 0)))) (.list .float) 64 == 64
 
 -- A `DOUBLE` for certain: a column, and what returns one; no literal, no list's element.
 #guard
@@ -910,6 +961,17 @@ def maybeFloat (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (
   argBits ks bits j e == 32 ||
     fns.contains floatMark && (field? j "literal").isNone && (field? j "cast").isNone &&
       !e.isDouble bits
+
+/-- What a refusal calls an argument that is a `FLOAT`, or a list's element that may be one, and
+the way on. -/
+def floatArg (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (j : Json)
+    (e : Expr) : Option String :=
+  let w := argBits ks bits j e
+  if w == 32 then some "FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
+  else if w == element && fns.contains floatMark then
+    some ("a list's or a struct's element, which may be a FLOAT (fp32) here, is not modelled; " ++
+      "cast the element to DOUBLE first")
+  else none
 
 /-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
 negation without an output type. The writer states a narrower check as a cast around the call
@@ -2238,7 +2300,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | .list k => pure k
         | .other => pure .other
         | k => throw s!"{name} of a value of kind {repr k}"
-      let body ← parseExpr fns (elem :: cols) (64 :: bits) (← openBody 0 (← field lam "body"))
+      let body ← parseExpr fns (elem :: cols) (l.paramBits cols bits elem :: bits) (← openBody 0 (← field lam "body"))
       return .hof hf l body
     -- A black box (#325): its row's arguments, written as itself.
     if let some bb := Boxes.Ambient.boxes.scalar? (baseName name) then
@@ -2415,10 +2477,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       return e
     -- Arithmetic on `FLOAT`s rounds to 32 bits, which is not modelled
     -- (#208); on their conversion to `DOUBLE` it is exact.
-    if floatCall && ((outTy.getObjVal? "fp32").toOption.isSome ||
-        (argJs.zip parsed).any fun (j, e) =>
-          (e.kind cols == .float || doubleJ fns j) && argBits cols bits j e == 32) then
-      throw s!"{baseName name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
+    if floatCall then
+      if (outTy.getObjVal? "fp32").toOption.isSome then
+        throw s!"{baseName name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
+      for (j, e) in argJs.zip parsed do
+        if e.kind cols == .float || doubleJ fns j then
+          if let some why := floatArg fns cols bits j e then throw s!"{baseName name} of {why}"
     if floatCall then
       let args := (argJs.zip args).zipIdx.map fun ((j, e), k) =>
         if e.kind cols == .int && !keepInt k && !(e matches .lit _) && !doubleJ fns j then
@@ -2547,8 +2611,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | .int => pure (upscale s e)
         | .float =>
           -- A FLOAT's decimal digits depend on its width (ruling 186 P5).
-          if argBits cols bits input e == 32 then
-            throw "casts of FLOAT (fp32) values to DECIMAL are not modelled; cast them to DOUBLE first"
+          if let some why := floatArg fns cols bits input e then
+            throw s!"a cast to DECIMAL of {why}"
           pure (.un (.ftod p s) e)
         | _ => throw s!"unsupported cast from {repr k} to DECIMAL({p}, {s})"
       return .un (.decimal p s) e'
@@ -2596,7 +2660,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
         let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
           ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
-        let body ← parseExpr fns (ek :: cols) (64 :: bits)
+        let body ← parseExpr fns (ek :: cols) (e.paramBits cols bits ek :: bits)
           (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
         return match body with
           | .field 0 => e
@@ -2790,8 +2854,8 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
       "array_agg", "quantile_disc"].contains name then
     for j in args do
       let e ← parseExpr fns cols bits j
-      if e.kind cols == .float && argBits cols bits j e == 32 then
-        throw s!"{name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
+      if e.kind cols == .float then
+        if let some why := floatArg fns cols bits j e then throw s!"{name} of {why}"
   -- Doubles, or integers converted to doubles, as a two-argument aggregate's.
   let double (j : Json) : J Expr := do
     let e ← parseExpr fns cols bits j

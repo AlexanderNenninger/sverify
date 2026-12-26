@@ -24,6 +24,11 @@ COLUMNS = {
     "d": pa.float64(),
     "e": pa.float64(),
 }
+LISTS = {
+    "l": pa.list_(pa.float32()),
+    "ll": pa.list_(pa.list_(pa.float32())),
+    "m": pa.list_(pa.float64()),
+}
 TABLES = {"t": pa.schema(list(COLUMNS.items()))}
 
 #: One of a column's values, by the function that returns it: over `x` and `y`.
@@ -122,3 +127,74 @@ def test_a_cast_of_a_known_double_is_left_out(value):
     assert report.internal_plan is not None
     plan = json.loads(written_plan(report.internal_plan))
     assert not [o for o in objects(plan) if "cast" in o and "input" in o["cast"]]
+
+
+def lists(*names):
+    """A table with `COLUMNS` and these columns of lists."""
+    return ibis.table(pa.schema([*COLUMNS.items(), *((n, LISTS[n]) for n in names)]), name="t")
+
+
+#: Elements of FLOAT lists: read, and built by the query.
+ELEMENTS = {
+    "an element": lambda t: t.select(v=t.l[0]),
+    "a nested list's": lambda t: t.select(v=t.ll[0][0]),
+    "a collected list's": lambda t: t.group_by("k").agg(l=t.f.collect()).select(v=ibis._.l[0]),
+    "a built list's": lambda t: t.select(v=ibis.array([t.f, t.g])[0]),
+}
+
+
+@pytest.mark.parametrize("name", ELEMENTS)
+def test_an_element_of_a_float_list_is_refused(name):
+    query = ELEMENTS[name](lists("l", "ll"))
+    for use in (
+        lambda q: q.select(r=q.v.round(2)),
+        lambda q: q.select(r=q.v * q.v),
+        lambda q: q.select(r=q.v.cast("decimal(9, 2)")),
+        lambda q: q.agg(r=q.v.sum()),
+    ):
+        with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
+            sv.verify(use(query), on_inferred="ignore")
+        sv.verify(use(query.mutate(v=query.v.cast("float64"))), on_inferred="ignore")
+
+
+def test_an_element_is_refused_in_a_lambda_and_unnested():
+    t = lists("l")
+    with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
+        sv.verify(t.select(r=t.l.map(lambda x: x.round(2))), on_inferred="ignore")
+    tables = {"t": pa.schema([("l", LISTS["l"])])}
+    for query in (
+        "SELECT l[1]::DECIMAL(9, 2) AS r FROM t",
+        "SELECT x::DECIMAL(9, 2) AS r FROM (SELECT unnest(l) AS x FROM t) u",
+    ):
+        with pytest.raises(UnsupportedError, match="FLOAT"):
+            sv.verify(query, tables=tables, on_inferred="ignore")
+            pytest.fail(query)
+
+
+def test_the_cast_of_a_float_list_is_kept():
+    """Else its elements would be FLOATs to the engine and DOUBLEs to the proof."""
+    t = lists("l")
+    report = sv.verify(t.select(r=t.l.cast("array<float64>")[0].round(2)), on_inferred="ignore")
+    assert report.internal_plan is not None
+    plan = json.loads(written_plan(report.internal_plan))
+    assert [o for o in objects(plan) if "fp64" in (o.get("cast") or {}).get("type", {})]
+
+
+def test_an_element_known_to_be_a_double_goes_through():
+    """One of a list the query builds, also beside a FLOAT, and any in a query without one."""
+    t = lists()
+    for query in (
+        t.select(t.f, v=ibis.array([t.d, t.e])[0]),
+        t.group_by("k").agg(f=t.f.max(), l=t.d.collect()).select("f", v=ibis._.l[0]),
+    ):
+        sv.verify(query.mutate(r=query.v.round(2)), on_inferred="ignore")
+    alone = ibis.table({"m": LISTS["m"]}, name="u")
+    sv.verify(alone.select(r=alone.m[0].round(2)), on_inferred="ignore")
+
+
+def test_an_element_of_a_double_list_beside_a_float_is_refused_for_now():
+    """A list column's elements have no width yet, so the refusal asks for a cast (ruling 551,
+    amendment B). If this fails since they have one, turn it into an acceptance."""
+    t = lists("m")
+    with pytest.raises(UnsupportedError, match="which may be a FLOAT"):
+        sv.verify(t.select(t.f, r=t.m[0].round(2)), on_inferred="ignore")
