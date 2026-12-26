@@ -7,9 +7,9 @@ A view's state (`IncrementalView.state`) is a weighted table
 engine a pipeline runs on keeps it, in its own form: its plugin's `Store`
 (`EnginePlugin.store`; `store_for`). sverify holds no state of its own and
 picks no store (#1189, #1288). DuckDB's (`sverify_duckdb.DuckDBStore`)
-is a table DuckDB holds between calls (`Resident`), so the state never passes
-through Python; Polars's and Spark's are parts of Parquet files the engine
-writes and reads (`sverify._parts`).
+is a table DuckDB holds between calls (`sverify_duckdb.database.Resident`),
+so the state never passes through Python; Polars's and Spark's are parts of
+Parquet files the engine writes and reads (`sverify._parts`).
 
 Whatever the store, weighted tables are added up by one plan (`Merger`):
 the union of two of them, grouped by every column, with the weights summed

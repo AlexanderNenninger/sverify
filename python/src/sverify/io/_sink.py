@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from sverify._cursor import cursor_json
+from sverify._cursor import cursor_json, same_cursor
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
@@ -52,6 +52,7 @@ from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
+    from sverify import _quarantine
     from sverify.incremental import IncrementalView
 
 KEEP = 64
@@ -523,6 +524,10 @@ class Sink:
         `quarantine`: a table next to this one, or None (kept in memory)."""
         return None
 
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        """The table that `_write_quarantine` would replace, or None."""
+        return None
+
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
         """Replace the table's rows by `rows` (`_quarantine.TABLE_SCHEMA`),
         recording `record` with the commit."""
@@ -555,13 +560,17 @@ class Sink:
         if (
             pending is not None
             and done is not None
-            and (done.plan, done.epoch, done.digests, done.cursors)
-            == (pending[1].plan, pending[1].epoch, pending[1].digests, pending[1].cursors)
+            and (done.plan, done.epoch, done.digests)
+            == (pending[1].plan, pending[1].epoch, pending[1].digests)
+            and same_cursor(done.cursors, pending[1].cursors)
         ):
             # The last write raised after its commit landed: the sink holds
             # that state, as a restarted job finds it. Write on from there.
-            self._written, self._last = pending
-            self._base = pending[1]
+            if not self._surely_own(view, done, pending[1]):
+                self._written = None
+            else:
+                self._written, self._last = pending
+                self._base = pending[1]
             self._seen = done.cursors
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
@@ -694,8 +703,8 @@ class Sink:
         return (
             self._seen is not None
             and done.plan == plan
-            and done.cursors != self._seen
-            and done.cursors != cursors
+            and not same_cursor(done.cursors, self._seen)
+            and not same_cursor(done.cursors, cursors)
         )
 
     def _other_job(self, view: IncrementalView) -> bool:
@@ -706,7 +715,7 @@ class Sink:
         if self._seen is None or (done := self.contract()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
-        if self._pending is not None and done.cursors == self._pending[1].cursors:
+        if self._pending is not None and same_cursor(done.cursors, self._pending[1].cursors):
             return False  # the write that raised had landed
         now = {
             t: cursor_json(src._cursor_at(src._state.version))
@@ -727,8 +736,20 @@ class Sink:
         if done is None:
             return None
         done = view._as_now(done, self.keeps_retired)
-        landed = self._pending is not None and _state_key(done) == _state_key(self._pending[1])
-        return None if landed else done
+        if self._pending is None or _state_key(done) != _state_key(self._pending[1]):
+            return done
+        return None if self._surely_own(view, done, self._pending[1]) else done
+
+    def _surely_own(self, view: IncrementalView, done: Contract, wrote: Contract) -> bool:
+        """Whether `done`, the state of the write `wrote` that raised, is that
+        write's commit. Where two computations of the state can differ, or two
+        engines made them, it may be another job's, with other rows (#5896). A
+        sink that alone holds retired rows and can't be read back can't be
+        replaced, so there it counts as this one's, as in `_takes`."""
+        if self.keeps_retired and not self._reads_back():
+            return True
+        engines = [(c.engine, c.engine_version) for c in (done, wrote)]
+        return not view.reruns_vary and engines[0] == engines[1]
 
     def _final_elsewhere(self, view: IncrementalView, done: Contract | None) -> bool:
         """Whether `done` is another job's commit since this process's, and
@@ -744,9 +765,10 @@ class Sink:
             return False
         last, known = _last_final(done), None if base is None else _last_final(base)
         ids = None if base is None else base.table_ids
+        mine = view_contract_record(view)
         if (
-            done.plan == plan_digest(view.plan, semantics=view.semantics)
-            and done.conditions == view.set_aside()[0]
+            done.plan == mine.plan
+            and done.conditions == mine.conditions
             and (ids is None or done.table_ids is None or ids == done.table_ids)
         ):
             return last is not None and (known is None or last > known)
@@ -1151,7 +1173,7 @@ def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract)
         t
         for t, src in view.pipeline.sources.items()
         if (cursor := contract.cursors.get(t)) is not None
-        and cursor == done.cursors.get(t)
+        and same_cursor(cursor, done.cursors.get(t))
         and not getattr(src, "_unrestored", False)
     }
 

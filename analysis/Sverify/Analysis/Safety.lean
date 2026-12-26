@@ -2226,25 +2226,28 @@ theorem Measure.sumMax_nonneg (m : Measure) : 0 ≤ m.sumMax := by
     simp only; omega
   | none => simp only; decide
 
+/-- The least value a `SUM` of `m`'s argument may have. -/
+def Measure.sumMin (m : Measure) : Int :=
+  match m.sumDigits with
+  | some q => 1 - 10 ^ q
+  | none => minI64
+
+omit [Boxes.Ambient] in
+/-- A `SUM` fits its type exactly between `Measure.sumMin` and `Measure.sumMax`. -/
+theorem Measure.sumOk_iff {m : Measure} {i : Int} :
+    m.sumOk i = true ↔ m.sumMin ≤ i ∧ i ≤ m.sumMax := by
+  unfold Measure.sumOk Measure.sumMin Measure.sumMax
+  cases m.sumDigits <;>
+    simp only [sumFits, fitsDigits, inI64, between, Bool.and_eq_true, decide_eq_true_eq]
+
 omit [Boxes.Ambient] in
 theorem Measure.sumOk_of_le {m : Measure} {i : Int} (h1 : -m.sumMax ≤ i) (h2 : i ≤ m.sumMax) :
     m.sumOk i = true := by
-  unfold Measure.sumMax at h1 h2
-  unfold Measure.sumOk
-  cases hq : m.sumDigits with
-  | some q =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    unfold fitsDigits between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-    omega
-  | none =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    have hmax : maxI64 = 2 ^ 63 - 1 := rfl
-    have hmin : minI64 = -(2 ^ 63) := rfl
-    unfold inI64 between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, hmin, hmax]
-    rw [hmax] at h1 h2
-    omega
+  refine Measure.sumOk_iff.mpr ⟨Int.le_trans ?_ h1, h2⟩
+  unfold Measure.sumMin Measure.sumMax
+  cases m.sumDigits
+  · decide
+  · simp only; omega
 
 /-- The most rows a group or window frame of `r`'s rows has: `Rel.maxRows`,
 and fewer than `2⁶³` by the size hypothesis (`Rel.Small`, #437), as
@@ -3233,20 +3236,6 @@ type and no operation on finite doubles gives `±∞` (#575). The job checks
 both on the data. -/
 def Rel.AssumedHold (cat : Catalog) (r : Rel) : Prop :=
   ∀ p, r.HasIssue cat false p → p.1.assumed = false
-
-/-- **Runs without issues under the assumptions**: when every issue
-`Rel.mayIssues` reports is assumed (`Issue.assumed`), a catalog that meets
-the preconditions and the assumptions runs into no issue at all. -/
-theorem Rel.noIssue_of_assumedHold {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
-    {F : String → List Fact}
-    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
-    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {r : Rel} (hwf : r.WF cat) (hsmall : r.Small cat)
-    (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
-    ∀ p, ¬r.HasIssue cat false p := fun p hp => by
-  have := hok p hp
-  rw [List.all_eq_true.mp hm p (mayIssues_sound hcat hA hF hT hwf hsmall p hp)] at this
-  cases this
 
 /-! ## Constant subexpressions that raise (#609)
 

@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._dialect import DialectDifference
+    from sverify._unsupported import MemoryLimitError
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
@@ -220,10 +221,9 @@ class Profile:
     (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
     it starts, so the package needs no checker of its own. A manifest the
     checker refuses raises `PluginConflictError` wherever the engine is used. A
-    profile names a `manifest` or a `checker`, not both. The format is a
-    preview: a manifest's proofs count as tests, sverify warns at the engine's
-    first use, and the release that completes the format refuses it. A
-    published package names a `checker`."""
+    profile names a `manifest` or a `checker`, not both. A manifest's proofs
+    count as tests where its build left generated proofs unchecked, or where
+    they rest on an axiom that sverify doesn't trust."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
@@ -452,6 +452,41 @@ class Store[S](ABC):
         a note saying why it does not, which `sverify refresh` prints once.
         Default: None."""
         return None
+
+    def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
+        """`error` as a `sverify.errors.MemoryLimitError` where it is this
+        store's own engine running out of its memory limit, else None. `stage`
+        is where it ran out, `"run"` or `"refresh"`. Default: None, and the
+        engine's error is raised as it is."""
+        return None
+
+    def content_digest(self, table: pa.Table) -> str | None:
+        """A digest of `table`'s schema, with its column names, and its rows,
+        each as often as it occurs, in no order. A source whose cursors don't
+        last is recognised by it after a restart, so equal digests of different
+        contents would keep a wrong result: only a hash collision may give
+        them. The same contents may give another digest under another version of
+        the engine, and the source then reads as changed. None where the engine
+        can't hash the table, and sverify computes a slower digest itself.
+        Sverify asks only the store of the engine that reads its SQL, DuckDB's:
+        a source belongs to no engine. Default: None."""
+        return None
+
+    def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
+        """The rows of `table` on which `where` is TRUE, in the table's schema:
+        a Delta or Iceberg source's `where`. The text is DuckDB's SQL with
+        DuckDB's meaning, and sverify asks only the store of the engine that
+        reads that SQL, DuckDB's. A store that can't give that meaning returns
+        None and never reads the text as its own SQL. Default: None."""
+        return None
+
+    def in_place(self, state: object) -> bool:
+        """Whether `apply` may change `state` in place: a table this store holds
+        itself. Only `apply` changes such a table, so every read of it between
+        two refreshes gives the same rows (`Report.run` relies on it). A refresh
+        that would change the states of two engines' stores in place raises
+        `RuntimeError`. Default: False."""
+        return False
 
     def read(self, scan: Any) -> pa.Table:
         """The rows of `scan` (`sverify._scan.Scan`, a table format's version
@@ -743,8 +778,7 @@ class EnginePlugin:
 
 
 class EnginePluginWarning(SverifyWarning):
-    """An entry point of `sverify.engines` did not load, or an engine's
-    manifest is of a format that is still a preview."""
+    """An entry point of `sverify.engines` did not load."""
 
 
 #: The names no plugin registers: the portable semantics, and its name
@@ -1186,14 +1220,9 @@ def plain_tables(tables: Mapping[str, ir.Table]) -> dict[str, ir.Table]:
     """`tables` of `_dialect_tables` without the marks of an `ENUM`'s text."""
     import ibis
 
-    from sverify._enums import holds_enum, plain_schema
+    from sverify._enums import plain_schema
 
-    return {
-        n: ibis.table(plain_schema(s), name=n)
-        if any(map(holds_enum, (s := t.schema()).values()))
-        else t
-        for n, t in tables.items()
-    }
+    return {n: ibis.table(plain_schema(t.schema()), name=n) for n, t in tables.items()}
 
 
 def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
@@ -1242,28 +1271,33 @@ def _dialect_tables(
 
 
 def _engine_schema(table: ir.Table) -> ibis.Schema:
-    """The schema of an Ibis table with the text marked that its engine declares
-    as another type (`refuse_declared_types`), as Ibis does not say."""
+    """The schema of an Ibis table with the text and the times marked that its engine
+    declares as another type (`refuse_declared_types`), as Ibis does not say."""
     import ibis
     import ibis.expr.operations as ops
 
-    from sverify._enums import marked
+    from sverify._enums import marked, with_offsets
 
     schema, op = table.schema(), table.op()
 
-    def hidden(t: ir.Table) -> bool:
+    def hidden(base: Any, columns: Mapping[str, Any]) -> bool:
         try:
-            check_declared_types(t)
+            check_declared_types(base.copy(schema=ibis.schema(columns)).to_expr())
         except ValueError:
             return True
         return False
 
-    texts = [c for c, t in schema.items() if marked(t) != t]
-    if not texts or not hidden(table):
-        return schema
-    if isinstance(op, ops.DatabaseTable):  # of a query's columns, any may be the one
-        texts = [c for c in texts if hidden(op.copy(schema=ibis.schema({c: schema[c]})).to_expr())]
-    return ibis.schema({c: marked(t) if c in texts else t for c, t in schema.items()})
+    out = dict(schema.items())
+    for mark in (marked, with_offsets):
+        suspects = {c: t for c, t in out.items() if mark(t) != t}
+        if isinstance(op, ops.DatabaseTable):
+            found = [c for c, t in suspects.items() if hidden(op, {c: schema[c]})]
+        else:  # of a query's columns, any may be the one
+            bases: Any = op.find(ops.DatabaseTable) if suspects else []
+            read = [(b, {c: t for c, t in b.schema.items() if mark(t) != t}) for b in bases]
+            found = list(suspects) if any(cs and hidden(b, cs) for b, cs in read) else []
+        out.update({c: mark(out[c]) for c in found})
+    return ibis.schema(out)
 
 
 def input_schema(s: Any) -> ibis.Schema:
@@ -1316,14 +1350,18 @@ def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
 @functools.cache
 def declared_types(types: Any) -> Any:
     """Ibis's type mapper `types`, corrected where it reads a type's name as
-    another type: an `ENUM` is marked text (`sverify._enums`), and `DECIMAL(5)` has
-    scale 0 (IB-12)."""
-    from sverify._enums import Enum
+    another type: an `ENUM` is marked text and a `TIMETZ` a time with an offset
+    (`sverify._enums`), and `DECIMAL(5)` has scale 0 (IB-12)."""
+    from sverify._enums import Enum, ZonedTime
 
     class Declared(types):
         @classmethod
         def _from_sqlglot_ENUM(cls, *values: Any, nullable: bool | None = None) -> Any:
             return Enum(nullable=nullable is not False)
+
+        @classmethod
+        def _from_sqlglot_TIMETZ(cls, *args: Any, nullable: bool | None = None) -> Any:
+            return ZonedTime(nullable=nullable is not False)
 
         @classmethod
         def _from_sqlglot_DECIMAL(

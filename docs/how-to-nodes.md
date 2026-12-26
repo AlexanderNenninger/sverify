@@ -182,11 +182,13 @@ inputs. It added 20 to 130 % to the time of the node's own query on 10 million r
 write the aggregate to a sink of its own and filter in the next node.
 
 A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of
-matches per key. It reads the left input only for the keys whose count
-leaves or returns to 0 (`SemiDelta.semi_maintained` in
+matches per key. Once the changes of both sides are known, it reads the left
+input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in
 [`analysis/Sverify/Analysis/IncrementalSemi.lean`](../analysis/Sverify/Analysis/IncrementalSemi.lean)).
-A node without delta rules (left join, other aggregates, window, `LIMIT`) is
-recomputed and diffed, and `status()` says so.
+A left join, a `LIMIT` and `UNNEST` have no delta rule. A node with one of them
+at its end is recomputed and diffed, and `status()` says so. For the other
+aggregates and for windows, sverify recomputes only what a batch touches where
+it can, as follows.
 
 An aggregate whose input has delta rules recomputes only the groups a batch
 touches. Sverify takes the group keys of the input rows the batch inserts or
@@ -196,9 +198,14 @@ aggregate's groups are independent (see [the proved theorems](proved-theorems.md
 
 A projection whose window functions share one `PARTITION BY` recomputes the
 partitions a batch touches the same way. This needs the partition keys among
-the projection's columns, and inputs without ties on the partition and sort
-columns. With a time bucket among the keys, the recompute reads only the
-range the touched buckets cover.
+the projection's columns, and an order that leaves no tie. With a time bucket
+among the keys, the recompute reads only the range the touched buckets cover.
+
+A node whose result depends on [the order of tied rows](portable-semantics.md#tie-order-and-determinism)
+is computed as a whole when its input changes or may have a new order, as after
+an `OPTIMIZE` of a Delta table. It may then take another of the tied rows. To
+keep such a window maintained by its partitions, add a key to its `ORDER BY`
+that leaves no tie, and declare that key with `sv.unique`.
 
 `status()` says "touched groups recomputed". The refresh summary
 gives how many groups each batch touched ("12 touched group(s) recomputed")

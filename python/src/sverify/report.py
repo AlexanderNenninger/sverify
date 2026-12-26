@@ -34,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _proof_env, _reply
+from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -85,6 +85,7 @@ from sverify.conditions import (
     Unique,
     _count,
     label,
+    range_conditions,
     resolve,
 )
 from sverify.ibis_substrait.numbers import exact_decimals
@@ -376,12 +377,13 @@ def _pinned(table: Any) -> bool:
     import pyarrow
 
     from sverify._parts import Expanded, PartsState
-    from sverify._scan import Resident, Scan
+    from sverify._scan import Scan
+    from sverify._store import held
 
     # The parts of a state are files that no one changes.
-    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
+    if isinstance(table, pyarrow.Table | PartsState | Expanded):
         return True
-    return isinstance(table, Scan) and "@v" in table.origin
+    return "@v" in table.origin if isinstance(table, Scan) else held(table)
 
 
 class InferredWarning(SverifyWarning):
@@ -668,6 +670,10 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _rests_on: str | None = field(default=None, repr=False, compare=False)
+    """The kind of the assumed issue it happens only with (`"SUM overflow"`),
+    as the checker reports it (`"rests_on"`, #5642): the check of that issue
+    covers it. None for any other."""
     _pending: Any = field(default=None, repr=False, compare=False)
     """The proofs that confirm the hints of a report's issues, which run when
     one of `_ADVICE` is first read (`Confirmation`)."""
@@ -1013,12 +1019,20 @@ class Report:
     contracted upstream result), the transform's parameter it is bound to: the
     text says `requires orders`, the name in the transform's own `requires`, not
     the upstream node that feeds it (#1485)."""
+    _handed_on: dict[str, dict[str, tuple[int, int]]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+    """The ranges of integers that are proved of the earlier steps' results, by table
+    and column. They are in `requires` too (`Provenance.ranges`)."""
     _params: list[str] = field(default_factory=list, repr=False)
     """The `ibis.param` values the transformation was verified with
     (`verify(..., params=...)`), as `param1 (int64) = 5`: every proof is for
     these values only."""
     _context: pa.Schema | None = field(default=None, repr=False, compare=False)
     """The context's schema where the plan reads it (D80): a run binds it."""
+    _enums: Mapping[str, Collection[str]] = field(default_factory=dict, repr=False, compare=False)
+    """The columns of each input table that its engine holds as an `ENUM` and the
+    plan as text: `to_sql` reads them as text (#5657)."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
     _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
@@ -1475,7 +1489,13 @@ class Report:
         from sverify.engine import write_sql
 
         sql = write_sql(
-            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+            plan,
+            d,
+            stated=stated,
+            deterministic=self._tie_free,
+            finite=finite,
+            rows=self._rows,
+            enums=self._enums,
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
@@ -2620,7 +2640,7 @@ class Report:
                     self.routes[chosen.engine] = chosen
             out = self._with_plan(plan, run_engine, run_one, recheck)
         except Exception as e:
-            if (oom := _duckdb.memory_limit_error(e, "run")) is not None:
+            if (oom := _store.memory_limit_error(e, "run", engine)) is not None:
                 raise oom from e
             raise
         finally:
@@ -2711,7 +2731,7 @@ class Report:
             recorded in `_margin_flags` and warned about (`InferredWarning`).
 
         The check and the plan must read one snapshot: each input the check
-        reads is an Arrow table, a `Resident` table or a `Scan` pinned to a
+        reads is an Arrow table, a table a store holds or a `Scan` pinned to a
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
@@ -3355,6 +3375,13 @@ class Report:
             lines += ["The output guarantees:", *[f"  {g}" for g in c["guarantees"]]]
         if c["checks"]:
             lines += ["Each run checks on the data:", *[f"  {k}" for k in c["checks"]]]
+        if self._handed_on:
+            lines += ["Proved of the steps before:"]
+            lines += [
+                f"  {self._input_name(t)}: {c} is NULL or in [{lo}, {hi}]"
+                for t, cs in self._handed_on.items()
+                for c, (lo, hi) in cs.items()
+            ]
         bad = [x for head, more in self._not_proved() for x in (head, *[f"  {m}" for m in more])]
         if bad:
             lines += ["Not proved:", *[f"  {b}" for b in bad]]
@@ -3434,10 +3461,11 @@ class Report:
                 continue
             shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
+            handed = {label(c) for c in range_conditions(self._handed_on.get(table, {}))}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
-                if c not in needed.get(table, ())
+                if c not in needed.get(table, ()) and c not in handed
             ]
         checks += [f"output: {plain(c.label)}" for c in self.ensures if c.checked]
         checks += [f"before it runs: {_margin_label(c)}" for c in self._margin_checks]

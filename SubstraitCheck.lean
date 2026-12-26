@@ -42,8 +42,11 @@ lowering table's families (`polars_families`), which the writers fill in, in pla
 cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads engines' manifests
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
-decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502). -/
-def protocol : Nat := 17
+decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
+18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
+19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
+functions, settings and clock (#5649). -/
+def protocol : Nat := 19
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -471,8 +474,8 @@ proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is n
 leaves them unproved too, where the table leaves the reference's order of lists
 (`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
-def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
-    (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
+def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : ContractCheck.Report)
+    (u : ProfileTable) (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
     Json := Id.run do
   let some p := R.transform | return Json.null
   let T := p.root
@@ -485,7 +488,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
   -- the issue options unreached (`contract_sound_profile_assumed`).
-  let assumed := !ok0 && R.assumedChecked K &&
+  let assumed := !ok0 && R.assumedChecked K ref &&
     T.assumedAbsorbs R.cat K.cols K.facts (K.windows R.cat) K.keys os
   let basis (g : String) (o : String) : Option String := a.readBasisAssumed u assumed g o
   let listSort := listSortOpen u p
@@ -832,7 +835,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
       | none => base
     match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
-          profileMeaning R K e.table e.name rep fun X =>
+          profileMeaning R K report e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
               Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep ++
                 Epsilon.assumedMovedJson R K e.table X
@@ -909,10 +912,16 @@ def ManifestSource.printed (src : ManifestSource) : List Manifest :=
     { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
 
 /-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
-(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. -/
+(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. For its author, stderr
+says at which options a route to the engine will be refused because the manifest states no rerun
+(ruling 517); the answer stays the same. -/
 def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
   match Manifest.load text src.model fun _ => src.printed with
   | .ok m =>
+    for (o, groups) in (m.toRows.map (·.openMemberOptions)).getD [] do
+      IO.eprintln s!"note: profile.reruns: nothing says that two runs give the same at {o} \
+        ({", ".intercalate groups}). A plan that reads it there is refused on {m.header.engine} under a \
+        postcondition that tells equal values apart, such as -0.0 from 0.0, and runs under zeros=\"canon\"."
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
     return 0
@@ -974,18 +983,22 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
 beside the built-in ones'. -/
 def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
   let own := ((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
-      Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
+      Lowering.sparkTableJson)
+    |>.setObjVal! "polars_asks" (Lean.toJson (Polars.asks.map Manifest.Ask.of))
     |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
     |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
     |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
     |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
     |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
     |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
-  loaded.foldl (fun j m =>
-    let e := m.header.engine
-    j.setObjVal! e m.lowering.tableJson
-      |>.setObjVal! s!"{e}_families" (Family.json m.lowering.families)
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)) own
+  loaded.foldl (fun j m => match m.lowering with
+    | none => j
+    | some l =>
+      let e := m.header.engine
+      j.setObjVal! e l.tableJson
+        |>.setObjVal! s!"{e}_families" (Family.json l.families)
+        |>.setObjVal! s!"{e}_renderings" (Rendering.json l.renderings)
+        |>.setObjVal! s!"{e}_asks" (Lean.toJson l.asks)) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -999,7 +1012,9 @@ def served (entries : List EngineEntry) (src : ManifestSource) : List (String ×
   let es := entries.map (·.rows) ++ src.loaded.rows
   let table (j : Unit → Lean.Json) : String → IO UInt32 := fun _ => do
     IO.println (j ()).compress; return 0
-  [("--options", table fun _ => tablesJson es),
+  -- An engine without a profile has functions and no tables.
+  let bare := src.loaded.manifests.filter (·.toRows.isNone)
+  [("--options", table fun _ => tablesJson es (bare.map fun m => (m.header.engine, m.functions))),
    ("--realizability", table fun _ => src.loaded.manifests.foldl (fun j m => match m.toRows with
       | some e => j.setObjVal! e.name
           (e.realizabilityJson (m.theorems.map (·.sound)) (m.theorems.map (·.side)))
@@ -1163,13 +1178,20 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 -- An entry's names must be theorems, and its decision's must state the claim of the kind.
 /-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
-  lowered := some { polarsLowered with guardFree := some ``Profile.polars } }]
+#check_engine_profiles [{ polarsEntry with
+  lowered := some { polarsLowered with guardFree := some ``Profile.polars }
+  lowers := Engine.polars_lowers }]
 /-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+#check_engine_profiles [{ polarsEntry with
   lowered := some { polarsLowered with
-    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } } }]
+    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } }
+  lowers := Engine.polars_lowers }]
+
+-- An entry lowers as its engine does: Polars's lowering without its kind is not Polars's.
+#guard_msgs (drop info) in
+#check_failure ({ polarsEntry with
+  lowered := some { polarsLowered with decision := none }, lowers := Engine.polars_lowers } : EngineEntry)
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics

@@ -239,7 +239,8 @@ which every 1.x release reads ([the formats](stability.md#the-formats)).
 A job that reads the table gets its preconditions from these records.
 After the first write, `DeltaSink` MERGEs each change in one commit.
 `IcebergSink` writes each change as one snapshot of position delete files
-and a data file of the new rows.
+and a data file of the new rows. If a column is a list, struct or map, a
+change that deletes or updates a row replaces the table's rows instead.
 
 `IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")],
 properties={...})` creates its table at that location, partitioned and

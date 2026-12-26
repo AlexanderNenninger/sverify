@@ -1,0 +1,3 @@
+### A quarantine table no longer replaces a table that sverify didn't write
+
+A node that sets rows aside writes them to a table next to its sink, named `<sink>_quarantine`, or to the one `quarantine=` names. A table that already had this name was replaced without a word: any table for a `DeltaSink`, one with as many columns for an `IcebergSink`. Now the refresh raises `ValueError`, writes nothing and says what to do. sverify knows its own tables by the record it keeps with each write, so the quarantine tables of earlier releases go on as before ([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)).

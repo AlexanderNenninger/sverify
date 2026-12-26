@@ -10,7 +10,7 @@ lives until the cyclic garbage collector frees the connection (its backend
 refers back to it): a few hundred connections reach macOS's per-process
 thread limit.
 
-Tables DuckDB holds between calls (`sverify._scan.Resident`, such as a view's
+Tables DuckDB holds between calls (`Resident`, such as a view's
 state) live in the database's main schema under names of their own, so every
 cursor reads them. A resident's table is dropped once nothing refers to it:
 the garbage collector queues it (`forget`), and the next cursor that asks
@@ -24,16 +24,23 @@ import os
 import shutil
 import tempfile
 import threading
+import uuid
+import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from sverify._unsupported import MemoryLimitError
+import pyarrow as pa
+
+from sverify.engines import Native
+from sverify.errors import MemoryLimitError
 
 if TYPE_CHECKING:
     import duckdb
 
 _DB: duckdb.DuckDBPyConnection | None = None
+_LIMIT: str | None = None
+"""The `SVERIFY_MEMORY_LIMIT` that `_DB` runs under."""
 _LOCK = threading.RLock()
 # Reentrant: `forget` runs from weakref finalizers, which the garbage
 # collector may call inside `cursor` or `collect` while this thread holds
@@ -77,14 +84,17 @@ class _Lazy:
 lazy: Any = _Lazy()
 
 
+def _limit() -> str:
+    return os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
+
+
 def limits() -> dict[str, bool | float | int | list[str] | str]:
     """The settings `SVERIFY_MEMORY_LIMIT` asks of the database (#744,
     #783): DuckDB's `memory_limit` (`"2GB"`, `"512MB"`), and a directory to
     spill to beyond it (DuckDB's `temp_directory`), `SVERIFY_TEMP_DIRECTORY`
     or one under the system's temporary directory. Empty when the variable
     is unset or empty."""
-    limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
-    if not limit:
+    if not (limit := _limit()):
         return {}
     spill = os.environ.get("SVERIFY_TEMP_DIRECTORY") or _spill_directory()
     return {"memory_limit": limit, "temp_directory": spill}
@@ -101,16 +111,16 @@ def _spill_directory() -> str:
     with _LOCK:
         if _SPILL is None or _SPILL[0] != os.getpid():
             path = tempfile.mkdtemp(prefix="sverify-spill-")
-            atexit.register(in_process, os.getpid(), shutil.rmtree, path, True)
+            atexit.register(_remove, os.getpid(), path)
             _SPILL = (os.getpid(), path)
         return _SPILL[1]
 
 
-def in_process(pid: int, remove: Callable[..., object], *args: object) -> None:
-    """`remove(*args)` in the process `pid` only: a forked child inherits its
-    parent's exit handlers and finalizers, and the files are the parent's."""
+def _remove(pid: int, path: str) -> None:
+    """Remove `path` in the process `pid` only: a forked child inherits its
+    parent's exit handlers, and the directory is the parent's."""
     if os.getpid() == pid:
-        remove(*args)
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _out_of_memory(e: BaseException) -> bool:
@@ -161,22 +171,25 @@ def cursor() -> duckdb.DuckDBPyConnection:
     to Arrow zoned UTC as it went in, and not in the host's zone, which the
     plans sverify writes refuse. The values are the same; no plan reads the
     zone (`sverify_duckdb`)."""
-    global _DB
+    global _DB, _LIMIT
     with _LOCK:
         if _DB is None:
-            _DB = module().connect(config=limits())
+            _DB, _LIMIT = module().connect(config=limits()), _limit()
+        _apply_limits()
         c = _DB.cursor()
     c.execute("SET TimeZone = 'UTC'")
     return c
 
 
-def apply_limits() -> None:
-    """Set `limits` on the process's database if it is open already (a
-    new one reads them when it opens); with none, back to DuckDB's own
-    `memory_limit`. DuckDB keeps a temporary directory it has spilled to."""
+def _apply_limits() -> None:
+    """Set `limits` on the process's database where `SVERIFY_MEMORY_LIMIT` has
+    changed since it opened, or since the last call; with none, back to DuckDB's
+    own `memory_limit`. Every cursor sverify takes asks, so the core only sets
+    the variable. DuckDB keeps a temporary directory it has spilled to."""
+    global _LIMIT
+    if _DB is None or _limit() == _LIMIT:
+        return
     with _LOCK:
-        if _DB is None:
-            return
         if not (now := limits()):
             _DB.execute("RESET memory_limit")
         for name, value in now.items():
@@ -185,6 +198,7 @@ def apply_limits() -> None:
             except module().NotImplementedException:
                 if name != "temp_directory":  # which cannot change once used
                     raise
+        _LIMIT = _limit()
 
 
 @contextmanager
@@ -203,6 +217,8 @@ def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBP
         db = own.db
         if db is None:
             db = own.db = cursor()
+        else:
+            _apply_limits()
         if sweep:
             collect(db)
         yield db
@@ -268,3 +284,63 @@ def _forked() -> None:
 
 if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_forked)
+
+
+def _q(name: str) -> str:
+    """A quoted DuckDB identifier."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+class Resident(Native):
+    """A table DuckDB holds between calls, in the main schema of the
+    process's database, such as a view's state. An
+    operation on it makes a new one, except that a refresh updates a view's
+    state in place (`DuckDBStore.apply`). Its table is dropped
+    once nothing refers to the `Resident`.
+
+    Attributes:
+        name: The table's (or view's) name in the main schema.
+        schema: Its schema, as DuckDB gives it to Arrow.
+        kind: `"TABLE"`, or `"VIEW"` for a view of other residents, which
+            it keeps alive (`reads`).
+    """
+
+    def __init__(
+        self,
+        name: str,
+        schema: pa.Schema,
+        kind: str = "TABLE",
+        reads: tuple[Resident, ...] = (),
+    ):
+        self.name, self.schema, self.kind, self.reads = name, schema, kind, reads
+        weakref.finalize(self, forget, name, kind)
+
+    @staticmethod
+    def new_name() -> str:
+        return f"__sverify_resident_{uuid.uuid4().hex}"
+
+    @property
+    def ref(self) -> str:
+        """The table's qualified name, for SQL."""
+        return f'main."{self.name}"'
+
+    def attach(
+        self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
+    ) -> Callable[[], None]:
+        kind = "TABLE" if table else "VIEW"
+        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS SELECT * FROM {self.ref}")
+
+        def drop() -> None:
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+
+        return drop
+
+    def to_arrow(self) -> pa.Table:
+        db = cursor()
+        try:
+            return db.sql(f"SELECT * FROM {self.ref}").to_arrow_table().cast(self.schema)
+        finally:
+            db.close()
+
+    def __repr__(self) -> str:
+        return f"Resident({self.name!r}, {self.kind})"
