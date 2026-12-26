@@ -505,15 +505,17 @@ class Widths where
   /-- `Schemas.statesWidths`. -/
   states : Bool := true
 
-/-- The arguments `args` of a 64-bit call whose text alone doesn't say so, each cast to
-`BIGINT` where the parser would read them all as narrower (`Parse.argBits`). It reads the
-arguments back without the casts, and the call at 64 bits (#5552, ruling 543). A cast that
-can't fail states no failure behaviour. -/
+/-- The arguments `args` of a 64-bit call whose text alone doesn't say so, the first cast to
+`BIGINT` where the parser would read them all as narrower (`Parse.argBits`): a call is as wide
+as its widest argument. The parser drops the cast and reads the call at 64 bits (#5552, ruling
+543 D1). A cast that can't fail states no failure behaviour. -/
 def wideArgs [w : Widths] (cols : List WKind) (args : List (Expr × Json)) : List Json :=
   if !w.states then args.map (·.2) else
   let ks := cols.map WKind.toKind
   let bits := (args.map fun (e, j) => Parse.argBits ks w.bits.get j e).foldl max 8
-  args.map fun (_, j) => if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j
+  match args.map (·.2) with
+  | j :: js => (if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j) :: js
+  | [] => []
 
 /-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
 at the top should be written as. `narrow`: `e` is a division under `UnFn.wrap`, checked at its
