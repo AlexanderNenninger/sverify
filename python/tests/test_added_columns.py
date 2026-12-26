@@ -11,6 +11,7 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._plan_read import without_last
 from sverify.engine import written_plan
+from sverify.errors import SverifyWarning
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import MEANING_CHANGES, plan_digest, unseen_changes
 from sverify.io import DeltaSink, from_query
@@ -156,7 +157,7 @@ def _iceberg(root):
         row = pa.table({"x": [3], "y": [9], "note": ["new"]})
         catalog.load_table("db.names").append(row)
 
-    return lambda: IcebergSource(catalog, "db.names", name="names"), add, append
+    return lambda: IcebergSource(catalog, "db.names", name="names"), add, append, catalog
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
@@ -168,7 +169,7 @@ def test_a_restarted_job_resumes_and_keeps_the_only_copy(tmp_path, table, engine
     pytest.importorskip("deltalake")
     from sverify.io import DeltaSource
 
-    source, add, append = table(tmp_path)
+    source, add, append, *_ = table(tmp_path)
     ks = [1, 2]
 
     def query(k):
@@ -193,3 +194,29 @@ def test_a_restarted_job_resumes_and_keeps_the_only_copy(tmp_path, table, engine
     assert refresh() == "skipped"
     rows = DeltaSource(f"{tmp_path}/out").snapshot().table.to_pylist()
     assert sorted((r["k"], r["y"]) for r in rows) == [(1, 7), (2, 8), (3, 9)]
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) -> None:
+    """The record can't tell it from a changed query. The report names both,
+    since the user may have changed nothing."""
+    pytest.importorskip("deltalake")
+    source, add, _, catalog = _iceberg(tmp_path)
+    ks = [1, 2]
+
+    def job():
+        def query(k):
+            return pa.table({"k": pa.array([x for x in ks if k is None or x > k], pa.int64())})
+
+        events = from_query(query, cursor_on="k", name="events")
+        return joined(events, source()).write(DeltaSink(f"{tmp_path}/out"))
+
+    job().refresh(engine=engine)
+    add()
+    with catalog.load_table("db.names").update_schema() as update:
+        update.move_first("note")
+    ks.remove(1)
+    with pytest.warns(SverifyWarning, match="the query, or the columns of a table it reads"):
+        report = job().refresh(engine=engine)
+    assert report.writes[0].mode == "overwrite"

@@ -128,13 +128,13 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
     stored = incremental.Stored(
         "x@v0", "x", plan_digest(view.plan, ()), {}, {}, pa.table({"k": [1], "total": [2]})
     )
-    assert view._mismatch(stored) != "the plan changed"
+    assert not (view._mismatch(stored) or "").startswith("the plan changed")
     monkeypatch.setattr(incremental, "MEANING_CHANGES", ("D53", "#1702"))
     assert view._mismatch(stored) == "sverify changed what this plan computes (D53, #1702)"
     stored.plan = plan_digest(view.plan, ("D53",))
     assert view._mismatch(stored) == "sverify changed what this plan computes (#1702)"
     stored.plan = "0" * 64
-    assert view._mismatch(stored) == "the plan changed"
+    assert (view._mismatch(stored) or "").startswith("the plan changed: the query, or the col")
 
 
 def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:

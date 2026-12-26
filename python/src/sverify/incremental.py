@@ -2248,10 +2248,10 @@ class IncrementalView:
                 return f"sverify changed what this plan computes ({', '.join(unseen)})"
             now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
-                return "the plan changed"
+                return "the plan changed: the query, or the columns of a table it reads"
             return (
-                "the plan changed: the query, or how sverify reads it since "
-                f"{stored.sverify}, which the upgrading page lists"
+                "the plan changed: the query, the columns of a table it reads, or how sverify "
+                f"reads it since {stored.sverify}, which the upgrading page lists"
             )
         lineage: dict[str, int] = {}
         for t in self.tables:
