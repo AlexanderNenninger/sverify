@@ -22,7 +22,7 @@ import os
 import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, ClassVar, Literal
 
 import pyarrow as pa
@@ -57,8 +57,9 @@ class Batch:
     Built by keyword: a source of your own returns one.
 
     Attributes:
-        table: The rows, as an Arrow table, a Polars or pandas DataFrame, a
-            Polars LazyFrame, or anything else `pyarrow.table` accepts. What
+        table: The rows, as an Arrow table, a record batch reader or an Arrow
+            stream (read once), a Polars or pandas DataFrame, a Polars
+            LazyFrame, or anything else `pyarrow.table` accepts. What
             they are depends on `kind`.
         cursor: Where the next read starts: `read(since=cursor)`. Any value,
             such as the greatest timestamp read or the files read so far.
@@ -517,7 +518,10 @@ class Source(Pipeable, ABC):
                     raise ValueError(
                         f"{self.name}: the first read returned nothing; give the source schema="
                     )
-                schema = as_arrow(batch.table).schema
+                # Read once: a record batch reader or an Arrow stream is used up by the
+                # schema, and the rows are then taken from nothing (#5728).
+                batch = replace(batch, table=as_arrow(batch.table))
+                schema = batch.table.schema
             schema = plain_schema(schema)
             self._state = _State(self._base, schema.empty_table())
             self._take(batch)
