@@ -186,6 +186,9 @@ def intTags : List (String × Nat) := [("i8", 8), ("i16", 16), ("i32", 32), ("i6
 def intTagBits? (ty : Json) : Option Nat :=
   (intTags.find? fun (k, _) => (ty.getObjVal? k).toOption.isSome).map (·.2)
 
+/-- Is the type a `FLOAT`, or the literal one? -/
+def isSingle (ty : Json) : Bool := (field? ty "fp32").isSome
+
 /-- The width of a narrow (under 64 bits) integer type. -/
 def narrowIntBits? (ty : Json) : Option Nat := (intTagBits? ty).filter (· < 64)
 
@@ -600,7 +603,7 @@ def roundMicros? (f : Float) : Option Int :=
 
 def intBits (ty : Json) : Nat :=
   -- A `FLOAT` is a 32-bit double: arithmetic on it is refused (#208).
-  (intTagBits? ty).getD (if (ty.getObjVal? "fp32").toOption.isSome then 32 else 64)
+  (intTagBits? ty).getD (if isSingle ty then 32 else 64)
 
 /-! ## Integer widths
 
@@ -835,9 +838,6 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
 /-- Does the expression read a column? One that doesn't is built from
 literals. -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
-
-/-- Is the type a `FLOAT`? -/
-def isSingle (ty : Json) : Bool := (field? ty "fp32").isSome
 
 /-- The widths of a projection's columns: the declared one where the source
 plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. The same expressions may stand
@@ -1147,7 +1147,7 @@ def castConst (ty : Json) (c : Const) : J Const := do
   match typeKind ty with
   | .float =>
     let some f := c.toFloat? | throw "cannot cast this value to a double"
-    if (ty.getObjVal? "fp32").toOption.isNone then return .flt f
+    if !isSingle ty then return .flt f
     -- To a `FLOAT`: the nearest single-precision value (#208), rounded once, as
     -- DuckDB casts (ruling 186 P3, duckdb-coerce-real). An integer within 2^53
     -- is its double exactly; a decimal or a string goes through its nearest
@@ -1335,7 +1335,7 @@ def parseConstLiteral (j : Json) : J Const := do
   | ("fp32", n) | ("fp64", n) =>
     -- An `fp32` literal is the single-precision value its digits round to,
     -- which a double holds exactly (#208).
-    let single := (field? j "fp32").isSome
+    let single := isSingle j
     let f ← match n with
       | .num x => pure (floatOfScientific x.mantissa x.exponent)
       | .str s => match (Const.str s).toFloat? with
@@ -2600,7 +2600,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- Arithmetic on `FLOAT`s rounds to 32 bits, which is not modelled
     -- (#208); on their conversion to `DOUBLE` it is exact.
     if floatCall then
-      if (outTy.getObjVal? "fp32").toOption.isSome then
+      if isSingle outTy then
         throw s!"{baseName name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
       for (j, e) in argJs.zip parsed do
         if e.kind cols == .float || doubleJ fns j then
@@ -2741,7 +2741,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
     -- which changes nothing. Checked before a decimal's cast to a double (#4440).
     let ty ← field c "type"
-    if (ty.getObjVal? "fp32").toOption.isSome then
+    if isSingle ty then
       if k == .float && argBits fns cols bits input e == 32 then return e
       throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     if let .dec p₀ s₀ := k then
