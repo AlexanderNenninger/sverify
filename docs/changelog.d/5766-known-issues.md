@@ -119,9 +119,9 @@ from. If it doesn't, write the node to a new sink, and keep the old table: only 
 
 #### The quarantine table can replace a table of somebody else
 
-With `on_violation="quarantine"`, the first row that a node over a `DeltaSink` sets aside replaces any table that
-already has the name of the sink with `_quarantine` after it, without a message
-([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn quarantine on, check that no table
+With `on_violation="quarantine"` or `"hold"`, the first refresh of a node over a `DeltaSink` replaces any table that
+already has the name of the sink with `_quarantine` after it, without a message, even if it sets no row aside
+([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn either on, check that no table
 has that name. The replaced rows stay in the Delta table's history until a vacuum.
 
 ### Other known issues
