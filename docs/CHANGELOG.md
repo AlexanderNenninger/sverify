@@ -44,7 +44,7 @@ happened where the column is an `ifelse` or `cases` of such constants, a union w
 or an intersection, `max` of the constant's column, a group key or a window. Polars returned and stored these values in
 0.12.1; DuckDB and Spark stopped.
 
-0.12.2 refuses `+`, `-`, `*`, `round`, `median` and `quantile` over such a column with
+0.12.2 refuses `+`, `-`, `*`, `**`, `round`, `median` and `quantile` over such a column with
 `… of FLOAT (fp32) values is not modelled` and the advice to cast, as it does over a `float32` column of a table. It
 refuses them over a `greatest`, `least`, `clip` or `first` of ordinary `float32` columns too: `greatest(f, g).round(2)`
 was wrong in 0.12.1 on DuckDB and Polars. Some refused queries were right, such as `u.v * u.v` kept as `float32`,
@@ -414,6 +414,11 @@ the 0.12.0 section, whose notes advise comparing the column types: that doesn't 
 under a proved verdict, on DuckDB, Polars and Spark ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)). Write the constant with its
 type: `t.f.fill_null(ibis.literal(0.1, "float32"))`. For the same reason a division or remainder of a `float32` column,
 such as `t.f / 3` or `t.f % 0.3`, and a comparison with a constant, such as `t.f > 0.1`, are computed in double. 0.12.1 does the same.
+
+On a `float32` constant's column, `v / 3`, `v % 0.3`, and `+`, `-`, `*` and `//` with a number such as `0.1` or a
+`float64` stopped on DuckDB and Spark in 0.12.1. They now give the value computed in double, as they do over a
+`float32` column of a table, which differs from Ibis on DuckDB in the last digits of single precision. Cast the column
+to `float64` first to make the meaning explicit.
 
 ### Other known issues
 
