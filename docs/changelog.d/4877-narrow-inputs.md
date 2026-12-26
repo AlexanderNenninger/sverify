@@ -7,6 +7,5 @@ narrower type, so sums and products could have wrong last digits under a
 to `sv.connect().put` as a `Scan`. They are now cast to the declared type, as
 the columns of an Arrow table already were, and so are lists in lists, a
 struct's fields and smaller decimals
-([#4877](https://github.com/AlexanderNenninger/sverify/issues/4877)). A result
-stored from such an input keeps its rows until it is recomputed. Polars gave
-the right rows.
+([#4877](https://github.com/AlexanderNenninger/sverify/issues/4877)). Run
+such a query again if you kept its result. Polars gave the right rows.
