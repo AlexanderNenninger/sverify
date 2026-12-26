@@ -88,7 +88,9 @@ def test_a_refused_model_is_not_deterministic(result: sverify_dbt.CheckResult) -
     """A model with no verdict under dbt's engine profile is not shown as
     deterministic (#5976)."""
     assert not result["org_depth"].deterministic
-    assert not sverify_dbt.ModelResult(ref="m").deterministic
+    assert not sverify_dbt.ModelResult(
+        name="m", unique_id="model.p.m", path="m.sql", ref="m"
+    ).deterministic
 
 
 def test_a_negative_counterexample_budget_is_an_error(shop: Path) -> None:
