@@ -17,8 +17,8 @@ of the state (`sverify._exact_sum`, `LinearAgg.no_drift`): `contrib` adds
 each changed row's limbs to its group's (`__l` the limb's code, `__v` its
 value), and `__s` is the value finished from them.
 
-A batch updates the state at the cost of the change, without reading the
-view's input:
+A batch updates the state at the cost of the change. Only two steps
+read the view's input, step 1 where the input is a join, and step 4:
 
 1. the input's change, from the input's delta plans (`deltas`);
 2. each changed row's contribution to its group, its weight times its

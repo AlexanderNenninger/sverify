@@ -29,6 +29,7 @@ from sverify._fired import fired_check
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, run_plan, substrait_json, written_plan
 from sverify.sql import Unsupported, to_sql
+from sverify.sql.core import Dialect
 from sverify.testing import canonical
 from sverify_duckdb.dialect import DUCKDB
 from sverify_spark.dialect import SPARK, SparkDialect
@@ -83,6 +84,25 @@ def test_literals():
     assert parses(SPARK.timestamp_lit(1_500)) == "TIMESTAMP_NTZ '1970-01-01 00:00:00.001500'"
     assert SPARK.int_lit(-(2**63)) == "CAST(-9223372036854775808 AS BIGINT)"
     assert SPARK.quote("a`b") == "`a``b`"
+
+
+@pytest.mark.parametrize(
+    ("micros", "text"),
+    [
+        # glibc's `%Y` writes year 1 as `1`; the writer pads it.
+        (-62_135_596_800_000_000, "0001-01-01 00:00:00.000000"),
+        (1_767_225_599_000_001, "2025-12-31 23:59:59.000001"),
+        (253_402_300_799_999_999, "9999-12-31 23:59:59.999999"),
+    ],
+)
+def test_a_timestamp_literal_has_no_time_zone(micros: int, text: str) -> None:
+    assert parses(SPARK.timestamp_lit(micros)) == f"TIMESTAMP_NTZ '{text}'"
+
+
+def test_a_timestamp_literal_of_another_form_is_not_passed_on(monkeypatch) -> None:
+    monkeypatch.setattr(Dialect, "timestamp_lit", lambda self, micros: "CAST('x' AS TIMESTAMP)")
+    with pytest.raises(AssertionError, match="another form"):
+        SPARK.timestamp_lit(0)
 
 
 def test_refusals():

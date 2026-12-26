@@ -1,0 +1,3 @@
+### A change a float32 column cannot hold is refused, not rounded
+
+`StaticSource.apply` cast the rows of a change to the table's columns with Arrow's safe cast, which rounds a double to a float without a word, so deleting 16777217.0 from a float32 column deleted the row 16777216.0. An Arrow table whose floating-point column holds a value the table's narrower float column cannot hold now raises `ValueError`, and nothing is changed. Cast the column to the table's type first if rounding is what you mean: `pa.table({"x": [0.1]})` is a float64 column, so cast it with `.cast(pa.schema([("x", pa.float32())]))`. Tuples are read as before ([#5698](https://github.com/AlexanderNenninger/sverify/issues/5698)).
