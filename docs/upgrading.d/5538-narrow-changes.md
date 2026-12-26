@@ -1,7 +1,7 @@
 ### Some stored tables are computed again
 
-This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored
-wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
+This release corrects the result of some queries that 0.12.1 or an earlier release may have
+stored wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
@@ -37,11 +37,18 @@ To see whether a refresh rounded a table (#5678), look at the decimal places of 
 as 0.3900 does for 0.3885. One such value can be right; a column where most groups
 that a refresh changed end so isn't. To be sure, run the query on the source and compare.
 
-One cast of a `float32` is still wrong on DuckDB: where the cast stands on
-`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
-`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
-([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
-themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
+A query that casts a computed `float32` to `float64` is computed again too, and `started`
+says `the plan changed`: the cast stands on a `float32` that a function gives, such as `greatest`,
+`least`, `any_value`, `first`, `last`, `arg_max`, `arg_min` (`max_by`, `min_by`) or
+`quantile_disc`, on an element of a `float32` list (`l[1]`, `unnest(l)`), or on a subquery's column
+that holds one of these. Examples are `greatest(f, g)::DOUBLE * least(f, g)::DOUBLE` and
+`l[1]::DOUBLE * l[2]::DOUBLE`
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). A right table among
+them is computed again as well. A table that Polars or Spark wrote was right. One that DuckDB
+wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two
+values that are `float32` before the cast: the engine computed it in single precision, about
+7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a
+`float64` column were right.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
@@ -54,11 +61,19 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
 
-Write such a node to a new sink, and keep the old table until you have compared the
-two.
+Such a node stops at every refresh, also where its table is right, and nothing is written.
+0.12.2 has no way to refresh the same table again; 0.13 is planned to add one. Until then you can:
+
+- Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
+- Write the node to a new sink. The new table holds only what the source still has. If the
+  source has lost rows, the old table is the only record of them: keep it, and read those
+  rows from there. They are right if the old table can't be wrong by the lists above.
+  If it could be wrong, compare the two tables where both have a row.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
 It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
-Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its record looks
+Polars wrote it, for those with a `NULL` (#5504) if DuckDB or Spark did, for a computed
+`float32` (#5572) if DuckDB did, and for a product of decimals (#5678) on every engine, once a
+later refresh has changed the table. Its record looks
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.

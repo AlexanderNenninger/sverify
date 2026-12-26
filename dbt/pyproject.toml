@@ -1,6 +1,6 @@
 [project]
 name = "sverify-dbt"
-version = "0.12.1"
+version = "0.12.2"
 description = "Check a dbt project's tests and model contracts with sverify, before the models run"
 readme = "README.md"
 license = "MPL-2.0"
@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
     # sverify-dbt is released with sverify, at its version
     # (.claude/skills/release-sverify/SKILL.md bumps both).
-    "sverify==0.12.1",
+    "sverify==0.12.2",
     # sverify-dbt reads each model's inputs from DuckDB and checks on it.
     "duckdb>=2.0.0,<2.1",
     # Capped with sverify's Ibis (python/pyproject.toml, #3582).

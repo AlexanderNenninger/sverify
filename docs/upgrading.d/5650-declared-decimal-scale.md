@@ -31,4 +31,4 @@ SELECT id, CAST(y[1] AS DECIMAL(10)) AS first FROM t
 If you want the decimal places, state them, `CAST(y AS DECIMAL(10,3)[])`: the stored rows are then
 right as they are. After a rewrite that changes rows, a node over a source that may forget rows,
 such as `from_query`, stops with `SinkKept`. Write it to a new sink, and keep the old table until you
-have compared the two. No other stored table is computed again.
+have compared the two. This fix leaves every other stored table as it is.

@@ -1,6 +1,6 @@
 [project]
 name = "sverify-duckdb"
-version = "0.12.1"
+version = "0.12.2"
 description = "DuckDB as an engine of sverify: proved plans, written as DuckDB SQL"
 readme = "README.md"
 license = "MPL-2.0"
@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
     # Released with sverify, at its version (#1189;
     # .claude/skills/release-sverify/SKILL.md bumps both).
-    "sverify==0.12.1",
+    "sverify==0.12.2",
 ]
 
 [project.optional-dependencies]
