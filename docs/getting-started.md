@@ -221,11 +221,9 @@ print(declared.routes["polars"])
 ```
 
 SQL's `//` truncates under the portable semantics, and Polars's integer division
-floors. The translation therefore writes a shim, proved in Lean on a model of
-Polars's functions (`engines/polars/Sverify/Polars/Shims.lean`;
-[what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
-The evidence is `tested` because the translation's check for a zero divisor is
-written by hand.
+floors. The translation therefore writes a shim, proved on a Lean model of Polars
+([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+The evidence is `tested`: its check for a zero divisor is written by hand.
 In Ibis, `//` is `FloorDivide` and floors under every semantics, and `%`
 truncates under the portable semantics
 ([the table](how-to-engines-and-sql.md#integer-division-in-ibis-and-sql)).
