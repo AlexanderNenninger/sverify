@@ -1312,30 +1312,37 @@ def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     view._floor_watermark(record)
 
 
-def _refuse_expired(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
-    """Refuse `view`, computed again at the versions `stored` records, where
-    the sources expired rows of its final buckets (ruling 464, amendment B):
-    the recompute can't bring them back, and it would replace those buckets in
-    the sink with what is left. With no expiry the recompute is complete."""
+def _expired_held(view: IncrementalView, sink: Sink, stored: Stored) -> str | None:
+    """What the sink `has` or `holds` where the sources expired rows of its
+    final buckets, so that a recompute at the versions `stored` records can't
+    bring them back (ruling 464, amendment B). None where none expired: then
+    the recompute is complete."""
     record = stored.retention
     if record is None:
         if not _dropped(view, sink):
-            return
-        holds = (
+            return None
+        return (
             "has a record that predates the field naming its final buckets, so the sources "
             "may have expired rows of some"
         )
-    else:
-        expired = record.get("expired")
-        if expired == 0:
-            return
-        count = "may have expired some" if expired is None else f"expired {expired}"
-        through = record["final_through"]
-        holds = (
-            f"holds final buckets of {record['column']}"
-            + ("" if through is None else f" through {through}")
-            + f", and the sources {count} of their rows"
-        )
+    expired = record.get("expired")
+    if expired == 0:
+        return None
+    count = "may have expired some" if expired is None else f"expired {expired}"
+    through = record["final_through"]
+    return (
+        f"holds final buckets of {record['column']}"
+        + ("" if through is None else f" through {through}")
+        + f", and the sources {count} of their rows"
+    )
+
+
+def _refuse_expired(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """Refuse `view`, computed again at the versions `stored` records, where it
+    would replace final buckets with what is left of them (`_expired_held`)."""
+    holds = _expired_held(view, sink, stored)
+    if holds is None:
+        return
     upgrade = why.startswith(("sverify changed", "the engine changed"))
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
@@ -1442,6 +1449,32 @@ USER_CHANGE_STOPS = False
 what a stored row came from. The maintainer decides (ruling 566, R5)."""
 
 
+def _only_copy(
+    view: IncrementalView, sink: Sink, stored: Stored | None, why: Why, leaves: Sequence[Node]
+) -> list[str]:
+    """Why the sink may have the only copy of rows that a recompute for `why`
+    lacks, in the words of a message; empty where every source still has what
+    it gave. `stored` is None for a table without a record."""
+    ways = []
+    if names := ", ".join(view._forgetful()):
+        ways.append(
+            f"{names} no longer returns rows that they came from, and the sink has the only copy"
+        )
+    if stored is None:
+        # Nothing says which buckets of the table are final.
+        if sink.keeps_retired and view.lateness_on is not None:
+            ways.append(
+                "they are in final time buckets, whose rows the source has deleted since, and the "
+                "sink has the only copy"
+            )
+        return ways
+    if hidden := _hidden_loss(view, sink, stored, why, leaves):
+        ways.append(hidden)
+    if held := _expired_held(view, sink, stored):
+        ways.append(f"the sink {held}")
+    return ways
+
+
 def _may_replace(
     node: Node,
     leaves: Sequence[Node],
@@ -1484,9 +1517,7 @@ def _may_replace(
         _refuse_over_final(view, sink, stored, why, foreign=foreign)
     if view.context is not None:  # computed again on every run
         return
-    # Without a record, nothing says which buckets of the table are final.
-    final = stored is None and sink.keeps_retired and view.lateness_on is not None
-    if foreign and not (names or final):
+    if foreign and not names and (stored or not _only_copy(view, sink, None, why, leaves)):
         return
     change = why
     if stored is not None and not at_record and not foreign:
@@ -1519,18 +1550,7 @@ def _may_replace(
     missing = view._missing(before)
     if missing is None and foreign:
         missing = before  # that writer changed its columns
-    ways = (
-        [f"{names} no longer returns rows that they came from, and the sink has the only copy"]
-        if names
-        else []
-    )
-    if stored is not None and (hidden := _hidden_loss(view, sink, stored, why, leaves)):
-        ways.append(hidden)
-    if final:
-        ways.append(
-            "they are in final time buckets, whose rows the source has deleted since, and the "
-            "sink has the only copy"
-        )
+    ways = _only_copy(view, sink, stored, why, leaves)
     stops = bool(ways) and (not user or len(ways) > bool(names) or USER_CHANGE_STOPS)
     if missing is not None and missing.num_rows and stops:
         raise _kept(view, sink, stored, why, change.cause, missing, ways, apart)

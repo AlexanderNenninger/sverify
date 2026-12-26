@@ -464,3 +464,49 @@ def test_final_buckets_of_a_table_without_its_record_are_kept(tmp_path) -> None:
     with pytest.raises(SinkKept, match="no record of sverify's.*final time buckets"):
         refresh()
     assert DeltaTable(out).to_pyarrow_table().num_rows == 2
+
+
+FIX = Why("sverify changed what the node computes", Cause.SVERIFY)
+
+
+def _only_copy(node: Any) -> list[str]:
+    """As the upgrade pass asks (ruling 563, F2): of a view that resumed, with no error."""
+    stage = node._stage
+    return stages._only_copy(stage.view, node.sink, node.sink._stored(), FIX, node._leaves())
+
+
+def test_the_reasons_for_an_only_copy_of_a_resumed_node(tmp_path) -> None:
+    def hourly(late: bool) -> Any:
+        times = [ibis._.ts >= datetime(1970, 1, 1), ibis._.ts < datetime(2100, 1, 1)]
+        within = [sv.arrives_within("ts", "PT1H")] if late else []
+        source, sink = tmp_path / f"events{late}", tmp_path / f"hourly{late}"
+        if not source.exists():
+            day = pa.table(
+                {"ts": pa.array([0, 10 * 3600 * 10**6], pa.timestamp("us")), "n": [1, 2]}
+            )
+            write_deltalake(str(source), day, configuration={"delta.enableChangeDataFeed": "true"})
+
+        @sv.transform(requires={"events": [*within, *times]})
+        def counted(events: Any) -> Any:
+            return events.group_by(hour=events.ts.truncate("h")).aggregate(rows=events.count())
+
+        return counted(DeltaSource(str(source), name="events")).write(DeltaSink(str(sink)))
+
+    for late in (False, True):
+        hourly(late).refresh()
+        complete = hourly(late)
+        complete.refresh()
+        assert _only_copy(complete) == []
+        DeltaTable(str(tmp_path / f"events{late}")).delete("n = 1")
+        complete.refresh()
+        after = hourly(late)
+        after.refresh()
+        reasons = _only_copy(after)
+        assert len(reasons) == late
+        assert all("holds final buckets of hour" in r and "expired 1" in r for r in reasons)
+
+    job = Job(tmp_path, "duckdb")
+    job.refresh()
+    again = job.node()
+    again.refresh()
+    assert ["events no longer returns" in r for r in _only_copy(again)] == [True]
