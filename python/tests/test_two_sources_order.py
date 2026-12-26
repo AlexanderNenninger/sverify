@@ -241,9 +241,9 @@ def test_the_same_rows_at_an_older_version_are_not_behind(tmp_path, out, engine)
 @pytest.mark.parametrize("kind", ["another where", "created again"])
 def test_replacing_one_source_takes_the_other_not_back(tmp_path, out, engine, kind):
     """Y's `a` is another table than the one X read, so Y replaces the rows. Its
-    `b` is X's, and X has read more of it. A `where` in one job only is no case: its
-    node is computed again for #5677, and a node that is computed again takes no source
-    back (`test_a_node_that_is_computed_again_takes_no_source_back`)."""
+    `b` is X's, and X has read more of it. A `where` in one job only is no case: the two jobs
+    have other plans since #5677, and ruling 567 holds between jobs of one plan
+    (`test_a_where_in_one_job_replaces_the_other_jobs_rows`)."""
     wheres: dict[str, tuple[str | None, str | None]] = {
         "another where": ("id < 1000", "id < 2000"),
         "created again": (None, None),
@@ -273,6 +273,30 @@ def test_replacing_one_source_takes_the_other_not_back(tmp_path, out, engine, ki
     yb.latest = latest
     y.refresh(engine=engine)
     assert out[1]() == [2 if kind == "created again" else 1, 100, 101]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_where_in_one_job_replaces_the_other_jobs_rows(tmp_path, out, engine):
+    """A job whose source has a `where` has another plan than one without (#5677), so
+    it replaces that job's rows without raising, though it has read less of `b`."""
+
+    def job(where) -> Any:
+        a = DeltaSource(str(tmp_path / "a"), name="a", where=where)
+        b = DeltaSource(str(tmp_path / "b"), name="b")
+        return b, both(a, b).write(out[0]())
+
+    _put(tmp_path / "a", 1)
+    _put(tmp_path / "b", 100)
+    (_xb, x), (yb, y) = job(None), job("id < 2000")
+    x.refresh(engine=engine)
+    y.refresh(engine=engine)
+    _put(tmp_path / "b", 101)
+    x.refresh(engine=engine)
+    latest, yb.latest = yb.latest, lambda: 0
+    y.refresh(engine=engine)
+    yb.latest = latest
+    y.refresh(engine=engine)
+    assert out[1]() == [1, 100, 101]
 
 
 def _under(bound) -> dict[str, Any]:
