@@ -79,6 +79,11 @@ def constant(t: Any) -> Any:
     return t.mutate(z=ibis.literal(0.25)).aggregate(v=lambda s: s.z.sum())
 
 
+def constant_sql(t: Any) -> Any:
+    """The plan that both releases gave `constant`, whose constant is a decimal since #5616."""
+    return sv.sql("SELECT sum(z) AS v FROM (SELECT *, 0.25::DOUBLE AS z FROM t) q", tables={"t": t})
+
+
 def fees(t: Any) -> Any:
     return t.group_by("i").agg(fee=(t.p * t.r).sum())
 
@@ -128,6 +133,7 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
         "where": sv.transform()(plain),
         "text": sv.transform()(text),
         "constant": sv.transform()(constant),
+        "constant_sql": sv.transform()(constant_sql),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
         "ratio": sv.transform(requires={"t": [_.i.between(1, 100)]})(ratio),

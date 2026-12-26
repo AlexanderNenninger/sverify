@@ -576,11 +576,9 @@ REMAINDERS = {
 }
 
 
-@pytest.mark.parametrize(
-    ("name", "engine"),
-    # Polars refuses a CASE or UNION of two decimal scales until #5637.
-    [*((name, "duckdb") for name in REMAINDERS), ("whole digits", "polars")],
-)
+@pytest.mark.polars_uninspectable  # "an expression too long"
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", REMAINDERS)
 def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
     """Its places and its whole digits, in a second refresh too (#5672). The view keeps a state
     only where `exact` knows the remainder's type."""
@@ -602,7 +600,7 @@ def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
         (lambda t: (t.a % 5).sum(), True),
         (lambda t: (t.a * t.r).abs().max(), True),
         (lambda t: ((t.a * t.r) % 5).cast("decimal(13,5)").sum(), True),
-        (lambda t: ((t.a * t.r) % 5).sum(), False),
+        (lambda t: ((t.a * t.r) % 5).sum(), True),
         (lambda t: (t.a * t.r).sign().sum(), False),
     ],
     ids=["product", "remainder of a column", "abs", "cast", "remainder of a product", "sign"],
@@ -693,3 +691,95 @@ def test_an_integer_avg_is_left_to_touched_groups():
     node = src.pipe(lambda t: t.group_by("host").aggregate(m=t.cpu.mean()))
     node.refresh()
     assert view(node).strategy == "touched groups"
+
+
+# -- Integers times a constant like 0.1, a decimal that Ibis types float64 (#5616) --
+
+
+KEPT = {
+    "sum": lambda t: t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()),
+    "sum, where": lambda t: t.group_by("host").aggregate(
+        v=(t.cpu * 0.1).sum(where=t.cpu * 0.1 >= 0.3)
+    ),
+    "sum, compared": lambda t: (
+        t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()).mutate(level=ibis._.v == 0.3)
+    ),
+    "min and max": lambda t: t.group_by("host").aggregate(
+        low=(t.cpu * 0.1).min(), high=(t.cpu * 0.1).max()
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", KEPT)
+def test_measures_of_a_decimal_ibis_types_float64_match_a_full_recompute(name, engine):
+    first, batches = random_batches(0, steps=15)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(KEPT[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "state per group"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_condition_on_a_kept_sum_compares_the_decimal():
+    # 0.1 + 0.2 is 0.3 as decimals, and not as doubles.
+    src = StaticSource(samples([("a", 1, 1)]), name="samples")
+    node = src.pipe(KEPT["sum, compared"])
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 1, 2)])))
+    node.refresh()
+    (row,) = node.to_arrow().to_pylist()
+    assert (row["v"], row["level"]) == (0.3, True)
+
+
+TOUCHED = {
+    "a key of tenths": lambda t: t.group_by(x=t.cpu * 0.1).aggregate(n=t.count()),
+    "distinct tenths": lambda t: t.group_by("host").aggregate(n=(t.cpu * 0.1).nunique()),
+    "a window over tenths": lambda t: t.mutate(
+        v=(t.cpu * 0.1).sum().over(ibis.window(group_by=t.host))
+    ),
+    "distinct decimals": lambda t: t.group_by("host").aggregate(
+        n=(t.cpu.cast("decimal(9, 2)") * t.minute.cast("decimal(9, 0)")).nunique()
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "engine"),
+    # Polars computes the key too, but panics where the suite asks it to
+    # describe the streaming plan ("an expression too long").
+    [(n, e) for n in TOUCHED for e in DUCKDB_POLARS if (n, e) != ("a key of tenths", "polars")],
+)
+def test_touched_groups_beside_decimal_arithmetic(name, engine):
+    """The keys' join is written back beside decimal arithmetic (#2508), and a
+    NULL key is one group."""
+    first, batches = random_batches(0, steps=6)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(TOUCHED[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "touched groups"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_view_that_touched_groups_cannot_be_written_for_is_recomputed(monkeypatch):
+    from sverify import _touched
+    from sverify._unsupported import UnsupportedError
+
+    def refuse(name, query):
+        raise UnsupportedError("not written")
+
+    monkeypatch.setattr(_touched, "plan", refuse)
+    src = StaticSource(samples([("a", 1, 3), ("b", 1, 4)]), name="samples")
+    node = src.pipe(TOUCHED["distinct tenths"])
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "they could not be planned (UnsupportedError: not written)" in view(node).cause
+    src.apply(Changes(inserts=samples([("a", 1, 5)])))
+    node.refresh()
+    assert rows(node) == [("a", 2), ("b", 1)]
