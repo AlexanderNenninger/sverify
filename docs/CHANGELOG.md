@@ -35,7 +35,7 @@ A query that ran on 0.12.1 can stop now: `if(2 IN (SELECT a FROM u), CASE WHEN T
 where both branches are always `NULL` and one is a `CASE` on a constant condition, stops with a `BinderException`
 ("Cannot mix values of type VARCHAR and BIGINT in CASE expression"). Write `NULL` in place of the `CASE`.
 
-### Arithmetic on a `float32` constant's column is refused
+### Arithmetic on a computed `float32` column is refused
 
 In Ibis, a product or `round` over a column whose `float32` comes from a constant was computed in double, under a
 proved verdict ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)). Over `u = t.select(v=ibis.literal(0.1, "float32"))`, `u.v.round(2)` gave 0.1 for

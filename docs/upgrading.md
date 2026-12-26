@@ -109,7 +109,7 @@ on every engine, once a later refresh has changed the table. Its record looks li
 that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
 stops in the two cases above and needs a new sink.
 
-### An Ibis query over a `float32` constant's column is refused
+### An Ibis query that computes on a `float32` constant's column, or on a `greatest`, `least`, `clip` or `first` of `float32`, is refused
 
 An Ibis query with `+`, `-`, `*`, `**`, `round`, `median` or `quantile` over a `float32` constant's column, or over a
 `greatest`, `least`, `clip` or `first` of `float32` columns, constant or not, is refused, also where 0.12.1 computed it
