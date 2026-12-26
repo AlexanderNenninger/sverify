@@ -10,7 +10,7 @@ import math
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -2107,6 +2107,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
                 return "interval"
             return ka if ka in ("time", "interval") or kb is None else kb
         case Bin(op="mul" | "greatest" | "least", left=a, right=b):
+            if e.op != "mul" and _only_null(a):
+                a, b = b, a
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
@@ -2117,8 +2119,32 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
+            if _only_null(t):
+                t, o = o, t
             kt = expr_kind(t, cols)
+            if _only_null(o):
+                return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
+
+
+def _nulls_at(e: Expr, k: Kind) -> Expr:
+    """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
+    if isinstance(e, If):
+        return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
+    if isinstance(e, Bin):
+        return replace(e, left=_nulls_at(e.left, k), right=_nulls_at(e.right, k))
+    return Lit(None, k)
+
+
+def _only_null(e: Expr) -> bool:
+    """A `NULL` constant, or a `CASE`, `greatest` or `least` of nothing else. Its kind says little:
+    the checker writes a `NULL` without a type as an integer, so beside another operand it has that
+    one's (#5504)."""
+    if isinstance(e, If):
+        return _only_null(e.then) and _only_null(e.orelse)
+    if isinstance(e, Bin) and e.op in ("greatest", "least"):
+        return _only_null(e.left) and _only_null(e.right)
+    return isinstance(e, Lit) and e.value is None
 
 
 # --------------------------------------------------------------------------
@@ -5448,6 +5474,8 @@ class _Writer:
     one, numbered by its keys, and ties are open as `Rel.Allowed` leaves them.
     Below a window or an ordered aggregate it is on again: they read the
     ordinal."""
+    enums: Mapping[str, Collection[str]] = field(default_factory=dict)
+    """The columns of each table to read as text (`to_sql`)."""
     binds: list[tuple[str, str]] | None = None
     """While a projection's expressions are written: the subexpressions bound once
     as columns of a layer below it, as (name, SQL); None elsewhere."""
@@ -5630,6 +5658,15 @@ class _Writer:
             kept.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
         return self.select(kept, d.subquery(self.select(items, join), a))
 
+    def as_text(self, column: str, kind: Kind | None) -> str:
+        """The table's `column`, an `ENUM` or a list of one, as the text the plan holds."""
+        if kind is None:
+            raise WriterUnsupported(
+                f"column {column} holds an ENUM inside another type, which has no cast to text; "
+                "cast it to text in a view, and verify the query over that"
+            )
+        return self.d.cast(self.d.quote(column), kind)
+
     def rel(self, r: Rel, ordered: bool) -> str:
         d = self.d
         n = arity(r)
@@ -5658,8 +5695,10 @@ class _Writer:
                 if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
+                enums = self.enums.get(".".join(name), ())
                 items = [
-                    f"{d.quote(col)} AS {self.c(i)}"
+                    f"{self.as_text(col, r.kinds[i]) if col in enums else d.quote(col)} "
+                    f"AS {self.c(i)}"
                     for i, col in enumerate(columns)
                     if keep is None or i in keep
                 ]
@@ -7069,6 +7108,8 @@ class _Writer:
             case Bin(op="greatest" | "least" as op, left=a, right=b):
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
+                if k := kind(e):
+                    a, b = (_nulls_at(x, k) if _only_null(x) else x for x in (a, b))
                 ka, kb = kind(a), kind(b)
                 k = ka or kb
                 d.require_ordered(k)
@@ -7104,6 +7145,7 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
+                t, o = (_nulls_at(x, k) if k and _only_null(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
@@ -7673,6 +7715,7 @@ def to_sql(
     unchecked: dict | None = None,
     finite: Finite = True,
     rows: Literal["sequence", "multiset"] | None = None,
+    enums: Mapping[str, Collection[str]] | None = None,
 ) -> str:
     """SQL for a Substrait JSON plan, with the semantics `Rel.eval` gives it.
 
@@ -7724,6 +7767,10 @@ def to_sql(
             `±∞` (`Dialect.finite`), the portable profile's precondition (#575).
             Default: True; False for a plan verified with
             `semantics="duckdb"`.
+        enums: The columns of each table that its engine holds as an `ENUM`
+            and the plan as text. The SQL casts them to text where it reads
+            the table, since the engine orders an `ENUM` by its values'
+            positions (#5657). Default: None.
 
     Returns:
         One SQL query in the dialect. It reads the plan's tables by their
@@ -7775,6 +7822,7 @@ def to_sql(
         json.dumps(unchecked),
         finite,
         rows,
+        frozenset((t, frozenset(cs)) for t, cs in (enums or {}).items()),
         PRUNE_COLUMNS,
         checker_build(),
     )
@@ -7790,6 +7838,7 @@ def to_sql(
         unchecked,
         finite,
         rows,
+        enums or {},
     )
     with _WRITTEN_LOCK:
         _WRITTEN[key] = sql
@@ -7831,6 +7880,7 @@ def _write(
     unchecked: dict | None,
     finite: Finite,
     rows: Literal["sequence", "multiset"],
+    enums: Mapping[str, Collection[str]],
 ) -> str:
     """`to_sql`'s writing, unmemoized."""
     if not guards:
@@ -7848,7 +7898,7 @@ def _write(
         )
     for k in kinds(p.root):
         dialect.result_kind(k)
-    w = _Writer(dialect, deterministic, seq=rows == "sequence")
+    w = _Writer(dialect, deterministic, seq=rows == "sequence", enums=enums)
     w.equated = _equated(p.root, w.sources)
     w.keyed_by_risk = _keyed_by_risk(p.root, w.sources)
     w.native = p.native

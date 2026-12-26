@@ -48,7 +48,7 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages, _store
+from sverify import _engine_settings, _engines, _hooks, _quarantine, _stages, _store
 from sverify._cursor import UNRECORDED
 from sverify._fired import fired_check
 from sverify._meta import fresh
@@ -1244,10 +1244,15 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     for leaf in leaves:
         source, name = leaf.source if isinstance(leaf, _Source) else None, leaf.name
         otherwise = getattr(source, "_read_otherwise", None)
-        if otherwise is not None and otherwise(
-            stored.sources[name],
-            committed.cursors.get(name, UNRECORDED),
-            committed.digests.get(name),
+        # A source the state was not stored from has no read of it to compare.
+        if (
+            otherwise is not None
+            and name in stored.sources
+            and otherwise(
+                stored.sources[name],
+                committed.cursors.get(name, UNRECORDED),
+                committed.digests.get(name),
+            )
         ):
             return name
     return None
@@ -2417,7 +2422,7 @@ class Group:
         except BaseException as e:
             if runs is not None:
                 runs.fail(e)
-            if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+            if (oom := _store.memory_limit_error(e, "refresh", engine)) is not None:
                 _keep_refreshed(oom, done)
                 raise oom from e
             _keep_refreshed(e, done)
@@ -2496,7 +2501,9 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
 
 def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:
     """Write the rows the stage sets aside to `target`, when they changed:
-    the quarantine table matches the node's state, by its epoch."""
+    the quarantine table matches the node's state, by its epoch. The first write
+    of a job compares the rows as well: other conditions, or another writer, may
+    have left others under the same record (#4314)."""
     view = stage.view
     epoch = sum(view.versions.values())
     record = _quarantine.record(name, epoch, view.versions)
@@ -2505,7 +2512,7 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> No
     rows = _quarantine.table_rows(name, stage.pipe.quarantined)
     if first:
         read = target._read_quarantine()
-        if read is not None and read[1] == record and read[0].num_rows == rows.num_rows:
+        if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
             stage._quarantine_written = record  # type: ignore[attr-defined]
             return
     target._write_quarantine(rows, record)
