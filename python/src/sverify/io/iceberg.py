@@ -257,16 +257,17 @@ def _in_schema(t: Table, schema: Schema) -> Table:
     return out
 
 
-def _as_of(t: Table, s: IcebergSnapshot | None) -> Table:
+def _as_of(t: Table, s: IcebergSnapshot | None, read: str | None = None) -> Table:
     """`t` with the schema its snapshot `s` is read in: today's, so that a
     renamed column is found by its field id; and the one `s` was written
     under, as Iceberg's time travel has it, for an older snapshot where a
-    name of today's stood for another field. A column that is NOT NULL only
-    since an older snapshot is nullable in it."""
+    name of today's stood for another field, unless a state that goes on was
+    computed from it as today's table (its id then, `read`, is today's). A
+    column that is NOT NULL only since an older snapshot is nullable in it."""
     if s is None or s.snapshot_id == t.metadata.current_snapshot_id:
         return t
     then, now = _wrote_in(t, s), _fields(t.schema())
-    if all(now.get(n, i) == i for n, i in _fields(then).items()):
+    if read == _table_id(t) or all(now.get(n, i) == i for n, i in _fields(then).items()):
         held = {f.field_id for f in then.fields if f.required}
         if all(f.field_id in held for f in t.schema().fields if f.required):
             return t
@@ -794,7 +795,8 @@ class IcebergSource(_TableSource):
         s = t.current_snapshot() if version is None else _at(t, version)
         if version is not None and s is None and version != 0:
             raise ValueError(f"{self.identifier} has no snapshot with sequence number {version}")
-        t, v = _as_of(t, s), _version(s)
+        v = _version(s)
+        t = _as_of(t, s, self._ids.get(v))
         self._read_at(t, v)
         rows, files = self._rows(t, s)
         return Snapshot(version=v, table=rows, facts=self._facts(t, v, files, f"file stats @v{v}"))
@@ -810,7 +812,7 @@ class IcebergSource(_TableSource):
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
-        t = _as_of(t, s)
+        t = _as_of(t, s, self._ids.get(_version(s)))
         entries = _live_entries(t, s)
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
         if uris is None or (
@@ -946,7 +948,8 @@ class IcebergSource(_TableSource):
         current = t.current_snapshot() if until is None else _at(t, until)
         if until is not None and current is None and until != 0:
             raise ValueError(f"{self.identifier} has no snapshot with sequence number {until}")
-        t, end = _as_of(t, current), _version(current)
+        end = _version(current)
+        t = _as_of(t, current, self._ids.get(end))
         now = _table_id(t)
         was = self._other_table(since, now)
         self._read_at(t, end)

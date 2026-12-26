@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pyarrow as pa
 import pytest
+from deltalake import write_deltalake
 from ibis import _
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.table import Table
@@ -20,6 +21,7 @@ from sverify.errors import PreconditionError, SverifyWarning
 from sverify.io import (
     Changes,
     DeltaSink,
+    DeltaSource,
     IcebergSink,
     IcebergSource,
     StaticSource,
@@ -118,6 +120,49 @@ def test_a_name_that_is_another_field_is_read_again(catalog, change, append, res
     again = _job(catalog).refresh(engine=engine).writes[0]
     # After the swap `y` comes first, which is another plan to a new job.
     assert again.mode == "skipped" or again.cause == "the table holds another plan's rows"
+
+
+@sv.transform()
+def counted(t):
+    return t.group_by("y").aggregate(n=t.count(), top=t.x.max())
+
+
+@sv.transform()
+def looked_up(t, d):
+    return t.join(d, t.y == d.k).select("x", "y", "name")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("view", [both, counted, looked_up])
+@pytest.mark.parametrize("change", [_readd, _swap])
+def test_a_restart_reads_the_recorded_snapshot_as_the_job_before(
+    catalog, tmp_path, change, view, audit, engine
+):
+    """The change adds no snapshot, so the record names the one from before it, and
+    the stored rows were computed from that one in the new columns."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7), (2, 8), (7, 1)]))
+    names = pa.table({"k": [1, 7, 3], "name": ["a", "b", "c"]})
+    write_deltalake(str(tmp_path / "d"), names)
+
+    def job(out="db.out"):
+        sources: list = [IcebergSource(catalog, "db.t", name="t", where="y >= 0")]
+        if view is looked_up:
+            sources.append(DeltaSource(str(tmp_path / "d"), name="d"))
+        return view(*sources).write(IcebergSink(catalog, out))
+
+    job().refresh(engine=engine)
+    change(catalog.load_table("db.t"))
+    job().refresh(engine=engine)
+    for i in range(2):
+        t = catalog.load_table("db.t")
+        t.append(_table([(3, 9), (1, i)]).select(t.schema().column_names))
+        write_deltalake(
+            str(tmp_path / "d"), pa.table({"k": [9 - 9 * i], "name": ["z"]}), mode="append"
+        )
+        job().refresh(engine=engine, audit=audit)
+        job(f"db.fresh{i}").refresh(engine=engine)
+        assert _now(catalog, "db.out") == _now(catalog, f"db.fresh{i}")
 
 
 def test_a_table_an_earlier_release_stored_wrongly_is_computed_again(catalog, monkeypatch):

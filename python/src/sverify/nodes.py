@@ -1279,6 +1279,8 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
             return "a source table was dropped and created again"
         if now != was:
             why = FIELDS_MOVED
+        else:  # the version is read as the state's process read it (#5732)
+            src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
 
 
