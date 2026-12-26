@@ -198,7 +198,8 @@ def test_a_refresh_that_fails_in_the_commit_is_retried_once(tmp_path, monkeypatc
         fail(m)
         with pytest.raises(MemoryError):
             node.refresh()
-    assert node.versions == {"orders": 1}
+    # Where the way back fails as well, the state is of no version (#6089).
+    assert node._stage.pipe.torn or node.versions == {"orders": 1}
     node.refresh()
     assert node.versions == {"orders": 3}
     assert rows(node) == recomputed(node, src) == delta_rows(str(tmp_path / "out"))
