@@ -3,6 +3,7 @@ rows expire (#5864): neither deletes nor passes on what the other one stored."""
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -13,7 +14,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import ConcurrentWriteError
+from sverify.errors import ConcurrentWriteError, PreconditionError
 from sverify.io import DeltaSink, DeltaSource
 from sverify.nodes import SinkKept
 
@@ -223,3 +224,48 @@ def test_another_writers_change_of_an_open_bucket_is_repaired(tmp_path) -> None:
     lake.arrive(14)
     job()
     assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("change", ["created again", "restored"])
+def test_final_buckets_of_a_source_that_is_another_table_stay_alone(
+    tmp_path, engine, restart, change
+) -> None:
+    """#5917: a running job stops as a restarted one does, and writes no rows of
+    the new table beside the old one's."""
+    lake = Lake(tmp_path, engine)
+    shutil.copytree(lake.samples, f"{lake.samples}.old")
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    before = lake.rows()
+    if change == "created again":
+        shutil.rmtree(lake.samples)
+        write_deltalake(
+            lake.samples,
+            lake._rows([(14, 1)]),
+            configuration={"delta.enableChangeDataFeed": "true"},
+        )
+    else:
+        shutil.rmtree(lake.samples)
+        shutil.copytree(f"{lake.samples}.old", lake.samples)
+    stops: Any = pytest.raises(SinkKept, match="holds final buckets of hour")
+    if change == "restored" and not restart:  # its rows are back, below the watermark
+        stops = pytest.raises(PreconditionError, match="before the watermark")
+    for _again in range(2):
+        with stops:
+            (lake.job() if restart else job)()
+        assert lake.rows() == before
+
+
+def test_open_buckets_of_a_source_that_is_another_table_are_replaced(tmp_path) -> None:
+    lake = Lake(tmp_path)
+    write_deltalake(lake.samples, lake._rows([(1, 1)]), mode="overwrite")
+    job = lake.job()
+    job()
+    shutil.rmtree(lake.samples)
+    write_deltalake(lake.samples, lake._rows([(1.5, 1), (1.6, 1)]))
+    job()
+    assert lake.rows() == {1: 2}

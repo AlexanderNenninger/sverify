@@ -657,6 +657,13 @@ class Sink:
                 "the next refresh reads the later versions"
             )
         if since is None and view.retired_through is not None:
+            if other and done is not None:
+                # The final buckets are of the table that the source was (#5917).
+                # A restarted job asks the same.
+                from sverify.nodes import _refuse_over_final
+
+                record = Stored.of(self.location, self.location, done, pa.table({}))
+                _refuse_over_final(view, self, record, cause or "")
             since = self._onto_retired(view, foreign)
         change = SinkChange(
             view=view,
