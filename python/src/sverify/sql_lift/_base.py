@@ -21,7 +21,7 @@ from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
 from sverify._enums import holds_enum, marked
 from sverify._plugins import Lifted
-from sverify._unsupported import QUANTILE_OF_DECIMAL, RANGE_GUARD
+from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.plan_json import (
     Json,
     SqlUnsupported,
@@ -35,12 +35,12 @@ from sverify.plan_json import (
     emit_rel,
     field_ref,
     float_common,
-    if_then,
     join_condition,
     literal,
     numbered_rel,
     plan,
     project_rel,
+    range_guarded,
     read_rel,
     select,
     type_json,
@@ -717,25 +717,7 @@ class _Lift:
                 cols.append(Column(None, "", t))
             v = value(refs)
             if (guard := self.guards.get(id(w))) is not None:
-                # DuckDB raises where a frame bound leaves the key's type.
-                # The value in THEN, whose kind the CASE has (`Expr.kind`);
-                # a NULL key computes no bound.
-                msg = literal(RANGE_GUARD, dt.string)
-                fail = fn("sverify_raise", [guard, msg], v.type)
-                ok = fn(
-                    "or",
-                    [fn("not", [guard], dt.boolean), fn("is_null", [guard], dt.boolean)],
-                    dt.boolean,
-                )
-                if v.type.is_boolean():
-                    # The reference evaluates a boolean CASE whole, the raise
-                    # on every row (#5719), so this one is over 1 and 0:
-                    # BIGINT, whose cast the writers give no range check.
-                    fail["scalarFunction"]["outputType"] = type_json(dt.int64)
-                    ones = if_then([(ok, cast_json(v.json, dt.int64))], fail)
-                    v = E(fn("equal", [ones, literal(1, dt.int64)], dt.boolean), v.type)
-                else:
-                    v = E(if_then([(ok, v.json)], fail), v.type)
+                v = E(range_guarded(guard, v.json, v.type), v.type)
             bound[w] = v
         return rel, cols, bound
 

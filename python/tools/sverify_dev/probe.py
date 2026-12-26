@@ -425,6 +425,22 @@ OBSERVATIONS: list[Observation] = [
     _o("coerce-nullif-type", "nulls",
        "SELECT typeof(NULLIF(1::INTEGER, 1.5::DOUBLE)), typeof(NULLIF(1::BIGINT, 1::INTEGER)),"
        " typeof(NULLIF(1::INTEGER, 1::BIGINT))"),
+    # What returns one of its argument's values keeps a FLOAT's type (#5576).
+    _o("pick-float-aggregates", "doubles",
+       "SELECT typeof(min(f)), typeof(max(f)), typeof(any_value(f)), typeof(first(f)),"
+       " typeof(last(f)), typeof(mode(f)), typeof(arg_min(f, o)), typeof(arg_max(f, o)),"
+       " typeof(quantile_disc(f, 0.5)) FROM (SELECT 0.1::FLOAT f, 1 o)"),
+    _o("pick-float-windows", "doubles",
+       "SELECT typeof(lag(f) OVER w), typeof(lead(f) OVER w), typeof(first_value(f) OVER w),"
+       " typeof(last_value(f) OVER w), typeof(nth_value(f, 1) OVER w)"
+       " FROM (SELECT 0.1::FLOAT f, 1 o) WINDOW w AS (ORDER BY o)"),
+    _o("pick-float-greatest", "doubles",
+       "SELECT typeof(greatest(f, g)), typeof(least(f, g)), typeof(greatest(f, 1)),"
+       " typeof(greatest(f, 0.5)), typeof(greatest(f, d)), typeof(least(d, f))"
+       " FROM (SELECT 0.1::FLOAT f, 0.7::FLOAT g, 0.1::DOUBLE d)"),
+    _o("pick-float-product", "doubles",
+       "SELECT any_value(f) * any_value(g) = any_value(f)::DOUBLE * any_value(g)::DOUBLE,"
+       " typeof(any_value(f) * any_value(g)) FROM (SELECT 0.1::FLOAT f, 0.7::FLOAT g)"),
     _o("coerce-nullif-int-overflow", "nulls",
        "SELECT NULLIF(1::INTEGER, 1.5::DOUBLE) + 9223372036854775807::BIGINT"),
     _o("coerce-integer-literal-width", "integers",

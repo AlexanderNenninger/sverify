@@ -370,6 +370,7 @@ reference:
       - errors.RouteError
       - errors.NotIncrementalError
       - errors.ConcurrentWriteError
+      - errors.SinkKept
       - errors.UnsupportedError
       - errors.SQLError
       - errors.ExportError

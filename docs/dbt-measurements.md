@@ -249,6 +249,8 @@ uv run python scripts/real_projects.py rank out/*.json
 
 `run` writes `out/<project>.json` (sverify-dbt's JSON with a `real_project` record and `check_cost`) and its summary, `out/<project>.md`. `rates` prints the results table above, and `rank` the refusals by cause. The `dbt-real` workflow runs the same harness on GitHub, one project or all.
 
+`run cagov --as-written` checks a Snowflake project's own SQL instead of the rewritten one, into `out/cagov-as-written.json`. dbt compiles it with its Snowflake adapter and opens no connection. The columns' types are those the project declares, and otherwise those of the build on DuckDB. sverify-dbt refuses the adapter until a Snowflake front-end exists ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)), so it reads none of the models yet.
+
 ## What the numbers say
 
 - On a DuckDB project (jaffle_shop), sverify-dbt reads every model and proves a quarter of the declared tests.
