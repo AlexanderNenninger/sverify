@@ -15,7 +15,6 @@ from typing import Any, NamedTuple
 
 import ibis
 import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
@@ -32,11 +31,9 @@ from sverify.io import (
     Sink,
     Source,
     StaticSource,
-    from_files,
     from_frame,
     from_query,
 )
-from sverify.io._common import filter_rows
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
@@ -482,114 +479,52 @@ def _at(*hours: int) -> pa.Table:
     return pa.table({"ts": ts, "n": pa.array(hours, pa.int64())})
 
 
-def _hourly(source: Any, out: str, above: int | None = None, measure: str = "count") -> Any:
+def _hourly(source: Any, out: str, measure: str = "count") -> Any:
     times = [ibis._.ts >= EPOCH, ibis._.ts < datetime(2100, 1, 1)]
 
     @sv.transform(requires={"events": [sv.arrives_within("ts", "PT1H"), *times]})
     def hourly(events: Any) -> Any:
-        kept = events if above is None else events.filter(events.n > above)
-        return kept.group_by(hour=kept.ts.truncate("h")).aggregate(rows=getattr(kept.n, measure)())
+        by_hour = events.group_by(hour=events.ts.truncate("h"))
+        return by_hour.aggregate(rows=getattr(events.n, measure)())
 
     return hourly(source).write(DeltaSink(out))
 
 
-@pytest.mark.parametrize("why", ["meaning", "query"])
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("kind", ["delta", "iceberg", "files"])
-def test_final_buckets_whose_rows_went_unseen_are_kept(
-    tmp_path, monkeypatch, kind: str, engine: str, why: str
+@pytest.mark.parametrize("change", ["measure", "meaning"])
+@pytest.mark.parametrize("expired", [False, True])
+def test_a_recompute_over_final_buckets(
+    tmp_path, monkeypatch, expired: bool, change: str, engine: str
 ) -> None:
-    """#5677: the job missed that its source deleted the rows of final buckets,
-    so its record counts none as expired. The table at the recorded version
-    lacks them all the same."""
-    out = str(tmp_path / "out")
-    if kind == "delta":
-        path = str(tmp_path / "events")
-        write_deltalake(path, _at(0), configuration={"delta.enableChangeDataFeed": "true"})
-        add = lambda h: write_deltalake(path, _at(h), mode="append")  # noqa: E731
-        delete = lambda: DeltaTable(path).delete("n = 0")  # noqa: E731
-        source = lambda: DeltaSource(path, name="events", where="n >= 0")  # noqa: E731
-    elif kind == "iceberg":
-        pytest.importorskip("pyiceberg")
-        from pyiceberg.catalog.sql import SqlCatalog
-
-        from sverify.io import IcebergSource
-
-        lake = SqlCatalog("c", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
-        lake.create_namespace("db")
-        lake.create_table("db.events", schema=_at(0).schema).append(_at(0))
-        add = lambda h: lake.load_table("db.events").append(_at(h))  # noqa: E731
-        delete = lambda: lake.load_table("db.events").delete("n = 0")  # noqa: E731
-        source = lambda: IcebergSource(  # noqa: E731
-            lake, "db.events", name="events", where="n >= 0"
-        )
-    else:
-        folder = tmp_path / "events"
-        folder.mkdir()
-        add = lambda h: pq.write_table(_at(h), folder / f"{h}.parquet")  # noqa: E731
-        delete = lambda: os.remove(folder / "0.parquet")  # noqa: E731
-        source = lambda: from_files(str(folder), name="events")  # noqa: E731
-        add(0)
-
-    def refresh(above: int | None = None) -> Any:
-        return _hourly(source(), out, above).refresh(engine=engine)
-
-    for hour in (5, 9, 10):
-        add(hour)
-    refresh()
-    delete()
-    add(11)
-    if kind != "files":
-        drop = f"sverify.io.{kind}.filter_rows"
-        with monkeypatch.context() as unseen:
-            unseen.setattr(drop, lambda t, _: filter_rows(t, "n > 0"))
-            refresh()
-    else:
-        refresh()
-    held, version = DeltaTable(out).to_pyarrow_table(), DeltaTable(out).version()
-    assert held.num_rows == 5
-    record = DeltaSink(out).contract()
-    assert record is not None and record.retention is not None
-    assert record.retention["expired"] == 0
-    if why == "meaning":
-        meaning_changed(None, monkeypatch)  # type: ignore[arg-type]
-    for _again in range(2):
-        with pytest.raises(SinkKept, match=r"holds 1 row\(s\) .*Nothing was written"):
-            refresh(above=None if why == "meaning" else -1)
-        assert DeltaTable(out).version() == version
-        assert DeltaTable(out).to_pyarrow_table().equals(held)
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_changed_node_over_final_buckets(tmp_path, engine: str) -> None:
-    """Ruling 573, amendment B: the source still has every row, and the record
-    counts none as expired. sverify can't tell that from a delete it missed."""
+    """The record's count of expired rows decides (ruling 573, amendment C):
+    at zero the source still has every row, and the node is computed again."""
     src, out = str(tmp_path / "events"), str(tmp_path / "out")
-    write_deltalake(src, _at(5), configuration={"delta.enableChangeDataFeed": "true"})
+    write_deltalake(src, _at(1, 5, 9), configuration={"delta.enableChangeDataFeed": "true"})
 
-    def refresh(**kw: Any) -> str:
-        node = _hourly(DeltaSource(src, name="events"), out, **kw)
-        return str(node.refresh(engine=engine).writes[0].mode)
+    def refresh(to: str = out, **kw: Any) -> Any:
+        return _hourly(DeltaSource(src, name="events"), to, **kw).refresh(engine=engine)
 
-    def final() -> Any:
-        record = DeltaSink(out).contract()
-        assert record is not None and record.retention is not None
-        assert record.retention["expired"] == 0
-        return record.retention["final_through"]
-
-    def rows() -> list[int]:
-        return sorted(r["rows"] for r in DeltaTable(out).to_pyarrow_table().to_pylist())
+    def rows(at: str = out) -> list[tuple[Any, ...]]:
+        found = DeltaTable(at).to_pyarrow_table().to_pylist()
+        return sorted(tuple(r.values()) for r in found)
 
     refresh()
-    assert final() is None
-    assert refresh(measure="sum") == "overwrite" and rows() == [5]  # it holds no final bucket
-    assert final() is None
-    write_deltalake(src, _at(9), mode="append")
-    refresh(measure="sum")
-    assert final() is not None
-    assert refresh(measure="sum", above=0) == "overwrite"  # by another plan, with the same rows
-    assert rows() == [5, 9]
-    for _again in range(2):
-        with pytest.raises(SinkKept, match=r"to a new sink.* move the old table away"):
-            refresh(measure="max", above=5)
-        assert rows() == [5, 9]
+    if expired:
+        DeltaTable(src).delete("n = 1")
+        refresh()
+    record, before = DeltaSink(out).contract(), rows()
+    assert record is not None and record.retention is not None and len(before) == 3
+    assert record.retention["final_through"] and record.retention["expired"] == int(expired)
+    kw = {"measure": "sum"} if change == "measure" else {}
+    if change == "meaning":
+        meaning_changed(None, monkeypatch)  # type: ignore[arg-type]
+    if expired:
+        for _again in range(2):
+            with pytest.raises(SinkKept, match="expired 1 of their rows.*to a new sink"):
+                refresh(**kw)
+            assert rows() == before
+        return
+    assert refresh(**kw).nodes[0].started.startswith("computed: ")
+    refresh(str(tmp_path / "fresh"), **kw)
+    assert rows() == rows(str(tmp_path / "fresh"))
+    assert [n for _hour, n in rows()] == ([1, 5, 9] if change == "measure" else [1, 1, 1])

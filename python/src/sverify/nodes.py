@@ -1495,16 +1495,15 @@ def _why_only_copy(
         ways.append(
             f"{names} no longer returns rows that they came from, and the sink has the only copy"
         )
-    # The record names final buckets, or nothing says which of the table's are. A record can
-    # count no expired row where the source has lost some: the job never saw the delete (#5677).
-    past = None if stored is None else stored.retention
-    final = view.lateness_on is not None if stored is None else bool(past and past["final_through"])
-    if sink.keeps_retired and final:
-        ways.append(
-            "they are in final time buckets, whose rows the source has deleted since, and the "
-            "sink has the only copy"
-        )
-    elif stored is not None and (hidden := _hidden_loss(view, sink, stored, leaves, moved)):
+    if stored is None:
+        # Nothing says which buckets of the table are final. A record does, and counts their
+        # expired rows: `_refuse_expired` has read it.
+        if sink.keeps_retired and view.lateness_on is not None:
+            ways.append(
+                "they are in final time buckets, whose rows the source has deleted since, and the "
+                "sink has the only copy"
+            )
+    elif hidden := _hidden_loss(view, sink, stored, leaves, moved):
         ways.append(hidden)
     return ways
 
