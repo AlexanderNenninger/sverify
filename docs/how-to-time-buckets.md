@@ -63,8 +63,11 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the
   source received, less the deletes at or after the watermark. A Lean
-  theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
-  that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
+   that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   A final bucket also stays as it was if
+   [quarantine](how-to-quarantine.md#final-time-buckets) later sets one of its
+   rows aside or releases one. Such a row is neither expired nor late.
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
@@ -115,6 +118,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
+- If you move `arrives_within` to another time column, and the sink already
+  holds final buckets of the earlier one, the next refresh raises a
+  `ValueError` and writes nothing. Put it back on the earlier column, or write
+  the node to a new sink and keep the old one as the record.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops its final buckets
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They

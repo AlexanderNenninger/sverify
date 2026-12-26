@@ -271,7 +271,17 @@ For a fork, run it under `pull_request` and never under `pull_request_target`.
 The codes are snake case (`may_be_false`). A report's `reason` writes
 them so; an issue's `kind` is prose ("division by zero"), and `explain`
 turns it into its code (`division_by_zero`). `explain` reads kebab case
-too. The exit codes
+too.
+
+With exit code 0, the JSON's `status` says what stands behind the rows:
+
+- `proved`: every contract is proved.
+- `checked`: a postcondition isn't proved, and each refresh checks it on
+  the data (`on_unproved="check"`).
+- `unverified`, for `refresh`: a node ran although its contract isn't
+  proved (`on_unproved="warn"`). Its line of the text output says so too.
+
+Each entry of a refresh's `nodes` has its own `status`. The exit codes
 (`sverify.cli.ExitCode`) run from the best to the worst, so the worst of
 several runs is their maximum:
 

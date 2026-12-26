@@ -110,6 +110,33 @@ def test_a_text_stored_as_a_number_is_text_again(
     assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
 
 
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("name", "why"),
+    [
+        ("constant_sql", "sverify changed what this plan computes (#6056)"),
+        # The Ibis node's constant is a decimal now (#5616), so its plan is another one.
+        ("constant", "how sverify reads it since"),
+    ],
+)
+def test_a_sum_stored_as_an_integer_is_a_double_again(
+    nodes: Any, tmp_path: Path, engine: str, release: str, name: str, why: str
+) -> None:
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
+    (root / "constant").rename(root / name)
+    wrong = stored(root, name)[0]["v"]
+    assert isinstance(wrong, int)
+    started, _ = refresh(nodes, root, name, engine)
+    assert why in started
+    assert stored(root, name) == [{"v": 2.5}]
+    write_deltalake(root / "in", nodes.rows(range(10, 13)), mode="append")
+    started, write = refresh(nodes, root, name, engine)
+    assert started.startswith("resumed") and write.mode == "merge"
+    assert stored(root, name) == [{"v": 3.25}]
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
 def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(

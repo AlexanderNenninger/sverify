@@ -230,6 +230,13 @@ CODES: dict[str, str] = {
         "Another process committed to the sink while this refresh wrote it "
         "(`ConcurrentWriteError`). Nothing was committed; the next refresh recovers."
     ),
+    "sink_kept": (
+        "A refresh would replace rows that the sink may hold the only copy of "
+        "(`SinkKept`), and it wrote nothing; `rows` on the exception has some of them, "
+        "where sverify has read them. "
+        "Have the source return every row of a group that can still change, or write the "
+        "node to a new sink and keep this one as the record."
+    ),
     "condition_unreadable": (
         "A condition of `requires` or `ensures` cannot be read (`ConditionError`): an "
         "unknown column, SQL the lift does not read, or a type error. The message names it."
@@ -277,7 +284,6 @@ CODES: dict[str, str] = {
 
 #: Each code's level, as SARIF names them; "error" where it is not listed.
 LEVELS: dict[str, str] = {
-    "lenses": "note",
     "unchecked": "warning",
     "plan_changed": "note",
     "sum_overflow": "warning",
