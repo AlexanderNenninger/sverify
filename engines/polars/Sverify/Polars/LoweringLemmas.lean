@@ -1015,8 +1015,6 @@ theorem polars_imod_null_r (x : Value) : Profile.polars.bin .imod x .null = .ok 
   rw [polars_imod_notInt (.inr fun _ h => by cases h)]; cases x <;> rfl
 theorem polars_mul_null_l (v : Value) : Profile.polars.bin .mul .null v = .ok .null := by
   cases v <;> rfl
-theorem polars_add_null_l (v : Value) : Profile.polars.bin .add .null v = .ok .null := by
-  cases v <;> rfl
 theorem apply_eq_null_l (v : Value) : BinFn.apply .eq .null v = .null := by
   cases v <;> rfl
 

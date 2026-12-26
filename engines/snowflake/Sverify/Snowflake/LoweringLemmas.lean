@@ -47,13 +47,5 @@ theorem ref_bin_nondouble_r {f : BinFn} (hf : f.snowflakeOnFloats = true) (x : V
     (hy : y.isDouble = false) : Profile.reference.bin f x y = .ok .null :=
   Spark.ref_bin_nondouble_r (sparkOnFloats_of hf) x hy
 
-/-- Snowflake's unary functions other than negation on an argument that is not
-a double are the reference's (`snowflakeUn` differs there only at negation). -/
-theorem snowflake_un_nondouble {f : UnFn} (hf : f ≠ .neg) {x : Value} (hx : x.isDouble = false) :
-    Profile.snowflake.un f x = Profile.reference.un f x := by
-  show (snowflakeUn f x).getD _ = _
-  cases x <;> simp only [Value.isDouble, Bool.true_eq_false] at hx <;> cases f <;>
-    first | rfl | exact absurd rfl hf
-
 end Snowflake
 end Substrait

@@ -91,7 +91,7 @@ def test_an_iceberg_scan_over_histories(history, tmp_path_factory):
         agree(snap.scan)
 
 
-def test_delta_deletion_vectors(tmp_path):
+def test_delta_deletion_vectors():
     from sverify.io import DeltaSource
 
     snap = DeltaSource(str(FIXTURE_DV))._native()

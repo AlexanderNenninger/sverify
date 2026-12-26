@@ -19,7 +19,7 @@ from sverify.engine import written_plan
 from sverify.errors import SverifyWarning
 from sverify.io import StaticSource
 
-POST, KEYS = routes.EXACT_RUN_THEOREMS["polars"]
+POST, KEYS = routes.exact_run_theorems("polars")
 
 
 @pytest.fixture
@@ -49,6 +49,33 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
     assert f"exact run: covered end to end by {POST}" in str(r)
     assert "runs the plan the checker writes, lowered (Engine.RunsWritten" in str(r)
     assert "one trusted claim" not in str(r)
+
+
+def test_a_run_on_duckdb_on_the_exact_route_names_the_theorem(con) -> None:
+    """DuckDB's exact run too (#5021): its theorem is about the default settings, which
+    `check_settings` holds the session to before the run reaches the route's line."""
+    report = _plain(con)
+    report.run(con, "duckdb", optimize=False)
+    r = report.routes["duckdb"]
+    assert r.taken == "translated" and r.exact_run == (
+        "ContractCheck.verified_duckdb_runs_exact",
+    ), r
+
+
+def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> None:
+    """DuckDB's theorem is stated for its default settings: where the session's differ,
+    also in a setting the plan does not rely on, the route names none (#5021)."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+    report = _plain(con)
+    plan = written_plan(report.internal_plan or "")
+    default = routes.Route("duckdb", "translated", "portable", "", cls="exact")
+    assert routes.with_exact_run(report, default, plan, checked=True).exact_run
+    from sverify import _engine_settings
+
+    setting = _engine_settings.settings_of("duckdb")[0]
+    other = (setting.name, "a value the profile was not probed under")
+    changed = routes.replace(default, settings=(other,))
+    assert not routes.with_exact_run(report, changed, plan, checked=True).exact_run
 
 
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
@@ -173,18 +200,36 @@ def test_reported_keys_name_the_keys_theorem(con) -> None:
     assert report.routes["polars"].exact_run == (POST, KEYS)
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "spark"])
-def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> None:
-    """DuckDB's and Spark's entries state no exact run: the checker is not asked (R5)."""
+@pytest.mark.parametrize("entry", ["snowflake", "toysql"])
+def test_engines_without_the_flag_are_never_asked(con, monkeypatch, entry) -> None:
+    """An engine whose entry states no exact run is not asked (R5)."""
     asked: list[str] = []
     monkeypatch.setattr(routes, "exact_route", lambda report, e: asked.append(e) or True)
     report = _plain(con)
-    route = routes.Route(engine, "translated", "portable", "")
+    route = routes.Route(entry, "translated", "portable", "")
     assert routes.with_exact_run(report, route, report.internal_plan or "", checked=True) is route
     assert asked == []
 
 
-def _translated(report: sv.Report) -> routes.Route:
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> None:
+    """Every built-in engine's entry states an exact run (#5021): a translated, exact
+    route on its exact route names the engine's two theorems, the reported keys' too."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+    t = con.table("t")
+    report = sv.verify(
+        t.select("k", "x"), ensures=[sv.unique("k")], requires={"t": [sv.unique("k")]}
+    )
+    assert report.internal_plan is not None
+    route = routes.Route(engine, "translated", "portable", "", cls="exact")
+    named = routes.with_exact_run(report, route, written_plan(report.internal_plan), checked=True)
+    assert named.exact_run == (
+        f"ContractCheck.verified_{engine}_runs_exact",
+        f"ContractCheck.keys_{engine}_runs_exact",
+    )
+
+
+def _translated() -> routes.Route:
     return routes.Route("polars", "translated", "portable", "", cls="exact")
 
 
@@ -203,11 +248,11 @@ def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -
     assert report is not None and report.internal_plan is not None
     assert not all(c.proved for c in report.ensures)
     plan = written_plan(report.internal_plan)
-    assert not routes.with_exact_run(report, _translated(report), plan, checked=True).exact_run
+    assert not routes.with_exact_run(report, _translated(), plan, checked=True).exact_run
     proved = _plain(con)
     assert proved.internal_plan is not None
     named = routes.with_exact_run(
-        proved, _translated(proved), written_plan(proved.internal_plan), checked=True
+        proved, _translated(), written_plan(proved.internal_plan), checked=True
     )
     assert named.exact_run == (POST,)
 

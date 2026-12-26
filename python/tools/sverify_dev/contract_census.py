@@ -140,9 +140,9 @@ def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def census(cases: list[Case] | None = None) -> dict[str, dict[str, Any]]:
+def census() -> dict[str, dict[str, Any]]:
     schemas = cat.load_schemas()
-    return {c.id: census_case(c, schemas) for c in cases or load_cases()}
+    return {c.id: census_case(c, schemas) for c in load_cases()}
 
 
 #: A tested route's main cause, the first of its causes in this order: the

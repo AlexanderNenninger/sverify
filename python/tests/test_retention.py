@@ -1486,7 +1486,7 @@ def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
     assert _sink_state(out) == before
 
 
-def test_a_checked_condition_on_the_whole_state_keeps_every_bucket(tmp_path):
+def test_a_checked_condition_on_the_whole_state_keeps_every_bucket():
     """#4304: `max_rows` checked at run time counts the sink's rows, retired
     buckets included, so the view retires nothing and the check sees them."""
 

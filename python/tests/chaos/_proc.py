@@ -17,7 +17,6 @@ TESTS = HERE.parent
 @dataclass
 class Done:
     status: int
-    out: str
     err: str
 
     @property
@@ -47,9 +46,9 @@ def start(spec: dict) -> subprocess.Popen:
 
 
 def wait(p: subprocess.Popen, timeout: float = 300) -> Done:
-    out, err = p.communicate(timeout=timeout)
-    return Done(p.returncode, out, err)
+    _, err = p.communicate(timeout=timeout)
+    return Done(p.returncode, err)
 
 
-def run_worker(spec: dict, timeout: float = 300) -> Done:
-    return wait(start(spec), timeout)
+def run_worker(spec: dict) -> Done:
+    return wait(start(spec))

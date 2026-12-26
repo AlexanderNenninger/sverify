@@ -473,9 +473,9 @@ def check_time_type(plan: str | dict, spark: Any) -> None:
 
 
 def _condition(e: BaseException) -> str | None:
-    """The error condition of a Spark exception (`getCondition`, `getErrorClass`
-    before PySpark 4), None for an exception without one."""
-    get = getattr(e, "getCondition", None) or getattr(e, "getErrorClass", None)
+    """The error condition of a Spark exception (`getCondition`), None for an
+    exception without one."""
+    get = getattr(e, "getCondition", None)
     return get() if get is not None else None
 
 

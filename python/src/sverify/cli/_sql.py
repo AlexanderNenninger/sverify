@@ -131,7 +131,7 @@ def load_sql(
     schema: str | None,
     dialect: str | None,
     semantics: str | None,
-) -> Discovery:
+) -> None:
     """Prove the query of `path` over the schemas of `schema`, into `out`.
     `dialect` and `semantics` are `sverify.sql`'s, with its defaults."""
     import sverify as sv
@@ -165,4 +165,3 @@ def load_sql(
         semantics=semantics,  # type: ignore[arg-type]
     )
     out.checked.append(Checked(path.stem, [], report, [], {}, step))
-    return out

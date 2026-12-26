@@ -11,6 +11,9 @@
   "prs": [
     3526
   ],
+  "amended_by": [
+    "F580"
+  ],
   "source": "fable-ruling-407-3390-engine-name-branches.md",
   "note": "Asked by the #3390 author, with reviewer A's analysis agreeing. Redirects the proposal to point the branches at SQL_DIALECT once #3520 lands: a default and a capability share a value today but change for different reasons. A \"duckdb\" literal that is a dialect default reads SQL_DIALECT; one that names the native-verdict semantics reads the new name. A plugin field earns its place when a second engine's semantics gets a native, own-verdict path. Evidence: engines/duckdb/facts/duckdb-exec-short-circuit.json. No D-number; no result changes."
 }

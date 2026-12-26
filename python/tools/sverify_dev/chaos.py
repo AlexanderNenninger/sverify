@@ -70,12 +70,12 @@ def run_id() -> str:
     return f"{now}-{branch()}-{commit()}"
 
 
-def ledger_path(run: str | None = None) -> Path:
+def ledger_path() -> Path:
     """Where this run's records go: `SVERIFY_CHAOS_LEDGER`, else a file
     named after the run under `~/.cache/substrait-lean/chaos/`."""
     if path := os.environ.get("SVERIFY_CHAOS_LEDGER"):
         return Path(path)
-    return Path.home() / ".cache" / "substrait-lean" / "chaos" / f"{run or run_id()}.jsonl"
+    return Path.home() / ".cache" / "substrait-lean" / "chaos" / f"{run_id()}.jsonl"
 
 
 def append(path: Path, record: dict[str, Any]) -> None:

@@ -880,7 +880,6 @@ class Replay:
         plan = json.dumps(lifted.plan)
         schema = lifted.schema.to_pyarrow()
         return self.judge(
-            rec,
             res,
             plan,
             schema,
@@ -893,7 +892,6 @@ class Replay:
 
     def judge(
         self,
-        rec: Record,
         res: Result,
         plan: str,
         schema: pa.Schema,
@@ -901,7 +899,7 @@ class Replay:
         ordered: bool,
         outcome: Any,
         issues: Any,
-        listed: Any = None,
+        listed: Any,
     ) -> Result:
         """Check `plan` and compare Lean's and the engine's results with the
         expected ones."""
@@ -920,7 +918,7 @@ class Replay:
         raised = False  # the evaluator's own error, not a failure of this tool
         lean_rows: list[list[str]] = []
         try:
-            inlined = _typed_inline(json.loads(plan), rows, self.con)
+            inlined = _typed_inline(json.loads(plan), rows)
         except TypeError as e:
             # A struct, decimal, blob, …: `sverify._lean_eval.literal` has none.
             res.cls, res.reason = (
@@ -1024,10 +1022,10 @@ class Replay:
             else:
                 res.engine = _error(e)
                 engine_ok = outcome(None, res.engine, ordered)
-                if (lean_ok or flagged) and engine_ok is False and listed is not None:
+                if (lean_ok or flagged) and engine_ok is False:
                     # The written plan's own check of a reported assumption
                     # (ruling 230): the report lists it and Lean finds it.
-                    data = json.dumps(_typed_inline(json.loads(written_plan(plan)), rows, self.con))
+                    data = json.dumps(_typed_inline(json.loads(written_plan(plan)), rows))
                     issues = listed()
                     if why := checked(str(e), issues, data):
                         res.cls, res.reason = "agree", why
@@ -1101,7 +1099,7 @@ def _inline_rows(table: pa.Table) -> list[tuple]:
     return arrow_rows(pa.table(cols, names=table.column_names))
 
 
-def _typed_inline(plan: dict, rows: dict[str, list[tuple]], con: Any) -> dict:
+def _typed_inline(plan: dict, rows: dict[str, list[tuple]]) -> dict:
     """`inline_tables`, with each NULL typed as its column (not `i64`)."""
     from sverify._lean_eval import inline_tables
 
@@ -1200,9 +1198,9 @@ def replay_file(path: Path, rel: str) -> tuple[list[Result], str | None]:
     # A new process database for each file: a DuckDB `FATAL` error
     # invalidates a database for good, and every file a worker replayed
     # after it would fail, which ones depending on scheduling (#407).
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
-    _duckdb.reset()
+    database.reset()
     with tempfile.TemporaryDirectory(prefix="sverify-slt-") as tmp:
         return _replay(tf, rel, tmp), None
 
