@@ -2476,15 +2476,23 @@ def mayListKind : Kind → Bool
   | .list _ | .struct _ | .other => true
   | _ => false
 
-/-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order, over which its ranks
-count, and an ordered measure's. -/
+/-- The sort keys a window function holds: the window's, by which a rank counts and a frame ends, and
+an ordered measure's. -/
+def WinFn.sortKeys : WinFn → List SortKey
+  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
+  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
+  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort
+  | .agg m sort _ => m.sort ++ sort
+
+/-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
+ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
   | .read _ | .values _ _ => []
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .distinct r | .unnest r _ =>
     sortKeyKinds schemas cat r
   | .orderBy r ks => keyed r ks ++ sortKeyKinds schemas cat r
   | .window r _ ks fns =>
-    keyed r (ks ++ fns.flatMap fun | .agg m _ _ => m.sort | _ => []) ++ sortKeyKinds schemas cat r
+    keyed r (ks ++ fns.flatMap WinFn.sortKeys) ++ sortKeyKinds schemas cat r
   | .aggregate r _ ms => keyed r (ms.flatMap (·.sort)) ++ sortKeyKinds schemas cat r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
     sortKeyKinds schemas cat a ++ sortKeyKinds schemas cat b
@@ -2519,8 +2527,8 @@ def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read
   let t : Rel := .read "t"
   let key : List SortKey := [{ col := 0 }]
   let first : Measure := { fn := .pick false, arg := .field 0, sort := key }
-  let sorts : List Rel := [.orderBy t key, .window t [] key [.rowNumber], .window t [] key [.rank 0],
-    .aggregate t [] [first], .window t [] [] [.agg first [] .all]]
+  let sorts : List Rel := [.orderBy t key, .window t [] key [.rowNumber],
+    .window t [] key [.rank key], .aggregate t [] [first], .window t [] [] [.agg first [] .all]]
   let others : List Rel := [t, .distinct t, .window t [0] [] [.rowNumber],
     .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }]]
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
