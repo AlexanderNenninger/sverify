@@ -8,6 +8,7 @@ change in any release.
 from __future__ import annotations
 
 import base64
+import json
 import math
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -58,6 +59,17 @@ def cursor_json(value: Any) -> Any:
             return UNRECORDED
         return {_TAG: "dict", "value": out} if _TAG in out else out
     return UNRECORDED
+
+
+def same_cursor(a: Any, b: Any) -> bool:
+    """Whether two cursors, in their JSON form (`cursor_json`, or a mapping of them),
+    are the same value of the same type: Python's `==` equates `True`, `1` and `1.0`, which
+    are three cursors (#5752). `UNRECORDED` is the same as itself only."""
+    if a is UNRECORDED or b is UNRECORDED:
+        return a is b
+    return json.dumps(a, sort_keys=True, default=repr) == json.dumps(
+        b, sort_keys=True, default=repr
+    )
 
 
 def cursor_value(data: Any) -> Any:

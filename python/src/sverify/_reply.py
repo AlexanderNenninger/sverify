@@ -120,12 +120,15 @@ def transfer(text: str) -> dict[str, Any]:
     return {"ok": ok, "failures": failures}
 
 
-def saved_verdict(doc: Mapping[str, Any]) -> bool:
-    """Whether a report's JSON says its plan was proved, once it holds the
-    findings that say why.
+def saved_verdict(doc: Mapping[str, Any], fmt: int) -> dict[str, Any]:
+    """What a report's JSON of format `fmt` says of its plan, once it holds
+    the findings that say why: `proved`, and from format 3 on `verdict`, which
+    also says whether the run checks an assumption. Format 2's `verdict` is
+    the report's first line.
 
     Raises:
-        ValueError: `proved` or `ensures` is missing or of another type.
+        ValueError: `proved`, `verdict` or `ensures` is missing or of another
+            type.
     """
     if not isinstance(doc.get("proved"), bool):
         raise ValueError(
@@ -134,4 +137,8 @@ def saved_verdict(doc: Mapping[str, Any]) -> bool:
     rows = doc.get("ensures")
     if not isinstance(rows, Sequence) or isinstance(rows, str):
         raise ValueError(f"the report's JSON has ensures: {_shown(rows)}, not a list")
-    return doc["proved"]
+    if fmt < 3:
+        return {"proved": doc["proved"]}
+    if not isinstance(doc.get("verdict"), str):
+        raise ValueError(f"the report's JSON says verdict: {_shown(doc.get('verdict'))}, not text")
+    return {"proved": doc["proved"], "verdict": doc["verdict"]}

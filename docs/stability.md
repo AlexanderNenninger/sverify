@@ -44,9 +44,10 @@ Within 1.x each format follows these rules:
   sverify. The versions, and how 1.0 reached them:
   - 3 for the sink's contract record, which 1.0 renamed twice;
   - 3 for the Substrait metadata, which 1.0 renamed twice;
-  - 6 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
-    lenses and facts their 1.0 shape, renamed a route's keys and gave the
-    rewrites their object;
+  - 7 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
+    lenses and facts their 1.0 shape, renamed a route's keys, gave the
+    rewrites their object and marks a postcondition `pass` only where it
+    holds for the verdict;
   - 2 for the command line's JSON and the refresh report, in which 1.0
     renamed a write's counts;
   - 3 for the OpenLineage facet, which 1.0 renamed twice;
