@@ -3,6 +3,7 @@ engine, as `substrait-check --realizability` prints it and
 `docs/realizability.md` renders it (`sverify_dev.realizability`)."""
 
 import json
+import re
 
 import pytest
 
@@ -166,13 +167,16 @@ def test_shim_counts(table):
     }
 
 
+@needs_repo
 def test_polars_shims_match_the_python_table(table):
     """Each shim of `_polars_shims.SHIMS` is proved as `Polars.<name>`, or as
-    `Shim.<name>` where another engine shares it (`Shims.lean`), by some row,
-    and each Polars shim the table proves by `Polars.<name>` is a row of
+    `Shim.<name>` where another engine shares it (`Shims.lean`), and some row
+    names the theorem: as its proof, or in its note where what runs is tested
+    (`ObsRow.valueBy`). Each Polars shim the table proves by `Polars.<name>` is a row of
     `SHIMS` with the same cost."""
     rows = table["polars"]["rows"]
-    theorems = {r.get("theorem") for r in rows}
+    source = (ROOT / "engines" / "polars" / "Sverify" / "Polars" / "Tables.lean").read_text()
+    theorems = {r.get("theorem") for r in rows} | set(re.findall(r'valueBy "([\w.]+)"', source))
     by_name = {s.name: s for s in SHIMS}
     for s in SHIMS:
         assert {f"Polars.{s.name}", f"Shim.{s.name}"} & theorems, s.name

@@ -266,11 +266,9 @@ def test_a_fused_transform_without_doubles_runs_fused(tmp_path) -> None:
         r = node.refresh(engine=engine)[engine].route
         assert r is not None and r.taken == "translated", r
         assert r.cls == "exact", r
-        # A chain whose reports are all exact and proved stays so (D8). Polars's overflow
-        # check of integer arithmetic is written by hand, so it is tested there (ruling 576).
-        evidence = {"duckdb": "proved", "polars": "tested"}[engine]
+        # A chain whose reports are all exact and proved stays so (D8).
         out = minus_one(doubled(orders)).refresh(engine=engine)["minus_one"].route
-        assert out is not None and (out.cls, out.evidence) == ("exact", evidence), out
+        assert out is not None and (out.cls, out.evidence) == ("exact", "proved"), out
         assert DeltaTable(str(tmp_path / engine)).to_pyarrow_table().num_rows == 2
 
 

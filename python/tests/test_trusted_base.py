@@ -280,7 +280,7 @@ def test_a_rendered_polars_function_is_not_missing() -> None:
     rendered = set(re.findall(r"^([A-Za-z.]+)\trendered: ", golden, re.M))
     by_ctor = {r["ctor"]: r["name"] for r in _checker_json("--functions") if r.get("ctor")}
     missing = {m["function"] for m in _checker_json("--options")["profiles"]["polars"]["missing"]}
-    assert rendered and not {by_ctor[c] for c in rendered if c in by_ctor} & missing <= {"like"}
+    assert rendered and {by_ctor[c] for c in rendered if c in by_ctor} & missing <= {"like"}
 
 
 def test_every_named_exception_has_its_row() -> None:
