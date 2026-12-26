@@ -354,6 +354,31 @@ def test_early_years_are_written_with_four_digits() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("micros", "text"),
+    [
+        # glibc's `%Y` writes year 1 as `1`; the writer pads it.
+        (-62_135_596_800_000_000, "0001-01-01 00:00:00.000000"),
+        (1_767_225_599_000_001, "2025-12-31 23:59:59.000001"),
+        (253_402_300_799_999_999, "9999-12-31 23:59:59.999999"),
+    ],
+)
+def test_a_timestamp_literal_has_no_time_zone(micros: int, text: str) -> None:
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    assert SNOWFLAKE.timestamp_lit(micros) == f"CAST('{text}' AS TIMESTAMP_NTZ(6))"
+
+
+def test_a_timestamp_literal_of_another_form_is_not_passed_on(monkeypatch) -> None:
+    """Passed on, `TIMESTAMP '…'` would be the session's type, which may have a zone."""
+    from sverify.sql.core import Dialect
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    monkeypatch.setattr(Dialect, "timestamp_lit", lambda self, micros: "CAST('x' AS TIMESTAMP)")
+    with pytest.raises(AssertionError, match="another form"):
+        SNOWFLAKE.timestamp_lit(0)
+
+
 def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
     """#4492: the loader created `"a.b"` and the plan read `"a"."b"`."""
     pytest.importorskip("snowflake.connector")
