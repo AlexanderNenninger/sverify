@@ -347,6 +347,8 @@ class SinkKept(SverifyError, ValueError):
     and writes nothing (#5136, #5137). Its message holds no row of the data,
     so that `sverify refresh` shows it; `rows` has some of them."""
 
+    code = "sink_kept"
+
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
         self.rows = rows
