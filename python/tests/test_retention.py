@@ -1510,34 +1510,43 @@ def test_a_checked_condition_on_the_whole_state_keeps_every_bucket():
         node.refresh()
 
 
-def test_a_sink_that_dropped_buckets_before_rows_per_kept_them_is_not_replaced(
-    tmp_path, monkeypatch
-):
-    """#5863: `rows_per` reads the stored rows since 0.13, so its view keeps every bucket. An
-    earlier release dropped the final ones, whose rows the source may have lost: the sink isn't
-    replaced by what is left."""
+def test_a_sink_that_dropped_buckets_before_rows_per_kept_them(tmp_path, monkeypatch):
+    """#5863: `rows_per` reads the stored rows since 0.13, so its view keeps every bucket. A
+    sink whose final buckets an earlier release dropped from the state resumes, and the check
+    counts them; the source's purge, or a build in place of a resume, doesn't remove them."""
 
     @sv.transform(
         requires={"samples": [LATE_2H, *BOUNDS]},
-        ensures=[sv.rows_per("bucket", at_most=1)],
+        ensures=[sv.rows_per("host", at_most=3)],
         on_unproved="check",
     )
     def hourly(samples):
         n = samples.count()
         return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(n=n)
 
-    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
-    src, out = StaticSource(samples(rows), name="samples"), str(tmp_path / "hourly")
+    rows, out = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)], str(tmp_path / "hourly")
+
+    def job(rows, version=0):
+        src = StaticSource(samples(rows), name="samples", version=version)
+        return src, src.pipe(hourly).write(DeltaSink(out))
+
     with monkeypatch.context() as m:
-        m.setattr(type(sv.rows_per("bucket", at_most=1)), "_on_state", False)
-        src.pipe(hourly).write(DeltaSink(out)).refresh()
-        src.apply(Changes(deletes=samples(rows[:2])))
-        src.pipe(hourly).write(DeltaSink(out)).refresh()
+        m.setattr(type(sv.rows_per("host", at_most=3)), "_on_state", False)
+        job(rows)[1].refresh()
     before = _sink_state(out)
     assert before[1] is not None and before[1].retention is not None
-    left = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    src, node = job(rows)
+    assert "resumed" in str(node.refresh())
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    with pytest.raises(PostconditionError, match=r"violate rows_per\(host, at_most=3\)"):
+        node.refresh()
+    src, node = job(rows)
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    with pytest.raises(SinkKept, match=r"delete or replace 2 row\(s\) of final buckets"):
+        node.refresh()
     with pytest.raises(SinkKept, match="holds final buckets of bucket"):
-        left.pipe(hourly).write(DeltaSink(out)).refresh()
+        job(rows[2:], version=1)[1].refresh()
     assert _sink_state(out) == before
 
 
