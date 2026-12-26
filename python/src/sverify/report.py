@@ -51,6 +51,8 @@ from sverify.engine import (
     _run_plan,
     connection_of,
     plan_json,
+    raw_rows,
+    read_raw,
     read_tables,
     run_guard_free,
     run_plan,
@@ -4205,9 +4207,8 @@ def violations(
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
         # On the backend's own connection: Ibis 12's `backend.sql` asks DuckDB 2
         # for the query's schema with a method it no longer has.
-        # `raw_sql` returns the connection itself: fetch every row, so that it
-        # is free for the next query, and leave it open.
-        return int(backend.raw_sql(query).fetchall()[0][0])
+        # `raw_sql` returns the connection itself, which stays open.
+        return read_raw(backend, query, lambda cur: int(cur.fetchall()[0][0]))
     holds = exact_decimals(resolve(cond, table))
     count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
     return _count(count)
@@ -4657,14 +4658,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             query = (
                 f'SELECT * FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE) LIMIT {limit}'
             )
-            # Fetch every row, as `violations` does, so that the connection
-            # is free for the next query (DuckDB 2 refuses work on a
-            # connection with a result left unread).
             import pyarrow
 
-            cur = backend.raw_sql(query)
-            names = [d[0] for d in cur.description]
-            rows = [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+            rows = raw_rows(backend, query)
             return pyarrow.Table.from_pylist(rows, schema=table.schema().to_pyarrow())
         bad = table.filter(~exact_decimals(resolve(cond, table)).fill_null(ibis.literal(False)))
         return bad.limit(limit).to_pyarrow()
