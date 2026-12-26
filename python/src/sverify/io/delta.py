@@ -1360,6 +1360,18 @@ class DeltaSink(_TableSink[DeltaTable]):
             name=self.name + "_quarantine",
         )
 
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        dt = self._table()
+        if dt is None:
+            return None
+        record, first = None, dt.version()
+        for c in _history(dt):
+            first = c["version"]
+            if (record := c.get(_quarantine.RECORD_KEY)) is not None:
+                break
+        names = [f.name for f in dt.schema().fields]
+        return _quarantine.Found(names, not dt.file_uris(), record, first == 0)
+
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
         write_deltalake(
             self.uri,
