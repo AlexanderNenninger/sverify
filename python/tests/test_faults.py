@@ -354,3 +354,24 @@ def test_a_cleared_mark_goes_after_the_rows(
     with pytest.raises(OSError, match="could not be written"):
         copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh(audit=True)
     assert _mark(out) == ["#5711"]
+
+
+def test_an_audit_that_is_the_first_refresh_writes_the_cleared_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The table has no mark yet when the audit clears it: the property is
+    written all the same, or the next process tells and marks it again
+    (reviewer A, #5786)."""
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1, 2]}))
+    real = _plugins.runtime
+    with monkeypatch.context() as m:
+        m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert _mark(out) == []
+
+    report = copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh(audit=True)
+    assert "cleared" in str(report)
+    assert DeltaTable(out).metadata().configuration.get(_faults.MARK) is not None
+    again = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
+    assert "#5711" not in str(again.refresh())  # not told again

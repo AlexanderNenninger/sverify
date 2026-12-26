@@ -25,6 +25,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_duration",
             "_stages",
             "_cursor",
+            "_faults",
             "_unsupported",
             "_fired",
             "_plan_read",

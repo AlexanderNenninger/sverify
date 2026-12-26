@@ -553,8 +553,7 @@ class Sink:
             return
         if self._marked is None:
             self._marked = _faults.faults_of(self._read_property(_faults.MARK))
-        if want == self._marked:
-            view.faults_cleared = False
+        if want == self._marked and not view.faults_cleared:
             return
         # The epoch of the record the sink holds now, which a restart compares it with.
         record = self.contract()
