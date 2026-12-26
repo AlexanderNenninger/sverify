@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import json
 import logging
 import re
@@ -2606,6 +2607,8 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
+            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
+                pins[id(n)] = n.sink._own_version(entry.write.contract)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2756,6 +2759,27 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
                     read[id(source)] = source.latest()
                 pins[id(leaf)] = read[id(source)]
     return pins
+
+
+def _read_beside_its_sources(stored: Node, order: Sequence[Node]) -> bool:
+    """Whether a node of `order` reads `stored`, and one that `stored` isn't
+    computed from reads a source of it by another way: the two need one state."""
+
+    @functools.cache
+    def reads(n: Node) -> tuple[set[int], set[int]]:
+        """The sources that `n` is computed from but through `stored`, and the nodes."""
+        sources, nodes = set[int](), {id(n)}
+        for leaf in n._leaves():
+            if isinstance(leaf, _Source):
+                sources.add(id(leaf.source))
+            elif leaf is not stored:
+                more = reads(leaf)
+                sources, nodes = sources | more[0], nodes | more[1]
+        return sources, nodes
+
+    own, above = reads(stored)
+    others = [n for n in order if id(n) not in above]
+    return any(stored in n._leaves() for n in others) and any(own & reads(n)[0] for n in others)
 
 
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:

@@ -509,6 +509,33 @@ class Sink:
         """The sink's version, for the refresh report."""
         return None
 
+    def _own_version(self, contract: Contract) -> int:
+        """The version of the stored table to read beside the sources that
+        `contract` names, which this refresh has committed or found (#5927).
+        Another job may have brought the table to other versions of them since:
+        then a node that reads it and one that reads a source see two states."""
+        reader = self._source()
+        version = reader.latest()
+        if self._view is None or isinstance(reader, _Kept):
+            return version  # the rows this process wrote
+        try:
+            now = self.contract(version)
+        except ValueError:  # a sink that keeps no history
+            now = self.contract()
+        if now is None:
+            return version
+        now = self._view._as_now(now, self.keeps_retired)
+        at_cursor = _at_cursor(self._view, now, contract)
+        if now.plan == contract.plan and _same_contents(self._view, now, contract, at_cursor):
+            return version
+        stop = ConcurrentWriteError(
+            f"{self.location}: another job wrote the sink during this refresh, from other versions "
+            "of its sources. The nodes that read it here would not agree with those that read the "
+            "sources, and were not refreshed; call refresh() again"
+        )
+        stop._another_plan = now.plan != contract.plan
+        raise stop
+
     # -- the quarantine table (#184) ------------------------------------------
 
     def _quarantine_default(self) -> Sink | None:

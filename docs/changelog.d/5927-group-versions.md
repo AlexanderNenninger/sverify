@@ -1,0 +1,3 @@
+### Nodes refreshed together read one state of a source, also beside another job
+
+`sv.group(a, b).refresh()` could compute `a` and `b` from different versions of a source. It happened when `a` read it through a stored node, `b` read it directly, and another job refreshed that stored node in the meantime. A node that read both could store a mix of the two. The next refresh repaired it. The refresh now notices and runs once more from the newer versions. If another job comes between again, it raises `ConcurrentWriteError`, and the next refresh goes on ([#5927](https://github.com/AlexanderNenninger/sverify/issues/5927)).
