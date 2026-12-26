@@ -109,6 +109,22 @@ on every engine, once a later refresh has changed the table. Its record looks li
 that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
 stops in the two cases above and needs a new sink.
 
+### An Ibis query that computes on a `float32` constant's column, or on a `greatest`, `least`, `clip` or `first` of `float32`, is refused
+
+An Ibis query with `+`, `-`, `*`, `**`, `round`, `median` or `quantile` over a `float32` constant's column, or over a
+`greatest`, `least`, `clip` or `first` of `float32` columns, constant or not, is refused, also where 0.12.1 computed it
+right ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)). A refresh of its node stops before it
+writes, and the table stays as it was. Cast the column to `float64` before the arithmetic. A table that 0.12.1 wrote
+with Polars, or on any engine with `greatest`, `least`, `clip` or `first`, can hold wrong values in the columns computed
+this way: compute it again after the change, since sverify doesn't detect such tables.
+
+### A query with a `CASE` of nothing but `NULL`s can stop
+
+A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2: an `if` whose two branches are always
+`NULL`, one of them a `CASE` on a constant condition, in a query with a subquery, such as
+`if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`. The error says "Cannot mix values of type
+VARCHAR and BIGINT in CASE expression". Write `NULL` in place of the `CASE`. We tried this one form with DuckDB.
+
 ### A stored table with a cast to `DECIMAL(10)[]`
 
 A cast of a list to decimals without a scale, such as `CAST(y AS DECIMAL(10)[])`, gave the elements
