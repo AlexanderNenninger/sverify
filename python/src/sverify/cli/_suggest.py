@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from sverify.cli._findings import _same_file
+
 if TYPE_CHECKING:
     from typing import Any as Needed  # `Report.needs` items
 
@@ -130,7 +132,7 @@ def _decorator(tree: ast.Module, t: object, path: Path) -> ast.Call | None:
     another file, whose same-named function here is another transform (#6002)."""
     fn = getattr(t, "fn", None)
     home = getattr(getattr(fn, "__code__", None), "co_filename", None)
-    if home is not None and Path(home).resolve() != path.resolve():
+    if home is not None and not _same_file(home, path):
         return None
     name = getattr(fn, "__name__", None)
     first = getattr(getattr(fn, "__code__", None), "co_firstlineno", None)
