@@ -133,11 +133,14 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("project", nargs="?", default=".", help="the dbt project's directory")
     g.add_argument("--target-path", default="target", help="the target directory (default target)")
     g.add_argument("--select", "-s", nargs="+", metavar="MODEL", help="models to check")
-    g.add_argument("--output", "-o", metavar="FILE", help="write the YAML to FILE")
+    # Removed in 0.13 (#6063): the name stays, so that the error says what to write.
+    g.add_argument("--output", "-o", nargs="?", const="FILE", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.command == "check" and args.selectors and args.select:
         parser.error("--selectors needs a check of the whole project: drop --select")
     if args.command == "suggest":
+        if args.output is not None:
+            g.error(f"--output is removed: end the command with `> {args.output}` instead")
         return _suggest(args)
     try:
         # Off unless asked for: a project check is many models, and no limit
@@ -233,13 +236,7 @@ def _suggest(args: argparse.Namespace) -> int:
     except (ProjectError, ValueError) as e:
         print(f"sverify-dbt: {e}", file=sys.stderr)
         return 2
-    text = result.suggestions_yaml()
-    if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
-        n = len(result.suggestions())
-        print(f"wrote {n} suggested test(s) to {args.output}", file=sys.stderr)
-    else:
-        print(text, end="")
+    print(result.suggestions_yaml(), end="")
     return 0
 
 
