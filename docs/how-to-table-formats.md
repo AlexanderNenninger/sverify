@@ -115,8 +115,11 @@ Each later refresh reads the changes from that version to the latest,
 applies them, and records the new version. For Delta the changes come from
 the Change Data Feed, and for Iceberg from the files that appends added. A
 refresh brings each node up to date upstream first, and each stored node
-commits its sink before the next node runs. A node whose refresh fails
-commits nothing, so a retry never applies a batch twice, and a failure in a
+commits its sink before the next node runs. A refresh
+that fails before its write commits nothing. One that fails after the sink
+committed (a version read that raised) leaves the commit in place, and the
+next refresh finds it and writes on from there, so a retry never applies a
+batch twice; the error is not proof that the sink is unchanged. A failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 

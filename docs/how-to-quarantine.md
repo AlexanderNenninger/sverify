@@ -104,8 +104,10 @@ set aside, released and saw deleted upstream.
 
 ## Storing set-aside rows
 
-A stored node writes the rows it sets aside to a table next to its sink.
-The table's name is the sink's URI, or Iceberg identifier, with
+A stored node writes the rows it sets aside to a table next to its sink,
+where the sink has one by default: a Delta table by path or an Iceberg
+table. A Unity Catalog table and a sink of your own have none, and keep
+the rows in memory unless `write` names a `quarantine`. The table's name is the sink's URI, or Iceberg identifier, with
 `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names
 another table, and `quarantine=False` keeps the rows in memory.
 

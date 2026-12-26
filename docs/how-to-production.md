@@ -165,7 +165,8 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 `sverify.engines.run_sharded(plan, shards, broadcast=...)`
 runs a plan, such as `report.internal_plan`, on each shard of its data and
 combines the results. A Lean theorem proves that the combined result equals
-the result on all the data.
+the result on all the data, except for a `SUM` or `AVG` of doubles, which
+agrees within a bound (below).
 Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.
@@ -180,6 +181,10 @@ Each kind of plan combines its own way:
   raises where a row's bound exceeds the tolerance. `tolerance=True` returns
   that bound per row, on how far each row is from the one-pass sum
   ([Sharded `SUM` and `AVG`](float-bounds.md#sharded-sum-and-avg)).
+  Where a `HAVING` reads such a double, the bound does not cover which groups
+  survive: a group near the threshold may be kept or dropped, and
+  `Sharded.rows_exact` is False. `run_sharded` raises `ValueError` there
+  unless `floats="plan"` and `tolerance=True` ask for the bound.
 
 Anything else raises `NotShardable` with the reason.
 

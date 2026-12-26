@@ -856,7 +856,8 @@ class Report:
     and up to the member of each class of doubles (`-0.0` and `0.0`; every
     NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group
     key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of
-    a class, which leaves the result determined. False when rows may tie in
+    a class, which leaves the result determined (up to the class: two runs
+    may give `-0.0` for `0.0`, or another NaN). False when rows may tie in
     the ORDER BY of a window or of an ordered aggregate (`first`, `last`,
     `group_concat`; without an `order_by` every row ties), when a `LIMIT`
     takes rows that tie in its `ORDER BY` or has none, when an expression
@@ -1376,7 +1377,8 @@ class Report:
         """The verified plan as SQL whose meaning is the proof's, in
         `dialect`.
 
-        The SQL keeps every run-time check, as `run` does. Under the default
+        The SQL computes the proved plan; the checks `run` makes on the data first
+        are left to you (see Returns). Under the default
         observation (`rows="multiset"`) a window over ties is written with its
         own sort keys alone for every dialect: which tied row gets which number
         is open in the portable semantics, so any engine's choice is allowed, and

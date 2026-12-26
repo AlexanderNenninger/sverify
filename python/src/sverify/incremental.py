@@ -4749,10 +4749,11 @@ class Pipeline:
         new_tables: Mapping[str, pa.Table | Native],
         facts: Mapping[str, Sequence[Fact]],
     ) -> list[Discharged]:
-        """Establish the base-table preconditions on a batch alone: row
-        conditions on the inserted rows (from `facts` about them where
-        possible), keys of the inserted rows against the new table, and row
-        caps on the new table."""
+        """Establish the base-table preconditions for a batch: row conditions
+        on the inserted rows alone (from `facts` about them where possible),
+        but keys of the inserted rows against the whole new table (a key an
+        older file holds fails the batch), and row caps on the whole new
+        table."""
         found: list[Discharged] = []
         for t, ch in changes.items():
             conds = self.requires.get(t, [])
