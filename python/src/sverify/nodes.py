@@ -741,7 +741,9 @@ class Node:
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
-        out = StageRefresh(self.name, None, route=route, transform=_made_by(self))
+        out = StageRefresh(
+            self.name, None, route=route, status=_status(self, route), transform=_made_by(self)
+        )
         out.credentials = self._stage_credentials()
         first = self._stage is None
         try:
@@ -1835,6 +1837,10 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     return report._implied
 
 
+#: What stands behind a refreshed node's rows, from the best to the worst.
+ProofStatus = Literal["proved", "checked", "unverified"]
+
+
 @dataclass
 class StageRefresh:
     """What one refresh did to one node: how its state started (on the first
@@ -1874,6 +1880,12 @@ class StageRefresh:
     fused into the node's plan, the class is the worst over their proofs,
     each step against the values it reads: no bound on the result against
     the portable value of the whole pipeline."""
+    status: ProofStatus | None = None
+    """What stands behind the node's rows: `"proved"`, the contracts of its
+    stage; `"checked"`, what isn't proved is checked on the data
+    (`on_unproved="check"`); or `"unverified"`, the refresh ran anyway
+    (`on_unproved="warn"` or `refresh(unverified=True)`). None for a node
+    that waits for another."""
     transform: str | None = None
     """For a stored node, the transform that made it, where its name differs
     from the node's (the sink's): the entry is headed `daily_revenue →
@@ -1934,6 +1946,10 @@ class StageRefresh:
         one keeps as they are (`RetentionReport.unchecked_since`)."""
         return [r._unchecked for r in self.retention if r._unchecked is not None]
 
+    def _unverified(self) -> list[str]:
+        """What leads a summary where nothing stands behind the rows (#5971)."""
+        return ["unverified"] if self.status == "unverified" else []
+
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
         for every refresh (#1997): "paid: changes from orders v3→v4 (change
@@ -1971,7 +1987,7 @@ class StageRefresh:
         ]
         if (w := self.write) is not None:
             parts.append(_write_text(w))
-        return f"{self.heading}: " + ", ".join([*notes, *parts])
+        return f"{self.heading}: " + ", ".join([*self._unverified(), *notes, *parts])
 
     def _first_summary(self) -> str:
         """`summary` of a refresh that built the node's state: how it started,
@@ -1989,7 +2005,7 @@ class StageRefresh:
             parts.append(_write_text(w))
             if w.mode == "overwrite":
                 parts.append("the sink overwrote its table")
-        return f"{self.heading}: " + ", ".join(parts + self._unchecked())
+        return f"{self.heading}: " + ", ".join(self._unverified() + parts + self._unchecked())
 
     def to_dict(self, *, examples: bool = False) -> dict[str, Any]:
         """The entry as JSON values (`Refresh.to_json`)."""
@@ -1997,6 +2013,7 @@ class StageRefresh:
         return {
             "node": self.node,
             "outcome": self.outcome,
+            "status": self.status,
             "started": self.started,
             "record_changes": self.record_changes,
             "held": self.held,
@@ -2799,6 +2816,14 @@ def _route(
             raise UnverifiedRunError(report, replace(refused, why=reason))
         raise routes.RouteError(refused)
     return chosen
+
+
+def _status(n: Node, route: Route | None) -> ProofStatus:
+    """`StageRefresh.status`: the worst over the reports of `n`'s stage."""
+    standing = {prov.report._standing for prov in _chain(n)}
+    if route is None or route.taken == "unverified" or "not_proved" in standing:
+        return "unverified"
+    return "checked" if "checked" in standing else "proved"
 
 
 @_stages.staged("plan")

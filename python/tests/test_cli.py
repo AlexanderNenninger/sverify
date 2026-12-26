@@ -1026,10 +1026,34 @@ CHECKED = NOT_PROVED.replace(
 )
 
 
+WARNED = CHECKED.replace('"check"', '"warn"')
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "node", "line"),
+    [
+        (PROVED, "proved", "proved", ": computed"),
+        (CHECKED, "checked", "checked", ": computed"),
+        (WARNED, "unverified", "unverified", ": unverified, computed"),
+    ],
+    ids=["proved", "checked", "warned"],
+)
+@pytest.mark.filterwarnings("ignore::sverify.routes.UnverifiedRunWarning")
+def test_a_refresh_says_what_stands_behind_its_rows(tmp_path, capsys, code, status, node, line):
+    """Only a proved node's refresh says `proved`; all three exit 0 (#5971)."""
+    path = write(tmp_path, HEAD + code)
+    got, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert (got, doc["outcome"], doc["status"]) == (0, "ok", status)
+    (entry,) = doc["nodes"]
+    assert entry["status"] == node and line in entry["summary"]
+    got, out = run(capsys, "refresh", f"{path}:p")
+    assert got == 0 and line in out
+
+
 def test_require_proved_fails_a_node_that_is_only_checked_on_the_data(tmp_path, capsys):
     path = write(tmp_path, HEAD + CHECKED)
     got, doc = run_json(capsys, "check", f"{path}:p")
-    assert got == 0 and doc["items"][0]["status"] == "checked"
+    assert got == 0 and doc["items"][0]["status"] == doc["status"] == "checked"
     assert doc["items"][0]["relaxations"] == ['on_unproved="check"']
     got, doc = run_json(capsys, "check", f"{path}:p", "--require-proved")
     assert got == 1 and doc["status"] == "not_proved"
