@@ -9,6 +9,7 @@ import shutil
 import warnings
 from collections import Counter
 from datetime import datetime, timedelta
+from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -276,10 +277,11 @@ def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batc
         with pytest.raises(OSError, match="after the commit"):
             node.refresh()
         if not batch_first:
-            assert node.refresh().nodes[0].write.mode == "skipped"
+            assert [w.mode for w in node.refresh().writes] == ["skipped"]
         src.apply(Changes(inserts=samples([("a", 390, 9)])))
         node.refresh()
-    held = [(hour.hour, top) for _host, hour, _load, top in sink.sorted()]
+    rows_held: list[Any] = sink.sorted()
+    held = [(hour.hour, top) for _host, hour, _load, top in rows_held]
     assert held == [(0, 30), (1, 90), (2, 150), (3, 210), (4, 270), (5, 7), (6, 9)]
 
 
