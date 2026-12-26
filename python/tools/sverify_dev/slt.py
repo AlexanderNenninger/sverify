@@ -1345,8 +1345,6 @@ KNOWN: tuple[Known, ...] = (
             "function/numeric/test_modulo_min_by_minus_one.test",
         ),
     ),
-    # UNPIVOT names a row by the IN list's spelling, DuckDB by the column's declaration (#4076).
-    Known("#4076", ("pivot/test_unpivot.test",), r"UNPIVOT"),
     # A double that overflows is ±inf in DuckDB; the reference raises.
     Known(
         "duckdb-double-overflow",
@@ -1357,8 +1355,6 @@ KNOWN: tuple[Known, ...] = (
     # plan's guard.
     Known("duckdb-ascii", ("function/string/test_ascii.test",), r"\bascii\("),
     Known("duckdb-case-mapping", ("function/string/test_caseconvert.test",), r"\b(upper|lower)\("),
-    # The written plan does not raise on a length past 32 bits.
-    Known("duckdb-substring-range", ("function/string/test_substring.test",), r"4294967296"),
     # Trigonometry of ±inf: NaN in DuckDB, a domain error in the reference.
     Known("duckdb-R15-math-domain", ("types/float/nan_functions.test",), r"\b(a?sin|a?cos|tan)\("),
     # A NULL element in a list comparison: DuckDB orders it last, the reference
