@@ -100,11 +100,9 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "sort on the keys",
     }
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
-        assert shims[name]["evidence"] == "proved"
-        assert shims[name]["theorem"] == f"Snowflake.{name}"
-    # The float rows are tested, not proved.
-    for option in ("sum_order", "window_sum_algo", "stat_algo"):
-        assert rows[(None, option)]["evidence"] == "tested"
+        assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
+    # No theorem covers the SQL the package's writer writes (ruling 554).
+    assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
