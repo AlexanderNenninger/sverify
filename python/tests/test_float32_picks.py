@@ -302,15 +302,45 @@ def test_a_float_behind_a_literal_is_refused(name):
         sv.verify(t.select(r=LITERAL_FIRST[name](t).round(2)), on_inferred="ignore")
 
 
+#: Two projections of the same columns: a FLOAT as it is, and an INTEGER cast to BIGINT. The
+#: computed `y` keeps them in the plan, where they share a recorded width.
+BESIDE_A_CAST = {
+    "a": pa.table({"f": pa.array([0.1, 0.7], pa.float32()), "k": [1, 2], "z": [1, 2]}),
+    "b": pa.table({"i": pa.array([10, 20], pa.int32()), "k": [1, 2], "z": [1, 2]}),
+}
+
+
 @pytest.mark.parametrize("float_first", [True, False])
-@pytest.mark.parametrize("use", USES)
-def test_a_bigint_cast_of_the_same_column_position_says_nothing_of_a_float(use, float_first):
-    """Both subqueries project the first column of their table, so they share a recorded width."""
-    tables = {
-        "a": pa.schema([("f", pa.float32())]),
-        "b": pa.schema([("i", pa.int32())]),
-    }
-    parts = ["(SELECT f AS x FROM a) p", "(SELECT CAST(i AS BIGINT) AS n FROM b) q"]
-    joined = " CROSS JOIN ".join(parts if float_first else parts[::-1])
-    with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
-        sv.verify(f"SELECT n, {use.format('x', 'x')} AS r FROM {joined}", tables=tables)
+@pytest.mark.parametrize("name", ["add", "round", "sum"])
+def test_a_float_beside_an_integer_cast_to_bigint_is_refused(name, float_first):
+    a, b = (ibis.table(t.schema, name=n) for n, t in BESIDE_A_CAST.items())
+    a = a.select("k", x=a.f, y=a.z + 1)
+    b = b.select("k", n=b.i.cast("int64"), w=b.z + 1)
+    t = a.join(b, "k") if float_first else b.join(a, "k")
+    query = {
+        "add": t.select(r=t.x + t.x),
+        "round": t.select(r=t.x.round(2)),
+        "sum": t.aggregate(r=t.x.sum()),
+    }[name]
+    with pytest.raises(UnsupportedError, match="FLOAT"):
+        sv.verify(query, on_inferred="ignore")
+
+
+@pytest.mark.parametrize("float_first", [True, False])
+def test_a_cast_to_double_is_kept_beside_an_integer_cast_to_bigint(float_first):
+    parts = [
+        "(SELECT k, f AS x, z + 1 AS y FROM a WHERE f BETWEEN 0::FLOAT AND 9::FLOAT) p",
+        "(SELECT k, CAST(i AS BIGINT) AS n, z + 1 AS y FROM b) q",
+    ]
+    joined = " JOIN ".join(parts if float_first else parts[::-1])
+    report = sv.verify(
+        f"SELECT x::DOUBLE * x::DOUBLE AS r FROM {joined} ON p.k = q.k",
+        tables={n: t.schema for n, t in BESIDE_A_CAST.items()},
+        on_inferred="ignore",
+    )
+    con = sv.connect("duckdb")
+    for name, table in BESIDE_A_CAST.items():
+        con.put(name, table)
+    rows = report.run(con, "duckdb").column("r").to_pylist()
+    singles = BESIDE_A_CAST["a"].column("f").to_pylist()
+    assert sorted(rows) == [x * x for x in singles]
