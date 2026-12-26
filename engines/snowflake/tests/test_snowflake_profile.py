@@ -159,6 +159,16 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
+def test_a_sort_by_a_double_is_open() -> None:
+    """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
+    t = _table()
+    for key in ("x", ibis.desc("x")):
+        m = _meaning(t.order_by([key, "i"]).limit(1))
+        assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
+    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
+    assert "zero_sign" not in m.open, m
+
+
 def test_every_grouping_is_open_at_its_keys() -> None:
     """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
     even a string key leaves it open."""
