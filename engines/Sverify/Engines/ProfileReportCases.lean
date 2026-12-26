@@ -1273,13 +1273,18 @@ theorem keyReads_answered : Answered keyReads := by decide +kernel
 
 omit [Boxes.Ambient] in
 theorem Measure.reads_answered (m : Measure) : Answered m.reads := by
-  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append ?_)
+  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append
+    (Answered.append ?_ ?_))
   · cases m.filter with
     | none => exact Answered.nil
     | some c => exact Expr.reads_answered c
   · unfold Measure.sortReads
     split
     · exact sortReads_answered m.sort
+    · exact Answered.nil
+  · unfold Measure.valueReads
+    split
+    · exact keyReads_answered
     · exact Answered.nil
 
 omit [Boxes.Ambient] in

@@ -4,13 +4,15 @@ with that release and deltalake writes `tables-0.12.0/` beside this file, and th
 with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
 goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
 float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
-Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504).
+Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504). On
+every engine, a refresh by either rounded the sum of a decimal product (#5678).
 `ratio` has a division that a cast widens, whose written plan reads otherwise since #5552."""
 
 import shutil
 import sys
 import warnings
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +34,19 @@ def rows(ids: Any) -> pa.Table:
             "f": pa.array([0.5 if i % 2 else 0.1 for i in ids], pa.float32()),
             "g": pa.array([0.3 if i % 2 else 0.7 for i in ids], pa.float32()),
             "ts": pa.array([DAY + timedelta(minutes=30 * i) for i in ids], pa.timestamp("us")),
+        }
+    )
+
+
+def sales(ids: Any) -> pa.Table:
+    """Products with more decimal places than their factors: 0.37 * 0.15 = 0.0555."""
+    ids = list(ids)
+    price, rate = pa.array(["0.37"] * len(ids)), pa.array(["0.15"] * len(ids))
+    return pa.table(
+        {
+            "i": pa.array([i % 2 for i in ids], pa.int64()),
+            "p": price.cast(pa.decimal128(9, 2)),
+            "r": rate.cast(pa.decimal128(4, 2)),
         }
     )
 
@@ -58,6 +73,15 @@ def text(t: Any) -> Any:
     return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
 
 
+def fees(t: Any) -> Any:
+    return t.group_by("i").agg(fee=(t.p * t.r).sum())
+
+
+def large(t: Any) -> Any:
+    """Over the stored `fees`."""
+    return t.filter(t.fee > Decimal("0.0825")).select("i", "fee")
+
+
 BOUNDS = [_.f.between(0, 1), _.g.between(0, 1)]
 
 
@@ -72,6 +96,8 @@ def aside(t: Any) -> Any:
 
 
 RATIOS = range(1, 10)  # no division by zero
+#: The nodes of #5678, by the table that each reads.
+OF_SALES = {"fees": "sales", "large": "fees"}
 
 
 def query(held: Any) -> Any:
@@ -84,6 +110,8 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
     """`held` are the rows that the source of `query` and `ratio` returns, unless it is given."""
     if name in ("query", "ratio"):
         source = source or query(held)
+    elif name in OF_SALES:
+        source = DeltaSource(str(root / OF_SALES[name]), name="t")
     else:
         where = "f::DOUBLE + g::DOUBLE > 0.8" if name == "where" else None
         source = DeltaSource(
@@ -96,6 +124,8 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
         "ratio": sv.transform(requires={"t": [_.i.between(1, 100)]})(ratio),
+        "fees": sv.transform()(fees),
+        "large": sv.transform()(large),
         "hourly": hourly,
         "aside": aside,
     }[name]
@@ -117,9 +147,13 @@ if __name__ == "__main__":
     feed = {"delta.enableChangeDataFeed": "true"}
     for name in ("in", "expired"):
         write_deltalake(root / name, rows(range(10)), configuration=feed)
-    for name in NAMES:
+    write_deltalake(root / "sales", sales(range(3)), configuration=feed)
+    for name in (*NAMES, *OF_SALES):
         node(name, root, RATIOS if name == "ratio" else range(10)).refresh(engine="duckdb")
     DeltaTable(root / "expired").delete("i < 2")  # hour 0, which is final
     node("hourly", root).refresh(engine="duckdb")
+    write_deltalake(root / "sales", sales(range(3, 6)), mode="append")
+    for name in OF_SALES:  # the refresh that rounds
+        node(name, root).refresh(engine="duckdb")
     shutil.move(root, tables)
     sys.stdout.write(f"wrote {tables}\n")

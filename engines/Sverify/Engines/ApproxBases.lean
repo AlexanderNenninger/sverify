@@ -403,7 +403,7 @@ theorem Measure.reads_ne_windowSumAlgo (m : Measure) :
     ∀ p ∈ m.reads, p.2.1 ≠ "window_sum_algo" := by
   intro p hp
   simp only [Measure.reads, List.mem_append] at hp
-  rcases hp with (hp | hp) | hp | hp
+  rcases hp with (hp | hp) | hp | hp | hp
   · exact Expr.reads_ne_windowSumAlgo _ p hp
   · cases hf : m.filter with
     | none => simp [hf] at hp
@@ -415,6 +415,11 @@ theorem Measure.reads_ne_windowSumAlgo (m : Measure) :
   · simp only [Measure.sortReads] at hp
     split at hp
     · exact sortReads_ne_windowSumAlgo _ p hp
+    · simp at hp
+  · simp only [Measure.valueReads] at hp
+    split at hp
+    · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl <;> decide
     · simp at hp
 
 omit [Boxes.Ambient] in

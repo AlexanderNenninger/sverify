@@ -1107,9 +1107,9 @@ class _TableSource(Pipeable, ABC):
         reads only the rows that pass it (`_restricted`)."""
         self.skipped: list[str] = []
         """The files the last snapshot did not read."""
-        self._kept: dict[tuple[str, str], bool] = {}
-        # Whether `where` may hold in a file, by path and schema: files are
-        # immutable, so their statistics are proved about once.
+        self._kept: dict[tuple[str, str], tuple[Mapping[str, ColumnStats], bool]] = {}
+        # Whether `where` may hold in a file, by path and schema, with the
+        # statistics that decided it: they are proved about once.
         self._ids: dict[int, str] = {}
         # The table id at each version read: a table dropped and created
         # again at the same place has a new one (#516, #533).
@@ -1233,11 +1233,14 @@ class _TableSource(Pipeable, ABC):
         if self.where is None:
             return set(files)
         key = str(schema)
-        new = {p: s for p, s in files.items() if (p, key) not in self._kept}
+        # A decision holds for the statistics it was made from: a table created
+        # again may give another file the same path (#5730).
+        known = {p: k[0] for p in files if (k := self._kept.get((p, key))) is not None}
+        new = {p: s for p, s in files.items() if p not in known or known[p] != s}
         if new:
             kept = prune(new, schema, self.where, hi_slack=self._hi_slack)
-            self._kept.update({(p, key): p in kept for p in new})
-        keep = {p for p in files if self._kept[(p, key)]}
+            self._kept.update({(p, key): (s, p in kept) for p, s in new.items()})
+        keep = {p for p in files if self._kept[(p, key)][1]}
         if record:
             self.skipped = sorted(set(files) - keep)
         return keep
