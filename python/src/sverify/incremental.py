@@ -1241,6 +1241,7 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
