@@ -27,3 +27,13 @@ lean_lib ToyEngine
 @[default_target]
 lean_exe «dummy-check» where
   root := `Main
+
+/-- `lake run manifest ENGINE`: the manifest the built checker prints for an
+engine of this package (`dummy`, `toysql`), on stdout, for the plugin's Python
+half to ship. Run `lake build` first. -/
+script manifest (args) do
+  let exe := (← getWorkspace).root.binDir / "dummy-check"
+  let out ← IO.Process.output { cmd := exe.toString, args := #["--manifest"] ++ args.toArray }
+  IO.print out.stdout
+  IO.eprint out.stderr
+  return out.exitCode

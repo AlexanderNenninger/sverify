@@ -187,13 +187,13 @@ def berlin(monkeypatch):
     setting the host zone), restored afterwards."""
     import time
 
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     if not hasattr(time, "tzset"):
         pytest.skip("the host zone is set with time.tzset, which Windows lacks")
     monkeypatch.setenv("TZ", "Europe/Berlin")
     time.tzset()
-    cursor = _duckdb.cursor()
+    cursor = database.cursor()
     cursor.execute("SET GLOBAL TimeZone = 'Europe/Berlin'").fetchall()
     yield
     cursor.execute("RESET GLOBAL TimeZone").fetchall()

@@ -355,11 +355,6 @@ theorem foldOpt_cons (isAnd : Bool) (acc : Option Value) (v : Value) (vs : List 
   cases acc <;> rfl
 
 omit [Boxes.Ambient] in
-theorem LExpr.fillAll_length (w : Nat) : ∀ xs : List LExpr, (LExpr.fillAll w xs).length = xs.length
-  | [] => rfl
-  | _ :: xs => by simp [LExpr.fillAll, LExpr.fillAll_length w xs]
-
-omit [Boxes.Ambient] in
 theorem LExpr.mem_fillAll {w : Nat} {e : Expr} : ∀ {xs : List LExpr}, e ∈ LExpr.fillAll w xs →
     ∃ x ∈ xs, e = x.fill w
   | [], h => by simp [LExpr.fillAll] at h

@@ -52,7 +52,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
     GUARDS,
     EngineMissingError,
@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._dialect import DialectDifference
+    from sverify._unsupported import MemoryLimitError
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
@@ -227,6 +228,15 @@ class Profile:
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
+    version_range: tuple[str, str] | None = None
+    """The versions the profile covers: the lowest one and the first one above
+    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
+    version they run. A verified run on a version inside the range that is not
+    one of `versions` warns (`EngineVersionWarning`) and marks its route
+    (`Route.unprobed_version`); one outside it is refused. None: the minor
+    releases that hold a probed version, each from its lowest probed patch up.
+    Only a profile that states `versions` states a range, and every one of them
+    lies in it."""
     settings: tuple[Setting, ...] = ()
     """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
@@ -260,6 +270,26 @@ class Profile:
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
+
+    def __post_init__(self) -> None:
+        if self.version_range is None:
+            return
+        stated = f"Profile.version_range {self.version_range!r}"
+        bounds = tuple(self.version_range)
+        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
+            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
+        lo, hi = map(release, bounds)
+        if self.manifest is not None:
+            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
+        if not self.versions:
+            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
+        if lo is None or hi is None:
+            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
+        if lo >= hi:
+            raise ValueError(f"{stated}: the first version must be below the second")
+        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
+        if out:
+            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:
@@ -423,6 +453,41 @@ class Store[S](ABC):
         a note saying why it does not, which `sverify refresh` prints once.
         Default: None."""
         return None
+
+    def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
+        """`error` as a `sverify.errors.MemoryLimitError` where it is this
+        store's own engine running out of its memory limit, else None. `stage`
+        is where it ran out, `"run"` or `"refresh"`. Default: None, and the
+        engine's error is raised as it is."""
+        return None
+
+    def content_digest(self, table: pa.Table) -> str | None:
+        """A digest of `table`'s schema, with its column names, and its rows,
+        each as often as it occurs, in no order. A source whose cursors don't
+        last is recognised by it after a restart, so equal digests of different
+        contents would keep a wrong result: only a hash collision may give
+        them. The same contents may give another digest under another version of
+        the engine, and the source then reads as changed. None where the engine
+        can't hash the table, and sverify computes a slower digest itself.
+        Sverify asks only the store of the engine that reads its SQL, DuckDB's:
+        a source belongs to no engine. Default: None."""
+        return None
+
+    def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
+        """The rows of `table` on which `where` is TRUE, in the table's schema:
+        a Delta or Iceberg source's `where`. The text is DuckDB's SQL with
+        DuckDB's meaning, and sverify asks only the store of the engine that
+        reads that SQL, DuckDB's. A store that can't give that meaning returns
+        None and never reads the text as its own SQL. Default: None."""
+        return None
+
+    def in_place(self, state: object) -> bool:
+        """Whether `apply` may change `state` in place: a table this store holds
+        itself. Only `apply` changes such a table, so every read of it between
+        two refreshes gives the same rows (`Report.run` relies on it). A refresh
+        that would change the states of two engines' stores in place raises
+        `RuntimeError`. Default: False."""
+        return False
 
     def read(self, scan: Any) -> pa.Table:
         """The rows of `scan` (`sverify._scan.Scan`, a table format's version
@@ -1157,14 +1222,9 @@ def plain_tables(tables: Mapping[str, ir.Table]) -> dict[str, ir.Table]:
     """`tables` of `_dialect_tables` without the marks of an `ENUM`'s text."""
     import ibis
 
-    from sverify._enums import holds_enum, plain_schema
+    from sverify._enums import plain_schema
 
-    return {
-        n: ibis.table(plain_schema(s), name=n)
-        if any(map(holds_enum, (s := t.schema()).values()))
-        else t
-        for n, t in tables.items()
-    }
+    return {n: ibis.table(plain_schema(t.schema()), name=n) for n, t in tables.items()}
 
 
 def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
