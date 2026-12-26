@@ -1176,7 +1176,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
         if st is None or st.version != ours or versions.get(t) != ours:
             continue
         src._above(theirs - 1 if same else theirs, keeps=True)
-        versions[t] = st.version
+        versions[t] = src._st().version
         moved = True
     return view_contract_record(view) if moved else contract
 
@@ -1207,12 +1207,12 @@ class _Kept:
     def put(self, epoch: int, table: pa.Table, change: tuple[pa.Table, pa.Table] | None) -> None:
         """The next version: `table`, which `change` (inserts, deletes) made
         from the last, or which replaces it (None)."""
-        self.version += 1
-        self.epoch, self.table, self.other = epoch, table, None
-        if change is None:
-            self.log.reset(self.version)
-        else:
-            self.log.add(self.version, _Write(*change))
+        version = self.version + 1
+        log = (
+            self.log.emptied(version) if change is None else self.log.plus(version, _Write(*change))
+        )
+        self.version, self.epoch, self.log = version, epoch, log
+        self.table, self.other = table, None
 
     def _resume_after(self, version: int, cursor: object = None, digest: object = None) -> None:
         """Number the versions above `version`, which a sink downstream
@@ -1223,8 +1223,8 @@ class _Kept:
         if self.table is None:
             self.version = version
         else:
-            self.version = version + 1
-            self.log.add(self.version, _Write(None, None))
+            log = self.log.plus(version + 1, _Write(None, None))
+            self.version, self.log = version + 1, log
 
     def ahead(self, location: str) -> None:
         """Another writer committed newer rows to `location` than this

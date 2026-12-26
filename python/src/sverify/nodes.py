@@ -182,8 +182,8 @@ class Node:
         self._expr = expr
         self._inputs = list(inputs)
         self._stage: _Stage | None = None
-        self._again = False
-        """The stage was dropped for another job's write (`_start_over`)."""
+        self._again: str | None = None
+        """Why the stage was dropped, to start over (`_drop`)."""
         self._plan: str | None = None
 
     def __repr__(self) -> str:
@@ -756,9 +756,9 @@ class Node:
                     if hasattr(src, "_resumed"):
                         src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
-                if self._again:
-                    out.started += "; started over, as another job wrote a sink of its source"
-                    self._again = False
+                if self._again is not None:
+                    out.started += f"; started over, as {self._again}"
+                    self._again = None
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
                 }
@@ -2398,6 +2398,7 @@ class Group:
             asked = _own_sources(order)
             for src in asked:
                 src._at_cursors = {}  # one `restore` for each cursor, whoever asks
+            _drop_torn(order)
             for n in order:
                 if isinstance(n, _Stored) and n._stage is None:
                     _continue_versions(n)
@@ -2434,6 +2435,7 @@ class Group:
                     _log.info("%s", entry.summary())
             return Refresh(done)
         except BaseException as e:
+            _drop_torn(order)
             if runs is not None:
                 runs.fail(e)
             if (oom := _store.memory_limit_error(e, "refresh", engine)) is not None:
@@ -2684,11 +2686,24 @@ def _start_over(order: Sequence[Node]) -> bool:
     for n in order:
         # A run of other nodes may have started a source over, too.
         if n._stage is not None and n._stage.restarts != _restarts(n._leaves()):
-            n._stage, dropped = None, True
-            n._again = True
-            if isinstance(n, _Stored) and n.sink._kept is not None:
-                n.sink._kept.epoch = None  # the next state is another one
+            _drop(n, "another job wrote a sink of its source")
+            dropped = True
     return dropped
+
+
+def _drop(node: Node, why: str) -> None:
+    """Drop the state of `node`, which starts over as in a new process."""
+    node._stage, node._again = None, why
+    if isinstance(node, _Stored) and node.sink._kept is not None:
+        node.sink._kept.epoch = None  # the next state is another one
+
+
+def _drop_torn(order: Sequence[Node]) -> None:
+    """Drop the state of every node of `order` that a step left part-way done
+    (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again."""
+    for n in order:
+        if n._stage is not None and n._stage.pipe.torn:
+            _drop(n, "the last refresh stopped part-way")
 
 
 def _continue_versions(node: _Stored) -> None:

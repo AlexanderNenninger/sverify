@@ -1,0 +1,341 @@
+"""A refresh stopped part-way leaves nothing half done (#6089, #5696): what the
+job keeps in memory counts as done only once the step it describes is through, an
+interrupt in the way back included. Else the node starts over from its sink."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
+
+import pyarrow as pa
+import pytest
+from ibis import _
+
+import sverify as sv
+from sverify import incremental
+from sverify._weighted import ChangeLog
+from sverify.errors import PostconditionError, PreconditionError
+from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource, from_query
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+T0 = datetime(2026, 11, 3)
+ENGINES = ["duckdb", "polars"]
+HOURS = {
+    "samples": [
+        sv.arrives_within("ts", timedelta(hours=2)),
+        _.ts >= datetime(2000, 1, 1),
+        _.ts < datetime(2100, 1, 1),
+        _.cpu < 1000,
+    ]
+}
+
+
+def kv(rows: list[tuple[int, int]]) -> pa.Table:
+    ks, vs = [k for k, _v in rows], [v for _k, v in rows]
+    return pa.table({"k": pa.array(ks, pa.int64()), "v": pa.array(vs, pa.int64())})
+
+
+def samples(rows: list[tuple[int, int]]) -> pa.Table:
+    ts = pa.array([T0 + timedelta(hours=h) for h, _c in rows], pa.timestamp("us"))
+    return pa.table({"ts": ts, "cpu": pa.array([c for _h, c in rows], pa.int64())})
+
+
+@sv.transform()
+def kept(t):
+    return t.filter(_.v > 0)
+
+
+@sv.transform()
+def sums(t):
+    return t.group_by("k").agg(s=_.v.sum(), m=_.v.max())
+
+
+@sv.transform(requires={"t": [_.v > 0]}, on_violation="quarantine")
+def positive(t):
+    return t.group_by("k").agg(s=_.v.sum())
+
+
+@sv.transform(requires=HOURS)
+def hourly(samples):
+    return samples.group_by(samples.ts.truncate("h").name("bucket")).agg(n=samples.count())
+
+
+def stored(path: Any) -> list[tuple]:
+    return sorted(tuple(r.values()) for r in DeltaTable(path).to_pyarrow_table().to_pylist())
+
+
+def shown(node: Any) -> list[tuple]:
+    return sorted(tuple(r.values()) for r in node.to_arrow().to_pylist())
+
+
+def view_of(node: Any) -> Any:
+    return node._stage.view
+
+
+def interrupted_at(monkeypatch: pytest.MonkeyPatch, nth: int, refresh: Callable[[], Any]) -> bool:
+    """`refresh`, interrupted as the `nth` table is put in place; False where
+    it puts fewer."""
+    calls, real = [0], incremental.put_table
+
+    def put(*a: Any) -> None:
+        calls[0] += 1
+        if calls[0] == nth:
+            raise KeyboardInterrupt
+        real(*a)
+
+    with monkeypatch.context() as m:
+        m.setattr(incremental, "put_table", put)
+        try:
+            refresh()
+        except KeyboardInterrupt:
+            return True
+    return False
+
+
+def lines_of(names: set[str], nth: int, refresh: Callable[[], Any], fails: bool = False) -> bool:
+    """`refresh`, interrupted before the `nth` line that `incremental`'s
+    functions `names` run; False where they run fewer. With `fails`, the end
+    of its commit raises an `OSError`, so that it goes back."""
+    at = [0]
+
+    def in_file(frame: Any, event: str, arg: object) -> Any:
+        ours = frame.f_code.co_filename == incremental.__file__
+        return on_line if ours and frame.f_code.co_name in names else None
+
+    def on_line(frame: Any, event: str, arg: object) -> Any:
+        if event == "line":
+            at[0] += 1
+            if at[0] == nth:
+                raise KeyboardInterrupt  # Python traces no further after it
+        return on_line
+
+    def pin(*_a: object) -> None:
+        raise OSError("the engine failed")
+
+    with pytest.MonkeyPatch.context() as m:
+        if fails:
+            m.setattr(incremental.Pipeline, "_pin_digest", pin)
+        before = sys.gettrace()
+        sys.settrace(in_file)
+        try:
+            refresh()
+        except KeyboardInterrupt:
+            return True
+        except OSError:
+            return False
+        finally:
+            sys.settrace(before)
+    return False
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_source_created_again_is_never_read_as_it_was(tmp_path, monkeypatch, engine):
+    """An interrupt as a source's old contents go back left the new version's
+    refresh with the old rows, and the retry stored them as the new ones."""
+    for nth in range(1, 20):
+        src, out = str(tmp_path / f"src{nth}"), str(tmp_path / f"out{nth}")
+        write_deltalake(src, kv([(1, 10), (2, 20)]))
+        node = kept(DeltaSource(src, name="t")).write(DeltaSink(out))
+        node.refresh(engine=engine)
+        shutil.rmtree(src)
+        write_deltalake(src, kv([(1, 11), (2, 21)]))
+        hit = interrupted_at(monkeypatch, nth, lambda node=node: node.refresh(engine=engine))
+        node.refresh(engine=engine)
+        assert stored(out) == shown(node) == [(1, 11), (2, 21)], nth
+        if not hit:
+            break
+    assert nth > 3
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize(
+    ("names", "fails", "step"),
+    [
+        ({"_at_new", "back", "__exit__"}, False, 1),
+        ({"_commit"}, False, 5),
+        # The commit fails, and the way back is interrupted.
+        ({"back", "__exit__"}, True, 2),
+    ],
+    ids=["read at the new version", "commit", "way back"],
+)
+def test_a_batch_is_applied_once_wherever_it_stops(tmp_path, engine, names, fails, step):
+    batches = [
+        Changes(inserts=kv([(1, 5), (3, 30)]), deletes=kv([(2, 20)])),
+        Changes(deletes=kv([(1, 10)])),
+    ]
+    for nth in range(1, 400, step):
+        src = StaticSource(kv([(1, 10), (2, 20)]), name="t")
+        out = str(tmp_path / f"out{nth}")
+        node = sums(src).write(DeltaSink(out))
+        node.refresh(engine=engine)
+        src.apply(batches[0])
+        refresh = lambda node=node: node.refresh(engine=engine)  # noqa: E731
+        hit = lines_of(names, nth, refresh, fails)
+        refresh()
+        assert stored(out) == shown(node) == [(1, 15, 10), (3, 30, 30)], nth
+        src.apply(batches[1])
+        refresh()
+        assert stored(out) == shown(node) == [(1, 5, 5), (3, 30, 30)], nth
+        if not hit:
+            break
+    assert nth > 5
+
+
+def test_the_report_says_that_a_torn_node_started_over(tmp_path):
+    src = StaticSource(kv([(1, 10)]), name="t")
+    node = sums(src).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh()
+    src.apply(Changes(inserts=kv([(1, 5)])))
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    with pytest.raises(RuntimeError, match="no state yet"):
+        node.to_arrow()
+    started = node.refresh()["out"].started
+    assert started is not None and "started over, as the last refresh stopped part-way" in started
+
+
+def test_a_failed_batch_that_was_put_back_keeps_the_state(tmp_path):
+    """Only a way back that doesn't finish costs a new start."""
+    src = StaticSource(kv([(1, 10)]), name="t")
+    node = sums(src).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh()
+    stage = node._stage
+    src.apply(Changes(inserts=kv([(1, 5)])))
+    assert not lines_of(set(), 1, node.refresh, fails=True)
+    assert node._stage is stage
+    node.refresh()
+    assert node._stage is stage and shown(node) == [(1, 15, 10)]
+
+
+def test_the_rows_set_aside_change_with_the_commit(tmp_path):
+    src = StaticSource(kv([(1, 10), (3, -1)]), name="t")
+    node = positive(src).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh()
+    src.apply(Changes(inserts=kv([(4, -4)]), deletes=kv([(3, -1)])))
+    aside = lambda: view_of(node).pipeline.quarantined["t"].weighted().column("k").to_pylist()  # noqa: E731
+    assert not lines_of(set(), 1, node.refresh, fails=True)
+    assert aside() == [3]
+    node.refresh()
+    assert aside() == [4]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_refused_batch_counts_no_expired_row(tmp_path, engine):
+    """The count decides whether a changed node may be computed again (#5696, G16)."""
+    src = StaticSource(samples([(0, 1), (1, 1), (9, 1)]), name="samples")
+    node = hourly(src).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh(engine=engine)
+    src.apply(Changes(deletes=samples([(0, 1)]), inserts=samples([(10, 5000)])))
+    with pytest.raises(PreconditionError, match="cpu < 1000"):
+        node.refresh(engine=engine)
+    assert view_of(node).expired_rows == 0
+    src.apply(Changes(deletes=samples([(10, 5000)])))
+    node.refresh(engine=engine)
+    assert view_of(node).expired_rows == 1
+
+
+def test_refused_rows_of_another_job_change_nothing(tmp_path, monkeypatch):
+    """Another job's rows that break a guarantee are refused with the final
+    buckets its record names, not without them (#5696, G25)."""
+    from dataclasses import replace
+
+    from sverify._weighted import weighted
+
+    src = StaticSource(samples([(0, 1), (1, 1), (2, 1)]), name="samples")
+    out = str(tmp_path / "out")
+    node = hourly(src).write(DeltaSink(out))
+    node.refresh()
+    view = view_of(node)
+    theirs = {**node.sink._stored().retention, "expired": 4}
+    theirs["final_through"] = (T0 + timedelta(hours=20)).isoformat()
+    found = node.sink._stored()
+    record = replace(found, contract=replace(found.contract, retention=theirs))
+    before = view.expired_rows, view.past_retention, dict(view.pipeline.latest), view.rows()
+
+    def refuse(*_a: object) -> None:
+        raise PostconditionError("the other job's rows break this job's guarantee")
+
+    with monkeypatch.context() as m:
+        m.setattr(view, "_check_resumed", refuse)
+        with pytest.raises(PostconditionError):
+            view._take(weighted(node.to_arrow().slice(0, 1), 1), record)
+    assert before == (
+        view.expired_rows,
+        view.past_retention,
+        dict(view.pipeline.latest),
+        view.rows(),
+    )
+    src.apply(Changes(inserts=samples([(3, 1)])))
+    node.refresh()
+    assert len(stored(out)) == 4
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_retirement_that_stops_is_made_again(tmp_path, monkeypatch, engine):
+    """The table went on showing the retired rows (#5696, G29)."""
+    src = StaticSource(samples([(0, 1), (1, 1)]), name="samples")
+    out = str(tmp_path / "out")
+    node = hourly(src).write(DeltaSink(out))
+    node.refresh(engine=engine)
+    src.apply(Changes(inserts=samples([(9, 1)])))
+    calls, real = [0], type(view_of(node))._publish
+
+    def publish(view: Any) -> None:
+        if view.retired_through is not None:
+            calls[0] += 1
+            if calls[0] == 1:
+                raise OSError("the engine failed")
+        real(view)
+
+    with monkeypatch.context() as m:
+        m.setattr(type(view_of(node)), "_publish", publish)
+        with pytest.raises(OSError, match="the engine failed"):
+            node.refresh(engine=engine)
+    assert calls == [1]
+    node.refresh(engine=engine)
+    assert shown(node) == [(T0 + timedelta(hours=9), 1)]
+    assert [n for _t, n in stored(out)] == [1, 1, 1]
+
+
+def _queried(db: list[tuple[int, int]]) -> Any:
+    def fetch(since: int | None) -> pa.Table:
+        return kv([r for r in db if since is None or r[1] > since])
+
+    return from_query(fetch, cursor_on="v", name="t")
+
+
+def _taken(source: Any) -> tuple:
+    return source.latest(), sorted(source.snapshot().table.column("v").to_pylist())
+
+
+def test_a_cursor_moves_with_its_rows(monkeypatch):
+    """A source moved its cursor before it kept the rows, so an interrupt
+    between the two lost them for good. Nor may the change log get ahead."""
+    db = [(1, 10)]
+    src = _queried(db)
+    assert _taken(src) == (1, [10])
+    db.append((2, 20))
+    with monkeypatch.context() as m:
+
+        def stops(*_a: object) -> None:
+            raise KeyboardInterrupt
+
+        m.setattr(ChangeLog, "plus", stops)
+        with pytest.raises(KeyboardInterrupt):
+            src.latest()
+    assert _taken(src) == (2, [10, 20])
+    assert src.changes(1).changes.inserts.column("v").to_pylist() == [20]
+
+
+def test_a_step_on_a_change_log_leaves_the_one_before():
+    log: ChangeLog[str] = ChangeLog(2)
+    one = log.plus(1, "a")
+    three = one.plus(2, "b").plus(3, "c")
+    assert (log.entries, one.entries) == ([], [(1, "a")])
+    assert (three.entries, three.floor) == ([(2, "b"), (3, "c")], 1)
+    assert (three.emptied(4).entries, three.emptied(4).floor) == ([], 4)
+    assert three.emptied(4).readers is log.readers
