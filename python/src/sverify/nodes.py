@@ -1394,11 +1394,6 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         )
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     upgrade = why.startswith(("sverify changed", "the engine changed"))
-    if view.set_aside()[0]:
-        holds += (
-            " (what sverify counted before 0.13 may include rows that quarantine set aside "
-            "after their bucket was final, which the sources still have, #5890)"
-        )
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
         f"again ({why}), and replace those buckets with what the sources still hold. Write "

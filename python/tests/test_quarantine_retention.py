@@ -176,7 +176,7 @@ def test_a_source_that_expires_a_row_set_aside(tmp_path, restart, final):
     held = {0: 1, 4: 1, 20: 1} if final else {0: 1, 4: 1, 5: 1}
     assert job.counts() == held
     job.restart = True
-    with pytest.raises(SinkKept, match="expired 1 of their rows .what sverify counted before 0.13"):
+    with pytest.raises(SinkKept, match=r"expired 1 of their rows\."):
         job.refresh(ids=True)
     assert job.counts() == held
 
