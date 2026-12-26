@@ -170,7 +170,7 @@ def _hourly(src: str, out: str) -> Any:
 
 
 def _old_hourly_sink(src: str, out: str, old: pytest.MonkeyPatch) -> None:
-    """A sink with final buckets, as the release before the fix wrote it (hours 0, 1, 5, 9, 10, 11)."""
+    """A sink with final buckets as the earlier release wrote it: hours 0, 1, 5, 9, 10, 11."""
 
     def hours(*hs: int) -> pa.Table:
         return _rows([(i + 1, _t(2026, 1, 1, h, 5)) for i, h in enumerate(hs)])
