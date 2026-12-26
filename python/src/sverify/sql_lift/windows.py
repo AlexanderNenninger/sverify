@@ -17,7 +17,10 @@ from sverify.plan_json import (
     Unsupported,
     anchor,
     if_then,
+    int_bounds,
     literal,
+    range_guard,
+    range_offsets,
     type_json,
 )
 from sverify.sql_lift.surface import _current, _function, _normalized, _shown, interval_terms
@@ -293,53 +296,19 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
 
 
 def _bound_guard(fr: Json, key: Json, t: Any) -> Json | None:
-    """Where the engine raises computing a RANGE frame's bounds: it adds an
-    offset to (subtracts it from) an integer key in the key's type, and a
-    bound that leaves the type is an overflow (`sql_export/range_frames.test`,
-    spark-range-offset-cast). An offset the key's type cannot hold widens the
-    arithmetic to the offset's type where the dialect does
-    (`Surface.range_offset_widens`), and is refused otherwise. The condition
-    on the key (a column) that a row's bound overflows, or None for a frame
-    without integer offsets or where no row overflows."""
-    if fr.get("boundsType") != "BOUNDS_TYPE_RANGE" or not t.is_integer():
-        return None
-    bits = t.nbytes * 8
-    lo, hi = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
-    desc = "DESC" in key["direction"]
-    k = key["expr"]
-    conds = []
-    for b in (fr["lowerBound"], fr["upperBound"]):
-        side = "preceding" if "preceding" in b else "following" if "following" in b else None
-        if side is None:
-            continue
-        n = int(b[side]["offset"])
-        # The bound is computed in the key's type, or past it in the type
-        # DuckDB gives the literal: INTEGER, BIGINT or HUGEINT.
-        lo_w, hi_w = lo, hi
-        if n > hi:
-            wide = 32 if n < 2**31 else 64 if n < 2**63 else 128
-            if not _current().range_offset_widens or n >= 2**127:
-                raise SqlUnsupported(
-                    f"a RANGE frame offset of {n} over a key of type {t}: the engine casts "
-                    "the offset to the key's type, which cannot hold it",
-                    hint="cast the ORDER BY key to a wider integer type",
-                    construct="RANGE",
-                )
-            lo_w, hi_w = -(2 ** (wide - 1)), 2 ** (wide - 1) - 1
-        # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
-        # An edge past the key's type is one no key reaches: no row overflows.
-        if (side == "preceding") != desc:
-            edge, op = lo_w + n, "lt"
-        else:
-            edge, op = hi_w - n, "gt"
-        if lo <= edge <= hi:
-            conds.append(fn(op, [k, literal(edge, t)], dt.boolean))
-    if not conds:
-        return None
-    out = conds[0]
-    for c in conds[1:]:
-        out = fn("or", [out, c], dt.boolean)
-    return out
+    """The guard of a RANGE frame's integer bounds (`plan_json.range_guard`).
+    An offset the key's type cannot hold widens the arithmetic to the
+    offset's type where the dialect does (`Surface.range_offset_widens`), and
+    is refused otherwise."""
+    past = [n for n in range_offsets(fr) if t.is_integer() and n > int_bounds(t)[1]]
+    if past and (not _current().range_offset_widens or max(past) >= 2**127):
+        raise SqlUnsupported(
+            f"a RANGE frame offset of {max(past)} over a key of type {t}: the engine casts "
+            "the offset to the key's type, which cannot hold it",
+            hint="cast the ORDER BY key to a wider integer type",
+            construct="RANGE",
+        )
+    return range_guard(fr, key, t)
 
 
 def _windows(nodes: list[sge.Expression | None]) -> list[sge.Window]:

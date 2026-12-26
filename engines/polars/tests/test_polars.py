@@ -860,6 +860,41 @@ def test_variance_of_finite_values_that_polars_makes_nan_is_refused(grouped):
                 polars_engine.run(plan, tables, guards=guards)
 
 
+@pytest.mark.parametrize("desc", [False, True])
+@pytest.mark.parametrize(
+    ("preceding", "following", "raises"),
+    [(1, 0, True), (0, 1, True), (1, 1, True), (128, 0, False), (0, 200, False)],
+)
+@pytest.mark.parametrize("value", ["i", "b"])
+def test_a_range_frames_guard_raises_where_duckdb_does(value, preceding, following, raises, desc):
+    """Polars computes a frame's bound in 128 bits, so the guard is what stops it where the
+    bound leaves the key's type (#5721); DuckDB adds an offset past the type in a wider one."""
+    r = ibis.table({"k": "int8", "i": "int64", "b": "boolean"}, name="r")
+    order = ibis.desc("k") if desc else "k"
+    w = ibis.range_window(order_by=order, preceding=preceding, following=following)
+    plan = written_plan(to_substrait_json(r.select("k", x=r[value].min().over(w))))
+    # The keys the bound of `preceding` (ascending) and of `following` leave the type at.
+    ends = {-128: following if desc else preceding, 127: preceding if desc else following}
+    for key, offset in ends.items():
+        rows = {
+            "k": pa.array([key, 3, 4, 4, None], pa.int8()),
+            "i": pa.array([5, None, 7, 2, 1], pa.int64()),
+            "b": pa.array([True, None, True, False, True]),
+        }
+        out = []
+        for engine in ("duckdb", "polars"):
+            con = connect("duckdb")
+            put_table(con, "r", pa.table(rows))
+            if raises and offset:
+                with pytest.raises(Exception, match="Overflow") as fired:
+                    run_plan(con, plan, engine)
+                if engine == "polars":
+                    assert isinstance(fired.value, polars_engine.RuntimeIssue)
+                continue
+            out.append(sorted(rows_of(run_plan(con, plan, engine)), key=repr))
+        assert not out or out[0] == out[1]
+
+
 @pytest.mark.parametrize("width", [pa.int64(), pa.int32()], ids=str)
 def test_the_lens_remainder_guard_raises_at_min_mod_neg_one(width):
     """Under `semantics="duckdb"` the lifted `a % b` carries the guard DuckDB's

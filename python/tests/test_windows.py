@@ -749,3 +749,42 @@ def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
     )
     capped = sv.verify(lifted, requires={"t": [sv.max_rows(2**31 - 1)]})
     assert capped.verdict == sv.Verdict.PROVED, capped.details()
+
+
+KB = ibis.table({"g": "int64", "k": "int64", "i": "int64", "b": "boolean"}, name="r")
+
+
+def _one_back(value, how="range"):
+    make = ibis.range_window if how == "range" else ibis.window
+    return KB.select("k", x=value.over(make(group_by="g", order_by="k", preceding=1, following=0)))
+
+
+@pytest.mark.parametrize("value", [KB.i.min(), KB.b.min(), KB.count()], ids=["int", "bool", "n"])
+def test_a_range_frame_over_an_integer_needs_a_bound_on_its_key(value):
+    """#5721: the engine computes the frame's bound in the key's type, which a key at the
+    type's end leaves. The report says so, as for SQL, and a bound on the key rules it out."""
+    free = sv.verify(_one_back(value))
+    assert free.verdict == sv.Verdict.UNPROVED and "state `(_.k >= " in str(free), str(free)
+    bounded = sv.verify(_one_back(value), requires={"r": [_.k.between(0, 1000)]})
+    assert bounded.verdict == sv.Verdict.PROVED, str(bounded)
+    # A ROWS frame adds nothing to the key.
+    assert sv.verify(_one_back(value, "rows")).verdict == sv.Verdict.PROVED
+
+
+def test_a_filter_on_a_range_frame_has_its_guard():
+    w = ibis.range_window(group_by="g", order_by="k", preceding=1, following=0)
+    over = KB.filter(KB.i.min().over(w) > 3).select("k")
+    assert sv.verify(over).verdict == sv.Verdict.UNPROVED
+    assert sv.verify(over, requires={"r": [_.k.between(0, 1000)]}).verdict == sv.Verdict.PROVED
+
+
+def test_ibis_and_sql_report_a_range_frame_alike():
+    sql = (
+        "SELECT k, min(i) OVER (PARTITION BY g ORDER BY k"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS x FROM r"
+    )
+    found = [
+        [(i.kind, i.message, i.hint) for i in sv.verify(e).errors]
+        for e in (_one_back(KB.i.min()), sv.sql(sql, tables={"r": KB}))
+    ]
+    assert found[0] == found[1] != []

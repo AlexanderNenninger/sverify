@@ -39,6 +39,7 @@ from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_q
 from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
     _window_functions,
+    frame_guard,
     window,
     window_inputs,
 )
@@ -403,15 +404,12 @@ def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exp
     width = len(parent.schema)
     staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
     x = Exprs({parent: 0}, staged)
-    windowed = {
-        "project": {
-            "input": _stage(input, parent, staged),
-            "expressions": [window(x, w) for w in wins],
-        }
-    }
+    functions = [window(x, w) for w in wins]
+    windowed = {"project": {"input": _stage(input, parent, staged), "expressions": functions}}
+    guards = {w: g for w, j in zip(wins, functions, strict=True) if (g := frame_guard(w, j))}
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
-    return windowed, width + len(wins), Exprs({parent: 0}, cols)
+    return windowed, width + len(wins), Exprs({parent: 0}, cols, guards)
 
 
 def _count_distinct_rows(op: Any, x: Exprs) -> Json:

@@ -30,7 +30,7 @@ from sverify import black_box
 from sverify._decimals import scaled
 from sverify._enums import holds_enum, plain
 from sverify._lean_tables import own_verdicts
-from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
+from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD, RANGE_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
 
 Json = dict[str, Any]
@@ -494,6 +494,13 @@ def substring_left(args: list[Json]) -> Json:
     return j
 
 
+def typed_call(name: str, args: Iterable[Json], out: Any) -> Json:
+    """A call of `name` with its output type written out."""
+    c = call(name, args)
+    c["scalarFunction"]["outputType"] = type_json(out)
+    return c
+
+
 def ieee_divide(a: Json, b: Json) -> Json:
     """`a / b` with `on_division_by_zero` = IEEE: `±inf` or NaN by zero rather
     than an error."""
@@ -657,6 +664,75 @@ def make_date_json(y: Json, m: Json, d: Json) -> Json:
                           call("lte", [d, length])])  # fmt: skip
     null = literal(None, dt.date)
     return if_then([(call("is_null", [a]), null) for a in (y, m, d)] + [(valid, date)], fail)
+
+
+def int_bounds(t: Any) -> tuple[int, int]:
+    """The least and the greatest value of the signed integer type `t`."""
+    half = 2 ** (t.nbytes * 8 - 1)
+    return -half, half - 1
+
+
+def range_offsets(frame: Json) -> list[int]:
+    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame."""
+    if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
+        return []
+    bounds = (frame["lowerBound"], frame["upperBound"])
+    return [int(b[s]["offset"]) for b in bounds for s in ("preceding", "following") if s in b]
+
+
+def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
+    """Where the engine raises computing a RANGE frame's bounds: it adds an
+    offset to (subtracts it from) an integer key in the key's type `t`, and a
+    bound that leaves the type is an overflow (`sql_export/range_frames.test`,
+    spark-range-offset-cast). An offset past the type is added in the type
+    DuckDB gives the literal, INTEGER, BIGINT or HUGEINT
+    (duckdb-range-offset-widens). The condition on the sort `key` (of a
+    column) that a row's bound overflows, or None for a frame without integer
+    offsets or where no row overflows. Both frontends guard with it, in
+    `range_guarded`."""
+    if not t.is_integer() or not range_offsets(frame):
+        return None
+    lo, hi = int_bounds(t)
+    desc = "DESC" in key["direction"]
+    conds = []
+    for b in (frame["lowerBound"], frame["upperBound"]):
+        side = "preceding" if "preceding" in b else "following" if "following" in b else None
+        if side is None:
+            continue
+        n = int(b[side]["offset"])
+        wide = t if n <= hi else dt.int32 if n < 2**31 else dt.int64
+        lo_w, hi_w = int_bounds(wide) if n < 2**63 else (-(2**127), 2**127 - 1)
+        # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
+        # An edge past the key's type is one no key reaches: no row overflows.
+        if (side == "preceding") != desc:
+            edge, op = lo_w + n, "lt"
+        else:
+            edge, op = hi_w - n, "gt"
+        if lo <= edge <= hi:
+            conds.append(typed_call(op, [key["expr"], literal(edge, t)], dt.boolean))
+    if not conds:
+        return None
+    out = conds[0]
+    for c in conds[1:]:
+        out = typed_call("or", [out, c], dt.boolean)
+    return out
+
+
+def range_guarded(guard: Json, value: Json, t: Any) -> Json:
+    """The window function's `value`, of type `t`, with a raise on the rows
+    where `guard` (`range_guard`) holds; a NULL key computes no bound. The
+    value is in THEN, whose kind the CASE has (`Expr.kind`)."""
+    # The reference evaluates a boolean CASE whole, the raise on every row
+    # (#5719), so that one is over 1 and 0: BIGINT, whose cast the writers
+    # give no range check.
+    over = dt.int64 if t.is_boolean() else t
+    fail = typed_call("sverify_raise", [guard, literal(RANGE_GUARD, dt.string)], over)
+    ok = [typed_call(f, [guard], dt.boolean) for f in ("not", "is_null")]
+    ok = typed_call("or", ok, dt.boolean)
+    if not t.is_boolean():
+        return if_then([(ok, value)], fail)
+    ones = if_then([(ok, cast_json(value, dt.int64))], fail)
+    return typed_call("equal", [ones, literal(1, dt.int64)], dt.boolean)
 
 
 def make_timestamp_json(y: Json, m: Json, d: Json, h: Json, mi: Json, sec: Json) -> Json:

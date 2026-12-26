@@ -333,8 +333,8 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
         assert fails in written and "RANGE frame bound" in written, name
     from sverify import _support
 
-    with pytest.raises(ValueError, match="runs on duckdb, snowflake and spark only"):
-        _support.check(plan, "polars")
+    # Polars writes no SQL and runs the guard itself (#5721).
+    _support.check(plan, "polars")
 
 
 @pytest.mark.parametrize(
