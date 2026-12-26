@@ -230,6 +230,7 @@ def run_check(args: argparse.Namespace) -> tuple[int, list[dict[str, Any]]]:
     for file in pipeline_files():
         code, doc = sverify("check", file, *(["--require-proved"] if args.require_proved else []))
         doc.setdefault("file", file)
+        doc.setdefault("exit", code)
         docs.append(doc)
         codes.append(code)
         if not args.annotate:
@@ -241,8 +242,11 @@ def run_check(args: argparse.Namespace) -> tuple[int, list[dict[str, Any]]]:
         if err := doc.get("error"):
             annotate("error", file, 1, f"sverify [{err['code']}]", err["message"])
     code = worst(codes)
-    if args.plans and code == 0:
-        for file in pipeline_files():
+    if args.plans:
+        # A file that failed its check exports nothing; the others do (#5949).
+        for file, own in zip(pipeline_files(), codes, strict=True):
+            if own:
+                continue
             for problem in export_plans(file, Path(args.plans)):
                 annotate("error", file, 1, "sverify export", problem)
                 code = worst([code, ExitCode.ERROR])
@@ -316,10 +320,11 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     runs, codes = [], []
     if args.check:
         # The check first, in this process: the refresh reuses its proofs. A
-        # failing check fails the refresh, whatever the targets do (K46).
+        # failing check, or a node left unproved, stops the refresh before any
+        # target writes (#5962).
         check, docs = run_check(
             argparse.Namespace(
-                out=args.check, comment=None, plans=None, require_proved=False, annotate=True
+                out=args.check, comment=None, plans=None, require_proved=True, annotate=True
             )
         )
         if check:
@@ -330,12 +335,18 @@ def cmd_refresh(args: argparse.Namespace) -> int:
                 f"annotations and {args.check} name the failures",
             }
             findings = [f for d in docs for f in d.get("findings", [])]
-            result = {"status": "check failed", "error": error, "findings": findings}
+            failed = [d["file"] for d in docs if d.get("exit")]
+            result = {
+                "status": "check failed",
+                "error": error,
+                "findings": findings,
+                "files": failed,
+            }
             runs.append({"target": "check", "exit": check, "result": result})
             codes.append(check)
     cfg = config()
     engine = ["--engine", cfg["engine"]] if "engine" in cfg else []
-    for p in cfg.get("pipeline", []):
+    for p in [] if codes else cfg.get("pipeline", []):
         for node in p.get("refresh", []):
             target = f"{p['file']}:{node}"
             code, doc = sverify("refresh", target, *engine)
@@ -549,7 +560,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
     """The pull request's preview comment: what the refresh wrote, and the
     link to the preview catalog."""
     doc = json.loads(Path(args.refresh).read_text())
-    pages = ""
+    pages: str | None = ""
     if repo := os.environ.get("GITHUB_REPOSITORY"):
         done = subprocess.run(
             ["gh", "api", f"repos/{repo}/pages", "--jq", ".html_url"],
@@ -557,7 +568,10 @@ def cmd_preview(args: argparse.Namespace) -> int:
             text=True,
             check=False,
         )
-        pages = done.stdout.strip()
+        if done.returncode == 0:
+            pages = done.stdout.strip()
+        elif "Not Found" not in done.stdout + done.stderr:
+            pages = None  # the lookup failed: Pages may well be on
     stage = os.environ.get("STAGE", f"staging/pr-{args.pr}")
     lines = ["<!-- sverify-preview -->", "## Preview", ""]
     if doc["exit"] == 0:
@@ -565,7 +579,9 @@ def cmd_preview(args: argparse.Namespace) -> int:
     else:
         lines.append(f"The preview refresh failed (exit {doc['exit']}): see the run's summary.")
     lines.append("")
-    if pages:
+    if pages is None:
+        lines.append("The GitHub Pages lookup failed, so the catalog link is missing: see the run.")
+    elif pages:
         lines.append(
             f"Catalog: {pages.rstrip('/')}/pr/{args.pr}/ (live once the pages workflow finishes)"
         )
@@ -588,10 +604,15 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def cmd_drop(args: argparse.Namespace) -> int:
-    """Delete the current stage's tables (`SVERIFY_LAKE`): a closed PR's."""
-    root = lake()
+    """Delete a closed pull request's tables (`SVERIFY_LAKE`). The stage
+    (`STAGE`) must be `staging/pr-<n>` and the lake must lie inside it: a
+    misconfigured lake root never reaches the production tables (#5919)."""
+    root, stage = lake(), os.environ.get("STAGE", "")
+    if not re.fullmatch(r"staging/pr-\d+", stage) or f"/{stage}/" not in f"{root}/":
+        raise SystemExit(f"drop: {root} is not inside a preview stage (STAGE={stage!r})")
     if "://" not in root:
-        shutil.rmtree(root, ignore_errors=True)
+        if Path(root).exists():
+            shutil.rmtree(root)
     else:
         import pyarrow.fs as pafs
 
@@ -600,6 +621,9 @@ def cmd_drop(args: argparse.Namespace) -> int:
     print(f"dropped {root}")
     return 0
 
+
+SITE_MARK = ".sverify-catalog"
+"""The file that marks a folder as a catalog this script generated."""
 
 RESUME_ONLY = ("cursors", "table_ids", "digests")
 """Keys of the sink's contract record that only a resume reads: a source's
@@ -622,16 +646,17 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     # A site generated before may hold files this run no longer writes (a table's
     # data after `--data none`, a removed table's pages), and the pages workflow
     # publishes the whole folder: start from an empty one. Only a folder that is
-    # empty or an earlier site (it holds the files this script copies first) is
-    # cleared; any other is not the catalog's to delete.
+    # empty or marked as an earlier site is cleared; any other, and this
+    # template's own `catalog/` folder, is not the catalog's to delete (#5919).
     if out.exists() and any(out.iterdir()):
-        if not {"style.css", "query.js"} <= {p.name for p in out.iterdir()}:
+        if out.resolve() == CATALOG.resolve() or not (out / SITE_MARK).exists():
             raise SystemExit(
                 f"{out} holds files that are not a catalog: name an empty folder, "
                 "or the folder of an earlier catalog, in --out"
             )
         shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
+    (out / SITE_MARK).write_text("generated by scripts/lake.py catalog\n")
     shutil.copy(CATALOG / "style.css", out / "style.css")
     shutil.copy(CATALOG / "query.js", out / "query.js")
     cfg = config().get("table", {})
@@ -645,6 +670,13 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         if args.refresh and Path(args.refresh).exists()
         else None
     )
+    # The check describes today's pipelines. A node whose refresh failed has
+    # stored rows from an earlier plan, which those words don't describe (#5947).
+    failed = {
+        r["target"].split(":", 1)[1]
+        for r in (refreshed or {}).get("runs", [])
+        if r["exit"] and ":" in r["target"]
+    }
     root = lake()
     args.data = data_mode(args.data, args.stage)
     print(f"catalog: data {args.data}")
@@ -680,13 +712,21 @@ def cmd_catalog(args: argparse.Namespace) -> int:
                 "updated": freshness(changed),
                 "schema": [(f.name, str(f.type)) for f in arrow.schema],
                 "contract": None if contract is None else published(contract),
-                "words": contract_words(contract.node, checks) if contract else None,
+                "words": None
+                if contract is None or contract.node in failed
+                else contract_words(contract.node, checks),
                 "files": files,
                 "chart": chart_svg(arrow, meta["chart"]) if meta.get("chart") else "",
                 "chart_label": (meta.get("chart") or {}).get("label", ""),
                 "preview": rows_html(arrow) if files else "",
             }
         )
+    pipelines = config().get("pipeline", [])
+    # Each page has one file: a table named `index` or `status-gdp`, or two
+    # pipeline files with one stem, would overwrite another page (#5958).
+    pages = ["index.html", *(f"{e['name']}.html" for e in entries), *map(status_name, pipelines)]
+    if dupes := sorted({p for p in pages if pages.count(p) > 1}):
+        raise SystemExit(f"catalog: more than one page would be written to {', '.join(dupes)}")
     for e in entries:
         (out / f"{e['name']}.html").write_text(table_page(e, names, args))
         # The words of the check, less what it proves: the code's, not the rows'.
@@ -712,7 +752,6 @@ def cmd_catalog(args: argparse.Namespace) -> int:
                 indent=2,
             )
         )
-    pipelines = config().get("pipeline", [])
     now = datetime.now(UTC)
     for p in pipelines:
         (out / status_name(p)).write_text(status_page(p, entries, refreshed, checks, now, args))
@@ -749,7 +788,7 @@ def table_page(e: dict[str, Any], names: list[str], args: argparse.Namespace) ->
         query = f"""
 <h2>Query</h2>
 <p class="muted">Runs in your browser with DuckDB-WASM, on the table's Parquet files.</p>
-<textarea id="sql" rows="3" spellcheck="false">SELECT * FROM {e["name"]} LIMIT 50</textarea>
+<textarea id="sql" rows="3" spellcheck="false">SELECT * FROM {html.escape('"' + e["name"].replace('"', '""') + '"')} LIMIT 50</textarea>
 <button id="run">Run</button>
 <div id="result" class="scroll"></div>
 <script type="module">
@@ -805,7 +844,9 @@ def index_page(
 # status
 
 #: The schedules of the refresh workflow (`on.schedule`), read without a YAML parser.
-CRON = re.compile(r"""^\s*-\s*cron:\s*["']([^"']+)["']""", re.M)
+CRON = re.compile(
+    r"""^\s*-\s*cron:\s*(?:"([^"]+)"|'([^']+)'|([^\s#"'][^#\n]*?))\s*(?:#.*)?$""", re.M
+)
 
 
 def cron_values(field: str, lo: int, hi: int) -> set[int]:
@@ -815,7 +856,7 @@ def cron_values(field: str, lo: int, hi: int) -> set[int]:
     for part in field.split(","):
         base, _, step = part.partition("/")
         start, _, end = base.partition("-")
-        first, last = (lo, hi) if base == "*" else (int(start), int(end or start))
+        first, last = (lo, hi) if base == "*" else (int(start), int(end or (hi if step else start)))
         out |= set(range(first, last + 1, int(step or 1)))
     return out
 
@@ -853,7 +894,8 @@ def next_run(cron: str, now: datetime) -> datetime | None:
 
 def schedules() -> list[str]:
     path = ROOT / ".github" / "workflows" / "refresh.yml"
-    return CRON.findall(path.read_text()) if path.exists() else []
+    found = CRON.findall(path.read_text()) if path.exists() else []
+    return ["".join(g) for g in found]
 
 
 def status_name(p: dict[str, Any]) -> str:
@@ -874,7 +916,13 @@ def status_page(
     wrote and stores, the contract, and the next scheduled run. Everything
     comes from the files the refresh and the check already write."""
     file, refreshed = p["file"], refreshed or {}
-    runs = [r for r in refreshed.get("runs", []) if r["target"].split(":")[0] == file]
+    # A failed check names the files it failed on, and counts for each of them.
+    runs = [
+        r
+        for r in refreshed.get("runs", [])
+        if r["target"].split(":")[0] == file
+        or (r["target"] == "check" and file in r["result"].get("files", []))
+    ]
     if not runs:
         last = '<p class="muted">No refresh recorded yet.</p>'
     else:

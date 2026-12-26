@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -187,9 +188,16 @@ def test_refresh_then_catalog(env, tmp_path):
         for f in files
     )
 
+    # `drop` deletes only a preview stage's tables (#5919).
     done = lake("drop", env=env)
-    assert done.returncode == 0
-    assert not Path(env["SVERIFY_LAKE"]).exists()
+    assert done.returncode != 0
+    assert Path(env["SVERIFY_LAKE"]).exists()
+    staged = tmp_path / "staging" / "pr-7" / "lake"
+    shutil.copytree(env["SVERIFY_LAKE"], staged)
+    env = env | {"SVERIFY_LAKE": str(staged), "STAGE": "staging/pr-7"}
+    done = lake("drop", env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not staged.exists()
 
 
 def test_a_catalog_regenerated_without_data_leaves_no_old_file(env, tmp_path):
@@ -458,3 +466,20 @@ def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monke
     problems = lake_module().export_plans("pipelines/gdp.py", tmp_path / "plans")
     assert len(problems) == 2 and all("reads back as unproved" in p for p in problems)
     assert not list(tmp_path.glob("plans/*"))
+
+
+def test_the_status_page_reads_stepped_and_unquoted_schedules():
+    """A minute field `5/15` runs at 5, 20, 35 and 50, and a schedule needs no
+    quotes in YAML (#5960)."""
+    lake = lake_module()
+    assert lake.cron_values("5/15", 0, 59) == {5, 20, 35, 50}
+    found = lake.CRON.findall("    - cron: 17 5 * * *  # daily\n    - cron: '1 2 * * *'\n")
+    assert ["".join(g) for g in found] == ["17 5 * * *", "1 2 * * *"]
+
+
+def test_a_catalog_refuses_two_tables_for_one_page(env, tmp_path):
+    """A folder that isn't a catalog, such as the template's own `catalog/`, is
+    never cleared (#5919)."""
+    done = lake("catalog", "--out", str(ROOT / "catalog"), env=env)
+    assert done.returncode != 0
+    assert (ROOT / "catalog" / "style.css").exists()

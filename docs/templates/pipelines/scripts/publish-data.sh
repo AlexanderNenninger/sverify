@@ -19,7 +19,15 @@ if [ "$squash_after" -gt 100 ]; then
 fi
 cd _data
 
-git add -A
+# A run writes its own stage's folder (`STAGE`, as lake.yml sets it): a change
+# anywhere else fails the push instead of riding along (#5920).
+# (A stage with no files, a preview dropped before it ran, matches nothing.)
+git add -A -- "${STAGE:-.}" 2>/dev/null || true
+if [ -n "$(git status --porcelain --untracked-files=all | grep -v '^[AMDR] ' || true)" ]; then
+  echo "data: changes outside ${STAGE:-the data branch}:" >&2
+  git status --short >&2
+  exit 1
+fi
 if git diff --cached --quiet; then
   echo "data: nothing changed"
   exit 0
