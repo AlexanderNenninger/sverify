@@ -967,7 +967,7 @@ class Report:
     not shown finite there, its check stays written (`Rel.marks` with `ok`,
     #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
-    """Per engine whose generated table has a one-sided entry, whether the
+    """Per engine with a lowering, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
     it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None
     where the checker wrote none (an older one)."""

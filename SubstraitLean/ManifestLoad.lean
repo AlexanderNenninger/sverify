@@ -96,8 +96,12 @@ structure Loaded where
   manifests : List Manifest := []
   refused : List (String × String) := []
 
+/-- The loaded engines, as the per-plan answers read them. -/
+def Loaded.engines (l : Loaded) : List LoadedEngine :=
+  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view)⟩)
+
 /-- The loaded engines' tables, beside the built-in ones'. -/
-def Loaded.rows (l : Loaded) : List EngineProfile := l.manifests.filterMap (·.toRows)
+def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
 
 /-- One text's answer: the engine it names, if it can be read, and its manifest or why not. -/
 structure Loaded.Answer where
@@ -312,6 +316,19 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
   let table (e : String) : Option Lean.Json :=
     ((builtinManifests aBuild).find? (·.header.engine == e)).bind (·.lowering.map (·.tableJson))
   table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
+
+-- For every function a lowering lists, the printed lowering tells the per-plan answers what the compiled one
+-- tells them, also after the manifest is read back (#5020). No scale past 38 is stated.
+#guard letI := Boxes.Ambient.none
+  let fns := LoweringExport.unFns.map Functions.Ctor.un ++ LoweringExport.binFns.map Functions.Ctor.bin
+  builtinEntries.all fun e =>
+    match e.lowered, (Manifest.ofEntry aBuild e).lowering, (Manifest.decode (Manifest.ofEntry aBuild e).print.compress) with
+    | some l, some printed, .ok read =>
+      let missing (c : Functions.Ctor) := (Manifest.missingReason e.missing c).isSome
+      (fns.all fun c => missing c || (printed.view c == l.lowering.view c &&
+        (read.lowering.bind (·.view c)) == l.lowering.view c)) &&
+      (printed.view (.un (.dround 39))).isNone && fns.any fun c => printed.view.native c
+    | _, _, _ => false
 
 -- A function of the lowering that is unknown is named with its place.
 #guard (builtinManifests aBuild).all fun m =>

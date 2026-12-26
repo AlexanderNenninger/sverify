@@ -1939,7 +1939,7 @@ where
 limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
 keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
 `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
-engine with a marks theorem runs with marks (`LoweredEntry.marks`), and the others write every
+engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
 check. -/
 def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
