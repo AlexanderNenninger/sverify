@@ -10,8 +10,8 @@ sverify at load time, so the core can move without moving these.
 * `planned`: within the block, `Group.refresh` calls the callback once the
   routes are chosen, before any data moves; the CLI ends the time budget
   there.
-* `set_memory_limit`: DuckDB's `memory_limit` for the process's database,
-  with a directory to spill to (#783).
+* `memory_limit`: within the block, `SVERIFY_MEMORY_LIMIT` is the call's
+  (#783); the engine that applies it reads it when it next runs.
 
 And between the layers of the core (#730, `docs/layers.md`), where a lower
 one needs a higher one: the higher module registers itself when it loads.
@@ -116,27 +116,16 @@ def planned(callback: Callable[[], None]) -> Iterator[None]:
         PLANNED.reset(token)
 
 
-def set_memory_limit(limit: str) -> None:
-    """Give the process's DuckDB database `memory_limit` `limit` (`"2GB"`)
-    and a spill directory, now and whenever it opens again."""
-    from sverify import _duckdb
-
-    os.environ["SVERIFY_MEMORY_LIMIT"] = limit
-    _duckdb.apply_limits()
-
-
 @contextmanager
 def memory_limit(limit: str | None) -> Iterator[None]:
-    """`set_memory_limit(limit)` within the block, and what it was before
-    after it: a call of the command leaves the process as it found it."""
-    from sverify import _duckdb
-
+    """`SVERIFY_MEMORY_LIMIT` as `limit` (`"2GB"`) within the block, and what it
+    was before after it: a call of the command leaves the process as it found it."""
     if limit is None:
         yield
         return
     name = "SVERIFY_MEMORY_LIMIT"
     before = os.environ.get(name)
-    set_memory_limit(limit)
+    os.environ[name] = limit
     try:
         yield
     finally:
@@ -144,7 +133,6 @@ def memory_limit(limit: str | None) -> Iterator[None]:
             os.environ.pop(name, None)
         else:
             os.environ[name] = before
-        _duckdb.apply_limits()
 
 
 @dataclass(frozen=True)

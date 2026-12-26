@@ -383,6 +383,12 @@ Sverify's words claim no more than these theorems give
   no integer or decimal `SUM` of an aggregate leaves its type
   (`Rel.assumedSites_of_sumWraps`,
   [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - `proved_with_checks` also rests on the check of a `SUM` for the issues that
+    happen only where a `SUM` leaves its type (the answer's `rests_on`,
+    [#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)). Where
+    no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
+    happens (`check_unmarked_issues_sound`), so nothing more is trusted than
+    for the `SUM` itself.
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
@@ -578,7 +584,12 @@ Sverify's words claim no more than these theorems give
     strings hold fewer than 2³² bytes.
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
-    is a 64-bit integer (`Rel.sumRows`).
+    is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
+    the relation (`aggCap`), so a `COUNT` is below 2⁶³, and a double `SUM` or
+    `AVG` of values with a known range is at most 2⁶³ times the largest of
+    them. Where that rules out an overflow to infinity, the report lists no
+    check for it. An engine leaves its own check out only where its own range
+    shows the result finite ([float bounds](float-bounds.md)).
 
   No machine's memory holds more. Spark's ranking functions are tighter: they
   keep 32-bit counters (Spark v4.3.0, read from its source) and raise
@@ -833,6 +844,15 @@ Sverify's words claim no more than these theorems give
   properties it asserts: each write commits its rows and its record
   together, and nothing else writes its table (ruling 430). Sverify reads
   the record before and after the rows and resumes only if they agree.
+- A source recognised by a digest. A source that can't restore its table from a
+  cursor has its sink record a digest of the source's schema and rows
+  (`content_digest`). A restarted job whose first read has an equal digest
+  resumes from the sink, and sverify trusts that the contents are the same. The
+  digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
+  hashes of the rows. Different contents can share that sum, which is unlikely
+  by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
+  against someone who builds rows to collide. A different digest only costs a
+  recompute.
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is

@@ -1316,8 +1316,14 @@ abbrev Assumptions := List (Expr × Cstr)
 
 def KsHold (ks : Assumptions) (row : Row) : Prop := ∀ p ∈ ks, p.2.Holds (p.1.eval row)
 
-/-- `c`'s constraint when it is TRUE (`pos`) or not, as assumptions. -/
-def Expr.cstrs (pos : Bool) (c : Expr) : Assumptions := (c.normConst.cstr pos).toList
+/-- `c`'s constraint when it is TRUE (`pos`) or not, as assumptions: on the
+expression `c` compares with its constants folded, and on that expression as
+written where folding changes it. A branch reads it as written: in `abs(x)`,
+`CASE WHEN x < 0 THEN 0 - x ELSE x END`, of a product `i * CAST(1 AS DECIMAL(2, 1))` (#5642). -/
+def Expr.cstrs (pos : Bool) (c : Expr) : Assumptions :=
+  match c.normConst.cstr pos, c.cstr pos with
+  | some p, some q => if p.1 = q.1 then [p] else [p, q]
+  | p, q => p.toList ++ q.toList
 
 /-- `Expr.cstrs` without folding an `OR`, which states no constraint
 (`Expr.cstrs_csimp`): `normConst` would rebuild the whole chain of an
@@ -1335,13 +1341,21 @@ omit [Boxes.Ambient] in
 
 theorem KsHold.cons_cstrs {pos : Bool} {c : Expr} {ks : Assumptions} {row : Row}
     (ht : (c.eval row).isTrue = pos) (hks : KsHold ks row) : KsHold (c.cstrs pos ++ ks) row := by
+  have hn : ∀ p, c.normConst.cstr pos = some p → p.2.Holds (p.1.eval row) := fun _ hc =>
+    Expr.cstr_sound hc (by rwa [Expr.eval_normConst])
+  have hw : ∀ p, c.cstr pos = some p → p.2.Holds (p.1.eval row) := fun _ hc =>
+    Expr.cstr_sound hc ht
   intro p hp
-  simp only [List.mem_append, Expr.cstrs] at hp
-  rcases hp with hp | hp
-  · cases hc : c.normConst.cstr pos with
-    | none => simp [hc] at hp
-    | some sk => simp only [hc, Option.toList_some, List.mem_singleton] at hp; subst hp;
-                 exact Expr.cstr_sound hc (by rwa [Expr.eval_normConst])
+  rcases List.mem_append.mp hp with hp | hp
+  · unfold Expr.cstrs at hp
+    split at hp
+    · split at hp <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      · subst hp; exact hn _ ‹_›
+      · rcases hp with rfl | rfl
+        · exact hn _ ‹_›
+        · exact hw _ ‹_›
+    · simp only [List.mem_append, Option.mem_toList] at hp
+      exact hp.elim (hn p) (hw p)
   · exact hks p hp
 
 /-! ### Alternatives (#702)
