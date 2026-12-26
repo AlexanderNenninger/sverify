@@ -817,8 +817,9 @@ class _Checker:
         res.deterministic = report.deterministic and opened is not None and not opened
         if not report.deterministic:
             res.notes.append(
-                "rows may tie in an ORDER BY of a window or ordered aggregate, so "
-                f"{self.engine.title} picks the order: a test that depends on it is not proved"
+                "two runs may give different results: rows may tie where the query picks "
+                f"among them, or {self.engine.title} picks a value the semantics leaves open. "
+                "A test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
         engine_open = self._engine_open(report)
