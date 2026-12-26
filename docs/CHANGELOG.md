@@ -456,10 +456,12 @@ same.
 #### Snowflake: `-0.0` and `0.0` in window keys and sorts
 
 Where a `FLOAT` column holds both `-0.0` and `0.0` and is a window's partition key or a sort key, a query can return
-wrong rows on Snowflake, some of them reported as proved ([#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)). sverify's semantics treats the two as
-equal. This affects `ROW_NUMBER`, removing duplicates with it, `RANK`, `DENSE_RANK`, running sums, and a sort with
-further keys or a `LIMIT`. `GROUP BY`, `DISTINCT` and joins are not affected. 0.12.1 does the same. Use a key without
-the sign, for example `(t.x == 0).ifelse(0.0, t.x)` in Ibis in place of `t.x`.
+wrong rows on Snowflake, some of them reported as proved
+([#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)). sverify's semantics treats the two as equal. This
+affects `ROW_NUMBER`, removing duplicates with it, `RANK`, `DENSE_RANK`, running sums, and a sort with further keys or a
+`LIMIT`. An aggregate with `DISTINCT` is affected too, such as `SUM(DISTINCT v)`, where it is grouped by such a column
+or taken over it. Other aggregates in a `GROUP BY`, `SELECT DISTINCT` and joins are not affected. 0.12.1 does the same.
+Use a key without the sign, for example `(t.x == 0).ifelse(0.0, t.x)` in Ibis in place of `t.x`.
 
 ### Other known issues
 
