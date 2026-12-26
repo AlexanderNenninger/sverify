@@ -136,6 +136,18 @@ def test_a_wrong_run_under_the_default_semantics_is_a_finding(monkeypatch):
     assert {f.oracle for f in findings} == {f"portable:{e}" for e in fuzz.ENGINES}
 
 
+@pytest.mark.parametrize(("top", "agree"), [(2**63 - 1, True), (2**40, False)])
+def test_a_portable_mean_is_rounded_only_beyond_the_doubles_integers(top, agree):
+    """It adds the integers as doubles, exactly while the sum stays below 2**53 (D35, #1608)."""
+    query = Query("SELECT AVG(i) AS c0 FROM t AS q", {"c0": fuzz.DOUBLE})
+    rows = {"t": [(x, None, None, None, None, None) for x in (top, top, -top, -top, 3)]}
+
+    def same(portable):
+        return fuzz.rows_agree("duckdb", query, rows, [(0.6,)], [(0.2,)], portable=portable)
+
+    assert (same(True), same(False)) == (agree, False)
+
+
 def test_proved_postconditions_are_checked_on_the_output():
     q = Query("SELECT i AS c0 FROM t AS q WHERE i > 0", {"c0": fuzz.INT})
     rows = {"t": [(1, None, None, None, None, None), (-1, None, None, None, None, None)]}

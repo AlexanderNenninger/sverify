@@ -638,6 +638,25 @@ def sum_slack(sql: str, tables: Mapping[str, list[tuple]]) -> float:
     return len(terms) * sum(x * 2.0**-53 for x in terms)
 
 
+def average_slack(sql: str, tables: Mapping[str, list[tuple]]) -> dict[int, float]:
+    """How far the output columns that are an `AVG` of integers may be from the exact
+    mean where it is added as doubles, as the portable semantics does: not at all while
+    `n · max |x| ≤ 2⁵³` (D35, amended for #1608), else by the rounding of n terms and of
+    each term's cast. No query has more rows than the tables' cross join."""
+    cells = (v for rows in tables.values() for row in rows for v in row)
+    top = max((abs(v) for v in cells if type(v) is int), default=0)
+    n = math.prod(len(rows) + 1 for rows in tables.values())
+    if n * top <= 2**53:
+        return {}
+    doubles = {c for cols in TABLES.values() for c, ty in cols.items() if ty == DOUBLE}
+    items = [e.unalias() for e in sqlglot.parse_one(sql, dialect="duckdb").expressions]
+    return {
+        i: (n + 1) * top * 2.0**-53
+        for i, e in enumerate(items)
+        if isinstance(e, exp.Avg) and e.this.name not in doubles
+    }
+
+
 def may_overflow(value: object, sql: str, tables: Mapping[str, list[tuple]]) -> bool:
     """Whether `value` is an infinity or a NaN that a sum may give by leaving the
     double range part-way (duckdb-sum-partial-overflow): the report leaves that
@@ -874,17 +893,20 @@ def rows_agree(
     lean: Sequence[tuple],
     got: Sequence[tuple],
     own_sql: bool = False,
+    portable: bool = False,
 ) -> bool:
     """Whether an engine's rows are Lean's, the `sum_columns` up to the order it adds
     doubles in (`sum_slack`; ruling 236, amendments D and G). For the engine's
     `own_sql`, which has no written check, they may also overflow part-way
-    (`may_overflow`; amendment F)."""
+    (`may_overflow`; amendment F). A `portable` run may round a mean of large integers
+    (`average_slack`)."""
     if adds_doubles(query.sql, lean):
         ADDED.append(query.sql)
     cells = _cells(lean, got, query.ordered)
     if cells is None:
         return False
-    apart = [c for c in cells if not _same(*c[1:])]
+    means = average_slack(query.sql, tables) if portable else {}
+    apart = [(i, a, b) for i, a, b in cells if not _same(a, b, means.get(i, 0.0))]
     if not apart:
         return True
     sums = sum_columns(query.sql)
@@ -1070,7 +1092,7 @@ def check(
                 if named_issue(e) is None and "sverify:" not in str(e):
                     found(f"portable:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
-            if not rows_agree(engine, query, s.tables, lean, got):
+            if not rows_agree(engine, query, s.tables, lean, got, portable=True):
                 found(f"portable:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
     if "tlp" in oracles and query.base and query.tlp_pred:
         p = query.tlp_pred
