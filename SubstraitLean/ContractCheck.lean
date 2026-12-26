@@ -179,10 +179,7 @@ def typeEnv : Nat → Json → AVal
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
 
-def schemaEnv (schema : Json) : List AVal :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (typeEnv 8)
-  | none => []
+def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
 /-- A type without its `typeVariationReference`s, which sverify doesn't read
 and producers may leave out or spell `0`. -/
@@ -193,10 +190,7 @@ partial def dropVariations : Json → Json
   | j => j
 
 /-- A `baseSchema`'s column types, each with its nullability. -/
-def schemaTypes (schema : Json) : List Json :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map dropVariations
-  | none => []
+def schemaTypes (schema : Json) : List Json := (columnTypes schema).map dropVariations
 
 /-- A `baseSchema`'s column types, each with its nullability, and its column
 names: what two reads of one table must agree on (#3604). The names too

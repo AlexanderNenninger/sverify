@@ -258,10 +258,12 @@ partial def typeKind (ty : Json) : Kind :=
   == .opaque
 #guard typeKind .null == .other
 
-def schemaKinds (schema : Json) : List Kind :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map typeKind
-  | none => []
+/-- The column types of a `baseSchema`, or of an entry of `Tables`; none where it has no list. -/
+def columnTypes (schema : Json) : List Json :=
+  (((schema.getObjVal? "struct").toOption.bind
+    (·.getObjValAs? (Array Json) "types" |>.toOption)).getD #[]).toList
+
+def schemaKinds (schema : Json) : List Kind := (columnTypes schema).map typeKind
 
 /-- An argument type of a function signature (Substrait's short type names). -/
 inductive ArgSig where
@@ -607,10 +609,7 @@ def unsignedType (ty : Json) : Bool :=
   intTags.any fun (k, _) =>
     ((field? ty k).bind (field? · "typeVariationReference")).any (·.getNat?.toOption != some 0)
 
-def schemaBits (schema : Json) : List Nat :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map intBits
-  | none => []
+def schemaBits (schema : Json) : List Nat := (columnTypes schema).map intBits
 
 /-- Is this a floor remainder of two expressions (`Expr.floorModOf`)? -/
 def _root_.Substrait.Expr.isFloorMod : Expr → Bool
@@ -697,8 +696,7 @@ def declaredProjectBits (tables : Tables) (eb : List Nat → Expr → Nat) (bs :
   let declared : List Json :=
     if tables.any (·.1.startsWith "$projectBits ") then
       match tables.lookup (projectBitsKey es) with
-      | some (_, s) => ((s.getObjValAs? Json "struct").toOption.bind
-          (·.getObjValAs? (Array Json) "types" |>.toOption)).map Array.toList |>.getD []
+      | some (_, s) => columnTypes s
       | none => []
     else []
   es.zipIdx.map fun (e, i) => ((declared[i]?).bind intTagBits?).getD (eb bs e)
@@ -3479,25 +3477,40 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
 `Expr.colBits` gives another (`projectBitsKey`): a `TINYINT` constant is 8
 bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
-expressions share an entry; where their widths differ, `colBits` holds. -/
+expressions share an entry; where their widths differ, `colBits` holds. A `BIGINT`
+column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
+reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
+cast's 64 bits then hold for both: too wide for the column (#2284). -/
 def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P Unit := do
   let key := projectBitsKey es
   let prev := (← get).lookup key
-  let ds : List (Option Nat) := (ejs.zip es).map fun (j, e) =>
-    (declaredIntBits? j).filter (· != e.colBits bits)
+  let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
+    (declaredIntBits? j, e.colBits bits)
+  let ds := widths.map fun (d, b) => d.filter (· != b)
   if prev.isNone && ds.all (·.isNone) then return
   let ds := match prev with
     | some (_, s) =>
-      let pk : List Json := ((s.getObjValAs? Json "struct").toOption.bind
-        (·.getObjValAs? (Array Json) "types" |>.toOption)).map Array.toList |>.getD []
-      ds.zipIdx.map fun ((d : Option Nat), (i : Nat)) =>
-        if (pk[i]?).bind intTagBits? == d then d else none
+      let pk := columnTypes s
+      widths.zipIdx.map fun (((d, b), i) : (Option Nat × Nat) × Nat) =>
+        ((pk[i]?).bind intTagBits?).filter (· == d.getD b)
     | none => ds
   let ty : Option Nat → Json
     | some n => Json.mkObj [(intTagFor n, Json.mkObj [])]
     | none => Json.mkObj []
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (ds.map ty).toArray)])]) :: ·)
+
+-- `CAST($0 AS BIGINT)` of an `INTEGER`, then `$0`: a `BIGINT` agrees, an `INTEGER` doesn't.
+#guard
+  let column := Json.mkObj [("selection", Json.mkObj [])]
+  let wide := Json.mkObj [("cast", Json.mkObj
+    [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
+  let bits (second : Nat) : Option (List Nat) :=
+    match (do recordDeclaredBits [32] [wide] [.field 0]
+              recordDeclaredBits [second] [column] [.field 0] : P Unit).run [] with
+    | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits [32] [.field 0])
+    | .error _ => none
+  bits 64 == some [64] && bits 32 == some [32]
 
 /-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
 (`projectKey`). Projections with the same expressions share an entry; where
