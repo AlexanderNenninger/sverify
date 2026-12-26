@@ -21,6 +21,7 @@ Feed.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -69,10 +70,10 @@ from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
 from sverify.io._common import (
     ColumnStats,
     Contract,
+    LastRecord,
     SinkWrite,
     _TableSource,
     filter_rows,
-    last_record,
     public_uri,
     q,
 )
@@ -217,6 +218,10 @@ CDF_KEY = "delta.enableChangeDataFeed"
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
 
 
+#: Why a maintenance's record names no state of the table (`_last_commit`).
+_OUTDATED = "a compaction or a vacuum by sverify 0.12.1 or older left an outdated record (#5766)"
+
+
 def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]]:
     """The commits of the log up to version `upto` (default: the latest), from
     the latest back: the `commitInfo` of each, with its `version` and its
@@ -255,21 +260,51 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
     return None
 
 
-def _last_contract(dt: DeltaTable, upto: int | None = None) -> Contract | None:
-    """The contract the last sverify commit up to version `upto` (default:
-    every commit) recorded."""
-    return last_record(_history(dt, upto), _recorded, lambda c: True).record
+def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
+    """The transaction `(app_id, epoch)` of a commit that wrote a sink's rows, or
+    None."""
+    txn = next((a["txn"] for a in commit["actions"] if "txn" in a), None)
+    return None if txn is None else Transaction(txn["appId"], txn["version"])
+
+
+def _last_commit(dt: DeltaTable, upto: int | None = None) -> LastRecord[dict[str, Any], Contract]:
+    """The last commit up to version `upto` (default: every commit) that recorded
+    a contract with its transaction, as every write of a sink does. A compaction
+    or a vacuum by 0.12.1 or older recorded the contract it had read before, also
+    over what another job wrote since (#5766), and has no transaction. Only where
+    the log has no other record is the newest of those taken (`_outdated`)."""
+    walked: list[dict[str, Any]] = []
+    found = None
+    for commit in _history(dt, upto):
+        walked.append(commit)
+        if (record := _recorded(commit)) is None:
+            continue
+        found = found or LastRecord(record, list(walked), kept=True)
+        if _transaction(commit) is not None:
+            return LastRecord(record, walked, kept=True)
+    return found or LastRecord(None, walked, kept=True)
+
+
+def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> bool:
+    """Whether `last` is a maintenance's record from before the table's last
+    write, whose transaction has `epoch` (None: not known)."""
+    if last.record is None or epoch is None or _transaction(last.walked[-1]) is not None:
+        return False
+    return last.record.epoch != epoch
 
 
 def _last_state(
-    dt: DeltaTable, at: Callable[[int], DeltaTable]
+    dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
 ) -> tuple[Contract | None, str | None]:
     """The contract the last sverify commit recorded, and why the table may no
     longer hold the state it names; None: it does, since every later commit
-    changes no rows. `at` opens the table at a version."""
-    last = last_record(_history(dt), _recorded, lambda c: True)
+    changes no rows. `at` opens the table at a version, and `epoch` is its last
+    transaction's, where the sink is known."""
+    last = _last_commit(dt)
     if last.record is None:
         return None, None
+    if _outdated(last, epoch):
+        return last.record, _OUTDATED
     *later, own = last.walked
     return last.record, _changed_since(dt, own["version"], later, at)
 
@@ -757,7 +792,7 @@ class DeltaSource(_TableSource):
             The contract a `DeltaSink` stored in the commit metadata, or None
             if no commit has one.
         """
-        return _last_contract(self.table(), version)
+        return _last_commit(self.table(), version).record
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
         return store_uses(self, self.storage_options, access)
@@ -775,8 +810,12 @@ class DeltaSource(_TableSource):
             The stored state, or None if another writer changed rows after
             the sink's last commit.
         """
-        dt = self.table()
-        c, changed = _last_state(dt, self.table)
+        return self._stored(self.table())
+
+    def _stored(self, dt: DeltaTable, epoch: int | None = None) -> Stored | None:
+        """`stored`, of the table `dt`. With the `epoch` of its last transaction,
+        a record from before it is none."""
+        c, changed = _last_state(dt, self.table, epoch)
         if c is None or changed is not None:
             return None
         where_key = public_uri(self.uri)
@@ -784,15 +823,15 @@ class DeltaSource(_TableSource):
         return Stored.of(where, where_key, c, _read(dt))
 
     def _record_version(self) -> int | None:
-        last = last_record(_history(self.table()), _recorded, lambda c: True)
+        last = _last_commit(self.table())
         return None if last.record is None else last.walked[-1]["version"]
 
     def _last_change(self) -> str:
         dt = self.table()
-        *later, own = last_record(_history(dt), _recorded, lambda c: True).walked
+        *later, own = _last_commit(dt).walked
         at = own["version"]
         changes = (c for c in later if _changed_since(dt, at, [c], self.table))
-        c = next(changes, later[0])
+        c = next(changes, later[0] if later else own)
         if "operation" not in c or "timestamp" not in c:  # both are the writer's to give
             return f"v{c['version']}"
         when = datetime.fromtimestamp(c["timestamp"] / 1000, UTC)
@@ -1135,9 +1174,9 @@ class DeltaSink(_TableSink[DeltaTable]):
     open. `checkpoint_interval` and `log_retention` set the table's
     checkpoint interval and how long its log is kept; `compact_every`
     compacts the table (`maintain`) after every so many writes, and
-    `vacuum_retention` then removes the files it replaced. Maintenance
-    commits carry the contract, and a restarted job resumes past them, as it
-    does past another writer's `OPTIMIZE` or `VACUUM`.
+    `vacuum_retention` then removes the files it replaced. A restarted
+    job resumes past these commits, as it does past another writer's
+    `OPTIMIZE` or `VACUUM`.
 
     Args:
         uri: The sink table's location: a path, or a URI such as `s3://...`
@@ -1262,9 +1301,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         return store_uses(self, self.storage_options, access)
 
     def _stored(self) -> Stored | None:
-        if self._table() is None:
+        dt = self._table()
+        if dt is None:
             return None
-        return self.source().stored()
+        source = self.source()
+        return source._stored(dt, self._epoch_of(dt))
 
     def _table(self) -> DeltaTable | None:
         options = resolve(self.storage_options)
@@ -1358,13 +1399,13 @@ class DeltaSink(_TableSink[DeltaTable]):
         return table.transaction_version(self.app_id)
 
     def _contract_of(self, table: DeltaTable) -> Contract | None:
-        return _last_contract(table)
+        return _last_commit(table).record
 
     def _head_of(self, table: DeltaTable) -> tuple[int | None, Contract | None, bool]:
         done = self._epoch_of(table)
         if done is None:
             return None, None, True
-        record, changed = _last_state(table, self.source().table)
+        record, changed = _last_state(table, self.source().table, done)
         self._changed = changed or ROWS_CHANGED
         return done, record, changed is None
 
@@ -1374,9 +1415,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         vacuum_retention: Duration | None = None,
     ) -> dict[str, object]:
         """Compact the table's small files, and with `vacuum_retention`,
-        remove the files no version newer than that needs. The commits record the
-        contract of the sink's last commit, if no other writer changed rows
-        since, so a restarted job resumes past them.
+        remove the files no version newer than that needs. A restarted job
+        resumes past these commits, as they change no rows. A commit before them
+        records the contract of the sink's last commit again, if no other writer
+        changed rows since, so that the log keeps it (`log_retention`).
 
         Args:
             vacuum_retention: How old a version may be and still be read, a
@@ -1390,27 +1432,57 @@ class DeltaSink(_TableSink[DeltaTable]):
             files the vacuum removed (`"vacuumed"`); empty if the table does
             not exist.
         """
+        self._record_again()
+        return self._compacted(vacuum_retention)
+
+    def _compacted(self, vacuum_retention: Duration | None) -> dict[str, object]:
+        """`maintain` without the record. Its commits carry none: delta-rs puts a
+        compaction on top of what another job committed meanwhile, whatever its
+        `max_commit_retries`, and the older record would then name the newer rows
+        (#5766)."""
         retention = None if vacuum_retention is None else duration(vacuum_retention)
         dt = self._table()
         if dt is None:
             return {}
-        record, changed = _last_state(dt, self.source().table)
-        commit = None
-        if record is not None and changed is None:
-            commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
-        out: dict[str, object] = {"optimize": dt.optimize.compact(commit_properties=commit)}
+        out: dict[str, object] = {"optimize": dt.optimize.compact()}
         if retention is not None:
             dt = DeltaTable(self.uri, storage_options=resolve(self.storage_options))
             out["vacuumed"] = dt.vacuum(
                 retention_hours=math.ceil(retention.total_seconds() / 3600),
                 dry_run=False,
                 enforce_retention_duration=False,
-                commit_properties=commit,
             )
         return out
 
+    def _record_again(self) -> None:
+        """Commit the sink's last record again, on the very version it was read
+        with: where a commit of the maintenance writes a checkpoint, delta-rs
+        drops the log's commits past `log_retention`, the record's among them."""
+        if (dt := self._table()) is None:
+            return
+        last, epoch = _last_commit(dt), self._epoch_of(dt)
+        if last.record is None or _outdated(last, epoch):
+            return
+        *later, own = last.walked
+        if later and _changed_since(dt, own["version"], later, self.source().table):
+            return
+        txn = _transaction(own)
+        if txn is None and epoch is not None:
+            txn = Transaction(self.app_id, epoch)
+        with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
+            dt.create_write_transaction(
+                [],
+                mode="append",
+                schema=dt.schema(),
+                commit_properties=CommitProperties(
+                    custom_metadata={METADATA_KEY: last.record.to_json()},
+                    app_transactions=None if txn is None else [txn],
+                    max_commit_retries=0,
+                ),
+            )
+
     def _maintain(self) -> None:
-        self.maintain(vacuum_retention=self.vacuum_retention)
+        self._compacted(self.vacuum_retention)  # the write before it has the record
 
     def _set_properties(self, dt: DeltaTable) -> DeltaTable:
         """Give the table the sink's table properties, where it lacks them;
