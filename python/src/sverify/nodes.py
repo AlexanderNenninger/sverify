@@ -187,7 +187,11 @@ class Node:
         self._stage: _Stage | None = None
         self._again: str | None = None
         """Why the stage was dropped, to start over (`_drop`)."""
-        self._plan: str | None = None
+        self._plan: tuple[ir.Table, str] | None = None
+        """The plan of an expression (`_computes`)."""
+        self._now: tuple[ir.Table, dict[str, ibis.Schema]] | None = None
+        """What the last refresh computed, and the schema of each table it read, once one
+        isn't the schema that the node was built over; None before that."""
 
     def __repr__(self) -> str:
         cols = ", ".join(f"{n}: {t}" for n, t in self.schema.items())
@@ -195,8 +199,9 @@ class Node:
 
     @property
     def schema(self) -> ibis.Schema:
-        """The node's columns and their types, known when the node is built."""
-        return self._expr.schema()
+        """The node's columns and their types, known when the node is built.
+        A refresh updates them after a source's schema changed."""
+        return (self._expr if self._now is None else self._now[0]).schema()
 
     @property
     def internal_plan(self) -> str:
@@ -212,10 +217,11 @@ class Node:
 
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
-        if self._plan is None:
+        expr = self._computes()
+        if self._plan is None or self._plan[0] is not expr:
             # The clock as a read of the context, as the verifier reads it (#4502 Z27).
-            self._plan = written_plan(plan_json_over({}, self._query()._expr))
-        return self._plan
+            self._plan = expr, written_plan(plan_json_over({}, expr))
+        return self._plan[1]
 
     def _digest(self, semantics: str) -> str:
         """The digest of `internal_plan` for a document about the node, made without opening
@@ -661,6 +667,31 @@ class Node:
         """The node whose expression this node's stage computes."""
         return self
 
+    def _computes(self) -> ir.Table:
+        """The expression this node's stage computes: over the schemas that the
+        node was built over, or that the last refresh read (#5932)."""
+        return self._query()._expr if self._now is None else self._now[0]
+
+    def _reads(self, leaf: Node) -> ibis.Schema:
+        """The schema this node's stage reads `leaf` with."""
+        return leaf._expr.schema() if self._now is None else self._now[1][leaf.name]
+
+    def _follow(self, stage: _Stage, leaves: Sequence[Node]) -> None:
+        """Take over the schemas that `stage` read, once one has other columns or
+        types than the node was built over."""
+
+        def types(schema: ibis.Schema) -> dict[str, Any]:
+            return {c: t.copy(nullable=True) for c, t in schema.items()}
+
+        read = {n.name: ibis.Schema.from_pyarrow(stage.pipe.con.schema(n.name)) for n in leaves}
+        if self._now is None and all(
+            types(read[n.name]) == types(n._expr.schema()) for n in leaves
+        ):
+            return
+        query = stage.view.query
+        assert not isinstance(query, str)
+        self._now = query, read
+
     def _leaves(self) -> list[Node]:
         """The sources and stored nodes this node's stage reads."""
         out: list[Node] = []
@@ -789,6 +820,7 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
+            self._follow(self._stage, leaves)
             lines = [out.started]
             if not first or (out.started or "").startswith("resumed"):
                 for name, src in self._stage.pipe.sources.items():
@@ -1503,11 +1535,16 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
-def _named_anew(record: Contract | None) -> bool:
+def _named_anew(view: IncrementalView, record: Contract | None) -> bool:
     """Whether every source `record` names starts over with each process, such
     as a table in memory: its digest is in the record. Each restart may find
-    other rows there, so a node over those alone is replaced without a word."""
-    return record is not None and set(record.sources) <= set(record.digests)
+    other rows there, so a node over those alone is replaced without a word.
+    Not so where `view` reads a stored node: its sources may last."""
+    from sverify.io._sink import _Kept
+
+    if record is None or any(isinstance(s, _Kept) for s in view.pipeline.sources.values()):
+        return False
+    return set(record.sources) <= set(record.digests)
 
 
 def _compared(view: IncrementalView, stored: Stored, missing: pa.Table | None) -> str:
@@ -1541,7 +1578,7 @@ def _check_set_aside(
     The result is of the sources as they are now, so a row that new data
     changed since stops it too."""
     record = sink.contract()
-    if _named_anew(record):
+    if _named_anew(view, record):
         return
     missing = view._missing(stored.table)
     reads = sorted(view.versions)
@@ -1575,7 +1612,7 @@ def _check_set_aside(
 def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     """The record of `sink` was set aside (`why`), and its rows can't be read
     back to compare them (ruling 525, R3)."""
-    if _named_anew(sink.contract()):
+    if _named_anew(view, sink.contract()):
         return
     says = "its rows can't be read back, so they weren't compared"
     view.resumed = f"computed: {why}; {says}"
@@ -2724,12 +2761,14 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
     """Follow a source that a node's commit numbered anew (`_align`: another
     job recorded the same contents at a higher version, or others at this one).
-    The rows are the same, and it serves its latest number alone."""
+    The rows are the same, and it serves its latest number alone. A stored node
+    may be one that others read from memory (`_Kept`)."""
     for n in order:
         for leaf in n._leaves():
-            if isinstance(leaf, _Source) and id(leaf) in pins:
-                state = getattr(leaf.source, "_state", None)
-                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
+            src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
+            number = getattr(src, "_number", None)
+            if id(leaf) in pins and number is not None:
+                pins[id(leaf)] = number() or pins[id(leaf)]
 
 
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:

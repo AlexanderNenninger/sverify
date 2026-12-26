@@ -344,7 +344,7 @@ PLUGIN = EnginePlugin(
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER,
+        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
     ),

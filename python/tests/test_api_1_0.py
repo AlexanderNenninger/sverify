@@ -45,7 +45,7 @@ def _public(base: type) -> list[type]:
 
 def test_every_error_has_its_own_snake_case_code() -> None:
     errors = _public(SverifyError)
-    assert len(errors) == 24
+    assert len(errors) == 25
     codes = {c.code for c in errors if c is not SverifyError}
     assert len(codes) == len(errors) - 1
     assert all(re.fullmatch(r"[a-z]+(_[a-z]+)*", c) for c in codes), codes

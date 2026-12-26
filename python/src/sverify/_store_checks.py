@@ -53,6 +53,21 @@ CASES: dict[str, tuple[pa.Table, list[int]]] = {
 #: nested keys (ruling 403, amendment D, D-3).
 FLAT = ("doubles", "strings", "two columns", "no rows")
 
+#: Values an engine's hash can take for one another, though a query tells them
+#: apart (#6086).
+ALIKE: dict[str, list[pa.Array]] = {
+    "NULL and the empty list": [pa.array([v], pa.list_(pa.int64())) for v in (None, [], [None])],
+    "where a list ends": [
+        pa.array([v], pa.list_(pa.list_(pa.int64()))) for v in ([[1], [2]], [[1, 2]], [[1, 2], []])
+    ],
+    "NULL and the empty map": [
+        pa.array([v], pa.map_(pa.int64(), pa.int64())) for v in (None, [], [(1, None)])
+    ],
+    "NULL and a struct of NULL": [
+        pa.array([v], pa.struct([("a", pa.int64())])) for v in (None, {"a": None})
+    ],
+}
+
 #: A condition in DuckDB's SQL with DuckDB's meaning, by a table and the values
 #: of `x` it keeps: NaN is above every number, `//` divides integers.
 CONDITIONS: tuple[tuple[str, pa.Table, list[object]], ...] = (
@@ -249,6 +264,10 @@ def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
             if other != t:
                 same = (lambda o=other, d=digest: store.content_digest(o) == d, False)
                 yield f"{case}, {what}", ("content_digest", *same)
+    for case, values in ALIKE.items():
+        one, *others = (store.content_digest(pa.table({"k": v})) for v in values)
+        if one is not None:
+            yield case, ("content_digest", lambda d=one, o=others: d in o, False)
     for where, t, kept in CONDITIONS:
         if store.filter_rows(t, where) is not None:
             want = (t.schema, Counter(value_key((x,)) for x in kept))
