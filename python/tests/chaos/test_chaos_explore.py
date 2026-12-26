@@ -15,9 +15,10 @@ finds new ones.
 
 `SVERIFY_CHAOS_EXAMPLES` sets the budget (default 200; `poe test-chaos` runs
 2000): that many runs of the first test, and a quarter for each setting of the
-other. `SVERIFY_CHAOS_SEED` repeats a run. `--hypothesis-show-statistics` prints
-how many scripts stopped after each kind of event. CI runs the tests marked
-`in_ci`: a few fixed orders, and those of the issues that `_events` lists.
+other. `SVERIFY_CHAOS_SEED` repeats a run. A run ends by printing how many scripts
+failed as an open issue does, and how the refreshes after each kind of event ended.
+CI runs the tests marked `in_ci`: a few fixed orders, and those of the issues that
+`_events` lists.
 """
 
 from __future__ import annotations
@@ -26,10 +27,11 @@ import os
 import secrets
 import shutil
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 import pytest
-from hypothesis import HealthCheck, event, given, note, seed, settings
+from hypothesis import HealthCheck, given, note, seed, settings
 from hypothesis import strategies as st
 
 from _events import (
@@ -122,6 +124,8 @@ def play_in(name: str, script) -> Timeline:
 def explore(scenario, name: str, max_examples: int, number: int) -> None:
     """Play random scripts, the same ones for the same `number`. One with the
     events of an open issue may fail."""
+    ends: Counter[str] = Counter()
+    scenario["ends"] = ends
 
     @seed(number)
     @settings(
@@ -140,10 +144,11 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
                     f"def test_it():\n    play_in({name!r}, {script!r})\n"
                 )
                 raise
-            event(f"known: #{issue}")
+            ends[f"script failed as #{issue} does"] += 1
         else:
-            for last, end in world.ends:
-                event(f"after {last}: {end}")
+            ends["script left every table right"] += 1
+            for (last, end), n in world.ends.items():
+                ends[f"refresh after {last}: {end}"] += n
 
     scripts()
 
