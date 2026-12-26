@@ -1,0 +1,18 @@
+{
+  "id": "F553",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A run realizes a verdict where every outcome the run can give lies in the set the verdict's profile allows for the plan it was proved about. Three runs meet it: a portable run (the plan with its shims, `Engine.Sound`), an exact run (the plan as written under the portable verdict, decided per plan by `Request.exactRoute`, named by the engine in `exactRuns`) and an own-verdict run (the plan as written under the engine's own profile, which must describe the engine with no guard, raises included; `ownVerdict`). `lift.ownVerdict` is refused in a manifest from outside.",
+  "issues": [
+    5021,
+    4928,
+    3811
+  ],
+  "amends": [
+    "F451"
+  ],
+  "source": "fable-ruling-553-5021-a-run-realizes-a-verdict.md",
+  "note": "Asked by the coordinator for #4928's section on native runs; it fixes the statement the maintainer and the theory advisor proposed on 2026-12-21 and replaces that section's table of two routes. Read in full: rulings 418 and 451, ruling 478's opening and amendments D, G, H and K; not read: ruling 375's note and any proof; nothing built. DuckDB meets the own-verdict run (F375: it raises where its profile does). Polars does not, since `Profile.polars` keeps the portable profile's raises where an unguarded run wraps (F418). Amends F451's Z3: `ownVerdict` is a field of the engine's profile and of the manifest's `lift` section (#5014), and an own table whose rows are all proved or refused is not enough for it, since the profile's error side must also be the engine's; no theorem states that for an engine from outside, so the reader refuses it there, at schema 1 too (#5649). `exactRuns` from outside is accepted at schema 1 and reaches a route once a loaded engine's per-plan answers are computed from its manifest (#5020). The same ruling finds that equal footing (U-2026-12-21-tier-1-engines-equal-footing) is not met while a loaded engine gets the cautious per-plan answers, and makes closing that the first part of #5020, with no theorem's statement changed. What a manifest from outside may claim at schema 1 is stated beside it in docs/design/4928-manifest-schema.md. Which runs 1.0 asks of each engine is the maintainer's, U-2026-12-25-exact-runs-at-1-0."
+}

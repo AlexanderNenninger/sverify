@@ -64,8 +64,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sverify._enums import plain
 from sverify._lineage import Tracer
 from sverify._meta import VERSION
+from sverify._plugins import declared_types
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
 from sverify.io._secrets import Secret, refuse_cleartext
@@ -227,11 +229,9 @@ def column_lineage(expr: Any, datasets: Mapping[str, tuple[str, str]]) -> dict[s
 # -- the sverify_contract facet --------------------------------------------------
 
 
-def contract_facet(
-    node: Node, entry: StageRefresh | None = None, *, plan: bool = True
-) -> dict[str, Any] | None:
-    """The `sverify_contract` facet of a node with a contract, after the
-    refresh `entry`; None for a node without one. With `plan`, it carries
+def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
+    """The `sverify_contract` facet of a node with a contract, without a
+    refresh's fields; None for a node without one. With `plan`, it carries
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
@@ -282,7 +282,7 @@ def contract_facet(
         export = _export(report)
         if export is not None:
             facet["substrait"] = export
-    return facet if entry is None else _with_refresh(facet, entry)
+    return facet
 
 
 #: How each postcondition's status reads as a `test` facet's description.
@@ -503,7 +503,7 @@ class Lineage:
         if hit is not None and hit[0] is n and hit[1] is report:
             return hit[2]
         parts = {
-            "contract": contract_facet(n, None, plan=self.plan),
+            "contract": contract_facet(n, plan=self.plan),
             "columnLineage": column_lineage(n._query()._expr, datasets),
         }
         self._static[id(n)] = (n, report, parts)
@@ -916,7 +916,7 @@ def _warehouse_type(t: str, mapper: str) -> Any:
     import ibis.expr.datatypes as dt
 
     try:
-        got = getattr(types, mapper).from_string(t)
+        got = plain(declared_types(getattr(types, mapper)).from_string(t))
     except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
         return dt.unknown
     if mapper == "SnowflakeType" and got.is_integer():
@@ -990,7 +990,7 @@ def _scalar(t: str) -> Any:
     if t.lower() in _SPARK_TYPES:
         return dt.dtype(_SPARK_TYPES[t.lower()])
     try:
-        return DuckDBType.from_string(t)
+        return plain(declared_types(DuckDBType).from_string(t))
     except Exception:  # noqa: BLE001
         pass
     try:

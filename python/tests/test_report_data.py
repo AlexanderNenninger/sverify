@@ -193,6 +193,26 @@ def test_a_dialects_timestamp_and_decimal_names() -> None:
         assert "TIMESTAMP_" in written and types.from_string(written) == t
 
 
+def test_a_decimal_without_a_scale_has_scale_0() -> None:
+    """`DECIMAL(5)` holds 12345 (IB-12): read as a `DECIMAL(5, 3)`, a bound of 100
+    was proved of it."""
+    from sverify import odcs
+    from sverify import openlineage as ol
+
+    query, name = "select a from t", "DECIMAL(5) NOT NULL"
+    assert sv.verify(query, tables={"t": {"a": name}}, ensures=["a < 100"]).verdict != (
+        sv.Verdict.PROVED
+    )
+    report = sv.verify(query, tables={"t": {"a": name}}, ensures=["a <= 99999"])
+    assert report.verdict == sv.Verdict.PROVED
+    want = ibis.dtype("decimal(5, 0)")
+    assert input_schema({"a": "NUMERIC(5)", "b": "DECIMAL(5)[]"}) == ibis.schema(
+        {"a": want, "b": ibis.dtype("array<decimal(5, 0)>")}
+    )
+    assert ol._ibis_type("NUMERIC(5)") == want
+    assert odcs._ibis_type({"physicalType": "NUMERIC(5)"}) == want
+
+
 def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
     from sverify._plugins import _dialect_tables
     from sverify.engines import dialect_tables

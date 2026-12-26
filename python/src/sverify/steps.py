@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from sverify._hooks import nodes
-from sverify._pipe import Pipeable, Step, bind  # noqa: F401  (re-exported)
+from sverify._pipe import Step  # noqa: F401  (re-exported)
 from sverify.contracts import ContractedTransform, transform
 
 
