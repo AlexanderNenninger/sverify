@@ -33,6 +33,7 @@ DEFAULTS = {
     "TIME_INPUT_FORMAT": "AUTO",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
+    "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
 
@@ -159,6 +160,28 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
+def test_a_sort_by_a_double_is_open() -> None:
+    """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
+    t = _table()
+    for key in ("x", ibis.desc("x")):
+        m = _meaning(t.order_by([key, "i"]).limit(1))
+        assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
+    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
+    assert "zero_sign" not in m.open, m
+
+
+@pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
+def test_a_portable_sort_by_a_double_is_exact_only_up_to_the_zeros(keys: list[str]) -> None:
+    """A postcondition that tells `-0.0` from `0.0` refuses the route of a sort by a double;
+    the default one takes it. A sort by an integer goes under both."""
+    expr = _table().select("i", "x").order_by(keys).limit(1)
+    assert not routes.choose(sv.verify(expr), "snowflake").refused
+    route = routes.choose(sv.verify(expr, ensures=[sv.equivalent()]), "snowflake")
+    assert route.refused == ("x" in keys), route
+    if route.refused:
+        assert "only up to" in route.why and "zeros" in route.why, route
+
+
 def test_every_grouping_is_open_at_its_keys() -> None:
     """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
     even a string key leaves it open."""
@@ -224,11 +247,33 @@ def test_the_null_ordering_only_warns(report: sv.Report) -> None:
         routes.check_settings("snowflake", values, report._depends)
 
 
-def test_another_snowflake_version() -> None:
-    """A version the profile is not stated for is refused."""
-    first = sverify_snowflake.VERSIONS[0]
-    with pytest.raises(EngineVersionError, match=first):
-        routes.check_version("snowflake", "11.0.0")
+@pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])
+def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: str) -> None:
+    values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+    with pytest.warns(routes.EngineSettingsWarning, match=f"BUNDLES is '{enabled}'"):
+        routes.check_settings("snowflake", values, report._depends)
+
+
+def test_no_bundle_or_a_known_one_is_silent() -> None:
+    for enabled in ("none", *sverify_snowflake.BUNDLES):
+        values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+        assert _engine_settings.differences("snowflake", values) == []
+
+
+@pytest.mark.parametrize("version", ["10.40.200", "10.43.1", "10.99.0"])
+def test_a_later_snowflake_version_warns(version: str) -> None:
+    """Nobody chooses the version of a service (ruling 552): inside the range a run
+    goes ahead, and the warning names the last version the profile is stated for."""
+    last = sverify_snowflake.VERSIONS[-1]
+    with pytest.warns(routes.EngineVersionWarning, match=f"computes what {last} does"):
+        assert routes.check_version("snowflake", version)
+
+
+@pytest.mark.parametrize("version", ["10.40.101", "9.40.102", "11.0.0"])
+def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
+    lo, hi = sverify_snowflake.VERSION_RANGE
+    with pytest.raises(EngineVersionError, match=f">={lo},<{hi}"):
+        routes.check_version("snowflake", version)
 
 
 def test_semantics_is_checked() -> None:

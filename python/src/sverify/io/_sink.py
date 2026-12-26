@@ -30,8 +30,8 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
+    content_digest,
     first_line,
-    plan_digest,
     remarked,
 )
 from sverify.io._common import (
@@ -743,7 +743,7 @@ class Sink:
             for t, src in view.pipeline.sources.items()
             if t in done.cursors and isinstance(src, Source) and src._state is not None
         }
-        return self._read_apart(done, plan_digest(view.plan, semantics=view.semantics), now)
+        return self._read_apart(done, view.digest, now)
 
     def _on_base(self, done: Contract | None) -> bool:
         """Whether `done` names the state this process's goes on from."""
@@ -1173,11 +1173,12 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     """The sources of `view` whose versions count this process's reads, and
     whose digest names what they read: those that can't restore (`Source`
-    without `restore`), or whose cursor can't be recorded."""
+    without `restore`), or whose cursor can't be recorded, and a stored node's
+    table in memory (`_Kept`)."""
     from sverify.io._source import Source
 
     sources = view.pipeline.sources.items()
-    return {t: s for t, s in sources if isinstance(s, Source) and not s._by_cursor()}
+    return {t: s for t, s in sources if isinstance(s, (Source, _Kept)) and not s._by_cursor()}
 
 
 def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract) -> set[str]:
@@ -1262,7 +1263,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
     at_cursor = _at_cursor(view, done, contract)
     versions = view.pipeline.versions
     for t, src in view.pipeline.sources.items():
-        if not isinstance(src, Source):
+        if not isinstance(src, (Source, _Kept)):
             continue
         theirs, ours = done.sources.get(t), contract.sources.get(t)
         if theirs is None or ours is None or theirs < ours:
@@ -1275,11 +1276,9 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
                 continue
         if same and (theirs == ours or not kept):
             continue
-        st = src._state
-        if st is None or st.version != ours or versions.get(t) != ours:
+        if src._number() != ours or versions.get(t) != ours:
             continue
-        src._above(theirs - 1 if same else theirs, keeps=True)
-        versions[t] = src._st().version
+        versions[t] = src._above(theirs - 1 if same else theirs, keeps=True)
         moved = True
     return view_contract_record(view) if moved else contract
 
@@ -1292,7 +1291,8 @@ class _Write:
 
 class _Kept:
     """A stored node's table as this process wrote it: the source of the
-    nodes reading it when the sink has none. Each write is a version."""
+    nodes reading it when the sink has none. Each write is a version. Another
+    job counts its own, so a sink downstream records `digest` as well (#6086)."""
 
     _forgets = False
 
@@ -1306,6 +1306,21 @@ class _Kept:
         self.other: str | None = None
         """Where another writer's rows are, ahead of this process's: read
         from nowhere until this process writes again."""
+        self._digest: str | None = None
+
+    @property
+    def digest(self) -> str | None:
+        """The content digest of the table, computed once a node reads it."""
+        if self._digest is None and self.table is not None:
+            self._digest = content_digest(self.table)
+        return self._digest
+
+    def _by_cursor(self) -> bool:
+        return False
+
+    def _number(self) -> int:
+        """The version it holds now (`Source._number`)."""
+        return self.version
 
     def put(
         self,
@@ -1320,19 +1335,24 @@ class _Kept:
         log = (
             self.log.emptied(version) if change is None else self.log.plus(version, _Write(*change))
         )
+        self._digest = None  # first, so that no new rows ever have an old digest
         self.version, self.log, self.table, self.at, self.other = version, log, table, at, None
 
     def _resume_after(self, version: int, cursor: object = None, digest: object = None) -> None:
         """Number the versions above `version`, which a sink downstream
         recorded in an earlier process (`sverify.io.Source._resume_after`;
         a stored node records no cursor)."""
-        if self.version > version:
-            return
         if self.table is None:
-            self.version = version
+            self.version = max(self.version, version)
         else:
+            self._above(version)
+
+    def _above(self, version: int, *, keeps: bool = True) -> int:
+        """Number the table `version + 1`, if it is not above (`Source._above`)."""
+        if self.version <= version:
             log = self.log.plus(version + 1, _Write(None, None))
             self.version, self.log = version + 1, log
+        return self.version
 
     def ahead(self, location: str) -> None:
         """Another writer committed newer rows to `location` than this
