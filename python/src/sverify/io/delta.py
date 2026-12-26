@@ -1362,9 +1362,9 @@ class DeltaSink(_TableSink[DeltaTable]):
     ) -> dict[str, object]:
         """Compact the table's small files, and with `vacuum_retention`,
         remove the files no version newer than that needs. A restarted job
-        resumes past these commits, as they change no rows. A last commit records
-        the contract of the sink's last commit again, if no other writer changed
-        rows since, so that the log keeps it (`log_retention`).
+        resumes past these commits, as they change no rows. A commit before them
+        records the contract of the sink's last commit again, if no other writer
+        changed rows since, so that the log keeps it (`log_retention`).
 
         Args:
             vacuum_retention: How old a version may be and still be read, a
@@ -1378,9 +1378,8 @@ class DeltaSink(_TableSink[DeltaTable]):
             files the vacuum removed (`"vacuumed"`); empty if the table does
             not exist.
         """
-        out = self._compacted(vacuum_retention)
         self._record_again()
-        return out
+        return self._compacted(vacuum_retention)
 
     def _compacted(self, vacuum_retention: Duration | None) -> dict[str, object]:
         """`maintain` without the record. Its commits carry none: delta-rs puts a
@@ -1403,15 +1402,15 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _record_again(self) -> None:
         """Commit the sink's last record again, on the very version it was read
-        with: maintenance adds commits to a table that nobody writes, and so has
-        the log drop the older ones, the record's among them."""
+        with: where a commit of the maintenance writes a checkpoint, delta-rs
+        drops the log's commits past `log_retention`, the record's among them."""
         if (dt := self._table()) is None:
             return
         last = last_record(_history(dt), _recorded, lambda c: True)
         if last.record is None:
             return
         *later, own = last.walked
-        if not later or _changed_since(dt, own["version"], later, self.source().table):
+        if later and _changed_since(dt, own["version"], later, self.source().table):
             return
         with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
             dt.create_write_transaction(

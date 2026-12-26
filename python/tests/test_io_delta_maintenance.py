@@ -240,20 +240,29 @@ def test_a_job_that_commits_during_maintain_keeps_its_own_record(
     assert rows(again) == want
 
 
-def test_maintain_keeps_the_record_in_the_log(tmp_path):
-    """Maintenance adds commits to a table that nobody writes, and the log drops
-    the older ones, the sink's own among them."""
-    src, stored = job(tmp_path, checkpoint_interval=2, log_retention=timedelta(seconds=1))
+@pytest.mark.parametrize("before", ["nothing", "compact_every", "another writer's"])
+@pytest.mark.parametrize("writes", [1, 2])  # the checkpoint falls on another commit
+def test_maintain_keeps_a_record_older_than_the_log_s_retention(tmp_path, before, writes):
+    """A checkpoint on one of the maintenance's commits has the log drop its
+    older ones, the sink's own among them."""
+    options = {"checkpoint_interval": 2, "log_retention": timedelta(seconds=1)}
+    if before == "compact_every":
+        options |= {"compact_every": writes, "vacuum_retention": timedelta(0)}
+    src, stored = job(tmp_path, **options)
     stored.refresh()
-    grow(src, 1)
-    stored.refresh()
+    for _ in range(writes - 1):
+        grow(src, 1)
+        stored.refresh()
     uri = str(tmp_path / "big")
-    own = DeltaTable(uri).version()
-    while (tmp_path / "big" / "_delta_log" / f"{own:020d}.json").exists():
-        time.sleep(1.1)
+    own = DeltaSource(uri)._record_version()
+    if before == "another writer's":
+        DeltaTable(uri).optimize.compact()
+        vacuum(uri)
+    for _ in range(3):
+        time.sleep(1.5)  # past the retention
         DeltaSink(uri).maintain(vacuum_retention=timedelta(0))
-        assert DeltaTable(uri).version() < own + 60
-    assert DeltaSource(uri).stored() is not None
+        assert DeltaSource(uri).stored() is not None
+    assert not (tmp_path / "big" / "_delta_log" / f"{own:020d}.json").exists()
     _, again = job(tmp_path, src)
     entry = again.refresh()["big"]
     assert entry.started is not None and entry.started.startswith("resumed from")

@@ -7,8 +7,8 @@ and rows were stored twice ([#5766](https://github.com/AlexanderNenninger/sverif
 compaction's own commit could do the same. DuckDB and Polars were both affected, and a job that
 compacts by itself (`compact_every`) too, when a second job writes to the same sink.
 
-The compaction and the vacuum no longer record anything. `maintain` ends with a commit of its own
-that repeats the sink's last record, and only if no other writer committed since it was read.
+The compaction and the vacuum no longer record anything. `maintain` starts with a commit of its
+own that repeats the sink's last record, and only if no other writer committed since it was read.
 
-A table with such rows keeps them, and `refresh(audit=True)` finds them. To repair it, delete the
-table and refresh: the node is computed again from the rows its sources have now.
+A table with such rows keeps them, and `refresh(audit=True)` finds them. To compute it again, write
+the node to a new sink, and keep the old table until you've compared them.
