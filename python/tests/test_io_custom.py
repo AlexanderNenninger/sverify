@@ -33,6 +33,7 @@ from sverify.io import (
     from_query,
     sink_from,
 )
+from sverify.nodes import SinkKept
 
 
 @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount > 10, _.amount.notnull()])
@@ -400,7 +401,7 @@ def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path)
 def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
     big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
     out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
-    assert out.started == "computed"
+    assert out.started == "computed: its rows can't be read back, so they weren't compared"
 
 
 def test_a_record_that_changes_while_the_rows_are_read_is_not_resumed(tmp_path):
@@ -637,9 +638,10 @@ def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
     pq.write_table(pa.table({"id": [2], "ts": [2], "amount": [40]}), drop / "b.parquet")
     w = job().refresh().writes[0]
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
-    (drop / "a.parquet").unlink()
-    w = job().refresh().writes[0]
-    assert (w.mode, w.inserts, w.contract.sources) == ("overwrite", 1, {"payments": 3})
+    (drop / "a.parquet").unlink()  # the sink has the only copy of its row (ruling 566)
+    with pytest.raises(SinkKept, match=r"holds 1 row\(s\) .*payments no longer returns rows"):
+        job().refresh()
+    assert len(DeltaSource(str(tmp_path / "big")).snapshot().table) == 2
 
 
 @pytest.mark.parametrize(

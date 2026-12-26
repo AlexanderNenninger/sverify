@@ -241,7 +241,7 @@ The same comparison runs where another tool changed the rows of the sink's table
 
 Sometimes that comparison can't be made: `restore` no longer has the recorded cursor, the recorded version of a table beside the source was vacuumed, or that table was dropped and created again. The stored rows are then compared with the node's new result, and the refresh raises `SinkKept` if one is missing, whichever of these it was. New data can change a group too, so this can stop a refresh that would have lost nothing.
 
-If you change the node yourself, its rows are replaced, and a warning says how many stored rows the new result lacks. Its query, its conditions, its `semantics` and the rows of a `StaticSource` count as your change. Rows that a source has purged go from the sink with it, so write a changed node to a new sink if you need them.
+If you change the node yourself, its rows are replaced, and a warning says how many stored rows the new result lacks. Its query, its conditions, its `semantics` and the rows of a `StaticSource` count as your change. So do the rows of a `from_frame` table, since sverify keeps no earlier version of it to compare with, even if they changed without you. Rows that a source has purged go from the sink with it, so write a changed node to a new sink if you need them.
 
 A sink of your own that can't be read back is written again from what its sources return now, after each restart that brings new rows. Beside a source that purges rows it holds only what is left, and a warning says so at each restart.
 

@@ -29,6 +29,7 @@ from sverify.io import (
     Sink,
     Source,
     StaticSource,
+    from_frame,
     from_query,
 )
 from sverify.nodes import SinkKept
@@ -125,6 +126,17 @@ def static_changed(job: Job, _: Any) -> None:
     job.source = lambda: StaticSource(more, version=2, name="names")
 
 
+def frame_before(job: Job, _: Any) -> None:
+    job.source = lambda: from_frame(lambda: NAMES, name="names")
+
+
+def frame_changed(job: Job, _: Any) -> None:
+    """Its rows come from a callable, and no version of them is kept. It is
+    treated as a static table: today's warning."""
+    more = pa.table({"x": pa.array([1, 2, 3, 4], pa.int64()), "y": [7, 8, 9, 10]})
+    job.source = lambda: from_frame(lambda: more, name="names")
+
+
 def other_sources(job: Job, _: Any) -> None:
     job.source = lambda: DeltaSource(job.names, name="labels")
 
@@ -200,6 +212,7 @@ PATHS = [
     Reason(semantics_changed, Cause.USER),
     Reason(conditions_changed, Cause.USER),
     Reason(static_changed, Cause.USER, static_before),
+    Reason(frame_changed, Cause.USER, frame_before),
     Reason(other_sources, Cause.USER),
     Reason(meaning_changed, Cause.SVERIFY),
     Reason(another_release, Cause.SVERIFY),

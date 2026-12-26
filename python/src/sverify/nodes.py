@@ -1455,7 +1455,8 @@ def _may_replace(
     Otherwise the stored rows are compared, and one that is missing decides:
 
     * `Cause.USER`: it goes, with a warning that says how many do. A static
-      table is part of what the node computes (amendment A1).
+      table is part of what the node computes (amendment A1). A `from_frame`
+      table is treated alike: no version of it is kept to compare at.
     * `Cause.SVERIFY`: it stops. A row that a fix corrects looks the same.
     * `Cause.ENGINE`: it stops where it is further from the recomputation than
       two runs are apart (ruling 545, amendment A2).
@@ -1661,14 +1662,15 @@ def _kept(
             "another of its values"
         )
     stay = ", or stay on the earlier version" if cause is Cause.SVERIFY else ""
+    rounded = "" if apart is None else view.rounded_apart(apart)
     said = f"either {'; or '.join(ways)}" if len(ways) > 1 else ways[0]
     return SinkKept(
         f"{view.name}: the sink {where} holds {missing.num_rows} row(s) that the node's result "
         f"doesn't have (`rows` of this error has some), and {because}. Nothing was written. "
         f"{said[0].upper()}{said[1:]}. {advice}Write the node to a new sink to compute it from "
         f"what is left, and keep this one as the record{stay}. Or, to do that at the same place, "
-        "move the old table away and refresh again; delete it only once you have compared the two, as "
-        f"its history goes with it.{'' if apart is None else view.rounded_apart(apart)} {READERS}",
+        "move the old table away and refresh again; delete it only once you have compared the two, "
+        f"as its history goes with it.{rounded} {READERS}",
         missing.slice(0, ROWS_SHOWN),
     )
 

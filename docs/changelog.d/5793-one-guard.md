@@ -4,8 +4,8 @@ A restarted job sometimes has to compute a node again. If the node also read a s
 
 - a table that the node reads was dropped and created again, or restored to an earlier version
 - the recorded version of such a table was vacuumed
-- the source's `restore` no longer has the recorded cursor
+- the source's `restore` no longer has the recorded cursor, or a file that `from_files` had read was deleted
 - the Delta or Iceberg table of the sink has rows and no longer has sverify's record
 - a condition that sets rows aside is a Python function, which sverify can't recognise after a restart
 
-If you change the node, its rows are replaced with a warning, as before. A sink that can't be read back now warns at each restart.
+If you change the node, its rows are replaced with a warning, as before. A changed `StaticSource` or `from_frame` table counts as such a change. A sink that can't be read back now warns at each restart.

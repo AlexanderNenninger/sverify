@@ -9,5 +9,5 @@
     5793
   ],
   "source": "fable-ruling-566-one-guard-where-a-sink-is-overwritten-by-a-recomputation.md",
-  "note": "Applies F464 and rulings 535, 541, 545 and 563. R5, whether the user's own change stops too, is open for the maintainer: today's warning stays until then (`nodes.USER_CHANGE_STOPS`). Amendment A: a static table's new version is the user's change; an engine change over an open value compares doubles up to ruling 545's threshold; a sink that can't be read back warns at each restart."
+  "note": "Applies F464 and rulings 535, 541, 545 and 563. R5, whether the user's own change stops too, is open for the maintainer: today's warning stays until then (`nodes.USER_CHANGE_STOPS`). Amendment A: a static table's new version is the user's change (a `from_frame` table is treated alike, which the amendment doesn't say); an engine change over an open value compares doubles up to ruling 545's threshold; a sink that can't be read back warns at each restart."
 }
