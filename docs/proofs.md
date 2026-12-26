@@ -499,6 +499,17 @@ build as the guard.
 |---|---|
 | `Substrait/Profile.lean` | Substrait's own semantics as a profile |
 
+### Snowflake: `engines/snowflake/Sverify/Snowflake/`
+
+Snowflake's Lean half, in the Lake package `sverify-snowflake`, which builds a
+checker of its own. Its writer's SQL is tested, so none of its observation rows
+is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
+
+| Module | Job |
+|---|---|
+| `Snowflake/Shims.lean` | The values of the writer's shims, proved over what `Profile.snowflake` says Snowflake computes: `Snowflake.int_div_mod`, `Snowflake.int_sum_exact`, `Snowflake.int_avg_mod` and `Snowflake.null_order`. Each is about a Lean expression, not about the SQL that runs, and the row that uses it names it in its note |
+| `Snowflake/Engine.lean` | `Engine.snowflake` and `Engine.snowflake_sound`: a plan the generated lowering writes gives the portable semantics' rows on the model of Snowflake |
+
 ### Relations and their evaluation
 
 | Module | Job |
