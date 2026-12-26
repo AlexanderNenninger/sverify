@@ -181,7 +181,8 @@ class PolarsBackend(Backend):
         lf = pl.scan_parquet(part_files(path), glob=False)
         if not weighted:
             return int(lf.select(pl.len()).collect().item()), None, None
-        r = lf.select(pl.len(), pl.col(WEIGHT).min(), pl.col(WEIGHT).max()).collect().row(0)
+        w = pl.col(WEIGHT)
+        r = lf.select(pl.len(), w.min().alias("low"), w.max().alias("high")).collect().row(0)
         return int(r[0]), r[1], r[2]
 
     def with_weight(self, frame: pl.LazyFrame, weight: int) -> pl.LazyFrame:
