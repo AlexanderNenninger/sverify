@@ -1096,27 +1096,67 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     return tuple(c for c in KNOWABLE if found[c])
 
 
-_ZONE_WORDS = re.compile(r"timestamptz|time zone|timezone|\bnow\b|current_|\btoday\b|at time")
+_WHERE_TOKEN = re.compile(
+    r"""\s*(?:(?P<text>'(?:[^']|'')*')|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"""
+    r"""|(?P<name>[A-Za-z_][A-Za-z_0-9]*|"(?:[^"]|"")*")"""
+    r"""|(?P<op><=|>=|<>|!=|=|<|>|\(|\)|,|\+|-|\*|/))"""
+)
+_WHERE_WORDS = frozenset(
+    ("AND", "OR", "NOT", "IS", "NULL", "IN", "BETWEEN", "LIKE", "TRUE", "FALSE")
+)
+
+
+def _holds_zone(typ: pa.DataType) -> bool:
+    """Whether an Arrow type is, or holds at any depth, a timestamp with a zone."""
+    if pa.types.is_timestamp(typ):
+        return typ.tz is not None
+    if pa.types.is_dictionary(typ):
+        return _holds_zone(typ.value_type)
+    if pa.types.is_nested(typ):
+        return any(_holds_zone(typ.field(i).type) for i in range(typ.num_fields))
+    return False
 
 
 def _where_reads_zone(source: Any) -> bool:
-    """Whether a source's `where` can read the session's time zone, which every path
-    but DuckDB's first read of a Delta source took from the host before #5677: its text
-    names a column with a zone of the source's schema, or something that reads the zone
-    itself (`timestamptz`, `time zone`, `now`, `current_`, `today`). A `where` without a
-    mention of either, such as `country = 'DE'`, cannot have kept other rows."""
+    """Whether a source's `where` may read the session's time zone, which every path
+    but DuckDB's first read of a Delta source took from the host before #5677 (ruling 581
+    D). False only for a `where` that is recognised whole, by its own tokens: names of the
+    source's columns whose types hold no zone at any depth; numbers, strings, TRUE, FALSE,
+    NULL; comparisons, AND, OR, NOT, IS [NOT] NULL, [NOT] IN over literals, BETWEEN, LIKE,
+    parentheses, + - * /. Everything else is a yes: a function call, a cast, a typed
+    literal, INTERVAL, a subquery, an unknown name, a zoned column, an unreadable schema,
+    text that doesn't split into these tokens. The answer is in the digest of the view that
+    knows it (`IncrementalView.digest`)."""
     where = getattr(source, "_given", None)
     if where is None:
         return False
-    text = where.lower()
-    if _ZONE_WORDS.search(text):
-        return True
     try:
-        fields = source.schema
+        plain = {f.name.lower() for f in source.schema if not _holds_zone(f.type)}
     except Exception:  # noqa: BLE001 - a source that can't say its schema: the cautious answer
         return True
-    zoned = (f.name.lower() for f in fields if getattr(f.type, "tz", None) is not None)
-    return any(re.search(rf"\b{re.escape(n)}\b", text) for n in zoned)
+    tokens, at = [], 0
+    while at < len(where.rstrip()):
+        m = _WHERE_TOKEN.match(where, at)
+        if m is None or m.end() == at:
+            return True
+        kind = m.lastgroup or ""
+        tokens.append((kind, m.group(kind)))
+        at = m.end()
+    depth = 0
+    for k, (kind, text) in enumerate(tokens):
+        after = tokens[k + 1] if k + 1 < len(tokens) else ("end", "")
+        if kind == "name" and not (text.upper() in _WHERE_WORDS and text[0] != '"'):
+            name = text[1:-1].replace('""', '"') if text[0] == '"' else text
+            # A call, or a typed literal such as `TIMESTAMP '...'`: not a plain column.
+            if name.lower() not in plain or after[0] == "text" or after == ("op", "("):
+                return True
+        elif kind == "op" and text == "(":
+            depth += 1
+        elif kind == "op" and text == ")":
+            depth -= 1
+        elif kind == "op" and text == "," and depth == 0:
+            return True
+    return depth != 0
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
