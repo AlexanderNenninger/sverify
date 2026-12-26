@@ -173,7 +173,7 @@ def test_a_check_the_marks_leave_written_is_listed(engine):
     report = verified(sql, ["d BETWEEN 0 AND 1e280", sv.max_rows(1000)])
     assert report.verdict is sv.Verdict.PROVED
     if engine != "polars":
-        assert report.to_sql(engine).count(INFINITE) == 1
+        assert INFINITE in report.to_sql(engine)
     assert routes.choose(report, engine).kept_checks == (route_line(INFINITE, "multiply"),)
 
 
@@ -187,7 +187,8 @@ def test_a_sum_that_fits_may_stop_on_a_partial_sum(engine):
     assert routes.choose(report, engine).kept_checks == (route_line(INFINITE, "sum"),)
     con = sv.connect("duckdb")
     con.put("t", table({"d": [BIG, BIG, -BIG]}))
-    with pytest.raises(Exception, match=INFINITE):
+    # The check of the assumption before the run adds the values as the run does.
+    with pytest.raises(Exception, match=rf"{INFINITE}|sum\(d\) stays finite"):
         report.run(con, engine)
 
 

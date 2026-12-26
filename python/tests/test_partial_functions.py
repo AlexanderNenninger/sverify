@@ -23,6 +23,7 @@ CAP = sv.max_rows(1000)
 TENTH = [_.x.between(0, 0.1), CAP]
 ENGINES = ["duckdb", "polars", "spark"]
 #: The mean without a row cap has a check of its own on every engine (#6141).
+SUM = route_line("overflow to infinity", "sum")
 AVG = route_line(INFINITE, "avg")
 DIVIDE, MULTIPLY, EXP = (route_line(INFINITE, op) for op in ("divide", "multiply", "exp"))
 
@@ -146,10 +147,11 @@ def test_a_route_lists_the_check_it_keeps_where_the_engine_is_not_shown_finite()
         assert set(routes.choose(report, engine).kept_checks) >= {DIVIDE, AVG}
 
 
-def test_a_quotient_by_a_count_keeps_nothing():
-    """A double over a count cannot overflow, whatever the sum is."""
+def test_a_quotient_by_a_count_keeps_only_the_sums_check():
+    """A double over a count cannot overflow, whatever the sum is. The sum itself may
+    (ruling 578)."""
     report = sv.verify(QUOTIENT, requires={"t": BIG})
-    assert routes.choose(report, "duckdb").kept_checks == ()
+    assert routes.choose(report, "duckdb").kept_checks == (SUM,)
     assert marked(report, "duckdb") == marked(report)
 
 
