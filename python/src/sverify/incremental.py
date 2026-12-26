@@ -56,6 +56,7 @@ import hashlib
 import json
 import math
 import re
+import threading
 import uuid
 import warnings
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -1297,10 +1298,24 @@ class StaticSource(Pipeable):
     ) -> None:
         self.name = name
         self.on_violation = _quarantine.check_policy(on_violation)
-        self._log: ChangeLog[pa.Table] = ChangeLog()
+        self._log: ChangeLog[pa.Table] = ChangeLog(floor=version)
         """Each `apply`'s change, as a weighted table, since the last
         `replace`."""
-        self.replace(table, version)
+        self._lock = threading.Lock()
+        """Held while the table, its version and the log are read or changed
+        together: several threads may call `apply`, also during a refresh."""
+        self._set(table, version)
+
+    def __getstate__(self) -> dict[str, object]:
+        """The state to copy: a copy gets a lock of its own."""
+        return {k: v for k, v in self.__dict__.items() if k != "_lock"}
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        self.__dict__.update(state)
+        self._lock = threading.Lock()
+
+    def _set(self, table: pa.Table, version: int) -> None:
+        self.table, self.version, self.digest = table, version, table_digest(table)
 
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
@@ -1317,10 +1332,10 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `version` is not above the current version.
         """
-        if hasattr(self, "version") and version <= self.version:
-            raise ValueError(f"a new table needs a version above {self.version}")
-        self.table, self.version, self.digest = table, version, table_digest(table)
-        self._log.reset(version)
+        with self._lock:
+            self._check_above(version)
+            self._set(table, version)
+            self._log.reset(version)
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1364,17 +1379,21 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        version = self.version + 1 if version is None else version
+        with self._lock:
+            version = self.version + 1 if version is None else version
+            self._check_above(version)
+            change = change_table(changes, self.table.schema)
+            self._set(_apply_change(self.table, change, self.name), version)
+            self._log.add(version, change)
+
+    def _check_above(self, version: int) -> None:
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
-        change = change_table(changes, self.table.schema)
-        table = _apply_change(self.table, change, self.name)
-        self.table, self.version, self.digest = table, version, table_digest(table)
-        self._log.add(version, change)
 
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
-        self._log.consumed(reader, version)
+        with self._lock:
+            self._log.consumed(reader, version)
 
     def schema(self) -> pa.Schema:
         """The current table's schema."""
@@ -1397,9 +1416,10 @@ class StaticSource(Pipeable):
             ValueError: `version` is not the current one; a static table
                 keeps only its current contents.
         """
-        if version not in (None, self.version):
-            raise ValueError(f"a static table only has version {self.version}")
-        return Snapshot(version=self.version, table=self.table, facts=[])
+        with self._lock:
+            if version not in (None, self.version):
+                raise ValueError(f"a static table only has version {self.version}")
+            return Snapshot(version=self.version, table=self.table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the current one, as a refresh
@@ -1416,24 +1436,26 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `until` is not the current version.
         """
-        if until not in (None, self.version):
-            raise ValueError(f"a static table only has version {self.version}")
-        if since == self.version:
+        with self._lock:
+            table, version, applied = self.table, self.version, self._log.since(since)
+        if until not in (None, version):
+            raise ValueError(f"a static table only has version {version}")
+        if since == version:
             return SourceBatch.unchanged(since)
-        if (applied := self._log.since(since)) is not None:
+        if applied is not None:
             inserts, deletes = split(default_store().consolidated(*applied))
             return SourceBatch.from_changes(
                 since,
-                self.version,
+                version,
                 inserts=inserts,
                 deletes=deletes,
-                assumes=f"Δ as applied to {self.name} v{since}→v{self.version}",
-                schema=self.table.schema,
+                assumes=f"Δ as applied to {self.name} v{since}→v{version}",
+                schema=table.schema,
             )
         return SourceBatch.from_snapshot(
             since,
-            self.version,
-            self.table,
+            version,
+            table,
             why="static table replaced, or its changes since are no longer kept",
         )
 
@@ -4155,7 +4177,11 @@ class Pipeline:
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
-        if (digest := getattr(self.sources[t], "digest", None)) is not None:
+        self._pin_digest(t, getattr(self.sources[t], "digest", None))
+
+    def _pin_digest(self, t: str, digest: str | None) -> None:
+        """Keep `digest` for `t`, or none: an old digest is not the new read's."""
+        if digest is not None:
             self.digested[t] = digest
         else:
             self.digested.pop(t, None)
@@ -4821,6 +4847,10 @@ class Pipeline:
                 for v in replan:
                     v._replan(changed)
                     changed.add(v.name)
+                for t in rebuild:
+                    # A source's digest is its own code and may raise (#5696).
+                    self.versions[t] = versions[t]
+                    self._digest(t)
             except BaseException:
                 self._restore(backup)
                 raise
@@ -4830,8 +4860,6 @@ class Pipeline:
                     f"; views planned again and recomputed: {', '.join(names) or 'none'}"
                 )
                 entry.inserts = snap.num_rows
-                self.versions[t] = versions[t]
-                self._digest(t)
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
         return BatchRefresh(
@@ -5285,7 +5313,8 @@ class Pipeline:
                     # to the ones `_prepare` read.
                     store.apply(undo)
                     raise
-            self.digested.update({t: d for t, d in digests.items() if d is not None})
+            for t, d in digests.items():
+                self._pin_digest(t, d)
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)

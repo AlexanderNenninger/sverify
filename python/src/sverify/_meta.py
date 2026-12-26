@@ -5,6 +5,7 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 """
 
+import re
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 
@@ -41,6 +42,8 @@ PROTOCOL = 17
 #: `memory_limit_error` and `in_place`, asked of the engine a run or a view is
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
+#: `Profile.version_range` is additive: a profile without it covers the minor
+#: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
@@ -54,6 +57,14 @@ PLUGIN_API_OLDEST = 20
 #: negative for a change that deletes them (`sverify._weighted`): part of the
 #: plugin interface (`sverify.engines.parts.WEIGHT`).
 WEIGHT = "__weight"
+
+
+def release(v: str) -> tuple[int, int, int] | None:
+    """A version's (major, minor, patch): `(2, 0, 1)` for "2.0.1", "v2.0.1"
+    or "py-2.0.1rc1"; None where it has no major and minor. A pre-release
+    reads as its release, so "2.0.0rc1" is in range and warns as unprobed."""
+    m = re.match(r"(?:py-|v)?(\d+)\.(\d+)(?:\.(\d+))?", v)
+    return None if m is None else (int(m[1]), int(m[2]), int(m[3] or 0))
 
 
 def fresh(base: str, taken: Iterable[str]) -> str:
