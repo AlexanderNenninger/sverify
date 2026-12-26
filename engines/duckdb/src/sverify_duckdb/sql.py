@@ -15,7 +15,17 @@ import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify.plan_json import Unsupported
-from sverify.sql_lift import DUCKDB, Lifted, Surface, lift, reading
+from sverify.sql_lift import (
+    DUCKDB,
+    RULES,
+    E,
+    Lifted,
+    SqlUnsupported,
+    Surface,
+    lift,
+    read_once,
+    reading,
+)
 from sverify.sql_lift.surface import _KNOWN, CONTEXT_WORDS, context_column, full_name
 
 #: Quoted text (strings, quoted names) and comments, which hold no numbers.
@@ -120,6 +130,28 @@ def _builtin_schemas(tree: sge.Expr) -> sge.Expr:
     return tree.transform(bare, copy=False)
 
 
+def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
+    """`x BETWEEN lo AND hi`. DuckDB's binder types `x` with `lo` first: two texts,
+    or a text and a NULL, are VARCHAR, which it refuses to mix with a date or a
+    time in `hi` (#5461). The shared rule reads the text as the date."""
+    sub = read_once(sub)
+    first = [sub(node.this).type, sub(node.args["low"]).type]
+    if any(t.is_string() for t in first) and all(t.is_string() or t.is_null() for t in first):
+        saved, lf.shared = lf.shared, None  # as the shared rule reads the upper bound
+        try:
+            high = sub(node.args["high"]).type
+        finally:
+            lf.shared = saved
+        if high.is_temporal():
+            raise SqlUnsupported(
+                f"{node.sql(dialect='duckdb')} mixes text with a {high}, "
+                "which DuckDB refuses in a BETWEEN",
+                hint="cast the text to the type of the upper bound",
+                construct="BETWEEN",
+            )
+    return RULES[sge.Between](lf, node, sub, scope)
+
+
 #: DuckDB's SQL as the lift reads it: its own semantics is `DUCKDB`, and its
 #: generated lift table's semantics are `duckdb` and `duckdb-portable`.
 DUCKDB_SQL = Surface(
@@ -137,6 +169,7 @@ DUCKDB_SQL = Surface(
     generated={"duckdb": "duckdb", "portable": "duckdb-portable"},
     checks=(_check_numbers, _check_intervals, _check_date_bin, _check_date_units),
     rewrites=(_builtin_schemas,),
+    translations={sge.Between: _between},
     known=_KNOWN,
     # One value per statement, the transaction's start
     # (duckdb-current-timestamp-per-statement).

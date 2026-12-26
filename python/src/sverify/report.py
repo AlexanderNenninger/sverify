@@ -953,7 +953,7 @@ class Report:
     the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
-    plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs
+    plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
     it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None
     where the checker wrote none (an older one)."""
     _run_exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
@@ -1863,14 +1863,10 @@ class Report:
             self.routes[engine] = dataclasses.replace(route, warnings=(*route.warnings, note))
 
     def _lowered_exactly(self, plan: str, engine: str) -> bool:
-        """Whether Polars's generated table lowers `plan`, the plan a run runs,
-        by exact entries (`_exact_lowering`, `_run_exact_lowering`), as its
-        guard-free run needs (`Engine.PolarsSide`, ruling 282). Fails closed:
-        false where the checker wrote no such field. True for the other
-        engines, whose guard-free runs this gate leaves as they were (Spark
-        reads it after 1.0, ruling 282 Q2)."""
-        if engine != "polars":  # ruling 282 Q2: Spark reads the gate after 1.0
-            return True
+        """Whether `engine`'s table lowers `plan`, the plan a run runs, by exact
+        entries (`_exact_lowering`, `_run_exact_lowering`), as a guard-free run
+        needs (`Engine.PolarsSide`, rulings 282 and 580). Fails closed: false
+        where the checker's answer doesn't name the engine."""
         if self._run_plan is not None and plan == json.dumps(self._run_plan):
             exact = self._run_exact_lowering
         else:
@@ -4253,7 +4249,7 @@ def violation_counts(
             if i in counts:
                 continue
             counts[i] = (
-                _run_planned(table, c, "duckdb")
+                _run_planned(table, c, engine)
                 if isinstance(c, PlannedCondition)
                 else (violations(table, c), None)
             )
@@ -4295,7 +4291,9 @@ def violation_counts(
     return [(c, *counts[i]) for i, c in enumerate(conds)]
 
 
-def _run_planned(table: ir.Table, cond: PlannedCondition, engine: str) -> tuple[int, str | None]:
+def _run_planned(
+    table: ir.Table, cond: PlannedCondition, engine: str | None
+) -> tuple[int, str | None]:
     """The rows of `table` that break a condition read from an export, from its
     own plan run on `engine`; a plan that raises is a violation."""
     con = connection_of(table)
