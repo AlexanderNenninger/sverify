@@ -1046,13 +1046,14 @@ def verify(
             raise TypeError("a Query brings its own tables from the events; give no tables=")
         query, dialect, tables = query._for_verify()
     transform = query
+    enums: dict[str, list[str]] = {}
     if isinstance(transform, str):
         if params:
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
         tables = _dialect_tables(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
-        tables = _enums_as_text(transform, tables, dialect, semantics or "portable")
+        tables, enums = _enums_as_text(transform, tables, dialect, semantics or "portable")
         if dialect != SQL_DIALECT:
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
@@ -1125,6 +1126,7 @@ def verify(
         )
     except _ConditionError as e:
         raise e._placed(req_origin, ens_origin) from e.__cause__
+    report._enums = enums
     if context is not None:
         report._context = context.to_pyarrow()
         report._unbound = unbound
@@ -1133,20 +1135,25 @@ def verify(
 
 def _enums_as_text(
     query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: str
-) -> dict[str, ir.Table]:
+) -> tuple[dict[str, ir.Table], dict[str, list[str]]]:
     """The input tables of `query` with each `ENUM` column as the text a plan holds,
-    where the query orders none. The lift reads them marked once, to refuse one that
-    does (#5377); every plan is of the text."""
+    where the query orders none, and the names of those columns by table. The lift
+    reads them marked once, to refuse one that does (#5377); every plan is of the text."""
     from sverify._enums import holds_enum
     from sverify.ibis_substrait.prune import drop_unmentioned, sql_mentions
 
-    if any(holds_enum(t) for table in tables.values() for t in table.schema().values()):
+    enums = {
+        n: columns
+        for n, table in tables.items()
+        if (columns := [c for c, t in table.schema().items() if holds_enum(t)])
+    }
+    if enums:
         # A semantics that the dialect does not have is refused after this.
         known = semantics in dialect_semantics(sql_front_end(dialect)[0])
         read = tables_read_of(query, {n: t.schema() for n, t in tables.items()}, dialect)
         schemas = drop_unmentioned(read, sql_mentions(query))
         lift_sql(dialect, query, schemas, semantics if known else "portable")
-    return plain_tables(tables)
+    return plain_tables(tables), enums
 
 
 def _sql_over(
