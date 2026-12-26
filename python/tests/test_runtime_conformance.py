@@ -60,6 +60,8 @@ FAULTS: dict[str, Callable[[Any], Any]] = {
     "with_keys": _less,
     "without_keys": _less,
     "read": _less,
+    "content_digest": lambda digest: "one digest for every table",
+    "filter_rows": _less,
 }
 
 

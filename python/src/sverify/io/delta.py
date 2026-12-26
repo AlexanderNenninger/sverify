@@ -156,6 +156,20 @@ def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
     return {k.removeprefix(prefix): v for k, v in sorted(config.items()) if k.startswith(prefix)}
 
 
+def _added_constraints(dt: DeltaTable, have: Mapping[str, str]) -> set[str]:
+    """Which of the constraints `have` a `DeltaSink` added: those the table's
+    last contract records, by name and condition (#5769). A log that was cleaned
+    up may have lost the record: then the names it gives, `sverify_1` and so on,
+    decide."""
+    last = last_record(_history(dt), _recorded, lambda c: True)
+    c = last.record
+    if c is not None:
+        return {k for k, v in have.items() if _same_sql(c.checks.get(k), v, c.not_null)}
+    if last.walked and last.walked[-1]["version"] == 0:
+        return set()  # the whole log, and no sink wrote the table
+    return {k for k in have if re.fullmatch(r"sverify_\d+", k)}
+
+
 def constraint_facts(dt: DeltaTable) -> list[Fact]:
     return [Fact(sql, CONSTRAINT) for sql in _stored_constraints(dt).values()]
 
@@ -1734,14 +1748,15 @@ class DeltaSink(_TableSink[DeltaTable]):
         an earlier contract that this one does not prove is an error: the
         table would promise what the view no longer guarantees. Unless the
         rows are replaced (`replace`): then the constraints a `DeltaSink`
-        added (`sverify_*`) are dropped."""
+        added (`_added_constraints`) are dropped."""
         have = _stored_constraints(dt)
         stale = {
             k: v
             for k, v in have.items()
             if not _same_sql(contract.checks.get(k), v, contract.not_null)
         }
-        foreign = {k: v for k, v in stale.items() if not (replace and k.startswith("sverify_"))}
+        ours = _added_constraints(dt, stale) if replace and stale else set()
+        foreign = {k: v for k, v in stale.items() if k not in ours}
         if foreign:
             raise ValueError(
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
