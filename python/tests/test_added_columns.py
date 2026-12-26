@@ -84,8 +84,9 @@ def test_another_query_is_another_plan(name: str) -> None:
 @pytest.mark.parametrize("more", [{}, {"note": "string"}])
 @pytest.mark.parametrize("landed", range(len(MEANING_CHANGES) + 1))
 def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -> None:
-    """Also for a record of an earlier release: one that stored the columns of
-    a reordered table swapped (#5712) is computed again."""
+    """The digest of a plan over `x, y` isn't that of the plan over `y, x`, also
+    as an earlier release wrote it. It says nothing of a job that resumes at a
+    version from before the reorder, whose plan is the recorded one (#5712)."""
 
     def plan(*names: str) -> str:
         t = ibis.table({**dict.fromkeys(names, "int64"), **more}, name="t")
