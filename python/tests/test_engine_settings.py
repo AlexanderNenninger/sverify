@@ -15,8 +15,9 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _duckdb, _engine_settings, _plugins, routes
+from sverify import _engine_settings, _plugins, routes
 from sverify.errors import EngineSettingsError, EngineSettingsWarning
+from sverify_duckdb import database
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def con() -> sv.engine.Connection:
 @pytest.fixture
 def duckdb_global() -> Iterator:
     """`SET GLOBAL` on another cursor of the process's database, reset after."""
-    other = _duckdb.cursor()
+    other = database.cursor()
     changed: list[str] = []
 
     def set_global(name: str, value: str) -> None:
@@ -142,7 +143,7 @@ def test_a_session_set_on_another_cursor_is_not_seen(con) -> None:
     another cursor leaves it at the profile's settings. (Some settings,
     such as `default_null_order`, are global in DuckDB 2.0, and a plain
     `SET` reaches every cursor; the check sees those.)"""
-    other = _duckdb.cursor()
+    other = database.cursor()
     other.execute("SET integer_division = true").fetchall()
     try:
         t = con.table("t")
@@ -154,7 +155,7 @@ def test_a_session_set_on_another_cursor_is_not_seen(con) -> None:
 
 
 def test_a_global_only_setting_is_seen_from_any_cursor(con) -> None:
-    other = _duckdb.cursor()
+    other = database.cursor()
     other.execute("SET default_null_order = 'nulls_first'").fetchall()
     try:
         t = con.table("t")
