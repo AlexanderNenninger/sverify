@@ -65,6 +65,7 @@ from sverify.engine import (
     plain_schema,
     plan_json_over,
     quote,
+    raw_rows,
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
@@ -389,9 +390,7 @@ def _violations(
             bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
-            cur = con._ibis.raw_sql(sql)
-            cols = [d[0] for d in cur.description]
-            bad = [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
+            bad = raw_rows(con._ibis, sql)
         else:
             bad = [
                 {k: v for k, v in r.items() if k not in flags}

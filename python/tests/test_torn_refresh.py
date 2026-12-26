@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -18,11 +19,13 @@ from ibis import _
 
 import sverify as sv
 from sverify import engine, incremental
+from sverify._quarantine import row_failures
 from sverify._scan import Scan
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, _sink, from_query
 from sverify.nodes import SinkKept
+from sverify.report import violating_rows, violations
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -536,3 +539,57 @@ def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
             query(_Stops(db))
         db.register("next", kv([(1, 1)]))
         db.unregister("next")
+
+
+def steps_of(names: set[str], nth: int, call: Callable[[], Any]) -> bool:
+    """`call`, interrupted before the `nth` bytecode step of sverify's functions
+    `names`: one line can both run a query and read its rows. False where they
+    take fewer."""
+    at = [0]
+
+    def trace(frame: Any, event: str, arg: object) -> Any:
+        if frame.f_code.co_name not in names or "sverify" not in frame.f_code.co_filename:
+            return None
+        frame.f_trace_opcodes = True
+        if event == "opcode":
+            at[0] += 1
+            if at[0] == nth:
+                raise KeyboardInterrupt
+        return trace
+
+    before = sys.gettrace()
+    sys._getframe().f_trace_opcodes = True  # Python 3.12 steps only where asked before
+    sys.settrace(trace)
+    try:
+        call()
+    except KeyboardInterrupt:
+        return True
+    finally:
+        sys.settrace(before)
+    return False
+
+
+@pytest.mark.parametrize("check", ["row_failures", "violations", "violating_rows"])
+def test_an_interrupted_text_condition_leaves_the_connection_free(check):
+    """Its query runs on the job's own connection, or for `violations` on that
+    of a table's own Ibis backend. The user saw DuckDB's error in place of
+    their Ctrl-C, and every later `register` failed (#6151)."""
+    pytest.importorskip("duckdb")
+    rows = kv([(1, 1), (2, -1)])
+    con = sv.connect("duckdb")
+    con.put("t", rows)
+    own = ibis.duckdb.connect()
+    own.con.register("t", rows)
+    backend, run = {
+        "row_failures": (con._ibis, lambda: row_failures(con, rows, ["v > 0"])),
+        "violations": (own, lambda: violations(own.table("t"), "v > 0")),
+        "violating_rows": (con._ibis, lambda: violating_rows(con.table("t"), "v > 0")),
+    }[check]
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        stopped = steps_of({check, "read_raw", "raw_rows", "read", "<lambda>"}, nth, run)
+        backend.con.register("next", rows)
+        backend.con.unregister("next")
+        assert run(), nth
+    assert nth > 30

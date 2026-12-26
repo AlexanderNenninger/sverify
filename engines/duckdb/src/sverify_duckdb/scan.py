@@ -296,19 +296,23 @@ def _column(t: str, ref: str, present: bool) -> str:
     return f"CAST({ref} AS {t})"
 
 
+_TYPES: dict[bytes, tuple[str, ...]] = {}
+"""`duckdb_types` by serialized schema, which has the fields' metadata too."""
+
+
 def duckdb_types(schema: pa.Schema) -> tuple[str, ...]:
-    """The DuckDB type of each column of an Arrow table with `schema`."""
-    return _types(schema.serialize().to_pybytes())
-
-
-@functools.lru_cache(maxsize=256)
-def _types(schema: bytes) -> tuple[str, ...]:
-    """`duckdb_types` of a serialized schema, which has the fields' metadata
-    too. A source's schema is asked for at every refresh."""
-    empty = pa.ipc.read_schema(pa.py_buffer(schema)).empty_table()
+    """The DuckDB type of each column of an Arrow table with `schema`. DuckDB is
+    asked once for each schema: a source's is needed at every refresh."""
+    key = schema.serialize().to_pybytes()
+    if (types := _TYPES.get(key)) is not None:
+        return types
     with database.shared_cursor("sverify_duckdb.scan") as db:
-        db.register("__sverify_schema", empty)
+        db.register("__sverify_schema", schema.empty_table())
         try:
-            return tuple(r[1] for r in db.execute("DESCRIBE __sverify_schema").fetchall())
+            rows = db.execute("DESCRIBE __sverify_schema").fetchall()
         finally:
             db.unregister("__sverify_schema")
+    if len(_TYPES) >= 256:
+        _TYPES.clear()
+    _TYPES[key] = types = tuple(r[1] for r in rows)
+    return types

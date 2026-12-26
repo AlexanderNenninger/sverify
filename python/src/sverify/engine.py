@@ -1149,6 +1149,28 @@ def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa
     return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
 
+def read_raw[T](backend: Any, sql: str, read: Callable[[Any], T]) -> T:
+    """What `read` makes of the result of `sql`, run on an Ibis backend; it reads
+    every row. Stopped before that, as by an interrupt, the result is given up:
+    DuckDB refuses every `register` on a connection with one left open (#6151)."""
+    try:
+        return read(backend.raw_sql(sql))
+    except BaseException:
+        if (abort := getattr(backend.con, "abort", None)) is not None:
+            abort()
+        raise
+
+
+def raw_rows(backend: Any, sql: str) -> list[dict[str, Any]]:
+    """The rows of `sql` on an Ibis backend (`read_raw`), by column name."""
+
+    def read(cur: Any) -> list[dict[str, Any]]:
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+    return read_raw(backend, sql, read)
+
+
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     """Register (or replace) an in-memory table, or one DuckDB reads where
     it is (`Native`)."""
