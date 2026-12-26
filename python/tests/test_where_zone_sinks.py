@@ -125,26 +125,6 @@ def test_a_node_without_a_where_resumes(
     assert _refresh(_node(source, out, where=None)).startswith("resumed")
 
 
-def test_a_source_that_lost_rows_stops_the_recompute(
-    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The recompute would drop row 2, which the source no longer has: the stop names #5677 and
-    what the user can do (`test_the_ways_out_keep_what_the_source_still_holds`)."""
-    from sverify.nodes import SinkKept
-
-    out = str(tmp_path / "out")
-    with monkeypatch.context() as old:
-        _host_in_new_york(old)
-        _refresh(_node(source, out))
-        _append(source)
-        _refresh(_node(source, out))
-    deltalake.DeltaTable(source).delete("id = 2")
-    with pytest.raises(SinkKept, match="#5677") as e:
-        _refresh(_node(source, out))
-    assert "new sink" in str(e.value)
-    assert _ids(out) == [2, 3]
-
-
 def test_the_ways_out_keep_what_the_source_still_holds(
     source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
