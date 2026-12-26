@@ -418,6 +418,11 @@ structure Report where
   out: an integer `SUM` the row caps or the bounds on rows per key keep
   within 64 bits is left out. -/
   issues : List (Issue × Expr) := []
+  /-- Of `issues`, those not assumed that happen only where an assumed `SUM`
+  of the list leaves its type (`Request.restsOnSumsIn`, #5642): a cast of a
+  `SUM` that its type's every value fits. The check of the `SUM` covers them
+  (`check_unmarked_issues_sound`). -/
+  restsOnSums : List (Issue × Expr) := []
   /-- The plan's constant errors (`Rel.constIssues`, #609, D21), also in
   `issues`: they raise on any data, so no precondition rules them out. -/
   constant : List (Issue × Expr) := []
@@ -616,6 +621,7 @@ def Report.json (r : Report) : Json :=
     ("issues", Json.arr (r.issues.map fun (i, e) =>
       Json.mkObj [("kind", Lean.toJson (Issue.name i)), ("error", Lean.toJson i.isError),
         ("assumed", Lean.toJson i.assumed),
+        ("rests_on", if r.restsOnSums.contains (i, e) then Lean.toJson Issue.sumWraps.name else .null),
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
@@ -638,10 +644,11 @@ def Report.json (r : Report) : Json :=
 
 /-- Every postcondition and key proved, and every issue ruled out but the
 assumed ones (`Issue.assumed`), which the data is checked against while the
-job runs (`Report.assumed` in Python, #575). -/
+job runs (`Report.assumed` in Python, #575), and those that rest on one
+(`Report.restsOnSums`). -/
 def Report.allProved (r : Report) : Bool :=
   r.ensures.flatten.all (·.2.1) && r.keys.all (·.2) &&
-    !r.issues.any fun (i, _) => i.isError && !i.assumed
+    !r.issues.any fun p => p.1.isError && !p.1.assumed && !r.restsOnSums.contains p
 
 /-- Is every entry of `j` a list of column positions? `natLists` reads only
 such a list: a name in place of a position would drop out of it and leave a
@@ -1657,18 +1664,32 @@ def issuesIn (K : KnowledgeEnv) : List (Issue × Expr) := match R.transform with
     else []
   | none => []
 
-/-- Does the reference's verdict rest on assumed issues the job checks (ruling
-341)? Every error the report lists is assumed (PROVED_WITH_CHECKS), and each
-issue the issue analysis may find (`Rel.mayIssues`, which the engine's report
-absorbs on) is an assumed one among those listed, whose sites the job checks
-on the data before it uses the result (`assumedCheckJson`). The engine's report
-reads this list, the one the job checks, never a second one. -/
-def assumedChecked (K : KnowledgeEnv) : Bool := match R.transform with
+/-- Of the report's issues `is`, those that rest on an assumed `SUM` (#5642):
+not assumed, and none of the plan's whose `SUM`s are kept within their types
+(`Rel.cutSums`). So one happens only where a `SUM` of the report leaves its
+type, which the job checks on the data (`check_unmarked_issues_sound`). -/
+def restsOnSumsIn (K : KnowledgeEnv) (is : List (Issue × Expr)) : List (Issue × Expr) :=
+  match R.transform with
   | some p =>
-    let is := R.issuesIn K
-    let m := p.root.mayIssues R.cat K.cols K.facts (K.windows R.cat) false
-    is.all (fun (i, _) => i.assumed || !i.isError) && !m.isEmpty &&
-      m.all fun q => q.1.assumed && is.contains q
+    -- A `SUM`'s own overflow is assumed, so `fitIssues` keeps it: the reads' caps are enough,
+    -- without `Rel.issuesCapped`'s second analysis for the `SUM`s.
+    let fit := fitIssues is fun _ => ((p.root.cutSums R.cat).capReads R.caps).mayIssues R.cat
+      K.cols K.facts (K.windows R.cat) false ++ p.root.constIssues
+    is.filter fun q => decide (q ∉ fit)
+  | none => []
+
+/-- Does the reference's verdict rest on assumed issues the job checks (ruling
+341)? Every error the report `rep` of this request lists is assumed or rests on
+an assumed `SUM` (PROVED_WITH_CHECKS), and each issue that may happen while the
+`SUM`s fit (`Rel.mayIssuesFit`, which the engine's report absorbs on) is an
+assumed one among those listed, whose sites the job checks on the data before it
+uses the result (`assumedCheckJson`). The engine's report reads this list, the
+one the job checks, never a second one. -/
+def assumedChecked (K : KnowledgeEnv) (rep : Report) : Bool := match R.transform with
+  | some p =>
+    rep.issues.all (fun q => q.1.assumed || !q.1.isError || rep.restsOnSums.contains q) &&
+      let m := p.root.mayIssuesFit R.cat K.cols K.facts (K.windows R.cat)
+      !m.isEmpty && m.all fun q => q.1.assumed && rep.issues.contains q
   | none => false
 
 /-- Does the transformation run as written with unchecked functions under `K`:
@@ -2203,6 +2224,7 @@ def Request.check (R : Request) : Except String Report :=
         | none => []
       let raises := raises.flatten
       let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
+      let rep := { rep with restsOnSums := R.restsOnSumsIn K issues }
       .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecksJson }
 
 /-- Check a `--contract` request. -/
@@ -2259,6 +2281,7 @@ structure Request.CheckOk (R : Request) (rep : Report) : Prop where
   sequenceDetermined : rep.sequenceDetermined = R.sequenceDeterminedIn R.kenv
   keys : rep.keys = R.keysIn R.kenv
   issues : rep.issues = R.issuesIn R.kenv
+  restsOnSums : rep.restsOnSums = R.restsOnSumsIn R.kenv (R.issuesIn R.kenv)
   guardFree : rep.guardFree = R.guardFreeIn R.kenv
   optimized : (rep.optimized, rep.rewrites) = R.optimizedJson R.kenv
   inputChecks : rep.inputChecks = R.inputChecksJson
@@ -2281,7 +2304,7 @@ theorem Request.check_ok {R : Request} {rep : Report} (hc : R.check = .ok rep) :
         rw [Request.postAnalyses_fst, Request.postEnvs_eq]
         exact ⟨by simpa using hwf, by simpa using htw, R.zip_results R.ensures,
           (R.deterministicIn_eq _).symm, rfl, rfl, (R.classDeterminedIn_eq _).symm, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl⟩
 
 theorem check_parse {input : Json} {R : Request} {rep : Report}
     (hR : parse input = .ok R) (hc : check input = .ok rep) : R.check = .ok rep := by
@@ -2874,6 +2897,38 @@ theorem check_issues_sound {input : Json} {R : Request} {rep : Report}
         · exact absurd ⟨rfl, hr, he⟩ hinf
       · simp [hi]
     · simp
+
+/-- **An issue that rests on an assumed `SUM` happens only where that check
+fails** (#5642): on data `check_issues_sound` speaks of, and where no assumed
+issue happens (`Rel.AssumedHold`), as the job checks, each issue of the
+transformation is in the report and is not one of `restsOnSums`. -/
+theorem check_unmarked_issues_sound {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data) {T : Plan} (hT : R.transform = some T)
+    (hP : ∀ t, ∀ kn ∈ R.perKeyOf t, RowsPer kn.1 kn.2 (data t).rows)
+    (hsm : T.root.Small data) (hok : T.root.AssumedHold data) :
+    ∀ p, T.root.HasIssue data false p → p ∈ rep.issues ∧ p ∉ rep.restsOnSums := by
+  intro p hp
+  have hin : p ∈ rep.issues := by
+    rcases check_issues_sound hR hc hD hT hP hsm p hp with h | ⟨h, -⟩
+    · exact h
+    · have := hok p hp
+      rw [h] at this
+      cases this
+  refine ⟨hin, ?_⟩
+  have hrep := Request.check_ok (check_parse hR hc)
+  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have hwf := check_transform_wf hR hc hD hT
+  have hcut := Rel.mayIssues_sound hD.wf hK.cols hK.facts (hK.windows hD.wf)
+    (Rel.capReads_wf (Rel.cutSums_wf hwf))
+    (Rel.capReads_small hD.caps (Rel.cutSums_small hD.wf hwf hok.sumsFit hsm)) p
+    (Rel.hasIssue_capReads hD.caps (Rel.hasIssue_cutSums hD.wf hwf hok.sumsFit hp))
+  rw [Rel.mayIssues_congr hD.arity, Rel.cutSums_congr hD.arity] at hcut
+  rw [hrep.restsOnSums, ← hrep.issues]
+  simp only [Request.restsOnSumsIn, hT, List.mem_filter, decide_eq_true_eq, not_and,
+    Classical.not_not, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
+  exact fun _ => mem_fitIssues hin
+    (List.mem_append_left _ (by simpa [KnowledgeEnv.windows] using hcut))
 
 /-- **A guard-free transformation needs no checks** (`Rel.guardFree_sound`):
 when the report says `guard_free`, the transformation computes the same rows
