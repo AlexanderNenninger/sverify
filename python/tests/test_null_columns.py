@@ -163,6 +163,32 @@ def test_a_default_beside_a_column_of_nulls(name: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("column", "default", "why"),
+    [
+        ("i", 2.5, "int64, with a default of type float64"),
+        ("i", Decimal("2.5"), "int64, with a default of type decimal"),
+        ("d", 7, "date, with a default of type int8"),
+    ],
+)
+@pytest.mark.parametrize("name", ["lag", "lead"])
+def test_a_default_that_the_columns_type_changes(
+    name: str, column: str, default: object, why: str
+) -> None:
+    """2.5 came back as 2, where DuckDB rounds it to 3, and the 7 as 1970-01-08."""
+    t = T.mutate(d=ibis.date("2024-05-06"))
+    call = getattr(t[column], name)(1, default)
+    with pytest.raises(SverifyError, match=f"{name} of a column of type {why}"):
+        sv.verify(t.select(c=call.over(ibis.window(order_by=t.a))))
+
+
+def test_a_whole_default_of_an_integer_column() -> None:
+    order = ibis.window(order_by=T.a)
+    null = ibis.null("float64")
+    whole = T.select("a", c=T.i.lag(1, 2.0).over(order), n=T.i.lag(1, null).over(order))
+    assert rows(run(sv.verify(whole), "duckdb")) == ["(1, 2, None)", f"(2, {BIG}, {BIG})"]
+
+
+@pytest.mark.parametrize(
     ("value", "other", "why"),
     [
         # An element of a list of NULLs, whose type is not kept: DuckDB and Spark read the text
