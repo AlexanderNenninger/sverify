@@ -425,3 +425,27 @@ def test_a_list_column_is_read_and_not_written() -> None:
             SNOWFLAKE.type_name(kind)
     with pytest.raises(Unsupported, match="time zone"):
         SNOWFLAKE.read_kind(Lst(Lst("instant")))
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT k FROM r ORDER BY xs, k LIMIT 1",
+        "SELECT k, row_number() OVER (ORDER BY xs, k) AS v FROM r",
+        "SELECT k, rank() OVER (PARTITION BY k ORDER BY xs DESC) AS v FROM r",
+    ],
+)
+def test_a_sort_on_a_list_is_refused(query: str) -> None:
+    """#3004: the profile leaves open where a NULL in a list sorts."""
+    import ibis
+
+    import sverify as sv
+    from sverify.routes import RouteError
+
+    r = ibis.table({"k": "int64", "xs": "array<int64>"}, name="r")
+    report = sv.verify(sv.sql(query, tables={"r": r}))
+    with pytest.raises(RouteError, match="sort keys with lists"):
+        report.to_sql("snowflake")
+    # A list that isn't a sort key is still read.
+    plain = sv.verify(sv.sql("SELECT k, xs FROM r ORDER BY k", tables={"r": r}))
+    assert "ORDER BY" in plain.to_sql("snowflake")
