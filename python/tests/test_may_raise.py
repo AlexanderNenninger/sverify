@@ -50,7 +50,7 @@ GROUPS = [g for k in (1, 2, 3) for g in combinations_with_replacement(VALUES, k)
 def may_raise(values: Sequence[float], agg: str = "sum") -> bool:
     plan = inline_tables(json.loads(PLANS[agg]), {"t": [(x,) for x in values]})
     found = lean_may_raise(json.dumps(plan))
-    assert found in (None, "infinite"), found
+    assert found in (None, "overflow to infinity"), found
     return found is not None
 
 
