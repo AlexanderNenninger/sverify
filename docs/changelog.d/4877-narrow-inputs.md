@@ -8,4 +8,5 @@ to `sv.connect().put` as a `Scan`. They are now cast to the declared type, as
 the columns of an Arrow table already were, and so are lists in lists, a
 struct's fields and smaller decimals
 ([#4877](https://github.com/AlexanderNenninger/sverify/issues/4877)). Run
-such a query again if you kept its result. Polars gave the right rows.
+such a query again if you kept its result. Polars and Spark gave the right
+rows.

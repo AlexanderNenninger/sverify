@@ -21,9 +21,8 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 import pyarrow as pa
 
 from sverify import _plan_read
-from sverify._run_schema import Declared, declared_columns, widened_schema
 from sverify.engines import Finite, Native
-from sverify.engines.plan import widen_tables
+from sverify.engines.plan import widen_tables, widened_schemas
 from sverify.errors import UnsupportedError
 from sverify.sql.core import to_sql
 from sverify_duckdb import database
@@ -135,8 +134,8 @@ def run(
     _check_names(plan, tables)
     plan = json.loads(plan) if isinstance(plan, str) else plan
     tables = widen_tables(plan, tables)
-    native = any(isinstance(t, Native) for t in tables.values())
-    declared = declared_columns(plan) if native else {}
+    natives = {name: t for name, t in tables.items() if isinstance(t, Native)}
+    schemas = widened_schemas(plan, natives) if natives else {}
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
     # (`Read`); a column named `rowid` is quoted. The check reads the table's
@@ -168,8 +167,7 @@ def run(
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
-                    columns = declared.get(name, [[]])[0]
-                    drops.append(_attach_widened(table, db, name, columns, table=ordered))
+                    drops.append(_attach_widened(table, db, name, schemas[name], table=ordered))
                     continue
                 if not ordered:
                     # A view of the Arrow data, without copying it.
@@ -199,15 +197,14 @@ def _attach_widened(
     native: Native,
     db: duckdb.DuckDBPyConnection,
     name: str,
-    declared: list[Declared],
+    schema: pa.Schema,
     *,
     table: bool,
 ) -> Callable[[], None]:
-    """`attach`, with each column that is narrower than the plan declares it cast
-    to the declared type, as `widen_tables` casts an Arrow table's: a FLOAT column
-    of a file is read as DOUBLE where the plan was verified for one (#4877)."""
-    schema = widened_schema(native.schema, declared)
-    if schema is native.schema:
+    """`attach`, with each column cast to its type in `schema` (`widened_schemas`):
+    a FLOAT column of a file is read as DOUBLE where the plan was verified for one
+    (#4877)."""
+    if schema == native.schema:
         return attach(native, db, name, table=table)
     casts = ", ".join(
         f"CAST({_q(f.name)} AS {t}) AS {_q(f.name)}"

@@ -19,7 +19,8 @@ this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames
   them in place.
-* `widen_tables` casts an Arrow input to the width the plan declares.
+* `widen_tables` casts an Arrow input to the width the plan declares, and
+  `widened_schemas` gives that width for a table the engine reads itself.
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
@@ -148,6 +149,20 @@ def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def widened_schemas(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
+    """The Arrow schema to read each of `tables` with: its own, with each column
+    that is narrower than the plan declares it at the declared type, by the rule
+    of `widen_tables`. For an engine that reads a table where it is (`Native`)
+    and casts it itself."""
+    from sverify._run_schema import declared_columns, widened_schema
+
+    declared = declared_columns(json.loads(plan) if isinstance(plan, str) else plan)
+    return {
+        name: widened_schema(t.schema, declared[name][0]) if declared.get(name) else t.schema
+        for name, t in tables.items()
+    }
+
+
 def rename_tables(plan: dict, names: dict[str, str]) -> None:
     """Rename the named tables a plan (parsed, `json.loads`) reads, in place:
     a table named in `names` takes its value, others keep theirs."""
@@ -173,6 +188,7 @@ __all__ = [
     "rename_tables",
     "substrait_json",
     "widen_tables",
+    "widened_schemas",
     "to_sql",
     "written_plan",
 ]
