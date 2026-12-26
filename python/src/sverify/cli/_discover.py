@@ -58,9 +58,7 @@ class Checked:
             return "unfinished"
         if self.links:
             return "not_proved"
-        if r._proved:
-            return "proved"
-        return "checked" if r._verified else "not_proved"
+        return r._standing
 
     @property
     def relaxations(self) -> list[str]:
