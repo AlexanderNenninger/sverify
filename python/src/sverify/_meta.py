@@ -66,9 +66,10 @@ def release(v: str) -> tuple[int, int, int] | None:
 
 def fresh(base: str, taken: Iterable[str]) -> str:
     """`base`, or `base` with a number added: a name for a temporary column that
-    none of `taken`, the user's columns beside it, has (#4322)."""
-    names = set(taken)
+    none of `taken`, the user's columns beside it, has (#4322). Names are compared
+    without case, as DuckDB and Spark do."""
+    names = {n.lower() for n in taken}
     name, i = base, 1
-    while name in names:
+    while name.lower() in names:
         name, i = f"{base}_{i}", i + 1
     return name

@@ -201,3 +201,15 @@ def test_a_range_join_gives_the_output_the_left_sides_row_bound():
     without = sv.verify(q, requires={"orders": capped, "history": []}, ensures=[])
     assert with_ranges.rows == 10
     assert without.rows is None
+
+
+@pytest.mark.parametrize(
+    "names", [("__sverify_m", "__sverify_p"), ("__SVERIFY_B0", "__sverify_b2")]
+)
+def test_the_data_check_reads_columns_named_like_its_own(names):
+    """Its counts and the second copy of the ranges stand beside them (#5807)."""
+    lo, hi = names
+    cond = sv.non_overlapping(lo, hi, by="k")
+    table = {"k": ["a", "a", "b"], lo: [1, 5, 1], hi: [4, 9, 9]}
+    assert _flagged(cond, pa.table(table)) == 0
+    assert _flagged(cond, pa.table({**table, hi: [6, 9, 9]})) == 2

@@ -713,6 +713,8 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5801",
+    "#5807",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1006,6 +1008,11 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+def _named(node: Any, *names: str) -> bool:
+    """Whether a read's schema or a plan's root names a column as one of `names`, in any case."""
+    return any(isinstance(n, str) and n.lower() in names for n in node.get("names", ()))
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1027,6 +1034,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # DuckDB found a sink's rows to delete by columns of these names beside the sink's own. The
+    # root names those; no other column was read with a position.
+    "#5801": lambda plan: any(
+        _named(n["root"], "__sverify_file", "__sverify_pos") for n in objects(plan) if "root" in n
+    ),
+    # The bounds of a time range stood beside the input's columns and, for a window, the view's.
+    # The plan has the names that a table and the view give, and not one that the query gives a
+    # column in between: the upgrading note says so.
+    "#5807": lambda plan: any(_named(n, "__lo", "__hi", "__olo", "__ohi") for n in objects(plan)),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -3194,7 +3210,7 @@ class IncrementalView:
                 # range can't be written, so the whole view is recomputed.
                 self._refuse_lost()
                 return self._diff(self._finished_on(new_tables)), 0, "diff"
-            frame = _one_row(_FRAME, span, t.type)
+            frame = _one_row(fr.bounds, span, t.type)
 
         def run(plan: str, tables: Mapping[str, pa.Table | Native]) -> pa.Table:
             return run_plan_on(con, plan, self.engine, tables, self.tables, rows=self.lens_rows)
@@ -3219,7 +3235,7 @@ class IncrementalView:
                 # With a time bucket among the keys, read only the touched range.
                 if (ranged := _bucket_range(spec.ranged, keys)) is not None:
                     read, lo, hi = ranged
-                    bounds = _one_row(("__lo", "__hi"), [lo, hi], keys.column(read.key).type)
+                    bounds = _one_row(read.bounds, [lo, hi], keys.column(read.key).type)
                     put_table(con, names[2], bounds)
                     plan = read.plan
             if self._lost_from is None:
@@ -3594,9 +3610,6 @@ class IncrementalView:
         if cutoff is None:
             return result
         return _retention.after(arrow_of(result), spec.column, cutoff)
-
-
-_FRAME = ("__lo", "__hi", "__olo", "__ohi")
 
 
 def _one_row(names: Sequence[str], values: Sequence[Any], type_: pa.DataType) -> pa.Table:

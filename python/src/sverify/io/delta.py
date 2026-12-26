@@ -418,12 +418,14 @@ def _partitions(
     dt: DeltaTable, schema: pa.Schema, physical: dict[str, str], paths: dict[str, str]
 ) -> pa.Table:
     """The partition columns' value in each kept file (`Scan.partitions`), from
-    the add actions: a `file` column of local paths and one per column."""
+    the add actions: a first column of local paths, `file` where no partition
+    column has that name, and one per column."""
     actions = _add_actions(dt)
     actions = actions.filter(
         pa.array([p in paths for p in actions["path"].to_pylist()], pa.bool_())
     )
-    cols = {"file": pa.array([paths[p] for p in actions["path"].to_pylist()], pa.string())}
+    file = fresh("file", dt.metadata().partition_columns)
+    cols = {file: pa.array([paths[p] for p in actions["path"].to_pylist()], pa.string())}
     for c in dt.metadata().partition_columns:
         # delta-rs names the column by its logical name, the log's keys are physical.
         key = (

@@ -22,10 +22,18 @@ from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.types import StringType
 
 import sverify as sv
+from _engines import PROFILED
 from _table_histories import build_delta, build_iceberg, histories
 from sverify._scan import Scan
 from sverify.incremental import Pipeline, snapshot_diff
-from sverify.io import Changes, DeltaSource, IcebergSink, IcebergSource
+from sverify.io import (
+    Changes,
+    DeltaSink,
+    DeltaSource,
+    IcebergSink,
+    IcebergSource,
+    StaticSource,
+)
 
 FIXTURE_DV = Path(__file__).parent / "data" / "delta_deletion_vectors"
 CDF = {"delta.enableChangeDataFeed": "true"}
@@ -242,6 +250,37 @@ def test_a_column_mapped_table_reads_its_values_and_its_renames(tmp_path, mode):
     assert same_rows(native(src).to_arrow(), want)
     stats = src.snapshot().facts
     assert any("y" in str(f) for f in stats)  # the file statistics reach the renamed column
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("mode", ["none", "name"])
+@pytest.mark.parametrize("col", ["file", "FILENAME"])
+def test_a_partition_column_may_be_named_as_the_scans_path(tmp_path, col, mode, engine):
+    """With mapped columns, no folder names the partition (#5801)."""
+    table = pa.table({"id": [1, 2], col: ["a", None]})
+    mapped = {"delta.columnMapping.mode": mode} if mode != "none" else None
+    write_deltalake(tmp_path / "p", table, partition_by=[col], configuration=mapped)
+    node = DeltaSource(str(tmp_path / "p"), name="t").pipe(lambda t: t.select("id", col))
+    node.refresh(engine=engine)
+    assert same_rows(node.to_arrow(), table)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("sink", ["delta", "iceberg"])
+@pytest.mark.parametrize("col", ["__SVERIFY_POS", "__sverify_file", "file_row_number", "filename"])
+def test_a_delete_finds_its_row_beside_a_column_named_like_a_position(
+    tmp_path, catalog, col, sink, engine
+):
+    """The first row holds the second's position (#5801)."""
+    src = StaticSource(pa.table({"id": [1, 2, 3], col: [1, 0, 3]}), name="t")
+    path = str(tmp_path / "s")
+    to = DeltaSink(path) if sink == "delta" else IcebergSink(catalog, "db.s")
+    node = src.pipe(lambda t: t.select("id", col)).write(to)
+    node.refresh(engine=engine)
+    src.apply(Changes(deletes=pa.table({"id": [1], col: [1]})))
+    node.refresh(engine=engine)
+    read = DeltaSource(path) if sink == "delta" else IcebergSource(catalog, "db.s")
+    assert same_rows(read.snapshot().table, pa.table({"id": [2, 3], col: [0, 3]}))
 
 
 def test_delta_partitions_of_other_types_fall_back_to_arrow(tmp_path):

@@ -24,7 +24,8 @@ plan.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import itertools
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -33,6 +34,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
+from sverify._meta import fresh
 from sverify._retention import (
     OTHER_GROUPS,
     _aggregate,
@@ -44,6 +46,8 @@ from sverify._retention import (
 )
 
 SQL = "the view is SQL; touched groups need an Ibis expression"
+#: The columns of `<view>$range`: the input rows' first and last time, and the output rows'.
+_FRAME = ("__lo", "__hi", "__olo", "__ohi")
 NOT_AGGREGATE = "not an aggregate or a window under filters and projections of its rows"
 
 
@@ -84,10 +88,10 @@ class Framed:
     A row inserted or deleted at time `t` lies in the frames of the output
     rows from `t - end` to `t - start`. So for a batch whose changed rows
     span `[t0, t1]`, `plan` recomputes the output rows of the touched
-    partitions with time in `[t0 - end, t1 - start]` (`__olo`, `__ohi` of
-    the one-row table `<view>$range`) from the input rows in that span
-    widened by the frame (`__lo`, `__hi`), and these rows replace the
-    state's rows of those partitions and times.
+    partitions with time in `[t0 - end, t1 - start]` (`olo`, `ohi` of
+    the one-row table `<view>$range`, whose columns are `bounds`) from the
+    input rows in that span widened by the frame (`lo`, `hi`), and these
+    rows replace the state's rows of those partitions and times.
 
     That the other output rows keep their values, and the recomputed ones
     get their full values, is `TouchedFrames.framed_batch` in
@@ -106,13 +110,15 @@ class Framed:
     plan: str
     rows: ir.Table
     """The input rows `plan` reads."""
+    bounds: tuple[str, ...]
+    """The names of `lo`, `hi`, `olo` and `ohi`: none of the user's columns'."""
 
 
 @dataclass(frozen=True)
 class Ranged:
     """`Touched.recompute` over the input rows whose time column lies in the
-    range of the one-row table `<view>$range` (`__lo`, `__hi`): the rows of the
-    buckets from `lo` up to `hi`, a superset of the touched buckets' rows,
+    range of the one-row table `<view>$range` (`bounds`: `lo`, `hi`): the rows of
+    the buckets from `lo` up to `hi`, a superset of the touched buckets' rows,
     since a bucket starting at `b` holds the times in `[b, b + width)`
     (`Retention.bucket_le`, `Retention.lt_bucket_add`). The semi-join on the
     keys still picks the exact rows; the range lets the engine skip the
@@ -124,6 +130,17 @@ class Ranged:
     plan: str
     rows: ir.Table
     """The input rows `plan` reads."""
+    bounds: tuple[str, ...]
+    """The names of `lo` and `hi`: none of the user's columns'."""
+
+
+def _bounds(
+    name: str, stems: Sequence[str], dtype: Any, *taken: Sequence[str]
+) -> tuple[ir.Table, tuple[str, ...]]:
+    """The one-row table `<view>$range` with a column for each of `stems`, none
+    of them named as a user's column of `taken` (#5807), and those names."""
+    names = tuple(fresh(s, itertools.chain(*taken)) for s in stems)
+    return ibis.table(dict.fromkeys(names, dtype), name=f"{name}$range"), names
 
 
 def plan(name: str, query: ir.Table | str) -> Touched | str:
@@ -174,7 +191,8 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
         f, start, end = frame
         col = next((names[n] for n, v in agg.values.items() if v == f and n in names), None)
         if col is not None:
-            framed = _framed(name, agg, groups, touched, view_over, f, col, start, end)
+            over_columns = (view_over, query.columns)
+            framed = _framed(name, agg, groups, touched, *over_columns, f, col, start, end)
     if recompute is None and framed is None:
         return "the windows have no PARTITION BY and no bounded RANGE frame over a time column"
     return Touched(
@@ -224,17 +242,16 @@ def _frame(proj: Any) -> tuple[ops.Field, timedelta, timedelta] | None:
     return fields.pop(), min(*starts, timedelta(0)), max(*ends, timedelta(0))
 
 
-def _framed(name, proj, groups, touched, view_over, f, col, start, end) -> Framed:
-    """`Framed` for windows over the input's time column `f`."""
+def _framed(name, proj, groups, touched, view_over, columns, f, col, start, end) -> Framed:
+    """`Framed` for windows over the input's time column `f`; `columns` are the view's."""
     from sverify.engine import plan_json, written_plan
 
     parent = proj.parent.to_expr()
     dtype = f.dtype
-    bounds = ibis.table(
-        {"__lo": dtype, "__hi": dtype, "__olo": dtype, "__ohi": dtype}, name=f"{name}$range"
-    )
+    bounds, names = _bounds(name, _FRAME, dtype, parent.columns, columns)
+    lo, hi, olo, ohi = names
     j = parent.cross_join(bounds)
-    inside = j.filter(j[f.name] >= j["__lo"], j[f.name] <= j["__hi"]).select(*parent.columns)
+    inside = j.filter(j[f.name] >= j[lo], j[f.name] <= j[hi]).select(*parent.columns)
     if groups:
         on = [
             g.replace({proj.parent: inside.op()}).to_expr().identical_to(touched[f"k{i}"])
@@ -243,8 +260,8 @@ def _framed(name, proj, groups, touched, view_over, f, col, start, end) -> Frame
         inside = inside.semi_join(touched, on)
     q = view_over(inside)
     jq = q.cross_join(bounds)
-    out = jq.filter(jq[col] >= jq["__olo"], jq[col] <= jq["__ohi"]).select(*q.columns)
-    return Framed(f.name, col, start, end, written_plan(plan_json(None, out)), inside)  # type: ignore[arg-type]
+    out = jq.filter(jq[col] >= jq[olo], jq[col] <= jq[ohi]).select(*q.columns)
+    return Framed(f.name, col, start, end, written_plan(plan_json(None, out)), inside, names)  # type: ignore[arg-type]
 
 
 def _split(
@@ -312,14 +329,15 @@ def _ranged(name, agg, groups, touched, over) -> Ranged | None:
             continue
         parent = agg.parent.to_expr()
         dtype = touched[f"k{i}"].type()
-        bounds = ibis.table({"__lo": dtype, "__hi": dtype}, name=f"{name}$range")
+        bounds, names = _bounds(name, _FRAME[:2], dtype, parent.columns)
+        lo, hi = names
         joined = parent.cross_join(bounds)
         col = joined[f.name]
-        inside = joined.filter(col >= joined["__lo"], col < joined["__hi"]).select(*parent.columns)
+        inside = joined.filter(col >= joined[lo], col < joined[hi]).select(*parent.columns)
         on = [
             g.replace({agg.parent: inside.op()}).to_expr().identical_to(touched[f"k{j}"])  # type: ignore[union-attr]
             for j, g in enumerate(groups)
         ]
         near = inside.semi_join(touched, on)
-        return Ranged(i, width, over(near), near)
+        return Ranged(i, width, over(near), near, names)
     return None

@@ -170,7 +170,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504"),
+        *("#5538", "#5543", "#5504", "#5801", "#5807"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -225,7 +225,14 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # Names that sverify gave columns of its own, in any case.
+    "SELECT i AS __SVERIFY_POS FROM u": {"#5801"},
+    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801", "#5807"},
+    "SELECT count(__hi) AS v FROM b": {"#5807"},
+    "SELECT __sverify_pos AS v FROM b": {"#5807"},  # it reads a table with `__hi`, too
+    "SELECT i AS hi, x AS pos FROM u": set(),
 }
+BOUNDS = {"__hi": "int64", "__sverify_pos": "int64"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 
 
@@ -343,7 +350,8 @@ def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    tables = {"t": FLOATS, "u": wide, "n": INTS, "b": BOUNDS}
+    report = sv.verify(query, tables=tables, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -366,7 +374,8 @@ def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    tables = {"t": FLOATS, "u": wide, "n": INTS, "b": BOUNDS}
+    report = sv.verify(query, tables=tables, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)
