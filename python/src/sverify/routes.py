@@ -1636,9 +1636,7 @@ def refuse_unreproducible(
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
-    if not checks_margins and any(
-        engine in (c.get("engines") or {}) for c in report._margin_checks
-    ):
+    if not checks_margins and report._margins_on(engine):
         problems.append(
             "a filter compares a double sum or mean with a threshold, and an unverified run "
             "does not check that every group is away from it, so a rerun may keep other groups"
