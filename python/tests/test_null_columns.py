@@ -139,6 +139,16 @@ def test_a_typed_null_in_a_union(
     assert rows(run(report, engine)) == sorted(map(repr, own.sql(sql).fetchall()))
 
 
+@pytest.mark.parametrize("null", ["NULL", "NULL::DECIMAL(9, 2)"])
+@pytest.mark.parametrize("null_first", [True, False])
+def test_a_null_in_a_union_leaves_a_decimals_precision(null: str, null_first: bool) -> None:
+    inputs = [f"SELECT {null} AS c FROM t", "SELECT m AS c FROM t"]
+    union = " UNION ALL ".join(inputs if null_first else reversed(inputs))
+    report = sv.verify(union, tables={"t": TABLE.schema})
+    assert report.output["c"].to_pyarrow() == TABLE.schema.field("m").type
+    assert run(report, "duckdb").schema.field("c").type == TABLE.schema.field("m").type
+
+
 def test_the_product_of_a_union_has_the_columns_width() -> None:
     """It was refused for the overflow of 8 bits."""
     t = T.select("a", w=T.a * 1000)

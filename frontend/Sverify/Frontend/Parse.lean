@@ -3718,6 +3718,21 @@ def kindSchemaType : Kind → Json
 #guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0].all fun k =>
   typeKind (kindSchemaType k) == k
 
+/-- A `DECIMAL(9, 2)` column `m` in a union with a column of `NULL`s, which says nothing of the
+other's kind and leaves its precision: a `NULL` without a type, and `SUM(NULL)`, an integer. -/
+def nullUnions : List Rel :=
+  let m := Rel.read "m"
+  let nulls := [Rel.emit (.project m [.lit .null]) [1],
+    .aggregate m [] [⟨.sum, .lit .null, false, none, []⟩]]
+  nulls.flatMap fun n => [.unionAll m n, .unionAll n m]
+
+/-- The type of `m` in `nullUnions`. -/
+def nullUnionsSchema : Json :=
+  Json.mkObj [("struct", Json.mkObj [("types", Json.arr #[kindSchemaType (.dec 9 2)])])]
+
+#guard letI := Boxes.Ambient.none
+  nullUnions.all fun r => r.kinds [("m", 1, nullUnionsSchema)] == [.dec 9 2]
+
 /-- The integer width the source plan declares for an expression where
 `Expr.colBits` cannot see it: a literal's tag, a cast's target, and for a
 `CASE` the widest of its branches' (a `NULL` branch says nothing); `none` where

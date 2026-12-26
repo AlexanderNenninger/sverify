@@ -1005,6 +1005,10 @@ def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.unionAll a b) | r@(.cross a b) | r@(.join a b _ _) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
 
+#guard letI := Boxes.Ambient.none
+  let schemas : Schemas := { lookup := fun _ _ => Parse.nullUnionsSchema, declaresProjects := false }
+  Parse.nullUnions.all fun r => relKinds schemas (fun _ => ⟨1, []⟩) r == [.dec 9 2]
+
 /-- The expressions among which `e` chooses its value: a `CASE`'s branches, and the operands
 of `greatest` and `least`. -/
 def _root_.Substrait.Expr.choices : Expr → List Expr
