@@ -24,9 +24,9 @@ sink with `compact_every` and `vacuum_retention`.
 
 - Run `maintain(vacuum_retention=…)` when no job refreshes the sink. If two jobs write one sink, leave
   `vacuum_retention` out of both.
-- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. To repair it, delete the
-  rows of the sink's table, `DeltaTable(path).delete()`, and start the job again. The table is computed from the
-  rows that the sources hold now.
+- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. To repair it, write the
+  node to a new sink, and keep the old table until you have compared the two: the new one has only the rows that the
+  sources still hold.
 
 #### A source table that is recreated with the same file name can keep its old rows
 
@@ -40,7 +40,7 @@ has the name of an old one, the job can miss that file's rows
 
 Writers that put a random id in their file names, such as delta-rs, aren't affected. Start the job again after
 you recreate the table, before its next refresh. If the sink is already wrong, starting the job again isn't enough:
-delete the rows of the sink's table, `DeltaTable(path).delete()`, and then start the job again.
+write the node to a new sink from the new job, and keep the old table until you have compared the two.
 
 #### A source's `where` on a zoned timestamp depends on the host's time zone
 
@@ -101,6 +101,25 @@ t.select(v=t.price.cast(wide)).union(t.select(v=(t.price * t.rate).cast(wide)))
 A cast to the type that Ibis gives the product, here `decimal(9, 2)`, changes nothing
 ([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)).
 
+#### A column added to a source can cost a node its old rows
+
+If somebody adds a column to a Delta or Iceberg source table, a node that reads the table is computed again when its
+job starts anew, also if the node doesn't use the column
+([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)). If the node also reads a source that no longer
+returns its old rows, such as `from_query`, the rows that came from them are gone from the sink. No error says so, only
+`the plan changed` in the refresh's report. With an Iceberg source this happens at the first start after the change,
+with a Delta source at a later one.
+
+The first refresh with 0.12.2 of a table that 0.12.1 wrote stops with `SinkKept` instead, if the change shows then.
+Later ones lose the rows as before. No way round has been tested.
+
+#### The quarantine table can replace a table of somebody else
+
+With `on_violation="quarantine"`, the first row that a node over a `DeltaSink` sets aside replaces any table that
+already has the name of the sink with `_quarantine` after it, without a message
+([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn quarantine on, check that no table
+has that name. The replaced rows stay in the Delta table's history until a vacuum.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
@@ -127,7 +146,9 @@ first step to a type that holds it: a sum with a double to `float64`, as in
 `(t.price * t.rate).cast("decimal(18, 4)")`, to a decimal with as many
 decimal places as both factors have together: `decimal(18, 4)` for two columns with 2 places each,
 `decimal(38, 6)` for 4 and 2. With fewer, Ibis can drop the cast
-([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)). The example is proved by 0.9.0 to 0.12.1, too.
+([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)). If one factor has no decimal places, as in `decimal(18,4)` times `decimal(9,0)`, cast to
+`decimal(38, 4)`: Ibis drops the cast to `decimal(18, 4)` there too.
+The example is proved by 0.9.0 to 0.12.1, too.
 
 #### Ibis arithmetic with a constant like 0.1 is computed in double
 
@@ -182,6 +203,8 @@ the first node, `(orders.price * orders.rate).cast("decimal(18, 4)")`, to a deci
 decimal places as both factors have together: `decimal(18, 4)` for two columns with 2 places each,
 `decimal(38, 6)` for 4 and 2. With fewer, Ibis can drop the cast
 ([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)).
+If one factor has no decimal places, as in `decimal(18,4)` times `decimal(9,0)`, cast to
+`decimal(38, 4)`: Ibis drops the cast to `decimal(18, 4)` there too.
 Or run the second node as a job of its own that reads the stored table. DuckDB is right, and so are a maximum, a `DISTINCT`, a key and a
 selection of a stored product on Polars. 0.12.1 does the same.
 
@@ -241,7 +264,8 @@ the version that the sink was written from. Refreshing the same node again is ri
 table has the name of an old one ([#5730](https://github.com/AlexanderNenninger/sverify/issues/5730)).
 
 After you recreate a source table, start the job again or create a new source object. If the sink already
-has the old rows, starting the job again isn't enough: delete the rows of the sink's table first.
+has the old rows, starting the job again isn't enough: write the node to a new sink from the new job, and keep the old
+table until you have compared the two.
 
 #### A running job misses rows after a Delta CHECK constraint is dropped
 
@@ -255,14 +279,14 @@ way on. If you drop it, a job that joins the table and keeps running is affected
 
 - Start every job that joins the table again before new rows arrive. Jobs that start a new process for each
   refresh aren't affected.
-- If rows are already missing, starting the job again isn't enough: it keeps the wrong result. Delete the
-  rows of the node's table, `DeltaTable(path).delete()`, and then start the job again. The table is computed
-  from the rows that the sources hold now.
+- If rows are already missing, starting the job again isn't enough: it keeps the wrong result. Write the node to a
+  new sink from the new job, and keep the old table until you have compared the two.
 
 #### Sources that can store wrong or missing rows
 
 In each of these cases a proved node stores wrong rows, or leaves rows out, without a message. All were run
-on 0.12.1 and are still open in 0.12.2.
+on 0.12.1 and are still open in 0.12.2. The list isn't complete: after rarer events, [#5731](https://github.com/AlexanderNenninger/sverify/issues/5731), [#5735](https://github.com/AlexanderNenninger/sverify/issues/5735), [#5748](https://github.com/AlexanderNenninger/sverify/issues/5748), [#5759](https://github.com/AlexanderNenninger/sverify/issues/5759),
+[#5760](https://github.com/AlexanderNenninger/sverify/issues/5760), [#5761](https://github.com/AlexanderNenninger/sverify/issues/5761) and [#5768](https://github.com/AlexanderNenninger/sverify/issues/5768) also gave wrong or missing rows, a wrong table for a callback or a false promise.
 
 - A new file whose column was renamed, in a directory that `from_files` reads: its rows are stored with NULL in
   the old column, and the new column is dropped. Declaring `schema=` doesn't help, and `refresh(audit=True)`
@@ -275,6 +299,9 @@ on 0.12.1 and are still open in 0.12.2.
 - A source's `where` that reads the clock, such as `ts <= now()`: a row that is due later never arrives, also
   after a restart. `refresh(audit=True)` after a restart raises AuditError. No way round has been tested
   ([#5740](https://github.com/AlexanderNenninger/sverify/issues/5740)).
+- An `IcebergSink` stores an empty list for a `NULL` list of structs, and an empty map for a `NULL` map with struct
+  values, and an `IcebergSource` reads them so. A `DeltaSink` stores them right
+  ([#5794](https://github.com/AlexanderNenninger/sverify/issues/5794)).
 - An Iceberg column that is dropped and added again under its name: the sink keeps the old column's values where
   the table has NULL, also after a restart. `refresh(audit=True)` after a restart raises AuditError. No way round
   is known ([#5732](https://github.com/AlexanderNenninger/sverify/issues/5732)).
@@ -285,9 +312,9 @@ on 0.12.1 and are still open in 0.12.2.
   breaks a condition in the same refresh: once the condition holds again, the node keeps the old table's rows.
   Starting the job again repairs the sink, and so does the next append to the new table
   ([#5798](https://github.com/AlexanderNenninger/sverify/issues/5798)).
-- A timestamp column named `__hi`, in the table or by a rename in the query, in a distinct count per hour, where an insert deletes the hour's row, or on
-  DuckDB a column named `__sverify_pos` in a sink, where a delete removes another row. Avoid column names that
-  start with two underscores ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807), [#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
+- A timestamp column named `__hi`, in the table or by a rename in the query, in a distinct count per hour: an insert
+  deletes the hour's row. On DuckDB, a column named `__sverify_pos` in a sink: a delete removes another row. Avoid
+  column names that start with two underscores ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807), [#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
 - On DuckDB, a Delta source table partitioned by a column named `FILE` or `File`: the data file's path is stored in
   its place, from the first refresh on. Run such a node on Polars, which is right. A column named `file` is right on
   DuckDB, unless the table uses column mapping, and stops on Polars
@@ -314,7 +341,8 @@ rows as tuples to `SourceBatch.from_changes`, values can land in the wrong colum
 ([#5712](https://github.com/AlexanderNenninger/sverify/issues/5712)). Where the types match, nothing fails.
 
 Pass the rows as an Arrow table, whose columns are matched by name, or keep the tuples in the order of the
-first version. To repair the node's table, delete its rows and start the job again.
+first version. To repair the node's table, start the job again with a new sink, and
+keep the old table until you have compared the two.
 
 #### `StaticSource.apply` can delete another `float32` row
 
