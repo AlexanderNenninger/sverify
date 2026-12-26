@@ -261,6 +261,10 @@ cwd = "python"
 help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
 cmd = "python python/scripts/ci/dbt_replay_crashed.py"
 
+[tool.poe.groups.python.tasks.check-engine-free]
+help = "Write or compare `verify`'s reports with and without an engine package, as CI's no-duckdb job does: `poe check-engine-free compare free.json full.json`"
+cmd = "python python/scripts/ci/engine_free_reports.py"
+
 [tool.poe.groups.python.tasks.ci-base-checker]
 help = "Main's checker for CI's speed comparison, found as the checker job finds it (REPO and GH_TOKEN set): `poe ci-base-checker`"
 cmd = "bash python/scripts/ci/base_checker.sh"
@@ -394,6 +398,11 @@ cwd = "python"
 [tool.poe.groups.release.tasks.release-wheel-notebooks]
 help = "Rewrite the tour notebooks to install local wheels, as the Wheels workflow runs them: `poe release-wheel-notebooks --wheels DIR ... NOTEBOOK ...`"
 cmd = "python scripts/release/notebooks_from_wheels.py"
+cwd = "python"
+
+[tool.poe.groups.release.tasks.release-notebooks-guard]
+help = "Whether `published` holds the notebooks of a newer release: `poe release-notebooks-guard 0.12.1 0.12.2` prints newer or older"
+cmd = "python scripts/release/notebooks_guard.py"
 cwd = "python"
 
 [tool.poe.groups.release.tasks.release-check-packages]

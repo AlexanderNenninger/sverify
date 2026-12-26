@@ -91,6 +91,17 @@ tracks their proof (#1131): `EngineProfile.tracked` requires one. -/
 def ObsRow.tracking (r : ObsRow) (n : Nat) : ObsRow :=
   { r with evidence := r.evidence.tracking n, rerunEvidence := r.rerunEvidence.tracking n }
 
+/-- The row, its note naming the theorem `thm`, which proves the row's value where no
+theorem covers the SQL or the engine calls that run. The row stays tested (ruling 554);
+`proved` is for a row whose theorem covers what runs. -/
+def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with note := s!"`{thm}` proves the value. What runs on the engine is tested." }
+
+/-- The row, its note naming the theorem `thm`, which is about the row's guard and does
+not prove its value (`Shim.makes_infinite`, `Shim.sum_unexplained`). The row stays tested. -/
+def ObsRow.guardBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with note := s!"`{thm}` is about the guard. What runs on the engine is tested." }
+
 /-- Spark's and Polars's `quantile_interp` row, a named exception (ruling 319): the
 writer's neighbours are trusted, so the row is tested and not proved. A proof, if one
 is wanted, comes after 1.0 (ruling 319 Q4), with the two engines' other tested rows
@@ -375,9 +386,10 @@ structure EngineProfile where
   ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
-  `acos` and `atan`, S + R in ulps, the engine's distance from the exact value
+  `acos`, `atan`, `pow` and `atan2`, S + R in ulps, at least 0, the engine's distance from the exact value
   (from its source) plus the reference's (ruling 132). The plan's bound adds
-  twice this per call, tested and never proved. -/
+  twice this per call, tested and never proved. Without `sameLibm`, `logb`, `pow` and `atan2` may
+  be left out, and a plan that calls one then has no bound (`elemBounded`). -/
   elemUlps : List (String × Rat) := []
   /-- What reruns give at options without an observation row (ruling 291). -/
   reruns : RerunTable := []

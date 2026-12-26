@@ -179,6 +179,24 @@ def test_a_column_that_starts_empty_holds_later_values(
     assert rows(out)[-1] == {"a": 3, "x": 2**40, "lone": None, "either": 2**40}
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("value", "want"), [("o", None), ("coalesce(o, '007')", "007")])
+def test_a_typed_null_beside_a_subquery_is_stored_as_text(
+    tmp_path: Path, engine: str, value: str, want: Any
+) -> None:
+    """0.12.2 stores a BIGINT column, with 7 for '007' (#5630)."""
+    step = "SELECT a, (SELECT max(a) FROM t) AS n, NULL::VARCHAR AS o FROM t"
+
+    @sv.transform(requires={"t": ["a BETWEEN 0 AND 9"]})
+    def node(t: Any) -> Any:
+        return sv.sql(f"SELECT a, {value} AS o FROM ({step}) q", tables={"t": t})
+
+    job = Job(tmp_path, node)
+    job.start().refresh(engine=engine)
+    assert types(job.out)["o"] == pa.string()
+    assert [row["o"] for row in rows(job.out)] == [want, want]
+
+
 @pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])
 def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) -> None:
     """Delta has no such type, so the stated one would stop the refresh."""

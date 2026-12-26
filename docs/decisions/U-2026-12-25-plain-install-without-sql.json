@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-25-plain-install-without-sql",
+  "date": "2026-12-25",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "From 0.13 on, a plain `pip install sverify` comes without SQL support: SQL queries and SQL conditions need sverify with an engine, and the error says what to install. Ibis expressions verify without one. An install with DuckDB, Polars or Spark keeps full SQL support.",
+  "issues": [
+    3396,
+    5671
+  ],
+  "amends": [
+    "U-2026-12-11-core-stands-without-engines"
+  ],
+  "source": "The maintainer's answer \"Yes, go ahead\" of 2026-12-25 to the coordinator's question \"From 0.13 on, may a plain \"pip install sverify\" come without SQL support?\", relayed by the coordinator to the plugin lane.",
+  "note": "Recorded as relayed: the plugin lane did not see the maintainer's own message. The question came with these consequences: DuckDB users upgrade with `pip install -U 'sverify[duckdb]'`, and Polars without DuckDB is left out of 1.0 (#5671). The rest of this note is the coordinator's planning, not the maintainer's words. `sverify-polars` and `sverify-spark` depend on `sverify-duckdb` without its `run` extra, which is the SQL reader and brings no DuckDB, and `sverify-dbt` keeps its install command. The maintainer was not told in the question that an ODCS contract's rules are SQL conditions, so verifying them needs an engine too, while `sverify.odcs.read` does not. The change lands in two pull requests of one release: the engine-free paths first, then the dependency."
+}

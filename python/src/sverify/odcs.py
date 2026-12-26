@@ -218,7 +218,6 @@ def export(
     """
     from sverify.conditions import MaxRows, References, RowsPer, Unique, label
     from sverify.contracts import _lookup
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql, not_null_column
     from sverify.report import proved_not_null
 
@@ -420,7 +419,7 @@ def export(
     doc["customProperties"] = _sverify(
         {
             "node": node.name,
-            "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+            "plan": node._digest(report.semantics),
             "proved": report._proved,
             "semantics": report.semantics,
             "sverify": VERSION,
@@ -654,6 +653,18 @@ def _comparisons(rule: Mapping[str, Any]) -> list[str]:
         if isinstance(v := rule.get(k), list) and len(v) == 2:
             out.append(f"{neg}between {v[0]} and {v[1]}")
     return out
+
+
+def _trivial_count(key: str, value: Any) -> bool:
+    """A row-count comparison every table meets: at least 0 (or more than -1)."""
+    try:
+        if key == "mustBeGreaterOrEqualTo":
+            return value <= 0
+        if key == "mustBeGreaterThan":
+            return value < 0
+    except TypeError:
+        pass
+    return False
 
 
 _COUNT_WHERE = re.compile(
@@ -932,14 +943,20 @@ class _Reader:
         metric = rule.get("metric") or rule.get("rule")
         args = rule.get("arguments") or {}
         if metric == "rowCount":
-            n = None
+            n = used = None
             if "mustBeLessOrEqualTo" in rule:
-                n = math.floor(rule["mustBeLessOrEqualTo"])
+                n, used = math.floor(rule["mustBeLessOrEqualTo"]), "mustBeLessOrEqualTo"
             elif "mustBeLessThan" in rule:
-                n = math.ceil(rule["mustBeLessThan"]) - 1
+                n, used = math.ceil(rule["mustBeLessThan"]) - 1, "mustBeLessThan"
             elif "mustBeBetween" in rule and min(rule["mustBeBetween"]) <= 0:
-                n = math.floor(max(rule["mustBeBetween"]))
-            if n is None or n < 0:
+                n, used = math.floor(max(rule["mustBeBetween"])), "mustBeBetween"
+            # One bound is read; another comparison would be lost silently (#5974).
+            more = [
+                k
+                for k in (*_THRESHOLD_KEYS, "mustBeBetween", "mustNotBeBetween")
+                if rule.get(k) is not None and k != used and not _trivial_count(k, rule[k])
+            ]
+            if n is None or n < 0 or more:
                 self.refuse(column, rule, "row_count_lower_bound", "a rule on the row count")
             else:
                 self.out.append(max_rows(n))
@@ -1056,7 +1073,10 @@ class _Reader:
 
         col = p["name"]
         start = len(self.out)
-        if p.get("unique") and not p.get("primaryKey"):
+        # A single-column primary key is the column's uniqueness; a member of a
+        # composite key is unique on its own only if the contract says so.
+        alone = sum(1 for q in self.cols.values() if q.get("primaryKey")) == 1
+        if p.get("unique") and not (p.get("primaryKey") and alone):
             self.out.append(unique(col))
         if enum := p.get("enum"):
             values = [v.get("value") if isinstance(v, Mapping) else v for v in enum]
