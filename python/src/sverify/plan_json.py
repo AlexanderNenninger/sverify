@@ -28,6 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
+from sverify._enums import holds_enum, plain
 from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
@@ -313,7 +314,8 @@ def literal(value: Any, dtype: Any) -> Json:
 
 def same_type(a: Any, b: Any) -> bool:
     """Are the Ibis types `a` and `b` the same, nullability aside?"""
-    return a.copy(nullable=True) == b.copy(nullable=True)
+    a, b = a.copy(nullable=True), b.copy(nullable=True)
+    return a == b or ((holds_enum(a) or holds_enum(b)) and plain(a) == plain(b))
 
 
 def float_common(types: Iterable[Any]) -> Any:

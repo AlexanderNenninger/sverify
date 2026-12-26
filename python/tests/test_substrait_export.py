@@ -37,17 +37,6 @@ other = ibis.table({"k": "float64", "w": "int64"}, name="other")
 BOUNDED = {"orders": [_.amount >= 0, _.amount < 1000]}
 
 NAN = float("nan")
-DATA = {
-    "orders": pa.table(
-        {
-            "id": [1, 2, 2, 3, 4, 4],
-            "amount": [5, 7, 0, 9, 1, 2],
-            "x": [1.5, -0.0, 0.0, NAN, NAN, 2.5],
-            "d": pa.array([1, 2, 3, 4, 5, 6], pa.decimal128(10, 2)),
-        }
-    ),
-    "other": pa.table({"k": [0.0, NAN, 2.5], "w": [10, 20, 30]}),
-}
 
 
 ASCII_S = ~_.s.re_search(r"[^\x00-\x7f]")  # the condition D43's guards ask for

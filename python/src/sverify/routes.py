@@ -60,7 +60,6 @@ from __future__ import annotations
 import functools
 import json
 import math
-import re
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -71,6 +70,7 @@ from sverify import _plan_read, _reply
 from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
+from sverify._meta import release as _release
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.observation import Lenses, Within
 
@@ -121,6 +121,9 @@ class EngineProfile:
     versions: tuple[str, ...]
     """The engine versions the profile's facts were probed at
     (`engines/<engine>/facts/`)."""
+    version_range: tuple[str, str] | None = None
+    """The versions the profile covers, where it states them itself
+    (`sverify.engines.Profile.version_range`)."""
 
 
 #: How a route line names a route without a class (#687).
@@ -457,14 +460,6 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
     return out
 
 
-def _release(v: str) -> tuple[int, int, int] | None:
-    """A version's (major, minor, patch): `(2, 0, 1)` for "2.0.1", "v2.0.1"
-    or "py-2.0.1rc1"; None where it has no major and minor. A pre-release
-    reads as its release, so "2.0.0rc1" is in range and warns as unprobed."""
-    m = re.match(r"(?:py-|v)?(\d+)\.(\d+)(?:\.(\d+))?", v)
-    return None if m is None else (int(m[1]), int(m[2]), int(m[3] or 0))
-
-
 def _version_ranges(versions: Sequence[str]) -> list[tuple[str, str]]:
     """The ranges of engine versions a profile probed at `versions` covers
     (D70), one per minor release that holds a probed version: from its lowest
@@ -477,13 +472,17 @@ def _version_ranges(versions: Sequence[str]) -> list[tuple[str, str]]:
     return [(".".join(map(str, r)), f"{r[0]}.{r[1] + 1}") for r in floors.values()]
 
 
-def _in_range(version: str, versions: Sequence[str]) -> bool:
-    """Whether `version` is in the range of a profile probed at `versions`
-    (`_version_ranges`): a minor release that holds a probed version, at or
-    above that minor's lowest probed patch."""
+def _in_range(version: str, versions: Sequence[str], stated: tuple[str, str] | None = None) -> bool:
+    """Whether `version` is in the range of a profile probed at `versions`:
+    the range the profile states (`stated`), else `_version_ranges`, a minor
+    release that holds a probed version, at or above that minor's lowest
+    probed patch."""
     r = _release(version)
     if r is None:
         return False
+    if stated is not None:
+        lo, hi = map(_release, stated)
+        return lo is not None and hi is not None and lo <= r < hi
     floors = [p for v in versions if (p := _release(v)) is not None and p[:2] == r[:2]]
     return bool(floors) and r >= min(floors)
 
@@ -494,8 +493,8 @@ def check_version(engine: str, version: str | None = None) -> str | None:
 
     Returns:
         None on a version the facts were probed at, or for an engine without
-        a profile. On an unprobed version in the profile's range
-        (`_version_ranges`), what the run assumes, also issued as an
+        a profile. On an unprobed version in the profile's range (the one it
+        states, else `_version_ranges`), what the run assumes, also issued as an
         `EngineVersionWarning`; `warnings.simplefilter("error",
         EngineVersionWarning)` makes it a refusal.
 
@@ -509,18 +508,25 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if version is None or version in prof.versions:
         return None
     probed = ", ".join(prof.versions)
-    ranges = _version_ranges(prof.versions) or [(prof.versions[0], "")]
-    if not _in_range(version, prof.versions):
+    stated = prof.version_range
+    ranges = [stated] if stated else _version_ranges(prof.versions) or [(prof.versions[0], "")]
+    if not _in_range(version, prof.versions, stated):
+        # Nobody installs the version of a service, whose profile states its range.
+        fix = f"needs a version of {engine}" if stated else f"install a version of {engine}"
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
-            f"whose facts were probed at {probed}: install a version of {engine} in "
+            f"whose facts were probed at {probed}: {fix} in "
             f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
             f"needs its facts probed again (engines/{engine}/facts/)"
         )
+    # A stated range reaches past the last probed version: that one is the nearest known.
+    known = (
+        max(prof.versions, key=lambda v: _release(v) or (0, 0, 0)) if stated else prof.versions[0]
+    )
     msg = (
         f'{engine} {version} is not a version the facts of semantics="{engine}" were '
-        f"probed at ({probed}): the run assumes it computes what {prof.versions[0]} does, "
+        f"probed at ({probed}): the run assumes it computes what {known} does, "
         f"and an unproved run relies on {version}'s own errors"
     )
     warnings.warn(msg, EngineVersionWarning, stacklevel=3)
@@ -598,11 +604,13 @@ def profiles() -> dict[str, EngineProfile]:
     for e, p in plugged.plugins().items():
         if p.profile is not None and p.profile.versions:
             # A profile from outside; sverify's own are the checker's.
-            out[e] = EngineProfile(e, p.profile.versions)
+            out[e] = EngineProfile(e, p.profile.versions, p.profile.version_range)
     # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
         if p.get("engine"):
-            out[name] = EngineProfile(p["engine"], tuple(p["versions"]))
+            # A package's own checker lists its profile too; the range is the record's.
+            stated = out[name].version_range if name in out else None
+            out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
     return out
 
 
@@ -676,10 +684,6 @@ def row(profile: str, group: str | None, option: str) -> dict | None:
 def _where(group: str | None, option: str) -> str:
     return f"{group}'s {option}" if group else option
 
-
-#: Engines whose route is not there yet, with the issue that lifts the refusal.
-_PENDING = {"snowflake": 852}
-_ISSUES = "https://github.com/AlexanderNenninger/sverify/issues"
 
 _KINDS = ("abs", "rel", "ulps")
 
@@ -1957,6 +1961,4 @@ def choose(
             reason += f"; verify with semantics='portable' to run on {e}, or pass route=\"auto\""
         else:
             reason += '; route="auto" tries every route'
-    if not failures and e in _PENDING:
-        reason += f" (pending: #{_PENDING[e]}, {_ISSUES}/{_PENDING[e]})"
     return refuse(reason, failures)

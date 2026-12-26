@@ -196,7 +196,6 @@ class Fault:
 class Faults:
     """The armed faults of this process. `undo` restores every patch."""
 
-    faults: list[Fault] = field(default_factory=list)
     _undo: list[Callable[[], None]] = field(default_factory=list)
 
     def arm(
@@ -243,7 +242,6 @@ class Faults:
         self._undo.append(
             (lambda: setattr(owner, name, real)) if own else (lambda: delattr(owner, name))
         )
-        self.faults.append(fault)
         return fault
 
     def undo(self) -> None:

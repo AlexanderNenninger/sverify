@@ -6,13 +6,15 @@
   "verdict": "`ENUM` compares, orders and aggregates by declaration position, not by text",
   "area": "strings",
   "description": [
-    "An `ENUM` column orders by the position of its value in the type's declaration. For `ENUM('sad', 'ok', 'happy')`, `ORDER BY` gives sad, ok, happy; `min` is sad and `max` happy; `'happy' < 'sad'` is false. Arrow exports the column as `dictionary<string>`, which a text model orders by spelling."
+    "An `ENUM` column orders by the position of its value in the type's declaration. For `ENUM('sad', 'ok', 'happy')`, `ORDER BY` gives sad, ok, happy; `min` is sad and `max` happy; `'happy' < 'sad'` is false. Arrow exports the column as `dictionary<string>`, which a text model orders by spelling.",
+    "The type stays an `ENUM` through `CASE`, `COALESCE`, `NULLIF`, `UNION`, `lag` and list and struct elements where every value has the same `ENUM`. Beside a `VARCHAR`, a string literal or an `ENUM` of other values, the common type is `VARCHAR` and the order is by text."
   ],
-  "reference": "sverify refuses the column by its declared type (`sverify_duckdb.declared`, #1253): Arrow exports it as another kind, and the lift would compare it as that kind. The exit is a cast to text in the source query.",
+  "reference": "sverify refuses the column by its declared type (`sverify_duckdb.declared`, #1253): Arrow exports it as another kind, and the lift would compare it as that kind. The exit is a cast to text in the source query. `verify` of a SQL query, whose `tables=` can declare the type, refuses only an order of ENUMs (`_Lift.enum_order`, #5377); `CAST(s AS VARCHAR)` in the query is the exit there.",
   "status": "decided",
   "evidence": "probe",
   "issues": [
-    1253
+    1253,
+    5377
   ],
   "provenance": [
     {
@@ -45,6 +47,24 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 3 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-25",
+      "method": "probe",
+      "checked_by": "#5377, duckdb 2.0.1 Python package, macOS arm64",
+      "evidence": [
+        {
+          "sql": "CREATE TYPE lvl AS ENUM ('low','mid','high'); CREATE TABLE e(a INT, s lvl, s2 lvl); INSERT INTO e VALUES (1,'low','mid'),(2,'mid','high'),(3,'high','low'); SELECT s < 'mid', s < s2, s BETWEEN s2 AND 'mid' FROM e ORDER BY a",
+          "observed": "(true, true, false), (false, true, true), (true, false, false)"
+        },
+        {
+          "sql": "SELECT typeof(coalesce(s, s2)), typeof(nullif(s, 'low')), typeof(CASE WHEN a = 1 THEN s END), typeof(coalesce(s, 'x')) FROM e LIMIT 1",
+          "observed": "ENUM('low', 'mid', 'high'), ENUM('low', 'mid', 'high'), ENUM('low', 'mid', 'high'), VARCHAR"
+        },
+        {
+          "test": "python/tests/test_enum_order.py"
+        }
+      ]
     }
   ]
 }

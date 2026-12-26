@@ -20,7 +20,6 @@ row 86's entry, with its fact.
 import json
 import math
 import re
-import struct
 
 import ibis
 import pyarrow as pa
@@ -36,11 +35,6 @@ from sverify_polars import engine as polars_engine
 #: Doubles `lean_values` reads back (it prints six decimals).
 DOUBLES = [None, math.nan, -math.nan, 0.0, -0.0, math.inf, -math.inf, 1.0, -1.0, 2.5]
 TEXTS = [None, "", "a", "ab", "aXbX", "Ünï", "é", "👩‍💻", "日本語", "$\\", " a ", "xxax"]
-
-
-def _bits(v):
-    """A double by its bits, so `-0.0` and a NaN's sign show; others as they are."""
-    return struct.pack(">d", v).hex() if isinstance(v, float) else v
 
 
 def _same(lean: list, got: list) -> None:

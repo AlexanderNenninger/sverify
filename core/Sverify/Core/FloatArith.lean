@@ -972,29 +972,4 @@ theorem roundTo_negZero {d : Int} (hd : -308 ≤ d) : roundTo d negZero = negZer
   simp [roundTo, h1, h2, h3, h4, h5]
 theorem roundTo_negNan (d : Int) : roundTo d negNan = negNan := by simp [roundTo]
 
-theorem ofExact_ne_negZero (v : Int) : ofExact v ≠ negZero := by
-  have h := isRef_ofExactDiv v 1
-  have := fp64.negZero_eq; have := fp64.negInf_eq
-  intro he; rw [ofExactDiv_one, he] at h; exact absurd h.1 (by show ¬ fp64.negInf ≤ fp64.negZero; omega)
-
-theorem ofExact_ne_negNan (v : Int) : ofExact v ≠ negNan := by
-  have h := isRef_ofExactDiv v 1
-  have := fp64.negNan_eq; have := fp64.negInf_eq
-  intro he; rw [ofExactDiv_one, he] at h; exact absurd h.1 (by show ¬ fp64.negInf ≤ fp64.negNan; omega)
-
-/-- `roundTo` gives the negative NaN only for itself. -/
-theorem roundTo_ne_negNan (d : Int) {c : Int} (h : c ≠ negNan) : roundTo d c ≠ negNan := by
-  have h0 : (0 : Int) ≠ negNan := by
-    show (0 : Int) ≠ fp64.negNan; rw [fp64.negNan_eq]; omega
-  have hq : ∀ f : Float, ofFloat f ≠ negNan := fun f he => by
-    by_cases hz : ofFloat f = fp64.negZero
-    · rw [hz] at he; exact fp64.negZero_ne_negNan he
-    have hc := (ofFloat_cases f).resolve_left hz
-    rw [he, show canon negNan = nan from fp64.canon_negNan] at hc
-    have := nan_eq; have := negNan_eq'; omega
-  unfold roundTo
-  dsimp only
-  repeat' (split <;> try dsimp only)
-  all_goals first | exact h | exact h0 | exact ofExact_ne_negNan _ | exact hq _
-
 end Substrait.FloatCode

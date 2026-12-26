@@ -53,7 +53,30 @@ def toysql : EngineEntry :=
 
 #check_engine_profiles [toysql]
 
+/-- Its manifest, as `substrait-check --manifest toysql` prints it: DuckDB's lowering under
+toysql's name, table and soundness theorem (`Manifest.alias`, ruling 447). -/
+def toysqlManifests (b : Manifest.Build) : List Manifest :=
+  (builtinManifests b).filterMap fun m =>
+    if m.header.engine == "duckdb" then m.alias b toysql (axioms_of% Engine.toy_sound) else none
+
 #guard toysql.name == "toysql"
+
+private def build : Manifest.Build := { model := none, toolchain := none, generatedProofs := false }
+
+-- The manifest is toysql's, over DuckDB's lowering, and reads back as it was printed.
+#guard (toysqlManifests build).map (·.header.engine) == ["toysql"]
+#guard (toysqlManifests build).map (·.lowering) ==
+  ((builtinManifests build).filter (·.header.engine == "duckdb")).map
+    fun m => { m.lowering with decisions := [] }
+#guard (toysqlManifests build).all (·.roundTrips)
+-- An alias is of an engine whose table the entry's is: Spark's manifest gives none for toysql.
+#guard ((builtinManifests build).filter (·.header.engine == "spark")).all
+  (·.alias build toysql [] |>.isNone)
+
+-- An entry that holds its own lowering prints what `builtinManifests` prints for it.
+#guard (builtinEntries.filterMap fun e => do
+    let (axioms, lift) ← builtinClaims.lookup e.name
+    Manifest.ofLowered build e axioms lift) == builtinManifests build
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
   |>.getObjValD "theorem") == "ToyEngine.Engine.toy_sound"
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"

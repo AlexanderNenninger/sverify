@@ -501,9 +501,8 @@ _MATCH_LIMIT = 500
 
 
 def _is(t: pa.DataType, *names: str) -> bool:
-    """Whether `t` passes one of these `pa.types` tests. A name an older
-    pyarrow lacks passes nothing."""
-    return any(getattr(pa.types, f"is_{n}", lambda _: False)(t) for n in names)
+    """Whether `t` passes one of these `pa.types` tests."""
+    return any(getattr(pa.types, f"is_{n}")(t) for n in names)
 
 
 def _kind(t: pa.DataType, scales: bool = False) -> Any:

@@ -135,6 +135,22 @@ def test_ibis_enum_table_is_refused_with_its_exit() -> None:
         to_substrait_json(t.filter(t.c < "ok"))
 
 
+def test_verify_of_sql_over_an_ibis_table_refuses_the_order_of_its_enum() -> None:
+    """Ibis types the column `string`, so its order was proved as text's (#5377).
+    What takes no order of it is read, and so is a table that has another."""
+    import sverify as sv
+    from sverify._unsupported import Unsupported
+
+    t = _ibis_table("mood")
+    for table in (t, t.filter(t.id > 0)):
+        with pytest.raises(Unsupported, match="orders an ENUM"):
+            sv.verify("SELECT max(c) AS r FROM t", tables={"t": table})
+        for query in ("SELECT id FROM t WHERE c = 'ok'", "SELECT max(id) AS r FROM t"):
+            assert sv.verify(query, tables={"t": table}).verdict == sv.Verdict.PROVED
+    text = _ibis_table("VARCHAR")
+    assert sv.verify("SELECT max(c) AS r FROM t", tables={"t": text}).verdict == sv.Verdict.PROVED
+
+
 def test_ibis_modelled_table_is_not_refused() -> None:
     from sverify.ibis_substrait import to_substrait_json
 
