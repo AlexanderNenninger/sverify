@@ -23,6 +23,8 @@ BAD = [
     "x = (SELECT max(x) FROM t)",
     "x IN (SELECT y FROM u)",
     "x > avg(x) OVER ()",
+    "my_udf(x) > 1",
+    "uuid() = 'a'",
 ]
 GOOD = ["x > 1", "year(ts) = 2024 AND x IN (1, 2)", "coalesce(x, 0) > 1", "name LIKE 'a%'"]
 
@@ -35,7 +37,7 @@ def path(tmp_path: Path) -> str:
 
 @pytest.mark.parametrize("where", BAD)
 def test_a_where_that_is_not_a_fact_about_the_row_is_refused(path: str, where: str) -> None:
-    with pytest.raises(ValueError, match="not a fact about the row"):
+    with pytest.raises(ValueError, match="where of source"):
         DeltaSource(path, name="t", where=where)
 
 
@@ -48,35 +50,32 @@ def test_a_row_local_where_is_accepted(path: str, where: str) -> None:
     "where", ["ts <= current_date", "ts <= current_timestamp", "ts <= localtimestamp"]
 )
 def test_the_spellings_without_brackets_are_refused(path: str, where: str) -> None:
-    with pytest.raises(ValueError, match="not a fact about the row"):
+    with pytest.raises(ValueError, match="where of source"):
         DeltaSource(path, name="t", where=where)
 
 
-def test_a_function_sverify_does_not_know_is_let_through(path: str) -> None:
-    """The engine refuses an unknown name where it reads the rows."""
-    DeltaSource(path, name="t", where="my_udf(x) > 1")
+def test_the_clock_and_zone_lists_are_duckdbs_stable_within_a_query() -> None:
+    """A new DuckDB can't add a function that reads the clock unseen (#5740):
+    the functions it counts as stable within a query are the named ones."""
+    from sverify.io._common import _CLOCK, _ZONE, _catalogue
+
+    pytest.importorskip("duckdb")
+    within = {n for n, (st, _) in _catalogue().items() if "CONSISTENT_WITHIN_QUERY" in st}
+    volatile = {n for n, (st, _) in _catalogue().items() if "VOLATILE" in st}
+    assert within - volatile == _CLOCK | _ZONE - volatile, (
+        sorted(within - volatile - _CLOCK - _ZONE),
+        sorted((_CLOCK | _ZONE) - within),
+    )
+    assert _CLOCK.isdisjoint(_ZONE)
 
 
-def test_the_list_covers_duckdb_volatile_and_clock_functions() -> None:
-    """A new DuckDB can't add a function that is refused nowhere (#5740)."""
-    import re
-
-    import sqlglot as sg
-
-    from sverify._plugins import SQL_DIALECT
-    from sverify.io._common import _VARYING
-
-    duckdb = pytest.importorskip("duckdb")
-    clock = re.compile(r"now|today|current|localtime|transaction_timestamp")
-    rows = duckdb.connect().sql("SELECT DISTINCT function_name, stability FROM duckdb_functions()")
-    missing = []
-    for name, stability in rows.fetchall():
-        volatile = stability == "VOLATILE"
-        if not (volatile or (stability == "CONSISTENT_WITHIN_QUERY" and clock.search(name))):
-            continue
-        if not name.isidentifier():
-            continue
-        key = sg.parse_one(f"{name}()", read=SQL_DIALECT).key
-        if name not in _VARYING and key not in _VARYING:
-            missing.append(name)
-    assert not missing, f"not in _VARYING: {missing}"
+def test_the_messages_name_the_reading(path: str) -> None:
+    with pytest.raises(ValueError, match="reads now, the clock") as e:
+        DeltaSource(path, name="t", where="ts > now() - INTERVAL 7 DAY")
+    assert "rebuilt when the condition moves there" in str(e.value)
+    with pytest.raises(ValueError, match="does not list as a function"):
+        DeltaSource(path, name="t", where="my_udf(x) > 1")
+    with pytest.raises(ValueError, match="not a function of the row"):
+        DeltaSource(path, name="t", where="random() < 0.5")
+    with pytest.raises(ValueError, match="reads a query"):
+        DeltaSource(path, name="t", where="x = (SELECT max(x) FROM t)")

@@ -8,6 +8,7 @@ change in any release.
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import math
 import re
@@ -428,61 +429,167 @@ def prune(
     return keep
 
 
-# What a row-local condition cannot call: DuckDB's volatile functions
-# (`duckdb_functions().stability`) and its clock functions, named as sqlglot
-# reads them. The value of such a call is not a fact about the row (#5740).
-_VARYING = frozenset(
+# A source's `where` is read by DuckDB (`filter_rows`) and by sverify's own
+# model (`prune`). It may call a function only where DuckDB's catalogue says
+# its value is a function of its arguments: a name in no catalogue (a
+# function or macro of the user's own), a VOLATILE one, a window or an
+# aggregate is refused, as is a subquery (#5740, ruling 565). DuckDB also
+# counts as stable within a query the functions that read the clock or the
+# connection, which are named here, and the calendar functions of a zoned
+# timestamp, which read the `TimeZone` setting that `filter_rows` pins to UTC
+# (`_ZONE`). A test holds both lists against DuckDB's catalogue.
+_CLOCK = frozenset(
     [
-        *("now", "today", "currentdate", "currenttime", "currenttimestamp"),
-        *("localtime", "localtimestamp", "current_localtime", "current_localtimestamp"),
-        *("get_current_time", "get_current_timestamp", "transaction_timestamp"),
-        *("rand", "random", "uuid", "uuidv4", "uuidv7", "gen_random_uuid"),
-        *("nextval", "currval", "setval", "setseed", "sleep_ms", "error", "stats"),
-        *("current_setting", "getvariable", "vector_type", "write_log"),
-        *("current_connection_id", "current_query", "current_query_id"),
-        *("current_transaction_id", "txid_current", "current_database"),
-        *("current_schema", "current_schemas"),
+        "current_database",
+        "current_date",
+        "current_localtime",
+        "current_localtimestamp",
+        "current_schema",
+        "current_schemas",
+        "current_setting",
+        "get_current_time",
+        "get_current_timestamp",
+        "getvariable",
+        "in_search_path",
+        "now",
+        "today",
+        "transaction_timestamp",
+        "txid_current",
     ]
 )
+_ZONE = frozenset(
+    [
+        "+",
+        "-",
+        "age",
+        "century",
+        "date_diff",
+        "date_part",
+        "date_sub",
+        "date_trunc",
+        "datediff",
+        "datepart",
+        "datesub",
+        "datetrunc",
+        "day",
+        "dayname",
+        "dayofmonth",
+        "dayofweek",
+        "dayofyear",
+        "decade",
+        "era",
+        "generate_series",
+        "hour",
+        "isodow",
+        "isoyear",
+        "julian",
+        "last_day",
+        "make_timestamptz",
+        "microsecond",
+        "millennium",
+        "millisecond",
+        "minute",
+        "month",
+        "monthname",
+        "quarter",
+        "range",
+        "second",
+        "strftime",
+        "time_bucket",
+        "timezone",
+        "timezone_hour",
+        "timezone_minute",
+        "week",
+        "weekday",
+        "weekofyear",
+        "year",
+        "yearweek",
+    ]
+)
+_CLOCK_WORDS = frozenset(
+    ["current_date", "current_time", "current_timestamp", "localtime", "localtimestamp"]
+)
+"""The spellings DuckDB reads as a keyword, which its parser gives as a column."""
 
 
-_OTHER_ROWS = ("an aggregate", "a window function", "a query")
+@functools.cache
+def _catalogue() -> dict[str, tuple[set[str], set[str]]]:
+    """DuckDB's functions by name: the stabilities and the kinds of their overloads."""
+    rows = duckdb.connect().sql(
+        "SELECT function_name, stability, function_type FROM duckdb_functions()"
+    )
+    out: dict[str, tuple[set[str], set[str]]] = {}
+    for name, stability, kind in rows.fetchall():
+        stabilities, kinds = out.setdefault(name.lower(), (set(), set()))
+        stabilities.add(stability)
+        kinds.add(kind)
+    return out
+
+
+def _walk(x: Any, found: list[tuple[str, str]]) -> None:
+    if isinstance(x, dict):
+        match x.get("class"):
+            case "FUNCTION":
+                found.append(("function", str(x["function_name"]).lower()))
+            case "WINDOW":
+                found.append(("window", "a window function"))
+            case "SUBQUERY":
+                found.append(("query", "a query"))
+            case "COLUMN_REF":
+                name = str(x["column_names"][-1]).lower()
+                if name in _CLOCK_WORDS:
+                    found.append(("function", name))
+        for v in x.values():
+            _walk(v, found)
+    elif isinstance(x, list):
+        for v in x:
+            _walk(v, found)
 
 
 def refuse_row_dependent(where: str, source: str) -> None:
-    """Raise `ValueError` if `where` is not a fact about the row alone. A
+    """Raise `ValueError` unless `where` is a fact about the row alone. A
     source tests each change by itself, once, when it arrives: a condition
     that reads the clock, a random value, a window, an aggregate or another
     query gives another answer later, and a row filtered then is never
-    tested again, though the node is proved."""
+    tested again, though the node is proved. Fails closed: a function DuckDB
+    does not list is refused too."""
+    why = f"the where of source {source!r} "
+    advice = (
+        "a source tests each row once, as it arrives. Put the condition in the node's query, "
+        "which is computed on every refresh; a table built under this where lacks the rows it "
+        "held back, and is rebuilt when the condition moves there"
+    )
+    con = duckdb.connect()
     try:
-        tree = sg.parse_one(where, read=SQL_DIALECT)
-    except sg.errors.SqlglotError:
-        return  # the readers refuse a condition they cannot read, as before
-    for n in tree.walk():
-        if isinstance(n, sg.exp.Anonymous):
-            kind = n.name.lower()
-        elif isinstance(n, sg.exp.AggFunc):
-            kind = "an aggregate"
-        elif isinstance(n, sg.exp.Func):
-            kind = n.key
-        elif isinstance(n, sg.exp.Window):
-            kind = "a window function"
-        elif isinstance(n, sg.exp.Select | sg.exp.Exists):
-            kind = "a query"
-        else:
-            continue
-        if kind in _VARYING or kind in _OTHER_ROWS:
+        raw = con.sql("SELECT json_serialize_sql(?)", params=[f"SELECT * FROM t WHERE {where}"])
+        tree = json.loads(raw.fetchall()[0][0])
+    except Exception as e:  # noqa: BLE001 - DuckDB's parser error, whatever its class
+        raise ValueError(f"{why}cannot be read: {e}") from None
+    if tree.get("error"):
+        raise ValueError(f"{why}cannot be read: {tree['error_message']}")
+    found: list[tuple[str, str]] = []
+    _walk(tree["statements"][0]["node"]["where_clause"], found)
+    catalogue = _catalogue()
+    for kind, name in found:
+        if kind != "function":
+            raise ValueError(f"{why}reads {name}, which is not a fact about the row: {advice}")
+        stabilities, kinds = catalogue.get(name, (set(), set()))
+        if name in _CLOCK or name in _CLOCK_WORDS:
+            raise ValueError(f"{why}reads {name}, the clock or the connection: {advice}")
+        if not stabilities:
             raise ValueError(
-                f"the where of source {source!r} reads {kind}, which is not a fact about the "
-                f"row: a source tests each row once, as it arrives. Put the condition in the "
-                f"node's query, which is computed on every refresh"
+                f"{why}calls {name}, which DuckDB does not list as a function: {advice}"
             )
+        if "VOLATILE" in stabilities:
+            raise ValueError(f"{why}calls {name}, which is not a function of the row: {advice}")
+        if kinds & {"aggregate", "window"} and not kinds & {"scalar", "macro"}:
+            raise ValueError(f"{why}calls {name}, which reads other rows: {advice}")
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (DuckDB)."""
     con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")  # the one setting `_ZONE` functions read
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 

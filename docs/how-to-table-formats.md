@@ -213,8 +213,9 @@ covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
 condition becomes a fact about every row for the contracts. The condition
 must be a fact about the row alone: a source tests each row once, as it
-arrives, so `where="ts <= now()"` is refused, as is one that calls `random()`
-or reads a window, an aggregate or a subquery. Put such a condition in the
+arrives, so `where="ts <= now()"` is refused, as is one that calls `random()`,
+a function DuckDB does not list, or reads a window, an aggregate or a
+subquery. DuckDB reads the condition in UTC. Put such a condition in the
 node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract

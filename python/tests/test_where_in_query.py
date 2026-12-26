@@ -41,3 +41,25 @@ def test_a_row_enters_and_an_old_one_leaves_with_a_later_refresh(tmp_path: Path)
     write_deltalake(src, pa.Table.from_pylist([{"id": 3, "ts": at(0)}], SCHEMA), mode="append")
     recent(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3]
+
+
+def test_moving_the_condition_from_the_source_into_the_query_computes_the_node_again(
+    tmp_path: Path,
+) -> None:
+    """The path the refusal sends users down: a sink written under a source's
+    `where` is rebuilt, whole, when the condition moves into the query."""
+
+    @sv.transform()
+    def ids(t: Any) -> Any:
+        return t.select("id")
+
+    @sv.transform()
+    def big(t: Any) -> Any:
+        return t.filter(t.id > 1).select("id")
+
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.Table.from_pylist([{"id": 1, "ts": at(0)}], SCHEMA))
+    ids(DeltaSource(src, name="t", where="id > 0")).write(DeltaSink(out)).refresh()
+    write_deltalake(src, pa.Table.from_pylist([{"id": 2, "ts": at(0)}], SCHEMA), mode="append")
+    big(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [2]
