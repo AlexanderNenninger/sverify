@@ -10,6 +10,8 @@ accepts an engine's rows when they are one of them."""
 from __future__ import annotations
 
 import json
+import math
+import struct
 from typing import Any
 
 import ibis
@@ -26,6 +28,7 @@ from sverify.observation import PLAN_BOUND
 from sverify.routes import RouteError
 
 T = ibis.table({"k": "int64", "x": "int64", "s": "string", "o": "int64"}, name="t")
+_ON_ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("spark"))]
 #: Two rows of group 1 tie at o = 2, the largest.
 ROWS = [(1, 10, "a", 1), (1, 20, "b", 2), (1, 30, "c", 2), (2, 40, "d", 5)]
 
@@ -723,6 +726,117 @@ def test_the_tie_down_is_the_checkers() -> None:
 
 
 # -- What a plan depends on inside a list's lambda (#5604) --------------------
+
+
+def _comparing(t: ibis.Table, u: ibis.Table) -> dict[str, ibis.Table]:
+    """A plan for each place that compares the values of a column `x`."""
+    over_x = ibis.window(group_by=t.x)
+    return {
+        "=": t.select("k", v=t.x == t.y),
+        "not distinct": t.select("k", v=t.x.identical_to(t.y)),
+        "filter": t.filter(t.x == t.y).select("k"),
+        "case": t.select("k", v=ibis.cases((t.x == t.y, 1), else_=0)),
+        "measure's filter": t.group_by("k").aggregate(n=t.count(where=t.x == t.y)),
+        "distinct": t.select("x").distinct(),
+        "group": t.group_by("x").aggregate(n=t.count()),
+        "count distinct": t.aggregate(n=t.x.nunique()),
+        "window": t.select("k", n=t.k.count().over(over_x)),
+        "join": t.join(u, t.x == u.x).select(t.k),
+        "left join": t.left_join(u, t.x == u.x).select(t.k),
+        "semi join": t.semi_join(u, t.x == u.x).select("k"),
+        "anti join": t.anti_join(u, t.x == u.x).select("k"),
+        "union": t.select("x").union(u.select("x"), distinct=True),
+        "intersect": t.select("x").intersect(u.select("x")),
+        "difference": t.select("x").difference(u.select("x")),
+    }
+
+
+@pytest.mark.parametrize("nested", ["array<{}>", "array<array<{}>>", "struct<i: int64, f: {}>"])
+def test_values_within_a_value_are_compared_too(nested: str) -> None:
+    """A list or a struct of doubles depends on what a double does, wherever it is compared, and
+    one of integers on neither NaN nor the zeros (#5621)."""
+
+    def options(ty: str) -> dict[str, set[tuple[str, str]]]:
+        schema = {"k": "int64", "x": ty, "y": ty}
+        plans = _comparing(ibis.table(schema, name="t"), ibis.table(schema, name="u"))
+        return {
+            place: {
+                (d["group"], d["option"])
+                for d in sv.verify(plan, on_inferred="ignore")._depends or ()
+                if d["group"] in ("cmp", "rel.keys")
+            }
+            for place, plan in plans.items()
+        }
+
+    plain = options("float64")
+    assert [place for place, read in plain.items() if not read] == []
+    assert options(nested.format("float64")) == plain
+    assert not any(options(nested.format("int64")).values())
+
+
+#: Both zeros and two NaNs of different bits, then groups with one of the two pairs.
+_ZEROS_AND_NANS = [
+    *((1, x) for x in (0.0, -0.0, math.nan, -math.nan, 1.0, None)),
+    *((2, x) for x in (0.0, -0.0, 1.0)),
+    *((3, x) for x in (math.nan, -math.nan, 1.0)),
+]
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_a_measure_compares_values_as_a_grouping_key_does(
+    request: pytest.FixtureRequest, engine: str
+) -> None:
+    """The two zeros are one value and so are all NaNs, for `DISTINCT` in a measure and for `MODE`.
+    `Measure.reads` rests on it (ruling 550). No front end reads either over a window."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    x = pa.array([x for _, x in _ZEROS_AND_NANS], pa.float64(), from_pandas=False)
+    values = [v for v in x.to_pylist() if v is not None]
+    assert len({struct.pack("<d", v) for v in values if math.isnan(v)}) == 2
+    con.put("t", pa.table({"k": [k for k, _ in _ZEROS_AND_NANS], "x": x}))
+
+    def by_key(expr: Any) -> dict[int, Any]:
+        # A sum of doubles without bounds isn't proved, and runs unverified.
+        report = sv.verify(expr, on_inferred="ignore")
+        rows = report.run(con, target, unverified=True).to_pydict()
+        return dict(zip(rows["k"], rows["v"], strict=True))
+
+    two = t.filter(t.k == 2)
+    # Ungrouped: Polars runs a grouped `SUM(DISTINCT x)` in memory (#5627).
+    summed = sv.sql("SELECT sum(DISTINCT x) AS v FROM t WHERE k = 2", tables={"t": t}).mutate(
+        k=ibis.literal(2)
+    )
+    assert by_key(t.group_by("k").aggregate(v=t.x.nunique())) == {1: 3, 2: 2, 3: 2}
+    assert by_key(two.aggregate(v=two.x.nunique()).mutate(k=ibis.literal(2))) == {2: 2}
+    assert by_key(summed) == {2: 1.0}
+    tied = t.filter(t.k > 1)
+    modes = by_key(tied.group_by("k").aggregate(v=tied.x.mode()))
+    assert modes[2] == 0.0 and math.isnan(modes[3])
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_is_null_reads_no_value(request: pytest.FixtureRequest, engine: str) -> None:
+    """NaN and the zeros are values, so `IS NULL` depends on no option of theirs, where `=` does
+    (ruling 550, amendment A)."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    xs = [math.nan, -math.nan, -0.0, 0.0, None]
+    x = pa.array(xs, pa.float64(), from_pandas=False)
+    con.put("t", pa.table({"k": list(range(5)), "x": x}))
+
+    def compared(expr: ibis.Table) -> set[str]:
+        report = sv.verify(expr, on_inferred="ignore")
+        return {d["option"] for d in report._depends or () if d["group"] == "cmp"}
+
+    null = t.select("k", v=t.x.isnull())
+    rows = sv.verify(null).run(con, target).to_pydict()
+    assert dict(zip(rows["k"], rows["v"], strict=True)) == {i: i == 4 for i in range(5)}
+    kept = sv.verify(t.filter(t.x.notnull()).select("k")).run(con, target).to_pydict()
+    assert sorted(kept["k"]) == [0, 1, 2, 3]
+    assert compared(null) == compared(t.filter(t.x.notnull())) == set()
+    assert "nan_equality" in compared(t.filter(t.x == t.x))
 
 
 def test_a_lambda_depends_on_what_its_body_reads() -> None:

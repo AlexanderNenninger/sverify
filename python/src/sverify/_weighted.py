@@ -132,14 +132,21 @@ class ChangeLog[T]:
             self.entries = [(v, c) for v, c in self.entries if v >= oldest]
             self.floor = oldest
 
-    def add(self, version: int, change: T) -> None:
-        self.entries.append((version, change))
-        if self.keep is not None and len(self.entries) > self.keep:
-            self.floor = self.entries.pop(0)[0]
+    def plus(self, version: int, change: T) -> ChangeLog[T]:
+        """The log with `change` as well, which made `version`. A new one, for
+        its table to take together with the rows: a step that stops before
+        that has changed neither (#6089)."""
+        log = self.emptied(self.floor)
+        log.entries = [*self.entries, (version, change)]
+        if self.keep is not None and len(log.entries) > self.keep:
+            log.floor = log.entries.pop(0)[0]
+        return log
 
-    def reset(self, version: int) -> None:
-        """Forget every change: the log holds those after `version`."""
-        self.entries, self.floor = [], version
+    def emptied(self, version: int) -> ChangeLog[T]:
+        """A log of the changes after `version`, with this one's readers."""
+        log: ChangeLog[T] = ChangeLog(self.keep, version)
+        log.readers = self.readers
+        return log
 
     def since(self, version: int) -> list[T] | None:
         """The changes after `version`, or None if they are not all held."""

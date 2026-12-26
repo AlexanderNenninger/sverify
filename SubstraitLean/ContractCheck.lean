@@ -179,10 +179,7 @@ def typeEnv : Nat → Json → AVal
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
 
-def schemaEnv (schema : Json) : List AVal :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (typeEnv 8)
-  | none => []
+def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
 /-- A type without its `typeVariationReference`s, which sverify doesn't read
 and producers may leave out or spell `0`. -/
@@ -193,10 +190,7 @@ partial def dropVariations : Json → Json
   | j => j
 
 /-- A `baseSchema`'s column types, each with its nullability. -/
-def schemaTypes (schema : Json) : List Json :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map dropVariations
-  | none => []
+def schemaTypes (schema : Json) : List Json := (columnTypes schema).map dropVariations
 
 /-- A `baseSchema`'s column types, each with its nullability, and its column
 names: what two reads of one table must agree on (#3604). The names too
@@ -330,7 +324,7 @@ def _root_.Substrait.Infer.Bounds.json (b : Infer.Bounds) : Json :=
   Json.mkObj [("needs",
       Json.arr (b.needs.map need ++ b.nes.map needNe ++ b.notNull.map needNotNull ++
         b.text.map needText).toArray),
-    ("split", Lean.toJson b.split),
+    ("split", Lean.toJson b.split), ("lambdas", Lean.toJson b.lambdas),
     ("why", match b.why with | some w => Lean.toJson w | none => .null)]
 
 structure Report where
@@ -625,8 +619,11 @@ def Report.json (r : Report) : Json :=
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
-        ("bound", match r.bounds.find? (fun (i', e', _) => i' == i && e' == e) with
-          | some (_, _, b) => b.json
+        -- A column's bound before an element's, which reads the same in a list (#5664).
+        ("bound",
+          let bs := r.bounds.filterMap fun (i', e', b) => if i' == i && e' == e then some b else none
+          match (bs.find? (·.lambdas == 0)).or bs.head? with
+          | some b => b.json
           | none => .null)]).toArray),
     ("inferred", Json.arr (r.inferred.map need ++ r.inferredNes.map needNe ++
       r.inferredNotNull.map needNotNull ++ r.inferredText.map needText).toArray),
@@ -1344,6 +1341,16 @@ structure Request where
   transform : Option Plan
   tables : Tables
 
+/-- The first table that `reads` reads under another schema than `tables` has
+for it. Every read of a table declares the same column types, nullability and
+names, since the entry in `tables` is the table's environment for every
+analysis. The parser's own entries (`isInternalKey`; it refuses a plan's table
+named so) are keyed by their contents, and it merges their schemas where reads
+differ. -/
+def schemaConflict (tables reads : Tables) : Option String :=
+  (reads.find? fun (t, n, s) => !isInternalKey t &&
+    (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s).map (·.1)
+
 /-- Read a request: its plans, their tables (one schema per table), and the
 preconditions, each plan a selection of conditions from one table. -/
 def parse (input : Json) : Except String Request := do
@@ -1362,15 +1369,8 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  -- Every read of a table declares the same column types and nullability:
-  -- the first read's schema is the table's environment for every analysis.
-  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
-  -- named so) are keyed by their contents, and it merges their schemas where
-  -- reads differ.
-  for (t, n, s) in reads do
-    if isInternalKey t then continue
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
-      throw s!"table {t} has different schemas in different plans"
+  if let some t := schemaConflict tables reads then
+    throw s!"table {t} has different schemas in different plans"
   -- Keys name columns by position (`natListsOk`).
   let keys := match (input.getObjVal? "keys").toOption with
     | some (.obj kvs) => kvs.toList

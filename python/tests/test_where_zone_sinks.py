@@ -114,15 +114,84 @@ def test_a_node_over_a_where_is_computed_again_once(
     assert _refresh(_node(source, out)).startswith("resumed")
 
 
-def test_a_node_without_a_where_resumes(
+def _version(path: str) -> int:
+    return deltalake.DeltaTable(path).version()
+
+
+def test_a_node_without_a_where_resumes_and_writes_nothing(
     source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The sink is not written again: the same version, and the report's write is skipped."""
     out = str(tmp_path / "out")
     with monkeypatch.context() as old:
         _host_in_new_york(old)
         _refresh(_node(source, out, where=None))
     incremental._changes_of.cache_clear()
-    assert _refresh(_node(source, out, where=None)).startswith("resumed")
+    before = _version(out)
+    report = _node(source, out, where=None).refresh()
+    assert str(report.nodes[0].started).startswith("resumed"), report.nodes[0].started
+    assert [w.mode for w in report.writes] in ([], ["skipped"])
+    assert _version(out) == before
+
+
+def test_a_where_with_a_cast_of_a_column_without_a_zone_is_found(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cast to a timestamp with a zone reads the session's zone whatever the column is, and
+    no zoned type shows in the plan: any `where` of a source counts."""
+    out = str(tmp_path / "out")
+    where = "CAST(id AS VARCHAR) < CAST(CAST('2026-01-01' AS TIMESTAMPTZ) AS VARCHAR)"
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(_node(source, out, where=where))
+    assert "#5677" in _refresh(_node(source, out, where=where))
+
+
+def _hourly(src: str, out: str) -> Any:
+    @sv.transform(
+        requires={
+            "t": [
+                sv.arrives_within("ts", d.timedelta(hours=3)),
+                _.id > 0,
+                _.ts >= d.datetime(2000, 1, 1, tzinfo=U),
+                _.ts < d.datetime(2100, 1, 1, tzinfo=U),
+            ]
+        }
+    )
+    def per_hour(t: Any) -> Any:
+        return t.group_by(h=t.ts.truncate("h")).agg(n=t.count())
+
+    return (
+        DeltaSource(src, name="t", where="ts >= '2000-01-01'").pipe(per_hour).write(DeltaSink(out))
+    )
+
+
+def test_a_node_with_final_buckets_whose_rows_were_deleted_stops_and_keeps_its_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The riskiest case (ruling 581 A1): the sink holds hours whose rows the source has
+    deleted. The recompute can't give them back, so it raises `SinkKept` and writes nothing."""
+    from sverify.nodes import SinkKept
+
+    src, out = str(tmp_path / "s"), str(tmp_path / "o")
+
+    def hours(*hs: int) -> pa.Table:
+        return _rows([(i + 1, _t(2026, 1, 1, h, 5)) for i, h in enumerate(hs)])
+
+    deltalake.write_deltalake(
+        src, hours(0, 1, 5, 9, 10), configuration={"delta.enableChangeDataFeed": "true"}
+    )
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(_hourly(src, out))
+        deltalake.write_deltalake(src, hours(11), mode="append")
+        _refresh(_hourly(src, out))
+    held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
+    deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
+    with pytest.raises(SinkKept):
+        _hourly(src, out).refresh()
+    assert _version(out) == before
+    assert deltalake.DeltaTable(out).to_pyarrow_table().equals(held)
 
 
 def test_the_ways_out_keep_what_the_source_still_holds(
@@ -187,4 +256,6 @@ def test_a_where_with_an_offset_is_still_found(
         _refresh(_node(source, out))
     fixed = "ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'"
     started = _refresh(_node(source, out, where=fixed))
-    assert "#5677" in started, started
+    # Another `where` is another source key, so the sink is computed again by that alone.
+    assert started.startswith("computed"), started
+    assert _ids(out) == [2, 3, 4]
