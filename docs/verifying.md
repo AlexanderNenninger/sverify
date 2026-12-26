@@ -28,9 +28,10 @@ By default, sverify proves the plan under the portable profile
   its joins, windows and row numbering, is tested
   ([the proofs](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md);
   [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
-- The portable semantics leaves some choices open, such as the order of tied rows
-  or the order of a sum of doubles. Each engine's pick is one the proof
-  covers, or within the plan's bound on doubles.
+- The portable semantics leaves some choices open, such as the order of tied rows.
+  It fixes a sum of doubles as the exact, correctly rounded sum, which no
+  order of the values changes; an engine adds in an order of its own. Each
+  engine's pick is one the proof covers, or within the plan's bound on doubles.
 
 Use this path for a plan that must run on more than one engine, or that
 may move between engines later.
