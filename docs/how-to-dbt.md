@@ -42,7 +42,7 @@ customer_revenue_by_category (models/marts/customer_revenue_by_category.sql)
     dbt_utils.accepted_range(books): it holds in sverify's portable semantics, and DuckDB sets nan_creation, float_overflow differently, which the proof does not cover yet, and may compute other values at sum_order
   contract: columns and types match
     primary_key(customer_id): proved
-  note: rows may tie in an ORDER BY of a window or ordered aggregate, so DuckDB picks the order: a test that depends on it is not proved
+  note: two runs may give different results: rows may tie where the query picks among them, or DuckDB picks a value the semantics leaves open. A test that depends on it is not proved
 
 orders_with_city (models/marts/orders_with_city.sql)
   proved before the model runs (dbt build may skip them):
@@ -86,7 +86,7 @@ The selector holds for the SQL it was checked against, and only in a build that 
 
 ## Add the tests that let it prove more
 
-Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write the file, pass `--output FILE`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
+Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write it to a file, use the shell: `sverify-dbt suggest . > suggested.yml`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
 
 ```bash
 # skip: needs a dbt project
@@ -108,7 +108,7 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 | `--fail-on` | When to exit 1: `contract` (the default), `unproved`, `refused` or `never`; see below |
 | `--target-path` | The target directory, if not `target` |
 
-`suggest` takes `--select`, `--target-path` and `--output`.
+`suggest` takes `--select` and `--target-path`.
 
 ### Exit codes
 
