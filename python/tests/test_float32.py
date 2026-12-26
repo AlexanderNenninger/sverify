@@ -676,3 +676,45 @@ def test_a_long_pipeline_beside_a_float32_is_written(name):
         x = x.mutate(v=TWICE[name](x.v))
     to_substrait_json(x.filter(x.f > x.v))
     to_substrait_json(x.union(x.mutate(v=x.v + 1)))
+
+
+C32 = ibis.literal(0.1, "float32")
+#: Columns whose FLOAT comes from a constant (#6122).
+CONSTANT_COLUMNS = {
+    "constant": lambda t: t.select(v=C32),
+    "ifelse NULL": lambda t: t.select(v=ibis.ifelse(t.i < 3, C32, ibis.null("float32"))),
+    "union": lambda t: t.select(v=C32).union(t.select(v="f")),
+    "union, constant last": lambda t: t.select(v="f").union(t.select(v=C32)),
+    "union, NULL first": lambda t: t.select(v=ibis.null("float32")).union(t.select(v="f")),
+    "difference": lambda t: t.select(v=C32).difference(t.select(v="f")),
+    "max": lambda t: t.mutate(w=C32).aggregate(v=ibis._.w.max()),
+}
+
+
+@pytest.mark.parametrize("column", CONSTANT_COLUMNS)
+def test_arithmetic_on_a_float32_constants_column_is_refused(column):
+    u = CONSTANT_COLUMNS[column](T)
+    u = u.filter(u.v.between(-1e4, 1e4))
+    for use in (u.v * u.v, (u.v * u.v).cast("float64"), u.v / 3, u.v**u.v, u.v.round(2)):
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(u.select(x=use))
+    for use in (u.v.sum(), u.v.median(), u.v.quantile(0.25)):
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(u.aggregate(x=use))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("column", ["constant", "max"])
+def test_a_float32_constants_column_cast_to_double_is_computed(column, engine):
+    u = CONSTANT_COLUMNS[column](T).mutate(w=_.v.cast("float64"))
+    got = run(sv.verify(u.select(x=u.w * u.w)), engine).to_pylist()
+    assert got == [0.10000000149011612**2] * (1 if column == "max" else 5)
+
+
+def test_a_float64_beside_a_constant_or_null_stays_accepted():
+    """Only a FLOAT input makes the column one, also in a table with a FLOAT."""
+    d = T.select(v="d", f="f")
+    for first in (ibis.literal(0.5), ibis.null("float64")):
+        u = T.select(v=first, f="f").union(d)
+        u = u.filter(u.v.between(-1e4, 1e4))
+        assert sv.verify(u.select("f", x=u.v.round(2))).ok
