@@ -255,6 +255,10 @@ NARROW = {
     "SELECT x / nullif(x, 0) AS v FROM u": {"#5996"},
     "SELECT i / 49 AS v FROM u": {"#5996"},
     "SELECT i // 49 AS v FROM (SELECT i FROM u) q": {"#5996"},
+    "SELECT cume_dist() OVER (PARTITION BY s ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT percent_rank() OVER (ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT rank() OVER (PARTITION BY s ORDER BY i) AS v FROM u": set(),
+    "SELECT avg(x) OVER (PARTITION BY s) AS v FROM u": set(),
     "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
     "SELECT avg(x) AS v FROM u": set(),
 }

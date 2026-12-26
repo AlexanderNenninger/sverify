@@ -32,7 +32,10 @@ engine computed them right. Only a query that divides is touched on Polars alone
   of a table it reads, used or not, in a cast or in a constant. Dividing integers with `/` counts,
   since it casts them to `DOUBLE`. Polars rounded a quotient by a constant differently from DuckDB
   and Spark, in its last digit
-  ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). On DuckDB and Spark such a
+  ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). A query on Polars with
+  `percent_rank` or `cume_dist` is touched too: over a single partition their last digit could be
+  off, so that a filter such as `p <= 0.7` lost or kept a row wrongly
+  ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a
   node resumes. If Polars stored the table and you now refresh it on another engine, write to a new
   sink: a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
 - A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
@@ -69,8 +72,9 @@ Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.
 
-If 0.12.2 has already refreshed a node, this release resumes it, except for the queries that divide
-on Polars (#5996), and where `started` says `the plan changed`: a constant beside an untyped `NULL`,
-as in `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
+If 0.12.2 has already refreshed a node, this release resumes it, except for the queries on Polars
+that divide or use `percent_rank` or `cume_dist` (#5996), and where `started` says `the plan
+changed`: a constant beside an untyped `NULL`, as in `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
 `t.a.nullif(ibis.null("float64"))` over an integer column, and the `NOT IN` and `IN` queries above.
-Such a node is computed again with the same rows, or stops in the two cases above.
+Such a node is computed again, or stops in the two cases above. Its rows stay the same, but for
+the digits and rows that #5996 corrects.

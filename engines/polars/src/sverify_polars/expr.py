@@ -665,7 +665,8 @@ MIN_NORMAL = 2.0**-1022
 
 def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
     """`x / y` of doubles, as IEEE divides. By a divisor held as one value (a
-    literal, or a column made from one) Polars multiplies by its reciprocal
+    literal, a column made from one, or the size of a window's only
+    partition, #6039) Polars multiplies by its reciprocal
     (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
     `0.9999999999999999`, and a quotient past the largest double can stay
     finite, which hides the overflow (#5996). A plan doesn't show how a column

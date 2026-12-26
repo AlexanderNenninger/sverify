@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -61,7 +62,7 @@ def test_a_change_takes_back_its_rows(tmp_path: Path, change: str, size: int) ->
             DeltaTable(source).delete(where)
             want = {i: q for i, q in want.items() if i not in ids}
         (done,) = node.refresh(engine="polars").nodes
-        assert str(done.started).startswith("resumed")
+        assert done.started is None  # the running node goes on
         assert stored(sink) == want
 
 
@@ -103,6 +104,37 @@ def test_a_sink_from_0_12_1_is_computed_again_once(
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_share_of_the_only_partition_is_computed_again_once(
+    nodes: Any, root: Path, engine: str
+) -> None:
+    """0.12.1 stored a row that the query leaves out (#6039)."""
+    assert stored(root / "share").keys() == set(range(1, 50))
+    (done,) = nodes.node("share", root).refresh(engine=engine).nodes
+    assert CHANGED in str(done.started)
+    assert stored(root / "share") == {i: i / 49 for i in range(1, 49)}
+
+
+@pytest.mark.parametrize("below", ["", "WHERE g = 1"])
+@pytest.mark.parametrize(("fn", "n"), [("cume_dist", 1000), ("percent_rank", 1001)])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_share_of_one_partition_is_exact(engine: str, fn: str, n: int, below: str) -> None:
+    """Polars holds the size of a window's only partition as one value (#6039)."""
+    groups = range(3) if below else range(1)
+    of = [g for g in groups for _ in range(n)]
+    table = pa.table({"i": pa.array(range(len(of)), pa.int64()), "g": of})
+    shares = f"SELECT i, {fn}() OVER (PARTITION BY g ORDER BY i) AS p FROM t {below}"
+    query = sv.sql(
+        f"SELECT i FROM ({shares}) s WHERE p <= 0.7",
+        tables={"t": ibis.table({"i": "int64", "g": "int64"}, name="t")},
+    )
+    con = sv.connect()
+    con.put("t", table)
+    report = sv.verify(query, requires={"t": [sv.unique("i")]})
+    want = sum((i if fn == "percent_rank" else i + 1) / 1000 <= 0.7 for i in range(n))
+    assert report.run(con, engine).num_rows == want
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_a_node_that_does_not_divide_resumes(nodes: Any, root: Path, engine: str) -> None:
     (done,) = nodes.node("plain", root).refresh(engine=engine).nodes
     assert str(done.started).startswith("resumed")
@@ -110,13 +142,12 @@ def test_a_node_that_does_not_divide_resumes(nodes: Any, root: Path, engine: str
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_a_source_that_may_forget(nodes: Any, root: Path, engine: str) -> None:
-    """With every row still there, the stored quotients are the same rows as the exact ones, up
-    to the rounding that the comparison allows. A row that the source lost stops the refresh."""
+    """The refresh stops before it writes, also where the source still has every row: a division
+    gives the same digits on every run, so no rounding is allowed for, and a corrected quotient
+    looks like a lost row. The message names both causes."""
     before = stored(root / "forgets")
-    with pytest.raises(SinkKept) as e:
-        nodes.node("forgets", root, held=nodes.IDS[2:]).refresh(engine=engine)
-    assert e.value.rows is not None and "new sink" in str(e.value)
-    assert stored(root / "forgets") == before
-    (done,) = nodes.node("forgets", root).refresh(engine=engine).nodes
-    assert CHANGED in str(done.started)
-    assert stored(root / "forgets") == {i: float(i) for i in nodes.IDS}
+    for held in (nodes.IDS[2:], nodes.IDS):
+        with pytest.raises(SinkKept, match="or a fix since sverify 0.12.1 corrects them") as e:
+            nodes.node("forgets", root, held=held).refresh(engine=engine)
+        assert e.value.rows is not None and "new sink" in str(e.value)
+        assert stored(root / "forgets") == before

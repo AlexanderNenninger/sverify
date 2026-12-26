@@ -1,4 +1,4 @@
-"""Sinks with a quotient by a constant that sverify 0.12.1 from PyPI wrote on Polars, which
+"""Sinks with a quotient by one value that sverify 0.12.1 from PyPI wrote on Polars, which
 multiplied by the divisor's reciprocal (#5996). `POLARS_MAX_THREADS=1 python -I nodes.py` with
 that release, Polars 2.2.0 and deltalake writes `tables-0.12.1/` beside this file;
 tests/test_polars_division.py goes on from them. On one thread the ten rows are one morsel;
@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 from deltalake import write_deltalake
 
@@ -24,9 +25,21 @@ def rows(ids: Any, plus: float = 0.0) -> pa.Table:
     return pa.table({"i": pa.array(ids, pa.int64()), "x": pa.array([i * 49.0 + plus for i in ids])})
 
 
+def one() -> pa.Table:
+    """49 rows of a single partition."""
+    return pa.table({"i": pa.array(range(1, 50), pa.int64()), "g": pa.array([7] * 49, pa.int64())})
+
+
 @sv.transform()
 def quotient(t: Any) -> Any:
     return t.select("i", q=t.x / 49.0)
+
+
+@sv.transform()
+def share(t: Any) -> Any:
+    """Every row but the last, whose share is 1.0: 49 / 49."""
+    of = ibis.cume_dist().over(group_by="g", order_by="i")
+    return t.mutate(q=of).filter(ibis._.q < 1.0).select("i", "q")
 
 
 @sv.transform()
@@ -42,12 +55,13 @@ def query(held: Any) -> Any:
 
 def node(name: str, root: Path, held: Any = IDS) -> Any:
     """`forgets` reads a query that returns the rows `held`, the others a Delta table."""
-    source = query(held) if name == "forgets" else DeltaSource(str(root / "in"), name="t")
-    made = plain if name == "plain" else quotient
+    table = "one" if name == "share" else "in"
+    source = query(held) if name == "forgets" else DeltaSource(str(root / table), name="t")
+    made = {"plain": plain, "share": share}.get(name, quotient)
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("quotient", "forgets", "plain")
+NAMES = ("quotient", "forgets", "plain", "share")
 
 if __name__ == "__main__":
     from importlib.metadata import version
@@ -58,6 +72,7 @@ if __name__ == "__main__":
     for old in (root, tables):
         shutil.rmtree(old, ignore_errors=True)
     write_deltalake(root / "in", rows(IDS), configuration={"delta.enableChangeDataFeed": "true"})
+    write_deltalake(root / "one", one(), configuration={"delta.enableChangeDataFeed": "true"})
     for name in NAMES:
         node(name, root).refresh(engine="polars")
     shutil.move(root, tables)
