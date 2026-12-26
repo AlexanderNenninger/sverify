@@ -233,8 +233,11 @@
         "outcome": "proved"
       },
       "polars": {
+        "causes": [
+          "row tested: agg.isum's overflow (#6135)"
+        ],
         "class": "exact",
-        "outcome": "proved"
+        "outcome": "tested"
       },
       "snowflake": {
         "outcome": "refused",

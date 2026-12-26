@@ -615,7 +615,7 @@ def test_the_days_between_two_dates() -> None:
 def test_a_decimals_negation_and_size_are_exact(p: int, s: int) -> None:
     """`-x` rounds past 34 digits, so a wider one is `0 - x` (spark-decimal-negate)."""
     top = D(10**p - 1).scaleb(-s, context=Context(prec=60))
-    values = [None, top, -top, D(1).scaleb(-s), D(0).scaleb(-s)]
+    values = [None, top, top.copy_negate(), D(1).scaleb(-s), D(0).scaleb(-s)]
     for build in (lambda r: -r.d, lambda r: r.d.abs()):
         _agree_by_row(
             {"d": pa.decimal128(p, s)},

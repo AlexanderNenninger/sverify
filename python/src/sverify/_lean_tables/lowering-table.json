@@ -1261,6 +1261,61 @@
    "wrap": null
   }
  ],
+ "duckdb_own": {
+  "calls": [
+   "UnFn.not",
+   "UnFn.isNull",
+   "UnFn.neg",
+   "UnFn.itof",
+   "UnFn.fneg",
+   "UnFn.ffloor",
+   "UnFn.fceil",
+   "UnFn.fround",
+   "UnFn.froundEven",
+   "UnFn.froundTo",
+   "UnFn.itos",
+   "UnFn.dwiden",
+   "UnFn.widen",
+   "UnFn.length",
+   "UnFn.replace",
+   "UnFn.md5",
+   "UnFn.sha256",
+   "UnFn.toDate",
+   "UnFn.epochUs",
+   "UnFn.decimal",
+   "UnFn.dkind",
+   "UnFn.dround",
+   "UnFn.ftod",
+   "UnFn.listElement",
+   "UnFn.cardinality",
+   "UnFn.raise",
+   "UnFn.isNum",
+   "UnFn.bbox",
+   "UnFn.flatten",
+   "UnFn.approx",
+   "BinFn.add",
+   "BinFn.sub",
+   "BinFn.mul",
+   "BinFn.eq",
+   "BinFn.lt",
+   "BinFn.and",
+   "BinFn.or",
+   "BinFn.concat",
+   "BinFn.strpos",
+   "BinFn.startsWith",
+   "BinFn.endsWith",
+   "BinFn.trim",
+   "BinFn.dadd",
+   "BinFn.dsub",
+   "BinFn.dmod",
+   "BinFn.greatest",
+   "BinFn.least",
+   "BinFn.bbox2"
+  ],
+  "unwritten": [
+   "UnFn.structField"
+  ]
+ },
  "duckdb_renderings": [
   {
    "construct": "BinFn.listFn",
@@ -1269,6 +1324,7 @@
     "duckdb-list-contains-null"
    ],
    "hook": "list_fn",
+   "operands": [],
    "params": null
   },
   {
@@ -1278,6 +1334,7 @@
     "duckdb-list-value-null"
    ],
    "hook": "pair",
+   "operands": [],
    "params": null
   },
   {
@@ -1287,6 +1344,7 @@
     "duckdb-R13"
    ],
    "hook": "substring",
+   "operands": [],
    "params": null
   },
   {
@@ -1296,15 +1354,23 @@
     "duckdb-decimal-compare-scale"
    ],
    "hook": "decimal_compare",
+   "operands": [
+    "decimal"
+   ],
    "params": null
   },
   {
    "construct": "BinFn.lt",
    "exception": false,
    "facts": [
-    "duckdb-decimal-compare-scale"
+    "duckdb-decimal-compare-scale",
+    "duckdb-composed-functions"
    ],
-   "hook": "decimal_compare",
+   "hook": "decimal_compare, list_lt",
+   "operands": [
+    "decimal",
+    "list"
+   ],
    "params": null
   },
   {
@@ -1314,6 +1380,7 @@
     "duckdb-decimal-arith"
    ],
    "hook": "decimal_arith",
+   "operands": [],
    "params": null
   },
   {
@@ -1323,6 +1390,7 @@
     "duckdb-string-match-case"
    ],
    "hook": "like_pattern",
+   "operands": [],
    "params": null
   },
   {
@@ -1332,6 +1400,7 @@
     "duckdb-decimal-to-double"
    ],
    "hook": "decimal_to_float",
+   "operands": [],
    "params": null
   },
   {
@@ -1341,6 +1410,7 @@
     "duckdb-temporal-renderings"
    ],
    "hook": "date_bin",
+   "operands": [],
    "params": null
   },
   {
@@ -1350,6 +1420,301 @@
     "duckdb-temporal-renderings"
    ],
    "hook": "strftime",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.datePart",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ts_only, time_part",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dateTrunc",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "date_trunc, time_trunc",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.atUtc",
+   "exception": false,
+   "facts": [
+    "duckdb-instant-conversion"
+   ],
+   "hook": "to_instant, to_naive",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dateDiff",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "date_diff_days",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.add",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ts_sum",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.sub",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ts_sum",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dateAdd",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "date_range",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.levenshtein",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.reverse",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.ascii",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexExtract",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexReplace",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.upper",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "case_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.lower",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "case_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.addMonths",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "add_months, date_range",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.asTime",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "as_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dateTime",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "date_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dayPart",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "day_part",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dayTrunc",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "date_range",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.timeOfDay",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ts_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrow",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "narrowed",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.wrap",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "narrowed",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrowOrNull",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "narrow_or_null",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dtext",
+   "exception": false,
+   "facts": [
+    "duckdb-cast-decimal-timestamp-text"
+   ],
+   "hook": "decimal_to_str",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexMatch",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "regex_match, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.ilike",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "ilike, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.strRepeat",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "repeat",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.ipow",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "int_pow, int_pow_var, int_product",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.flogb",
+   "exception": false,
+   "facts": [
+    "duckdb-composed-functions"
+   ],
+   "hook": "float_logb",
+   "operands": [],
    "params": null
   },
   {
@@ -1359,6 +1724,7 @@
     "duckdb-decimal-div-rendering"
    ],
    "hook": "decimal_div",
+   "operands": [],
    "params": null
   },
   {
@@ -1368,6 +1734,7 @@
     "duckdb-round-digits-3"
    ],
    "hook": "float_round_to",
+   "operands": [],
    "params": [
     1,
     22
@@ -10329,6 +10696,63 @@
    "wrap": false
   }
  ],
+ "polars_own": {
+  "calls": [
+   "UnFn.not",
+   "UnFn.isNull",
+   "UnFn.itof",
+   "UnFn.fneg",
+   "UnFn.ffloor",
+   "UnFn.fceil",
+   "UnFn.fround",
+   "UnFn.froundEven",
+   "UnFn.froundTo",
+   "UnFn.itos",
+   "UnFn.dtext",
+   "UnFn.dtextFull",
+   "UnFn.widen",
+   "UnFn.atUtc",
+   "UnFn.length",
+   "UnFn.fmath",
+   "UnFn.dkind",
+   "UnFn.dtof",
+   "UnFn.structField",
+   "UnFn.listElement",
+   "UnFn.cardinality",
+   "UnFn.raise",
+   "UnFn.isNum",
+   "UnFn.approx",
+   "BinFn.add",
+   "BinFn.sub",
+   "BinFn.mul",
+   "BinFn.eq",
+   "BinFn.lt",
+   "BinFn.and",
+   "BinFn.or",
+   "BinFn.fadd",
+   "BinFn.fsub",
+   "BinFn.fmul",
+   "BinFn.fdiv",
+   "BinFn.fdivIeee",
+   "BinFn.fpow",
+   "BinFn.concat",
+   "BinFn.startsWith",
+   "BinFn.endsWith",
+   "BinFn.fatan2",
+   "BinFn.flogb",
+   "BinFn.listFn"
+  ],
+  "unwritten": [
+   "UnFn.md5",
+   "UnFn.sha256",
+   "UnFn.epochUs",
+   "UnFn.fit",
+   "UnFn.bbox",
+   "UnFn.flatten",
+   "BinFn.levenshtein",
+   "BinFn.bbox2"
+  ]
+ },
  "polars_renderings": [
   {
    "construct": "BinFn.greatest",
@@ -10337,6 +10761,7 @@
     "polars-min-max-nan"
    ],
    "hook": "pick",
+   "operands": [],
    "params": null
   },
   {
@@ -10346,6 +10771,7 @@
     "polars-min-max-nan"
    ],
    "hook": "pick",
+   "operands": [],
    "params": null
   },
   {
@@ -10355,6 +10781,7 @@
     "polars-int-pow-exponent"
    ],
    "hook": "_ipow",
+   "operands": [],
    "params": null
   },
   {
@@ -10364,6 +10791,7 @@
     "polars-regex"
    ],
    "hook": "regex_rewrite",
+   "operands": [],
    "params": null
   },
   {
@@ -10373,6 +10801,7 @@
     "polars-regex"
    ],
    "hook": "regex_rewrite, rust_replacement",
+   "operands": [],
    "params": null
   },
   {
@@ -10382,6 +10811,7 @@
     "polars-string-natives"
    ],
    "hook": "replace",
+   "operands": [],
    "params": null
   },
   {
@@ -10391,6 +10821,7 @@
     "polars-trim"
    ],
    "hook": "string",
+   "operands": [],
    "params": null
   },
   {
@@ -10400,6 +10831,7 @@
     "polars-reverse"
    ],
    "hook": "reverse_chars",
+   "operands": [],
    "params": null
   },
   {
@@ -10409,6 +10841,7 @@
     "polars-string-functions-missing"
    ],
    "hook": "first_code_point",
+   "operands": [],
    "params": null
   },
   {
@@ -10418,6 +10851,7 @@
     "polars-string-functions-missing"
    ],
    "hook": "string",
+   "operands": [],
    "params": null
   },
   {
@@ -10427,6 +10861,321 @@
     "polars-date-parts"
    ],
    "hook": "date_bin",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.neg",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.ftoi",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "ftoi",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dtrunc",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow_int",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrow",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow_int",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.wrap",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow_int",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.upper",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "case_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.lower",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "case_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.asTime",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "as_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dateTime",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "date_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.strftime",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "ts_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.ftoiOrNull",
+   "exception": false,
+   "facts": [
+    "polars-cast-double-to-int"
+   ],
+   "hook": "try_cast",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrowOrNull",
+   "exception": false,
+   "facts": [
+    "polars-cast-int"
+   ],
+   "hook": "try_cast",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexMatch",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "regex_match, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.ilike",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "like_regex, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.datePart",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "date_part",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dateTrunc",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "date_trunc, time_trunc",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.toDate",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "to_date",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dayPart",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "day_part",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dayTrunc",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "trunc_days",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.addMonths",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "add_months",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.timeOfDay",
+   "exception": false,
+   "facts": [
+    "polars-int-to-time"
+   ],
+   "hook": "time_of_day, time_add",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dateAdd",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "date_add",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dateDiff",
+   "exception": false,
+   "facts": [
+    "polars-date-days"
+   ],
+   "hook": "date_diff",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.add",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.sub",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "narrow",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "UnFn.decimal",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "fit_decimal",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dwiden",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "fit_decimal",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dadd",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "fit_decimal",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dsub",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "fit_decimal",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.ddiv",
+   "exception": false,
+   "facts": [
+    "polars-decimal-arith"
+   ],
+   "hook": "decimal_div",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.pair",
+   "exception": false,
+   "facts": [
+    "polars-composed-functions"
+   ],
+   "hook": "pair_measure",
+   "operands": [],
    "params": null
   },
   {
@@ -10436,6 +11185,7 @@
     "polars-regex"
    ],
    "hook": "like_regex",
+   "operands": [],
    "params": null
   },
   {
@@ -10445,6 +11195,7 @@
     "polars-list-any-null"
    ],
    "hook": "higher_order",
+   "operands": [],
    "params": null
   },
   {
@@ -10454,6 +11205,7 @@
     "polars-list-any-null"
    ],
    "hook": "higher_order",
+   "operands": [],
    "params": null
   },
   {
@@ -10463,6 +11215,7 @@
     "polars-decimal-casts"
    ],
    "hook": "double_to_decimal",
+   "operands": [],
    "params": null
   },
   {
@@ -10473,6 +11226,7 @@
     "polars-nan-order"
    ],
    "hook": "qdisc",
+   "operands": [],
    "params": null
   },
   {
@@ -10483,6 +11237,7 @@
     "polars-min-max-nan"
    ],
    "hook": "mode",
+   "operands": [],
    "params": null
   }
  ],
@@ -12198,6 +12953,63 @@
    "wrap": null
   }
  ],
+ "spark_own": {
+  "calls": [
+   "UnFn.not",
+   "UnFn.isNull",
+   "UnFn.neg",
+   "UnFn.itof",
+   "UnFn.fneg",
+   "UnFn.fround",
+   "UnFn.froundEven",
+   "UnFn.itos",
+   "UnFn.dtext",
+   "UnFn.dtextFull",
+   "UnFn.dwiden",
+   "UnFn.widen",
+   "UnFn.atUtc",
+   "UnFn.length",
+   "UnFn.replace",
+   "UnFn.md5",
+   "UnFn.sha256",
+   "UnFn.toDate",
+   "UnFn.decimal",
+   "UnFn.dkind",
+   "UnFn.dround",
+   "UnFn.dtof",
+   "UnFn.cardinality",
+   "UnFn.raise",
+   "UnFn.isNum",
+   "UnFn.approx",
+   "BinFn.add",
+   "BinFn.sub",
+   "BinFn.mul",
+   "BinFn.eq",
+   "BinFn.lt",
+   "BinFn.and",
+   "BinFn.or",
+   "BinFn.concat",
+   "BinFn.strpos",
+   "BinFn.startsWith",
+   "BinFn.endsWith",
+   "BinFn.trim",
+   "BinFn.dadd",
+   "BinFn.dsub",
+   "BinFn.dmul",
+   "BinFn.dmod",
+   "BinFn.greatest",
+   "BinFn.least"
+  ],
+  "unwritten": [
+   "UnFn.epochUs",
+   "UnFn.fit",
+   "UnFn.bbox",
+   "UnFn.flatten",
+   "BinFn.bbox2",
+   "BinFn.listFn",
+   "UnFn.structField"
+  ]
+ },
  "spark_renderings": [
   {
    "construct": "BinFn.ddiv",
@@ -12206,6 +13018,7 @@
     "spark-decimal-div-rendering"
    ],
    "hook": "decimal_div",
+   "operands": [],
    "params": null
   },
   {
@@ -12215,6 +13028,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "date_part, time_part",
+   "operands": [],
    "params": null
   },
   {
@@ -12224,6 +13038,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "date_trunc",
+   "operands": [],
    "params": null
   },
   {
@@ -12233,6 +13048,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "date_part",
+   "operands": [],
    "params": null
   },
   {
@@ -12242,6 +13058,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "date_trunc",
+   "operands": [],
    "params": null
   },
   {
@@ -12251,6 +13068,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "add_months",
+   "operands": [],
    "params": null
   },
   {
@@ -12260,6 +13078,7 @@
     "spark-time-type"
    ],
    "hook": "time_add",
+   "operands": [],
    "params": null
   },
   {
@@ -12269,6 +13088,7 @@
     "spark-int-pow"
    ],
    "hook": "int_pow, int_pow_var, int_product",
+   "operands": [],
    "params": null
   },
   {
@@ -12278,6 +13098,7 @@
     "spark-round"
    ],
    "hook": "float_round_to",
+   "operands": [],
    "params": null
   },
   {
@@ -12287,6 +13108,7 @@
     "spark-decimal-trunc-wide"
    ],
    "hook": "decimal_to_wide",
+   "operands": [],
    "params": null
   },
   {
@@ -12296,6 +13118,7 @@
     "spark-case-collated"
    ],
    "hook": "collated",
+   "operands": [],
    "params": null
   },
   {
@@ -12305,6 +13128,7 @@
     "spark-case-collated"
    ],
    "hook": "collated",
+   "operands": [],
    "params": null
   },
   {
@@ -12314,6 +13138,7 @@
     "spark-list-index"
    ],
    "hook": "list_element",
+   "operands": [],
    "params": null
   },
   {
@@ -12323,6 +13148,7 @@
     "spark-covar"
    ],
    "hook": "pair",
+   "operands": [],
    "params": null
   },
   {
@@ -12332,6 +13158,7 @@
     "spark-match-functions"
    ],
    "hook": "like_pattern",
+   "operands": [],
    "params": null
   },
   {
@@ -12341,6 +13168,7 @@
     "spark-substring"
    ],
    "hook": "substring",
+   "operands": [],
    "params": null
   },
   {
@@ -12350,6 +13178,7 @@
     "spark-temporal-renderings"
    ],
    "hook": "date_bin",
+   "operands": [],
    "params": null
   },
   {
@@ -12359,6 +13188,213 @@
     "spark-temporal-renderings"
    ],
    "hook": "strftime",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.neg",
+   "exception": false,
+   "facts": [
+    "spark-decimal-negate"
+   ],
+   "hook": "decimal_neg, decimal_abs",
+   "operands": [
+    "decimal"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.imod",
+   "exception": false,
+   "facts": [
+    "spark-int-modulus"
+   ],
+   "hook": "int_mod",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.add",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ts_sum",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.sub",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ts_sum",
+   "operands": [
+    "timestamp"
+   ],
+   "params": null
+  },
+  {
+   "construct": "BinFn.idiv",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "int_div",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.levenshtein",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.reverse",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.ascii",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.asTime",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "as_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.dateTime",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "date_time",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrow",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "narrowed",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.wrap",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "narrowed",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.narrowOrNull",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "narrow_or_null",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexMatch",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "regex_match, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexExtract",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "regex_extract, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "UnFn.regexReplace",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "regex_replace, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.ilike",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "ilike, ascii_only",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.strRepeat",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "repeat",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.dateDiff",
+   "exception": false,
+   "facts": [
+    "spark-temporal-micros"
+   ],
+   "hook": "date_diff_days",
+   "operands": [],
+   "params": null
+  },
+  {
+   "construct": "BinFn.flogb",
+   "exception": false,
+   "facts": [
+    "spark-composed-functions"
+   ],
+   "hook": "float_logb",
+   "operands": [],
    "params": null
   },
   {
@@ -12368,6 +13404,7 @@
     "spark-double-to-decimal"
    ],
    "hook": "decimal_cast",
+   "operands": [],
    "params": null
   },
   {
@@ -12378,6 +13415,7 @@
     "spark-nan-order"
    ],
    "hook": "quantile",
+   "operands": [],
    "params": null
   }
  ]
