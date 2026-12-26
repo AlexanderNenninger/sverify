@@ -8,8 +8,8 @@ cases stored or returned wrong rows:
   computed again, over a time column named `__hi`: the changed bucket was lost. A window with a
   `RANGE` frame and no `PARTITION BY`, over a time column named `__olo`: rows were stored twice
   ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)).
-- A Delta or Iceberg sink with a column named `__sverify_pos`, in some spellings and table layouts:
-  DuckDB deleted another row than the one that left
+- A Delta or Iceberg sink with a column named `__sverify_pos`: DuckDB could delete another row than
+  the one that left, in most runs
   ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
 - A Delta table with column mapping, partitioned by a column named `file`: DuckDB read the column
   as `NULL` (#5801).

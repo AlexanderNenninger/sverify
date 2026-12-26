@@ -11,8 +11,9 @@ from sverify import _duckdb
 from sverify._scan import Resident, Scan
 from sverify.engines.parts import WEIGHT
 from sverify.errors import UnsupportedError
+from sverify_duckdb import sink
 from sverify_duckdb.engine import run
-from sverify_duckdb.scan import read_scan
+from sverify_duckdb.scan import attach_scan, read_scan
 from sverify_duckdb.sink import positions, rewrite
 from sverify_duckdb.weighted import duplicate_key_rows, duplicate_keys
 
@@ -33,15 +34,29 @@ def test_sink_delete_with_a_column_named_like_a_helper(tmp_path, col: str) -> No
     assert got.column("pos").to_pylist() == [0, 1]
 
 
-TAKEN = ["__sverify_file", "__SVERIFY_POS", "filename", "FILE_ROW_NUMBER", "file"]
+TAKEN = [
+    *("__sverify_file", "__sverify_pos", "__SVERIFY_POS"),
+    *("filename", "FILE_ROW_NUMBER", "file"),
+]
 
 
 @pytest.mark.parametrize("by_id", [False, True])
 @pytest.mark.parametrize("col", TAKEN)
 def test_a_row_is_found_and_deleted_beside_a_column_named_like_its_position(
-    tmp_path, col: str, by_id: bool
+    tmp_path, monkeypatch, col: str, by_id: bool
 ) -> None:
-    """The first row holds the second's position, so a mix-up deletes the wrong one (#5801)."""
+    """The first row holds the second's position, so a mix-up deletes the wrong one (#5801).
+    Which of two columns of one name DuckDB reads changes from run to run, so the test also
+    checks that the scan's view has no two."""
+    seen = []
+
+    def attached(scan, db, view, **options):
+        drop = attach_scan(scan, db, view, **options)
+        got = [c[0] for c in db.execute(f'DESCRIBE "{view}"').fetchall()]
+        seen.append((got, [*scan.schema.names, *options["positions"]]))
+        return drop
+
+    monkeypatch.setattr(sink, "attach_scan", attached)
     path, new = str(tmp_path / "f.parquet"), str(tmp_path / "new.parquet")
     schema = pa.schema([("id", pa.int64()), (col, pa.int64())])
     ids = [{b"PARQUET:field_id": b"1"}, {b"PARQUET:field_id": b"2"}]
@@ -57,6 +72,9 @@ def test_a_row_is_found_and_deleted_beside_a_column_named_like_its_position(
         db.unregister("__chg")
     gone = positions(scan, Resident(name, change.schema))
     assert gone is not None and gone.to_pydict() == {"file": [path], "pos": [0]}
+    ((got, asked),) = seen
+    assert got == asked  # DuckDB renames the second of two
+    assert len({c.lower() for c in asked}) == 4
     assert rewrite(path, gone.select(["pos"]), new, {"id": 1, col: 2} if by_id else None) == 2
     left = [{"id": 2, col: 0}, {"id": 3, col: 7}]
     assert pq.read_table(new).to_pylist() == left
