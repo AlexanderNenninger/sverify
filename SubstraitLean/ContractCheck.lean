@@ -708,7 +708,9 @@ def impliedOf (cat : Catalog) (A : String → List AVal) (F : String → List Fa
       if bs.isEmpty || bs.any (·.isEmpty) then none else some (t, bs)
     | none => none
 
-def parseJsonPlan (j : Json) : Except String Plan := parsePlan j.compress
+/-- A plan of a request: a front end's, unless the request says otherwise. -/
+def parseJsonPlan (j : Json) (form : Parse.PlanForm := .frontEnd) : Except String Plan :=
+  parsePlan j.compress form
 
 def rowCaps (j : Json) : String → Option Nat := fun t =>
   (j.getObjValAs? Nat t).toOption

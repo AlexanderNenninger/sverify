@@ -797,8 +797,42 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
 
 /-- The entry of the function list that says the plan is one the checker wrote
-(`parsePlan`'s `written`): at no function's anchor, it reaches every expression. -/
+(`PlanForm.written`): at no function's anchor, it reaches every expression. -/
 def writtenMark : Nat × String := (0, "$written")
+
+/-- A plan's two forms, as a reader of plans takes them (`parsePlan`): a front end's or another
+producer's, or the written form, which the checker writes. -/
+inductive PlanForm
+  | frontEnd
+  | written
+  /-- Either one: arithmetic is read as a front end's. -/
+  | either
+  deriving BEq, DecidableEq, Repr
+
+/-- The entry of the function list that says the plan is a front end's (`PlanForm.frontEnd`),
+at an anchor past every one a plan can name (a `uint32`). -/
+def frontMark : Nat × String := (2 ^ 32, "$front")
+
+/-- Does the plan call `greatest` or `least` by its plain name, without a signature, in a form
+that doesn't say what a `NULL` argument gives (ruling 568)? Substrait's `greatest` is `NULL`
+where any argument is, and other producers mean the one that skips `NULL`s. The written form
+means the latter, at the function table's own anchors, which is how a reader of either form
+knows it; a front end's plan says `greatest_skip_null`, or gives the signature. -/
+def plainExtremum (fns : List (Nat × String)) (anchor : Nat) (name : String) : Bool :=
+  ["greatest", "least"].contains (baseName name) && (sigTokens name).isEmpty &&
+    !fns.contains writtenMark &&
+    (fns.contains frontMark ||
+      !Functions.all.any fun r => r.anchor == anchor && r.name == baseName name)
+
+-- Each form over the plain name at another anchor and at the writer's, and over the names that
+-- say which one they are.
+#guard
+  let refused (marks : List (Nat × String)) (a : Nat) (n : String) := plainExtremum marks a n
+  [("greatest", 124), ("least", 125)].all (fun (n, own) =>
+    refused [frontMark] 1 n && refused [frontMark] own n && refused [] 1 n && !refused [] own n &&
+    !refused [writtenMark] 1 n && !refused [writtenMark] own n &&
+    [s!"{n}_skip_null", s!"{n}:any", s!"{n}:i64_i64"].all fun n => !refused [frontMark] 1 n) &&
+  !refused [frontMark] 1 "coalesce"
 
 /-- The entry of the function list that says the plan names the type `FLOAT` (`namesFloat`),
 as `writtenMark` is one. -/
@@ -1858,8 +1892,8 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
     | .other =>
       let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).map baseName
       let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList
-      if name.any (arithmeticFns ++ ["coalesce", "nullif", "greatest", "least", "nanvl", "round",
-          "floor", "ceil"]).contains &&
+      if name.any (arithmeticFns ++ ["coalesce", "nullif", "greatest", "least",
+          "greatest_skip_null", "least_skip_null", "nanvl", "round", "floor", "ceil"]).contains &&
           args.any fun a => declaredKind fns ((field? a "value").getD .null) == .float then .float
       else .other
     | k => k
@@ -2144,6 +2178,11 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     let anchor ← natD f "functionReference"
     let some name := fns.lookup anchor
       | throw s!"function reference {anchor} is not declared in extensions"
+    if plainExtremum fns anchor name then
+      let n := baseName name
+      throw s!"{n} without a signature doesn't say what a NULL argument gives: write \
+        {n}_skip_null where NULLs are skipped, as SQL's {n.toUpper} does in DuckDB, or Substrait's \
+        {n}:any, which is NULL where any argument is"
     -- sverify's own remainder of doubles (#256) is `modulus` on doubles.
     let fmodExt := baseName name == "sverify_fmod"
     let name := if fmodExt then "modulus" else name
@@ -2237,8 +2276,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       (argJs.zip parsed).any (fun (j, e) => e.kind cols == .float || doubleJ fns j) ||
       typeKind ((field? f "outputType").getD .null) == .float
     let fopts ← checkOptions name onFloats (← arrD f "options")
-    -- Substrait's `greatest`/`least` are `NULL` if any argument is; DataFusion
-    -- writes its `NULL`-skipping ones untyped (`mkCall`).
+    -- Substrait's `greatest`/`least` are `NULL` if any argument is; the written form's plain
+    -- ones skip `NULL`s (`plainExtremum`).
     if ["greatest", "least"].contains (baseName name) && !(sigTokens name).isEmpty then
       let call ← mkCall (baseName name) parsed
       return parsed.foldr (fun a acc => .ifThen (.un .isNull a) (.lit .null) acc) call
@@ -4060,12 +4099,14 @@ private def avgWindow (k : UnFn) (fr : Frame) : Rel :=
     avgWindow (.decimal 24 6) { Frame.all with range := true }
 
 /-- Read a plan. A plan has two forms: a front end's, which `--contract` and the checks read,
-and, with `written`, the written form, which `--write` gives and an engine's runner takes. They
+and the written form, which `--write` gives and an engine's runner takes. They
 differ in integer arithmetic without an output type: in the written form `+`, `-`, `*` and a
 negation are 64-bit and a narrower check is the cast around the call (`bareOperands`), in a
 front end's they are as wide as their arguments. A division is read alike in both.
-`--write-engine` and `--write-sorts` read the written form (#5543). -/
-def parsePlan (s : String) (written : Bool := false) : J Plan := do
+They differ in the plain names `greatest` and `least` too (`plainExtremum`, ruling 568): the
+written form's skip `NULL`s, and a front end's are refused.
+Each command of the checker says which form it takes (`Checker.Flag.takes`). -/
+def parsePlan (s : String) (form : PlanForm) : J Plan := do
   let j ← Json.parse s
   let fns ← parseExtensions j
   let some root := (← arrD j "relations").findSome? (field? · "root")
@@ -4073,7 +4114,10 @@ def parsePlan (s : String) (written : Bool := false) : J Plan := do
   -- The eager connectives the cap writes below `liftLevels`, at fresh anchors.
   let fresh := fns.foldl (fun m (a, _) => max m (a + 1)) 0
   let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")] ++
-    (if written then [writtenMark] else []) ++ if namesFloat j then [floatMark] else []
+    (match form with
+      | .written => [writtenMark]
+      | .frontEnd => [frontMark]
+      | .either => []) ++ if namesFloat j then [floatMark] else []
   let input := capPlan fns fresh (fresh + 1) (← field root "input")
   let (rel, tables) ← (parseRel fns input).run []
   let rel := rel.settleDivs tables

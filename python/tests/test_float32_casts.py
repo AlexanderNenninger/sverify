@@ -114,8 +114,8 @@ NO_FLOAT = {
     "booleans": "and not or",
     "lists": "all_match any_match array_length cardinality filter flatten transform",
     "no argument, or a constant": "cume_dist dense_rank ntile percent_rank rank row_number",
-    "nothing in a plan: the checker's own": "nanvl sverify_decimal_div sverify_pair "
-    "sverify_raise sverify_split_first",
+    "nothing in a front end's plan: the checker's own": "greatest least nanvl "
+    "sverify_decimal_div sverify_pair sverify_raise sverify_split_first",
     "a FLOAT, for a list, which has no cast to DOUBLE": "array_agg",
 }
 
@@ -177,7 +177,7 @@ def test_a_plan_without_a_float_leaves_the_cast_out():
     double = {"d": _type("fp64")}
     both = {"scalarFunction": _call([_field(0), _field(0)])}
     texts = [
-        _written(_plan(_project(_read(double), 1, e), ["v"], "greatest"))
+        _written(_plan(_project(_read(double), 1, e), ["v"], "greatest_skip_null"))
         for e in (both, _cast(both))
     ]
     assert texts[0] is not None and texts[0] == texts[1]

@@ -2337,7 +2337,8 @@ def _declared_double(fns: dict[int, str], j: Any) -> bool:
             return out == "float"
         name = fns.get(f.get("functionReference", 0))
         if name is None or _base_name(name) not in (
-            *_ARITHMETIC_FNS, "coalesce", "nullif", "greatest", "least", "round", "floor",
+            *_ARITHMETIC_FNS, "coalesce", "nullif", "greatest", "least",
+            "greatest_skip_null", "least_skip_null", "round", "floor",
             "ceil",
         ):  # fmt: skip
             return False

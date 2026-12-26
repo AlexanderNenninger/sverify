@@ -139,7 +139,8 @@ def confirmJson (input : Json) : Except String Json := do
     | .ok s =>
       let replayed := if sc.isEmpty then [] else ["replay"]
       let some pj := planJ | return answer "confirmed" ["replay"] s sc.length none
-      match parseJsonPlan pj with
+      -- A proposer may answer with a plan the checker wrote.
+      match parseJsonPlan pj .either with
       | .error e => return refused s!"the proposed plan: {e}"
       | .ok P =>
         let p := P.root

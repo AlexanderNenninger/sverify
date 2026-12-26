@@ -43,8 +43,11 @@ cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads en
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
-18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642). -/
-def protocol : Nat := 18
+18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
+22: a plain `greatest` or `least` without a signature is refused where a front end's plan is read,
+and a contract over one from outside is no longer proved by SQL's rule for NULLs (#5905,
+ruling 568). -/
+def protocol : Nat := 22
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -437,7 +440,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let j ← Lean.Json.parse input
       let name ← j.getObjValAs? String "engine"
       let some e := engineNamed? es name | throw s!"no engine {name}"
-      let plan ← parsePlan (← j.getObjVal? "plan").compress (written := true)
+      let plan ← parsePlan (← j.getObjVal? "plan").compress .written
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
@@ -859,10 +862,9 @@ def confirm (input : String) : IO UInt32 := do
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok out => IO.println out.compress; return 0
 
-/-- `mode` on the plan the input parses to, a front end's or, with `written`, one in the
-written form (`Parse.parsePlan`). -/
-def onPlan (mode : Plan → IO UInt32) (written : Bool) (input : String) : IO UInt32 :=
-  match parsePlan input written with
+/-- `mode` on the plan the input parses to, in the form `form` (`Parse.parsePlan`). -/
+def onPlan (mode : Plan → IO UInt32) (form : PlanForm) (input : String) : IO UInt32 :=
+  match parsePlan input form with
   | .ok plan => mode plan
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
@@ -883,6 +885,9 @@ structure Flag (α : Type) where
   group : Group
   /-- What it reads, as the help page writes it: `<plan.json>`, `< report.json`. -/
   arg : String := ""
+  /-- The form of the plan it reads, or none where it reads no plan. It has no default: a command
+  that didn't say would read a front end's plan by the written form's rules (ruling 568). -/
+  takes : Option PlanForm
   help : String
   run : α
 
@@ -890,10 +895,18 @@ structure Flag (α : Type) where
 def Flag.usage (f : Flag α) : String :=
   if f.flag.isEmpty then f.arg else if f.arg.isEmpty then f.flag else s!"{f.flag} {f.arg}"
 
-/-- A mode that reads a plan. -/
-def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO UInt32)
-    (written : Bool := false) : Flag (String → IO UInt32) :=
-  { flag, group, arg := "<plan.json>", help, run := onPlan mode written }
+/-- The flag's line of help, with the form of plan it takes. -/
+def Flag.helpLine (f : Flag α) : String :=
+  f.help ++ match f.takes with
+    | some .frontEnd => " [a front end's plan]"
+    | some .written => " [a written plan]"
+    | some .either => " [either form of a plan]"
+    | none => ""
+
+/-- A mode that reads a plan of the form `takes`. -/
+def planMode (flag : String) (group : Group) (takes : PlanForm) (help : String)
+    (mode : Plan → IO UInt32) : Flag (String → IO UInt32) :=
+  { flag, group, arg := "<plan.json>", takes := some takes, help, run := onPlan mode takes }
 
 /-- What a checker's package knows for `--manifest`: the sources its claims were proved against
 (`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
@@ -925,50 +938,50 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     List (Flag (String → IO UInt32)) :=
   let es := entries.map (·.rows) ++ src.loaded.rows
   [
-  planMode "" .check "parse the plan, check it is well-formed, and evaluate it" (check · false),
-  planMode "--eval-spec" .check "the same, evaluated with Rel.eval (the specification)"
+  planMode "" .check .frontEnd "parse the plan, check it is well-formed, and evaluate it" (check · false),
+  planMode "--eval-spec" .check .frontEnd "the same, evaluated with Rel.eval (the specification)"
     (check · true),
-  planMode "--rows" .check "the well-formedness verdict and the rows only (#825)"
+  planMode "--rows" .check .either "the well-formedness verdict and the rows only (#825)"
     (check · false false),
-  planMode "--rows-codes" .diagnostics
+  planMode "--rows-codes" .diagnostics .either
     "--rows with each double as its integer code, every bit kept; for sverify's tests only"
     (check · false false true),
-  planMode "--eval-choices" .check "the rows with every value the ties allow, as JSON"
+  planMode "--eval-choices" .check .either "the rows with every value the ties allow, as JSON"
     evalChoices,
-  planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,
-  planMode "--write-sorts" .check "the plan with every sort key's NULL placement stated"
-    writeSortsMode (written := true),
-  { flag := "--write-engine", group := .check, arg := "<request.json>",
+  planMode "--write" .check .frontEnd "the plan Rel.eval runs, as Substrait JSON" write,
+  planMode "--write-sorts" .check .written "the plan with every sort key's NULL placement stated"
+    writeSortsMode,
+  { flag := "--write-engine", group := .check, takes := some .written, arg := "<request.json>",
     help := "the plan an engine runs: its aggregate shims written, its sorts stated",
     run := writeEngine es },
-  planMode "--delta" .check "the plan an engine runs to maintain this one incrementally" delta,
-  planMode "--reads" .check "per table, the columns the output needs (#1329), as JSON" reads,
-  planMode "--asof-sites" .check "the as-of joins a writer writes natively (#3824), as JSON"
+  planMode "--delta" .check .either "the plan an engine runs to maintain this one incrementally" delta,
+  planMode "--reads" .check .either "per table, the columns the output needs (#1329), as JSON" reads,
+  planMode "--asof-sites" .check .either "the as-of joins a writer writes natively (#3824), as JSON"
     asofSites,
-  { flag := "--contract", group := .check, arg := "<contract.json>",
+  { flag := "--contract", group := .check, takes := some .frontEnd, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
     run := contract entries src.loaded.rows },
-  { flag := "--confirm", group := .check, arg := "<request.json>",
+  { flag := "--confirm", group := .check, takes := some .frontEnd, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },
-  { flag := "--shard", group := .check, arg := "<request.json>",
+  { flag := "--shard", group := .check, takes := some .either, arg := "<request.json>",
     help := "split a plan for evaluation on shards, or say why not (exit 5)", run := shard },
-  planMode "--dependencies" .check "the options the plan meets and the transfer check (#444)"
+  planMode "--dependencies" .check .either "the options the plan meets and the transfer check (#444)"
     fun plan => do IO.println (plan.root.dependenciesJson es).compress; return 0,
-  planMode "--outcomes" .diagnostics "per VALUES row, the portable profile's value or error (#242)"
+  planMode "--outcomes" .diagnostics .either "per VALUES row, the portable profile's value or error (#242)"
     (outcomes Profile.reference),
-  planMode "--raises" .diagnostics "the first error the portable semantics raises in the plan" raises,
-  planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
+  planMode "--raises" .diagnostics .either "the first error the portable semantics raises in the plan" raises,
+  planMode "--assumed" .diagnostics .either "the first assumed issue the plan runs into (#2018)"
     (assumed false),
-  planMode "--may-raise" .diagnostics
+  planMode "--may-raise" .diagnostics .either
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
-  { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
+  { flag := "--check-manifest", group := .tables, takes := none, arg := "<manifest.json>",
     help := "whether an engine's manifest loads: whole, unchanged and with claims that hold (#5011)", run := checkManifest src },
-  { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
+  { flag := "--law-break-selftest", group := .diagnostics, takes := none, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++
   -- The same under each engine's own profile, for probing its functions.
-  entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics
+  entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics .either
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
 
 /-- `--lowering-table`: DuckDB's templates, and each other engine's under its name, the loaded ones'
@@ -1156,7 +1169,7 @@ def blackBoxJson : Lean.Json :=
 /-- A command that prints `out` and exits 0. -/
 def prints (flag : String) (group : Group) (help : String) (out : Unit → String) :
     Flag (Unit → IO UInt32) :=
-  { flag, group, help, run := fun _ => do IO.print (out ()); return 0 }
+  { flag, group, takes := none, help, run := fun _ => do IO.print (out ()); return 0 }
 
 -- This repository's engines: their rows, and the theorems their entries name.
 #check_engine_profiles builtinEntries
@@ -1194,10 +1207,10 @@ def modelLine (src : ManifestSource) : String :=
 /-- The commands that take no file. -/
 def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (Flag (Unit → IO UInt32)) :=
   let es := entries.map (·.rows)
-  [{ flag := "--serve", group := .serve,
+  [{ flag := "--serve", group := .serve, takes := none,
      help := "answer requests for the modes above on stdin, one process for many plans",
      run := fun _ => serve entries src },
-   { flag := "--transfer", group := .serve, arg := "< report.json",
+   { flag := "--transfer", group := .serve, takes := none, arg := "< report.json",
      help := "the option-wise transfer check on a dependency report (#444)",
      run := fun _ => do transfer es (← (← IO.getStdin).readToEnd) },
    prints "--version" .serve "the protocol of what the checker prints and reads" fun _ =>
@@ -1206,20 +1219,20 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    -- `sorryAx` (docs/trusted-base.md).
    prints "--build" .diagnostics "whether this build checked the generated entries' proofs"
      fun _ => s!"generated proofs {if generatedChecked then "checked" else "unchecked"}\n",
-   { flag := "--lowering-coverage", group := .tables,
+   { flag := "--lowering-coverage", group := .tables, takes := none,
      help := "how each construct is lowered to DuckDB (#241), one per line",
      run := fun _ => do
        for (c, how, _) in duckdbOn.coverage do
          IO.println s!"error_on_division_by_zero=on\t{c}\t{Rendering.label Lowering.duckdbRenderings c how}"
        return 0 },
-   { flag := "--lowering-coverage-polars", group := .tables,
+   { flag := "--lowering-coverage-polars", group := .tables, takes := none,
      help := "how each construct is lowered to Polars (#271), one per line",
      run := fun _ => do
        for (c, how, _) in polarsOn.coverage do
          IO.println s!"{c}\t{Rendering.label Lowering.polarsRenderings c how}"
        Rendering.exceptionLines Lowering.polarsRenderings |>.forM IO.println
        return 0 },
-   { flag := "--lowering-coverage-spark", group := .tables,
+   { flag := "--lowering-coverage-spark", group := .tables, takes := none,
      help := "how each construct is lowered to Spark (#271), one per line",
      run := fun _ => do
        for (c, how, _) in sparkOn.coverage do
@@ -1228,7 +1241,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
        return 0 },
    prints "--model" .tables "this checker's sverify model and the manifest schemas it reads, as JSON (#5010)"
      fun _ => modelLine src,
-   { flag := "--manifest", group := .tables, arg := "ENGINE",
+   { flag := "--manifest", group := .tables, takes := none, arg := "ENGINE",
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
@@ -1263,8 +1276,8 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
 /-- `--help`'s page, from the flags' own lines. -/
 def helpPage (modes : List (Flag (String → IO UInt32))) (cmds : List (Flag (Unit → IO UInt32))) :
     String :=
-  let rows := modes.map (fun f => (f.group, f.usage, f.help)) ++
-    cmds.map (fun f => (f.group, f.usage, f.help))
+  let rows := modes.map (fun f => (f.group, f.usage, f.helpLine)) ++
+    cmds.map (fun f => (f.group, f.usage, f.helpLine))
   let width := rows.foldl (fun n (_, u, _) => max n u.length) "-h, --help".length
   let line := fun (u h : String) => s!"  {u.pushn ' ' (width - u.length)}  {h}"
   let group := fun (g : Group) =>

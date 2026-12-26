@@ -1336,7 +1336,7 @@ rather than parsed (a rewrite, a plan to run) is written through this. -/
 def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List String) :
     Option Json :=
   let j := writePlan schemas cat root names
-  match Parse.parsePlan j.compress with
+  match Parse.parsePlan j.compress .either with
   | .ok p => if p.root == root then some j else none
   | .error _ => none
 
@@ -1357,7 +1357,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   let t : Rel := .read "t"
   let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
   let back (r : Rel) (n : Nat) : Bool :=
-    match Parse.parsePlan (writePlan schemas cat r (List.replicate n "q")).compress true with
+    match Parse.parsePlan (writePlan schemas cat r (List.replicate n "q")).compress .written with
     | .ok p => p.root == r
     | .error _ => false
   es.all fun e =>
@@ -1377,7 +1377,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   let cat : Catalog := Parse.tablesCatalog [("t", 2, schemas "t" 2)]
   let plan (e : Expr) : Rel := .aggregate (.read "t") [] [{ fn := .max, arg := e }]
   let reads (e e' : Expr) : Bool :=
-    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress true with
+    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress .written with
     | .ok p => p.root == plan e'
     | .error _ => false
   let (a, b) : Expr × Expr := (.bin .add (.field 0) (.field 0), .bin .add (.field 1) (.field 1))
@@ -1391,7 +1391,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=
   let json := writePlan (planSchemas p) p.catalog p.root p.names
-  match Parse.parsePlan json.compress with
+  match Parse.parsePlan json.compress .either with
   | .ok p' => p'.root == p.root && p'.names == p.names
   | .error _ => false
 

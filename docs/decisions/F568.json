@@ -1,0 +1,13 @@
+{
+  "id": "F568",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "In a plan from a front end, `greatest` and `least` with a signature mean Substrait's, NULL where any argument is, `greatest_skip_null` and `least_skip_null` skip NULLs, and the plain names without a signature are refused. The plan the checker writes keeps the plain names for the operation that skips NULLs, so no stored digest moves, and the export writes the `_skip_null` names.",
+  "issues": [
+    5905
+  ],
+  "source": "fable-ruling-568-5905-a-plain-greatest-or-least-from-outside-means-substraits-and-an-unsigned-one-is-refused-where-it-matters.md",
+  "note": "As its amendment A has it: every command of the checker declares which form of a plan it takes; every plain name without a signature is refused, whatever its arguments, since the reader knows no nullability; and `Report.from_substrait` refuses an earlier sverify's export that holds a signed plain name, which it knows by the manifest. Applies ruling 543's amendments A and B6, which have no entry here."
+}
