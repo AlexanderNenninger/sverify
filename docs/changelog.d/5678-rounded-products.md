@@ -34,7 +34,7 @@ instead; they refresh now
 
 A node that sums or groups by the remainder of a product keeps no state per group for now: each
 refresh computes its view again and writes what changed. A cast of the remainder to a type with
-enough decimal places keeps the state.
+enough decimal places keeps the state. A remainder that is only in a filter costs no state.
 
 A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
 stops a refresh.

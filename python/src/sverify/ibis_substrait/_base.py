@@ -587,17 +587,47 @@ _TYPED = (
 )  # fmt: skip
 
 
-def types_values(op: Any) -> bool:
-    """Whether `exact(op)` holds every value of a decimal `op`. It is Ibis's type for an
-    operation outside `_TYPED`, which has too few places for `(a * b) % 5`, and for the first
-    or any value of a product (#5678)."""
-    if not op.dtype.is_decimal() or isinstance(op, _TYPED):
+def _has_type(op: Any) -> bool:
+    """Whether `exact(op)` holds every value of a decimal `op` if it does for the operands.
+    It is Ibis's type for an operation outside `_TYPED`, which has too few places for
+    `(a * b) % 5`, and for the first or any value of a product (#5678)."""
+    if isinstance(op, _TYPED):
         return True
     if isinstance(op, ops.Modulus) and _decimal_args(op.left, op.right):
         a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
         digits = _decimals.mod_digits(a, b)
         return digits is not None and holds(exact(op), _decimal(*digits))
+    if isinstance(op, ops.ArrayIndex | ops.StructField):  # of a table's own list or struct
+        return isinstance(op.arg, ops.Field) and _is_stored(op.arg.rel, op.arg.name)
     return isinstance(op, _KEEPS_TYPE) and holds(exact(op), exact(op.arg))
+
+
+def untyped(op: Any) -> Any:
+    """The decimal that `exact` doesn't know the type of, among those that decide the type of
+    `op`, followed as `exact` follows them; None without one. A condition decides none, and a
+    cast states its type, whatever it stands on."""
+    todo, seen = [op], set()
+    while todo:
+        op = todo.pop()
+        if op in seen or not op.dtype.is_decimal() or isinstance(op, ops.Cast):
+            continue
+        seen.add(op)
+        if isinstance(op, ops.ScalarSubquery):
+            op = ops.Field(op.rel, next(iter(op.rel.schema)))
+        if not isinstance(op, ops.Field):
+            if not _has_type(op):
+                return op
+            args = (a if isinstance(a, tuple) else (a,) for a in op.args)
+            todo += [a for group in args for a in group if isinstance(a, ops.Value)]
+        elif (value := _definition(op.rel, op.name)) is not None:
+            todo.append(value)
+        elif isinstance(op.rel, ops.Set):
+            todo += [ops.Field(op.rel.left, op.name), ops.Field(op.rel.right, op.name)]
+        else:
+            rel = getattr(op.rel, "parent", None)
+            if isinstance(rel, ops.Relation) and op.name in rel.schema:
+                todo.append(ops.Field(rel, op.name))
+    return None
 
 
 #: The operations that give one of their argument's values, or its negative.

@@ -169,30 +169,32 @@ class Linear:
     them (ruling 485)."""
 
 
+def _model_type(op: ops.Value) -> Any:
+    """`exact(op)`, refused where it may not hold every value of `op`: a state would round them."""
+    from sverify.ibis_substrait._base import exact, untyped
+
+    if (found := untyped(op)) is not None:
+        raise UnsupportedError(
+            f"sverify doesn't know the decimal places of {type(found).__name__}; "
+            "cast it to DECIMAL(p, s)",
+            construct="CAST",
+        )
+    return exact(op)
+
+
 def held_type(op: ops.Value) -> dt.DataType:
     """The type of a table's column that holds the values of `op`: Ibis's, but the model's
     where a decimal of Ibis's type can't hold them all. Ibis types `d * d` with the scale of
     `d`, and the product has more: a refresh that read or wrote it at Ibis's type rounded
-    it (#5678)."""
-    from sverify.ibis_substrait._base import exact, holds
+    it (#5678). Refused where `exact` doesn't know the model's."""
+    from sverify.ibis_substrait._base import holds
 
-    ours, model = op.dtype, exact(op)
+    ours, model = op.dtype, _model_type(op)
     return ours if holds(ours, model) else model.copy(nullable=ours.nullable)
 
 
 def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
-    """The schema of a table that holds `rows` (`held_type`). Refused where a decimal in them
-    has a type that `exact` doesn't know: the table could round it."""
-    from sverify.ibis_substrait._base import types_values
-
-    # What a cast stands on is in no table: the cast states its type.
-    for op in rows.op().find(ops.Value, filter=lambda n: not isinstance(n, ops.Cast)):  # type: ignore[attr-defined]
-        if not types_values(op):
-            raise UnsupportedError(
-                f"sverify doesn't know the decimal places of {type(op).__name__}; "
-                "cast it to DECIMAL(p, s)",
-                construct="CAST",
-            )
+    """The schema of a table that holds `rows` (`held_type`)."""
     return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
 
 
@@ -588,7 +590,7 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
         case ops.Count(arg=arg, where=where):
             return _Measure(name, "count", arg, where)
         case ops.Sum(arg=arg, where=where) | ops.Mean(arg=arg, where=where):
-            t = exact(arg)
+            t = _model_type(arg)
             mean = isinstance(v, ops.Mean)
             if t.is_integer() and not mean:
                 return _Measure(name, "sum", arg, where, dt.int64)

@@ -10,12 +10,13 @@ from typing import Any
 
 import ibis
 import pyarrow as pa
+import pyarrow.compute as pc
 import pytest
 from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.io import DeltaSink, DeltaSource
+from sverify.io import DeltaSink, DeltaSource, from_query
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -136,6 +137,46 @@ def test_a_refresh_of_a_plan_that_rounds_gives_what_a_fresh_run_gives(
     node(query, tmp_path / "in", tmp_path / "out").refresh(engine="duckdb")
     node(query, tmp_path / "in", tmp_path / "fresh").refresh(engine="duckdb")
     assert stored(tmp_path / "out") == stored(tmp_path / "fresh")
+
+
+#: Sums of a plain column, beside a value whose decimal places `exact` doesn't know.
+BESIDE: dict[str, Callable[[Any], Any]] = {
+    "in a filter": lambda t: t.filter((t.p * t.r) % 5 < 9).group_by("k").agg(x=_.p.sum()),
+    "in a measure's filter": lambda t: t.group_by("k").agg(x=t.p.sum(where=(t.p * t.r) % 5 < 9)),
+    "in a stored list": lambda t: t.group_by("k").agg(x=t.l[0].sum()),
+}
+
+
+@pytest.mark.polars_uninspectable  # "an expression too long"
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", BESIDE)
+def test_a_value_that_no_table_holds_costs_no_state(name: str, engine: str, tmp_path: Path) -> None:
+    """Without a state, a restart over a source that dropped old rows stops with `SinkKept`."""
+    held: list[dict[str, Any]] = []
+
+    def add(i: int, p: str) -> None:
+        held.append({"i": i, "k": i, "p": D(p), "r": D("1.25"), "l": [D(p)]})
+
+    def run() -> None:
+        schema = {"i": pa.int64(), "k": pa.int64(), "p": pa.decimal128(9, 2)}
+        schema |= {"r": pa.decimal128(4, 2), "l": pa.list_(pa.decimal128(9, 2))}
+        table = pa.Table.from_pylist(held, schema=pa.schema(schema.items()))
+        source = from_query(
+            lambda since: table if since is None else table.filter(pc.field("i") > since),
+            cursor_on="i",
+            name="t",
+        )
+        source.pipe(BESIDE[name]).write(DeltaSink(str(tmp_path / "x"))).refresh(engine=engine)
+
+    add(1, "1.11")
+    add(2, "2.22")
+    run()
+    held.pop(0)
+    add(3, "3.33")
+    run()
+    add(4, "4.44")
+    run()
+    assert stored(tmp_path / "x") == [(k, D(f"{k}.{k}{k}")) for k in range(1, 5)]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
