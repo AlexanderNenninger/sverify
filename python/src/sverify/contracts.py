@@ -674,14 +674,20 @@ def _decimal_most(expr: str) -> int | None:
     return None if m is None else 10 ** (int(m[1]) - int(m[2])) - 1
 
 
-def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
+def _narrow_hint(narrow: tuple[str, int, int], state: str | None, element: bool = False) -> str:
     """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
-    `state` is the bound to state where the inference or a guess names one."""
+    `state` is the bound to state where the inference or a guess names one. A list's
+    `element` has none."""
     name, lo, hi = narrow
+    state = state or "state a bound in `requires` that keeps it inside"
+    ways = (
+        "cast to a wider type (`requires` bounds columns, not the elements of a list)"
+        if element
+        else f"{state}, or cast to a wider type that the bound fits"
+    )
     return (
-        f"the value may leave {name} ({lo} to {hi}): "
-        f"{state or 'state a bound in `requires` that keeps it inside'}, or cast to a wider type "
-        "that the bound fits. To keep rows outside the range, give them NULL with "
+        f"the value may leave {name} ({lo} to {hi}): {ways}. "
+        f"To keep {'elements' if element else 'rows'} outside the range, give them NULL with "
         f"`CASE WHEN x BETWEEN {lo} AND {hi} THEN … END`, or clamp them with "
         f"`least(greatest(x, {lo}), {hi})`, which also turns NULL into {lo}"
     )
@@ -2542,16 +2548,20 @@ def _issues(
     branches of the portable profile's form of a floor division (`_user_text.fold`),
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
-    its cause (`_partial_sum`)."""
-    from sverify._user_text import fold
+    its cause (`_partial_sum`). `Issue.expr` stays the checker's text, by which
+    a refresh finds the issue's check; what is shown names a list's element."""
+    from sverify._user_text import fold, past_lambdas
 
-    groups: dict[tuple[str, str], list[dict]] = {}
-    for kind in dict.fromkeys(i["kind"] for i in raw):
-        members = [i for i in raw if i["kind"] == kind]
+    groups: dict[tuple[str, int, str], list[dict]] = {}
+    # `$0` is another value under a lambda than outside it.
+    places = [(i["kind"], i["bound"]["lambdas"] if i["bound"] else 0) for i in raw]
+    for place in dict.fromkeys(places):
+        members = [i for i, p in zip(raw, places, strict=True) if p == place]
         for i, key in zip(members, fold([i["expr"] for i in members], floor), strict=True):
-            groups.setdefault((kind, key), []).append(i)
+            groups.setdefault((*place, key), []).append(i)
     out = []
-    for (kind, expr), members in groups.items():
+    for (kind, lambdas, key), members in groups.items():
+        expr = past_lambdas(key, lambdas)
         # An assumed issue is ruled out by a precondition as an error is
         # (`Issue.assumed`): inferred, and checked on the data while the job
         # runs where the bounds do not prove it.
@@ -2581,7 +2591,7 @@ def _issues(
             if bound["why"] is None:
                 text = _narrow_hint(narrow, text)
             elif text.startswith(NO_BOUND):
-                text = _narrow_hint(narrow, None)
+                text = _narrow_hint(narrow, None, element=bool(bound.get("lambdas")))
         # The inference does not reach the columns (a window's value, a cast):
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).
@@ -2609,14 +2619,14 @@ def _issues(
         out.append(
             _Issue(
                 kind,
-                expr,
+                key,
                 error,
                 text,
                 column(expr) if kind == SUM_OVERFLOW else None,
                 constant,
                 any(i.get("under_and_or", False) for i in members),
                 tuple(_label(c) for cs in code.values() for c in cs) if not fallback else (),
-                user,
+                user or (expr if lambdas else None),
                 # The inference's preconditions, as data; a guess is not one.
                 [_needed(t, c, dialect) for t, cs in code.items() for c in cs]
                 if error and not fallback
