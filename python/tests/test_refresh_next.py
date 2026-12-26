@@ -89,7 +89,12 @@ def setup(tmp_path):
 
 
 def decide(node, sink) -> str:
-    w = node.refresh().writes[0]
+    written = list(sink.modes)
+    try:
+        w = node.refresh().writes[0]
+    except ConcurrentWriteError:
+        assert sink.modes == written
+        return "refuse"
     return "skip" if w.mode == "skipped" else sink.modes[-1]
 
 
@@ -106,6 +111,7 @@ CASES = [
     ("the record is the writer's own", lambda c1: c1, True, "merge"),
     ("the record is another, older state", lambda c1: at(c1, 0), True, "replace"),
     ("the record is ahead of the writer", lambda c1: at(c1, 3), True, "skip"),
+    ("the record is ahead, rows changed since", lambda c1: at(c1, 3), False, "refuse"),
 ]
 
 
@@ -141,7 +147,8 @@ def test_a_lost_acknowledgement(tmp_path):
 
 def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     """#4321 (I13, J14, K9): a record at `a@2, b@1` is not the state at
-    `a@1, b@2`, nor ahead of it, though their versions add up alike."""
+    `a@1, b@2`, nor ahead of it, though their versions add up alike. The
+    writer is behind it in `a`, so it writes nothing (ruling 567)."""
 
     @sv.transform()
     def both(a, b):
@@ -157,8 +164,11 @@ def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     node.refresh()
     first = sink._last
     assert first is not None
+    written = list(sink.modes)
     sink.record = replace(first, sources={"a": 2, "b": 1})
-    assert decide(node, sink) == "replace"
+    with pytest.raises(ConcurrentWriteError, match="a later state of a than"):
+        node.refresh()
+    assert sink.modes == written
     sink.record = replace(first, sources={"a": 2, "b": 2}, epoch=4)
     assert decide(node, sink) == "skip"
 
@@ -248,7 +258,7 @@ def test_a_cursor_decides_as_the_digest(case, version, cursor, kept, want, takes
 def test_a_clashing_cursor_takes_a_restart_in_place_of_the_write(version):
     """The record is of another read. `next` would write, above it where it
     clashes (`clashOf`, at 2 and 7) and over it where its version is lower (1).
-    `_commit` writes nothing, and the next refresh starts over at the record's
+    `_commit` writes nothing, and the second try starts over at the record's
     cursor, as a process that goes down and comes up does. That is the one
     decision that differs, and a running process of the model may crash at any
     point."""
@@ -266,12 +276,9 @@ def test_a_clashing_cursor_takes_a_restart_in_place_of_the_write(version):
         return commit()
 
     sink._commit = raced  # type: ignore[method-assign]
-    written = list(sink.modes)
-    with pytest.raises(ConcurrentWriteError, match="the next refresh starts over"):
-        node.refresh()
-    assert sink.modes == written
-    sink._commit = commit  # type: ignore[method-assign]
+    written = len(sink.modes)
     entry = node.refresh().nodes[0]
+    assert len(sink.modes) == written + 1  # the first try wrote nothing
     assert "started over" in str(entry.started)
     assert sink.modes[-1] == "replace"  # the sink can't be read back
     assert sink._last is not None and sink._last.cursors == {"orders": 3}

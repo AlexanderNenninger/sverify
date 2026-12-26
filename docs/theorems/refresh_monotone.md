@@ -28,11 +28,24 @@ theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log
 
 - `s`, `h`: a reachable state.
 - `AdjOK s.log`: for every two adjacent commits `c'` (later) and `c` (earlier)
-  of the node under one plan, `c.key.ver < c'.key.ver`.
+  of the node under one plan, `c.key.ver < c'.key.ver`. If another application
+  committed in between, the later one is still not below the node's earlier
+  one (a durable source).
 
 ## What it rules out
 
 - The same state committed twice in a row by the node under one plan.
+- An earlier state committed over a later one, also after another application's
+  rows (a durable source).
+
+## Several sources
+
+The theorem's version is one number, so it speaks of one source. For a node over
+several, states are ordered source by source. `Refresh.Sources.forward` says that
+no commit takes any of the sources back. `Refresh.Sources.order_one` says that
+its decision with one source is `Refresh.next`'s. A writer that is ahead in one
+source and behind in another writes nothing and reads again
+([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
 
 ## What it does not cover
 
@@ -46,10 +59,6 @@ theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log
   (`Refresh.no_needless_rewrite_reachable`,
   [#889](https://github.com/AlexanderNenninger/sverify/issues/889)):
   these are theorems of their own.
-- A node over several sources. The model has one source version. If two jobs
-  each read a newer version of a different source, the later commit can take
-  the sink back to an older version of one source, until the next refresh
-  ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
 - A node that reads the clock. Each refresh computes it again and replaces its
   table, also at a source version that is already stored.
 - Two plans alive at once (a rolling deploy) replace each other's state on

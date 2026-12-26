@@ -1,0 +1,14 @@
+{
+  "id": "F567",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5867: a job commits to a sink only over the record it read, and only a state that is at or after that record in every source of its node. A job that lost to another's commit reads the record, then the sources, and tries once more; if that fails too, the refresh raises with nothing written.",
+  "issues": [
+    5867,
+    5914
+  ],
+  "source": "fable-ruling-567-5867-a-writer-commits-only-over-the-record-it-read.md",
+  "note": "Applies F526, F534, F538 and F566, whose entries aren't in the ledger yet. States of several sources are ordered source by source, which one epoch number can't say. Where a source's versions can't be ordered between jobs, it is enough that the job read it after the record. Declined: taking the newest version of each source by itself, which computes from versions nobody asked for, and more than one retry. Beyond the ruling: where the sink holds another plan's state, the refresh raises at the first conflict, since the job may be the older one of a deploy. The order of several sources is a model of its own in `Refresh.lean`, `Refresh.Sources`, since the versions in `RefreshSnap.next` count one process's reads."
+}

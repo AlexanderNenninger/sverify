@@ -65,6 +65,8 @@ change to any contents, earlier ones included ([#4322](https://github.com/Alexan
 - For a node over one source, adjacent commits of one plan are of later
   versions (durable) or of other contents (source that cannot restore): no
   state is committed twice in a row.
+- For durable sources, no commit takes any of a node's sources back
+  ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
 - A restarted process that resumed from the record doesn't replace the table
   in full ([#889](https://github.com/AlexanderNenninger/sverify/issues/889)),
   as long as the record is the node's newest commit, of the same plan, and no
@@ -83,10 +85,8 @@ decision function against `Sink._commit`, so the two cannot drift.
 The theorems don't describe sverify in three cases:
 
 - A node over several sources. The models have one source, and the code
-  compares the sources' versions one by one. If two jobs each read a newer
-  version of a different source, the later commit can take the sink back to
-  an older version of one source. The next refresh repairs it
-  ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
+  compares the sources' versions one by one. For several durable sources only
+  `Refresh.Sources.forward` is proved: no commit takes any of them back.
 - A node that reads the clock, such as `CURRENT_DATE`. Each refresh computes
   it again and replaces its table, also at a source version that is already
   stored.

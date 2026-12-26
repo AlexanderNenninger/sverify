@@ -138,8 +138,9 @@ the life of the process. If two processes may refresh the same sink, make
 `write` fail for the second one to commit: raise
 `sverify.errors.ConcurrentWriteError` when the sink no longer holds what
 `contract()` returned. If the sink then holds the state this refresh was
-writing, the refresh reports it as already committed; otherwise the error
-reaches the caller, and the next refresh writes the whole table.
+writing, the refresh reports it as already committed; otherwise it reads the
+sink and the sources again and tries once more, and the error reaches the
+caller if that fails too or the sink holds another plan's state.
 
 ```python
 import json

@@ -113,11 +113,9 @@ def test_an_older_write_does_not_land_on_a_newer_state(jobs, monkeypatch, engine
         b.refresh(engine=engine)  # epoch 3, A writes epoch 2
 
     hold(monkeypatch, a, "contract", b_is_ahead)
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine=engine)
+    # A's write fails; it reads again, and finds B's state.
+    assert a.refresh(engine=engine).writes[0].mode == "skipped"
     assert ids(sink) == [1, 2, 3, 4]
-    # A catches up to B's state, and writes on from it.
-    a.refresh(engine=engine)
     append(src, [5])
     a.refresh(engine=engine)
     assert ids(sink) == [1, 2, 3, 4, 5]
@@ -280,13 +278,14 @@ def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypa
             b.refresh()  # commits what A is about to write
         elif other:
             assert found is not None
-            return dataclasses.replace(found, conditions={"orders": {"id > 0": "quarantine"}})
+            return dataclasses.replace(
+                found, conditions={"orders": {'["id > 0", "0"]': "quarantine"}}
+            )
         return found
 
     monkeypatch.setattr(DeltaSink, "contract", contract)
     if other:
-        with pytest.raises(ConcurrentWriteError):
-            a.refresh()
+        assert a.refresh().writes[0].mode == "overwrite"
     else:
         assert a.refresh().writes[0].mode == "skipped"
     assert len(reads) >= 2 and ids(sink) == [1, 2, 3]
@@ -296,15 +295,13 @@ def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypa
 def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, engine):
     """Another application appends to the sink between `contract()` and the
     commit (#3687): the commit is conditional on the version read, so it
-    fails rather than land on the foreign row, and the next refresh
-    replaces the table."""
+    fails rather than land on the foreign row, and the second try replaces
+    the table."""
     src, sink, a, _b = jobs
     a.refresh(engine=engine)
     append(src, [3])
     hold(monkeypatch, a, "contract", lambda: append(sink, [99]))
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine=engine)
-    assert ids(sink) == [1, 2, 99]
+    # The change would be a merge: the write failed, and the second try replaced.
     assert a.refresh(engine=engine).writes[0].mode == "overwrite"
     assert ids(sink) == [1, 2, 3]
 
@@ -312,16 +309,14 @@ def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, e
 def test_a_compaction_after_the_read_fails_a_native_delete(jobs, monkeypatch):
     """Another process compacts the sink between `contract()` and a native
     commit that deletes rows (#3745): the commit is conditional on the read
-    version, so the refresh raises `ConcurrentWriteError`, not `KeyError`,
-    and the next one merges."""
+    version, so it fails with `ConcurrentWriteError`, not `KeyError`, and the
+    refresh's second try writes."""
     src, sink, a, _b = jobs
     a.refresh(engine="duckdb")
     append(src, [3])
     a.refresh(engine="duckdb")
     DeltaTable(src).delete("id = 1")
     hold(monkeypatch, a, "_opened", lambda: DeltaTable(sink).optimize.compact())
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine="duckdb")
     assert a.refresh(engine="duckdb").writes[0].mode in ("merge", "overwrite")
     assert ids(sink) == [2, 3]
 

@@ -223,8 +223,13 @@ from the new table.
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's
-refresh reports "already committed". Otherwise the second raises
-`ConcurrentWriteError`, and its next refresh recovers.
+refresh reports "already committed". Otherwise the second reads the sink and
+its sources again and tries once more. It raises `ConcurrentWriteError` if
+that fails too, or if the first runs another plan.
+
+A process never takes a source back. If the sink's rows are from a later
+version of any source than the process has read, it writes nothing and reads
+again, so readers of the sink never see rows go and come back.
 
 The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
 or table properties (Iceberg). The NOT NULL columns are those `ensures`

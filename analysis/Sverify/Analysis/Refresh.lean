@@ -133,6 +133,8 @@ def kept : List Commit → Bool
 inductive Decision where
   | skip (written : Option Key)
   | write (mode : Mode) (written : Option Key)
+  /-- Nothing is written, and the process reads its sources again. -/
+  | refuse
   deriving DecidableEq, Repr
 
 /-- `Sink._commit`'s decision, from the sink's record and the writer's own
@@ -145,7 +147,8 @@ def next (rec : Option Key) (kept : Bool) (w : Writer) : Decision :=
   | none => .write .replace none
   | some r =>
     if r.plan != w.plan then .write .replace none -- another plan's rows
-    else if !kept then .write .replace none -- another application's rows (#966)
+    else if !kept then -- another application's rows (#966)
+      if w.ver < r.ver then .refuse else .write .replace none -- no way back (ruling 567)
     else if w.ver ≤ r.ver then .skip (if r.ver == w.ver then some r else none)
     else if w0 == some r then .write .merge (some r) -- on its own record (#963)
     else .write .replace none
@@ -179,6 +182,9 @@ def prepare (s : World) (i : Nat) : World :=
   match next (record s.log) (kept s.log) w with
   | .skip wr =>
     { s with ws := upd s.ws i { w with phase := .idle, written := wr, pend := none,
+                                       resumable := none } }
+  | .refuse =>
+    { s with ws := upd s.ws i { w with phase := .idle, written := none, pend := none,
                                        resumable := none } }
   | .write m wr =>
     let o : Out := ⟨⟨w.plan, w.ver⟩, m, (wr.map Key.tbl).getD .none, s.log.length⟩
@@ -334,6 +340,9 @@ theorem inv_step {s t : World} (hs : Inv s) (h : Step s t) : Inv t := by
   | prepare i hr =>
     cases hnext : next (record s.log) (kept s.log) (s.ws i) with
     | skip wr =>
+      simp only [World.prepare, hnext]
+      exact inv_of_keep hs rfl rfl fun o ho => pending_upd (by intro o' h; cases h) ho
+    | refuse =>
       simp only [World.prepare, hnext]
       exact inv_of_keep hs rfl rfl fun o ho => pending_upd (by intro o' h; cases h) ho
     | write m wr =>
@@ -527,10 +536,13 @@ namespace Refresh
 
 /-- Two adjacent commits of the node under one plan: the later one is of a
 later version of the source. A commit that follows another application's rows
-may write the same state again (a repair), so only adjacent commits count. -/
+may write the same state again (a repair), so only adjacent commits count there;
+but no commit is of an earlier version than the record it replaces. -/
 def AdjOK : List Commit → Prop
   | c' :: c :: rest =>
       (c'.app = true → c.app = true → c.key.plan = c'.key.plan → c.key.ver < c'.key.ver) ∧
+        (c'.app = true → ∀ r, record (c :: rest) = some r → r.plan = c'.key.plan →
+          r.ver ≤ c'.key.ver) ∧
         AdjOK (c :: rest)
   | _ => True
 
@@ -541,6 +553,7 @@ def Reads (s : World) (o : Out) : Prop :=
   s.log.length = o.head →
     (∀ c rest, s.log = c :: rest → c.app = true → c.key.plan = o.key.plan →
         c.key.ver < o.key.ver) ∧
+    (∀ r, record s.log = some r → r.plan = o.key.plan → r.ver ≤ o.key.ver) ∧
     (o.mode = .merge → kept s.log = true ∧ ∃ r, record s.log = some r ∧ o.base = r.tbl)
 
 def Inv2 (s : World) : Prop := AdjOK s.log ∧ ∀ o, Pending s o → Reads s o
@@ -559,6 +572,14 @@ theorem next_ver {r : Key} {w : Writer} {m : Mode} {wr : Option Key}
   by_cases hv : w.ver ≤ r.ver
   · simp [next, hp, hv] at h
   · omega
+
+/-- Nor does it ever write an earlier one, whoever committed since. -/
+theorem next_ver_le {r : Key} {k : Bool} {w : Writer} {m : Mode} {wr : Option Key}
+    (h : next (some r) k w = .write m wr) (hp : r.plan = w.plan) : r.ver ≤ w.ver := by
+  simp only [next] at h
+  repeat' split at h
+  all_goals simp_all
+  all_goals omega
 
 theorem inv2_of_keep {s t : World} (hs : Inv2 s) (hlog : t.log = s.log)
     (hp : ∀ o, Pending t o → Pending s o) : Inv2 t := by
@@ -580,7 +601,8 @@ theorem inv2_of_commit {s t : World} {o : Out} (hi : Inv s) (hs : Inv2 s) (hpo :
     | nil => simp [AdjOK]
     | cons c rest =>
       rw [hl] at h1
-      exact ⟨fun _ hca hpl => hr.1 c rest hl hca hpl, h1⟩
+      exact ⟨fun _ hca hpl => hr.1 c rest hl hca hpl,
+        fun _ r hrec hpl => hr.2.1 r (hl ▸ hrec) hpl, h1⟩
   · have hh := (hi.2 o' (hp o' ho')).1
     intro heq
     exfalso
@@ -601,6 +623,9 @@ theorem inv2_step {s t : World} (hi : Inv s) (hs : Inv2 s) (h : Step s t) : Inv2
     | skip wr =>
       simp only [World.prepare, hnext]
       exact inv2_of_keep hs rfl fun o ho => pending_upd (by intro o' h; cases h) ho
+    | refuse =>
+      simp only [World.prepare, hnext]
+      exact inv2_of_keep hs rfl fun o ho => pending_upd (by intro o' h; cases h) ho
     | write m wr =>
       simp only [World.prepare, hnext]
       refine ⟨hs.1, fun o ho => ?_⟩
@@ -612,11 +637,13 @@ theorem inv2_step {s t : World} (hi : Inv s) (hs : Inv2 s) (h : Step s t) : Inv2
           simp only [Phase.writing.injEq] at hj
           subst hj
           intro _
-          refine ⟨fun c rest hl hca hpl => ?_, fun hm => ?_⟩
+          refine ⟨fun c rest hl hca hpl => ?_, fun r hrec hpl => ?_, fun hm => ?_⟩
           · have hrec : record s.log = some c.key := by rw [hl]; exact record_cons hca
             have hk : kept s.log = true := by rw [hl]; exact kept_cons hca
             rw [hrec, hk] at hnext
             exact next_ver hnext hpl
+          · rw [hrec] at hnext
+            exact next_ver_le hnext hpl
           · simp only at hm
             subst hm
             obtain ⟨r, hrec, hwr, hk⟩ := next_merge hnext
@@ -668,7 +695,7 @@ theorem inv2_step {s t : World} (hi : Inv s) (hs : Inv2 s) (h : Step s t) : Inv2
       | nil => simp [AdjOK]
       | cons c rest =>
         rw [hl] at h1
-        exact ⟨fun h => absurd h (by simp), h1⟩
+        exact ⟨fun h => absurd h (by simp), fun h => absurd h (by simp), h1⟩
     · have h' := (hi.2 o ho).1
       intro heq
       exfalso
@@ -691,14 +718,103 @@ the newest, and the change was computed against its table (#933, invariant 3:
 theorem Refresh.read_is_head {s : World} {o : Out} (h : Reachable s) (hp : Pending s o)
     (hm : o.mode = .merge) (hc : s.log.length = o.head) :
     kept s.log = true ∧ ∃ r, record s.log = some r ∧ o.base = r.tbl :=
-  ((inv2_reachable h).2 o hp hc).2 hm
+  ((inv2_reachable h).2 o hp hc).2.2 hm
 
 /-- Under one plan, adjacent commits of the node are of strictly increasing
 source versions: no state is committed twice in a row, and none goes back
 (#933, invariants 1 and 5: `Monotone`, and #889's `NoRewriteUnchanged`, which
-is the same fact: a state is a function of the plan and the version). -/
+is the same fact: a state is a function of the plan and the version). Where
+another application committed in between, the later one is of the same version or
+a later one. -/
 theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log :=
   (inv2_reachable h).1
+
+/-! ### Several sources
+
+A state over `n` sources has a version of each, and the states are ordered source
+by source (ruling 567). That order is partial: of two writers, each may have read
+a later version of another source, and then neither state may replace the other.
+One number, such as the epoch, can't say that. -/
+
+namespace Refresh.Sources
+
+/-- The state `a` is at or before `b` in each of the `n` sources. -/
+def le (n : Nat) (a b : Nat → Nat) : Prop := ∀ i, i < n → a i ≤ b i
+
+instance (n : Nat) (a b : Nat → Nat) : Decidable (le n a b) :=
+  inferInstanceAs (Decidable (∀ i, i < n → a i ≤ b i))
+
+/-- What a writer at `v` does about a record `r` of its plan. -/
+inductive Order where
+  | skip
+  | write
+  | refuse
+  deriving DecidableEq, Repr
+
+/-- `next`'s decision under the record's plan, for `n` sources. -/
+def order (n : Nat) (r : Nat → Nat) (kept : Bool) (v : Nat → Nat) : Order :=
+  if kept && decide (le n v r) then .skip else if le n r v then .write else .refuse
+
+/-- The kind of a decision of `next`. -/
+def kind : Decision → Order
+  | .skip _ => .skip
+  | .write _ _ => .write
+  | .refuse => .refuse
+
+/-- With one source it is `next`'s own decision. -/
+theorem order_one {r : Key} {k : Bool} {w : Writer} (hp : r.plan = w.plan) :
+    kind (next (some r) k w) = order 1 (fun _ => r.ver) k (fun _ => w.ver) := by
+  have h1 : ∀ a b : Nat, le 1 (fun _ => a) (fun _ => b) ↔ a ≤ b :=
+    fun a b => ⟨fun h => h 0 (by omega), fun h _ _ => h⟩
+  cases k
+  · by_cases hv : w.ver < r.ver
+    · have : ¬ r.ver ≤ w.ver := by omega
+      simp [next, order, kind, hp, h1, hv, this]
+    · have : r.ver ≤ w.ver := by omega
+      simp [next, order, kind, hp, h1, hv, this]
+  · by_cases hv : w.ver ≤ r.ver
+    · simp [next, order, kind, hp, h1, hv]
+    · have : r.ver ≤ w.ver := by omega
+      simp only [next, order, h1, hp, hv, this]
+      simp only [bne_self_eq_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        decide_false, Bool.and_false]
+      repeat' split
+      all_goals rfl
+
+/-- The node's commits under one plan, newest first. Each was made on the record
+it read (`Refresh.read_is_head`: the sink's commit is conditional), whether or not
+another application's commit followed that record. -/
+inductive Commits (n : Nat) : List (Nat → Nat) → Prop where
+  | first (v) : Commits n [v]
+  | next (r v rest k) : Commits n (r :: rest) → order n r k v = .write →
+      Commits n (v :: r :: rest)
+
+theorem le_of_write {n : Nat} {r v : Nat → Nat} {k : Bool} (h : order n r k v = .write) :
+    le n r v := by
+  unfold order at h
+  split at h
+  · cases h
+  · split at h
+    · assumption
+    · cases h
+
+/-- No commit takes any source back, however many commits lie in between. -/
+theorem forward {n : Nat} {log : List (Nat → Nat)} (h : Commits n log) :
+    log.Pairwise fun later earlier => le n earlier later := by
+  induction h with
+  | first v => simp
+  | next r v rest k _ hw ih =>
+    have hrv := le_of_write hw
+    refine List.pairwise_cons.mpr ⟨fun e he => ?_, ih⟩
+    rcases List.mem_cons.mp he with rfl | he
+    · exact hrv
+    · exact fun i hi => Nat.le_trans ((List.pairwise_cons.mp ih).1 e he i hi) (hrv i hi)
+
+/-- The case of #5867: each state is ahead in one source, so neither replaces the other. -/
+example : order 2 (fun i => if i = 0 then 0 else 2) true (fun i => if i = 0 then 1 else 0) =
+    .refuse := by decide
+
+end Refresh.Sources
 
 /-! ## #889: what a new process does with the sink's record -/
 
@@ -793,6 +909,9 @@ theorem resok_step {s t : World} (hs : ResOK s) (h : Step s t) : ResOK t := by
   | prepare i _ =>
     cases hnext : next (record s.log) (kept s.log) (s.ws i) with
     | skip wr =>
+      simp only [World.prepare, hnext]
+      exact other i _ (fun r hp => by simp at hp) _ rfl
+    | refuse =>
       simp only [World.prepare, hnext]
       exact other i _ (fun r hp => by simp at hp) _ rfl
     | write m wr =>
@@ -1018,6 +1137,9 @@ theorem inv3_step {s t : World} (hs : Inv3 s) (h : Step s t) : Inv3 t := by
     | skip wr =>
       simp only [World.prepare, hnext]
       exact inv3_of_upd hs rfl (Nat.le_refl _) (hv i)
+    | refuse =>
+      simp only [World.prepare, hnext]
+      exact inv3_of_upd hs rfl (Nat.le_refl _) (hv i)
     | write m wr =>
       simp only [World.prepare, hnext]
       exact inv3_of_upd hs rfl (Nat.le_refl _) (hv i)
@@ -1137,6 +1259,12 @@ theorem drain (N : Nat) (n : Nat) : ∀ s : World, mu s N = n → Reachable s �
         unfold rank
         simp only [upd_same, hph]
         split <;> omega
+      | refuse =>
+        refine key (s.prepare i) (.prepare s i hph) (by simp only [World.prepare, hnext]; exact ⟨_, rfl⟩) ?_
+        simp only [World.prepare, hnext]
+        unfold rank
+        simp only [upd_same, hph]
+        split <;> omega
       | write m wr =>
         refine key (s.prepare i) (.prepare s i hph) (by simp only [World.prepare, hnext]; exact ⟨_, rfl⟩) ?_
         simp only [World.prepare, hnext]
@@ -1185,6 +1313,10 @@ theorem keyle_step {s t : World} (h3 : Inv3 s) (hs : KeyLe s) (h : Step s t) : K
   | prepare i _ =>
     cases hnext : next (record s.log) (kept s.log) (s.ws i) with
     | skip wr =>
+      simp only [World.prepare, hnext]
+      exact keyle_of_sub hs rfl (Nat.le_refl _) fun o ho =>
+        pending_upd (by intro o' h; cases h) ho
+    | refuse =>
       simp only [World.prepare, hnext]
       exact keyle_of_sub hs rfl (Nat.le_refl _) fun o ho =>
         pending_upd (by intro o' h; cases h) ho
@@ -1288,9 +1420,21 @@ theorem next_skip_facts {rec : Option Key} {k : Bool} {w : Writer} {wr : Option 
           exact ite_ne_skip (by simp) (by simp) h
       · exfalso
         have hk' : k = false := by simpa using hk
-        simp [next, hp, hk'] at h
+        simp only [next, hp, hk'] at h
+        by_cases hv : w.ver < r.ver <;> simp [hv] at h
     · exfalso
       simp [next, hp] at h
+
+/-- A writer refuses only a record that is ahead of it. -/
+theorem next_refuse {rec : Option Key} {k : Bool} {w : Writer} (h : next rec k w = .refuse) :
+    ∃ r, rec = some r ∧ r.plan = w.plan ∧ w.ver < r.ver := by
+  cases rec with
+  | none => simp [next] at h
+  | some r =>
+    refine ⟨r, rfl, ?_⟩
+    simp only [next] at h
+    repeat' split at h
+    all_goals simp_all
 
 theorem next_skip_of {r : Key} {w : Writer} (hp : r.plan = w.plan) (hv : w.ver ≤ r.ver) :
     ∃ wr, next (some r) true w = .skip wr := by
@@ -1386,6 +1530,11 @@ theorem fresh {s : World} (N : Nat) (hr : Reachable s) (hq : Quiescent s)
         rcases hq j with h | ⟨h, hp⟩
         · exact Or.inl h
         · exact Or.inr ⟨Or.inl h, hp⟩
+  | refuse =>
+    obtain ⟨r, hrec, _, hlt⟩ := next_refuse hn
+    obtain ⟨c, hc, hca, hck⟩ := record_mem (show record s.log = some r from hrec)
+    have hle : r.ver ≤ s.src := hck ▸ hk.1 c hc hca
+    exact absurd (Nat.lt_of_lt_of_le hlt hle) (by rw [hw2.2.2]; exact Nat.lt_irrefl _)
   | write m wr =>
     let o : Out := ⟨⟨(((s.start N).refresh N).ws N).plan, (((s.start N).refresh N).ws N).ver⟩,
       m, (wr.map Key.tbl).getD .none, ((s.start N).refresh N).log.length⟩
