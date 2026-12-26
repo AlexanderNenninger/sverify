@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -98,7 +99,13 @@ from sverify import (
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
 from sverify._pipe import Pipeable
-from sverify._plan_read import function_names, objects
+from sverify._plan_read import (
+    column_names,
+    function_names,
+    objects,
+    unread_last,
+    without_last,
+)
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
@@ -1043,12 +1050,44 @@ resumes across engines (`IncrementalView._engine_change`)."""
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
-    changes = changes_of(plan)
-    for k in range(len(changes), -1, -1):
-        if recorded == plan_digest(plan, changes[:k], semantics):
-            return changes[k:]
+    another semantics'. Only those that are in the plan's digest (`changes_of`).
+    The plan is the recorded one also where its tables have gained columns
+    since that it doesn't read (`_before_added`)."""
+    return _unseen_changes(recorded, plan, semantics, MEANING_CHANGES)
+
+
+@functools.lru_cache(maxsize=64)
+def _unseen_changes(
+    recorded: str, plan: str, semantics: str, changes: tuple[str, ...]
+) -> tuple[str, ...] | None:
+    for form in itertools.chain([plan], _before_added(plan)):
+        can = _changes_of(form, changes)
+        for k in range(len(can), -1, -1):
+            if recorded == plan_digest(form, can[:k], semantics):
+                return can[k:]
     return None
+
+
+ADDED = 256
+"""About how many ways to leave out unread columns `_before_added` tries."""
+
+
+def _before_added(plan: str) -> Iterator[str]:
+    """The forms `plan` had before its tables gained last columns that it
+    doesn't read, those with the fewest left out first (#5793, ruling 566 R2).
+    A plan's digest holds every column of the tables it reads."""
+    p = json.loads(plan)
+    unread = unread_last(p)
+    most = int(ADDED ** (1 / max(1, len(unread))))
+    ways = itertools.product(*(range(min(n, most) + 1) for n in unread.values()))
+    for way in sorted(ways, key=sum):
+        if not any(way):
+            continue
+        for bare in (True, False):
+            if (
+                form := without_last(p, dict(zip(unread, way, strict=True)), bare=bare)
+            ) is not None:
+                yield json.dumps(form)
 
 
 def changes_of(plan: str) -> tuple[str, ...]:
@@ -2183,10 +2222,12 @@ class IncrementalView:
         )
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it across
-        changes of meaning (`_resumes_unchecked`): a sink compares digests to
-        tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
+        """`record` under today's digest where this view resumes on it: across
+        changes of meaning (`_resumes_unchecked`), or with columns added to its
+        tables that it doesn't read. A sink compares digests to tell whether it
+        holds this view's state."""
+        same = unseen_changes(record.plan, self.plan, self.semantics) == ()
+        if not same and not self._resumes_unchecked(record, keeps_retired):
             return record
         return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
 
@@ -5358,23 +5399,11 @@ def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | N
 def _read_names(plan: str, t: str) -> list[list[str]]:
     """The top-level column names of each read of table `t` in `plan`. A
     read's `baseSchema.names` lists a struct's fields after it, depth first."""
-
-    def nested(ty: dict) -> int:
-        (body,) = ty.values()
-        inner = [*body.get("types", ()), *(body[k] for k in ("type", "key", "value") if k in body)]
-        return len(body.get("types", ())) * ("struct" in ty) + sum(nested(i) for i in inner)
-
-    found = []
-    for o in objects(json.loads(plan)):
-        if (o.get("namedTable") or {}).get("names") == [t]:
-            schema = o.get("baseSchema") or {}
-            flat, types = schema.get("names", []), (schema.get("struct") or {}).get("types", [])
-            top, i = [], 0
-            for ty in types:
-                top.append(flat[i])
-                i += 1 + nested(ty)
-            found.append(top)
-    return found
+    return [
+        column_names(o.get("baseSchema") or {})
+        for o in objects(json.loads(plan))
+        if (o.get("namedTable") or {}).get("names") == [t]
+    ]
 
 
 def _consumed(source: object, reader: object, version: int) -> None:

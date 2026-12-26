@@ -617,3 +617,146 @@ def unicode_classes(p: str) -> bool:
         else:
             i += 1
     return False
+
+
+class _Read(Exception):
+    """A column that was to be left out is read, or may be."""
+
+
+#: The joins whose columns are those of both sides, and of the left one alone.
+_BOTH = {"JOIN_TYPE_INNER", "JOIN_TYPE_LEFT", "JOIN_TYPE_RIGHT", "JOIN_TYPE_OUTER"}
+_LEFT = {"JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI"}
+
+_Places = list[int | None]
+"""The new place of each column of a relation, None for one left out."""
+
+
+def without_last(plan: Mapping[str, Any], drop: Mapping[str, int], *, bare: bool) -> dict | None:
+    """The written plan as it would be if the last `drop[t]` columns of each
+    table `t` weren't there; None where the plan reads one, outputs one, or
+    holds a relation this doesn't know. With `bare`, a projection that only
+    left those columns out goes with them."""
+
+    def moved(node: Any, places: _Places) -> Any:
+        """The expressions in `node`, over columns at their new places."""
+        if isinstance(node, list):
+            return [moved(x, places) for x in node]
+        if not isinstance(node, dict):
+            return node
+        if "subquery" in node:
+            raise _Read
+        ref = node.get("selection")
+        if ref is None or "lambdaParameterReference" in ref:
+            return {k: moved(v, places) for k, v in node.items()}
+        field = (ref.get("directReference") or {}).get("structField")
+        if "expression" in ref:  # a field of a value computed in place
+            return {"selection": {**ref, "expression": moved(ref["expression"], places)}}
+        if "rootReference" not in ref or field is None:
+            raise _Read
+        if (at := places[field.get("field", 0)]) is None:
+            raise _Read
+        return {"selection": {**ref, "directReference": {"structField": {**field, "field": at}}}}
+
+    def over(body: dict, places: _Places, *inputs: str) -> dict:
+        return {k: v if k in inputs else moved(v, places) for k, v in body.items()}
+
+    def read(body: dict) -> tuple[dict, _Places]:
+        schema = body["baseSchema"]
+        types = (schema.get("struct") or {}).get("types", [])
+        names = (body.get("namedTable") or {}).get("names") or [""]
+        kept = len(types) - (drop.get(names[0], 0) if len(names) == 1 else 0)
+        if kept < len(types):
+            if set(body) != {"baseSchema", "namedTable"}:
+                raise _Read
+            struct = {**schema["struct"], "types": types[:kept]}
+            flat = schema["names"][: sum(1 + nested_names(t) for t in types[:kept])]
+            body = {**body, "baseSchema": {**schema, "names": flat, "struct": struct}}
+        return body, [i if i < kept else None for i in range(len(types))]
+
+    def project(body: dict) -> tuple[dict, _Places]:
+        inner, places = rel(body["input"])
+        exprs, given = [], list(places)
+        width = sum(p is not None for p in places)
+        for e in body.get("expressions", []):
+            ref = e.get("selection") or {}
+            field = (ref.get("directReference") or {}).get("structField") or {}
+            column = "rootReference" in ref and "child" not in field
+            if column and places[field.get("field", 0)] is None:
+                given.append(None)  # a column carried along
+                continue
+            given.append(width + len(exprs))
+            exprs.append(moved(e, places))
+        out = {**body, "input": inner, "expressions": exprs}
+        common = body.get("common") or {}
+        if "emit" not in common:
+            return {"project": out}, given
+        mapped = [given[i] for i in common["emit"].get("outputMapping", [])]
+        emit = [p for p in mapped if p is not None]
+        new, now = [], 0
+        for p in mapped:
+            new.append(None if p is None else now)
+            now += p is not None
+        if bare and None in places and not exprs and emit == list(range(width)):
+            return inner, new
+        out["common"] = {**common, "emit": {**common["emit"], "outputMapping": emit}}
+        return {"project": out}, new
+
+    def rel(node: Mapping[str, Any]) -> tuple[dict, _Places]:
+        ((kind, body),) = node.items()
+        if kind == "read":
+            body, places = read(body)
+            return {"read": body}, places
+        if kind == "project":
+            return project(body)
+        if kind in ("filter", "sort", "fetch"):
+            inner, places = rel(body["input"])
+            return {kind: {**over(body, places, "input"), "input": inner}}, places
+        if kind in ("join", "cross"):
+            (left, a), (right, b) = rel(body["left"]), rel(body["right"])
+            width = sum(p is not None for p in a)
+            places = a + [None if p is None else width + p for p in b]
+            out = {**over(body, places, "left", "right"), "left": left, "right": right}
+            if kind == "join" and body.get("type") in _LEFT:
+                return {kind: out}, a
+            if kind == "join" and body.get("type") not in _BOTH:
+                raise _Read
+            return {kind: out}, places
+        if kind == "aggregate" and len(body.get("groupings", [])) <= 1:
+            inner, places = rel(body["input"])
+            n = len(body.get("groupingExpressions", [])) + len(body.get("measures", []))
+            out = {**over(body, places, "input", "groupings"), "input": inner}
+            return {kind: out}, list(range(n))
+        if kind == "set":
+            done = [rel(i) for i in body["inputs"]]
+            if any(None in places for _, places in done):
+                raise _Read
+            return {kind: {**body, "inputs": [i for i, _ in done]}}, done[0][1]
+        raise _Read
+
+    try:
+        (relation,) = plan["relations"]
+        root = relation["root"]
+        inner, places = rel(root["input"])
+    except (_Read, RecursionError):
+        return None
+    if None in places:
+        return None
+    return {**plan, "relations": [{**relation, "root": {**root, "input": inner}}]}
+
+
+def unread_last(plan: Mapping[str, Any]) -> dict[str, int]:
+    """How many of each table's last columns the written plan doesn't read:
+    what `without_last` can leave out."""
+    widths: dict[str, int] = {}
+    for o in objects(plan):
+        names = (o.get("namedTable") or {}).get("names") or ()
+        if len(names) == 1:
+            widths[names[0]] = len(column_names(o.get("baseSchema") or {}))
+    found = {}
+    for t, width in widths.items():
+        n = 0
+        while n + 1 < width and without_last(plan, {t: n + 1}, bare=False) is not None:
+            n += 1
+        if n:
+            found[t] = n
+    return found
