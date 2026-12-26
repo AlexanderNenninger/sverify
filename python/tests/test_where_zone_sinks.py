@@ -188,8 +188,11 @@ def test_a_node_with_final_buckets_whose_rows_were_deleted_stops_and_keeps_its_t
         _refresh(_hourly(src, out))
         deltalake.write_deltalake(src, hours(11), mode="append")
         _refresh(_hourly(src, out))
+        # The source expires the first hours, and the node records that its final buckets
+        # are the sink's only copy.
+        deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
+        _refresh(_hourly(src, out))
     held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
-    deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
     with pytest.raises(SinkKept):
         _hourly(src, out).refresh()
     assert _version(out) == before
