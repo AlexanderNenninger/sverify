@@ -1295,7 +1295,8 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     entry = _entry(job(nodes[name]))
     if name == "by_day":  # it divides, and the entry counts on every engine
         assert "sverify changed what this plan computes (#5996)" in str(entry.started)
-        return
+        assert len(stored()[0]) == len(before[0])
+        before, entry = stored(), _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
     assert stored() == before
     later = formats.samples([1000], name in formats.LOADED)
