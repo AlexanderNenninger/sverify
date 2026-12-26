@@ -1736,13 +1736,17 @@ def choose(
             range (D70).
         EngineSettingsError: A setting the engine's profile depends on
             differs from its facts' (`check_settings`).
+        EngineMissingError: `engine`'s package is not installed.
         ValueError: `route` is unknown.
     """
     from sverify import _support
 
     if route != "auto" and route not in ROUTES:
         raise ValueError(f"route must be 'auto' or one of {', '.join(ROUTES)}, not {route!r}")
+    from sverify import _plugins
+
     e = engine_name(engine)
+    _plugins.need(e)
     notes: list[str] = []
     version = version or session_version(engine) or installed_version(e)
     unprobed = version if check_version(e, version) else None
@@ -1810,8 +1814,6 @@ def choose(
             "order: its result is not sorted on a key of its input; sort the result with "
             'order_by on a key, or state sv.equivalent(rows="multiset")'
         )
-    from sverify import _plugins
-
     try:
         _support.check(plan, e, for_good=False)
     except ValueError as err:

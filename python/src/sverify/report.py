@@ -498,7 +498,7 @@ def _rows_open(target: str) -> bool:
     own and the run each pick their own (ruling 463)."""
     from sverify import _plugins
 
-    runner = _plugins.find(target)
+    runner = _plugins.need(target)
     return runner is not None and _engines.rows(runner) == "multiset"
 
 

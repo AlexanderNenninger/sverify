@@ -1,0 +1,14 @@
+{
+  "id": "F583",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "What a call returns never depends on which packages are installed. A call that names an engine whose package is missing, as its semantics, a dialect, an engine to run on or a saved report's target, raises `EngineMissingError` with the package's name, and never goes on with a default for what the package would have said.",
+  "issues": [
+    6015,
+    3396
+  ],
+  "source": "fable-ruling-583-6015-a-result-never-depends-on-which-packages-are-installed.md",
+  "note": "Asked by the coordinator for #6015. It applies U-2026-12-21-tier-1-engines-equal-footing, U-2026-12-11-core-stands-without-engines and U-2026-12-25-plain-install-without-sql. A result counts as another one where a verdict, a guarantee, a route, a refusal, a warning or the plan differs. A manifest loaded for an engine whose Python package is missing is not enough for its semantics while Python holds part of the profile. Reading and showing a saved report needs no package; whatever decides again from it does. The refusals stay in the engine packages until the manifest states them (#5649, #4928). Merge order in 0.13: #5970, then this rule, then the change that takes `sverify-duckdb` out of the plain install. The plugin lane found one more place than the ruling lists, an Ibis table bound to an engine's own backend, whose declared types only the engine's package refuses, and applied the rule there."
+}

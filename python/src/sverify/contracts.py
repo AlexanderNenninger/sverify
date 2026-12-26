@@ -159,7 +159,6 @@ from sverify.proposers import (
     _text_condition,
 )
 from sverify.report import (
-    _LIFTED,
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
@@ -412,9 +411,15 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"`, DuckDB's (through its
-    lift) and each installed profile."""
-    return (*_LIFTED, *sorted(_profile_requests() - set(_LIFTED)))
+    """The semantics `verify` takes: `"portable"` and each installed engine
+    profile. DuckDB's is one of them, though the checker knows it without the
+    package, which holds what the profile refuses (#6015)."""
+    from sverify import _plugins
+
+    return (
+        "portable",
+        *sorted(e for e, p in _plugins.plugins().items() if p.profile is not None),
+    )
 
 
 def _checked_semantics(semantics: str) -> Semantics:
@@ -1077,6 +1082,8 @@ def verify(
         inputs += [t for t in leaf_tables(transform) if t not in inputs]
     if semantics is None:
         semantics = _expr_semantics(transform)
+    # Before anything reads what the engine's package says of its profile.
+    semantics = _checked_semantics(semantics)
     # The run's environment values, read from the context source (D80).
     # An `ibis.param` left unbound is an unknown of its type, read from the
     # context too: a run binds it (ruling 434).
@@ -1121,7 +1128,7 @@ def verify(
             counterexamples=_counterexamples(counterexamples),
             params=bound,
             infer=on_inferred != "off",
-            semantics=_checked_semantics(semantics),
+            semantics=semantics,
             on_inferred=on_inferred,
         )
     except _ConditionError as e:
@@ -1923,7 +1930,7 @@ def _prove_once(
         # A plan the profile it is verified under refuses (`Profile.refuse_plan`).
         from sverify import _plugins
 
-        if (p := _plugins.find(under)) is not None and p.profile and p.profile.refuse_plan:
+        if (p := _plugins.need(under)) is not None and p.profile and p.profile.refuse_plan:
             p.profile.refuse_plan(out)
         return out
 
@@ -2334,7 +2341,7 @@ def _prove_once(
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
         from sverify import _plugins
 
-        plugin = _plugins.plugins().get(semantics)
+        plugin = _plugins.need(semantics)
         if plugin is None or plugin.profile is None or not plugin.profile.floor_division:
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)

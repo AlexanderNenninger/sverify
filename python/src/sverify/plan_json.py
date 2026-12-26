@@ -915,7 +915,15 @@ def values_rel(schema: Any, rows: list[list[Json]]) -> Json:
 @contextlib.contextmanager
 def compiling(semantics: str = "portable") -> Iterator[Compiler]:
     """A fresh `Compiler` for the plan built inside the block, read under
-    `semantics`."""
+    `semantics`.
+
+    Raises:
+        EngineMissingError: `semantics` is an engine's whose package is not
+            installed: its profile decides what the producer writes.
+    """
+    from sverify import _plugins
+
+    _plugins.need(semantics)
     compiler = Compiler()
     token = _COMPILER.set(compiler)
     sem = _SEMANTICS.set(semantics)

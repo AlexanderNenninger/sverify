@@ -1104,7 +1104,7 @@ def run_guard_free(
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     runner = plugin.runner if plugin is not None else None
     run = runner.run_tables if runner is not None else None
     covers = (

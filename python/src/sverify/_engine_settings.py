@@ -28,7 +28,7 @@ from sverify._plugins import Setting
 
 def settings_of(engine: str) -> tuple[Setting, ...]:
     """The settings `engine`'s profile assumes (its plugin's)."""
-    p = _plugins.find(engine)
+    p = _plugins.need(engine)
     return () if p is None or p.profile is None else p.profile.settings
 
 

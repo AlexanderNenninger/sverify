@@ -15,6 +15,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -55,6 +56,17 @@ def test_semantics_are_the_checker_s_profiles() -> None:
     assert set(semantics_names()) - OWN_CHECKER == named - {"core"}
     with_profile = {e for e, p in _plugins.plugins().items() if p.profile is not None}
     assert with_profile - OWN_CHECKER == set(_checker_profiles()) - {"core", "reference"}
+
+
+def test_an_engines_semantics_need_its_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without `sverify-duckdb`, nothing refuses the plans that DuckDB's profile
+    refuses, so `verify` takes no `semantics="duckdb"` (#6015)."""
+    found = dict(_plugins.plugins())
+    monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
+    monkeypatch.setattr(_plugins, "_engine_extras", lambda: {"duckdb": "no_such_module"})
+    t = ibis.table({"a": "float64"}, name="t")
+    with pytest.raises(EngineMissingError, match=r"sverify\[duckdb\]"):
+        sv.verify(t.select(y=t.a.round(1)), semantics="duckdb")
 
 
 def test_every_engine_has_a_plugin() -> None:
