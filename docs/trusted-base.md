@@ -442,14 +442,16 @@ Sverify's words claim no more than these theorems give
     such a plan reads a sum, mean or statistic of doubles that the engine's
     profile leaves open, such as a `LIMIT` ordered by a sum, the check and the
     run may decide it differently. A run is refused where a checked operation
-    reads rows chosen so (`assumed_moved`, `Epsilon.assumedMoved`;
-    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272)). That
+    reads rows chosen so, or is a `SUM` of integers or decimals over values
+    that such a double decides, as in `SUM(CASE WHEN a > 1 THEN n END)` over a
+    mean `a` (`assumed_moved`, `Epsilon.assumedMoved`;
+    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272),
+    [#5615](https://github.com/AlexanderNenninger/sverify/issues/5615)). That
     flag is an analysis over `Rel.taint`, which has a theorem
     (`Rel.taint_sim`); that a scalar function gives one value in both
-    statements is assumed. An operand that such a value moves, as in
-    `CASE WHEN AVG(x) > 1 THEN n END` below a `SUM`, isn't covered: an overflow
-    in a value the run reads still raises, and one in a value nothing reads
-    goes unseen. The
+    statements is assumed. A `SUM` or `AVG` of doubles over such values, checked
+    for an overflow to infinity, isn't covered: an overflow in a value the run
+    reads still raises, and one in a value nothing reads goes unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows

@@ -310,6 +310,19 @@ _SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
         (f"SELECT g, SUM(m) OVER (ORDER BY s, g) AS q FROM {_SUMS}", "sum_order"),
         (f"SELECT SUM(m) FILTER (WHERE s > 1) AS q FROM {_SUMS}", "sum_order"),
         ("SELECT SUM(n) AS q FROM t WHERE sqrt(x) > 1", None),
+        (
+            "SELECT SUM(CASE WHEN a > 1 THEN n END) AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
+            "sum_order",
+        ),
+        (f"SELECT SUM(CASE WHEN s > 1 THEN m END) AS q FROM {_SUMS}", "sum_order"),
+        (
+            f"SELECT SUM(CASE WHEN s > 1 THEN m::DECIMAL(20, 2) END) AS q FROM {_SUMS}",
+            "sum_order",
+        ),
+        (f"SELECT SUM(CAST(s AS BIGINT)) AS q FROM {_SUMS}", "sum_order"),
+        (f"SELECT g, SUM(CASE WHEN s > 1 THEN m END) OVER () AS q FROM {_SUMS}", "sum_order"),
+        ("SELECT SUM(n) AS q FROM t", None),
+        ("SELECT SUM(CASE WHEN x > 1 THEN n END) AS q FROM t", None),
     ],
     ids=[
         "below a HAVING",
@@ -319,11 +332,19 @@ _SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
         "a window over the sum's order",
         "a measure's filter",
         "above a function of one row",
+        "values a mean decides",
+        "values a sum decides",
+        "decimals a sum decides",
+        "a cast of a sum",
+        "a window over values a sum decides",
+        "a column of the table",
+        "values a column of the table decides",
     ],
 )
-def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option):
-    """Ruling 521, amendment Z: the check and the run each add the doubles up, so only a check
-    below the choice reads the run's rows. With `on_inferred="warn"` the run warns."""
+def test_an_assumed_check_over_what_a_rounded_value_decided_is_refused(sql, option):
+    """Ruling 521, amendments Z and AB: the check and the run each add the doubles up, so only a
+    check below the choice reads the run's rows, and a `SUM` over it may add up other values.
+    With `on_inferred="warn"` the run warns."""
 
     def verify(**more) -> sv.Report:
         return sv.verify(
@@ -344,34 +365,32 @@ def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option
         assert report.run(con, "duckdb").num_rows > 0
         return
     assert {o for *_, options in report._assumed_moved for o in options} == {option}
-    with pytest.raises(PreconditionError, match="may pass on rows the run doesn't take"):
+    with pytest.raises(PreconditionError, match="may pass on rows or values the run"):
         report.run(con, "duckdb")
-    with pytest.warns(UserWarning, match="may pass on rows the run doesn't take"):
+    with pytest.warns(UserWarning, match="may pass on rows or values the run"):
         assert verify(on_inferred="warn").run(con, "duckdb").num_rows > 0
 
 
-@pytest.mark.parametrize("measure", ["SUM({n})", "SUM({y})", "AVG({y})"])
+@pytest.mark.parametrize("measure", ["SUM({y})", "AVG({y})"])
 def test_an_overflow_in_a_value_the_run_reads_raises_without_the_check(measure, monkeypatch):
-    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendment AA): a rounded
-    value may move an operand of the checked operation, which no flag asks. The run's own guard
+    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendments AA and AB): a
+    rounded value may move the doubles that a checked sum adds up. The run's own guard
     still stops an overflow in what it reads, here with the check switched off."""
-    case = "CASE WHEN a > 1 THEN {} END"
-    q = measure.format(n=case.format("n"), y=case.format("y"))
-    schema = pa.schema([("x", pa.float64()), ("n", pa.int64()), ("y", pa.float64())])
+    q = measure.format(y="CASE WHEN a > 1 THEN y END")
+    schema = pa.schema([("x", pa.float64()), ("y", pa.float64())])
     report = sv.verify(
         f"SELECT {q} AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
         tables={"t": schema},
-        requires={"t": ["x BETWEEN 0 AND 10", "n IS NOT NULL", "y IS NOT NULL"]},
+        requires={"t": ["x BETWEEN 0 AND 10", "y IS NOT NULL"]},
         semantics="duckdb",
         counterexamples=0,
     )
     assert report.assumed and not report._assumed_moved
     monkeypatch.setattr(sv.Report, "_check_assumed", lambda self, con, engine: None)
     con = sv.connect()
-    con.put("t", pa.table({"x": [2.0, 2.0], "n": [1, 2], "y": [1.0, 2.0]}, schema=schema))
+    con.put("t", pa.table({"x": [2.0, 2.0], "y": [1.0, 2.0]}, schema=schema))
     assert report.run(con, "duckdb").num_rows == 1
-    huge = {"x": [2.0, 2.0], "n": [2**62, 2**62], "y": [1e308, 1e308]}
-    con.put("t", pa.table(huge, schema=schema))
+    con.put("t", pa.table({"x": [2.0, 2.0], "y": [1e308, 1e308]}, schema=schema))
     with pytest.raises(Exception, match="(?i)overflow|out of range|infinit"):
         report.run(con, "duckdb")
 
