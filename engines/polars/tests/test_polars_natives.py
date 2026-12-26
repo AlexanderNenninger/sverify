@@ -12,6 +12,7 @@ import pytest
 
 from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, run_plan, substrait_json, written_plan
+from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as E
 from sverify_polars import expr
@@ -141,7 +142,7 @@ _FLOATS = ibis.schema({"x": "float64"})
 def _refused(schema, rows, plan: str, message: str) -> None:
     con = connect()
     con.create("r", schema, rows)
-    with pytest.raises(E.Unsupported, match=message):
+    with pytest.raises(UnsupportedError, match=message):
         run_plan(con, written_plan(plan), "polars")
 
 
