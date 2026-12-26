@@ -90,10 +90,8 @@ from sverify.engines import Lifted
 from sverify.errors import PreconditionError, UnsupportedError
 from sverify.report import Report, _finite
 from sverify.routes import RouteError, UnverifiedRunWarning
-from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
-from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
 DEC, DATE = "decimal", "date"
@@ -535,10 +533,6 @@ def tagged(error: BaseException) -> str | None:
     if issue:
         return f"sverify: {tag_of(issue) or issue}: {text}"
     return text if "sverify:" in text else None
-
-
-#: An engine translation refusing a plan on purpose: not a finding.
-REFUSALS = (polars_engine.Unsupported, sql_core.Unsupported)
 
 
 def _norm(v: object) -> object:
@@ -1014,7 +1008,7 @@ def check(
     engines: Sequence[str] = ENGINES,
 ) -> list[Finding]:
     """Disagreements between Lean and the `engines` on one query and input.
-    An engine refusing the written plan (`REFUSALS`) is skipped, or with
+    An engine refusing the written plan (`UnsupportedError`) is skipped, or with
     `refusals` a finding: a hand-written regression must run on the engines.
 
     Raises `Refused` when the query is outside the model."""
@@ -1080,7 +1074,7 @@ def check(
                 rows = None if query.ordered else "multiset"
                 finite = _finite(SEMANTICS == "portable")
                 out = _run_plan(s.con, written, engine, finite=finite, rows=rows)
-            except REFUSALS as e:
+            except UnsupportedError as e:  # refused on purpose: not a finding
                 if refusals:
                     found(f"rows:{engine}", f"{engine} refuses the written plan: {e}")
                 continue
@@ -1122,7 +1116,7 @@ def check(
             try:
                 with warnings.catch_warnings(action="ignore", category=UnverifiedRunWarning):
                     got = _arrow_rows(report.run(s.con, engine, unverified=True))
-            except (*REFUSALS, UnsupportedError, RouteError):
+            except (UnsupportedError, RouteError):
                 continue
             except Exception as e:  # noqa: BLE001 - recorded
                 # The portable semantics raises where the engines differ, and its report says so.

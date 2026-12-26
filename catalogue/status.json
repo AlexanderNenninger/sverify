@@ -2078,7 +2078,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "proved",
+     "evidence": "tested",
      "class": "exact"
     }
    },
@@ -2094,7 +2094,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "proved",
+    "evidence": "tested",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2104,7 +2104,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "proved",
+    "evidence": "tested",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2114,7 +2114,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "proved",
+    "evidence": "tested",
     "shims": [],
     "rerun": {
      "multiset": "refused",

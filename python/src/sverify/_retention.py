@@ -221,6 +221,14 @@ def _aggregate(op: ops.Relation) -> tuple[ops.Aggregate, dict[str, str]] | None:
     return None if found is None else (found[0], found[1])  # type: ignore[return-value]
 
 
+def _step_names(query: ir.Table | str) -> set[str]:
+    """The columns of every step of `query`, the tables that it reads and its output
+    included; none for SQL."""
+    if isinstance(query, str):
+        return set()
+    return {c for r in query.op().find(ops.Relation) for c in r.schema.names}
+
+
 def _under(
     op: ops.Relation, top: Callable[[ops.Relation], bool]
 ) -> tuple[ops.Relation, dict[str, str], bool] | None:
@@ -348,7 +356,10 @@ warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kep
 class SinkKept(SverifyError, ValueError):
     """A refresh would replace a sink that may hold the only copy of its rows,
     and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
+    so that `sverify refresh` shows it; `rows` has some of them,
+    where sverify has read them."""
+
+    code = "sink_kept"
 
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
@@ -564,6 +575,12 @@ def _before(z: pa.Table, col: str, t: Any) -> int:
     """How many rows of `z` have `col` before `t`."""
     c = z.column(col)
     return _copies(z, _call("less", c, _scalar(t, c.type)))
+
+
+def count_before(z: pa.Table | None, col: str, t: Any) -> int:
+    """How many rows of `z`, a weighted table of positive weights (None: no
+    rows), have `col` before `t` (None: before no time)."""
+    return 0 if z is None or t is None else _before(z, col, t)
 
 
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
