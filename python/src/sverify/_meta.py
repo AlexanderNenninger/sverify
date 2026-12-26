@@ -45,6 +45,8 @@ PROTOCOL = 20
 #: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
+#: `Dialect.canon_key` is additive: a dialect without it writes its sort and
+#: partition keys as before (#6160).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
