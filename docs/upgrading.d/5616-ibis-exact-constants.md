@@ -12,10 +12,10 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
   `UnsupportedError`. The same cast helps.
 - Arithmetic on an integer sum, `t.n.sum() * 0.01`, is `proved_with_checks` where it was
   `proved`: the check that the sum fits its type covers it.
-- Some forms are no longer proved, and refused until they are: `sqrt` or `ln` of an absolute
-  value, `(t.n * 0.1).abs().sqrt()`, and a constant modulo a column, `0.1 % (t.n + 200)`.
-  The product of two such numbers, `t.n * 0.1 * t.n`, asks for a bound on `n`. The same cast
-  helps, and in the modulo the cast of the whole divisor: `(t.n + 200).cast("float64")`.
+- Two forms are no longer proved, and refused until they are: a constant modulo a column,
+  `0.1 % (t.n + 200)`, and the product of two such numbers, `t.n * 0.1 * t.n`, which asks for
+  a bound on `n`. The same cast helps, in the modulo of the whole divisor:
+  `(t.n + 200).cast("float64")`.
 - A float32 constant, `ibis.literal(0.1, "float32")`, stands for 0.1 beside a double and no
   longer for 0.10000000149011612. Refused now are its `min` and `max`, its column after a
   join, in a `union` with another such constant or compared with a float32 column, and

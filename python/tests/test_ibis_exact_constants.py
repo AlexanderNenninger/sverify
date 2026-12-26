@@ -500,3 +500,18 @@ def test_d74_row_22_the_mean():
     assert ibis_rows == [[0.09999999999999999]]
     # The plan's 0.1, with the doubles summed in DuckDB's order (D35).
     assert ours == [[0.10000000000000002]]
+
+
+@pytest.mark.parametrize("dtype", ["int8", "int64"])
+def test_arithmetic_on_a_sum_or_a_count_verifies(dtype):
+    """The analysis knows that the product's decimal holds a COUNT, and a SUM that passed its
+    own check (#5642); and that an absolute value is not negative."""
+    t = ibis.table({"n": dtype}, name="t")
+    verdict = {
+        "sum": sv.verify(t.agg(x=t.n.sum() * 0.01)).verdict,
+        "count": sv.verify(t.agg(x=t.count() * 0.1)).verdict,
+        "sqrt": sv.verify(t.select(x=(t.n * 0.1).abs().sqrt())).verdict,
+        "ln": sv.verify(t.select(x=((t.n * 0.1).abs() + 1).ln())).verdict,
+    }
+    assert verdict.pop("sum") == "proved_with_checks"
+    assert set(verdict.values()) == {"proved"}, verdict
