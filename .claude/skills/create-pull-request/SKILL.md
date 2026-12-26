@@ -44,6 +44,7 @@ Never use a plain `uv run`: after a `pyproject.toml` or `uv.lock` change it rebu
 
 - **Issues:** `Fixes #N` for each issue the PR completes, so GitHub closes it at the merge. A PR that does part of an issue says `Part of #N`, and you comment on the issue what remains, so the issue still reads true. Never `Fixes` an issue whose acceptance isn't fully met.
 - **What and why:** in plain words. Name the decision (D-number) or ruling a semantic change rests on. User docs carry no D-numbers.
+- **Neighbours:** what you looked at for CLAUDE.md, "Before you push": the other places with the same rule, and the events a refresh can meet. "None" needs its reason.
 - **Improvement:** one line for performance and one for code quality, each with a number before and after (CLAUDE.md, "Every PR leaves its area faster and simpler"). A PR with nothing measurable says so.
 - **Not verified:** what you did not run, such as engines, homelab or the full suite.
 - **Changelog:** a change a user notices adds one file to `docs/changelog.d/` (its README). Never edit `docs/CHANGELOG.md`.

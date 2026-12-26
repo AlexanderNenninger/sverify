@@ -174,7 +174,8 @@ def _wide(e: Any) -> Any:
 def _split(t: ir.Table, c: str) -> ir.Table:
     """`t` with the class of the double column `c` (`<c>_c`), its grid
     position `<c>_p` and signed mantissa `<c>_m` (0 for zero or a NaN or
-    infinity), and `<c>_bad` 1 where the split does not give back the value.
+    infinity), and `<c>_bad` 1 where the mantissa has no normal form. That the
+    split gives back the value is taken of the engine, and no row checks it.
     Each step reads the step before as columns, so the written plan stays
     small."""
     x: Any = t[c]

@@ -342,7 +342,7 @@ reference:
       - engines.parts.PartsState
       - engines.parts.Part
       - engines.parts.Lazy
-      - engines.parts.part_glob
+      - engines.parts.part_files
       - engines.parts.WEIGHT
       - engines.parts.fresh
       - engines.parts.MERGE_A

@@ -43,6 +43,8 @@ def _refuse(db: duckdb.DuckDBPyConnection, ddl_type: str) -> None:
         ("UUID", "CAST(c AS VARCHAR)"),
         ("mood", "CAST(c AS VARCHAR)"),
         ("BIT", "CAST(c AS VARCHAR)"),
+        ("TIMETZ", "CAST(c AS VARCHAR)"),
+        ("TIMETZ[]", "epoch_us(c::TIME) - 1000000 * extract('timezone' FROM c)"),
         ("BIGNUM", "CAST(c AS DECIMAL(p, 0))"),
         ("UUID[]", "CAST(c AS VARCHAR)"),
         ("STRUCT(a mood)", "CAST(c AS VARCHAR)"),
@@ -181,3 +183,61 @@ def test_dictionary_encoded_arrow_is_text_not_enum() -> None:
     rel = db.sql("SELECT * FROM t LIMIT 0")
     assert [str(t) for t in rel.types] == ["VARCHAR"]
     assert db.sql("SELECT m FROM t ORDER BY m").fetchall() == [("happy",), ("ok",), ("sad",)]
+
+
+def _timetz() -> tuple[duckdb.DuckDBPyConnection, str]:
+    """Pairs of `TIMETZ` values, and the key of a column that the refusal recommends."""
+    db = duckdb.connect()
+    values = [
+        f"('{h:02d}:{m}{o}'::TIMETZ)"
+        for h in (0, 1, 10, 12, 22, 23)
+        # As a DOUBLE number of seconds, the fraction gave another order (#5985).
+        for m in ("00:00", "30:00", "00:00.333333")
+        for o in ("+00", "+02", "-02", "+05:30", "-11", "+14")
+    ]
+    db.execute(f"CREATE TABLE v AS SELECT * FROM (VALUES {', '.join(values)}) t(z)")
+    db.execute("CREATE TABLE p AS SELECT x.z AS a, y.z AS b FROM v x, v y")
+    return db, "(epoch_us({c}::TIME) - 1000000 * extract('timezone' FROM {c}))"
+
+
+def test_a_timetz_compares_as_its_exits_do() -> None:
+    db, key = _timetz()
+    a, b = key.format(c="a"), key.format(c="b")
+    wrong = db.execute(
+        "SELECT count(*) FILTER ((a = b) <> (a::VARCHAR = b::VARCHAR)), "
+        f"count(*) FILTER (a < b AND {a} > {b}), "
+        f"count(*) FILTER ({a} = {b} AND (a < b) <> "
+        "(extract('timezone' FROM a) > extract('timezone' FROM b))) FROM p"
+    ).fetchone()
+    assert wrong == (0, 0, 0)
+    # The time at UTC wraps at midnight, and drops the offset that equality reads.
+    at_utc = "({} AT TIME ZONE 'UTC')::TIME"
+    a, b = at_utc.format("a"), at_utc.format("b")
+    n = db.execute(f"SELECT count(*) FILTER ((a = b) <> ({a} = {b})) FROM p").fetchone()
+    assert n is not None and n[0] > 0
+
+
+@pytest.mark.parametrize("of_ibis", [False, True], ids=["type names", "Ibis table"])
+def test_a_query_that_reads_a_timetz_is_refused(of_ibis: bool) -> None:
+    import ibis
+
+    import sverify as sv
+
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t(a BIGINT, z TIMETZ, m TIME, s VARCHAR)")
+    names = {"a": "BIGINT", "z": "TIMETZ", "m": "TIME", "s": "VARCHAR"}
+    tables = {"t": con.table("t") if of_ibis else names}
+    for query in ("SELECT a FROM t ORDER BY z", "SELECT * FROM t", "SELECT count(z) AS n FROM t"):
+        with pytest.raises(UnsupportedError, match="'z' of 't': TIME WITH TIME ZONE"):
+            sv.verify(query, tables=tables)
+    # The other columns keep their types: a time is none with an offset, and text no ENUM.
+    for query in ("SELECT a FROM t ORDER BY m", "SELECT max(s) AS r FROM t"):
+        assert sv.verify(query, tables=tables).verdict == sv.Verdict.PROVED
+
+
+def test_a_cast_to_timetz_is_refused() -> None:
+    import sverify as sv
+
+    for cast in ("CAST(m AS TIMETZ)", "m::TIME WITH TIME ZONE", "TIMETZ '10:00:00+02'"):
+        with pytest.raises(UnsupportedError, match="TIME WITH TIME ZONE"):
+            sv.verify(f"SELECT {cast} AS r FROM t", tables={"t": {"m": "TIME"}})
