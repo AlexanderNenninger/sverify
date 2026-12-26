@@ -2,3 +2,5 @@ A refresh on this release that resumes a table which an earlier release stored t
 
 - [#5711](https://github.com/AlexanderNenninger/sverify/issues/5711): a Delta or Iceberg source table was dropped and created again while a node kept running over the same source object; the sink holds rows of the old table.
 - [#5712](https://github.com/AlexanderNenninger/sverify/issues/5712): a source of your own returned tuples after changing the order of its columns; two columns of the sink are swapped.
+
+If you go back to 0.12.1 on an Iceberg sink that this release marked, or run two releases on one sink, 0.12.1 doesn't recognise the sink's last write, computes the node again and overwrites the table with the right rows. It writes the record without the mark, and the next refresh on this release marks it again.
