@@ -20,14 +20,22 @@ fi
 cd _data
 
 # A run writes its own stage's folder (`STAGE`, as lake.yml sets it): a change
-# anywhere else fails the push instead of riding along (#5920).
+# anywhere else, staged, committed or not, fails the push instead of riding
+# along (#5920). Production also publishes the catalog site, `_data/site`.
 # (A stage with no files, a preview dropped before it ran, matches nothing.)
-git add -A -- "${STAGE:-.}" 2>/dev/null || true
-if [ -n "$(git status --porcelain --untracked-files=all | grep -v '^[AMDR] ' || true)" ]; then
-  echo "data: changes outside ${STAGE:-the data branch}:" >&2
-  git status --short >&2
-  exit 1
+paths=("${STAGE:-.}")
+[ "${STAGE:-}" = production ] && paths+=(site)
+if [ -n "${STAGE:-}" ] && git rev-parse -q --verify origin/data >/dev/null; then
+  allowed=$(printf '%s/\n' "${paths[@]}" | paste -sd'|' -)
+  outside=$({ git diff --no-renames --name-only origin/data; git ls-files --others --exclude-standard; } \
+    | grep -v -E "^($allowed)" || true)
+  if [ -n "$outside" ]; then
+    echo "data: changes outside ${paths[*]}:" >&2
+    echo "$outside" >&2
+    exit 1
+  fi
 fi
+for path in "${paths[@]}"; do git add -A -- "$path" 2>/dev/null || true; done
 if git diff --cached --quiet; then
   echo "data: nothing changed"
   exit 0

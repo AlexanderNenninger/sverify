@@ -344,6 +344,20 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             }
             runs.append({"target": "check", "exit": check, "result": result})
             codes.append(check)
+        elif unchecked := sorted(
+            {p["file"] for p in config().get("pipeline", []) if p.get("refresh")}
+            - set(pipeline_files())
+        ):
+            # A file the check doesn't read would refresh unproved.
+            error = {
+                "code": STATUS.get(ExitCode.USAGE.value, "error"),
+                "type": "check",
+                "message": f"{', '.join(unchecked)} in pipelines.toml is not a "
+                "`pipelines/<name>.py` file the check reads (not `_`-prefixed)",
+            }
+            result = {"status": "check failed", "error": error, "findings": [], "files": []}
+            runs.append({"target": "check", "exit": ExitCode.USAGE.value, "result": result})
+            codes.append(ExitCode.USAGE.value)
     cfg = config()
     engine = ["--engine", cfg["engine"]] if "engine" in cfg else []
     for p in [] if codes else cfg.get("pipeline", []):
@@ -608,7 +622,9 @@ def cmd_drop(args: argparse.Namespace) -> int:
     (`STAGE`) must be `staging/pr-<n>` and the lake must lie inside it: a
     misconfigured lake root never reaches the production tables (#5919)."""
     root, stage = lake(), os.environ.get("STAGE", "")
-    if not re.fullmatch(r"staging/pr-\d+", stage) or f"/{stage}/" not in f"{root}/":
+    # Compared as written, so `staging/pr-7/../../production` is not inside the stage.
+    inside = ".." not in root.replace("\\", "/").split("/") and f"/{stage}/" in f"{root}/"
+    if not re.fullmatch(r"staging/pr-\d+", stage) or not inside:
         raise SystemExit(f"drop: {root} is not inside a preview stage (STAGE={stage!r})")
     if "://" not in root:
         if Path(root).exists():
@@ -672,11 +688,9 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     )
     # The check describes today's pipelines. A node whose refresh failed has
     # stored rows from an earlier plan, which those words don't describe (#5947).
-    failed = {
-        r["target"].split(":", 1)[1]
-        for r in (refreshed or {}).get("runs", [])
-        if r["exit"] and ":" in r["target"]
-    }
+    # A target names a variable, not the node's name, so any failed run
+    # (a failed check too) leaves every table without the check's words.
+    failed = any(r["exit"] for r in (refreshed or {}).get("runs", []))
     root = lake()
     args.data = data_mode(args.data, args.stage)
     print(f"catalog: data {args.data}")
@@ -713,7 +727,7 @@ def cmd_catalog(args: argparse.Namespace) -> int:
                 "schema": [(f.name, str(f.type)) for f in arrow.schema],
                 "contract": None if contract is None else published(contract),
                 "words": None
-                if contract is None or contract.node in failed
+                if contract is None or failed
                 else contract_words(contract.node, checks),
                 "files": files,
                 "chart": chart_svg(arrow, meta["chart"]) if meta.get("chart") else "",
