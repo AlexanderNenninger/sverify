@@ -1079,87 +1079,30 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807). The names that this
+    the query has a column with the name of a range's bound (#5807); or a source has a
+    `where`, which is read in UTC on every path since #5677. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
-    zone = any(_where_reads_zone(s) for s in sources)
+    where = any(_has_where(s) for s in sources)
     found = {
         "#5801": file,
         "#5807": _touched.names_a_bound(query),
         "#5870": weight,
-        "#5677": zone,
+        "#5677": where,
     }
     return tuple(c for c in KNOWABLE if found[c])
 
 
-_WHERE_TOKEN = re.compile(
-    r"""\s*(?:(?P<text>'(?:[^']|'')*')|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"""
-    r"""|(?P<name>[A-Za-z_][A-Za-z_0-9]*|"(?:[^"]|"")*")"""
-    r"""|(?P<op><=|>=|<>|!=|=|<|>|\(|\)|,|\+|-|\*|/))"""
-)
-_WHERE_WORDS = frozenset(
-    ("AND", "OR", "NOT", "IS", "NULL", "IN", "BETWEEN", "LIKE", "TRUE", "FALSE")
-)
-
-
-def _holds_zone(typ: pa.DataType) -> bool:
-    """Whether an Arrow type is, or holds at any depth, a timestamp with a zone."""
-    if pa.types.is_timestamp(typ):
-        return typ.tz is not None
-    if pa.types.is_dictionary(typ):
-        return _holds_zone(typ.value_type)
-    if pa.types.is_nested(typ):
-        return any(_holds_zone(typ.field(i).type) for i in range(typ.num_fields))
-    return False
-
-
-def _where_reads_zone(source: Any) -> bool:
-    """Whether a source's `where` may read the session's time zone, which every path
-    but DuckDB's first read of a Delta source took from the host before #5677 (ruling 581
-    D). False only for a `where` that is recognised whole, by its own tokens: names of the
-    source's columns whose types hold no zone at any depth; numbers, strings, TRUE, FALSE,
-    NULL; comparisons, AND, OR, NOT, IS [NOT] NULL, [NOT] IN over literals, BETWEEN, LIKE,
-    parentheses, + - * /. Everything else is a yes: a function call, a cast, a typed
-    literal, INTERVAL, a subquery, an unknown name, a zoned column, an unreadable schema,
-    text that doesn't split into these tokens. The answer is in the digest of the view that
-    knows it (`IncrementalView.digest`): a record that holds the entry resumes whatever
-    today's answer is, so the fragment may widen later without a new entry. A form cleared
-    here may never become a yes, since no sink would be recomputed for it: a cleared form
-    that reads the zone is a fault of this function."""
-    where = getattr(source, "_given", None)
-    if where is None:
-        return False
-    try:
-        plain = {f.name.lower() for f in source.schema if not _holds_zone(f.type)}
-    except Exception:  # noqa: BLE001 - a source that can't say its schema: the cautious answer
-        return True
-    tokens, at = [], 0
-    while at < len(where.rstrip()):
-        m = _WHERE_TOKEN.match(where, at)
-        if m is None or m.end() == at:
-            return True
-        kind = m.lastgroup or ""
-        tokens.append((kind, m.group(kind)))
-        at = m.end()
-    depth = 0
-    for k, (kind, text) in enumerate(tokens):
-        after = tokens[k + 1] if k + 1 < len(tokens) else ("end", "")
-        if kind == "name" and not (text.upper() in _WHERE_WORDS and text[0] != '"'):
-            name = text[1:-1].replace('""', '"') if text[0] == '"' else text
-            # A call, or a typed literal such as `TIMESTAMP '...'`: not a plain column.
-            if name.lower() not in plain or after[0] == "text" or after == ("op", "("):
-                return True
-        elif kind == "op" and text == "(":
-            depth += 1
-        elif kind == "op" and text == ")":
-            depth -= 1
-        elif kind == "op" and text == "," and depth == 0:
-            return True
-    return depth != 0
+def _has_where(source: Any) -> bool:
+    """Whether a source has a `where` of its own. A `where` is read in UTC on every path now
+    (ruling 581, #5677) and was read in the host's zone on some before: it means something
+    else, and a source's `where` is no part of the plan. A plain test on the source's
+    definition: it looks at no earlier session's zone, record or stored rows."""
+    return getattr(source, "_given", None) is not None
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:

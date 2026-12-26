@@ -118,33 +118,20 @@ def _version(path: str) -> int:
     return deltalake.DeltaTable(path).version()
 
 
-@pytest.mark.parametrize("where", [None, "id > 1"], ids=["no where", "a where that reads no zone"])
-def test_a_node_without_an_affected_where_resumes_and_writes_nothing(
-    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str | None
+def test_a_node_without_a_where_resumes_and_writes_nothing(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The sink is not written again: the same version, and the report's write is skipped."""
     out = str(tmp_path / "out")
     with monkeypatch.context() as old:
         _host_in_new_york(old)
-        _refresh(_node(source, out, where=where))
+        _refresh(_node(source, out, where=None))
     incremental._changes_of.cache_clear()
     before = _version(out)
-    report = _node(source, out, where=where).refresh()
+    report = _node(source, out, where=None).refresh()
     assert str(report.nodes[0].started).startswith("resumed"), report.nodes[0].started
     assert [w.mode for w in report.writes] in ([], ["skipped"])
     assert _version(out) == before
-
-
-def test_a_where_that_names_a_zone_is_found_without_naming_the_column(
-    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A cast to a timestamp with a zone reads the session's zone whatever the column is."""
-    out = str(tmp_path / "out")
-    where = "CAST(id AS VARCHAR) < CAST(CAST('2026-01-01' AS TIMESTAMPTZ) AS VARCHAR)"
-    with monkeypatch.context() as old:
-        _host_in_new_york(old)
-        _refresh(_node(source, out, where=where))
-    assert "#5677" in _refresh(_node(source, out, where=where))
 
 
 def _hourly(src: str, out: str) -> Any:
