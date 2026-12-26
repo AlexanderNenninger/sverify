@@ -4338,13 +4338,15 @@ class ContractedTransform:
         abstraction = _abstract(result, placeholders, taken, schemas)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
-        # A `references()` target the transform takes but does not read.
+        # A table the transform takes but does not read, that a `references()`
+        # names or that has a precondition of its own (#6013).
         read = leaf_tables(abstraction.body)
-        targets = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named |= {t for t, cs in assumptions.items() if cs}
         unread = {
             t: value.schema()
             for t, (_, value) in bound_inputs.items()
-            if t in targets and t not in read
+            if t in named and t not in read
         }
         report = self.report = self._verify(
             abstraction.body,
