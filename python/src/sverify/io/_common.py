@@ -659,11 +659,14 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
     read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
-    committed, and the sink keeps the other writer's state; the next refresh
-    replaces it with this process's state, or skips if the sink already holds
-    it."""
+    committed, and the sink keeps the other writer's state. A refresh tries
+    twice, reading the sink and the sources again, before it raises this, but
+    once where the other state is another plan's. The next refresh writes this
+    process's state, or skips if the sink already holds it."""
 
     code = "concurrent_write"
+    _another_plan = False
+    """Whether another plan committed: the refresh doesn't try again."""
 
 
 @dataclass(kw_only=True)

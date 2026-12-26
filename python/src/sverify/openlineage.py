@@ -565,12 +565,17 @@ class _Runs:
         return leaves, out
 
     def start(self, n: Node) -> None:
-        """Emit the START of `n`'s run; a failure to build it warns."""
+        """Emit the START of `n`'s run, once where the refresh tries twice; a
+        failure to build it warns."""
+        if id(n) in self.started:
+            return
         self.started.add(id(n))
         self._guard(self._start, n)
 
     def complete(self, n: Node, entry: StageRefresh) -> None:
-        """Emit the end of `n`'s run: COMPLETE, or FAIL if it was held."""
+        """Emit the end of `n`'s run, once: COMPLETE, or FAIL if it was held."""
+        if id(n) in self.ended:
+            return
         self.ended.add(id(n))
         self._guard(self._complete, n, entry)
 
