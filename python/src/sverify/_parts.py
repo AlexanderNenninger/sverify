@@ -189,8 +189,8 @@ def write_part(backend: Backend, frame: Any, schema: pa.Schema, *, merged: bool 
     state location. A write that fails leaves no directory behind."""
     path = new_part_path()
     try:
-        backend.write(frame, schema, path, merged=merged)
-        return Part(path, schema, backend)
+        written = backend.write(frame, schema, path, merged=merged)
+        return Part(path, schema, backend, written=written)
     except BaseException:
         backend.remove(path)
         raise
@@ -214,10 +214,14 @@ class Backend(ABC):
     one."""
 
     @abstractmethod
-    def write(self, frame: Any, schema: pa.Schema, path: str, *, merged: bool = False) -> None:
+    def write(
+        self, frame: Any, schema: pa.Schema, path: str, *, merged: bool = False
+    ) -> int | None:
         """`frame` (the columns of `schema`, by position, in its types)
         written to the directory `path`. `merged`: the frame is the merge
-        plan's result, whose weight sum may have left 64 bits (raise it)."""
+        plan's result, whose weight sum may have left 64 bits (raise it).
+        Returns how many rows the engine wrote, which the part's files must
+        hold (`Part`), or None where the engine doesn't say."""
 
     @abstractmethod
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
@@ -340,9 +344,19 @@ class Part:
         checked: A part with a negative weight that was checked against
             every part before it: added to them, no weight is negative
             (a delete, ruling 459). It answers `has_negative` only.
+
+    Args:
+        written: How many rows the engine says it wrote there, None where it
+            doesn't say.
+
+    Raises:
+        OSError: The files hold another number of rows, such as where one of
+            them is damaged and the engine leaves it out (#5855).
     """
 
-    def __init__(self, path: str, schema: pa.Schema, backend: Backend):
+    def __init__(
+        self, path: str, schema: pa.Schema, backend: Backend, *, written: int | None = None
+    ):
         self.path = path
         self.checked = False
         weakref.finalize(self, in_process, os.getpid(), backend.remove, path)
@@ -350,10 +364,18 @@ class Part:
         if "://" not in path and backend.kept_off_driver() is None:
             try:
                 self.rows, self.low, self.high = footers(part_files(path), weighted)
-                return
+                if written in (None, self.rows):
+                    return
             except (OSError, ValueError, LookupError):
                 pass
         self.rows, self.low, self.high = backend.measure(path, weighted)
+        if written not in (None, self.rows):
+            raise OSError(
+                f"the state in {path} has {self.rows} rows where the engine wrote {written}: "
+                "a file is missing or damaged, or the engine doesn't see all of them. "
+                "Set SVERIFY_STATE_LOCATION to a location that the driver and every executor "
+                "read and write, and refresh again"
+            )
 
 
 class Lazy:
