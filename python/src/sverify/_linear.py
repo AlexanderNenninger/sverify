@@ -106,7 +106,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _decimals, _exact_sum, _touched
+from sverify import _decimals, _exact_sum
 from sverify._retention import _aggregate, _own_tree, _row_local, _under
 from sverify._unsupported import UnsupportedError
 
@@ -420,7 +420,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         # The groups a batch deletes from, recomputed on the new input.
         touched = ibis.table({k: at[k] for k in keys}, name=f"{name}$keys")
         whole = contributions(parent)
-        on = [_touched.equal_or_both_null(whole[k], touched[k]) for k in keys]
+        from sverify._touched import equal_or_both_null  # it imports this module
+
+        on = [equal_or_both_null(whole[k], touched[k]) for k in keys]
         regroup = write(narrowed(added(whole.semi_join(touched, on))))
     state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
