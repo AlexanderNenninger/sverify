@@ -136,7 +136,8 @@ def AggEvaluates (gs : List Expr) (ms : List Measure) (row : Row) (I : Impl) (e 
 
 /-- The values a measure aggregates: its argument on the kept rows, without
 NULLs, and without repetitions for `DISTINCT` (up to canonical codes,
-`distinctVals`). -/
+`distinctVals`). It compares so under every table: a measure's read of `rel.keys`
+(`Measure.reads`) keeps the statements to tables where that is right (ruling 550). -/
 def Measure.inputs (m : Measure) (rows : Relation) (I : Impl := Impl.lean) : List Value :=
   let vs := ((m.kept rows I).map fun row => m.arg.eval row I).filter (· != .null)
   if m.distinct then distinctVals vs else vs
