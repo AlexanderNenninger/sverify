@@ -21,7 +21,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import ibis.expr.datatypes as dt
+import sqlglot
 import sqlglot.expressions as sge
 
 from sverify.engines import Lifted
@@ -38,7 +40,6 @@ from sverify.sql_lift import (
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify.sql_lift import _number as _typed
 from sverify_snowflake import SnowflakeType
 
 __all__ = ["RULES", "lift_snowflake", "snowflake_sql"]
@@ -219,6 +220,15 @@ def _with_around(node: Any, name: str) -> Any:
     return None
 
 
+def _reads(node: Any, table: str) -> bool:
+    """Whether `node`, no CTE's name, may be the listed `table`: they agree as far as both
+    are qualified."""
+    parts = [_name(node.args[k]) for k in ("catalog", "db", "this") if node.args.get(k)]
+    listed = table.upper().split(".")
+    n = min(len(listed), len(parts))
+    return listed[-n:] == parts[-n:]
+
+
 def _outputs(query: Any, seen: frozenset[int] = frozenset()) -> set[str] | None:
     """The names of `query`'s output columns, or None where they can't be told."""
     while isinstance(query, sge.Subquery | sge.SetOperation):
@@ -251,7 +261,6 @@ def _sources(select: Any, seen: frozenset[int] = frozenset()) -> list[tuple[Any,
     from_ = select.args.get("from_")
     sources = [from_.this] if from_ is not None else []
     sources += [j.this for j in select.args.get("joins") or ()]
-    schemas = {t.rpartition(".")[2]: schema for t, schema in parse_schemas().items()}
     out: list[tuple[Any, set[str]]] = []
     for source in sources:
         found: set[str] | None = None
@@ -263,8 +272,8 @@ def _sources(select: Any, seen: frozenset[int] = frozenset()) -> list[tuple[Any,
             name = _name(source.this)
             cte = None if source.args.get("db") else _with_around(source, name)
             if cte is None:
-                schema = schemas.get(name)
-                found = None if schema is None else {c.upper() for c in schema}
+                listed = [schema for t, schema in parse_schemas().items() if _reads(source, t)]
+                found = {c.upper() for c in listed[0]} if len(listed) == 1 else None
             elif id(cte) not in seen:
                 named = {c.upper() for c in cte.alias_column_names}
                 found = named or _outputs(cte.this, seen | {id(cte)})
@@ -304,30 +313,6 @@ def _outside(select: Any, name: str) -> bool:
         if names is None or name in names | aliases:
             return True
     return False
-
-
-def _check_scales(tree: Any) -> Any:
-    """Refuse a query that reads a table with a column listed as a NUMBER alone: its scale
-    may be any. A table the query doesn't read may have one."""
-    read = {
-        _name(t.this)
-        for t in tree.find_all(sge.Table)
-        if isinstance(t.this, sge.Identifier)
-        and (t.args.get("db") or _with_around(t, _name(t.this)) is None)
-    }
-    for table, schema in parse_schemas().items():
-        if table.rpartition(".")[2].upper() not in read:
-            continue
-        for column, t in schema.items():
-            if t.is_decimal() and t.precision is None:
-                raise _refuse(
-                    f"the column {column} of {table} is listed as a NUMBER without its "
-                    "precision and scale, and NUMBER alone may have any",
-                    "write the type in full, in a dbt project's YAML for example as "
-                    "`data_type: number(12,2)`",
-                    "NUMBER",
-                )
-    return tree
 
 
 def _bind_aliases(tree: Any) -> Any:
@@ -592,6 +577,220 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
         prev = t
 
 
+# -- columns of a type the lift doesn't read ------------------------------------
+
+#: The columns of a source the lift doesn't read, by name in upper case: the table, the
+#: column and its type.
+Unread = Mapping[str, tuple[str, str, Any]]
+
+
+def _readable(t: Any) -> bool:
+    """Whether the lift reads a column of type `t`. One listed as a NUMBER alone may have
+    any scale."""
+    return _plain(t) and not (t.is_decimal() and t.precision is None)
+
+
+def _refuse_column(table: str, column: str, t: Any, why: str = "") -> SqlUnsupported:
+    if t.is_decimal():
+        return _refuse(
+            f"the column {column} of {table} is listed as a NUMBER without its precision and "
+            f"scale, and NUMBER alone may have any{why}",
+            "write the type in full, in a dbt project's YAML for example as "
+            "`data_type: number(12,2)`",
+            "NUMBER",
+        )
+    kind = (
+        ""
+        if t.is_unknown()
+        else " (semi-structured)"
+        if t.is_nested() or t.is_json()
+        else f" ({t})"
+    )
+    return _refuse(
+        f"the column {column} of {table} has a type{kind} that is not read in Snowflake SQL "
+        f"yet{why}",
+        "name the other columns in place of *" if why else "leave the column out",
+        "COLUMN",
+    )
+
+
+class _Unread:
+    """Which columns the lift doesn't read a query uses. The others leave the schemas
+    before the lift, so what would notice that is refused here: a use by name, a `*` in
+    the result, in DISTINCT, in a set operation or by position, and a natural join."""
+
+    def __init__(self, tree: Any, unread: Mapping[str, Unread]) -> None:
+        self.tree, self.unread = tree, unread
+        self.seen: dict[int, Unread] = {}
+
+    def table(self, node: Any) -> Unread:
+        """Those of the table `node` names."""
+        out: dict[str, tuple[str, str, Any]] = {}
+        for table, columns in self.unread.items():
+            if _reads(node, table):
+                out |= columns
+        return out
+
+    def source(self, node: Any) -> Unread:
+        """Those of a source of a FROM or a JOIN."""
+        found: Unread = {}
+        if isinstance(node, sge.Subquery):
+            found = self.output(node.this)
+        elif isinstance(node, sge.Table) and isinstance(node.this, sge.Identifier):
+            cte = None if node.args.get("db") else _with_around(node, _name(node.this))
+            found = self.table(node) if cte is None else self.output(cte.this)
+            if cte is not None and cte.alias_column_names:
+                self.none(found, "; WITH names the columns by their positions")
+        if node.alias_column_names:
+            self.none(found, "; the alias names the columns by their positions")
+        return found
+
+    def sources(self, select: Any) -> dict[str, Unread]:
+        """Those of each source of `select`, by the source's name."""
+        from_ = select.args.get("from_")
+        nodes = [from_.this] if from_ is not None else []
+        nodes += [j.this for j in select.args.get("joins") or ()]
+        out: dict[str, Unread] = {}
+        for i, node in enumerate(nodes):
+            alias = node.args.get("alias")
+            named = alias.this if alias is not None else node.this
+            name = _name(named) if isinstance(named, sge.Identifier) else f"{i}"
+            out[name] = {**out.get(name, {}), **self.source(node)}
+        return out
+
+    def output(self, query: Any) -> Unread:
+        """Those a `*` brings to the output of `query`."""
+        while isinstance(query, sge.Subquery):
+            query = query.this
+        if id(query) in self.seen:
+            return self.seen[id(query)]
+        self.seen[id(query)] = {}  # a query that reads itself is refused elsewhere
+        out: dict[str, tuple[str, str, Any]] = {}
+        if isinstance(query, sge.SetOperation):
+            out = {**self.output(query.this), **self.output(query.expression)}
+        elif isinstance(query, sge.Select):
+            sources = self.sources(query)
+            for e in query.expressions:
+                star = e.this if isinstance(e, sge.Column) else e
+                if not isinstance(star, sge.Star):
+                    continue
+                of = [_name(e.args["table"])] if e.args.get("table") else list(sources)
+                gone = {_name(getattr(c, "this", c)) for c in star.args.get("except_") or ()}
+                for name in of:
+                    out |= {c: v for c, v in sources.get(name, {}).items() if c not in gone}
+        self.seen[id(query)] = out
+        return out
+
+    def none(self, unread: Unread, why: str) -> None:
+        for table, column, t in unread.values():
+            raise _refuse_column(table, column, t, why)
+
+    def check(self) -> None:
+        self.none(self.output(self.tree), "; * brings it into the result")
+        for node in self.tree.find_all(sge.SetOperation):
+            self.none(self.output(node), "; * brings it into a set operation")
+        for node in self.tree.find_all(sge.In):
+            if (query := node.args.get("query")) is not None:
+                self.none(self.output(query), "; * brings it into IN")
+        for node in self.tree.find_all(sge.Subquery):
+            if not isinstance(node.parent, sge.From | sge.Join | sge.Exists | sge.SetOperation):
+                self.none(self.output(node), "; * brings it into a value")
+        for select in self.tree.find_all(sge.Select):
+            self.select(select)
+        for column in self.tree.find_all(sge.Column):
+            self.column(column)
+
+    def select(self, select: Any) -> None:
+        sources = self.sources(select)
+        every = {c: v for unread in sources.values() for c, v in unread.items()}
+        if not every:
+            return
+        brought = self.output(select)
+        if select.args.get("distinct"):
+            self.none(brought, "; * brings it into DISTINCT")
+        group, order = select.args.get("group"), select.args.get("order")
+        keys = [*(group.expressions if group else ()), *(o.this for o in order or ())]
+        if (group and group.args.get("all")) or any(
+            isinstance(k, sge.Literal) or _name(k.alias_or_name) == "ALL" for k in keys
+        ):
+            self.none(brought, "; * brings it before a column named by its position")
+        for star in _own(select, select, sge.Star):
+            top = star.parent if isinstance(star.parent, sge.Column) else star
+            if top.parent is not select and not (top is star and isinstance(top.parent, sge.Count)):
+                self.none(every, "; * reads it")
+        for join in select.args.get("joins") or ():
+            if (join.method or "").upper() == "NATURAL":
+                self.none(every, "; a natural join may compare it")
+            for i in join.args.get("using") or ():
+                if (found := every.get(_name(getattr(i, "this", i)))) is not None:
+                    raise _refuse_column(*found)
+
+    def column(self, column: Any) -> None:
+        """Refuse a column the lift doesn't read, by the source it may be of."""
+        select = column.find_ancestor(sge.Select)
+        if select is None or isinstance(column.this, sge.Star):
+            return
+        if column.find_ancestor(sge.Star, sge.Select) is not select:  # `* EXCLUDE (c)`
+            return
+        table = column.args.get("table")
+        for query in (select, *_around(select)):
+            sources = self.sources(query)
+            if table is not None:
+                if _name(table) not in sources:
+                    continue
+                sources = {"": sources[_name(table)]}
+            for unread in sources.values():
+                if (found := unread.get(_name(column.this))) is not None:
+                    raise _refuse_column(*found)
+            if table is not None:
+                return
+
+
+def _leave_out(tree: Any, unread: Mapping[str, Unread]) -> Any:
+    """Take the columns that left the schemas (`_drop_unread`) out of each `* EXCLUDE`,
+    unless another source of the query has one of the name."""
+    uses = _Unread(tree, unread)
+    for star in list(tree.find_all(sge.Star)):
+        select = star.find_ancestor(sge.Select)
+        if select is None or not star.args.get("except_"):
+            continue
+        gone = {c for columns in uses.sources(select).values() for c in columns}
+        gone -= _inputs(select) or set()
+        kept = [c for c in star.args["except_"] if _name(getattr(c, "this", c)) not in gone]
+        star.set("except_", kept or None)
+    return tree
+
+
+def _drop_unread(
+    query: str, schemas: Mapping[str, Any]
+) -> tuple[Mapping[str, Any], Mapping[str, Unread]]:
+    """`schemas` without the columns the lift doesn't read, once `query` uses none, and
+    those columns."""
+    unread: dict[str, Unread] = {}
+    kept: dict[str, Any] = {}
+    for table, schema in schemas.items():
+        gone = {c.upper(): (table, c, t) for c, t in schema.items() if not _readable(t)}
+        left = {c: t for c, t in schema.items() if _readable(t)}
+        twice = gone.keys() & {c.upper() for c in left} or len(gone) + len(left) < len(schema)
+        kept[table] = schema if twice else ibis.schema(left)  # `_check_case` refuses it
+        if gone:
+            unread[table] = gone
+    if not unread:
+        return schemas, {}
+    try:
+        tree = sqlglot.parse_one(query, read="snowflake")
+    except sqlglot.errors.SqlglotError:
+        return kept, {}  # the lift says why it can't be read
+    uses = _Unread(tree, unread)
+    for node in tree.find_all(sge.Table):
+        if isinstance(node.this, sge.Identifier) and not all(
+            len(kept[t]) for t, *_ in uses.table(node).values()
+        ):
+            uses.none(uses.source(node), "; the table has no column that is")
+    uses.check()
+    return {table: schema for table, schema in kept.items() if len(schema)}, unread
+
+
 # -- types --------------------------------------------------------------------
 
 
@@ -725,9 +924,11 @@ def _check_date_text(node: Any, es: Sequence[E]) -> None:
             )
 
 
-def _constant(text: str, negative: bool = False) -> E:
-    """A number as Snowflake types it: with the digits after the point up to the last that
-    isn't zero, so `1.50` has one and `0.0` none."""
+def _constant(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """A number, or minus one, as Snowflake types it: with the digits after the point up to
+    the last that isn't zero, so `1.50` has one and `0.0` none."""
+    negative = isinstance(node, sge.Neg)
+    text = (node.this if negative else node).this
     whole, point, rest = text.partition(".")
     whole, rest = whole.lstrip("0") or "0", rest.rstrip("0")
     digits = len(whole + rest)
@@ -738,20 +939,20 @@ def _constant(text: str, negative: bool = False) -> E:
             "LITERAL",
         )
     if not point and len(whole) < 19:  # it fits 64 bits
-        return _typed(whole, negative)
+        return SHARED[type(node)](lf, node, sub, scope)
     v = Decimal(f"{'-' if negative else ''}{whole}.{rest}")
     t = dt.Decimal(digits, len(rest), nullable=True)
     return E(literal(v, t), t, v)
 
 
 def _literal(lf: Any, node: Any, sub: Any, scope: Any) -> E:
-    return SHARED[sge.Literal](lf, node, sub, scope) if node.is_string else _constant(node.this)
+    rule = SHARED[sge.Literal] if node.is_string else _constant
+    return rule(lf, node, sub, scope)
 
 
 def _neg(lf: Any, node: Any, sub: Any, scope: Any) -> E:
-    if isinstance(node.this, sge.Literal) and not node.this.is_string:
-        return _constant(node.this.this, negative=True)
-    return SHARED[sge.Neg](lf, node, sub, scope)
+    number = isinstance(node.this, sge.Literal) and not node.this.is_string
+    return (_constant if number else SHARED[sge.Neg])(lf, node, sub, scope)
 
 
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -929,7 +1130,6 @@ def snowflake_sql() -> Surface:
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
-            _check_scales,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
@@ -967,5 +1167,10 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
                 f"the tables {other} and {name} differ only in case", "rename one of them", "FROM"
             )
     upper = {folded: schemas[name] for folded, name in names.items()}
-    lifted = lift(query, upper, semantics, surface=snowflake_sql())
+    read, unread = _drop_unread(query, upper)
+    surface = snowflake_sql()
+    if unread:
+        first = functools.partial(_leave_out, unread=unread)
+        surface = dataclasses.replace(surface, rewrites=(first, *surface.rewrites))
+    lifted = lift(query, read, semantics, surface=surface)
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))
