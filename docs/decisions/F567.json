@@ -4,11 +4,11 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#5867: a job commits to a sink only over the record it read, and only a state that is at or after that record in every source of its node. A job that lost to another's commit reads the record, then the sources, and tries once more; if that fails too, the refresh raises with nothing written.",
+  "summary": "#5867: a job commits to a sink only over the record it read, and only a state that is at or after that record in every source of its node. A job that lost to another's commit reads the record, then the sources, and tries once more; if that fails too, or if the other commit is another plan's, the refresh raises with nothing written. Neither a node that reads the clock nor other quarantine conditions are an exception.",
   "issues": [
     5867,
     5914
   ],
   "source": "fable-ruling-567-5867-a-writer-commits-only-over-the-record-it-read.md",
-  "note": "Applies F526, F534, F538 and F566, whose entries aren't in the ledger yet. States of several sources are ordered source by source, which one epoch number can't say. Where a source's versions can't be ordered between jobs, it is enough that the job read it after the record. Declined: taking the newest version of each source by itself, which computes from versions nobody asked for, and more than one retry. Beyond the ruling: where the sink holds another plan's state, the refresh raises at the first conflict, since the job may be the older one of a deploy. The order of several sources is a model of its own in `Refresh.lean`, `Refresh.Sources`, since the versions in `RefreshSnap.next` count one process's reads. A source without a table id isn't covered: a lower version with other rows counts as another table there, as before."
+  "note": "Applies F526, F534, F538 and F566, whose entries aren't in the ledger yet. States of several sources are ordered source by source, which one epoch number can't say. Where a source's versions can't be ordered between jobs, it is enough that the job read it after the record. Declined: taking the newest version of each source by itself, which computes from versions nobody asked for, and more than one retry. Amendment A (2026-12-26), on R3 and R5: where another plan committed, the refresh raises at the first conflict, since the job may be the older one of a deploy. The order of several sources is a model of its own in `Refresh.lean`, `Refresh.Sources`, since the versions in `RefreshSnap.next` count one process's reads; that each commit was decided against the record it replaces is an assumption, listed in the trusted base with its tests. A source without a table id isn't covered: a lower version with other rows counts as another table there, as before."
 }

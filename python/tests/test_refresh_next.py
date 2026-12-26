@@ -124,6 +124,47 @@ def test_commit_decides_as_next(tmp_path, case, record, kept, want):
     assert decide(node, sink) == want, case
 
 
+@sv.transform()
+def both(a, b):
+    return a.union(b)
+
+
+# (the record's versions of a and b, kept, what `Refresh.Sources.order` decides
+# for a writer at 2 and 2)
+TWO_SOURCES = [
+    ((1, 1), True, "write"),
+    ((1, 2), True, "write"),
+    ((2, 2), True, "skip"),
+    ((3, 1), True, "refuse"),
+    ((3, 3), True, "skip"),
+    ((1, 1), False, "write"),
+    ((2, 2), False, "write"),
+    ((3, 1), False, "refuse"),
+    ((3, 3), False, "refuse"),
+]
+
+
+@pytest.mark.parametrize(("record", "kept", "want"), TWO_SOURCES)
+def test_commit_decides_as_order_over_two_sources(tmp_path, record, kept, want):
+    """`Refresh.Sources.order` (#5867, ruling 567)."""
+    paths = [str(tmp_path / t) for t in "ab"]
+    for path in paths:
+        DeltaTable.create(path, SCHEMA, configuration=CDF)
+        append(path, [1])
+    sink = Scripted()
+    node = both(*(DeltaSource(p, name=t) for p, t in zip(paths, "ab", strict=True))).write(sink)
+    node.refresh()
+    first = sink._last
+    assert first is not None and first.sources == {"a": 1, "b": 1}
+    for path in paths:
+        append(path, [2])
+    a, b = record
+    sink.record = replace(first, sources={"a": a, "b": b}, epoch=a + b)
+    sink.foreign = not kept
+    got = decide(node, sink)
+    assert ("write" if got in ("merge", "replace") else got) == want
+
+
 def test_no_record():
     """`next none _ _ = write replace`: the first write replaces."""
     sink = Scripted()
@@ -149,10 +190,6 @@ def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     """#4321 (I13, J14, K9): a record at `a@2, b@1` is not the state at
     `a@1, b@2`, nor ahead of it, though their versions add up alike. The rows
     of `a` are the same in both, so the writer isn't behind it (ruling 567)."""
-
-    @sv.transform()
-    def both(a, b):
-        return a.union(b)
 
     def table(ids):
         return pa.table({"id": ids, "amount": [5] * len(ids)}, schema=SCHEMA)

@@ -227,10 +227,10 @@ refresh reports "already committed". Otherwise the second reads the sink and
 its sources again and tries once more. It raises `ConcurrentWriteError` if
 that fails too, or if the first runs another plan.
 
-A process never takes a Delta or Iceberg source back. If the sink's rows are
-from a later version of one than the process has read, it writes nothing and
-reads again. A `StaticSource` has no table id: a job that gives it other rows
-under a lower version replaces the sink's rows.
+Among processes that run one plan, none takes a Delta or Iceberg source back.
+If the sink's rows are from a later version of one than the process has read,
+it writes nothing and reads again. A `StaticSource` has no table id: a job that
+gives it other rows under a lower version replaces the sink's rows.
 
 The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
 or table properties (Iceberg). The NOT NULL columns are those `ensures`

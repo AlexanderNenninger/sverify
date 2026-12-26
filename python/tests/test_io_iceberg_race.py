@@ -169,7 +169,7 @@ def test_another_plans_commit_at_the_same_epoch_fails_the_write(catalog, jobs, m
     b = paid_other(other).write(IcebergSink(catalog, SINK))
     append(catalog, [3])
     hold(monkeypatch, a, "contract", lambda: b.refresh(engine=engine))
-    with pytest.raises(ConcurrentWriteError):
+    with pytest.raises(ConcurrentWriteError, match="another plan committed"):
         a.refresh(engine=engine)
     assert ids(catalog) == [7, 8]
 

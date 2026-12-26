@@ -781,9 +781,12 @@ theorem order_one {r : Key} {k : Bool} {w : Writer} (hp : r.plan = w.plan) :
       repeat' split
       all_goals rfl
 
-/-- The node's commits under one plan, newest first. Each was made on the record
-it read (`Refresh.read_is_head`: the sink's commit is conditional), whether or not
-another application's commit followed that record. -/
+/-- The node's commits under one plan, newest first, with no other plan's commit in
+between. It is assumed, not proved here, that each was decided against the record it
+replaces: a sink's commit fails where the log is no longer the one that was read
+(`Step.land` and `Step.zombieLands` in the transition system; `docs/trusted-base.md`
+names the tests of the sinks). Another application's commit may have followed that
+record. -/
 inductive Commits (n : Nat) : List (Nat → Nat) → Prop where
   | first (v) : Commits n [v]
   | next (r v rest k) : Commits n (r :: rest) → order n r k v = .write →
@@ -798,7 +801,8 @@ theorem le_of_write {n : Nat} {r v : Nat → Nat} {k : Bool} (h : order n r k v 
     · assumption
     · cases h
 
-/-- No commit takes any source back, however many commits lie in between. -/
+/-- Under one plan, with no other plan's commit in between, no commit takes any
+source back, however many of the node's commits lie in between (`Commits`). -/
 theorem forward {n : Nat} {log : List (Nat → Nat)} (h : Commits n log) :
     log.Pairwise fun later earlier => le n earlier later := by
   induction h with

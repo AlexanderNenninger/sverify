@@ -42,7 +42,10 @@ theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log
 
 The theorem's version is one number, so it speaks of one source. For a node over
 several, states are ordered source by source. `Refresh.Sources.forward` says that
-no commit takes any of the sources back. `Refresh.Sources.order_one` says that
+under one plan, with no other plan's commit in between, no commit takes any of
+the sources back. It assumes that each commit was decided against the record it
+replaces, and that the sources' versions can be ordered between two jobs, as those
+of a Delta or Iceberg table can. `Refresh.Sources.order_one` says that
 its decision with one source is `Refresh.next`'s. A writer that is ahead in one
 source and behind in another writes nothing and reads again
 ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).

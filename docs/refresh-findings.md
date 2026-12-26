@@ -65,7 +65,8 @@ change to any contents, earlier ones included ([#4322](https://github.com/Alexan
 - For a node over one source, adjacent commits of one plan are of later
   versions (durable) or of other contents (source that cannot restore): no
   state is committed twice in a row.
-- For durable sources, no commit takes any of a node's sources back
+- Under one plan, with no other plan's commit in between, no commit takes any
+  of a node's durable sources back
   ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
 - A restarted process that resumed from the record doesn't replace the table
   in full ([#889](https://github.com/AlexanderNenninger/sverify/issues/889)),
@@ -82,11 +83,17 @@ change to any contents, earlier ones included ([#4322](https://github.com/Alexan
 `python/tests/test_refresh_snapshot_next.py` run each case of the models'
 decision function against `Sink._commit`, so the two cannot drift.
 
-The theorems don't describe sverify in three cases:
+The theorems don't describe sverify in four cases:
 
 - A node over several sources. The models have one source, and the code
   compares the sources' versions one by one. For several durable sources only
-  `Refresh.Sources.forward` is proved: no commit takes any of them back.
+  `Refresh.Sources.forward` is proved: under one plan, no commit takes any of
+  them back. It assumes that each commit was decided against the record it
+  replaces ([what the tests show](trusted-base.md)).
+- Several sources whose versions can't be ordered between two jobs, because each
+  job counts its own reads or writes (`from_frame`, `from_files`, `from_query`, a
+  stored node whose sink can't be read back) or the caller gives the number
+  (`StaticSource`). `forward` doesn't speak of them either.
 - A node that reads the clock, such as `CURRENT_DATE`. Each refresh computes
   it again and replaces its table, also at a source version that is already
   stored.

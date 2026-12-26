@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
@@ -233,3 +234,44 @@ def test_the_same_rows_at_an_older_version_are_not_behind(tmp_path, out, engine)
         _put(tmp_path / "a", n)
         node.refresh(engine=engine)
         assert out[1]() == [*range(1, n + 1), 100]
+
+
+def _under(bound):
+    return {"requires": {"a": [_.id < bound], "b": [_.id < bound]}, "on_violation": "quarantine"}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("kind", ["the clock", "other conditions"])
+def test_a_node_that_is_computed_again_takes_no_source_back(tmp_path, out, engine, kind):
+    """X has read more of both sources. Y has a reason of its own to replace the
+    rows: its node reads the clock, or sets rows aside by other conditions."""
+
+    def today(a, b):
+        return a.union(b).mutate(d=ibis.today()).select("id", "d")
+
+    def plain(a, b):
+        return a.union(b)
+
+    def job(bound) -> Any:
+        a, b = (DeltaSource(str(tmp_path / t), name=t) for t in "ab")
+        made = (
+            sv.transform()(today) if kind == "the clock" else sv.transform(**_under(bound))(plain)
+        )
+        return a, b, a.pipe(made, b=b).write(out[0]())
+
+    _put(tmp_path / "a", 1)
+    _put(tmp_path / "b", 100)
+    (_xa, _xb, x), (ya, yb, y) = job(1000), job(2000)
+    x.refresh(engine=engine)
+    y.refresh(engine=engine)
+    latest = ya.latest, yb.latest
+    ya.latest = yb.latest = lambda: 0
+    _put(tmp_path / "a", 2)
+    _put(tmp_path / "b", 101)
+    x.refresh(engine=engine)
+    with pytest.raises(ConcurrentWriteError, match="a later state of a, b than"):
+        y.refresh(engine=engine)
+    assert out[1]() == [1, 2, 100, 101]
+    ya.latest, yb.latest = latest
+    y.refresh(engine=engine)
+    assert out[1]() == [1, 2, 100, 101]

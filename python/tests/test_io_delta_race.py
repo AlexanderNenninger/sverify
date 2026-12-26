@@ -228,7 +228,7 @@ def test_another_plans_commit_at_the_same_epoch_fails_the_write(
     b = paid_other(DeltaSource(other)).write(DeltaSink(sink))
     append(src, [3])
     hold(monkeypatch, a, "contract", lambda: b.refresh(engine=engine))
-    with pytest.raises(ConcurrentWriteError):
+    with pytest.raises(ConcurrentWriteError, match="another plan committed"):
         a.refresh(engine=engine)
     assert ids(sink) == [7, 8]
 

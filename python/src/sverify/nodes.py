@@ -2420,7 +2420,7 @@ class Group:
             except ConcurrentWriteError as e:
                 # Another job committed after this one had read the sink: read the
                 # sink and then the sources again, once (ruling 567).
-                if e.another_plan:
+                if e._another_plan:
                     raise
                 _log.info("%s; trying once more", e)
                 first, done = done, []

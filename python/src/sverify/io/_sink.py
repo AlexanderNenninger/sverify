@@ -583,24 +583,21 @@ class Sink:
                 "from there"
             )
         cause: str | None = None
+        apart = done is not None and (
+            done.conditions != contract.conditions or foreign or view.context is not None
+        )
         if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract, kept=not foreign)
             behind = _behind(done, contract, local)
-            if behind and (foreign or not _at_or_after(done, contract, at_cursor)):
-                # A commit would take these sources back (ruling 567).
+            if behind and (apart or not _at_or_after(done, contract, at_cursor)):
+                # No skip, and a commit would take these sources back (ruling 567).
                 self._written = None
                 raise ConcurrentWriteError(
                     f"{self.location}: the sink holds a later state of {', '.join(behind)} than "
                     "this refresh read, as another job wrote it. Nothing was written; the next "
                     "refresh reads the sources again"
                 )
-        if done is not None and (
-            done.plan != contract.plan
-            or done.conditions != contract.conditions
-            or other
-            or foreign
-            or view.context is not None
-        ):
+        if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
             # rows computed from other tables (a source dropped and created
             # again, #516, or read with another `where`, #3752), rows another
@@ -663,8 +660,14 @@ class Sink:
             now = self.contract()
             if now is not None:
                 now = view._as_now(now, self.keeps_retired)
-                # A deploy's: this job may be the older one, so it stops.
-                e.another_plan = now.plan != contract.plan
+                if now.plan != contract.plan:  # a deploy's: this job may be the older one
+                    stop = ConcurrentWriteError(
+                        f"{self.location}: another plan committed to the sink during this "
+                        "refresh, as after a deploy. Nothing was written. If this job runs the "
+                        "newer plan, call refresh() again"
+                    )
+                    stop._another_plan = True
+                    raise stop from e
             if (
                 now is None
                 or _state_key(now) != _state_key(contract)

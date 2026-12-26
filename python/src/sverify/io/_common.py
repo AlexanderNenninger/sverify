@@ -665,8 +665,8 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     process's state, or skips if the sink already holds it."""
 
     code = "concurrent_write"
-    another_plan = False
-    """Whether the state in the sink is another plan's."""
+    _another_plan = False
+    """Whether another plan committed: the refresh doesn't try again."""
 
 
 @dataclass(kw_only=True)
