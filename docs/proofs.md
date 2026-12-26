@@ -500,6 +500,17 @@ build as the guard.
 |---|---|
 | `Substrait/Profile.lean` | Substrait's own semantics as a profile |
 
+### Snowflake: `engines/snowflake/Sverify/Snowflake/`
+
+Snowflake's Lean half, in the Lake package `sverify-snowflake`, which builds a
+checker of its own. Its writer's SQL is tested, so none of its observation rows
+is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
+
+| Module | Job |
+|---|---|
+| `Snowflake/Shims.lean` | The values of the writer's shims, proved over what `Profile.snowflake` says Snowflake computes: `Snowflake.int_div_mod`, `Snowflake.int_sum_exact`, `Snowflake.int_avg_mod` and `Snowflake.null_order`. Each is about a Lean expression, not about the SQL that runs, and the row that uses it names it in its note |
+| `Snowflake/Engine.lean` | `Engine.snowflake` and `Engine.snowflake_sound`: a plan the generated lowering writes gives the portable semantics' rows on the model of Snowflake |
+
 ### Relations and their evaluation
 
 | Module | Job |
@@ -599,6 +610,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `FloatBridge/Nearest.lean` | The core's rounding goes to the nearest double, is monotone and stays on the multiples of `2⁻¹⁰⁷⁴` (`model_nearest`, `model_mono`, `model_grid`) and leaves small integers alone (`model_exactInts`), so `FitSum.mean_size` holds of it (`mean_size`) |
 | `FloatBridge/Sums.lean` | The core's summation orders over the bridge (#1196): a `FloatSums` sum of finite doubles is finite and a `StdModel.TreeSum` of their values (`FloatSums.treeSum`), so it meets the core's `SumBound` (`FloatSums.sumBound`); a sum within `γₙ · Σ(|xᵢ| + 2⁻¹⁰²²)` over the reals meets `SumBoundRaw` (`sumBoundRaw_of_near`) |
 | `FloatBridge/Orders.lean` | The shapeless orders over the bridge (#1196, ruling 268): Kahan's sum on codes is `Rnd.kahan` step by step (`kahan_model`) and meets `SumOrder` under `COMPENSATED` (`KahanSums.sumOrder`); a sum with constant runs is a `StdModel.TreeSum` (`FloatSumsK.treeSum`) and meets it under `SCALED_CONSTANT` (`FloatSumsK.sumOrder`), for doubles' codes (`FloatCode.Dbl`) |
+| `FloatBridge/Cited.lean` | The theorems that engines' rows name (`floatBoundsTheorems`) and the axioms they rest on (`floatBoundsAxioms`): the build fails where a name has no theorem or a theorem rests on another axiom, so a manifest that cites one lists its axioms |
 | `Textbook.lean` | The textbook one-pass algorithm |
 | `TwoPass.lean`, `TwoPassRel.lean` | Lean's two-pass algorithm, absolute and relative to the variance |
 | `CovTwoPass.lean` | Two-pass covariance, relative to the spread |
@@ -642,7 +654,9 @@ regenerate it. Don't edit them by hand.
 | `DuckDB/LiftCache.lean` | `.lake/build/bin/substrait-check --lift-cache > engines/duckdb/Sverify/DuckDB/LiftCache.lean` | after a regenerated lift |
 
 A build only checks the generated entries, and only when `check_generated`
-is on (`Generated.lean`); CI turns it on whenever a Lean input changes. Both
+is on (`Generated.lean`); CI turns it on whenever a Lean input changes. When a
+file the lowerings' generator reads changes, CI's `lowerings` job runs the
+search again and fails if the committed lowerings differ. Both
 regeneration tasks cap Lean at 8 GB (`-M 8192`), so they run on homelab
 (`homelab-run`), past the laptop's memory rule. The DuckDB lowering's search
 alone last measured 7.1 GB ([ba91ba9cd](https://github.com/AlexanderNenninger/sverify/commit/ba91ba9cd), 2026-11-10,

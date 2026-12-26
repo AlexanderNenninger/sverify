@@ -52,6 +52,7 @@ from sverify._weighted import (
     negative,
     positive,
     rows_of,
+    total,
     weighted,
 )
 
@@ -362,9 +363,29 @@ class Moves:
     """Copies that left the quarantine for the base table."""
     deleted: int
     """Copies set aside that the batch deletes upstream."""
-    retracted: int = 0
-    """Of `set_aside`, the copies the base table held before: published rows
-    a new duplicate key took out."""
+    out: pa.Table | None = None
+    """Of `set_aside`, the copies the base table held before, a weighted table:
+    published rows a new duplicate key took out."""
+    back: pa.Table | None = None
+    """The copies that left the quarantine for the base table, a weighted table."""
+    gone: pa.Table | None = None
+    """The copies set aside that the batch deletes upstream, a weighted table."""
+    out_final: int = 0
+    """Of `out`, the copies in a final time bucket, which keeps them."""
+    back_final: int = 0
+    """Of `back`, the copies in a final time bucket, which stays as it is."""
+
+    @property
+    def changes(self) -> bool:
+        """Whether the batch moved a row out of the quarantine or into it."""
+        return any(z is not None and z.num_rows for z in (self.out, self.back, self.gone))
+
+    def own(self, store: Store) -> pa.Table:
+        """The part of `kept` that the source changed: without the rows that the
+        split moved between the base table and the quarantine."""
+        if self.out is None or self.back is None:
+            return self.kept
+        return store.consolidated(self.kept, self.out, negated(self.back))
 
 
 def _entries(
@@ -440,7 +461,7 @@ def split_batch(
     all_deletes = rows_of(deletes)
     # Deletes of rows set aside leave the quarantine; the rest, the base table.
     deleted = 0
-    retracted = 0
+    out = back = gone = None
     removed: dict[str, int] = {}
     if deletes.num_rows and q.entries:
         in_q = store.weights_in(q.weighted(), rows_of(deletes)).to_pylist()
@@ -460,9 +481,9 @@ def split_batch(
                 deleted += take
                 removed[k] = take
             rest.append(w + take)
-        deletes = deletes.set_column(
-            deletes.num_columns - 1, WEIGHT, pa.array(rest, pa.int64())
-        ).filter(_call("not_equal", pa.array(rest, pa.int64()), 0))
+        left = pa.array(rest, pa.int64())
+        gone = _moved(deletes, _call("subtract", left, deletes.column(WEIGHT)))
+        deletes = _moved(deletes, left)
     first = split_rows(con, inserts, row_conds, check)
     if keys:
         key_labels = {k._label for k in keys}
@@ -496,15 +517,9 @@ def split_batch(
         delta = store.consolidated(second.ok, negated(old))
         # Copies that left the base table: held before, no longer kept (a
         # redelivered copy set aside beside the kept row took nothing out).
-        bad_rows = rows_of(second.bad)
-        held_before = store.weights_in(old, bad_rows).to_pylist()
-        kept_now = store.weights_in(second.ok, bad_rows).to_pylist()
-        retracted = sum(
-            min(w, max(0, was - now))
-            for w, was, now in zip(
-                second.bad.column(WEIGHT).to_pylist(), held_before, kept_now, strict=True
-            )
-        )
+        # And those that came back to it.
+        out = _moved_between(store, second.bad, old, second.ok)
+        back = _moved_between(store, held, second.ok, old)
         for k, e in _entries(second, version, at, quarantined):
             q.entries[k] = e
     else:
@@ -527,7 +542,21 @@ def split_batch(
             added.append(Entry(e.row, after - before, e.conditions, e.reason, e.version, e.at))
         else:
             released += before - after
-    return Moves(delta, q, added, released, deleted, retracted)
+    return Moves(delta, q, added, released, deleted, out, back, gone)
+
+
+def _moved(z: pa.Table, copies: Any) -> pa.Table:
+    """The rows of the weighted table `z` with `copies` as their weights, where not 0."""
+    return _with_weight(z, copies).filter(_call("not_equal", copies, 0))
+
+
+def _moved_between(store: Store, rows: pa.Table, src: pa.Table, dst: pa.Table) -> pa.Table:
+    """Of the weighted table `rows`, the copies that `src` has beyond those of `dst`."""
+    rows = store.consolidated(rows)
+    plain = rows_of(rows)
+    more = _call("subtract", store.weights_in(src, plain), store.weights_in(dst, plain))
+    more = _call("max_element_wise", more, pa.scalar(0, pa.int64()))
+    return _moved(rows, _call("min_element_wise", more, rows.column(WEIGHT)))
 
 
 # -- reports -------------------------------------------------------------------
@@ -547,8 +576,12 @@ class QuarantineReport:
         retracted: Of the rows quarantined, how many the node had published:
             a new row repeated their key with other values, so the copies
             left the node (the sink deletes them).
+        retracted_final: Of `retracted`, how many were in a final time bucket
+            (`arrives_within`). The sink keeps that bucket as it was.
         released: Rows set aside before that went to the node: the key they
             repeated is now on one row.
+        released_final: Of `released`, how many belong to a final time bucket.
+            The sink keeps that bucket as it was, with or without them.
         deleted: Rows set aside before that the source deleted.
         total: Rows quarantined after the refresh, in all.
         examples: Up to 10 of the rows set aside, with `_conditions`,
@@ -567,6 +600,8 @@ class QuarantineReport:
     examples: pa.Table | None = None
     table: str | None = None
     retracted: int = 0
+    retracted_final: int = 0
+    released_final: int = 0
 
     def __str__(self) -> str:
         what = ", ".join(f"{n} × {c}" for c, n in self.by_condition.items())
@@ -574,13 +609,17 @@ class QuarantineReport:
         if self.quarantined:
             detail = [what] if what else []
             if self.retracted:
-                detail.append(f"{self.retracted} already published")
+                kept = self.retracted_final
+                final = f", {kept} of them kept in final time buckets" if kept else ""
+                detail.append(f"{self.retracted} already published{final}")
             parts.append(
                 f"{self.quarantined} row(s) quarantined"
                 + (f" ({', '.join(detail)})" if detail else "")
             )
         if self.released:
-            parts.append(f"{self.released} released")
+            kept = self.released_final
+            final = f" ({kept} into final time buckets, which stay as they are)" if kept else ""
+            parts.append(f"{self.released} released{final}")
         if self.deleted:
             parts.append(f"{self.deleted} deleted upstream")
         where = f" at {self.table}" if self.table else ""
@@ -599,8 +638,10 @@ class QuarantineReport:
             "source": self.source,
             "quarantined": self.quarantined,
             "retracted": self.retracted,
+            "retracted_final": self.retracted_final,
             "by_condition": dict(self.by_condition),
             "released": self.released,
+            "released_final": self.released_final,
             "deleted": self.deleted,
             "total": self.total,
             "table": self.table,
@@ -616,13 +657,10 @@ def report(
     source: str, moves_or_q: Moves | Quarantined, table: str | None = None
 ) -> QuarantineReport:
     """The report of a batch's `Moves`, or of a first load's rows set aside."""
-    if isinstance(moves_or_q, Moves):
-        new, q = moves_or_q.set_aside, moves_or_q.quarantined
-        released, deleted = moves_or_q.released, moves_or_q.deleted
-        retracted = moves_or_q.retracted
-    else:
-        q = moves_or_q
-        new, released, deleted, retracted = list(q.entries.values()), 0, 0, 0
+    if isinstance(moves_or_q, Quarantined):
+        new = list(moves_or_q.entries.values())
+        moves_or_q = Moves(pa.table({}), moves_or_q, new, 0, 0)
+    m, new, q = moves_or_q, moves_or_q.set_aside, moves_or_q.quarantined
     by: dict[str, int] = {}
     for e in new:
         for c in e.conditions:
@@ -635,12 +673,14 @@ def report(
         source,
         sum(e.copies for e in new),
         by,
-        released,
-        deleted,
+        m.released,
+        m.deleted,
         q.total,
         examples,
         table,
-        retracted,
+        0 if m.out is None else total(m.out),
+        m.out_final,
+        m.back_final,
     )
 
 

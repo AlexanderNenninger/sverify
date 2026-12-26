@@ -200,6 +200,10 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "list_null_order", (ObsRow.shimmed "list_lt"
       "list comparisons written element by element" ["duckdb-R11"]).tracking 1985),
   (some "agg.order", "list_null_order", (ObsRow.native ["duckdb-R11"]).tracking 1985),
+  -- A sort key: NaN above every number, the zeros peers, a list's NULL element greatest.
+  (some "rel.sort", "nan_order", (ObsRow.native ["duckdb-nan-order"]).tracking 1985),
+  (some "rel.sort", "zero_sign", (ObsRow.native ["duckdb-R14"]).tracking 1985),
+  (some "rel.sort", "list_null_order", (ObsRow.native ["duckdb-R11"]).tracking 1985),
   -- Partials merged in finishing order are trees the reference allows, but a
   -- constant vector's `fl(k · x)` is not known to be one (#633): within #85's
   -- bound of the reference's correctly rounded sum (`StdModel.epsilon_sum_cr`).
@@ -324,6 +328,7 @@ def Profile.duckdb.obs : ObsTable := [
 def Profile.duckdb.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["duckdb-minmax-zero-sign"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["duckdb-minmax-zero-sign"],
+  rerunExactOn (some "rel.sort") "zero_sign" ["duckdb-R14"],
   rerunExactOn (some "time.arith") "date_range" ["duckdb-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["duckdb-time-plus-interval"],
   rerunExactOn (some "agg.var") "distribution" ["duckdb-var-distribution"],

@@ -353,6 +353,17 @@ class SinkKept(SverifyError, ValueError):
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
         self.rows = rows
+        self._final = False
+        """Computing the node again would hide what this says, so a node that
+        catches up doesn't fall back to that (`nodes._caught_up`)."""
+
+    @classmethod
+    def _of_gone_files(cls, message: str) -> SinkKept:
+        """What a source no longer has decides the result, and no stored row
+        shows it (ruling 548, amendment C)."""
+        out = cls(message)
+        out._final = True
+        return out
 
 
 def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
@@ -553,6 +564,12 @@ def _before(z: pa.Table, col: str, t: Any) -> int:
     """How many rows of `z` have `col` before `t`."""
     c = z.column(col)
     return _copies(z, _call("less", c, _scalar(t, c.type)))
+
+
+def count_before(z: pa.Table | None, col: str, t: Any) -> int:
+    """How many rows of `z`, a weighted table of positive weights (None: no
+    rows), have `col` before `t` (None: before no time)."""
+    return 0 if z is None or t is None else _before(z, col, t)
 
 
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
