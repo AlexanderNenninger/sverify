@@ -97,16 +97,22 @@ write_deltalake(
     ensures=[_.doubled >= 0],
 )
 def big(orders):
-    return orders.filter(orders.amount > 10).select(orders.id, doubled=orders.amount * 2)
+    return orders.filter(orders.amount > 10).select(
+        orders.id, doubled=orders.amount * 2
+    )
 
 
 def process():
     """A new process: it builds the node from the source and the sink."""
-    return DeltaSource(str(lake / "orders")).pipe(big).write(DeltaSink(str(lake / "big")))
+    return (
+        DeltaSource(str(lake / "orders")).pipe(big).write(DeltaSink(str(lake / "big")))
+    )
 
 
 def rows():
-    return sorted(DeltaTable(lake / "big").to_pyarrow_table().to_pylist(), key=lambda r: r["id"])
+    return sorted(
+        DeltaTable(lake / "big").to_pyarrow_table().to_pylist(), key=lambda r: r["id"]
+    )
 ```
 
 The first process computes the table. A second process, started from the

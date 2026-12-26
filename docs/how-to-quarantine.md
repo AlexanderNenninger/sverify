@@ -10,9 +10,12 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
-orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+orders.apply(
+    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
+)  # now orders holds bob and cy
 from sverify.io import DeltaSink, DeltaSource
 ```
 
@@ -45,7 +48,13 @@ from deltalake import write_deltalake
 
 write_deltalake(
     "lake/raw_orders",
-    pa.table({"id": [1, 2, 3, 3], "customer": ["ada", "bob", "cy", "dee"], "amount": [30, -5, 7, 8]}),
+    pa.table(
+        {
+            "id": [1, 2, 3, 3],
+            "customer": ["ada", "bob", "cy", "dee"],
+            "amount": [30, -5, 7, 8],
+        }
+    ),
 )
 
 
@@ -67,7 +76,7 @@ print(r)
 # ...
 #   quarantine: orders: 3 row(s) quarantined (1 × (_.amount >= 0), 2 × unique(id)), 3 in quarantine at lake/clean_quarantine
 # ...
-r.outcome           # "quarantined"
+r.outcome  # "quarantined"
 node.quarantined()  # the rows set aside, with _conditions, _reason, _source_version
 ```
 

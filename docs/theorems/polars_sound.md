@@ -150,7 +150,9 @@ Take the precondition `n != 0` away and Sverify does not prove the plan, so
 no route carries it:
 
 ```python
-unguarded = sv.verify(per_line, requires={"lines": [_.total > -1000, _.total < 1000]}, on_inferred="off")
+unguarded = sv.verify(
+    per_line, requires={"lines": [_.total > -1000, _.total < 1000]}, on_inferred="off"
+)
 print(unguarded.verdict)
 # unproved
 print(routes.choose(unguarded, "polars").refused)

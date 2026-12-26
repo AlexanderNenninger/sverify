@@ -28,7 +28,10 @@ def big_orders_contract() -> dg.AssetCheckResult:
     report = contract.prove()
     return dg.AssetCheckResult(
         passed=report.verdict != sv.Verdict.UNPROVED,
-        metadata={"verdict": report.verdict.value, "report": dg.MetadataValue.text(str(report))},
+        metadata={
+            "verdict": report.verdict.value,
+            "report": dg.MetadataValue.text(str(report)),
+        },
     )
 
 

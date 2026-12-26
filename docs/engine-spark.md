@@ -87,7 +87,9 @@ The session reads with its own settings and credentials, never the source's `Sto
 from pyspark.sql import SparkSession
 
 spark = (
-    SparkSession.builder.config("spark.jars.packages", "org.apache.hadoop:hadoop-aws:3.5.0")
+    SparkSession.builder.config(
+        "spark.jars.packages", "org.apache.hadoop:hadoop-aws:3.5.0"
+    )
     .config("spark.hadoop.fs.s3.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
     .getOrCreate()
 )

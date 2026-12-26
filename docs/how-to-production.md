@@ -10,14 +10,19 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
-orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+orders.apply(
+    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
+)  # now orders holds bob and cy
 gcon = sv.connect()
 gcon.put("lines", pa.table({"id": [1, 2, 3], "n": [4, 0, 2], "total": [100, 250, 30]}))
 lines = gcon.table("lines")
 kept = lines.filter(lines.n != 0)
-per_line = sv.verify(kept.select(kept.id, per=kept.total // kept.n), requires={"lines": [_.total >= 0]})
+per_line = sv.verify(
+    kept.select(kept.id, per=kept.total // kept.n), requires={"lines": [_.total >= 0]}
+)
 ```
 
 ## Reproducible sinks
@@ -225,11 +230,15 @@ from sverify.testing import assert_contract, assert_engines_agree, source
     ensures=[_.doubled >= 22, sv.unique("id")],
 )
 def big_orders(orders):
-    return orders.filter(orders.amount > 10).select(orders.id, doubled=orders.amount * 2)
+    return orders.filter(orders.amount > 10).select(
+        orders.id, doubled=orders.amount * 2
+    )
 
 
 def test_big_orders():
-    orders = source([], {"id": "int64", "customer": "string", "amount": "int64"}, name="orders")
+    orders = source(
+        [], {"id": "int64", "customer": "string", "amount": "int64"}, name="orders"
+    )
     node = orders.pipe(big_orders)
     assert_contract(node)  # the contract is proved
     data = {"orders": [(1, "ada", 30), (2, "bob", 5)]}

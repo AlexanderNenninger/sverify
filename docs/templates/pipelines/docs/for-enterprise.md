@@ -1,8 +1,10 @@
 # For enterprise
 
 Your store, your credentials: the tables go to your bucket, and the
-workflows reach it through OIDC with short-lived credentials, so no
-long-lived key sits in GitHub. The workflows, the catalog and the data
+workflows reach it through OIDC with short-lived credentials on S3, GCS and
+Azure, so no long-lived key sits in GitHub. R2 takes a stored API token,
+and MinIO a key pair that OpenBao hands out: short-lived only where its
+secrets engine mints the keys. The workflows, the catalog and the data
 branch's role stay the same: the `data` branch keeps only the catalog
 sites.
 
@@ -114,8 +116,9 @@ internet, and GitHub stores no MinIO key.
      policies=pipelines-production ttl=15m
    ```
 
-   The policy reads the stage's MinIO keys (a KV entry, or a secrets
-   engine that mints them).
+   The policy reads the stage's MinIO keys. A KV entry hands every run the
+   same key pair, which lasts until you rotate it; a secrets engine that
+   mints the keys makes them short-lived.
 3. Environment variables: `OPENBAO_ADDR` (its tailnet address),
    `OPENBAO_ROLE` (`pipelines-production`), `OPENBAO_SECRETS` in
    [vault-action's format](https://github.com/hashicorp/vault-action), such

@@ -64,18 +64,27 @@ from sverify.io import Batch, Source
 class Events(Source):
     """An append-only log read by offset: the offset lasts across restarts."""
 
+    SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+
     def __init__(self, log):
-        super().__init__("events", assumes="events are only appended")
+        super().__init__("events", assumes="events are only appended", schema=self.SCHEMA)
         self.log = log
 
+    def _table(self, rows):
+        return pa.Table.from_pylist(rows, schema=self.SCHEMA)  # also an empty log
+
     def read(self, since):
-        new = self.log[since or 0 :]
-        return Batch(table=pa.Table.from_pylist(new), cursor=len(self.log)) if new else None
+        end = len(self.log)  # once: a producer may append meanwhile
+        new = self.log[since or 0 : end]
+        return Batch(table=self._table(new), cursor=end) if new else None
+
+    def reread(self, cursor):
+        return self._table(self.log[:cursor])  # the audit reads what was pinned
 
     def restore(self, cursor):
         if cursor > len(self.log):
             return None  # truncated: read everything again
-        return pa.Table.from_pylist(self.log[:cursor])
+        return self._table(self.log[:cursor])
 
 
 class Prices(Source):
@@ -121,7 +130,9 @@ What such sources can and cannot promise:
   `sverify.io.flight.FlightSource(location, "samples")` (the `flight` extra)
   reads the batches appended since the last refresh, assuming the server
   numbers them in order of arrival. `schema=` proves contracts without asking
-  the server, and `token=` sends a bearer token.
+  the server, and `credentials=` sends them (a bearer token, for one). Without
+  `schema=`, building the node reads the stream once for its schema, and a server
+  that holds no batch yet raises `ValueError`: give `schema=` to a restartable job.
 
 ## A sink: `write(change)`, and `contract()` for exactly once
 
@@ -163,7 +174,10 @@ class JsonLines(Sink):
     def write(self, change):
         rows = change.table.to_pylist()
         self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
-        self.record.write_text(change.contract.to_json())
+        # The contract goes last and whole: a partial file would fail every `contract()`.
+        tmp = self.record.with_suffix(".tmp")
+        tmp.write_text(change.contract.to_json())
+        tmp.replace(self.record)
 
 
 orders = StaticSource(pa.table({"id": [1, 2], "ts": [1, 2], "amount": [30, 5]}), name="events")

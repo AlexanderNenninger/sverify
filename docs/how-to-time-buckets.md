@@ -16,20 +16,25 @@ from sverify.io import DeltaSink, DeltaSource
 start = datetime(2026, 11, 3)
 write_deltalake(
     "lake/samples",
-    pa.table({
-        "host": ["a", "b"] * 30,
-        "ts": [start + timedelta(minutes=10 * (k // 2)) for k in range(60)],
-        "cpu": list(range(60)),
-    }),
+    pa.table(
+        {
+            "host": ["a", "b"] * 30,
+            "ts": [start + timedelta(minutes=10 * (k // 2)) for k in range(60)],
+            "cpu": list(range(60)),
+        }
+    ),
     configuration={"delta.enableChangeDataFeed": "true"},
 )
 
 
 @sv.transform(
-    requires={"samples": [
-        sv.arrives_within("ts", "PT2H"),
-        _.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1),
-    ]}
+    requires={
+        "samples": [
+            sv.arrives_within("ts", "PT2H"),
+            _.ts >= datetime(2000, 1, 1),
+            _.ts < datetime(2100, 1, 1),
+        ]
+    }
 )
 def hourly(samples):
     return samples.group_by(["host", samples.ts.truncate("h").name("hour")]).aggregate(

@@ -12,7 +12,8 @@ import sverify as sv
 from sverify.io import StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
 
 
@@ -32,13 +33,9 @@ orders = StaticSource(
     ],
 )
 def big_orders(orders):
-    big = orders.filter(
-        orders.amount > 10
-    )
+    big = orders.filter(orders.amount > 10)
     doubled = big.amount * 2
-    return big.select(
-        big.id, doubled=doubled
-    )
+    return big.select(big.id, doubled=doubled)
 
 
 #: `big_orders.report.details()` after `orders.pipe(big_orders)` raised.

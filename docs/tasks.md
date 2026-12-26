@@ -15,9 +15,12 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
-orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+orders.apply(
+    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
+)  # now orders holds bob and cy
 ```
 
 A transform states what it assumes about its inputs (`requires`) and what
@@ -31,7 +34,9 @@ on Polars. A route says how the proof carries over to that engine
     ensures=[_.doubled >= 22, sv.unique("id")],
 )
 def first_contract(orders):
-    return orders.filter(orders.amount > 10).select(orders.id, doubled=orders.amount * 2)
+    return orders.filter(orders.amount > 10).select(
+        orders.id, doubled=orders.amount * 2
+    )
 
 
 first = orders.pipe(first_contract)  # proved here

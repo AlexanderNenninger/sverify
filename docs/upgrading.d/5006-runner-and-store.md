@@ -8,6 +8,7 @@ class MyRuntime(WeightedSQL, Runtime):
 
     def merge(self, plan, schema, a, b, *, keep): ...
 
+
 PLUGIN = EnginePlugin(engine="mydb", runtime=MyRuntime, fired_check=fired, built_for=20)
 ```
 
@@ -16,6 +17,7 @@ After:
 ```python
 class MyStore(WeightedSQL, Store):
     def merge(self, plan, schema, a, b, *, keep): ...
+
 
 PLUGIN = EnginePlugin(
     engine="mydb",

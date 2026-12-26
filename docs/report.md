@@ -13,9 +13,13 @@ Sverify reads no row. The result is a `Report`:
 ```python
 # skip: a template: expr and the contract are the reader's
 report = sv.verify(expr, requires={"orders": [...]}, ensures=[...])
-print(report)          # the contract in plain words: what holds, what each run checks, what is not proved
-print(report.details())  # the whole report, with the semantics, the evidence per engine and the routes
-report.verdict == Verdict.PROVED          # True when everything holds
+print(
+    report
+)  # the contract in plain words: what holds, what each run checks, what is not proved
+print(
+    report.details()
+)  # the whole report, with the semantics, the evidence per engine and the routes
+report.verdict == Verdict.PROVED  # True when everything holds
 ```
 
 Sverify refuses a transform whose contract is not proved when the transform

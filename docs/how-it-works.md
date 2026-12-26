@@ -10,8 +10,11 @@ import sverify as sv
 from ibis import _
 
 con = sv.connect()
-con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
-           [(2, "bob", 5), (3, "cy", 50)])
+con.create(
+    "orders",
+    ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
+    [(2, "bob", 5), (3, "cy", 50)],
+)
 ```
 
 ```bash
@@ -31,7 +34,9 @@ and reports what was proved about it:
 ```python
 from sverify.engines.plan import substrait_json
 
-plan = substrait_json(con, "select id, amount * 2 as doubled from orders where amount > 10")
+plan = substrait_json(
+    con, "select id, amount * 2 as doubled from orders where amount > 10"
+)
 open("plan.json", "w").write(plan)
 ```
 ```text
@@ -117,15 +122,23 @@ import sverify as sv
 from sverify.incremental import IncrementalView
 from sverify.io import Changes
 
-con = sv.connect()          # Arrow tables; plans run on DuckDB
-orders = ibis.table({"id": "int64", "customer": "string", "amount": "int64"}, name="orders")
+con = sv.connect()  # Arrow tables; plans run on DuckDB
+orders = ibis.table(
+    {"id": "int64", "customer": "string", "amount": "int64"}, name="orders"
+)
 customers = ibis.table({"name": "string", "city": "string"}, name="customers")
 con.create("orders", orders.schema(), [(1, "ada", 30)])
 con.create("customers", customers.schema(), [("ada", "Paris")])
-query = orders.join(customers, orders.customer == customers.name).select(orders.id, customers.city)
+query = orders.join(customers, orders.customer == customers.name).select(
+    orders.id, customers.city
+)
 view = IncrementalView(con, query, "v")
-view.apply({"orders": Changes(inserts=[(3, "bob", 7)], deletes=[(1, "ada", 30)]),
-            "customers": Changes(inserts=[("bob", "Rome")])})
+view.apply(
+    {
+        "orders": Changes(inserts=[(3, "bob", 7)], deletes=[(1, "ada", 30)]),
+        "customers": Changes(inserts=[("bob", "Rome")]),
+    }
+)
 assert view.rows() == view.recompute()
 ```
 
@@ -470,6 +483,7 @@ take `engine=` for their runtime checks on data too:
 
 ```python
 view = IncrementalView(con, query, "v", engine="duckdb")
+
 
 @sv.transform(ensures=[_.amount < 100], on_unproved="check", check_engine="duckdb")
 def passthrough(orders): ...

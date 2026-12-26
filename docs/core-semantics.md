@@ -607,7 +607,8 @@ class Option:
     id: str
     substrait: str | None
     core: tuple[str, ...]
-    extra: tuple[tuple[str, str], ...] = ()   # (behaviour, fact id)
+    extra: tuple[tuple[str, str], ...] = ()  # (behaviour, fact id)
+
 
 @dataclass(frozen=True)
 class Fn:
@@ -617,8 +618,11 @@ class Fn:
     group: str
     # wave 3's columns: the writer's kinds, SQL, the lift's node type, …
 
-CHOICES: dict[str, dict[tuple[str | None, str], Choice]]  # profile ↦ (group, option) ↦ choice
-OBSERVATIONS: dict[str, list[ObsRow]]                      # engine ↦ its rows: native, a shim, or refused
+
+CHOICES: dict[
+    str, dict[tuple[str | None, str], Choice]
+]  # profile ↦ (group, option) ↦ choice
+OBSERVATIONS: dict[str, list[ObsRow]]  # engine ↦ its rows: native, a shim, or refused
 ```
 
 Python reads them for four things:

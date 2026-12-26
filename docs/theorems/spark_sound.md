@@ -136,7 +136,9 @@ Without the precondition `n != 0` the plan is not proved, and the route is
 refused:
 
 ```python
-unguarded = sv.verify(per_line, requires={"lines": [_.total > -1000, _.total < 1000]}, on_inferred="off")
+unguarded = sv.verify(
+    per_line, requires={"lines": [_.total > -1000, _.total < 1000]}, on_inferred="off"
+)
 print(routes.choose(unguarded, "spark").refused)
 # True
 ```

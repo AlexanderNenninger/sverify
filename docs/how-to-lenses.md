@@ -26,7 +26,9 @@ import sverify as sv
 from ibis import _
 
 con = sv.connect()
-con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]}))
+con.put(
+    "orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]})
+)
 t = con.table("orders")
 ```
 
@@ -94,8 +96,12 @@ print(sv.equivalent(floats=sv.within(abs=1e-9)).equal(p, q))
 too:
 
 ```python
-s = pa.table({"at": pa.array([datetime.datetime(2026, 1, 1, 12, 0, 0, 1)], pa.timestamp("us"))})
-u = pa.table({"at": pa.array([datetime.datetime(2026, 1, 1, 12, 0, 0, 999)], pa.timestamp("us"))})
+s = pa.table(
+    {"at": pa.array([datetime.datetime(2026, 1, 1, 12, 0, 0, 1)], pa.timestamp("us"))}
+)
+u = pa.table(
+    {"at": pa.array([datetime.datetime(2026, 1, 1, 12, 0, 0, 999)], pa.timestamp("us"))}
+)
 print(sv.equivalent(timestamps="us").equal(s, u))
 # False
 print(sv.equivalent(timestamps="ms").equal(s, u))

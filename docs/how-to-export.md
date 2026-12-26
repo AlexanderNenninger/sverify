@@ -164,6 +164,7 @@ from sverify.io import StaticSource
 
 shop_orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
 
+
 @sv.transform(
     requires={"orders": [_.amount >= 0, _.amount < 1000, sv.key("id")]},
     ensures=[_.amount > 10, _.amount < 1000, sv.key("id")],
@@ -172,14 +173,21 @@ def paid_orders(orders):
     """Paid orders over ten."""
     return orders.filter(orders.amount > 10)
 
-odcs.write(shop_orders.pipe(paid_orders), "paid.odcs.yaml", descriptions={"id": "the order's id"})
+
+odcs.write(
+    shop_orders.pipe(paid_orders),
+    "paid.odcs.yaml",
+    descriptions={"id": "the order's id"},
+)
 
 # Another team reads the contract and builds on it.
 paid_contract = odcs.read("paid.odcs.yaml")
 
+
 @sv.transform(requires={"paid": paid_contract.conditions()}, ensures=[_.doubled > 20])
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
+
 
 print(doubled_paid.verify(tables={"paid": paid_contract.schema()}).verdict)
 # proved

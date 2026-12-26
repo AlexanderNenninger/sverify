@@ -21,12 +21,14 @@ from sverify.io import DeltaSink, StaticSource
 lake = tempfile.mkdtemp()
 shop_orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
 
+
 @sv.transform(
     requires={"orders": [_.amount >= 0, _.amount < 1000, sv.key("id")]},
     ensures=[_.amount > 10, _.amount < 1000, sv.key("id")],
 )
 def paid_orders(orders):
     return orders.filter(orders.amount > 10)
+
 
 paid_sink = DeltaSink(f"{lake}/paid")
 stored = shop_orders.pipe(paid_orders).write(paid_sink)
@@ -150,9 +152,11 @@ integer, and `NUMBER(p, 0)` is a decimal of `p` digits (#3165).
 # Another pipeline, in another repository, reads what `shop` wrote.
 upstream = openlineage.read("events.jsonl").dataset(paid_sink)
 
+
 @sv.transform(requires={"paid": upstream.requires}, ensures=[_.doubled > 20])
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
+
 
 print(upstream.verified, doubled_paid.verify(tables={"paid": upstream.schema}).verdict)
 # True proved
@@ -203,7 +207,9 @@ events = openlineage.read(
                     },
                 }
             ],
-            "outputs": [{"namespace": "duckdb://shop.duckdb", "name": "public.big_orders"}],
+            "outputs": [
+                {"namespace": "duckdb://shop.duckdb", "name": "public.big_orders"}
+            ],
         }
     ]
 )

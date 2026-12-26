@@ -10,9 +10,12 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
-orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+orders.apply(
+    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
+)  # now orders holds bob and cy
 ```
 
 `@sv.transform` decorates a function from Ibis tables to an Ibis table.
@@ -26,7 +29,10 @@ postconditions before it returns:
     ensures=[_.doubled >= 0, _.doubled.notnull(), "id IS NOT NULL"],
 )
 def doubled(orders):
-    return orders.filter(orders.amount > 10).select(orders.id, doubled=orders.amount * 2)
+    return orders.filter(orders.amount > 10).select(
+        orders.id, doubled=orders.amount * 2
+    )
+
 
 expr = doubled(orders)
 print(doubled.report)
@@ -55,6 +61,7 @@ doesn't follow, sverify refuses it and reports what is known:
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.total > 5])
 def plus_one(orders):
     return orders.select(orders.id, total=orders.amount + 1)
+
 
 from sverify.errors import CompositionError, NotIncrementalError, VerificationError
 

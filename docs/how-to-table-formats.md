@@ -3,16 +3,24 @@
 The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
+import os
+
 import ibis
 import pyarrow as pa
 import sverify as sv
 from ibis import _
 from sverify.io import Changes, StaticSource
 
+# With DuckDB and Polars installed, a call that names no engine raises.
+os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
+
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+    name="orders",
 )
-orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+orders.apply(
+    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
+)  # now orders holds bob and cy
 from sverify.io import DeltaSink, DeltaSource
 ```
 
@@ -34,48 +42,80 @@ from sverify.engines import ENGINES
 from sverify.io import DeltaSink, DeltaSource
 
 lake = Path(mkdtemp())
-TXN = pa.schema([
-    pa.field("txn_id", pa.int64(), nullable=False),
-    pa.field("card_id", pa.int64(), nullable=False),
-    pa.field("merchant", pa.string()),
-    pa.field("amount_cents", pa.int64(), nullable=False),
-    pa.field("ts", pa.timestamp("us"), nullable=False),
-])
+TXN = pa.schema(
+    [
+        pa.field("txn_id", pa.int64(), nullable=False),
+        pa.field("card_id", pa.int64(), nullable=False),
+        pa.field("merchant", pa.string()),
+        pa.field("amount_cents", pa.int64(), nullable=False),
+        pa.field("ts", pa.timestamp("us"), nullable=False),
+    ]
+)
+
 
 def txns(*rows):
     return pa.Table.from_pylist([dict(zip(TXN.names, r)) for r in rows], schema=TXN)
 
+
 def at(minute):
     return dt.datetime(2026, 3, 2, 9, minute)
 
-write_deltalake(lake / "transactions",
-                txns((1, 10, "coffee", 450, at(0)), (2, 10, "coffee", 450, at(2)),
-                     (3, 11, "books", 2599, at(10))),
-                configuration={"delta.enableChangeDataFeed": "true"})
-DeltaTable(lake / "transactions").alter.add_constraint({"non_negative": "amount_cents >= 0"})
+
+write_deltalake(
+    lake / "transactions",
+    txns(
+        (1, 10, "coffee", 450, at(0)),
+        (2, 10, "coffee", 450, at(2)),
+        (3, 11, "books", 2599, at(10)),
+    ),
+    configuration={"delta.enableChangeDataFeed": "true"},
+)
+DeltaTable(lake / "transactions").alter.add_constraint(
+    {"non_negative": "amount_cents >= 0"}
+)
+
 
 @sv.transform(
-    requires={"transactions": [sv.unique("txn_id"), _.amount_cents >= 0,
-                               _.ts < dt.datetime(2100, 1, 1)]},
-    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn != _.duplicate_txn,
-             _.merchant.notnull(), _.amount_cents >= 0],
+    requires={
+        "transactions": [
+            sv.unique("txn_id"),
+            _.amount_cents >= 0,
+            _.ts < dt.datetime(2100, 1, 1),
+        ]
+    },
+    ensures=[
+        sv.unique("first_txn", "duplicate_txn"),
+        _.first_txn != _.duplicate_txn,
+        _.merchant.notnull(),
+        _.amount_cents >= 0,
+    ],
 )
 def duplicate_payments(transactions):
     a, b = transactions, transactions.view()
     return a.join(
         b,
-        (a.card_id == b.card_id) & (a.merchant == b.merchant)
-        & (a.amount_cents == b.amount_cents) & (a.txn_id != b.txn_id)
-        & (b.ts >= a.ts) & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
+        (a.card_id == b.card_id)
+        & (a.merchant == b.merchant)
+        & (a.amount_cents == b.amount_cents)
+        & (a.txn_id != b.txn_id)
+        & (b.ts >= a.ts)
+        & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
         & (b.ts <= a.ts + ibis.interval(minutes=5)),
-    ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant,
-             amount_cents=a.amount_cents)
+    ).select(
+        first_txn=a.txn_id,
+        duplicate_txn=b.txn_id,
+        merchant=a.merchant,
+        amount_cents=a.amount_cents,
+    )
+
 
 transactions = DeltaSource(str(lake / "transactions"))
 dups = transactions.pipe(duplicate_payments)  # proves the contract
 sink = DeltaSink(str(lake / "duplicate_payments"))
-stored = dups.write(sink)  # NOT NULL and CHECK constraints from `ensures`, the contract in the commit
-first = stored.refresh()   # checks the preconditions, computes, writes
+stored = dups.write(
+    sink
+)  # NOT NULL and CHECK constraints from `ensures`, the contract in the commit
+first = stored.refresh()  # checks the preconditions, computes, writes
 for p in first["duplicate_payments"].preconditions:
     print(p)
 # transactions: unique(txn_id) (checked on data)
@@ -86,13 +126,16 @@ for p in first["duplicate_payments"].preconditions:
 t = DeltaTable(lake / "transactions")
 write_deltalake(t, txns((4, 11, "books", 2599, at(13))), mode="append")
 t.delete("txn_id = 2")
-print(stored.refresh())  # the Change Data Feed v1→v3, the proved delta plans, one MERGE commit
+print(
+    stored.refresh()
+)  # the Change Data Feed v1→v3, the proved delta plans, one MERGE commit
 # duplicate_payments:
 #   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3
 # ...
 #   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted
 assert stored.to_arrow().to_pylist() == [
-    {"first_txn": 3, "duplicate_txn": 4, "merchant": "books", "amount_cents": 2599}]
+    {"first_txn": 3, "duplicate_txn": 4, "merchant": "books", "amount_cents": 2599}
+]
 
 for engine in ENGINES:  # the same rows on DuckDB and Polars
     again = duplicate_payments(transactions)
@@ -124,7 +167,8 @@ Where the history is gone, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta
 (CDF off, files vacuumed) it reads the whole snapshot at the new version,
 diffs it against the stored state, and recomputes the nodes that read the
-table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and
+table, so that refresh costs a full read. It recomputes the nodes that read
+the table when the difference is not empty. `refresh(audit=True)` also compares the batch with the new snapshot and
 each node with a recompute, each before its own commit (`AuditError`).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
@@ -191,12 +235,13 @@ positions in the driver. Read it on a local session, or compact the table.
 
 `requires` conditions are proved from schema nullability, Delta CHECK
 constraints and per-file statistics. The statistics are min/max of
-integers, doubles (only where the files count no NaN), dates and
-timestamps, and NULL counts. So a nullable column still proves
+integers, doubles, dates and timestamps, and NULL counts. A double's lower
+bound needs no NaN count; its upper bound needs files that count no NaN.
+Timestamps in UTC get bounds, and other zones do not. So a nullable column still proves
 `amount >= 0 OR amount IS NULL`. A batch only uses the statistics of the
 files it added.
 
-Strings, decimals and zoned timestamps get no bounds. Keys are always
+Strings, decimals and timestamps in a zone other than UTC get no bounds. Keys are always
 checked on the data, since neither format enforces them. A CHECK
 constraint the checker can't read, such as a regular expression, proves
 nothing and leaves the others in use. A precondition then checked on the
@@ -226,8 +271,9 @@ epoch writes nothing. If the first wrote the same state, the second's
 refresh reports "already committed". Otherwise the second raises
 `ConcurrentWriteError`, and its next refresh recovers.
 
-The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
-or table properties (Iceberg). The NOT NULL columns are those `ensures`
+The proved guarantees that SQL states become NOT NULL columns and CHECK
+constraints (Delta) or table properties (Iceberg). A key is recorded in the
+contract only, and `max_rows` is not recorded. The NOT NULL columns are those `ensures`
 states (`_.id.notnull()`) and those the proved report shows are never NULL
 (not nullable in `report.output`).
 
@@ -236,10 +282,14 @@ The contract is a `sverify.io.Contract`, under the key `sverify.contract`,
 in the format of
 [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json),
 which every 1.x release reads ([the formats](stability.md#the-formats)).
-A job that reads the table gets its preconditions from these records.
+A job that reads the table gets its preconditions from the table's
+constraints and statistics. It checks a key on the data, since the
+contract's record of it is descriptive.
 After the first write, `DeltaSink` MERGEs each change in one commit.
 `IcebergSink` writes each change as one snapshot of position delete files
-and a data file of the new rows. If a column is a list, struct or map, a
+and a data file of the new rows. A replacement of the whole table is a
+delete-all snapshot followed by the new rows, so the history holds an
+empty state between them. If a column is a list, struct or map, a
 change that deletes or updates a row replaces the table's rows instead.
 
 `IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")],
@@ -258,12 +308,13 @@ older versions used. `maintain()` does the same on demand.
 A batch whose data fits the old schema is read in that schema, and the
 report names the change. The data fits when the change adds columns or
 widens types whose values still fit. Otherwise the nodes reading the source
-are planned again and recomputed. A node with a contract is the exception,
-since its proof was for the old schema: `refresh` then raises `SchemaError`
-and changes nothing. A source with a declared `schema=` is stricter: any
-difference from it, an added column included, raises `SchemaError` on every
-refresh, and a column declared NOT NULL that the table allows to be NULL
-raises too.
+are planned again and recomputed. A node with a contract, that is a requirement or a guarantee, is the
+exception, since its proof was for the old schema: `refresh` then raises `SchemaError`
+and changes nothing. A source with a declared `schema=` is stricter: a
+difference in names or types from it, an added column included, raises
+`SchemaError` on every refresh, whatever the order of the columns, and a
+column declared NOT NULL that the table allows to be NULL raises too. A
+column declared nullable over a NOT NULL one is accepted.
 
 ## Using tables outside a table format
 
@@ -331,7 +382,9 @@ location = f"grpc://127.0.0.1:{log.port}"
 
 def send(rows):
     batch = pa.table(rows)
-    writer, _ = fl.connect(location).do_put(fl.FlightDescriptor.for_path("samples"), batch.schema)
+    writer, _ = fl.connect(location).do_put(
+        fl.FlightDescriptor.for_path("samples"), batch.schema
+    )
     writer.write_table(batch)
     writer.close()
 
@@ -365,8 +418,11 @@ A source of your own resumes too if it implements `restore(cursor)`
 A Delta source resumes from its version:
 
 ```python
-restarted = DeltaSource(str(lake / "transactions")).pipe(duplicate_payments).write(
-    DeltaSink(str(lake / "duplicate_payments")))
+restarted = (
+    DeltaSource(str(lake / "transactions"))
+    .pipe(duplicate_payments)
+    .write(DeltaSink(str(lake / "duplicate_payments")))
+)
 print(restarted.refresh())
 # duplicate_payments:
 #   resumed from .../duplicate_payments@v3
