@@ -891,10 +891,10 @@ def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="the system sets no zone by variable")
-def test_a_sources_condition_reads_the_hosts_time_zone(monkeypatch):
-    """`filter_rows` runs on a connection of its own, as before it moved to
-    DuckDB's package. The process's database is at UTC, where this keeps both
-    rows (#5677 asks which it should be)."""
+def test_a_sources_condition_reads_utc_whatever_the_hosts_time_zone(monkeypatch):
+    """`filter_rows` runs on a connection of its own with the time zone UTC, on any host:
+    both rows are on or after midnight UTC, though one lies before it in New York
+    (#5677, ruling 581)."""
     import datetime as dt
 
     from sverify.io._common import filter_rows
@@ -905,7 +905,7 @@ def test_a_sources_condition_reads_the_hosts_time_zone(monkeypatch):
         with monkeypatch.context() as m:
             m.setenv("TZ", "America/New_York")
             time.tzset()
-            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts[1:]
+            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts
     finally:
         time.tzset()
 
