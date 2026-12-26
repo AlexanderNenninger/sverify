@@ -89,8 +89,9 @@ PARTS = [
 
 def test_date_part_is_the_references() -> None:
     """`date_part`'s hooks: `dow` from `dayofweek`, the week and day of the
-    year, and the second, millisecond and microsecond from `extract(SECOND)`."""
-    ts = T.ts
+    year, and the second, millisecond and microsecond from `extract(SECOND)`.
+    A DATE's parts go through them too."""
+    ts, day = T.ts, T.ts.date()
     _agree(
         T.select(
             "i",
@@ -100,6 +101,9 @@ def test_date_part_is_the_references() -> None:
             s=ts.second(),
             ms=ts.millisecond(),
             us=ts.microsecond(),
+            day_dow=day.day_of_week.index(),
+            day_doy=day.day_of_year(),
+            day_w=day.week_of_year(),
         ),
         "t",
         _instants(PARTS),
@@ -130,6 +134,8 @@ def _truncations() -> ibis.Table:
 
 def test_date_trunc_is_the_references() -> None:
     _agree(_truncations(), "t", _instants(EDGES))
+    days = {f"d{n}": T.ts.date().truncate(u) for n, u in enumerate(UNITS[:5])}
+    _agree(T.select("i", **days), "t", _instants(EDGES))
 
 
 def test_date_trunc_reads_no_session_time_zone() -> None:

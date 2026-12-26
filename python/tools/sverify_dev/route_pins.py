@@ -78,6 +78,7 @@ def catalogue_report(q: Any, schemas: dict[str, Any]) -> Any:
         return _refusal(e)
 
 
+@functools.cache
 def _reports() -> list[tuple[str, Any]]:
     """`(id, report)` for every catalogue query and coverage case that verifies, or
     `(id, message)` where `verify` refuses it."""

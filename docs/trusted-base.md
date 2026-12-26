@@ -221,6 +221,8 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.datePart` | `date_part`, `time_part` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
 | Spark | `UnFn.dateTrunc` | `date_trunc` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
+| Spark | `UnFn.dayPart` | `date_part` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
+| Spark | `UnFn.dayTrunc` | `date_trunc` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
 | Spark | `UnFn.addMonths` | `add_months` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
 | Spark | `UnFn.timeOfDay` | `time_add` | [spark-time-type](../engines/spark/facts/spark-time-type.json) | the same |
 | Spark | `BinFn.ipow` | `int_pow`, `int_pow_var`, `int_product` | [spark-int-pow](../engines/spark/facts/spark-int-pow.json) | `engines/spark/tests/test_spark_renderings.py` |

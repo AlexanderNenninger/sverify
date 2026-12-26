@@ -150,6 +150,9 @@ def Lowering.sparkRenderings : List Rendering :=
     { construct := "UnFn.datePart", hook := "date_part, time_part",
       facts := ["spark-temporal-renderings"], test },
     { construct := "UnFn.dateTrunc", hook := "date_trunc", facts := ["spark-temporal-renderings"], test },
+    -- The parts and truncations of a DATE, by the same hooks.
+    { construct := "UnFn.dayPart", hook := "date_part", facts := ["spark-temporal-renderings"], test },
+    { construct := "UnFn.dayTrunc", hook := "date_trunc", facts := ["spark-temporal-renderings"], test },
     { construct := "UnFn.addMonths", hook := "add_months", facts := ["spark-temporal-renderings"], test },
     { construct := "UnFn.timeOfDay", hook := "time_add", facts := ["spark-time-type"], test },
     { construct := "BinFn.ipow", hook := "int_pow, int_pow_var, int_product",
