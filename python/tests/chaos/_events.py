@@ -17,8 +17,8 @@ After every refresh, each table it was asked for is right; if the refresh
 raised, each is right or as it was. Right is what the rows give in plain
 Python (`Timeline.want`), not in sverify. That is a fresh build, except where
 the source no longer has a row that a table was built from: a query source
-that drops old rows, or final time buckets (`sv.arrives_within`). There the
-table keeps what it had.
+that drops old rows, or final time buckets (`sv.arrives_within`) in a
+`DeltaSink`, which keeps them. There the table keeps what it had.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
-from deltalake.exceptions import CommitFailedError
+from deltalake.exceptions import CommitFailedError, DeltaError
 from deltalake.schema import Field, PrimitiveType
 from hypothesis import strategies as st
 from ibis import _
@@ -45,6 +45,7 @@ from _ledger import Violation, bag_outcome
 from sverify.errors import ConcurrentWriteError, PreconditionError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, from_query, sink_from
 from sverify.nodes import SinkKept
+from sverify.plan_json import Unsupported
 
 SourceKind = Literal["query", "delta", "iceberg"]
 SinkKind = Literal["delta", "iceberg", "callback"]
@@ -330,7 +331,7 @@ class Timeline:
         it was built from that the source no longer returns."""
         gone = {r.k: r for r in self.expired}
         have = self.built_from.get(node, {})
-        keeps = self.source_kind == "query" or node == "hourly"
+        keeps = self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
         return [*self.rows, *(r for k, r in gone.items() if keeps and k in have)]
 
     def want(self, node: str) -> Counter:
@@ -617,6 +618,11 @@ class Known:
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
 
 
+def _two_jobs(script: list[Event]) -> bool:
+    refreshes = [x for x in script if isinstance(x, Refresh)]
+    return any(x.job == 1 or (x.fault and x.fault.other_job) for x in refreshes)
+
+
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
@@ -649,9 +655,9 @@ OPEN = {
     5766: Known(
         "delta",
         (Change("arrive", 1), Refresh(1), Change("arrive", 1), Maintain(0, "compact"), Restart()),
-        # From a query source, the job stops instead: the table has rows twice.
+        # Or the job stops, since the table isn't what its state says.
         lambda script, e: (
-            isinstance(e, Violation | SinkKept)
+            isinstance(e, Violation | SinkKept | DeltaError)
             and any(isinstance(x, Maintain) and x.between for x in script)
         ),
     ),
@@ -666,10 +672,37 @@ OPEN = {
         ),
         lambda script, e: isinstance(e, Violation) and e.invariant == COUNTED,
     ),
+    5793: Known(
+        "delta",
+        (Change("arrive", 1), Change("vacuum"), Change("add_column"), Refresh(), Restart()),
+        lambda script, e: isinstance(e, SinkKept) and Change("add_column") in script,
+    ),
+    5812: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
+        # The same for a table created again, once #5729 is fixed.
+        lambda script, e: (
+            isinstance(e, PreconditionError)
+            and "arrives_within" in str(e)
+            and any(Change(how) in script for how in ("vacuum", "create_again"))
+        ),
+    ),
+    5864: Known(
+        "delta",
+        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
+        lambda script, e: (
+            isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
+        ),
+    ),
     6026: Known(
         "delta",
         (Change("create_again"), Refresh(fault=Fault("delta.txn", "after"))),
         lambda script, e: isinstance(e, FileNotFoundError),
+    ),
+    6041: Known(
+        "delta-polars",
+        (Change("spoil"), Change("add_column"), Restart(), Refresh()),
+        lambda script, e: isinstance(e, Unsupported) and Change("add_column") in script,
     ),
 }
 

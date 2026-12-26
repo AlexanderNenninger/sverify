@@ -9,6 +9,9 @@ description: Run the chaos suite (python/tests/chaos/, crash injection into pipe
 and SIGKILLs at each step of a refresh, an S3 outage (moto behind a proxy),
 sources that change or vanish, and racing writers. Its tests carry the
 `chaos` marker, which only `-m chaos` selects, so `qa` and CI leave it out.
+A few short tests marked `in_ci` run with the other tests instead: fixed
+orders of events (`_events.py`), and the events of each issue that file
+lists. When you fix an issue in its `OPEN` list, move the entry to `FIXED`.
 It spawns many processes, so run it on homelab, in the background and
 capped, so that a QA run can go alongside it:
 
