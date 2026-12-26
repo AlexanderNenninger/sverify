@@ -474,8 +474,8 @@ Where a join reads two subqueries, the first gives a `float32` column and the se
 the same position (and an otherwise equal computed column), a report can still say proved for `sum`, `mean` and `std`
 in Ibis, or a cast to `DECIMAL` in Ibis and in SQL, of the `float32` column; the run then stops with a refusal, and no
 rows come out
-([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. We ran it with DuckDB,
-not with Polars or Spark.
+([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. In SQL, `sum(x::DOUBLE)` and
+`avg(x::DOUBLE)` give the right rows in either order. We ran it with DuckDB, not with Polars or Spark.
 
 ### Other known issues
 
