@@ -2248,6 +2248,70 @@
    {
     "choice": {
      "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-nan-order"
+    ],
+    "rerun_issue": 1985,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-R14"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-R11"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "TIE_TO_EVEN"
      ],
      "default": [
@@ -3349,6 +3413,26 @@
    {
     "choice": {
      "behaviours": [
+      "LEAST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refused",
+    "evidence": "tested",
+    "facts": [
+     "polars-list-order-2"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "note": "Polars sorts a NULL element of a list or a struct least (polars-list-order-2), where the portable semantics sorts it greatest: sort keys with lists or structs are not supported on Polars (#3004, #3098).",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "SEQUENTIAL",
       "ANY"
      ],
@@ -4216,6 +4300,51 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_polars",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "polars-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-nan-order"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-zero-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
     "version": "2.2.0"
    },
    {
@@ -5224,6 +5353,24 @@
     "evidence": "proved",
     "facts": [],
     "group": "agg.order",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "choose",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "rel.sort",
     "option": "list_null_order",
     "q": {},
     "shim": null,
@@ -6279,6 +6426,26 @@
    {
     "choice": {
      "behaviours": [
+      "LEAST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refused",
+    "evidence": "tested",
+    "facts": [
+     "spark-list-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "note": "Spark sorts a NULL element of a list least (spark-list-order), where the portable semantics sorts it greatest: the spark writer does not write sort keys with lists yet (#3004).",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "ANY"
      ],
      "kind": "oneOf"
@@ -7270,6 +7437,51 @@
      "spark-zero-order"
     ],
     "group": "rel.keys",
+    "issue": 2544,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-nan-order"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-zero-order"
+    ],
+    "group": "rel.sort",
     "issue": 2544,
     "option": "zero_sign",
     "q": {},
@@ -9522,6 +9734,78 @@
     }
    },
    {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-R14"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "list_null_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-R11"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": null,
     "option": "sum_order",
     "row": {
@@ -10873,6 +11157,78 @@
    },
    {
     "group": "agg.order",
+    "option": "list_null_order",
+    "row": {
+     "class": "refused",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-list-order-2"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-zero-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
     "option": "list_null_order",
     "row": {
      "class": "refused",
@@ -13178,6 +13534,78 @@
     }
    },
    {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-zero-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "list_null_order",
+    "row": {
+     "class": "refused",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-list-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "cast.num",
     "option": "float_to_int",
     "row": {
@@ -14957,7 +15385,10 @@
   ],
   "rel.sort": [
    "null_order",
-   "clustered"
+   "clustered",
+   "nan_order",
+   "zero_sign",
+   "list_null_order"
   ],
   "win.agg": [
    "window_sum_algo"

@@ -579,9 +579,20 @@ Sverify's words claim no more than these theorems give
   orders it greatest. So their writers refuse a sort key that holds a list:
   in an `ORDER BY`, a window's order or an ordered aggregate
   ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)).
-  Under `semantics="polars"`, `"spark"` or `"substrait"`, the order of lists
-  is not the portable profile's. There the checker proves nothing of such a plan
-  (`Epsilon.listSortKey`).
+
+- The options of a sort key's order. The core sorts by one fixed order, `Value.le`,
+  under every table, so no theorem has a hypothesis on how a profile orders NaN
+  and the zeros of a double key, or a NULL element of a list key. The hypotheses
+  of the statements are the options in `Rel.reads`. For a sort, those are where
+  NULL keys go and `clustered`. The checker adds a condition of its own by the
+  kinds of the keys (`Epsilon.sortKeyReads`): `nan_order` and `zero_sign` where a
+  key may hold a double, and `list_null_order` where it may hold a list or a
+  struct. A key of unknown kind counts as both. The condition only withholds
+  verdicts: the report names these options among those the plan depends on, and
+  under a profile whose table differs from the portable one at any of them, the
+  checker proves nothing of the plan. That is so for lists under
+  `semantics="polars"` and `"spark"`, and for doubles and lists under
+  `"substrait"`.
 
 - The size hypothesis. It bounds three sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's

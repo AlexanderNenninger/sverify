@@ -61,6 +61,8 @@ def Profile.spark.table : ProfileTable where
     -- Left open until the scope narrows to list arguments (ruling 171): a refused row for the
     -- facts' LEAST (spark-list-order, polars-list-order) would refuse every MIN and MAX, integer ones too.
     (none, "list_null_order", .loose ["NULL", "GREATEST", "LEAST"]),
+    -- A sort reads it by its keys' kinds, so the facts' LEAST can be stated (ruling 561).
+    (some "rel.sort", "list_null_order", .oneOf ["LEAST"]),
     -- Partials per task, merged in the order the tasks finish.
     (none, "sum_order", .oneOf ["ANY"]),
     -- A whole partition at once, a growing frame by a running sum, any other
@@ -163,6 +165,12 @@ def Profile.spark.obs : ObsTable := [
   -- At its keys the zeros are one at inner, left, semi and anti joins, `GROUP BY`, `DISTINCT`
   -- and `PARTITION BY`, and a group key comes out `0.0` (spark-float-keys, ruling 309 K3).
   (some "rel.keys", "zero_sign", (ObsRow.native ["spark-float-keys", "spark-zero-order"]).tracking 2544),
+  -- A sort key: NaN above every number, the zeros peers, a list's NULL element least.
+  (some "rel.sort", "nan_order", (ObsRow.native ["spark-nan-order"]).tracking 2544),
+  (some "rel.sort", "zero_sign", (ObsRow.native ["spark-zero-order"]).tracking 2544),
+  (some "rel.sort", "list_null_order", ({ ObsRow.native ["spark-list-order"] with
+    cls := .refused
+    note := "Spark sorts a NULL element of a list least (spark-list-order), where the portable semantics sorts it greatest: the spark writer does not write sort keys with lists yet (#3004)." }).tracking 2544),
   -- A double or decimal to integer cast truncates natively
   -- (spark-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["spark-cast-double-to-int"]).proved
@@ -305,6 +313,7 @@ facts pin. -/
 def Profile.spark.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "rel.keys") "zero_sign" ["spark-float-keys", "spark-zero-order"],
+  rerunExactOn (some "rel.sort") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "time.arith") "date_range" ["spark-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],

@@ -220,7 +220,7 @@ option without a row would refuse every plan that reads it (`ProfileTable.within
 def EngineProfile.answersAll (e : EngineProfile) : Bool :=
   (Functions.groups.flatMap fun (g, os) => os.map fun o => (g, o, ([] : List Behaviour))).all
       (!e.table.refuses ·) &&
-    (keyReads ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
+    (keyReads ++ sortKeyOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
       ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
 
 /-- Both checks of this repository's engines, decided by the kernel at once:

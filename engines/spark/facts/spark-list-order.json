@@ -23,6 +23,14 @@
         "list"
       ],
       "evidence": "probe"
+    },
+    {
+      "group": "rel.sort",
+      "option": "list_null_order",
+      "types": [
+        "list"
+      ],
+      "evidence": "probe"
     }
   ],
   "constructs": [
@@ -45,7 +53,7 @@
     "Inside an array, `sort_array` puts NULLs first ascending and last descending; `array_sort` puts them last."
   ],
   "reference": "`list_null_order`: NULL where a NULL element decides `<`, and `GREATEST` in `ORDER BY` (#207). Spark orders the NULL element lowest in both, so a writer refuses or rewrites list comparisons where an element may be NULL.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

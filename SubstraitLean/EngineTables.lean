@@ -124,11 +124,16 @@ def choosesMember (o : String) : Bool :=
   (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
+/-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+def planOptions : List (String × String) :=
+  relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
+
 #guard (options.map (·.id)).filter choosesMember == ["zero_sign", "round_zero_sign", "nan_kind"]
 -- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
 -- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
 #guard builtinEngines.all fun E =>
-  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).all fun (g, o) =>
+  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ planOptions).all fun (g, o) =>
     !choosesMember o || (E.rerunAt? g o).isSome
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
@@ -148,10 +153,10 @@ example : builtinEngines.all (·.elemBounded) := by decide +kernel
 variable [Boxes.Ambient]
 example : builtinEngines.all (·.rowsWf) := by decide +kernel
 
-/-- The relational options a plan reads (`relationalReads`), by group. -/
+/-- `planOptions`, by group. -/
 def relationsJson : Lean.Json :=
-  Lean.Json.mkObj <| (relationalReads.map (·.1)).eraseDups.map fun g =>
-    (g, Lean.toJson ((relationalReads.filter (·.1 == g)).map (·.2)))
+  Lean.Json.mkObj <| (planOptions.map (·.1)).eraseDups.map fun g =>
+    (g, Lean.toJson ((planOptions.filter (·.1 == g)).map (·.2)))
 
 open Lean (Json toJson) in
 /-- `substrait-check --options`: the options, the groups' options and the

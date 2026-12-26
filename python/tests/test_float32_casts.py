@@ -117,6 +117,7 @@ NO_FLOAT = {
     "nothing in a plan: the checker's own": "nanvl sverify_decimal_div sverify_pair "
     "sverify_raise sverify_split_first",
     "a FLOAT, for a list, which has no cast to DOUBLE": "array_agg",
+    "a value that may hold a double, until #348": "list_contains list_position",
 }
 
 

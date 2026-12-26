@@ -24,6 +24,21 @@
         "fp32"
       ],
       "evidence": "engine_test"
+    },
+    {
+      "group": "rel.sort",
+      "option": "zero_sign",
+      "types": [
+        "fp64"
+      ]
+    },
+    {
+      "group": "rel.sort",
+      "option": "zero_sign",
+      "types": [
+        "fp32"
+      ],
+      "evidence": "source"
     }
   ],
   "constructs": [

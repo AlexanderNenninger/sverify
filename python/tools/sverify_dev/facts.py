@@ -47,6 +47,7 @@ ROOT = REPO / "engines"
 SCHEMA = ROOT / "fact.schema.json"
 AREAS = ROOT / "areas.json"
 FUNCTIONS = REPO / "core" / "Sverify" / "Core" / "Functions.lean"
+TRANSFER = ROOT / "Sverify" / "Engines" / "Transfer.lean"
 
 #: The kinds of evidence, weakest first.
 EVIDENCE = ("docs", "source", "engine_test", "probe", "fuzz", "proof")
@@ -82,6 +83,7 @@ GROUP_TYPES: dict[str, tuple[str, ...]] = {
     "agg.var": ("i64", "fp64", "decimal"),
     "agg.stat": ("i64", "fp64", "decimal"),
     "agg.order": (*_FLOATS, "list"),
+    "rel.sort": (*_FLOATS, "list"),
     "agg.quant": ("i64", "fp64", "decimal"),
     # A decimal to a smaller scale, and a double to a decimal (ruling 278).
     "cast.dec": ("decimal", "fp64"),
@@ -178,14 +180,29 @@ def types_of(group: str, option: str) -> tuple[str, ...]:
     return tuple(t for t in family if t in narrow) or family
 
 
+def sort_options(transfer: Path = TRANSFER) -> dict[str, list[str]]:
+    """The options of a sort key's order, by group: `sortKeyOptions` of `Transfer.lean`,
+    read from the source as `groups` is."""
+    text = transfer.read_text(encoding="utf-8")
+    block = text[text.index("def sortKeyOptions") :]
+    found: dict[str, list[str]] = {}
+    for g, o in re.findall(
+        r'\("([a-z0-9.]+)", "([a-z0-9_]+)", \[\]\)', block[: block.index("\n\n")]
+    ):
+        found.setdefault(g, []).append(o)
+    if not found:
+        raise ValueError(f"no sort key options in {transfer}")
+    return found
+
+
 Row = tuple[str, str, str]
 
 
 def rows(root: Path = ROOT, functions: Path = FUNCTIONS) -> list[Row]:
     """The rows of the engine choice tables, (group, option, type): every
-    group's options at its types, then the checklist's options no group
-    takes and `RELATION_OPTIONS`, under `NO_GROUP`."""
-    by_group = groups(functions)
+    group's options at its types, a sort key's (`sort_options`), then the
+    checklist's options no group takes and `RELATION_OPTIONS`, under `NO_GROUP`."""
+    by_group = groups(functions) | sort_options()
     found = [(g, o, t) for g, opts in by_group.items() for o in opts for t in types_of(g, o)]
     grouped = {o for opts in by_group.values() for o in opts}
     areas = json.loads((root / AREAS.name).read_text())["areas"]

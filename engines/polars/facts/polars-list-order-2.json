@@ -10,7 +10,8 @@
   ],
   "rows": [
     {"group": "list.order", "option": "list_null_order", "types": ["list"]},
-    {"group": "agg.order", "option": "list_null_order", "types": ["list"]}
+    {"group": "agg.order", "option": "list_null_order", "types": ["list"]},
+    {"group": "rel.sort", "option": "list_null_order", "types": ["list"]}
   ],
   "constructs": [
     "sort",

@@ -39,6 +39,15 @@
         "fp64"
       ],
       "evidence": "probe"
+    },
+    {
+      "group": "rel.sort",
+      "option": "nan_order",
+      "types": [
+        "fp32",
+        "fp64"
+      ],
+      "evidence": "engine_test"
     }
   ],
   "constructs": [

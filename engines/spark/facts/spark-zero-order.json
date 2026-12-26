@@ -39,6 +39,22 @@
         "fp32"
       ],
       "evidence": "probe"
+    },
+    {
+      "group": "rel.sort",
+      "option": "zero_sign",
+      "types": [
+        "fp64"
+      ],
+      "evidence": "probe"
+    },
+    {
+      "group": "rel.sort",
+      "option": "zero_sign",
+      "types": [
+        "fp32"
+      ],
+      "evidence": "source"
     }
   ],
   "constructs": [
