@@ -9,6 +9,8 @@ requires-python = ">=3.12"
 dependencies = [
     # Released with sverify, at its version, as sverify-spark is.
     "sverify==0.13.0.dev0",
+    # Reads SQL queries and conditions, without DuckDB itself (#3396).
+    "sverify-duckdb==0.13.0.dev0",
 ]
 
 [project.optional-dependencies]

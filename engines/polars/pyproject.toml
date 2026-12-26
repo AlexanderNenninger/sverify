@@ -23,6 +23,8 @@ dependencies = [
     # Released with sverify, at its version (#1189;
     # .claude/skills/release-sverify/SKILL.md bumps both).
     "sverify==0.13.0.dev0",
+    # Reads SQL queries and conditions, without DuckDB itself (#3396).
+    "sverify-duckdb==0.13.0.dev0",
 ]
 
 [project.optional-dependencies]

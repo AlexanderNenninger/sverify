@@ -5,7 +5,7 @@ applies the transform.
 not proved; `run` applies the transform, which checks the preconditions on the
 data. CI runs the same proof with `sverify check docs/templates/orchestrators/orders.py`.
 
-Needs `pip install apache-airflow sverify`.
+Needs `pip install apache-airflow 'sverify[duckdb]'`.
 """
 
 from __future__ import annotations

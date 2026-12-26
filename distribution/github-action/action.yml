@@ -14,8 +14,8 @@ inputs:
     description: "What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build."
     default: ""
   extras:
-    description: Extras of the package, such as delta,iceberg.
-    default: ""
+    description: Extras of the package, such as duckdb,delta,iceberg. An engine's extra brings the reader for SQL queries and conditions, which needs none for Ibis expressions.
+    default: duckdb
   timeout:
     description: Seconds for proof, planning and checking of each target (sverify's default is 30; 0 turns it off).
     default: "30"
