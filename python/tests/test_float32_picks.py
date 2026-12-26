@@ -6,6 +6,8 @@ FLOAT beside it.
 """
 
 import json
+from collections.abc import Callable
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -28,6 +30,8 @@ LISTS = {
     "l": pa.list_(pa.float32()),
     "ll": pa.list_(pa.list_(pa.float32())),
     "m": pa.list_(pa.float64()),
+    "mm": pa.list_(pa.list_(pa.float64())),
+    "s": pa.struct([("x", pa.float64())]),
 }
 TABLES = {"t": pa.schema(list(COLUMNS.items()))}
 
@@ -192,9 +196,68 @@ def test_an_element_known_to_be_a_double_goes_through():
     sv.verify(alone.select(r=alone.m[0].round(2)), on_inferred="ignore")
 
 
-def test_an_element_of_a_double_list_beside_a_float_is_refused_for_now():
-    """A list column's elements have no width yet, so the refusal asks for a cast (ruling 551,
-    amendment B; #5859). When they have one, turn this into an acceptance."""
+#: Elements of DOUBLE lists whose width the parser knows: a list column's, however it is read.
+DOUBLES = {
+    "an element": lambda t: t.select(t.f, v=t.m[0]),
+    "without the FLOAT": lambda t: t.select(v=t.m[0]),
+    "a cast that Ibis drops": lambda t: t.select(v=t.m[0].cast("float64")),
+    "unnested": lambda t: t.unnest("m").select(v=ibis._.m),
+    "collected again": lambda t: t.group_by("k").agg(l=t.m[0].collect()).select(v=ibis._.l[0]),
+}
+
+
+@pytest.mark.parametrize("name", DOUBLES)
+def test_an_element_of_a_double_list_beside_a_float_goes_through(name):
+    query = DOUBLES[name](lists("m"))
+    sv.verify(query.select(r=query.v.round(2)), on_inferred="ignore")
+
+
+def test_a_double_list_beside_a_float_goes_through_in_a_lambda_and_in_sql():
     t = lists("m")
-    with pytest.raises(UnsupportedError, match="which may be a FLOAT"):
-        sv.verify(t.select(t.f, r=t.m[0].round(2)), on_inferred="ignore")
+    sv.verify(t.select(r=t.m.map(lambda x: x.round(2))), on_inferred="ignore")
+    tables = {"t": pa.schema([("f", pa.float32()), ("m", LISTS["m"])])}
+    for element in ("m[1]", "m[1]::DOUBLE"):
+        sv.verify(f"SELECT round({element}, 2) AS r FROM t", tables=tables, on_inferred="ignore")
+
+
+#: DOUBLEs whose width the parser doesn't know yet (#5859).
+UNKNOWN: dict[str, Callable[[Any], Any]] = {
+    "a nested list's": lambda t: t.mm[0][0],
+    "a filtered list's": lambda t: t.m.filter(lambda x: x > 0)[0],
+    "a concatenated list's": lambda t: (t.m + t.m)[0],
+    "a flattened list's": lambda t: t.mm.flatten()[0],
+    "a struct's": lambda t: t.s.x,
+    "one beside a constant": lambda t: ibis.array([0, t.d])[1],
+    "one beside a FLOAT": lambda t: ibis.array([ibis.literal(0.5), t.f])[1],
+}
+
+
+@pytest.mark.parametrize("name", UNKNOWN)
+def test_a_double_of_unknown_width_beside_a_float_goes_through_once_stored(name):
+    """A cast to `float64` is none in Ibis. A column of another table has a width. When the
+    parser knows one of these, turn its refusal into an acceptance."""
+    value = UNKNOWN[name](lists("m", "mm", "s"))
+    for v in (value, value.cast("float64")):
+        with pytest.raises(UnsupportedError, match="stored as a column of another table"):
+            sv.verify(v.round(2).name("r").as_table(), on_inferred="ignore")
+    stored = value.name("v").as_table()
+    sv.verify(stored, on_inferred="ignore")
+    after = ibis.table(ibis.schema({"f": "float32", "v": stored.schema()["v"]}), name="stored")
+    sv.verify(after.select(r=after.v.round(2)), on_inferred="ignore")
+
+
+#: A literal in first position, which has no type of its own in the parser.
+LITERAL_FIRST: dict[str, Callable[[Any], Any]] = {
+    "greatest": lambda t: ibis.greatest(0, t.f),
+    "least": lambda t: ibis.least(9, t.f),
+    "a constant beside it": lambda t: ibis.greatest(0.5, t.f),
+    "a NULL": lambda t: ibis.greatest(ibis.null("float32"), t.f),
+    "a float32 list": lambda t: ibis.array([ibis.literal(0.5, "float32"), t.f])[1],
+}
+
+
+@pytest.mark.parametrize("name", LITERAL_FIRST)
+def test_a_float_behind_a_literal_is_refused(name):
+    t = lists()
+    with pytest.raises(UnsupportedError, match="FLOAT"):
+        sv.verify(t.select(r=LITERAL_FIRST[name](t).round(2)), on_inferred="ignore")

@@ -987,7 +987,7 @@ def floatArg (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (j 
   if w == 32 then some "FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
   else if w == element && fns.contains floatMark then
     some ("a list's or a struct's element, which may be a FLOAT (fp32) here, is not modelled; " ++
-      "cast the element to DOUBLE first")
+      "cast a FLOAT to DOUBLE first; a DOUBLE passes once it is stored as a column of another table")
   else none
 
 /-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
