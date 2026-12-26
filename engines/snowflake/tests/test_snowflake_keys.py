@@ -70,8 +70,8 @@ def test_a_distinct_aggregate_grouped_by_a_double_counts_a_value_once(fn: str, b
     sql = _sql(T.group_by(by).aggregate(r=getattr(arg, fn)()), distinct=True)
     partition = re.search(r"PARTITION BY (.*?) ORDER BY", sql)
     assert partition, sql
-    # The group's double, and the argument where it is one.
-    assert len(re.findall(KEY, partition[1])) == (2 if fn == "count" else 1), sql
+    # The group's double, and the argument where it is one: a mean averages doubles.
+    assert len(re.findall(KEY, partition[1])) == (1 if fn == "sum" else 2), sql
 
 
 def test_other_keys_and_the_columns_stay_as_they_are() -> None:
