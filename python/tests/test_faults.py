@@ -162,6 +162,8 @@ def test_an_older_reader_of_a_newer_record_finds_the_write_by_the_texts_digest()
     """A release that does not know a field drops it when it parses the
     record (0.12.1 does), and Iceberg names the write by the text's digest."""
     pytest.importorskip("pyiceberg")
+    from pyiceberg.table.snapshots import Operation, Summary
+
     from sverify.io.iceberg import EPOCH, PLAN, WRITE, _digest, _write_of
 
     text = json.dumps(
@@ -174,7 +176,7 @@ def test_an_older_reader_of_a_newer_record_finds_the_write_by_the_texts_digest()
     older = Contract(
         node="n", plan="p", sources={"t": 1}, epoch=1, not_null=[], checks={}, unique=[]
     )
-    summary = {PLAN: "p", EPOCH: "1", WRITE: _digest(text)}
+    summary = Summary(Operation.APPEND, **{PLAN: "p", EPOCH: "1", WRITE: _digest(text)})
     assert _write_of(older, text)(summary) == summary
     assert _write_of(older)(summary) is None  # hashed from what it kept: not the write
 

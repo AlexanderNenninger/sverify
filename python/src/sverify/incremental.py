@@ -1906,17 +1906,17 @@ class IncrementalView:
         """The engine gives a column of the view another type than its query
         states (`_stated`)."""
         self._uncompared: str | None = None
+        """Where the view's state was resumed from, until an audit compares it
+        with its recomputation (`_compare_resumed`); None for a state computed
+        here, or compared already."""
         self.unchecked_faults: list[str] = []
+        """The faults of earlier releases the table may still have
+        (`_faults.MARK`): cleared by an audit that compared it whole."""
         self.faults_cleared = False
         """Whether an audit cleared marks the sink's record still carries: the
         next commit writes the record again (`Sink._commit`)."""
         self._marked_at: str | None = None
         """The location of the record `unchecked_faults` came from."""
-        """The faults of earlier releases the table may still have
-        (`_faults.MARK`): cleared by an audit that compared it whole."""
-        """Where the view's state was resumed from, until an audit compares it
-        with its recomputation (`_compare_resumed`); None for a state computed
-        here, or compared already."""
         self._open_engine = False
         """The resumed state came from another engine and the plan leaves a
         value open: a recomputation here may differ within that openness, so
