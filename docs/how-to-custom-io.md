@@ -193,7 +193,7 @@ A sink that can apply a change writes `inserts` and `deletes` unless `replace` i
 
 The default `contract()` remembers what this process wrote, so a restarted job would write again. Read the contract back from the sink, as `JsonLinesSink` does, to hold across restarts.
 
-If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the error reaches the caller, and the next refresh writes the whole table.
+If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the refresh reads the sink and the sources again and tries a second time. If that write fails too, or the sink holds another plan's state, the error reaches the caller.
 
 ### Keeping retired rows
 
@@ -217,7 +217,7 @@ Two jobs that read the same source each number their own reads, so version 2 of 
 
 Sverify records the cursor as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. For any other cursor, such as a duration, it compares the table's contents instead, which reads the whole table at each write.
 
-If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
+If the other job writes while a refresh is running, the refresh writes nothing, reads the sink and the sources again and tries once more. If the other job writes again in that time, the refresh raises `ConcurrentWriteError`; refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
 
 A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
 
@@ -305,7 +305,7 @@ for use in stored.credentials():
 - `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
-- `ConcurrentWriteError`: another process committed to the sink first. The next refresh writes the whole table.
+- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. Nothing was written. Refresh again.
 - A node that reads the source when you build it: pass `schema=` to the source.
 
 ## Next

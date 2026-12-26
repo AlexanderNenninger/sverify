@@ -80,7 +80,7 @@ def test_a_reader_that_is_gone_holds_nothing():
 
     a, b = Reader(), Reader()
     for v in (1, 2, 3):
-        log.add(v, f"c{v}")
+        log = log.plus(v, f"c{v}")
     log.consumed(b, 1)
     log.consumed(a, 3)
     assert [v for v, _ in log.entries] == [1, 2, 3]

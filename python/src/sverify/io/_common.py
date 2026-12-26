@@ -523,9 +523,10 @@ class Contract:
     unique: list[list[str]]
     digests: dict[str, str] = field(default_factory=dict)
     """Content digest of each static table (`StaticSource`) the node read,
-    and of each source that cannot restore (`Source` without `restore`), at
-    its version in `sources`: their versions do not tell contents apart
-    across processes (#889, #965)."""
+    of each source that cannot restore (`Source` without `restore`), and of
+    each stored node whose sink cannot be read back, at its version in
+    `sources`: their versions do not tell contents apart across processes
+    (#889, #965, #6086)."""
     cursors: dict[str, Any] = field(default_factory=dict)
     """The cursor of each source the node read whose cursors last across
     processes (`sverify.io.Source.restore`), at its version in `sources`, as
@@ -659,11 +660,14 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
     read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
-    committed, and the sink keeps the other writer's state; the next refresh
-    replaces it with this process's state, or skips if the sink already holds
-    it."""
+    committed, and the sink keeps the other writer's state. A refresh tries
+    twice, reading the sink and the sources again, before it raises this, but
+    once where the other state is another plan's. The next refresh writes this
+    process's state, or skips if the sink already holds it."""
 
     code = "concurrent_write"
+    _another_plan = False
+    """Whether another plan committed: the refresh doesn't try again."""
 
 
 @dataclass(kw_only=True)

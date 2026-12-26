@@ -212,7 +212,7 @@ def test_a_time_bucket_key_reads_only_the_touched_range(engine, monkeypatch):
     monkeypatch.setattr(
         incremental,
         "run_plan_on",
-        lambda con, plan, *a, **k: ran.append(plan) or real(con, plan, *a, **k),
+        lambda pipe, plan, *a, **k: ran.append(plan) or real(pipe, plan, *a, **k),
     )
     for step in range(15):
         ins: list[tuple[str, int | None, int]] = [
