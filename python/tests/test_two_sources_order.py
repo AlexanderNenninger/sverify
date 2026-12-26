@@ -238,13 +238,14 @@ def test_the_same_rows_at_an_older_version_are_not_behind(tmp_path, out, engine)
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("kind", ["another where", "where in one job", "created again"])
+@pytest.mark.parametrize("kind", ["another where", "created again"])
 def test_replacing_one_source_takes_the_other_not_back(tmp_path, out, engine, kind):
     """Y's `a` is another table than the one X read, so Y replaces the rows. Its
-    `b` is X's, and X has read more of it."""
+    `b` is X's, and X has read more of it. A `where` in one job only is no case: its
+    node is computed again for #5677, and a node that is computed again takes no source
+    back (`test_a_node_that_is_computed_again_takes_no_source_back`)."""
     wheres: dict[str, tuple[str | None, str | None]] = {
         "another where": ("id < 1000", "id < 2000"),
-        "where in one job": (None, "id < 2000"),
         "created again": (None, None),
     }
 

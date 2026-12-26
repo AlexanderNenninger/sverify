@@ -72,11 +72,13 @@ def test_an_untouched_node_resumes(nodes: Any, root: Path, engine: str) -> None:
 
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_sources_where_was_right(nodes: Any, root: Path, engine: str) -> None:
-    """The engine runs it as the user wrote it, so #5538 didn't reach it."""
+    """The engine runs it as the user wrote it, so #5538 didn't reach it. Its source has a
+    `where`, which is computed again once (#5677), to the same rows."""
     before = stored(root, "where")
     assert [r["i"] for r in before] == [1, 3, 5, 7, 9]
-    started, write = refresh(nodes, root, "where", engine)
-    assert started.startswith("resumed") and write.mode == "skipped"
+    started, _ = refresh(nodes, root, "where", engine)
+    assert "(#5677)" in started and "#5538" not in started
+    assert stored(root, "where") == before
     shutil.rmtree(root / "where")
     refresh(nodes, root, "where", engine)
     assert stored(root, "where") == before
@@ -225,8 +227,8 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
     names = [n for n in nodes.NAMES if n != "text"]  # 0.12.1 stored that one wrong too
     before = {n: stored(root, n) for n in names}
     assert [r["s"] for r in before["sums"]] == [EVEN, ODD] * 5
-    for name in ("plain", "where"):
-        assert refresh(nodes, root, name, engine)[0].startswith("resumed")
+    assert refresh(nodes, root, "plain", engine)[0].startswith("resumed")
+    assert "(#5677)" in refresh(nodes, root, "where", engine)[0]  # its source has a `where`
     for name in ("sums", "query", "aside"):
         assert "sverify changed what" in refresh(nodes, root, name, engine)[0]
     for name, held in (("query", range(4, 10)), ("hourly", range(10))):
