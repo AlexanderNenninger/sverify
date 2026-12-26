@@ -552,8 +552,14 @@ class Sink:
         ):
             # The last write raised after its commit landed: the sink holds
             # that state, as a restarted job finds it. Write on from there.
-            self._written, self._last = pending
-            self._synced = _state_key(pending[1])
+            # Where two computations of it can differ, or two engines made them,
+            # the commit may be another job's, with other rows (#5896).
+            engines = [(c.engine, c.engine_version) for c in (done, pending[1])]
+            if view.reruns_vary or engines[0] != engines[1]:
+                self._written = self._synced = None
+            else:
+                self._written, self._last = pending
+                self._synced = _state_key(pending[1])
             self._seen = done.cursors
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)

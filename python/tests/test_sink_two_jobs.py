@@ -133,6 +133,40 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
     assert _rows(out) == _own(again)
 
 
+@pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
+@pytest.mark.parametrize("landed", [False, True], ids=["another job's", "its own"])
+def test_a_commit_after_a_failed_write_may_be_another_jobs(
+    tmp_path, out, monkeypatch, landed, batch_first
+):
+    """The sink holds the state of the write that raised (#5896). The job can't tell whose
+    commit that is, and the rows of the two differ."""
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    kind = type(late.sink)
+    write = kind.write
+
+    def failing(self, change):
+        if landed:
+            write(self, change)
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(kind, "write", failing)
+        late.refresh()
+    if not landed:
+        _job(tmp_path, out).refresh()
+        assert _own(late) != _rows(out), "the two jobs must differ in a sum"
+    if not batch_first:
+        assert late.refresh().nodes[0].write.mode == "skipped"
+        assert _own(late) == _rows(out)
+    for g in (3, 4):
+        _put(tmp_path, [(1, 2.0), (g, 7.0)])
+        late.refresh()
+        assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
+        assert _rows(out) == _own(late)
+    assert late.refresh().nodes[0].write.mode == "skipped"
+
+
 def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
     _put(tmp_path, NEAR)
     late, first = _job(tmp_path, out, Backwards), _job(tmp_path, out)
