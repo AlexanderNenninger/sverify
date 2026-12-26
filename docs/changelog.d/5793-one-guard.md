@@ -1,0 +1,11 @@
+### A restart no longer replaces rows that only the sink still has
+
+A restarted job sometimes has to compute a node again. If the node also read a source that had purged old rows, such as a query over the last 30 days, their results could be lost from the sink, sometimes without a warning. The refresh now raises `SinkKept` and writes nothing if a stored row would be lost and you haven't changed the node ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)). That is new in these cases:
+
+- a table that the node reads was dropped and created again, or restored to an earlier version
+- the recorded version of such a table was vacuumed
+- the source's `restore` no longer has the recorded cursor
+- the Delta or Iceberg table of the sink has rows and no longer has sverify's record
+- a condition that sets rows aside is a Python function, which sverify can't recognise after a restart
+
+If you change the node, its rows are replaced with a warning, as before. A sink that can't be read back now warns at each restart.

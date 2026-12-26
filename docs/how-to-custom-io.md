@@ -239,7 +239,11 @@ A node can't catch up where a row that the job had read has left the source befo
 
 The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
 
-If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed. After another tool's change, the refresh raises `SinkKept` instead if a row of the table isn't in the result.
+Sometimes that comparison can't be made: `restore` no longer has the recorded cursor, the recorded version of a table beside the source was vacuumed, or that table was dropped and created again. The stored rows are then compared with the node's new result, and the refresh raises `SinkKept` if one is missing, whichever of these it was. New data can change a group too, so this can stop a refresh that would have lost nothing.
+
+If you change the node yourself, its rows are replaced, and a warning says how many stored rows the new result lacks. Its query, its conditions, its `semantics` and the rows of a `StaticSource` count as your change. Rows that a source has purged go from the sink with it, so write a changed node to a new sink if you need them.
+
+A sink of your own that can't be read back is written again from what its sources return now, after each restart that brings new rows. Beside a source that purges rows it holds only what is left, and a warning says so at each restart.
 
 The comparison doesn't see each purge:
 

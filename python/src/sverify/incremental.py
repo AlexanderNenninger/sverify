@@ -51,6 +51,7 @@ and checked again on the new schema and recomputed (`SchemaChange`).
 
 from __future__ import annotations
 
+import enum
 import functools
 import hashlib
 import json
@@ -773,6 +774,31 @@ prefix of its changes has. A correction is a new entry with its own test
 (ruling 544 R3; `tests/test_plan_digest.py` pins the answers). The engine that wrote a
 sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
+
+
+class Cause(enum.Enum):
+    """Whose change has a view computed again over what its sink stores. It
+    decides whether the recompute may replace rows that a source may have
+    forgotten (`nodes._may_replace`, ruling 566)."""
+
+    USER = "the user changed what the node computes, a static table's rows included"
+    SVERIFY = "sverify changed what the plan computes, or may read it in another form"
+    ENGINE = "the engine changed, and the plan leaves a value open"
+    READ = "sverify can't resume from the record, whose plan is this one"
+    SOURCE = "a source is another table now, or behind the record"
+    SINK = "another writer changed the sink's rows, or its record is gone"
+
+
+class Why(str):
+    """Why a view is computed again, in the words of the refresh report."""
+
+    __slots__ = ("cause",)
+    cause: Cause
+
+    def __new__(cls, text: str, cause: Cause) -> Why:
+        why = super().__new__(cls, text)
+        why.cause = cause
+        return why
 
 
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
@@ -1601,6 +1627,9 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
+        self.computed_for: Why | None = None
+        """Why it was computed again over the state a sink stored; None where
+        it resumed or a sink stored none."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -1677,6 +1706,7 @@ class IncrementalView:
             result, first = self._first_run()
             result = self._retyped(result)
         if resume is not None and reason is not None:
+            self.computed_for = reason
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
@@ -1904,54 +1934,63 @@ class IncrementalView:
             return record
         return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
 
-    def _mismatch(self, stored: Stored) -> str | None:
+    def _mismatch(self, stored: Stored, *, versions: bool = True) -> Why | None:
         """Why `stored` is not this view's state at the versions the pipeline
-        holds its inputs at, or None if it is."""
+        holds its inputs at, or None if it is. Without `versions`, only what
+        the node computes is compared."""
+        now = _plugins.runtime(self.engine)["sverify"]
+        # Where another release wrote the record, sverify may be the cause.
+        user = Cause.USER if stored.sverify == now else Cause.SVERIFY
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
-            return "it reads the context, which every run binds anew"
+            return Why("it reads the context, which every run binds anew", Cause.USER)
         unseen = unseen_changes(stored.plan, self.plan, self.semantics)
         if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
-                return (
+                return Why(
                     f"the plan was verified under semantics={stored.semantics!r}, "
-                    f"and is now under semantics={self.semantics!r}"
+                    f"and is now under semantics={self.semantics!r}",
+                    user,
                 )
             if unseen:
-                return f"sverify changed what this plan computes ({', '.join(unseen)})"
-            now = _plugins.runtime(self.engine)["sverify"]
+                return Why(
+                    f"sverify changed what this plan computes ({', '.join(unseen)})", Cause.SVERIFY
+                )
             if stored.sverify is None or stored.sverify == now:
-                return "the plan changed"
-            return (
+                return Why("the plan changed", user)
+            return Why(
                 "the plan changed: the query, or how sverify reads it since "
-                f"{stored.sverify}, which the upgrading page lists"
+                f"{stored.sverify}, which the upgrading page lists",
+                user,
             )
         lineage: dict[str, int] = {}
         for t in self.tables:
             lineage.update(self.pipeline.lineage(t))
-        if stored.sources != lineage:
+        if versions and stored.sources != lineage:
             have = ", ".join(f"{t}@v{n}" for t, n in lineage.items())
             want = ", ".join(f"{t}@v{n}" for t, n in stored.sources.items())
-            return f"stored from {want}, the pipeline holds {have}"
+            return Why(f"stored from {want}, the pipeline holds {have}", Cause.READ)
         # Over the tables: the pipeline does not hold this view yet.
         digests: dict[str, str] = {}
         for t in self.tables:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
-            return f"static tables changed ({', '.join(sorted(digests))})"
+            return Why(f"static tables changed ({', '.join(sorted(digests))})", user)
         # The state holds the rows the conditions kept (#3688).
         if stored.conditions is None:
-            return "the record predates the conditions that set rows aside"
-        now, opaque = self.set_aside()
+            return Why("the record predates the conditions that set rows aside", Cause.SVERIFY)
+        rules, opaque = self.set_aside()
         if opaque:
-            return (
+            return Why(
                 f"a condition that sets rows aside has no stable text ({', '.join(opaque)}), "
                 "so a restart cannot tell it from another condition; state it as an Ibis "
-                "deferred (`_.amount >= 0`) or SQL to resume"
+                "deferred (`_.amount >= 0`) or SQL to resume",
+                Cause.READ,
             )
-        if stored.conditions != now:
-            changed = remarked(stored.conditions, now)
-            return changed or "the conditions that set rows aside changed"
+        if stored.conditions != rules:
+            if (changed := remarked(stored.conditions, rules)) is not None:
+                return Why(changed, Cause.SVERIFY)
+            return Why("the conditions that set rows aside changed", user)
         return None
 
     def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
@@ -1988,7 +2027,7 @@ class IncrementalView:
             if stated == f"{name}: {label(c)}"
         ]
 
-    def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
+    def _engine_change(self, stored: Stored) -> tuple[Why | None, str | None]:
         """What a record that names other engines or releases than this run's
         means for resuming from it: `(reason, note)`, a reason to recompute the
         view instead, or a note on the resumed one, or neither. A record without
@@ -2024,7 +2063,8 @@ class IncrementalView:
         changed = "changed" if moved.keys() & self.record_changes.keys() else "may have changed"
         if diffed or self.deterministic:
             return None, f"the engine changed: {text}" if changed == "changed" else None
-        return f"the engine {changed} ({text}) and the plan leaves a value open", None
+        why = f"the engine {changed} ({text}) and the plan leaves a value open"
+        return Why(why, Cause.ENGINE), None
 
     @property
     def contracted(self) -> bool:

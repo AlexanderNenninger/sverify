@@ -1,0 +1,13 @@
+{
+  "id": "F566",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "One function decides whether a recompute may replace a sink's rows, on every path (`nodes._may_replace`): where a source may have forgotten what the stored rows came from, a stored row that the result lacks stops the refresh, unless the user changed what the node computes; a column that the node doesn't read is no such change.",
+  "issues": [
+    5793
+  ],
+  "source": "fable-ruling-566-one-guard-where-a-sink-is-overwritten-by-a-recomputation.md",
+  "note": "Applies F464 and rulings 535, 541, 545 and 563. R5, whether the user's own change stops too, is open for the maintainer: today's warning stays until then (`nodes.USER_CHANGE_STOPS`). Amendment A: a static table's new version is the user's change; an engine change over an open value compares doubles up to ruling 545's threshold; a sink that can't be read back warns at each restart."
+}

@@ -238,8 +238,10 @@ def test_a_table_beside_it_without_the_version_cannot_be_compared(tmp_path: Path
     DeltaTable(names).vacuum(0, dry_run=False, enforce_retention_duration=False)
     first, second = start()
     first.refresh()
-    with pytest.warns(SverifyWarning, match="11 of them not in the result"):
+    before = held(tmp_path / "b")
+    with pytest.raises(SinkKept, match=r"holds 11 row\(s\)"):
         second.refresh()
+    assert held(tmp_path / "b") == before
 
 
 def test_a_comparison_that_fails_writes_nothing(
@@ -276,10 +278,9 @@ def test_a_source_that_lost_its_cursor_cannot_be_compared(tmp_path: Path) -> Non
     job = Job(tmp_path, keep, Truncated)
     job.events.purge(5)
     Truncated.gone = True
-    with pytest.warns(SverifyWarning, match="5 of them not in the result"):
-        started = str(job.restart().refresh().nodes[0].started)
-    assert "could not resume" in started
-    assert "5 of them not in the result" in started
+    with pytest.raises(SinkKept, match=r"holds 5 row\(s\) .*could not resume"):
+        job.restart().refresh()
+    assert held(job.out) == job.stored
 
 
 def test_a_source_read_whole_is_not_concerned(tmp_path: Path) -> None:
