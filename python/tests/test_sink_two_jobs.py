@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 
 pytest.importorskip("deltalake")
 
@@ -133,14 +134,17 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
     assert _rows(out) == _own(again)
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
 @pytest.mark.parametrize("landed", [False, True], ids=["another job's", "its own"])
 def test_a_commit_after_a_failed_write_may_be_another_jobs(
-    tmp_path, out, monkeypatch, landed, batch_first
+    tmp_path, out, monkeypatch, landed, batch_first, engine
 ):
     """The sink holds the state of the write that raised (#5896). The job can't tell whose
-    commit that is, and the rows of the two differ."""
-    _put(tmp_path, NEAR)
+    commit that is, and the rows of the two differ, though both run on one engine."""
+    # Polars adds in another order at each run, so a few groups alone might agree.
+    groups = range(1, 61)
+    _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in groups])
     late = _job(tmp_path, out, Backwards)
     kind = type(late.sink)
     write = kind.write
@@ -152,19 +156,19 @@ def test_a_commit_after_a_failed_write_may_be_another_jobs(
 
     with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
         m.setattr(kind, "write", failing)
-        late.refresh()
+        late.refresh(engine=engine)
     if not landed:
-        _job(tmp_path, out).refresh()
+        _job(tmp_path, out).refresh(engine=engine)
         assert _own(late) != _rows(out), "the two jobs must differ in a sum"
     if not batch_first:
-        assert late.refresh().nodes[0].write.mode == "skipped"
+        assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
         assert _own(late) == _rows(out)
-    for g in (3, 4):
+    for g in (61, 62):
         _put(tmp_path, [(1, 2.0), (g, 7.0)])
-        late.refresh()
+        late.refresh(engine=engine)
         assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
         assert _rows(out) == _own(late)
-    assert late.refresh().nodes[0].write.mode == "skipped"
+    assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
 
 
 def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
