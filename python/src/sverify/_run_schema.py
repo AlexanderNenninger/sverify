@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -134,26 +135,52 @@ def _columns(base: dict) -> list[Declared]:
 
 
 def widened(table: pa.Table, declared: list[Declared]) -> pa.Table:
-    """`table` with each float32 column the plan declares fp64, and each integer
-    column the plan declares wider than it is, cast to the declared type: the
-    inputs `schema_mismatches` accepts by widening are read at the width the plan
-    was verified for, so no engine does the plan's arithmetic in the narrower
-    type (DuckDB adds two FLOAT columns as FLOAT)."""
+    """`table` with each column at the width the plan declares
+    (`widened_schema`), so no engine does the plan's arithmetic in the narrower
+    type (DuckDB adds two FLOATs as FLOAT)."""
     out = table
-    for d in declared:
-        i = out.schema.get_field_index(d.name)
-        if i < 0:
-            continue
-        actual = out.schema.field(i).type
-        if d.kind and d.kind[0] == "float" and pa.types.is_float32(actual):
-            want = d.arrow(actual)
-        elif d.int_key and pa.types.is_integer(actual) and _BITS[d.int_key] > actual.bit_width:
-            want = getattr(pa, int_name(d.int_key))() if _fits(actual, d.int_key) else actual
-        else:
-            continue
-        if want != actual:
-            out = out.set_column(i, out.schema.field(i).with_type(want), out.column(i).cast(want))
+    for i, field in enumerate(widened_schema(table.schema, declared)):
+        if field.type != table.schema.field(i).type:
+            out = out.set_column(i, field, table.column(i).cast(field.type))
     return out
+
+
+def widened_schema(schema: pa.Schema, declared: list[Declared]) -> pa.Schema:
+    """`schema` with each column that is narrower than the plan declares it at
+    the declared type: the inputs `schema_mismatches` accepts by widening."""
+    for d in declared:
+        if (i := schema.get_field_index(d.name)) >= 0:
+            field = schema.field(i)
+            if (want := _widened(field.type, d.kind)) != field.type:
+                schema = schema.set(i, field.with_type(want))
+    return schema
+
+
+def _widened(actual: pa.DataType, kind: tuple[str, Any] | None) -> pa.DataType:
+    """`actual` at the width of `kind` (`type_kind`) where it is narrower: a
+    float32 the plan declares fp64, a smaller integer or decimal, and these as
+    the elements of a list or the fields of a struct, at any depth."""
+    if kind is None:
+        return actual
+    what, payload = kind
+    types = pa.types
+    if what == "float" and types.is_float32(actual):
+        return _FLOATS[payload]
+    if what == "int" and types.is_integer(actual):
+        wider = _BITS[payload] > actual.bit_width and _fits(actual, payload)
+        return getattr(pa, int_name(payload))() if wider else actual
+    if what == "decimal" and types.is_decimal(actual):
+        precision, scale = payload
+        wider = actual.scale == scale and actual.precision < precision
+        return pa.decimal128(precision, scale) if wider else actual
+    if what == "list" and _is_list(actual):
+        item = actual.value_field
+        item = item.with_type(_widened(item.type, type_kind(payload)))
+        return pa.large_list(item) if types.is_large_list(actual) else pa.list_(item)
+    if what == "struct" and types.is_struct(actual) and actual.num_fields == len(payload):
+        fields = zip(actual, payload, strict=True)
+        return pa.struct([f.with_type(_widened(f.type, type_kind(t))) for f, t in fields])
+    return actual
 
 
 def int_range(key: str) -> tuple[int, int]:

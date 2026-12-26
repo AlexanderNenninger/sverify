@@ -133,9 +133,10 @@ def to_sql(
 
 def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     """`tables` with each Arrow table read at the width the plan declares: a
-    float32 column the plan declares double, and an integer column narrower than
-    its declared type, are cast to the declared type, so no engine does the plan's
-    arithmetic in the narrower type. Other inputs are returned as they are."""
+    float32, integer or decimal column narrower than its declared type is cast to
+    that type, also as the elements of a list or the fields of a struct, so no
+    engine does the plan's arithmetic in the narrower type. Other inputs are
+    returned as they are."""
     import pyarrow as pa
 
     from sverify._run_schema import declared_columns, widened
