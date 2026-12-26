@@ -85,6 +85,11 @@ unless the value states its own type. Only plans that name a FLOAT can change. O
 gets a new digest, so a stored table of it is computed again
 ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)).
 
+DuckDB also computed `x::DOUBLE * x::DOUBLE` and `x::DOUBLE + x::DOUBLE + x::DOUBLE` in single precision under a proved
+verdict, in plain SQL, where a `float32` column `x` came from the first of two subqueries that a join reads, and the
+second had an integer cast to `BIGINT` at the same position and an otherwise equal computed column. 0.12.1 does it;
+0.12.2 gives the right rows in the forms we ran on DuckDB.
+
 ### A type declared as `DECIMAL(5)` has scale 0
 
 `DECIMAL(5)` and `NUMERIC(5)` as the type of a column in `tables=`, in a schema file, in an ODCS contract or in an OpenLineage event were read as `DECIMAL(5,3)`, so `amount < 100` was proved of a column that holds 12345. They are read as `DECIMAL(5,0)`, as DuckDB reads them. Verify such a query again: only its proof can have been wrong, since a run over a table with the column's right type stopped with a `PreconditionError` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)).
@@ -462,6 +467,15 @@ affects `ROW_NUMBER`, removing duplicates with it, `RANK`, `DENSE_RANK`, running
 `LIMIT`. An aggregate with `DISTINCT` is affected too, such as `SUM(DISTINCT v)`, where it is grouped by such a column
 or taken over it. Other aggregates in a `GROUP BY`, `SELECT DISTINCT` and joins are not affected. 0.12.1 does the same.
 Use a key without the sign, for example `(t.x == 0).ifelse(0.0, t.x)` in Ibis in place of `t.x`.
+
+#### A `float32` beside a cast to `BIGINT` can be proved and then refused
+
+Where a join reads two subqueries, the first gives a `float32` column and the second has an integer cast to `BIGINT` at
+the same position (and an otherwise equal computed column), a report can still say proved for `sum`, `mean` and `std`
+in Ibis, or a cast to `DECIMAL` in Ibis and in SQL, of the `float32` column; the run then stops with a refusal, and no
+rows come out
+([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. In SQL, `sum(x::DOUBLE)` and
+`avg(x::DOUBLE)` give the right rows in either order. We ran it with DuckDB, not with Polars or Spark.
 
 ### Other known issues
 
