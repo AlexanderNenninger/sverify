@@ -72,8 +72,8 @@ reads could number the rows differently
 Snowflake's written SQL is tested, not proved. `Engine.snowflake_sound` is
 about the plan its lowering writes, and the `sverify-snowflake` package's
 writer doesn't take its SQL from that lowering yet
-([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). An
-engine's observation row is `proved` only where the lowering has an entry for
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). A
+Snowflake row becomes `proved` again only where the lowering has an entry for
 it that the soundness theorem covers, and the SQL that runs is taken from that
 entry.
 

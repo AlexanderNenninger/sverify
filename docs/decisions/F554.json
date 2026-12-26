@@ -1,0 +1,14 @@
+{
+  "id": "F554",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An observation row is proved only where the engine's lowering has an entry for what the row is about, covered by the engine's soundness theorem, and the SQL that runs is taken from that entry. Where either fails the row is tested, and what backs it is named.",
+  "issues": [
+    2979,
+    3854
+  ],
+  "source": "fable-ruling-554-a-row-is-proved-only-where-a-theorem-covers-the-plan-the-writers-sql-is-taken-from.md",
+  "note": "Applied to Snowflake first, whose rows are all tested until its writer takes its SQL from the lowering (#2979); the first row that returns to proved comes back to the theory advisor. Whether every proved row of DuckDB, Polars and Spark meets the rule is a question of its own, still open. Applies F346 and F342. Public wording only."
+}

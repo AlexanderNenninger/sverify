@@ -18,8 +18,8 @@ No observation row is proved (ruling 554). `Rel.snowflake_sound` is about the
 plan the lowering writes, and the package's SQL writer doesn't take its SQL from
 it yet (#2979): it also writes some functions the lowering refuses. A row is
 proved again once the lowering has an entry for what it is about and the SQL
-that runs is taken from that entry. A row whose value a lemma proves
-(`Shims.lean`) says so in its note.
+that runs is taken from that entry. A row whose value or guard a
+lemma is about names it in its note.
 -/
 
 namespace Substrait
@@ -89,6 +89,10 @@ no theorem covers the SQL that computes the value. -/
 def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
   { r with note := s!"`{thm}` proves the value. The SQL that computes it is tested." }
 
+/-- The row, its note naming the theorem `thm` about its guard. The row stays tested. -/
+def ObsRow.guardBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with note := s!"`{thm}` is about the guard. The SQL that computes the value is tested." }
+
 def Profile.snowflake.obs : ObsTable := [
   -- Integer `+ - *` and negation (`abs` too, which the parser writes through it) are
   -- `NUMBER(38,0)`'s (`Snowflake.number38`) under the 64-bit guard templates
@@ -132,10 +136,10 @@ def Profile.snowflake.obs : ObsTable := [
   -- `Shim.makes_infinite` covers the binary operations alone; the aggregates have rows of
   -- their own. A finite partial sum that overflows beside an infinity raises where the
   -- inputs do not explain the value (ruling 417), as on the other engines.
-  (none, "float_overflow", ((ObsRow.native ["sf-ev-012"]).valueBy
+  (none, "float_overflow", ((ObsRow.native ["sf-ev-012"]).guardBy
     "Shim.makes_infinite").tracking 3854),
   (some "agg.fsum", "float_overflow",
-    ((ObsRow.native ["sf-ev-030", "sf-ev-042"]).valueBy "Shim.sum_unexplained").tracking 3854),
+    ((ObsRow.native ["sf-ev-030", "sf-ev-042"]).guardBy "Shim.sum_unexplained").tracking 3854),
   -- A variance or covariance whose value overflows: tested, as on DuckDB and Spark; no
   -- theorem states the aggregate guard on Snowflake yet.
   (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
