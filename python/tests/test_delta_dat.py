@@ -19,6 +19,8 @@ import json
 import os
 import shutil
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -60,6 +62,20 @@ VERSIONS: dict[str, str] = {
 PAIRS = [(case, v) for case, versions in VERSIONS.items() for v in versions.split()]
 
 
+def _download(part: Path, attempts: int = 4) -> None:
+    """Fetch the release to `part`. GitHub answers many unauthenticated
+    requests at once with a 403 or a 429, so each worker waits and asks
+    again; CI also caches the archive (`ci.yml`)."""
+    for attempt in range(attempts):
+        try:
+            urllib.request.urlretrieve(URL, part)  # noqa: S310 - a pinned https URL
+            return
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 429, 500, 502, 503, 504) or attempt == attempts - 1:
+                raise
+        time.sleep(5 * 3**attempt + os.getpid() % 5)
+
+
 def _cases() -> Path:
     """The release's cases, downloaded and unpacked once; each step lands
     with a rename, so xdist's workers can race."""
@@ -71,11 +87,11 @@ def _cases() -> Path:
     if not archive.exists():
         part = archive.with_suffix(f".{os.getpid()}.part")
         try:
-            urllib.request.urlretrieve(URL, part)  # noqa: S310 - a pinned https URL
+            _download(part)
         except OSError as e:
             # In CI a failed download fails the run, as in test_substrait_cases.
             if os.environ.get("CI"):
-                raise
+                pytest.fail(f"cannot download DAT {RELEASE} from {URL}: {e}", pytrace=False)
             pytest.skip(f"cannot download DAT {RELEASE}: {e}")
         os.replace(part, archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
