@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 17
+PROTOCOL = 18
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -38,7 +38,10 @@ PROTOCOL = 17
 #: under `sverify.engines`, where its types are public (#5004).
 #: `Dialect.refusals` moved into `EnginePlugin.refuses`, and
 #: `Profile.refuse` is `refuse_plan` (#5005). `Runtime` is split into `Runner`
-#: and `Store`, and `fired_check` is the runner's (#5006).
+#: and `Store`, and `fired_check` is the runner's (#5006). `Store` also has
+#: `memory_limit_error` and `in_place`, asked of the engine a run or a view is
+#: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
+#: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20
