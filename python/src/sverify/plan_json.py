@@ -609,7 +609,8 @@ def add_months_json(x: Json, n: Json, timestamp: bool) -> Json:
     rest = call("modulus", [call("add", [call("modulus", [months, _i64(12)]), _i64(12)]), _i64(12)])
     year = call("divide", [call("subtract", [months, rest]), _i64(12)])
     month = call("add", [rest, _i64(1)])
-    moved = make_date_json(year, month, call("least", [part("day"), month_length(year, month)]))
+    kept = call("least_skip_null", [part("day"), month_length(year, month)])
+    moved = make_date_json(year, month, kept)
     if not timestamp:
         return moved
     return days_json(x, call("date_diff", [moved, day]))
@@ -634,7 +635,7 @@ def make_date_json(y: Json, m: Json, d: Json) -> Json:
         return call("subtract", [a, b])
 
     def clamp(a: Json, lo: int, hi: int) -> Json:
-        return call("greatest", [call("least", [a, _i64(hi)]), _i64(lo)])
+        return call("greatest_skip_null", [call("least_skip_null", [a, _i64(hi)]), _i64(lo)])
 
     def within(a: Json, lo: int, hi: int) -> Json:
         return call("and", [call("gte", [a, _i64(lo)]), call("lte", [a, _i64(hi)])])

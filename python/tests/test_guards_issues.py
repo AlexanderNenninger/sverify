@@ -32,7 +32,7 @@ from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import to_sql
 from sverify.sql.core import UNISSUED, Dialect, GuardIssue
-from sverify_dev.coverage import CASES, Case, written
+from sverify_dev.coverage import CASES, Case
 from sverify_dev.coverage_cases._common import t
 
 #: `Issue.name` for each constructor (`core/Sverify/Core/Issue.lean`), from `--issues`.
@@ -76,6 +76,7 @@ def _recording(monkeypatch: pytest.MonkeyPatch, used: set[Site]) -> None:
 
 
 def _report(plan: str) -> dict:
+    """The report of a front end's plan."""
     code, out, _ = run_checker(
         ("--contract",), json.dumps({"transform": json.loads(plan), "ensures": []})
     )
@@ -102,15 +103,16 @@ def _sites(plan: str, unchecked: dict | None, monkeypatch: pytest.MonkeyPatch) -
 
 @functools.cache
 def _scan(plan: str) -> tuple[frozenset[Site], frozenset[Site], frozenset[str]]:
-    """The guard sites of `plan` as written, as written with the report's
-    unchecked slots, and the kinds the report lists."""
+    """The guard sites of a front end's `plan` as written, as written with the
+    report's unchecked slots, and the kinds the report lists."""
     mp = pytest.MonkeyPatch()
     try:
-        full = _sites(plan, None, mp)
+        lean = written_plan(plan)
+        full = _sites(lean, None, mp)
         if not full:
             return frozenset(), frozenset(), frozenset()
         report = _report(plan)
-        left = _sites(plan, report.get("unchecked"), mp)
+        left = _sites(lean, report.get("unchecked"), mp)
         return frozenset(full), frozenset(left), frozenset(_kinds(report))
     finally:
         mp.undo()
@@ -118,7 +120,7 @@ def _scan(plan: str) -> tuple[frozenset[Site], frozenset[Site], frozenset[str]]:
 
 def _case_scan(c: Case) -> tuple[frozenset[Site], frozenset[Site], frozenset[str]] | None:
     try:
-        return _scan(written(c))
+        return _scan(to_substrait_json(c.build()))
     except UnsupportedError:
         return None
 
@@ -173,14 +175,14 @@ KNOWN: dict[str, dict[tuple[str, str, str], tuple[str, str]]] = {
 
 
 def _plan(expr: ibis.Table) -> str:
-    return written_plan(to_substrait_json(expr))
+    return to_substrait_json(expr)
 
 
 def _sql_plan(sql: str, semantics: str = "duckdb") -> str:
-    """The plan of DuckDB's `sql` over the cases' table `t`, as written."""
+    """The front end's plan of DuckDB's `sql` over the cases' table `t`."""
     con = connect()
     put_table(con, "t", pa.table(t.schema().to_pyarrow().empty_table()))
-    return written_plan(substrait_json(con, sql, semantics=semantics))
+    return substrait_json(con, sql, semantics=semantics)
 
 
 #: Plans for the guard sites no case reaches: a divisor that is a column, an

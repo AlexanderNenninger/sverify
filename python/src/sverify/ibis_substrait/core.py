@@ -254,10 +254,9 @@ def _clip(x: Exprs, op: Any) -> Json:
                 construct="function clip",
             )
     arg = x(op.arg, t)
-    if op.upper is not None:
-        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, t), arg]))
-    if op.lower is not None:
-        arg = if_then([(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, t), arg]))
+    for name, bound in (("least_skip_null", op.upper), ("greatest_skip_null", op.lower)):
+        if bound is not None:
+            arg = if_then([(call("is_null", [arg]), arg)], call(name, [x(bound, t), arg]))
     return arg
 
 
@@ -450,8 +449,8 @@ register(
         ops.SimpleCase: _simple_case,
         ops.Bucket: _bucket,
         ops.Coalesce: _variadic("coalesce"),
-        ops.Greatest: _variadic("greatest"),
-        ops.Least: _variadic("least"),
+        ops.Greatest: _variadic("greatest_skip_null"),
+        ops.Least: _variadic("least_skip_null"),
         ops.NullIf: _nullif,
         ops.Clip: _clip,
         ops.IsNan: _is_nan,

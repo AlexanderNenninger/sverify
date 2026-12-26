@@ -92,6 +92,9 @@ ALIASES: Mapping[str, str] = {
     "character_length": "char_length",
     "btrim": "trim",
     "str_concat": "concat",
+    # sverify's skip a NULL; Substrait's plain names give NULL for one (#5905).
+    "greatest": "greatest_skip_null",
+    "least": "least_skip_null",
 }
 
 
@@ -597,6 +600,7 @@ class Call:
     node: Json
     """The call's JSON (scalarFunction, measure, windowFunction), edited in place."""
     name: str
+    """sverify's name of the function, by which `_groups` finds its options (`ALIASES`)."""
     resolved: Resolved
     args: tuple[Ty | str, ...]
     holder: Json | None = None
@@ -980,8 +984,8 @@ class _Typer:
                 f"the plan calls an undeclared function {f.get('functionReference')}",
                 hint=_MALFORMED,
             )
-        base = name.split(":")[0]
-        base = ALIASES.get(base, base)
+        own = name.split(":")[0]
+        base = ALIASES.get(own, own)
         if base in FUNCTION_GAPS:
             raise ExportError(
                 f"{base} maps non-ASCII text by a rule Substrait leaves open "
@@ -1012,7 +1016,7 @@ class _Typer:
         r = resolve(base, kinds, args)
         f["functionReference"] = self.anchor(r)
         f["outputType"] = r.output.json()
-        self.calls.append(Call(f, base, r, tuple(args), holder))
+        self.calls.append(Call(f, own, r, tuple(args), holder))
         return r.output
 
     def _unify(self, f: Json, args: list[Ty | str]) -> list[Ty | str]:
@@ -2002,12 +2006,33 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
     d = json_format.MessageToDict(found)
     plan, manifest = _plan_dict(msg), _manifest(d.get("manifest", {}))
     _check_plan_version(plan, manifest)
-    return Imported(
+    imported = Imported(
         plan,
         manifest,
         list(d.get("requires", [])),
         list(d.get("ensures", [])),
     )
+    _check_extremum_names(imported)
+    return imported
+
+
+def _check_extremum_names(imp: Imported) -> None:
+    """An export of sverify says which `greatest` and `least` it means (#5905, ruling 568).
+
+    Up to 0.12, `to_substrait` wrote the ones that skip a NULL by Substrait's names of the
+    others, so such an export isn't the plan that was proved."""
+    if (version := imp.manifest.get("sverify")) is None:
+        return
+    plans = [imp.plan, *(e["plan"] for e in (*imp.requires, *imp.ensures) if e.get("plan"))]
+    for plan in plans:
+        for e in plan.get("extensions", []):
+            name = e.get("extensionFunction", {}).get("name", "").split(":")[0]
+            if name in ("greatest", "least"):
+                raise ValueError(
+                    f"sverify {version} exported this plan's {name.upper()} as "
+                    f"Substrait's {name}, which is NULL where any argument is, while the "
+                    "verified query skips NULLs: verify the query and export it again"
+                )
 
 
 def _check_substrait(declared: Any) -> None:
