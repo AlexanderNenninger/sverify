@@ -70,10 +70,10 @@ from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
 from sverify.io._common import (
     ColumnStats,
     Contract,
+    LastRecord,
     SinkWrite,
     _TableSource,
     filter_rows,
-    last_record,
     public_uri,
     q,
 )
@@ -204,6 +204,10 @@ CDF_KEY = "delta.enableChangeDataFeed"
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
 
 
+#: Why a maintenance's record names no state of the table (`_last_commit`).
+_OUTDATED = "a compaction or a vacuum by sverify 0.12.1 or older left an outdated record (#5766)"
+
+
 def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]]:
     """The commits of the log up to version `upto` (default: the latest), from
     the latest back: the `commitInfo` of each, with its `version` and its
@@ -242,21 +246,51 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
     return None
 
 
-def _last_contract(dt: DeltaTable, upto: int | None = None) -> Contract | None:
-    """The contract the last sverify commit up to version `upto` (default:
-    every commit) recorded."""
-    return last_record(_history(dt, upto), _recorded, lambda c: True).record
+def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
+    """The transaction `(app_id, epoch)` of a commit that wrote a sink's rows, or
+    None."""
+    txn = next((a["txn"] for a in commit["actions"] if "txn" in a), None)
+    return None if txn is None else Transaction(txn["appId"], txn["version"])
+
+
+def _last_commit(dt: DeltaTable, upto: int | None = None) -> LastRecord[dict[str, Any], Contract]:
+    """The last commit up to version `upto` (default: every commit) that recorded
+    a contract with its transaction, as every write of a sink does. A compaction
+    or a vacuum by 0.12.1 or older recorded the contract it had read before, also
+    over what another job wrote since (#5766), and has no transaction. Only where
+    the log has no other record is the newest of those taken (`_outdated`)."""
+    walked: list[dict[str, Any]] = []
+    found = None
+    for commit in _history(dt, upto):
+        walked.append(commit)
+        if (record := _recorded(commit)) is None:
+            continue
+        found = found or LastRecord(record, list(walked), kept=True)
+        if _transaction(commit) is not None:
+            return LastRecord(record, walked, kept=True)
+    return found or LastRecord(None, walked, kept=True)
+
+
+def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> bool:
+    """Whether `last` is a maintenance's record from before the table's last
+    write, whose transaction has `epoch` (None: not known)."""
+    if last.record is None or epoch is None or _transaction(last.walked[-1]) is not None:
+        return False
+    return last.record.epoch != epoch
 
 
 def _last_state(
-    dt: DeltaTable, at: Callable[[int], DeltaTable]
+    dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
 ) -> tuple[Contract | None, str | None]:
     """The contract the last sverify commit recorded, and why the table may no
     longer hold the state it names; None: it does, since every later commit
-    changes no rows. `at` opens the table at a version."""
-    last = last_record(_history(dt), _recorded, lambda c: True)
+    changes no rows. `at` opens the table at a version, and `epoch` is its last
+    transaction's, where the sink is known."""
+    last = _last_commit(dt)
     if last.record is None:
         return None, None
+    if _outdated(last, epoch):
+        return last.record, _OUTDATED
     *later, own = last.walked
     return last.record, _changed_since(dt, own["version"], later, at)
 
@@ -744,7 +778,7 @@ class DeltaSource(_TableSource):
             The contract a `DeltaSink` stored in the commit metadata, or None
             if no commit has one.
         """
-        return _last_contract(self.table(), version)
+        return _last_commit(self.table(), version).record
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
         return store_uses(self, self.storage_options, access)
@@ -762,8 +796,12 @@ class DeltaSource(_TableSource):
             The stored state, or None if another writer changed rows after
             the sink's last commit.
         """
-        dt = self.table()
-        c, changed = _last_state(dt, self.table)
+        return self._stored(self.table())
+
+    def _stored(self, dt: DeltaTable, epoch: int | None = None) -> Stored | None:
+        """`stored`, of the table `dt`. With the `epoch` of its last transaction,
+        a record from before it is none."""
+        c, changed = _last_state(dt, self.table, epoch)
         if c is None or changed is not None:
             return None
         where_key = public_uri(self.uri)
@@ -771,15 +809,15 @@ class DeltaSource(_TableSource):
         return Stored.of(where, where_key, c, _read(dt))
 
     def _record_version(self) -> int | None:
-        last = last_record(_history(self.table()), _recorded, lambda c: True)
+        last = _last_commit(self.table())
         return None if last.record is None else last.walked[-1]["version"]
 
     def _last_change(self) -> str:
         dt = self.table()
-        *later, own = last_record(_history(dt), _recorded, lambda c: True).walked
+        *later, own = _last_commit(dt).walked
         at = own["version"]
         changes = (c for c in later if _changed_since(dt, at, [c], self.table))
-        c = next(changes, later[0])
+        c = next(changes, later[0] if later else own)
         if "operation" not in c or "timestamp" not in c:  # both are the writer's to give
             return f"v{c['version']}"
         when = datetime.fromtimestamp(c["timestamp"] / 1000, UTC)
@@ -1249,9 +1287,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         return store_uses(self, self.storage_options, access)
 
     def _stored(self) -> Stored | None:
-        if self._table() is None:
+        dt = self._table()
+        if dt is None:
             return None
-        return self.source().stored()
+        source = self.source()
+        return source._stored(dt, self._epoch_of(dt))
 
     def _table(self) -> DeltaTable | None:
         options = resolve(self.storage_options)
@@ -1345,13 +1385,13 @@ class DeltaSink(_TableSink[DeltaTable]):
         return table.transaction_version(self.app_id)
 
     def _contract_of(self, table: DeltaTable) -> Contract | None:
-        return _last_contract(table)
+        return _last_commit(table).record
 
     def _head_of(self, table: DeltaTable) -> tuple[int | None, Contract | None, bool]:
         done = self._epoch_of(table)
         if done is None:
             return None, None, True
-        record, changed = _last_state(table, self.source().table)
+        record, changed = _last_state(table, self.source().table, done)
         self._changed = changed or ROWS_CHANGED
         return done, record, changed is None
 
@@ -1406,19 +1446,24 @@ class DeltaSink(_TableSink[DeltaTable]):
         drops the log's commits past `log_retention`, the record's among them."""
         if (dt := self._table()) is None:
             return
-        last = last_record(_history(dt), _recorded, lambda c: True)
-        if last.record is None:
+        last, epoch = _last_commit(dt), self._epoch_of(dt)
+        if last.record is None or _outdated(last, epoch):
             return
         *later, own = last.walked
         if later and _changed_since(dt, own["version"], later, self.source().table):
             return
+        txn = _transaction(own)
+        if txn is None and epoch is not None:
+            txn = Transaction(self.app_id, epoch)
         with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
             dt.create_write_transaction(
                 [],
                 mode="append",
                 schema=dt.schema(),
                 commit_properties=CommitProperties(
-                    custom_metadata={METADATA_KEY: last.record.to_json()}, max_commit_retries=0
+                    custom_metadata={METADATA_KEY: last.record.to_json()},
+                    app_transactions=None if txn is None else [txn],
+                    max_commit_retries=0,
                 ),
             )
 
