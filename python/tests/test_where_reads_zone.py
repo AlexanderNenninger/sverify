@@ -22,6 +22,9 @@ SCHEMA = pa.schema(
         ("tm", pa.time64("us")),
         ("txt", pa.string()),
         ("i", pa.int64()),
+        ("ts_off", pa.string()),
+        ("d_txt", pa.string()),
+        ("t_off", pa.string()),
         ("country", pa.string()),
         ("z", pa.timestamp("us", "UTC")),
         ("st", pa.struct([("a", pa.timestamp("us", "UTC"))])),
@@ -38,6 +41,10 @@ TABLE = pa.table(
         "tm": [d.time(9), d.time(10), d.time(11)],
         "txt": ["a", "b", None],
         "i": [1, 2, 3],
+        # A column's text can carry an offset as a literal can.
+        "ts_off": ["2026-01-01 00:00:00+05", "2025-12-31 23:00:00-08:00", "2026-01-01T12:00:00Z"],
+        "d_txt": ["2026-01-01", "2025-12-31", "2026-01-02"],
+        "t_off": ["09:30:00+05", "10:00:00-08", "10:30:00Z"],
         "country": ["DE", "FR", "DE"],
         "z": pa.array([d.datetime(2026, 1, 1, tzinfo=d.UTC)] * 3, pa.timestamp("us", "UTC")),
         "st": [{"a": None}] * 3,
@@ -67,6 +74,16 @@ CLEARED = [
     "n >= '2026-01-01T00:00:00Z'",
     "n < '2026-01-01 00:00:00-08:00'",
     "country = 'it''s'",
+    # Two columns of different types: a text with or without an offset against an unzoned
+    # timestamp, a date and a time (DuckDB raises a binder error, in every zone), and a date
+    # against an unzoned timestamp.
+    "ts_off >= n",
+    "n >= ts_off",
+    "d_txt <= dt",
+    "t_off < tm",
+    "tm > t_off",
+    "dt <= n",
+    "dt = n",
 ]
 #: Forms that read the zone, and every form the whitelist doesn't know.
 YES = [
@@ -113,7 +130,11 @@ def test_a_cleared_where_keeps_its_rows_in_every_zone(where: str) -> None:
     rows = []
     for zone in ZONES:
         con.execute(f"SET TimeZone = '{zone}'")
-        rows.append(con.sql(f"SELECT i FROM t WHERE {where}").fetchall())
+        try:
+            rows.append(con.sql(f"SELECT i FROM t WHERE {where}").fetchall())
+        except duckdb.BinderException as e:
+            # DuckDB casts no text column to a time type implicitly: the same error everywhere.
+            rows.append(str(e))
     assert all(r == rows[0] for r in rows), rows
 
 

@@ -1126,7 +1126,10 @@ def _where_reads_zone(source: Any) -> bool:
     parentheses, + - * /. Everything else is a yes: a function call, a cast, a typed
     literal, INTERVAL, a subquery, an unknown name, a zoned column, an unreadable schema,
     text that doesn't split into these tokens. The answer is in the digest of the view that
-    knows it (`IncrementalView.digest`)."""
+    knows it (`IncrementalView.digest`): a record that holds the entry resumes whatever
+    today's answer is, so the fragment may widen later without a new entry. A form cleared
+    here may never become a yes, since no sink would be recomputed for it: a cleared form
+    that reads the zone is a fault of this function."""
     where = getattr(source, "_given", None)
     if where is None:
         return False
