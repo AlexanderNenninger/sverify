@@ -3474,7 +3474,8 @@ bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
 expressions share an entry; where their widths differ, `colBits` holds. A `BIGINT`
 column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
-reads the same (#5988). -/
+reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
+cast's 64 bits then hold for both: too wide for the column (#2284). -/
 def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P Unit := do
   let key := projectBitsKey es
   let prev := (← get).lookup key
@@ -3485,7 +3486,7 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   let ds := match prev with
     | some (_, s) =>
       let pk := columnTypes s
-      widths.zipIdx.map fun ((d, b), (i : Nat)) =>
+      widths.zipIdx.map fun (((d, b), i) : (Option Nat × Nat) × Nat) =>
         ((pk[i]?).bind intTagBits?).filter (· == d.getD b)
     | none => ds
   let ty : Option Nat → Json
