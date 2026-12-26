@@ -729,9 +729,6 @@ theorem Rel.cover_sound {cat : Catalog} (hcat : cat.WF) : ∀ {r : Rel}, r.WF ca
   | .unionAll _ _, _ | .window _ _ _ _, _ | .semi _ _ _ _, _
   | .unnest _ _, _ => fun h => by simp [cover] at h
 
-theorem eq_self_isTrue {v : Value} (h : v ≠ .null) : (BinFn.apply .eq v v).isTrue = true := by
-  cases v <;> simp_all [BinFn.apply, Value.isTrue]
-
 /-- SQL `=` holds of values equal up to canonical codes. -/
 theorem eq_canon_isTrue {v w : Value} (h : v.canonV = w.canonV) (hn : v ≠ .null) :
     (BinFn.apply .eq v w).isTrue = true := by

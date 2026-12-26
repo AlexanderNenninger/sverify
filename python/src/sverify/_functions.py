@@ -118,8 +118,6 @@ class Fn:
     result: ResultKind = "bool"
     op: str = ""
     """The SQL writer's `Un.op` or `Bin.op` ("" for none)."""
-    node: Literal["Un", "Bin"] | None = None
-    """`Un` or `Bin`; by default `Un` for one argument and `Bin` for two."""
     param: bool = False
     """The writer's operation carries the name in its `param` (`fmath`, `bit`)."""
     call: bool = True
@@ -164,7 +162,8 @@ class Fn:
 
     @property
     def un(self) -> bool:
-        return self.node == "Un" if self.node else len(self.args) == 1
+        """Its operation is a `Un`, of one argument, not a `Bin`."""
+        return len(self.args) == 1
 
 
 @functools.cache

@@ -186,10 +186,10 @@ def _double_table() -> pa.Table:
     return pa.table({"x": pa.array(x, pa.float64()), "y": pa.array(y, pa.float64())})
 
 
-def _double_report(con: sv.Connection, semantics: str, divisor) -> sv.Report:
+def _double_report(con: sv.Connection, semantics: str) -> sv.Report:
     t = con.table("t")
     return sv.verify(
-        t.select(m=t.x % (t.y if divisor is None else divisor)),
+        t.select(m=t.x % t.y),
         requires={"t": [_.y != 0, _.x > -1e300, _.x < 1e300, _.y > -1e300, _.y < 1e300]},
         semantics=semantics,
     )
@@ -204,7 +204,7 @@ def test_double_modulus_by_a_column_is_refused() -> None:
     +0.0."""
     con = sv.connect()
     con.put("t", _double_table())
-    report = _double_report(con, "polars", None)
+    report = _double_report(con, "polars")
     with pytest.raises(sv.errors.RouteError, match="may hold as one value"):
         report.run(con, "polars")
     out = run_plan(con, written_plan(report.internal_plan or ""), "polars").column("m").to_pylist()
@@ -391,7 +391,7 @@ def test_double_modulus_is_refused_under_the_reference() -> None:
     Polars (#1270)."""
     con = sv.connect()
     con.put("t", _double_table())
-    report = _double_report(con, "portable", None)
+    report = _double_report(con, "portable")
     with pytest.raises(Exception, match="polars-double-modulus"):
         report.run(con, "polars")
 
