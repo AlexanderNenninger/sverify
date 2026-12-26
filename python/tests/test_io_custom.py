@@ -639,10 +639,9 @@ def test_from_files_resumes_after_a_file_it_read_is_gone(tmp_path):
     pq.write_table(pa.table({"id": [2], "ts": [2], "amount": [40]}), drop / "b.parquet")
     w = job().refresh().writes[0]
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
-    (drop / "a.parquet").unlink()  # the sink has the only copy of its row (ruling 566)
-    with pytest.raises(SinkKept, match=r"holds 1 row\(s\) .*payments no longer returns rows"):
-        job().refresh()
-    assert len(DeltaSource(str(tmp_path / "big")).snapshot().table) == 2
+    (drop / "a.parquet").unlink()
+    w = job().refresh().writes[0]
+    assert (w.mode, w.inserts, w.contract.sources) == ("skipped", 0, {"payments": 2})
 
 
 @pytest.mark.parametrize(

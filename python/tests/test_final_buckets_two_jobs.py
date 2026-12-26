@@ -147,6 +147,18 @@ def test_a_commit_during_the_refresh_is_not_written_over(tmp_path, monkeypatch, 
     assert lake.rows() == {1: 1, 10: 2} | {13 + h: 1 for h in range(2 + commits)}
 
 
+def unguarded(job: Callable[[], Any]) -> Callable[[], Any]:
+    """`job` as releases before the guard ran it (`nodes._may_replace`): it
+    replaces the sink's rows, also those of final buckets."""
+
+    def run() -> Any:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr("sverify.nodes._may_replace", lambda *_, **__: None)
+            return job()
+
+    return run
+
+
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("expired", [False, True])
 def test_final_buckets_of_another_plan_are_not_passed_on(tmp_path, engine, expired) -> None:
@@ -155,21 +167,20 @@ def test_final_buckets_of_another_plan_are_not_passed_on(tmp_path, engine, expir
     counts()
     lake.arrive(13)
     counts()  # hour 10 is final here, and dropped from the state
-    peaks()
+    with pytest.raises(SinkKept, match="the plan changed.*final time buckets"):
+        peaks()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1}
+    unguarded(peaks)()
     assert lake.rows() == {1: 1, 10: 4, 13: 1}
     if expired:
         lake.expire()
         peaks()
     lake.arrive(14)
-    if expired:
-        for _again in range(2):
-            with pytest.raises(SinkKept, match="the plan changed"):
-                counts()
-        peaks()
-        assert lake.rows() == {1: 1, 10: 4, 13: 1, 14: 1}
-    else:
-        counts()
-        assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="the plan changed"):
+            counts()
+    peaks()
+    assert lake.rows() == {1: 1, 10: 4, 13: 1, 14: 1}
 
 
 def test_final_buckets_kept_by_other_conditions_are_not_passed_on(tmp_path) -> None:
@@ -179,11 +190,14 @@ def test_final_buckets_kept_by_other_conditions_are_not_passed_on(tmp_path) -> N
     every()
     lake.arrive(13)
     every()
-    some()
+    with pytest.raises(SinkKept, match="the conditions that set rows aside changed"):
+        some()
+    unguarded(some)()
     assert lake.rows() == {1: 1, 10: 1, 13: 1}
     lake.arrive(14)
-    every()
-    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+    with pytest.raises(SinkKept, match="the conditions that set rows aside changed"):
+        every()
+    assert lake.rows() == {1: 1, 10: 1, 13: 1}
 
 
 def test_a_job_alone_never_starts_over(tmp_path) -> None:

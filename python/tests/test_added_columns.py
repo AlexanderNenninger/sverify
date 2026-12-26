@@ -222,7 +222,7 @@ def test_a_restarted_job_resumes_and_keeps_the_only_copy(tmp_path, table, engine
 @pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) -> None:
-    """The record can't tell it from a changed query. The report names both,
+    """The record can't tell it from a changed query. The message names both,
     since the user may have changed nothing."""
     pytest.importorskip("deltalake")
     source, add, _, catalog = _iceberg(tmp_path)
@@ -240,6 +240,7 @@ def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) 
     with catalog.load_table("db.names").update_schema() as update:
         update.move_first("note")
     ks.remove(1)
-    with pytest.warns(SverifyWarning, match="the query, or the columns of a table it reads"):
-        report = job().refresh(engine=engine)
-    assert report.writes[0].mode == "overwrite"
+    with pytest.raises(SinkKept, match="the query, or the columns of a table it reads"):
+        job().refresh(engine=engine)
+    ks.insert(0, 1)
+    assert job().refresh(engine=engine).writes[0].mode == "overwrite"
