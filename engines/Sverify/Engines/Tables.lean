@@ -91,16 +91,74 @@ tracks their proof (#1131): `EngineProfile.tracked` requires one. -/
 def ObsRow.tracking (r : ObsRow) (n : Nat) : ObsRow :=
   { r with evidence := r.evidence.tracking n, rerunEvidence := r.rerunEvidence.tracking n }
 
+/-! A row is proved only where a theorem is about the form that runs (rulings 554 and 576): a
+lowering's template or a shim the checker writes into the plan (`generatedShims`), or the engine's
+own call. A guard, a composition or a formula the writer holds by hand is a copy that no theorem
+covers, so its row is tested, and the next four name the theorem in its note. -/
+
+/-- The row, `s` added to its note. -/
+def ObsRow.noting (r : ObsRow) (s : String) : ObsRow :=
+  { r with note := if r.note.isEmpty then s else s!"{r.note} {s}" }
+
 /-- The row, its note naming the theorem `thm`, which proves the row's value where no
-theorem covers the SQL or the engine calls that run. The row stays tested (ruling 554);
-`proved` is for a row whose theorem covers what runs. -/
+theorem covers the SQL or the engine calls that run. The row stays tested. -/
 def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
-  { r with note := s!"`{thm}` proves the value. What runs on the engine is tested." }
+  r.noting s!"`{thm}` proves the value. What runs on the engine is tested."
 
 /-- The row, its note naming the theorem `thm`, which is about the row's guard and does
 not prove its value (`Shim.makes_infinite`, `Shim.sum_unexplained`). The row stays tested. -/
 def ObsRow.guardBy (r : ObsRow) (thm : String) : ObsRow :=
-  { r with note := s!"`{thm}` is about the guard. What runs on the engine is tested." }
+  r.noting s!"`{thm}` is about the guard. What runs on the engine is tested."
+
+/-- The row of a check the translation holds by hand, which no Lean definition states: `thm`
+covers the values where the engine's profile does not raise. The row stays tested. -/
+def ObsRow.checkBy (r : ObsRow) (thm : String) : ObsRow :=
+  r.noting s!"`{thm}` covers the values where the profile does not raise. The check that raises is the \
+    translation's, and tested."
+
+/-- The row of a function the engine's lowering refuses, by the theorem `thm`: its evidence is the
+facts that say why. -/
+def ObsRow.refusedBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with cls := .refused }.noting s!"The lowering has no entry for the function (`{thm}`)."
+
+/-- The shims generated from Lean: those the checker writes into the plan (`Rel.aggShims`, the
+sorts of `--write-sorts`), then those of a lowering's template. -/
+def generatedShims : List String :=
+  ["agg_nulls", "collect_nulls_empty", "sum_empty_null", "null_order", "ORDER BY the keys",
+   "sort on the keys",
+   "trunc before the cast", "MIN % -1 written out", "int_mod_trunc", "int_div_trunc",
+   "round_half_away", "substring from the slice", "strpos from the split"]
+
+/-- The options the functions of a row's expressions read, which a lowering's theorem is about. -/
+def expressionOptions : List String :=
+  (Functions.groups.filter fun (g, _) => !(g.startsWith "agg." || g.startsWith "win.")).flatMap (·.2)
+
+/-- The options each theorem an engine's row cites is about, beside those of `expressionOptions`,
+which the theorems of a lowering or of an engine's scalar functions are about. -/
+def theoremSubjects : List (String × List String) :=
+  [("Rel.AllowedI.aggShims", ["agg_nulls", "empty_group_aggregates"]),
+   ("Shim.null_order", ["null_order"]), ("Rel.duckdb_refines", ["clustered"]),
+   ("Polars.round_half_away", ["rounding"]), ("Polars.substrWrap_agree", ["string_positions"]),
+   ("Polars.strpos_agree", ["string_positions"]),
+   ("FloatBounds.StdModel.epsilon_sum_cr", ["sum_order", "rounding"]),
+   ("FloatBounds.StdModel.core_var_polars", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_var_spark", ["stat_algo"])]
+
+/-- The theorems about every expression a lowering writes, or every scalar function of a profile. -/
+def expressionTheorems : List String :=
+  ["Lowering.duckdb_exact", "Lowering.polars_exact", "Lowering.spark_exact_except", "Rel.polars_sound",
+   "Rel.spark_sound", "Rel.spark_sound_or_raises"]
+
+/-- **Is a proved row about what runs** (ruling 576)? Its function is not refused, its shim is one
+generated from Lean, and its theorem is about its option. Lean cannot see the writers, so that the
+other shims are written by hand is stated here (`generatedShims`), and not checked. -/
+def ObsRow.provedAsRun (group : Option String) (option : String) (r : ObsRow) : Bool :=
+  match r.evidence with
+  | .proved thm _ => r.cls != .refused && r.shim.all generatedShims.contains &&
+      (((theoremSubjects.lookup thm).any (·.contains option)) ||
+        expressionTheorems.contains thm && expressionOptions.contains option &&
+          !group.any fun g => g.startsWith "agg." || g.startsWith "win.")
+  | _ => true
 
 /-- Spark's and Polars's `quantile_interp` row, a named exception (ruling 319): the
 writer's neighbours are trusted, so the row is tested and not proved. A proof, if one

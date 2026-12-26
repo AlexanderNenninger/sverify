@@ -26,7 +26,11 @@ writer composes relational steps (a sort, a rank), over a group the plan's reads
 share with proved functions, so that a row cannot carry the label. `construct`
 is then the function's name in `Functions`, the plan's functions find it
 (`Realize.enginesJson`), and the report says the verdict rests on the writer's
-translation of that function. -/
+translation of that function.
+
+A plan that calls a rendered function is tested on the engine (ruling 576,
+`LoweredEntry.rendered`). `operand` names the kind of operand the hook runs on, where
+it does not run on every one: `"decimal"` for DuckDB's `=` and `<`. -/
 structure Rendering where
   construct : String
   hook : String
@@ -34,6 +38,7 @@ structure Rendering where
   test : String
   params : Option (Int × Int) := none
   exception : Bool := false
+  operand : Option String := none
 
 /-- A coverage row's label: `rendered: <hook> (<facts>)` where a rendering
 names the construct, else the table's own. -/
@@ -53,11 +58,11 @@ the lowering refuses where `stated` says the profile states the engine's own fun
 for it (`UnFn.polarsTmpl`'s `ftod`, ruling 369, P2): the lowering never reaches the
 construct, and the run path writes the rendering instead. A rendering of a family
 (`params`) is checked per value by its engine's `#guard`, since the coverage has one
-row for the family. An exception (ruling 369, K1) is not checked here: the table has
-no row for its function. -/
+row for the family. An exception (ruling 369, K1) and a higher-order function are not
+checked here: the table has no row for them. -/
 def Rendering.onNative (rs : List Rendering) (coverage : List (String × String × Nat))
     (stated : String → Bool := fun _ => false) : Bool :=
-  rs.all fun r => r.params.isSome || r.exception || coverage.any fun (c, how, _) =>
+  rs.all fun r => r.params.isSome || r.exception || r.construct.startsWith "HoFn." || coverage.any fun (c, how, _) =>
     c == r.construct && (how == "native" || (how == "refused" && stated c))
 
 /-- The renderings, as JSON: the construct, the hook, the facts and the range

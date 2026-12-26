@@ -158,6 +158,10 @@ def Profile.duckdb.obs : ObsTable := [
     "Lowering.duckdb_exact"),
   (none, "on_domain_error", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-int-div-domain",
     "duckdb-R15-math-domain", "duckdb-R15-atan2", "duckdb-float-math-double"]).proved "Lowering.duckdb_exact"),
+  -- A constant exponent or base skips the template where it rules the guard out
+  -- (`_nan_ruled_out` in the writer).
+  (some "fp.pow", "on_domain_error", (ObsRow.native ["duckdb-R15-math-domain", "duckdb-float-math-double"]).checkBy
+    "Lowering.duckdb_exact" |>.tracking 6135),
   (some "int.pow", "on_domain_error", (ObsRow.shimmed "integer power as checked products"
       "integer power as checked products"
     ["duckdb-int-pow"]).tracking 1985),
@@ -177,7 +181,7 @@ def Profile.duckdb.obs : ObsTable := [
       "MIN % -1 written out" ["duckdb-R15-int-modulus", "duckdb-int-modulus-min-neg-one"]).proved "Lowering.duckdb_exact"),
   (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64", "duckdb-R15-elementary", "duckdb-float-math-double", "duckdb-stat-arg-types", "duckdb-ulp-arith", "duckdb-ulp-libm"]).tracking 1985),
   (none, "nan_creation", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-R15-double-modulus",
-    "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).proved "Rel.duckdb_shim_sound"),
+    "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).checkBy "Rel.duckdb_shim_sound" |>.tracking 6135),
   -- Values are raw (D31), and the zeros are one at `=`, `<`, keys and
   -- partitions, as the reference has them. MIN, MAX and QUANTILE_DISC return a
   -- member of the class (D31, D45), and so do keys (`IsReps`): DuckDB's pick among
@@ -217,8 +221,7 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "avg_int_result",
     (ObsRow.shimmed "int_avg"
         "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int",
-      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references", "duckdb-avg-int-rendering"]).proved
-      "Shim.avg_trunc"),
+      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references", "duckdb-avg-int-rendering"]).valueBy "Shim.avg_trunc" |>.tracking 1985),
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),
   -- The printer writes every key's placement (`NULLS FIRST`/`LAST`).
   (none, "null_order", (ObsRow.shimmed "null_order"
@@ -277,13 +280,12 @@ def Profile.duckdb.obs : ObsTable := [
   -- A finite partial sum that overflows beside an infinity is NaN (ruling 417, #3802); the
   -- written plan raises where the inputs do not explain the value (`Shim.sum_unexplained`).
   (some "agg.fsum", "float_overflow",
-    (ObsRow.native ["duckdb-sum-partial-overflow", "duckdb-double-overflow"]).proved
-      "Shim.sum_unexplained"),
+    (ObsRow.native ["duckdb-sum-partial-overflow", "duckdb-double-overflow"]).guardBy "Shim.sum_unexplained" |>.tracking 6135),
   (some "agg.var", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   (some "agg.stat", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   -- The string functions are the reference's in `Profile.duckdb`, as the facts
   -- find DuckDB's (`substring` wraps from the end, `LIKE` is case-sensitive).
-  (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
+  (none, "negative_start", (ObsRow.native ["duckdb-R13"]).valueBy "Lowering.duckdb_exact" |>.tracking 1985),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
@@ -300,7 +302,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- by `core_stddev` of the variance), for IEEE rounding (`Mono`, `Grid`), whether the
   -- compiler rounds a product before the sum it feeds or fuses the two (ruling 522, #5236).
   (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"] with
-    rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_cov_chan"),
+    rerun := some { floats := .within "plan" } }).valueBy "FloatBounds.StdModel.core_cov_chan" |>.tracking 1985),
   -- `VAR_POP` and `STDDEV_POP` of one value are 0 on DuckDB, NaN included
   -- (DD-3), where the reference gives NaN; sverify's SQL returns NaN for a
   -- NaN among the values. `core_var_chan` covers finite values, the guard
@@ -308,8 +310,7 @@ def Profile.duckdb.obs : ObsTable := [
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
     shim := some "nan_through", shimText := "nan through",
     rerun := some { floats := .within "plan" },
-    note := "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257)." }).proved
-    "Stat.nanGuard_varStat"),
+    note := "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257)." }).valueBy "Stat.nanGuard_varStat" |>.tracking 1985),
   -- `LINEAR` is DuckDB's own `quantile_cont`: the neighbours of its double
   -- position, an ulp past them where the lower neighbour is first (findings A
   -- and B, #900). The written plan guards both (`Dialect.quantile`, #1502), which

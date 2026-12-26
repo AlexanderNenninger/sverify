@@ -97,4 +97,63 @@ writer's translation of it. The report says a plan that calls one rests on it (K
 def LoweredEntry.exceptions (l : LoweredEntry) : List (String × List String) :=
   (l.renderings.filter (·.exception)).map fun r => (r.construct, r.facts)
 
+/-! ## The renderings a plan reaches (ruling 576, Q4) -/
+
+/-- A call of a plan: its function, its operands, and the kinds of the columns they read. -/
+structure Call where
+  fn : Functions.Ctor
+  args : List Expr
+  env : Thunk (List Kind)
+
+/-- The function as a rendering names it, `BinFn.substr` for every length. -/
+def Call.construct (c : Call) : String := (Functions.ctorName c.fn).takeWhile (!·.isWhitespace) |>.toString
+
+/-- The number the call's function takes (`froundTo`'s digits), where it takes one. -/
+def Call.param (c : Call) : Option Int := match c.fn with
+  | .un f => f.family?.bind (·.2)
+  | .bin f => f.family?.bind (·.2.2)
+  | _ => none
+
+/-- May an operand of the call be a decimal? One of a kind that is not known may. -/
+def Call.mayDecimal (c : Call) : Bool := c.args.any fun a => match a.kindT c.env.get with
+  | some (.kind (.dec ..)) | some (.kind .other) | none => true
+  | _ => false
+
+/-- The calls of an expression, before `acc`. -/
+def Expr.callsOver (env : Thunk (List Kind)) : Expr → List Call → List Call
+  | .lit _, acc | .field _, acc => acc
+  | .un f a, acc => ⟨.un f, [a], env⟩ :: a.callsOver env acc
+  | .bin f a b, acc => ⟨.bin f, [a, b], env⟩ :: a.callsOver env (b.callsOver env acc)
+  | .ifThen c t e, acc => c.callsOver env (t.callsOver env (e.callsOver env acc))
+  | .hof f l b, acc =>
+    let elem := Thunk.mk fun _ => (((l.kindT env.get).bind KT.elem?).getD .other) :: env.get
+    ⟨.hof f, [l], env⟩ :: l.callsOver env (b.callsOver elem acc)
+
+/-- The calls of a plan's expressions, a measure's argument and filter included. -/
+def Rel.callsOver (cat : Catalog) (tk : String → List Kind) : Rel → List Call
+  | .read _ | .values _ _ => []
+  | .filter r c => over (kinds r) [c] ++ r.callsOver cat tk
+  | .project r es => over (kinds r) es ++ r.callsOver cat tk
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.callsOver cat tk
+  | .cross a b | .unionAll a b => a.callsOver cat tk ++ b.callsOver cat tk
+  | .join a b _ on | .semi a b _ on =>
+    over (Thunk.mk fun _ => (kinds a).get ++ (kinds b).get) [on] ++ a.callsOver cat tk ++ b.callsOver cat tk
+  | .aggregate r gs ms => over (kinds r) (gs ++ ms.flatMap inputs) ++ r.callsOver cat tk
+  | .window r _ _ fns => over (kinds r) ((WinFn.aggs fns).flatMap inputs) ++ r.callsOver cat tk
+where
+  kinds (r : Rel) : Thunk (List Kind) := Thunk.mk fun _ => (r.inferKinds cat tk).getD []
+  inputs (m : Measure) : List Expr := m.arg :: m.filter.toList
+  over (env : Thunk (List Kind)) (es : List Expr) : List Call :=
+    es.foldr (fun e acc => e.callsOver env acc) []
+
+/-- **The renderings a plan with the calls `cs` reaches**: what runs there is a composition the
+writer holds by hand, which no theorem covers, so the plan is tested on the engine. A family is
+reached at the numbers its hook renders, and a hook for one kind of operand by a call that may hold
+one. An exception is the report's own line (`exceptions`). -/
+def LoweredEntry.rendered (l : LoweredEntry) (cs : List Call) : List Rendering :=
+  let named := cs.map fun c => (c.construct, c.param, c)
+  l.renderings.filter fun r => !r.exception && named.any fun (name, k?, c) => name == r.construct &&
+    (r.params.all fun (lo, hi) => k?.all fun k => lo ≤ k && k ≤ hi) &&
+    (r.operand != some "decimal" || c.mayDecimal)
+
 end Substrait

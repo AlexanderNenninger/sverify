@@ -171,12 +171,12 @@ def sources (es : List EngineProfile) : List EngineProfile :=
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)
     (rowsExact : Bool) (lowered : Option LoweredEntry := none)
-    (exceptions : List (String × List String) := [])
+    (exceptions : List (String × List String) := []) (rendered : List Rendering := [])
     (floorsReciprocal : Unit → Bool := fun _ => false) (basisTheorems : List String := []) :
     Json :=
   let rows := rowsAt E ds
   let cls := planClass E ds rows rowsExact
-  let facts := (rows.flatMap fun (_, r) => r.evidence.facts).eraseDups
+  let facts := (rows.flatMap (fun (_, r) => r.evidence.facts) ++ rendered.flatMap (·.facts)).eraseDups
   let theorems := ((rows.filterMap fun (_, r) => r.evidence.theorem?) ++ basisTheorems).eraseDups
   let shims := rows.filterMap fun (d, r) =>
     if rowClass E d r == .shim then
@@ -204,11 +204,12 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     -- The class is computed from the rows; no theorem connects it to the
     -- engine's refinement yet (#900).
     ("class_basis", toJson "computed"),
-    -- A named exception the plan reaches (ruling 369, K3) rests on the writer's translation.
+    -- A rendering or a named exception the plan reaches rests on the writer's translation
+    -- (rulings 576 and 369, K3).
     -- A dependency that left the class by a basis is the absorbers' theorem's (ruling 511
     -- amendment A, B1): a plan whose rows all left is proved by it.
     ("evidence", toJson (if (planProved ds rows || (!basisTheorems.isEmpty && rows.isEmpty &&
-        (withoutRow ds rows).isEmpty)) && exceptions.isEmpty then "proved" else "tested")),
+        (withoutRow ds rows).isEmpty)) && exceptions.isEmpty && rendered.isEmpty then "proved" else "tested")),
     ("rows", toJson rows.length),
     ("without_row", Json.arr ((withoutRow ds rows).map fun d => Json.mkObj (where_ d)).toArray),
     ("theorems", toJson theorems), ("facts", toJson facts),
@@ -995,6 +996,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let calls := plan.root.calls
   let called : List String := calls.filterMap fun c =>
     (Functions.rowOf c).map (·.name)
+  let over := plan.root.callsOver P.R.cat P.R.tableKinds
   -- Without the threshold analysis's answer, the rows may differ.
   let exact (e : String) : Bool := (rowsExact.getObjValAs? Bool e).toOption.getD false
   let floors (e : String) : Bool := (Epsilon.floorsReciprocalOn es P e).getD false
@@ -1057,7 +1059,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       Json.mkObj (where_ d ++ [("basis", toJson b), ("kept", toJson (keptAt E d b))])
     let because := testedBecause E input rep robust (Epsilon.domainsByRuleOn es P E.name)
     let v := engineJson es E ds all (exact E.name) (loweredOf E.name)
-      ((((loweredOf E.name).map (·.exceptions)).getD []).filter fun (f, _) => called.contains f) (fun _ => floors E.name)
+      ((((loweredOf E.name).map (·.exceptions)).getD []).filter fun (f, _) => called.contains f)
+      (((loweredOf E.name).map (·.rendered over)).getD []) (fun _ => floors E.name)
       (if gone.isEmpty then [] else [basisTheorem])
     let proved := (v.getObjValAs? String "evidence").toOption == some "proved"
     let epsE := epsilonBounds (some E.name) eps

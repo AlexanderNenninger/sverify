@@ -263,6 +263,19 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
   simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
     Evidence.tracked_iff]
 
+/-- **Is every proved row of `e` about what runs** (ruling 576, `ObsRow.provedAsRun`)? -/
+def EngineProfile.provedAsRun (e : EngineProfile) : Bool :=
+  e.obs.all fun (g, o, r) => r.provedAsRun g o
+
+-- A row of a refused function, one whose shim the writer holds by hand and one whose theorem is
+-- about another option are not.
+#guard builtinEngines.all (·.provedAsRun)
+#guard
+  let r := (ObsRow.native ["a-fact"]).proved "Lowering.duckdb_exact"
+  r.provedAsRun none "overflow" && !{ r with cls := .refused }.provedAsRun none "overflow" &&
+    !{ r with shim := some "int_avg" }.provedAsRun none "overflow" &&
+    !r.provedAsRun (some "agg.isum") "overflow" && !r.provedAsRun none "sum_order"
+
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
   (Functions.groups.map (·.1) ++ relationalReads.map (·.1) ++

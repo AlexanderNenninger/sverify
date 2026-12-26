@@ -110,16 +110,14 @@ def Profile.spark.obs : ObsTable := [
   -- A `BIGINT` partial sum raises by the order of the rows; the writer sums
   -- exact `DECIMAL(38,0)` values (`Spark.partial_sums_fit`).
   (some "agg.isum", "overflow", (ObsRow.shimmed "int_sum_decimal"
-      "an integer SUM written over exact decimals" ["spark-sum-int", "spark-exec-parallel"]).proved
-    "Shim.sum_empty_null"),
+      "an integer SUM written over exact decimals" ["spark-sum-int", "spark-exec-parallel"]).valueBy "Spark.partial_sums_fit" |>.tracking 2544),
   (some "int.div", "overflow", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
-  (none, "on_division_by_zero", (ObsRow.native ["spark-int-divide", "spark-int-modulus", "spark-double-modulus"]).proved
-    "Rel.spark_sound_or_raises"),
+  (none, "on_division_by_zero", (ObsRow.native ["spark-int-divide", "spark-int-modulus", "spark-double-modulus"]).checkBy "Rel.spark_sound_or_raises" |>.tracking 6135),
   -- Plain `/` (#1846): a zero divisor of either sign raises `DIVIDE_BY_ZERO`, as
   -- `sparkBin .fdivIeee` says.
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["spark-double-divide"]).proved
     "Rel.spark_sound_or_raises"),
-  (none, "on_domain_error", (ObsRow.native ["spark-math-domain", "spark-double-divide", "spark-int-divide", "spark-int-pow"]).proved "Rel.spark_sound"),
+  (none, "on_domain_error", (ObsRow.native ["spark-math-domain", "spark-double-divide", "spark-int-divide", "spark-int-pow"]).checkBy "Rel.spark_sound" |>.tracking 6135),
   -- Spark's `power` casts both arguments to `DOUBLE`, and neither an overflow nor a
   -- negative exponent raises (spark-int-pow): the writer writes an integer power as
   -- checked products, a shim, as DuckDB's does.
@@ -138,17 +136,16 @@ def Profile.spark.obs : ObsTable := [
   (some "dec.mod", "division_type", (ObsRow.native ["spark-decimal-modulus"]).proved "Rel.spark_sound"),
   (some "dec.mod", "on_division_by_zero", (ObsRow.native ["spark-decimal-modulus"]).proved
     "Rel.spark_sound_or_raises"),
-  (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
+  (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).valueBy "Rel.spark_sound" |>.tracking 6135),
   (none, "rounding", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-ieee-arith-linux-x86-64", "spark-ieee-arith-macos-arm64", "spark-var-stddev"]).proved "Rel.spark_sound"),
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
     note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
-  (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
-  (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
+  (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).checkBy "Rel.spark_sound" |>.tracking 6135),
+  (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).guardBy "Shim.makes_infinite" |>.tracking 6135),
   -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
   -- #3802); the written plan raises where the inputs do not explain the value.
   (some "agg.fsum", "float_overflow",
-    (ObsRow.native ["spark-sum-partial-overflow", "spark-nonfinite-aggregates"]).proved
-      "Shim.sum_unexplained"),
+    (ObsRow.native ["spark-sum-partial-overflow", "spark-nonfinite-aggregates"]).guardBy "Shim.sum_unexplained" |>.tracking 6135),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (spark-nonfinite-aggregates, #1601). `Shim.makes_infinite` is about binary
   -- operations; no theorem states Spark's aggregate guard yet (#185).
@@ -176,20 +173,16 @@ def Profile.spark.obs : ObsTable := [
   (some "fp.elem", "zero_sign", ({ ObsRow.native ["spark-unary-zero-sign"] with
     rerun := some Obs.exact }).proved "Rel.spark_sound"),
   (some "fp.atan2", "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2", "spark-math-domain"] with
-    cls := .refused, rerun := some Obs.exact }).proved "Lowering.spark_refuses"),
-  (some "fp.atan2", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
-  (some "fp.atan2", "round_zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
-  (some "fp.pow", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+    rerun := some Obs.exact }).refusedBy "Lowering.spark_refuses" |>.tracking 2544),
+  (some "fp.atan2", "rounding", (ObsRow.native ["spark-elem-rounding"]).refusedBy "Lowering.spark_refuses" |>.tracking 2544),
+  (some "fp.atan2", "round_zero_sign", (ObsRow.native ["spark-zero-sign", "spark-float-power-atan2"]).refusedBy "Lowering.spark_refuses" |>.tracking 2544),
+  (some "fp.pow", "rounding", (ObsRow.native ["spark-elem-rounding"]).refusedBy "Lowering.spark_refuses" |>.tracking 2544),
   -- `round` emits `+0.0` through a decimal; `ceil` is a `BIGINT`, which the
   -- lowering's template casts back to a double (`Spark.fceilEntry`).
   (none, "round_zero_sign", (ObsRow.native ["spark-round", "spark-floor-ceil-bigint", "spark-float-round-floor"]).proved "Rel.spark_sound"),
   -- `StrictMath.pow(1, ±∞)` is NaN; the lowering refuses double `power`
   -- (spark-elem-rounding, `Lowering.spark_refuses`).
-  (none, "pow_one_inf", ({ ObsRow.native ["spark-math-domain", "spark-elem-rounding", "spark-float-power-atan2"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+  (none, "pow_one_inf", (ObsRow.native ["spark-math-domain", "spark-elem-rounding", "spark-float-power-atan2"]).refusedBy "Lowering.spark_refuses" |>.tracking 2544),
   -- `exp`, `ln`, `log10` and `log(b, x)` are `StrictMath`'s (fdlibm), `log2` is
   -- `ln x / ln 2`, and the trigonometric functions are `java.lang.Math`'s, each
   -- within the ulps of spark-elem-rounding of libm's value, which the reference
@@ -209,8 +202,7 @@ def Profile.spark.obs : ObsTable := [
     ["spark-double-arith", "spark-sum-double", "spark-avg-double"]
     "Each addition is the JVM's, rounded to nearest, ties to even (spark-double-arith); the sum is plain additions in an order the partitioning sets (spark-sum-double), a FLOAT column summed in DOUBLE, and AVG divides it once by the count (spark-avg-double): StdModel.TreeSum and fl(s / n), which epsilon_sum_cr and epsilon_avg_cr bound for any rounding to nearest."),
   (none, "avg_int_result", (ObsRow.shimmed "int_avg_decimal"
-      "the mean of integers written over exact decimals" ["spark-avg-int"]).proved
-      "Shim.avg_trunc"),
+      "the mean of integers written over exact decimals" ["spark-avg-int"]).valueBy "Shim.avg_trunc" |>.tracking 2544),
   (none, "empty_group_aggregates", (ObsRow.native ["spark-sum-int", "spark-sum-double"]).tracking 2544),
   -- `[]` for no values: the checker writes NULL through a `COUNT` (`AggShimKind.collect`,
   -- ruling 316).
@@ -258,7 +250,7 @@ def Profile.spark.obs : ObsTable := [
     note := ObsRow.writerSortNote }).tracking 2544),
   -- Only starts from 1 reach Spark's `substring`, whose start 0 reads as 1
   -- (`Dialect.substring` of the writer).
-  (none, "negative_start", (ObsRow.native ["spark-substring"]).proved "Rel.spark_sound"),
+  (none, "negative_start", (ObsRow.native ["spark-substring"]).valueBy "Rel.spark_sound" |>.tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
@@ -271,8 +263,7 @@ def Profile.spark.obs : ObsTable := [
   -- ruling 523).
   (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-covar", "spark-covar-zero-sign", "spark-corr", "spark-stat-merge-depth"] with
     rerun := some { floats := .within "plan" },
-    note := "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth)." }).proved
-    "FloatBounds.StdModel.core_cov_spark"),
+    note := "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth)." }).valueBy "FloatBounds.StdModel.core_cov_spark" |>.tracking 2544),
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.
@@ -294,7 +285,7 @@ def Profile.spark.obs : ObsTable := [
   -- above 6, which Spark would round, is refused.
   (some "dec.arith", "overflow", (ObsRow.shimmed "decimal_negate_sub"
     "a decimal negation written as 0 - x"
-    ["spark-decimal-negate", "spark-decimal-arith"]).proved "Spark.decimal_negate_sub")]
+    ["spark-decimal-negate", "spark-decimal-arith"]).valueBy "Spark.decimal_negate_sub" |>.tracking 2544)]
 
 /-- What reruns give at the options a plan may read without an observation row here
 (ruling 291). `MIN` and `MAX` keep the first of two equal zeros in a partition

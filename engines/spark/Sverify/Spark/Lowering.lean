@@ -155,6 +155,8 @@ def Lowering.sparkRenderings : List Rendering :=
     { construct := "BinFn.ipow", hook := "int_pow, int_pow_var, int_product",
       facts := ["spark-int-pow"], test },
     { construct := "UnFn.froundTo", hook := "float_round_to", facts := ["spark-round"], test },
+    { construct := "UnFn.dtrunc", hook := "decimal_to_wide", facts := ["spark-decimal-trunc-wide"],
+      test := "engines/spark/tests/test_spark_decimal_wide.py" },
     { construct := "UnFn.upper", hook := "collated", facts := ["spark-case-collated"], test },
     { construct := "UnFn.lower", hook := "collated", facts := ["spark-case-collated"], test },
     { construct := "UnFn.listElement", hook := "list_element", facts := ["spark-list-index"], test },

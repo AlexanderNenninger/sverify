@@ -154,6 +154,11 @@ def Lowering.polarsRenderings : List Rendering :=
     { construct := "BinFn.strRepeat", hook := "string",
       facts := ["polars-string-functions-missing"], test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["polars-date-parts"], test },
+    -- Of a literal pattern; a pattern from a column is refused.
+    { construct := "BinFn.like", hook := "like_regex", facts := ["polars-regex"],
+      test := "engines/polars/tests/test_polars_natives.py" },
+    { construct := "HoFn.anyMatch", hook := "higher_order", facts := ["polars-list-any-null"], test },
+    { construct := "HoFn.allMatch", hook := "higher_order", facts := ["polars-list-any-null"], test },
     -- A double cast to a decimal: the lowering refuses it (`ftod`'s generated entry would
     -- rest on Polars's half-to-even product, ruling 278), and the run path writes the
     -- reference's half away from zero (P11, ruling 369).
