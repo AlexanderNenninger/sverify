@@ -159,7 +159,8 @@ the other column's. Nodes reading the table are then computed again, also after
 a restart, although such a change adds no snapshot. A restarted job stops with
 `SinkKept` if the sink may have the only copy of some rows. A contract recorded before
 the change no longer counts, so its conditions are checked on the data. If it
-was a sink's column that changed, the next refresh replaces the sink's rows.
+was a sink's column that changed, the next refresh replaces the sink's rows, or
+stops in the same case.
 
 A Delta table on S3 is read with its `Storage`. An Iceberg table on S3 is
 read with the S3 options of the table's FileIO, as the catalog configures

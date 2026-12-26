@@ -1164,8 +1164,9 @@ class _TableSource(Pipeable, ABC):
     def snapshot(self, version: int | None = None) -> Snapshot: ...
 
     @abstractmethod
-    def _record_version(self) -> int | None:
-        """The version of the last sverify commit; None without one."""
+    def _recorded_rows(self) -> pa.Table | None:
+        """The table as sverify's last commit left it, in the columns it
+        wrote; None without one."""
 
     @abstractmethod
     def _last_change(self) -> str:

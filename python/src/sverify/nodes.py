@@ -1202,9 +1202,8 @@ def _refuse_foreign(
         return
     source: Any = sink.source()
     held = source.snapshot().table
-    version = source._record_version()
     try:
-        recorded = None if version is None else source.snapshot(version).table
+        recorded = source._recorded_rows()
     except Exception:  # noqa: BLE001 - its files were vacuumed: what is there now decides
         recorded = None
     rows = None

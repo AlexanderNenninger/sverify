@@ -5,6 +5,7 @@ read by field id too (#5733)."""
 
 import warnings
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pyarrow as pa
 import pytest
@@ -150,16 +151,20 @@ def test_a_new_name_keeps_the_table_id(catalog, change):
     assert batch.changes is not None and batch.mode == "change_feed"
 
 
-def test_without_every_earlier_schema_each_field_counts(catalog):
+def test_without_every_earlier_schema_the_id_is_the_uuid(catalog):
     """An expiry may drop schemas from the metadata, and with them the sign
-    that a name was reused."""
+    that a name was reused. Then no node is computed again for it (ruling 563
+    D2), but no contract is believed for a schema that is gone either."""
     t = catalog.create_table("db.t", schema=XY)
     _readd(t)
     t = catalog.load_table("db.t")
     assert iceberg._reused(t) == {"y": 3}
     last = t.metadata.schemas[-1:]
     t.metadata = t.metadata.model_copy(update={"schemas": last})
-    assert iceberg._reused(t) == {"x": 1, "y": 3}
+    assert not iceberg._whole_history(t)
+    assert iceberg._table_id(t) == str(t.metadata.table_uuid)
+    gone = SimpleNamespace(schema_id=0)
+    assert not iceberg._same_fields(t, [gone])  # type: ignore[list-item]
 
 
 @pytest.mark.parametrize("change", [_readd, _rename, _add, _drop, _swap])
@@ -186,6 +191,24 @@ def test_an_older_snapshot_has_todays_names_unless_one_was_another_fields(catalo
     native = source._native(1)
     assert native is not None and _rows(native.scan.to_arrow()) == [{"x": 1, "y": 7}]
     assert [r["y"] for r in _rows(source.snapshot().table)] == [None, None, 9]
+
+
+def test_an_older_snapshot_with_nulls_in_a_column_that_is_not_null_now(catalog):
+    catalog.create_table("db.t", schema=XY).append(_table([(1, None)]))
+    t = catalog.load_table("db.t")
+    t.delete("x = 1")
+    _rename(t)
+    with catalog.load_table("db.t").update_schema(allow_incompatible_changes=True) as update:
+        update.update_column("b", required=True)
+        update.add_column("c", LongType(), required=True)
+    source = IcebergSource(catalog, "db.t")
+    then = source.snapshot(1)
+    assert then.table.to_pylist() == [{"x": 1, "b": None, "c": None}]
+    # `b` was NULL in every file then, and nothing is known of `c`.
+    assert [f.condition for f in then.facts if "x" not in f.condition] == ['"b" IS NULL', "TRUE"]
+    native = source._native(1)
+    assert native is not None and native.scan.to_arrow().to_pylist() == then.table.to_pylist()
+    assert not source.snapshot().table.schema.field("b").nullable
 
 
 @sv.transform(requires={"s": [_.x > 0]}, ensures=[_.x > 0])
@@ -253,8 +276,8 @@ def test_a_sink_whose_columns_changed(catalog, change, restart, partition_by, en
     if change is _add:
         assert write.mode == ("row_level" if kept else "overwrite")
     else:
-        assert (write.mode, write.cause) == ("overwrite", iceberg.FIELDS_CHANGED)
-        assert iceberg.FIELDS_CHANGED in str(report)
+        cause = "another writer dropped or renamed the column y (replacing the rows restores it)"
+        assert (write.mode, write.cause) == ("overwrite", cause) and cause in str(report)
     assert job().refresh(engine=engine).writes[0].mode == "skipped"
 
 
@@ -298,6 +321,35 @@ def test_rows_that_another_source_no_longer_has_are_kept(catalog, purge, engine)
     with pytest.raises(SinkKept, match="a column name of a source table stands for another field"):
         job().refresh(engine=engine)
     assert _now(catalog, "db.out") == [{"k": 1, "y": 7}, {"k": 2, "y": 8}]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("purge", [False, True])
+def test_a_sink_whose_columns_changed_keeps_the_only_copy(catalog, purge, engine):
+    """Its rows are replaced only where the sources still give them (ruling 541)."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7), (2, 8)]))
+    events = [1, 2]
+
+    def query(k):
+        return pa.table({"k": pa.array([x for x in events if k is None or x > k], pa.int64())})
+
+    def job():
+        source = IcebergSource(catalog, "db.t", name="t")
+        return joined(from_query(query, cursor_on="k", name="events"), source).write(
+            IcebergSink(catalog, "db.out")
+        )
+
+    job().refresh(engine=engine)
+    _rename(catalog.load_table("db.out"))
+    if not purge:
+        assert job().refresh(engine=engine).writes[0].mode == "overwrite"
+        assert _now(catalog, "db.out") == [{"k": 1, "y": 7}, {"k": 2, "y": 8}]
+        return
+    events.remove(1)
+    before = catalog.load_table("db.out").metadata
+    with pytest.raises(SinkKept, match="dropped or renamed the column y .*Nothing was written"):
+        job().refresh(engine=engine)
+    assert catalog.load_table("db.out").metadata == before
 
 
 def test_rows_deleted_from_the_table_itself_go(catalog):

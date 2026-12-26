@@ -116,9 +116,6 @@ from sverify.io._storage import Storage
 from sverify.observation import Lenses
 
 CONTRACT = "Iceberg contract"
-FIELDS_CHANGED = "a column of the table is another field than the one the rows were written to"
-"""Why a sink's rows are replaced where its columns were dropped, renamed or
-added again since."""
 KEY = "sverify.contract"
 PLAN = "sverify.plan"
 EPOCH = "sverify.epoch"
@@ -214,10 +211,9 @@ def _reused(t: Table) -> dict[str, int]:
     """The current columns whose name stood for another field in an earlier
     schema, with their field ids: dropped and added again, or renamed onto
     each other. Older rows may hold the other field's values under the name.
-    Every column, where the earlier schemas are not all known."""
+    Only those that the schemas in the metadata show: an expiry may have
+    dropped others (`_whole_history`), which changes no id (ruling 563 D2)."""
     now = _fields(t.schema())
-    if not _whole_history(t):
-        return now
     then = [_fields(s) for s in t.metadata.schemas]
     return {n: i for n, i in now.items() if any(f.get(n, i) != i for f in then)}
 
@@ -230,27 +226,58 @@ def _same_fields(t: Table, snapshots: Iterable[IcebergSnapshot]) -> bool:
     schemas = {s.schema_id: s for s in t.metadata.schemas}
     for i in {s.schema_id for s in snapshots}:
         if i is None or i not in schemas:
-            if _reused(t):
+            if _reused(t) or not _whole_history(t):
                 return False
         elif any(now.get(n) != f for n, f in _fields(schemas[i]).items()):
             return False
     return True
 
 
+def _wrote_in(t: Table, s: IcebergSnapshot) -> Schema:
+    """The schema `s` was written under; today's where the metadata has lost it."""
+    return t.schema() if s.schema_id is None else t.schemas().get(s.schema_id, t.schema())
+
+
+def _moved(t: Table, s: IcebergSnapshot) -> str:
+    """What happened to the columns of a sink's table `t` since its write `s`
+    (not `_same_fields`), for the report."""
+    now = _fields(t.schema())
+    names = [n for n, i in _fields(_wrote_in(t, s)).items() if now.get(n) != i]
+    what = f"the column {', '.join(names)}" if names else "a column"
+    return f"another writer dropped or renamed {what} (replacing the rows restores it)"
+
+
+def _in_schema(t: Table, schema: Schema) -> Table:
+    """`t` as it would be read with `schema` as its current one."""
+    schemas = {**t.schemas(), schema.schema_id: schema}
+    out = copy.copy(t)
+    out.metadata = t.metadata.model_copy(
+        update={"current_schema_id": schema.schema_id, "schemas": list(schemas.values())}
+    )
+    return out
+
+
 def _as_of(t: Table, s: IcebergSnapshot | None) -> Table:
     """`t` with the schema its snapshot `s` is read in: today's, so that a
     renamed column is found by its field id; and the one `s` was written
     under, as Iceberg's time travel has it, for an older snapshot where a
-    name of today's stood for another field."""
+    name of today's stood for another field. A column that is NOT NULL only
+    since an older snapshot is nullable in it."""
     if s is None or s.snapshot_id == t.metadata.current_snapshot_id:
         return t
-    then = next((x for x in t.metadata.schemas if x.schema_id == s.schema_id), None)
-    now = _fields(t.schema())
-    if then is None or all(now.get(n, i) == i for n, i in _fields(then).items()):
-        return t
-    out = copy.copy(t)
-    out.metadata = t.metadata.model_copy(update={"current_schema_id": then.schema_id})
-    return out
+    then, now = _wrote_in(t, s), _fields(t.schema())
+    if all(now.get(n, i) == i for n, i in _fields(then).items()):
+        held = {f.field_id for f in then.fields if f.required}
+        if all(f.field_id in held for f in t.schema().fields if f.required):
+            return t
+        then = Schema(
+            *(
+                f.model_copy(update={"required": f.required and f.field_id in held})
+                for f in t.schema().fields
+            ),
+            schema_id=max(t.schemas()) + 1,
+        )
+    return _in_schema(t, then)
 
 
 def _table_id(t: Table) -> str:
@@ -866,20 +893,23 @@ class IcebergSource(_TableSource):
             return None
         where = f"{self.identifier}@v{_version(s)}"
         # A column added beside the sink's since is no part of its state.
-        schema_id = mine.walked[-1].schema_id
-        wrote = t.schema() if schema_id is None else t.schemas().get(schema_id, t.schema())
+        wrote = _wrote_in(t, mine.walked[-1])
         rows = _read(t, s).select([f.name for f in wrote.fields])
         return Stored.of(where, self.identifier, c, rows)
 
-    def _record_version(self) -> int | None:
-        last = _last_record(self.table(), lambda m: m.get(APP), lambda m: True)
-        return None if last.record is None else _version(last.walked[-1])
+    def _recorded_rows(self) -> pa.Table | None:
+        t = self.table()
+        last = _last_record(t, lambda m: m.get(APP), lambda m: True)
+        if last.record is None:
+            return None
+        wrote = last.walked[-1]
+        return self._filter(_read(_in_schema(t, _wrote_in(t, wrote)), wrote))
 
     def _last_change(self) -> str:
         t = self.table()
         *later, mine = _last_record(t, lambda m: m.get(APP), lambda m: True).walked
         if not _same_fields(t, [mine]):
-            return FIELDS_CHANGED
+            return "a schema change, which adds no snapshot"
         s = next((s for s in later if s.summary is None or not _rewrites(s.summary)), later[0])
         operation = "unknown" if s.summary is None else s.summary.operation.value
         when = datetime.fromtimestamp(s.timestamp_ms / 1000, UTC)
@@ -1762,7 +1792,7 @@ class IcebergSink(_TableSink[Table]):
         for s in _ancestry(table):
             if s.summary is not None and s.summary.get(APP) == self.app_id:
                 same = _same_fields(table, [s])
-                self._changed = ROWS_CHANGED if same else FIELDS_CHANGED
+                self._changed = ROWS_CHANGED if same else _moved(table, s)
                 epoch = int(s.summary.get(EPOCH, "-1"))
                 return epoch, _contract_of(table, s, _version(s)), kept and same
             if s.summary is None or not _rewrites(s.summary):
