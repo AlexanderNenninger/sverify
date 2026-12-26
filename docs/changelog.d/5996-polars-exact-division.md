@@ -10,4 +10,4 @@ stopped.
 
 sverify now writes the division so that Polars divides every row exactly, as DuckDB and Spark do.
 A quotient on Polars can differ in its last digit from the one that an earlier release gave. A
-stored table whose query divides doubles is computed again once: see [Upgrading](upgrading.md).
+stored table whose query divides doubles on Polars is computed again once: see [Upgrading](upgrading.md).
