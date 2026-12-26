@@ -1417,7 +1417,11 @@ def _(mo):
 
     When the data lives in a warehouse, the plan goes to the warehouse.
     `report.to_sql(dialect)` writes the plan the report checked as SQL. The
-    SQL computes the plan the proof covers, with every run-time check. In
+    SQL computes the plan the proof covers and keeps the checks written into
+    the query, such as integers at their declared width. It does not repeat
+    what `run` checks on the data first: the preconditions, which it leaves
+    without a comment, and the margin of a `HAVING` on a sum or average of
+    doubles, which comes as a comment at its start. Both checks are yours. In
     that SQL:
 
     * columns are positional (`c0`, `c1`, …);
