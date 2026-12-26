@@ -61,7 +61,9 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
 - a node whose time buckets are final (`arrives_within`);
 - a node over a source that may forget rows, such as `from_query`, if a stored row
   isn't in the new result. A corrected row looks the same as a lost one, so this
-  stops also where the source still has every row.
+  stops also where the source still has every row. A query on Polars that divides
+  doubles or calls `percent_rank` or `cume_dist` (#5996) stops here once, also if its
+  source only ever adds rows and the node would have gone on without a stop.
 
 Write such a node to a new sink, and keep the old table until you have compared the
 two.
