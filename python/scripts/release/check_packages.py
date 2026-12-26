@@ -188,10 +188,6 @@ def _iceberg(tmp: str) -> None:
     assert IcebergSource(catalog, "n.t").schema().names == ["a"]
 
 
-def _flight(tmp: str) -> None:
-    import sverify.io.flight  # noqa: F401 - its import needs pyarrow.flight
-
-
 def _testing(tmp: str) -> None:
     import pyarrow as pa
     from ibis import _
@@ -243,7 +239,6 @@ def _secrets(*modules: str) -> Callable[[str], None]:
 EXTRAS: dict[str, Callable[[str], None]] = {
     "delta": _delta,
     "iceberg": _iceberg,
-    "flight": _flight,
     "testing": _testing,
     "odcs": _odcs,
     "openlineage": _openlineage,

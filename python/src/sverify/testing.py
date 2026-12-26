@@ -22,9 +22,6 @@
   preconditions, for property tests of the code around it
   (`pip install 'sverify[testing]'`).
 * `source` makes an in-memory source (`sverify.io.StaticSource`) from rows.
-* `FlightLog` is a small Arrow Flight server that keeps a numbered batch log
-  in memory, for a `sverify.io.flight.FlightSource` to read in tests and
-  examples (`pip install 'sverify[flight]'`).
 
 Installing sverify registers a pytest plugin (`sverify.pytest_plugin`) with
 the fixtures `sv_engine`, which runs a test once per installed engine, and
@@ -78,10 +75,8 @@ if TYPE_CHECKING:
 
     from sverify._lean_eval import LeanRaised
     from sverify.engines import Store
-    from sverify.io.flight import FlightLog
 
 __all__ = [
-    "FlightLog",
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
@@ -93,12 +88,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    # `FlightLog` needs `pyarrow.flight`, so it loads on first use, and so
-    # does `LeanRaised`, with the Lean evaluator it comes from.
-    if name == "FlightLog":
-        from sverify.io.flight import FlightLog
-
-        return FlightLog
+    # `LeanRaised` loads on first use, with the Lean evaluator it comes from.
     if name == "LeanRaised":
         from sverify._lean_eval import LeanRaised
 

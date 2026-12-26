@@ -21,7 +21,7 @@ preconditions, the data that happened to be there among them.
 
 ```bash
 pip install 'sverify[duckdb]'             # DuckDB runs plans; contracts, views
-pip install 'sverify[all]'                # Polars, Spark, Delta, Iceberg, Flight and the rest
+pip install 'sverify[all]'                # Polars, Spark, Delta, Iceberg and the rest
 ```
 
 DuckDB (the default), Polars (streaming) and Spark 4.3 run plans, each with a

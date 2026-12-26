@@ -117,11 +117,6 @@ What such sources can and cannot promise:
   `sverify.io.VersionedSource` protocol instead (`schema`, `latest`,
   `snapshot`, `changes`), building its results with `Snapshot` and
   `SourceBatch.unchanged`, `.from_changes` and `.from_snapshot`.
-* An Arrow Flight server is a source already:
-  `sverify.io.flight.FlightSource(location, "samples")` (the `flight` extra)
-  reads the batches appended since the last refresh, assuming the server
-  numbers them in order of arrival. `schema=` proves contracts without asking
-  the server, and `token=` sends a bearer token.
 
 ## A sink: `write(change)`, and `contract()` for exactly once
 
@@ -204,13 +199,12 @@ errors show names only. Never write a secret's value into a pipeline.
   `"gcp-sm:projects/p/secrets/s"`, `"azure-kv:vault/name"`,
   `"keychain:service/account"`, or a bare name that
   `[tool.sverify.secrets.names]` in `pyproject.toml` maps (else the
-  environment variable: `flight-token` reads `FLIGHT_TOKEN`).
+  environment variable: `api-token` reads `API_TOKEN`).
 * Delta: `storage_options=Storage(credentials="lake")` (the secret's
   fields are the options), a mapping whose values are `Secret`s, or a
   `Storage` holding a function that returns fresh options. `writes=` and
   `reads=` declare the prefixes the credential may touch; `sverify check`
   warns about a sink outside them.
-* Flight: `FlightSource(..., credentials="flight-token")`.
 * Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:
   `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`,
   `~/.pyiceberg.yaml` or `PYICEBERG_*` variables.

@@ -166,7 +166,7 @@ CODES: dict[str, str] = {
     ),
     "inline_credentials": (
         "A source or sink holds credentials as values (`storage_options` with literal "
-        "keys, `FlightSource(token=)`), which travel with every object holding them. "
+        "keys), which travel with every object holding them. "
         'Name them instead: `Storage(credentials="lake")`, `Secret("env:NAME")`, '
         "or leave them to the store's default chain."
     ),

@@ -36,9 +36,6 @@ Your own sources and sinks:
   the last contract (`Contract | None`), so states are written exactly once
   across restarts.
   `sink_from(fn)` hands the whole table to a function.
-* `FlightSource` reads a table of a numbered batch log on an Arrow Flight
-  server (`pip install 'sverify[flight]'`); `sverify.testing.FlightLog` is
-  a small server that keeps one.
 * A table format with metadata and a change feed implements the full
   `VersionedSource` protocol: `Snapshot` and `SourceBatch` are what it
   returns, with what the table's metadata says of its rows as `Fact`s, and
@@ -68,13 +65,11 @@ from sverify.io._storage import Storage
 
 if TYPE_CHECKING:
     from sverify.io.delta import DeltaSink, DeltaSource
-    from sverify.io.flight import FlightSource
     from sverify.io.iceberg import IcebergSink, IcebergSource
 
 _MODULES = {
     "DeltaSink": "delta",
     "DeltaSource": "delta",
-    "FlightSource": "flight",
     "IcebergSink": "iceberg",
     "IcebergSource": "iceberg",
 }
@@ -94,7 +89,6 @@ __all__ = [
     "DeltaSink",
     "DeltaSource",
     "Fact",
-    "FlightSource",
     "IcebergSink",
     "IcebergSource",
     "Resolver",

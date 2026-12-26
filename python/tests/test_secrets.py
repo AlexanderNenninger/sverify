@@ -43,9 +43,9 @@ def test_a_value_given_by_mistake_is_not_repeated(bad):
 
 
 def test_bare_names_read_the_environment(monkeypatch):
-    monkeypatch.setenv("FLIGHT_TOKEN", VALUE)
-    assert Secret("flight-token").value() == VALUE
-    assert Resolver().reference("flight-token") == "env:FLIGHT_TOKEN"
+    monkeypatch.setenv("API_TOKEN", VALUE)
+    assert Secret("api-token").value() == VALUE
+    assert Resolver().reference("api-token") == "env:API_TOKEN"
 
 
 def test_names_map_to_references(monkeypatch, tmp_path):

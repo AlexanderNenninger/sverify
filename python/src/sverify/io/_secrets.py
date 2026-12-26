@@ -75,7 +75,7 @@ class Secret:
     A bare name such as `"lake"` is looked up in the configuration
     (`Resolver`): its `names` table maps it to a reference, else the
     default backend reads it (by default the environment, `lake` as
-    `LAKE`, `flight-token` as `FLIGHT_TOKEN`).
+    `LAKE`, `api-token` as `API_TOKEN`).
 
     `repr` and `str` show the reference. The value is read when asked for,
     each time (`value`, `fields`), through the resolver `set_resolver`

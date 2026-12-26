@@ -1,6 +1,5 @@
 """The 1.0 API review's items on `Report` and `sverify.io` (#795):
-internal fields behind an underscore, with no alias (B4, E1; #2081), and
-`FlightLog` in `sverify.testing` (E1)."""
+internal fields behind an underscore, with no alias (B4, E1; #2081)."""
 
 import dataclasses
 
@@ -94,14 +93,3 @@ def test_a_custom_sink_still_says_it_keeps_retired_rows():
 
     assert Keeps("k").keeps_retired and not Plain("p").keeps_retired
     assert DeltaSink("unused").keeps_retired
-
-
-def test_flight_log_moved_to_testing():
-    pytest.importorskip("pyarrow.flight")
-    import sverify.io
-    import sverify.testing
-    from sverify.io.flight import FlightLog
-
-    assert sverify.testing.FlightLog is FlightLog
-    assert "FlightLog" in sverify.testing.__all__ and "FlightLog" not in sverify.io.__all__
-    assert not hasattr(sverify.io, "FlightLog")

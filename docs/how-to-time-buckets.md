@@ -58,7 +58,7 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   refresh of several nodes (`sv.group`), a 15-minute node can keep a delete
   as an expiry while an hourly node rejects the batch, because the row's hour
   is still open. An expiry is the source's
-  own retention (a `FlightSource` floor, a Delta `VACUUM` of old
+  own retention (a Delta `VACUUM` of old
   partitions). The views and their sinks keep those buckets as they were,
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the

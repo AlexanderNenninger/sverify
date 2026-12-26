@@ -15,7 +15,6 @@ needs the `snowflake` extra, which brings the `sverify-snowflake` package.
 | | `snowflake` | Snowflake's SQL dialect and profile, and its connector |
 | Data input and output | `delta` | Delta Lake sources and sinks |
 | | `iceberg` | Iceberg sources and sinks |
-| | `flight` | Arrow Flight, for `sverify.io.flight` |
 | Integrations | `odcs` | ODCS contracts as YAML (JSON needs no extra) |
 | | `openlineage` | the OpenLineage client, for `sverify.openlineage` |
 | Development | `testing` | Hypothesis and pytest, for `sverify.testing` |

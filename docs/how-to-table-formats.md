@@ -275,81 +275,13 @@ the nodes that read it.
 
 ## Writing your own sources and sinks
 
-A table outside Delta, Iceberg and Arrow Flight is read by a source of your
+A table outside Delta and Iceberg is read by a source of your
 own, which implements `read(since)`, and written by a sink of your own,
 which implements `write(change)` and `contract()`. The helpers
 `from_query`, `from_frame`, `from_files` and `sink_from` cover the common
 cases. [Writing your own sources and sinks](how-to-custom-io.md) shows both
 in a job that runs, with what the report assumes, the exactly-once writes,
 resuming after a restart and credentials.
-
-## Reading from Arrow Flight
-
-`sverify.io.flight.FlightSource(location, table)` reads a table of a
-numbered batch log on an Arrow Flight server (`pip install
-'sverify[flight]'`). The server keeps the log this way:
-
-- It numbers each batch it receives with `do_put`, one counter across
-  tables, and keeps the batches in order.
-- `do_get` with the ticket `{"table": t, "after": n}` streams the batches
-  numbered above `n`, each with `{"seq": s}` as app metadata. An optional
-  `"until": m` stops at `m`.
-- The stream's schema metadata names the `floor`, the lowest number the
-  server still holds. It optionally names the `log`, an identity the server
-  chose when it started.
-
-The source's cursor is `{"seq": n, "floor": f}`, with `"log": id` where the
-server names one. These are the number of the last batch read, the floor
-at that read and the log it was read from. A server that restarts and
-numbers its batches from 1 again names a new log. A source whose cursor
-names another log raises, since the batch numbers mean other batches.
-Reading the log again is a choice, made by starting the node on a new sink.
-
-A refresh appends the new batches, as they arrived and without a copy. The
-batches below the floor, which the server dropped past its retention, come
-back as deletes. So the source holds the server's window of rows. A
-restarted job resumes at the cursor its sink recorded. If the server
-dropped batches since, the job reads the whole log again.
-
-The report states what the source assumes: the server numbers batches in
-order of arrival, never changes one, drops only whole batches below its
-floor, and names a new log when it numbers batches from 1 again.
-`sverify.testing.FlightLog()` is a small in-memory server that keeps such a log
-(`keep=` batches per table, or `drop(table, below=n)`).
-[The tests](../python/tests/test_io_flight.py) run against it. With
-`schema=`, a `FlightSource` proves contracts without asking the server.
-`credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
-
-```python
-import pyarrow.flight as fl
-from sverify.io.flight import FlightSource
-from sverify.testing import FlightLog
-
-log = FlightLog(keep=10_000)  # on 127.0.0.1, at a free port
-location = f"grpc://127.0.0.1:{log.port}"
-
-
-def send(rows):
-    batch = pa.table(rows)
-    writer, _ = fl.connect(location).do_put(fl.FlightDescriptor.for_path("samples"), batch.schema)
-    writer.write_table(batch)
-    writer.close()
-
-
-@sv.transform()
-def busy(samples):
-    return samples.filter(samples.cpu > 0.5)
-
-
-send({"host": ["pi3"], "cpu": [0.75]})
-node = busy(FlightSource(location, "samples"))
-node.refresh()
-send({"host": ["nas"], "cpu": [0.9]})
-print(node.refresh())
-# busy:
-#   samples@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended to samples v1→v2, assuming the Flight server numbers batches in order of arrival, ...
-log.shutdown()
-```
 
 ## Restarting a job
 

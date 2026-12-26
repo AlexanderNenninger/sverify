@@ -580,9 +580,8 @@ class Source(Pipeable, ABC):
         """`table` after a batch of kind `"changes"`: `deletes` removed (one
         copy each) and `inserts` added. A delete that finds no row raises, so
         the deletes a pipeline gets are rows of the table the source holds
-        (`_vouches`). A source that knows the result without the work, such
-        as `FlightSource`, overrides it, and its docstring says how its
-        deletes are vouched for."""
+        (`_vouches`). A source that knows the result without the work
+        overrides it, and its docstring says how its deletes are vouched for."""
         change = pa.concat_tables([weighted(inserts, 1), weighted(deletes, -1)])
         return _apply_change(table, change, self.name)
 

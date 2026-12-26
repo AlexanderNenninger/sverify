@@ -28,7 +28,6 @@ MISSING = [
     "sverify_snowflake",
     "deltalake",
     "pyiceberg",
-    "pyarrow.flight",
     "hypothesis",
     "yaml",
     "openlineage",
@@ -51,7 +50,6 @@ CALLS = {
     "to_sql snowflake": ("sv.verify(T).to_sql('snowflake')", "snowflake"),
     "delta": ("from sverify.io import DeltaSource", "delta"),
     "iceberg": ("from sverify.io import IcebergSource", "iceberg"),
-    "flight": ("import sverify.io.flight", "flight"),
     "testing": ("from sverify.testing import cases; cases(None)", "testing"),
     "odcs yaml": ("from sverify import odcs; odcs.read('contract.yaml')", "odcs"),
     "secret": (

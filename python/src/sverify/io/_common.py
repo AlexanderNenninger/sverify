@@ -507,7 +507,7 @@ class Contract:
         table_ids: The id of every source table that has one (a Delta
             table's `metaData.id`), at its version in `sources`.
         fingerprints: What identifies every source that names its place
-            where it has no table id (a Flight server and table), by name.
+            where it has no table id (a server and table), by name.
     """
 
     node: str
@@ -537,7 +537,7 @@ class Contract:
     a state recorded from the old table is not one of the new table's."""
     fingerprints: dict[str, str] = field(default_factory=dict)
     """What identifies each source that names its place and has no table id
-    (`Source._fingerprint`: a Flight server and table). Two writers of one
+    (`Source._fingerprint`: a server and table). Two writers of one
     sink that read different sources under one name show it here; a record
     without it (written before it) names none."""
     conditions: dict[str, dict[str, str]] | None = None
@@ -1017,6 +1017,10 @@ def rolled_back(source: object, version: int) -> bool:
     return isinstance(source, _TableSource) and source._gone(version)
 
 
+_FLIGHT = "flight:"
+"""What the fingerprint of a `FlightSource`, which 0.13 removed (#6062), began with."""
+
+
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
     """Refuse a commit over a state computed from another source. Under one
     source name, the two records read different sources where
@@ -1037,6 +1041,16 @@ def check_same_sources(uri: str, committed: Contract, contract: Contract) -> Non
 
     for t in sorted(contract.sources.keys() & committed.sources.keys()):
         was, now = named(committed, t), named(contract, t)
+        stored = committed.fingerprints.get(t, "")
+        if stored.startswith(_FLIGHT) and not contract.fingerprints.get(t, "").startswith(_FLIGHT):
+            raise ValueError(
+                f"{uri} holds a state of `{committed.node}` computed from the source `{t}`, "
+                "a table of an Arrow Flight server that sverify 0.12 read with `FlightSource`, "
+                "and sverify no longer has it. Its cursor holds the server's batch numbers, "
+                f"which no other source reads. Write the node to a new sink to read `{t}` "
+                "with a source of your own (a subclass of `sverify.io.Source`), or copy "
+                "`sverify/io/flight.py` of 0.12 into your project to go on with this one."
+            )
         was_id, now_id = committed.table_ids.get(t), contract.table_ids.get(t)
         fingerprints = committed.fingerprints.get(t), contract.fingerprints.get(t)
         by_fingerprint = None not in fingerprints and fingerprints[0] != fingerprints[1]

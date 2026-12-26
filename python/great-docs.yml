@@ -161,7 +161,6 @@ reference:
       - io.IcebergSource
       - io.IcebergSink
       - io.StaticSource
-      - io.FlightSource
       - io.SinkWrite
       - io.Contract
       - io.Storage
@@ -268,7 +267,6 @@ reference:
       - testing.cases
       - testing.source
       - testing.installed_engines
-      - testing.FlightLog
       - testing.LeanRaised
 
   - title: Command line
