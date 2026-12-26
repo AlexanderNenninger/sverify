@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from sverify._cursor import cursor_json
+from sverify._cursor import cursor_json, same_cursor
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
@@ -552,8 +552,9 @@ class Sink:
         if (
             pending is not None
             and done is not None
-            and (done.plan, done.epoch, done.digests, done.cursors)
-            == (pending[1].plan, pending[1].epoch, pending[1].digests, pending[1].cursors)
+            and (done.plan, done.epoch, done.digests)
+            == (pending[1].plan, pending[1].epoch, pending[1].digests)
+            and same_cursor(done.cursors, pending[1].cursors)
         ):
             # The last write raised after its commit landed: the sink holds
             # that state, as a restarted job finds it. Write on from there.
@@ -695,8 +696,8 @@ class Sink:
         return (
             self._seen is not None
             and done.plan == plan
-            and done.cursors != self._seen
-            and done.cursors != cursors
+            and not same_cursor(done.cursors, self._seen)
+            and not same_cursor(done.cursors, cursors)
         )
 
     def _other_job(self, view: IncrementalView) -> bool:
@@ -707,7 +708,7 @@ class Sink:
         if self._seen is None or (done := self.contract()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
-        if self._pending is not None and done.cursors == self._pending[1].cursors:
+        if self._pending is not None and same_cursor(done.cursors, self._pending[1].cursors):
             return False  # the write that raised had landed
         now = {
             t: cursor_json(src._cursor_at(src._state.version))
@@ -1103,7 +1104,7 @@ def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract)
         t
         for t, src in view.pipeline.sources.items()
         if (cursor := contract.cursors.get(t)) is not None
-        and cursor == done.cursors.get(t)
+        and same_cursor(cursor, done.cursors.get(t))
         and not getattr(src, "_unrestored", False)
     }
 
