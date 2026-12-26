@@ -108,7 +108,7 @@ class _Own(_Log):
 
 
 def _grouped(orders):
-    return orders.group_by("name").aggregate(total=orders.amount.sum())
+    return orders.group_by("customer").aggregate(total=orders.amount.sum())
 
 
 @pytest.mark.parametrize("kind", ["restore of its own", "from_query, grouped"])
