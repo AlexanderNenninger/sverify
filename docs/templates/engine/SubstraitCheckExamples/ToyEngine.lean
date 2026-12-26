@@ -63,7 +63,7 @@ def toysqlManifests (b : Manifest.Build) : List Manifest :=
     if m.header.engine == "duckdb" then m.alias b toysql (axioms_of% Engine.toy_sound) else none
 
 #guard toysql.name == "toysql"
-#guard toysql.table.version :: toysql.alsoProbed == ["0.1.0"] && !toysql.ownVerdict
+#guard toysql.rows.table.version :: toysql.alsoProbed == ["0.1.0"] && !toysql.ownVerdict
 
 private def build : Manifest.Build := { model := none, toolchain := none, generatedProofs := false }
 

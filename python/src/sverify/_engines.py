@@ -77,8 +77,9 @@ def __getattr__(name: str) -> Any:
     or `Connection` while the registry loads it (#6018)."""
     if name not in _DERIVED:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    globals().update(_derived())
-    return globals()[name]
+    found = _derived()
+    globals().update(found)
+    return found[name]
 
 
 def _forget() -> None:

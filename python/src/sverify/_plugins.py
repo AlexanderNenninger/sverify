@@ -934,6 +934,7 @@ def _changed() -> None:
     plugins.cache_clear()
     for refresh in _ON_CHANGE:
         refresh()
+    plugins()  # a record it can't use is reported here, where it is registered
 
 
 def _builtin(ep: Any) -> bool:
