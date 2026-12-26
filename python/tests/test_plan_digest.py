@@ -235,9 +235,12 @@ NARROW = {
     "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
     "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
     "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
-    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
-    # An average is a sum here; Ibis's own isn't (below).
-    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {
+        "#5678",
+        "#5996",
+    },
+    # An average is a sum divided by a count here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678", "#5996"},
     # The factors' types aren't followed through a sum of decimals.
     "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
     # The cast states the type, and a filter's product is in no table.
