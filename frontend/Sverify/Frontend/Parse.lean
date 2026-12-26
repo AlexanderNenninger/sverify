@@ -796,7 +796,9 @@ def projectBitsKey (es : List Expr) : String :=
   s!"$projectBits {es.length}:" ++ String.join (es.map projectKey.exprKey)
 
 /-- The widths of a projection's columns: the declared one where the source
-plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. A plan without such an
+plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. A recorded width is an
+integer's: it says nothing of a double that the same expressions give over other columns,
+which may be a `FLOAT` (#5576). A plan without such an
 entry never prints its expressions (as `declaredProjectKinds`). -/
 def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind))
     (bs : List Nat) (es : List Expr) : List Nat :=
@@ -806,7 +808,9 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
       | some (_, s) => columnTypes s
       | none => []
     else []
-  es.zipIdx.map fun (e, i) => ((declared[i]?).bind intTagBits?).getD (eb ks bs e)
+  es.zipIdx.map fun (e, i) => match (declared[i]?).bind intTagBits? with
+    | some n => if holdsDouble ks.get e then eb ks bs e else n
+    | none => eb ks bs e
 
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
@@ -3666,18 +3670,15 @@ bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
 expressions share an entry; where their widths differ, `colBits` holds. A `BIGINT`
 column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
-reads the same (#5988); a double's agrees only where it is a `DOUBLE`'s (#5576). An
-`INTEGER` column before such a cast leaves no entry, so the cast's 64 bits then hold for
-both: too wide for the column (#2284). -/
-def recordDeclaredBits (cols : List Kind) (bits : List Nat) (ejs : List Json)
-    (es : List Expr) : P Unit := do
+reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
+cast's 64 bits then hold for both: too wide for the column (#2284). A double takes no
+width from here (`declaredProjectBits`). -/
+def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P Unit := do
   let key := projectBitsKey es
   let prev := (← get).lookup key
   let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
-    let b := e.colBits (.pure cols) bits
-    -- `untracked` tells a `FLOAT` from a `DOUBLE`; an integer of that width is a `BIGINT`.
-    (declaredIntBits? j, if b > 64 && !(e.kind cols).mayDouble then 64 else b)
-  let ds := widths.map fun (d, b) => d.filter (· != min 64 b)
+    (declaredIntBits? j, min 64 (e.colBits (.pure []) bits))
+  let ds := widths.map fun (d, b) => d.filter (· != b)
   if prev.isNone && ds.all (·.isNone) then return
   let ds := match prev with
     | some (_, s) =>
@@ -3691,21 +3692,25 @@ def recordDeclaredBits (cols : List Kind) (bits : List Nat) (ejs : List Json)
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (ds.map ty).toArray)])]) :: ·)
 
--- `CAST($0 AS BIGINT)` of an `INTEGER`, then `$0`: a `BIGINT` agrees, an `INTEGER` doesn't, nor
--- does a double that may be a `FLOAT`. A `BIGINT` remainder agrees, though its width is untracked.
+-- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0`: a `BIGINT` agrees, an `INTEGER` doesn't. A
+-- double keeps its own width in either order, and a `BIGINT` remainder agrees.
 #guard
   let column := Json.mkObj [("selection", Json.mkObj [])]
   let wide := Json.mkObj [("cast", Json.mkObj
     [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
-  let bits (e : Expr) (k : Kind) (first second : Nat) : Option (List Nat) :=
-    match (do recordDeclaredBits [.int] [32] [wide] [e]
-              recordDeclaredBits [k] [second] [column] [e] : P Unit).run [] with
-    | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [first] [e])
+  let bits (e : Expr) (ps : List (Nat × Json)) (k : Kind) (own : Nat) : Option (List Nat) :=
+    match (ps.forM fun (w, j) => recordDeclaredBits [w] [j] [e] : P Unit).run [] with
+    | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [own] [e])
     | .error _ => none
   let a : Expr := .field 0
-  bits a .int 32 64 == some [64] && bits a .int 32 32 == some [32] &&
-    bits a .float untracked untracked == some [untracked] &&
-    bits (.bin .imod a a) .int 32 64 == some [64]
+  let cast := (32, wide)
+  bits a [cast, (64, column)] .int 32 == some [64] &&
+    bits a [cast, (32, column)] .int 32 == some [32] &&
+    bits (.bin .imod a a) [cast, (64, column)] .int 32 == some [64] &&
+    [32, untracked].all fun w =>
+      bits a [cast, (w, column)] .float w == some [w] &&
+        bits a [(w, column), cast] .float w == some [w] &&
+        bits a [(w, column), cast] .int 32 == some [64]
 
 /-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
 (`projectKey`). Projections with the same expressions share an entry; where
@@ -3919,9 +3924,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         parseWindowProject fns inp cols bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
-        let kinds := lifted.kinds (← get)
-        recordDeclaredKinds fns kinds ejs es
-        recordDeclaredBits kinds (lifted.bits (← get)) ejs es
+        recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
+        recordDeclaredBits (lifted.bits (← get)) ejs es
         let n := cols.length
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
@@ -3932,7 +3936,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
-          recordDeclaredBits cols bits ejs es
+          recordDeclaredBits bits ejs es
           pure (.project inp es)
     | "cross" => pure (.cross (← input "left") (← input "right"))
     | "join" =>

@@ -300,3 +300,17 @@ def test_a_float_behind_a_literal_is_refused(name):
     t = lists()
     with pytest.raises(UnsupportedError, match="FLOAT"):
         sv.verify(t.select(r=LITERAL_FIRST[name](t).round(2)), on_inferred="ignore")
+
+
+@pytest.mark.parametrize("float_first", [True, False])
+@pytest.mark.parametrize("use", USES)
+def test_a_bigint_cast_of_the_same_column_position_says_nothing_of_a_float(use, float_first):
+    """Both subqueries project the first column of their table, so they share a recorded width."""
+    tables = {
+        "a": pa.schema([("f", pa.float32())]),
+        "b": pa.schema([("i", pa.int32())]),
+    }
+    parts = ["(SELECT f AS x FROM a) p", "(SELECT CAST(i AS BIGINT) AS n FROM b) q"]
+    joined = " CROSS JOIN ".join(parts if float_first else parts[::-1])
+    with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
+        sv.verify(f"SELECT n, {use.format('x', 'x')} AS r FROM {joined}", tables=tables)
