@@ -1399,17 +1399,17 @@ class DeltaSink(_TableSink[DeltaTable]):
     def _maintain(self) -> None:
         self.maintain(vacuum_retention=self.vacuum_retention)
 
-    def _read_mark(self) -> str | None:
+    def _read_property(self, key: str) -> str | None:
         dt = self._table()
-        return None if dt is None else dt.metadata().configuration.get(_faults.MARK)
+        return None if dt is None else dt.metadata().configuration.get(key)
 
-    def _write_mark(self, text: str) -> bool:
-        """The mark is a table property, as the sink's own are: a commit that
-        changes no rows, which a refresh by any release resumes across."""
+    def _write_property(self, key: str, text: str) -> bool:
+        """A table property, as the sink's own are: a commit that changes no
+        rows."""
         dt = self._table()
         if dt is None:
             return False
-        dt.alter.set_table_properties({_faults.MARK: text}, commit_properties=_ONCE)
+        dt.alter.set_table_properties({key: text}, commit_properties=_ONCE)
         return True
 
     def _set_properties(self, dt: DeltaTable) -> DeltaTable:

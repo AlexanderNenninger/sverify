@@ -527,14 +527,16 @@ class Sink:
         """The rows and the record of the last quarantine write, or None."""
         return None
 
-    def _read_mark(self) -> str | None:
-        """The value of the table property `_faults.MARK`, or None where the
-        table has none or the sink has no place for a property."""
+    def _read_property(self, key: str) -> str | None:
+        """The value of a table property sverify keeps beside the record
+        (`_faults.MARK`), or None where the table has none or the sink has no
+        place for a property."""
         return None
 
-    def _write_mark(self, text: str) -> bool:
-        """Set the table property `_faults.MARK`; False where the sink has no
-        place for one."""
+    def _write_property(self, key: str, text: str) -> bool:
+        """Set a table property beside the record; False where the sink has no
+        place for one. It changes no rows, so a refresh by any release
+        resumes across it."""
         return False
 
     def _sync_mark(self, view: IncrementalView, epoch: int) -> None:
@@ -545,11 +547,11 @@ class Sink:
         if not want and not view.faults_cleared:
             return
         if self._marked is None:
-            self._marked = _faults.faults_of(self._read_mark())
+            self._marked = _faults.faults_of(self._read_property(_faults.MARK))
         if want == self._marked:
             view.faults_cleared = False
             return
-        if self._write_mark(_faults.mark_text(want, epoch)):
+        if self._write_property(_faults.MARK, _faults.mark_text(want, epoch)):
             self._marked, view.faults_cleared = list(want), False
 
     def _commit(self) -> SinkWrite:

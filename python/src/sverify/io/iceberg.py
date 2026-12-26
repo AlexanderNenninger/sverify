@@ -1653,14 +1653,13 @@ class IcebergSink(_TableSink[Table]):
                 return int(s.summary.get(EPOCH, "-1"))
         return None
 
-    def _read_mark(self) -> str | None:
-        return self.source().table().properties.get(_faults.MARK)
+    def _read_property(self, key: str) -> str | None:
+        return self.source().table().properties.get(key)
 
-    def _write_mark(self, text: str) -> bool:
-        """The mark is a table property beside the record: it changes no
-        snapshot, so a refresh by any release resumes across it."""
+    def _write_property(self, key: str, text: str) -> bool:
+        """A table property beside the record: it changes no snapshot."""
         with self._transaction(self.source().table()) as tx:
-            tx.set_properties({_faults.MARK: text})
+            tx.set_properties({key: text})
         return True
 
     def _contract_of(self, table: Table) -> Contract | None:
