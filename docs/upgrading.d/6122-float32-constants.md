@@ -9,7 +9,7 @@ where it's used ([#6122](https://github.com/AlexanderNenninger/sverify/issues/61
 | `u.v.round(2)` after `u = t.group_by(v=ibis.literal(0.1, "float32")).aggregate(n=t.count())` | `u.v.cast("float64").round(2)` |
 
 A stored node with such a query stops at its next refresh, before it writes, and its table
-stays as it was. Only Polars could store one. With the cast in the query, the next refresh
+stays as it was. With the cast in the query, the next refresh
 computes the node again from the rows its sources return now. Over a `from_query` source
 that no longer gives a stored row, it stops with `SinkKept` and writes nothing: write the
 node to a new sink then.
