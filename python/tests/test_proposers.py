@@ -284,20 +284,16 @@ def _retyped(node: Any, old: str, new: str) -> Any:
 
 
 @pytest.mark.parametrize(
-    ("query", "new", "what"),
+    ("query", "new"),
     [
-        ("SELECT x FROM (VALUES (CAST(1 AS BIGINT)), (2)) v(x)", "i32", "a constant"),
+        ("SELECT x FROM (VALUES (CAST(1 AS BIGINT)), (2)) v(x)", "i32"),
         # The column is not in the result.
-        ("SELECT COUNT(x) AS n FROM (VALUES (CAST(1 AS BIGINT))) v(x)", "i32", "a constant"),
-        ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string", "a constant"),
-        (
-            "SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t",
-            "string",
-            "a column of the result",
-        ),
+        ("SELECT COUNT(x) AS n FROM (VALUES (CAST(1 AS BIGINT))) v(x)", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "string"),
     ],
 )
-def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: str, what: str):
+def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: str):
     """Equal relations: a constant's type is only in the plan's schemas (#6088)."""
     report = sv.verify(query, tables={"t": T})
     plan = _transform(report)
@@ -307,7 +303,7 @@ def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: s
     assert other != plan
     verdict, _ = proposers.confirm(report, Script((), other))
     assert verdict.code == "refused"
-    assert f"another type for {what}" in (verdict.reason or "")
+    assert "another type for a constant" in (verdict.reason or "")
 
 
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():
