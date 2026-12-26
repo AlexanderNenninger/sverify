@@ -184,11 +184,13 @@ inputs. It added 20 to 130 % to the time of the node's own query on 10 million r
 write the aggregate to a sink of its own and filter in the next node.
 
 A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of
-matches per key. It reads the left input only for the keys whose count
-leaves or returns to 0 (`SemiDelta.semi_maintained` in
+matches per key. Once the changes of both sides are known, it reads the left
+input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in
 [`analysis/Sverify/Analysis/IncrementalSemi.lean`](../analysis/Sverify/Analysis/IncrementalSemi.lean)).
-A node without delta rules (left join, other aggregates, window, `LIMIT`) is
-recomputed and diffed, and `status()` says so.
+A left join, a `LIMIT` and `UNNEST` have no delta rule. A node with one of them
+at its end is recomputed and diffed, and `status()` says so. For the other
+aggregates and for windows, sverify recomputes only what a batch touches where
+it can, as follows.
 
 An aggregate whose input has delta rules recomputes only the groups a batch
 touches. Sverify takes the group keys of the input rows the batch inserts or
@@ -243,9 +245,16 @@ preconditions on the sources in full once, then only on each batch.
 With `on_unproved="check"` on its transform, a node checks on its output
 the postconditions the checker could not prove. It checks them at every
 refresh: on the full result the first time, then on the rows each batch
-inserts, before its sink commits. A condition on keys (such as uniqueness)
-is checked on the whole new state instead. A violation raises `PostconditionError`,
-and the refresh writes nothing.
+inserts, before its sink commits. Stored rows count too where they can break
+the condition together with a batch:
+
+- `sv.unique` and `sv.rows_per`: the stored rows with an inserted key;
+- `sv.non_overlapping`: the stored ranges that overlap an inserted one;
+- `sv.references`: the rows that refer to a parent the batch deletes. A
+  child and its parent may arrive in one batch;
+- `sv.max_rows`: every row.
+
+A violation raises `PostconditionError`, and the refresh writes nothing.
 
 The report marks those postconditions as checked on data. Transforms
 downstream may assume only the proved ones, so store such a node with

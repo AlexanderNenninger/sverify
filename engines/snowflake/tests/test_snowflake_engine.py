@@ -354,6 +354,31 @@ def test_early_years_are_written_with_four_digits() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("micros", "text"),
+    [
+        # glibc's `%Y` writes year 1 as `1`; the writer pads it.
+        (-62_135_596_800_000_000, "0001-01-01 00:00:00.000000"),
+        (1_767_225_599_000_001, "2025-12-31 23:59:59.000001"),
+        (253_402_300_799_999_999, "9999-12-31 23:59:59.999999"),
+    ],
+)
+def test_a_timestamp_literal_has_no_time_zone(micros: int, text: str) -> None:
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    assert SNOWFLAKE.timestamp_lit(micros) == f"CAST('{text}' AS TIMESTAMP_NTZ(6))"
+
+
+def test_a_timestamp_literal_of_another_form_is_not_passed_on(monkeypatch) -> None:
+    """Passed on, `TIMESTAMP '…'` would be the session's type, which may have a zone."""
+    from sverify.sql.core import Dialect
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    monkeypatch.setattr(Dialect, "timestamp_lit", lambda self, micros: "CAST('x' AS TIMESTAMP)")
+    with pytest.raises(AssertionError, match="another form"):
+        SNOWFLAKE.timestamp_lit(0)
+
+
 def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
     """#4492: the loader created `"a.b"` and the plan read `"a"."b"`."""
     pytest.importorskip("snowflake.connector")
@@ -387,3 +412,27 @@ def test_the_version_error_names_only_versions_it_accepts() -> None:
     assert [floor for floor, _ in ranges] == list(floors.values())
     assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
     assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT k FROM r ORDER BY xs, k LIMIT 1",
+        "SELECT k, row_number() OVER (ORDER BY xs, k) AS v FROM r",
+        "SELECT k, rank() OVER (PARTITION BY k ORDER BY xs DESC) AS v FROM r",
+    ],
+)
+def test_a_sort_on_a_list_is_refused(query: str) -> None:
+    """#3004: the profile leaves open where a NULL in a list sorts."""
+    import ibis
+
+    import sverify as sv
+    from sverify.routes import RouteError
+
+    r = ibis.table({"k": "int64", "xs": "array<int64>"}, name="r")
+    report = sv.verify(sv.sql(query, tables={"r": r}))
+    with pytest.raises(RouteError, match="sort keys with lists"):
+        report.to_sql("snowflake")
+    # A list that isn't a sort key is still read.
+    plain = sv.verify(sv.sql("SELECT k, xs FROM r ORDER BY k", tables={"r": r}))
+    assert "ORDER BY" in plain.to_sql("snowflake")

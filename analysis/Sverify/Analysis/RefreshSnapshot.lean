@@ -31,7 +31,11 @@ A running process may crash at any point, so the safety theorems cover it (with
 the plan deployed; a job of an older plan starts over with its own, which the
 model leaves out). Outside this model is a source that couldn't restore
 its table at the record's cursor: the rows up to it have changed, so the cursor
-names no state, and the source is numbered above the record. A cursor that
+names no state, and the source is numbered above the record. The model also
+differs for a source without a cursor whose first read after a restart has
+another digest than the record: `refreshW` resumes there too, and
+`no_needless_rewrite` says the next write is a change, where sverify computes
+the node again and replaces the table (#5880). A cursor that
 can't be recorded is replaced by the digest itself, for that commit.
 
 A job may store several nodes over one source, and each node is a process of

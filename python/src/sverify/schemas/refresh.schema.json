@@ -57,6 +57,18 @@
         "outcome": {
           "$ref": "#/$defs/outcome"
         },
+        "status": {
+          "description": "What stands behind the node's rows: \"proved\"; \"checked\", what is not proved is checked on the data (on_unproved=\"check\"); \"unverified\", the refresh ran although it was not proved (on_unproved=\"warn\", or refresh(unverified=True)); null for a node that waits for another. 1.x may add values.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "proved",
+            "checked",
+            "unverified"
+          ]
+        },
         "started": {
           "description": "On the first refresh: \"computed\", or how the node resumed from its sink.",
           "type": [
