@@ -830,7 +830,9 @@ def _arrivals_at(
 
     cond = sv.arrives_within("ts", timedelta(hours=1))
     spec = Retention("t", "ts", cond.lateness, "b", width, origin)
-    retiring = [SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)]
+    retiring = [
+        SimpleNamespace(name=f"v{i}", retention=spec, _retires=lambda: True) for i in range(views)
+    ]
     pipe = SimpleNamespace(
         requires={"t": [cond]},
         latest={("t", "ts"): latest},
@@ -849,7 +851,7 @@ def test_a_batch_near_the_calendars_first_day_is_checked_without_raising():
     passes, with one view or two, and the report says there is no watermark (#4322)."""
     early = datetime(1, 1, 1, 0, 30)
     for views in (1, 2):
-        (found,), _ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
+        (found,), *_ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
         assert "no watermark yet" in found.source
 
 
