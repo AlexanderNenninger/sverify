@@ -144,7 +144,7 @@ def _power(x: Exprs, op: Any) -> Json:
     if op.left.dtype.is_integer() and op.right.dtype.is_integer():
         t = _common(op.left.dtype, op.right.dtype)
         return cast_json(call("power", [x(op.left, t), x(op.right, t)]), op.dtype)
-    return call("power", [x(op.left, op.dtype), x(op.right, op.dtype)])
+    return _single(op.dtype, call("power", [x(op.left, op.dtype), x(op.right, op.dtype)]))
 
 
 def _divide(x: Exprs, op: Any) -> Json:
