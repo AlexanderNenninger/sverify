@@ -755,9 +755,10 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 Rounding is monotone (`StdModel.Mono`), and doubles are multiples of
 `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies
 between the old one and the value. So the two differences that Welford's
-update multiplies have one sign. DuckDB's `stat_algo` rows are proved by them: `core_cov_chan`
+update multiplies have one sign. DuckDB's `stat_algo` rows cite them: `core_cov_chan`
 and `core_corr_chan` for `COVAR_*` and `CORR`, `core_var_chan` for `VAR_*` and `STDDEV_*`
-([realizability](realizability.md)).
+([realizability](realizability.md)). The rows are tested, since the writer holds the NULL and NaN
+cases by hand.
 
 Spark keeps the same state and computes it in another order
 ([`SparkStats.lean`](../float-bounds/FloatBounds/SparkStats.lean)). Its variance update adds

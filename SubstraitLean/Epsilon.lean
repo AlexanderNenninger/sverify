@@ -298,9 +298,10 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
   if es.any fun e => (e.table.allows group "stat_algo" []).contains "SCHUBERT_GERTZ" then .sg
   else .chan
 
--- Polars's `COVAR_*` and `CORR` are proved at `StatTol.sg` (`core_cov_polars`,
+-- The algorithms' theorems: Polars's `COVAR_*` and `CORR` at `StatTol.sg` (`core_cov_polars`,
 -- `core_corr_polars`, ruling 271, #1808), Spark's statistics for its own update and merge
--- (`core_var_spark`, `core_cov_spark`, `core_corr_spark`, ruling 523, #5240).
+-- (`core_var_spark`, `core_cov_spark`, `core_corr_spark`, ruling 523, #5240). DuckDB's variance and
+-- every `COVAR_*` and `CORR` are tested: their NULL and NaN cases are by hand (ruling 576).
 #guard statsProvedOn "agg.var" builtinEngines == ["polars", "spark"]
 #guard statsProvedOn "agg.stat" builtinEngines == []
 #guard (statTolOn "agg.stat" builtinEngines).cov == 107

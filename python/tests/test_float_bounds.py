@@ -424,14 +424,13 @@ def test_window_sums_have_the_aggregate_bound() -> None:
     }
 
 
-def test_statistics_have_proved_bounds_but_corr() -> None:
+def test_statistics_have_bounds_but_corr() -> None:
     """D30: an engine's `VAR`, `STDDEV` or `COVAR` is within `statEps` of the
     reference's correctly rounded value (`epsilon_var_cr`,
     `epsilon_stddev_cr`, `epsilon_cov_cr`),
-    proved on the engines whose algorithm a theorem covers (DuckDB's by
-    `core_var_chan` and `core_cov_chan`, Polars's `VAR_*` and `STDDEV_*` by
-    `core_var_polars`, its `COVAR_*` by `core_cov_polars`, Spark's by
-    `core_var_spark` and `core_cov_spark`). `CORR` has no bound: a stated tolerance on it is
+    proved on the engines where a theorem is about the value that runs
+    (Polars's `VAR_*` and `STDDEV_*` by `core_var_polars`, Spark's by
+    `core_var_spark`) and tested on the others. `CORR` has no bound: a stated tolerance on it is
     refused, naming #918."""
     con = sv.connect()
     con.put(

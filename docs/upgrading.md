@@ -918,7 +918,7 @@ A report gives the engine's algorithm as `tested`, where 0.11 said `proved`, for
 `COVAR_SAMP`, `COVAR_POP` and `CORR` on DuckDB, and on Spark for these and for
 `VAR_SAMP`, `VAR_POP`, `STDDEV_SAMP` and `STDDEV_POP`. The proofs did not cover the
 calculation these engines run. No result changes. `proved_on` in `Report.epsilon` no
-longer lists the engine there. If you require a proved engine, run the plan on Polars,
+longer lists the engine there. If you require a proved engine in 0.12, run the plan on Polars,
 or a variance or standard deviation on DuckDB
 ([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236),
 [#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
