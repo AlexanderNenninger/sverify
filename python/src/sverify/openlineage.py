@@ -1050,7 +1050,8 @@ class Query:
                 raise UnsupportedError(
                     f"{self.job} reads {up.name} from two namespaces, "
                     f"{namespaces[up.name]!r} and {up.namespace!r}: the query names a table "
-                    "by its name alone, so sverify cannot tell which schema it means; read one of them "
+                    "by its name alone, so sverify cannot tell which schema it means; "
+                    "read one of them "
                     "through a view of another name (`CREATE VIEW`) in the query's warehouse",
                     construct="datasets of one name",
                 )
