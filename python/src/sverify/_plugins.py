@@ -483,6 +483,21 @@ class Store[S](ABC):
         None and never reads the text as its own SQL. Default: None."""
         return None
 
+    def where_refusal(self, where: str) -> str | None:
+        """Why a source's `where` is not a fact about the row alone, as the
+        rest of a sentence ("reads now, the clock or the connection"), or None
+        where `where` is. A source tests each row once, as it arrives, so a
+        condition that reads the clock, a random value, a window, an aggregate
+        or another query would lose rows under a proved node (#5740). The text
+        is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store
+        of the engine that reads that SQL, DuckDB's. None only where the text is
+        one expression, every part of which depends on the row alone; the answer
+        depends on the text and the engine's built-in catalogue, never on a
+        table, a session's own macros or data, and a `where` it accepts is one
+        `filter_rows` answers. Default: a reason, since a store that doesn't
+        read the text knows nothing about it."""
+        return "is read by no installed engine, which cannot say it depends on the row alone"
+
     def in_place(self, state: object) -> bool:
         """Whether `apply` may change `state` in place: a table this store holds
         itself. Only `apply` changes such a table, so every read of it between

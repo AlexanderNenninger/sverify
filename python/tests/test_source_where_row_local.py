@@ -12,6 +12,7 @@ import pytest
 from sverify.io import DeltaSource
 
 pytest.importorskip("deltalake")
+pytest.importorskip("sverify_duckdb")
 from deltalake import write_deltalake  # noqa: E402
 
 BAD = [
@@ -25,8 +26,26 @@ BAD = [
     "x > avg(x) OVER ()",
     "my_udf(x) > 1",
     "uuid() = 'a'",
+    "tz > ago(INTERVAL 7 DAY)",
+    "current_user = 'a'",
+    "current_catalog() = 'a'",
+    "geomean(x) > 1",
+    "x > 0 LIMIT 1",
+    "x > 0 QUALIFY row_number() OVER (ORDER BY x) = 1",
+    "x > 0 ORDER BY random() LIMIT 1",
+    "x > 0 USING SAMPLE 1",
+    "x > 0 GROUP BY ALL HAVING count(*) > 0",
+    "x > 0; SELECT 1",
+    "x > 0 UNION ALL SELECT * FROM t",
+    "x > 0) , (1",
 ]
-GOOD = ["x > 1", "year(ts) = 2024 AND x IN (1, 2)", "coalesce(x, 0) > 1", "name LIKE 'a%'"]
+GOOD = [
+    "x > 1",
+    "year(ts) = 2024 AND x IN (1, 2)",
+    "coalesce(x, 0) > 1",
+    "name LIKE 'a%'",
+    "x > 0 -- a comment",
+]
 
 
 @pytest.fixture
@@ -54,28 +73,18 @@ def test_the_spellings_without_brackets_are_refused(path: str, where: str) -> No
         DeltaSource(path, name="t", where=where)
 
 
-def test_the_clock_and_zone_lists_are_duckdbs_stable_within_a_query() -> None:
-    """A new DuckDB can't add a function that reads the clock unseen (#5740):
-    the functions it counts as stable within a query are the named ones."""
-    from sverify.io._common import _CLOCK, _ZONE, _catalogue
-
-    pytest.importorskip("duckdb")
-    within = {n for n, (st, _) in _catalogue().items() if "CONSISTENT_WITHIN_QUERY" in st}
-    volatile = {n for n, (st, _) in _catalogue().items() if "VOLATILE" in st}
-    assert within - volatile == _CLOCK | _ZONE - volatile, (
-        sorted(within - volatile - _CLOCK - _ZONE),
-        sorted((_CLOCK | _ZONE) - within),
-    )
-    assert _CLOCK.isdisjoint(_ZONE)
-
-
 def test_the_messages_name_the_reading(path: str) -> None:
     with pytest.raises(ValueError, match="reads now, the clock") as e:
         DeltaSource(path, name="t", where="ts > now() - INTERVAL 7 DAY")
-    assert "rebuilt when the condition moves there" in str(e.value)
+    assert "computes the node again" in str(e.value)
+    assert "write the node to a new sink" in str(e.value)
     with pytest.raises(ValueError, match="does not list as a function"):
         DeltaSource(path, name="t", where="my_udf(x) > 1")
     with pytest.raises(ValueError, match="not a function of the row"):
         DeltaSource(path, name="t", where="random() < 0.5")
     with pytest.raises(ValueError, match="reads a query"):
         DeltaSource(path, name="t", where="x = (SELECT max(x) FROM t)")
+    with pytest.raises(ValueError, match="a DuckDB macro"):
+        DeltaSource(path, name="t", where="ts > ago(INTERVAL 7 DAY)")
+    with pytest.raises(ValueError, match="not one expression"):
+        DeltaSource(path, name="t", where="x > 0 LIMIT 1")

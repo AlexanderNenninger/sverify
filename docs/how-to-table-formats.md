@@ -230,8 +230,8 @@ arithmetic on a column. Changes are filtered the same way, and the
 condition becomes a fact about every row for the contracts. The condition
 must be a fact about the row alone: a source tests each row once, as it
 arrives, so `where="ts <= now()"` is refused, as is one that calls `random()`,
-a function DuckDB does not list, or reads a window, an aggregate or a
-subquery. Put such a condition in the
+a function DuckDB does not list or a DuckDB macro, reads a window, an aggregate or a
+subquery, or has text after the condition. Put such a condition in the
 node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract

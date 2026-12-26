@@ -17,12 +17,15 @@ from sverify.io import DeltaSink, DeltaSource
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
+#: Seconds. The window is well above a slow proof, and the row that falls out of it
+#: is far outside it, so a slow runner doesn't change what the test sees.
+WINDOW = 10
 SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us"))])
 
 
 @sv.transform()
 def recent(t: Any) -> Any:
-    return t.filter(t.ts > ibis.now() + ibis.interval(seconds=-2)).select("id")
+    return t.filter(t.ts > ibis.now() + ibis.interval(seconds=-WINDOW)).select("id")
 
 
 def at(seconds_ago: float) -> Any:
@@ -37,7 +40,7 @@ def test_a_row_enters_and_an_old_one_leaves_with_a_later_refresh(tmp_path: Path)
     write_deltalake(src, pa.Table.from_pylist(rows, SCHEMA))
     recent(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [1]
-    time.sleep(3)
+    time.sleep(WINDOW + 1)
     write_deltalake(src, pa.Table.from_pylist([{"id": 3, "ts": at(0)}], SCHEMA), mode="append")
     recent(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3]

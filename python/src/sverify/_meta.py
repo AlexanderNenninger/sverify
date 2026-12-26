@@ -43,6 +43,8 @@ PROTOCOL = 20
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
 #: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
+#: `Store.where_refusal` is additive, asked only of DuckDB's store: a store
+#: without it refuses every `where` of a source, the conservative reading (#5740).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20

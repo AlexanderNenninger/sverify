@@ -24,6 +24,7 @@ from sverify.engines import Native
 from sverify.engines.parts import WEIGHT, fresh
 from sverify_duckdb import database
 from sverify_duckdb.scan import _q, attach
+from sverify_duckdb.where import where_refusal
 
 if TYPE_CHECKING:
     import duckdb
@@ -373,3 +374,6 @@ class WeightedSQL:
 
     def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
         return filter_rows(table, where)
+
+    def where_refusal(self, where: str) -> str | None:
+        return where_refusal(where)
