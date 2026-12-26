@@ -12,5 +12,4 @@ batch now raises
   where a refresh skipped files before. That includes a source whose only
   precondition is that a `NOT NULL` column has no NULLs, since a table can drop
   its `NOT NULL` later.
-- A table that an earlier release stored may lack such a row, and a restart
-  under looser preconditions resumes from it. `refresh(audit=True)` finds it.
+- A table that an earlier release stored may lack such a row.

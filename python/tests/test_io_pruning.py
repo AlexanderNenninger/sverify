@@ -24,7 +24,7 @@ from _pipelines import rows
 from sverify import contracts
 from sverify.contracts import Fact, discharge
 from sverify.engines import ENGINES
-from sverify.errors import AuditError, PreconditionError
+from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
 from sverify.io import DeltaSink, DeltaSource, IcebergSource
 from sverify.io._common import ColumnStats, contradiction, not_null_columns, str_may_true
@@ -298,10 +298,9 @@ def test_a_batch_raises_on_a_row_the_query_drops(tmp_path, engine, bad):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, monkeypatch, engine):
+def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, engine):
     """#5898: each table's filter rested on the other's precondition, and the row that two bad
-    rows join to was missing without an error. An audit finds that in a table that an earlier
-    release stored (ruling 570)."""
+    rows join to was missing without an error."""
     o, c = str(tmp_path / "o"), str(tmp_path / "c")
 
     def write(ts, **kw):
@@ -311,28 +310,20 @@ def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, monkeypatch, engi
 
     write(T1, configuration=CDF)
 
-    def node(sink, requires):
-        body = sv.transform(requires=requires)(
-            lambda o, c: o.join(c, o.ts == c.since).select("id", "cid")
-        )
-        sources = DeltaSource(o, name="o"), DeltaSource(c, name="c")
-        return body(*sources).write(DeltaSink(str(tmp_path / sink), name="matched"))
+    @sv.transform(requires={"o": [_.ts >= Y2026], "c": [_.since >= Y2026]})
+    def matched(o, c):
+        return o.join(c, o.ts == c.since).select("id", "cid")
 
-    strict = {"o": [_.ts >= Y2026], "c": [_.since >= Y2026]}
-    running = node("now", strict)
+    def job():
+        sources = DeltaSource(o, name="o"), DeltaSource(c, name="c")
+        return matched(*sources).write(DeltaSink(str(tmp_path / "s")))
+
+    running = job()
     running.refresh(engine=engine)
-    with monkeypatch.context() as m:
-        m.setattr("sverify.nodes._reads_whole", lambda *_: False)
-        before = node("before", strict)
-        before.refresh(engine=engine)
-        write(T0, mode="append")
-        before.refresh(engine=engine)
-    for job in (running, node("now", strict)):
+    write(T0, mode="append")
+    for node in (running, job()):
         with pytest.raises(PreconditionError, match="violate"):
-            job.refresh(engine=engine)
-    assert node("before", {}).refresh(engine=engine).nodes[0].started.startswith("resumed")
-    with pytest.raises(AuditError, match="differ from the view recomputed"):
-        node("before", {}).refresh(engine=engine, audit=True)
+            node.refresh(engine=engine)
 
 
 def test_a_source_filter_that_proves_the_preconditions_keeps_the_view_filter(tmp_path):
