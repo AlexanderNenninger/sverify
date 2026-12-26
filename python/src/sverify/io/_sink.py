@@ -367,13 +367,10 @@ class Sink:
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
-    _synced: tuple | None = None
-    """The record (`_state_key`) of the commit `_written` is: the one this
-    process wrote, skipped to or resumed from. A change is written only on
-    top of it; another commit there means another writer's state (#963)."""
     _base: Contract | Stored | None = None
-    """The record that this process's state goes on from, or was computed to
-    replace. Another one there is another job's commit (`_final_elsewhere`)."""
+    """The record that this process's state goes on from: the one it wrote,
+    skipped to, resumed from or was computed to replace. A change is written
+    only on top of it; another one there is another job's commit (#963)."""
     _seen: Mapping[str, Any] | None = None
     """The cursors (`Contract.cursors`) of the record this process knows: the
     one it wrote last, skipped to or started from; `{}` where it started from
@@ -471,12 +468,12 @@ class Sink:
         """Write `view` from now on; `stored` is what the view resumed from, or
         `base` the record whose rows it replaces."""
         self._view = view
-        self._base = stored or base
+        record: Any = stored or base
+        self._base = None if record is None else view._as_now(record, self.keeps_retired)
         view._sinks.append(self)
-        self._written, self._pending, self._synced = None, None, None
+        self._written, self._pending = None, None
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
-            self._synced = _state_key(view._as_now(stored, self.keeps_retired))
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -565,7 +562,6 @@ class Sink:
             # that state, as a restarted job finds it. Write on from there.
             self._written, self._last = pending
             self._base = pending[1]
-            self._synced = _state_key(pending[1])
             self._seen = done.cursors
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
@@ -614,10 +610,9 @@ class Sink:
             )
             # Where this process neither wrote the commit nor resumed from it,
             # another job did, and its rows for the same state may differ.
-            own = self._written is not None and self._synced == _state_key(done)
+            own = self._written is not None and self._on_base(done)
             knows = same and (own or self._takes(view, done))
             self._written = view.serial if knows else None
-            self._synced = _state_key(done) if self._written is not None else None
             self._base = done if knows else self._base
             self._seen = None if self._seen is None else done.cursors
             if same:
@@ -627,7 +622,7 @@ class Sink:
                 # own would be older ones (#4322).
                 self._kept.ahead(self.location)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
-        elif self._written is not None and (done is None or _state_key(done) != self._synced):
+        elif self._written is not None and not self._on_base(done):
             # Another commit than the one this process wrote, skipped to or
             # resumed from, or none (the table was dropped and created
             # again, #3751): a change since `_written` would land on a state
@@ -672,7 +667,7 @@ class Sink:
             # The other writer committed this very state: nothing is left to
             # write, and this refresh reports what the next one would.
             if self._takes(view, now):
-                self._written, self._synced, self._base = view.serial, _state_key(now), now
+                self._written, self._base = view.serial, now
                 self._seen = None if self._seen is None else now.cursors
             self._keep(view, contract, None)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
@@ -685,7 +680,6 @@ class Sink:
             )
         self._written = view.serial
         self._last = self._base = contract
-        self._synced = _state_key(contract)
         self._seen = None if self._seen is None else contract.cursors
         self._keep(view, contract, change)
         if cause is not None:
@@ -721,6 +715,11 @@ class Sink:
         }
         return self._read_apart(done, plan_digest(view.plan, semantics=view.semantics), now)
 
+    def _on_base(self, done: Contract | None) -> bool:
+        """Whether `done` names the state this process's goes on from."""
+        base = self._base
+        return done is not None and base is not None and _state_key(done) == _state_key(base)
+
     def _newest(self, view: IncrementalView) -> Contract | None:
         """The record in the sink now, or None if there is none or it is of
         this process's last write, which raised after its commit landed."""
@@ -738,11 +737,10 @@ class Sink:
         names and this process doesn't know: it may read the expiry of their
         rows as an ordinary delete. Otherwise any: this process no longer has
         its own, and `done`'s may be the only copy."""
-        base = None if self._base is None else view._as_now(self._base, self.keeps_retired)
-        if done is None or (
-            base is not None
-            and (_state_key(done), done.conditions) == (_state_key(base), base.conditions)
-        ):
+        base = self._base
+        if not self.keeps_retired or done is None:
+            return False
+        if base is not None and self._on_base(done) and done.conditions == base.conditions:
             return False
         last, known = _last_final(done), None if base is None else _last_final(base)
         ids = None if base is None else base.table_ids

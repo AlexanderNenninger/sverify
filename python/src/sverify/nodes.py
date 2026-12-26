@@ -2646,7 +2646,7 @@ def _start_over(order: Sequence[Node]) -> bool:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
-        final = sink.keeps_retired and sink._final_elsewhere(view, sink._newest(view))
+        final = sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
