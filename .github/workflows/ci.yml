@@ -663,7 +663,8 @@ jobs:
   # sverify without DuckDB (#1288, #1485 item 16): the base install, no extra,
   # in an environment that has no `duckdb`. `verify` proves a plan and writes
   # SQL, every module imports, a run on DuckDB names the extra, and a Polars
-  # connection puts, verifies and runs (#1764).
+  # connection puts, verifies and runs (#1764). With no engine package at
+  # all, `verify` gives the reports it gives with one (#3396).
   no-duckdb:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.noduckdb == 'true'
@@ -687,6 +688,18 @@ jobs:
           uv run --isolated --no-project --with-editable python --with-editable engines/duckdb \
             --with-editable engines/polars --with "polars==2.2.0" --with numpy \
             --with pytest --with hypothesis pytest -p no:cacheprovider python/tests/test_no_duckdb.py
+      # Installing an engine package changes no report (ruling 403, C1): the
+      # same `verify` calls with `sverify-duckdb` and without any (#3396).
+      - name: With no engine package, verify gives the same reports
+        run: |
+          uv venv --python 3.12 .no-engine
+          export VIRTUAL_ENV="$PWD/.no-engine"
+          uv pip install -e python -e engines/duckdb
+          reports() { "$VIRTUAL_ENV/bin/python" python/scripts/ci/engine_free_reports.py "$@"; }
+          reports write full.json --engines duckdb
+          uv pip uninstall sverify-duckdb
+          reports write free.json --engines none
+          reports compare free.json full.json
 
   # DuckDB's replay (#242): DuckDB runs the SQL, Lean evaluates the lift's plan, on
   # the benchmarks and on every sqllogictest file the ledgers decided a query

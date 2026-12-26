@@ -89,11 +89,12 @@ def default() -> str:
     does.
 
     Raises:
-        EngineMissingError: `SVERIFY_ENGINE` names an engine sverify installs
-            as an extra that is not installed.
+        EngineMissingError: No engine that runs plans is installed, or
+            `SVERIFY_ENGINE` names one sverify installs as an extra that is
+            not installed.
         ValueError: `SVERIFY_ENGINE` names no installed engine that runs
             plans, or one that runs them only where a call names it; or it is
-            unset and no such engine, or several, are installed.
+            unset and several are installed.
     """
     import os
 
@@ -119,7 +120,7 @@ def default() -> str:
     if len(local) == 1:
         return local[0]
     if not local:
-        raise ValueError(
+        raise EngineMissingError(
             "no engine that runs plans is installed: install one, e.g. "
             "pip install 'sverify[duckdb]' or 'sverify[polars]'"
         )
@@ -141,35 +142,14 @@ def sql_dialect() -> Callable[[], Any]:
     """
     from sverify import _plugins
 
-    local = any(p.runner and p.runner.local for p in _plugins.plugins().values())
-    return _dialect(default() if local else None)
-
-
-def condition_dialect() -> Callable[[], Any]:
-    """The SQL dialect of a condition `verify` suggests: `sql_dialect`'s, or
-    DuckDB's where no engine is the default. `verify` needs no engine, so it
-    never refuses for want of one (#5003)."""
-    try:
-        engine = default()
-    except (ValueError, EngineMissingError):
-        engine = None
-    return _dialect(engine)
-
-
-def _dialect(engine: str | None) -> Callable[[], Any]:
-    """`engine`'s SQL dialect, or DuckDB's where it has none or is None."""
-    from sverify import _plugins
-
     found = _plugins.plugins()
-    dialect = found[engine].dialect if engine is not None else None
-    if dialect is None:
-        default_sql = found.get(SQL_DIALECT)
-        dialect = default_sql.dialect if default_sql is not None else None
-    if dialect is None:
-        raise not_installed(SQL_DIALECT) or EngineMissingError(
-            f"engine {SQL_DIALECT!r} is not installed: pip install 'sverify[{SQL_DIALECT}]'"
-        )
-    return dialect
+    local = any(p.runner and p.runner.local for p in found.values())
+    for engine in (default() if local else None, SQL_DIALECT):
+        if engine in found and (dialect := found[engine].dialect) is not None:
+            return dialect
+    raise not_installed(SQL_DIALECT) or EngineMissingError(
+        f"engine {SQL_DIALECT!r} is not installed: pip install 'sverify[{SQL_DIALECT}]'"
+    )
 
 
 def translations() -> dict[str, str]:

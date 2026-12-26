@@ -4055,7 +4055,11 @@ def condition_query(table: Transform, cond: Condition, semantics: str = "portabl
     """A query selecting one condition column from a table or transformation:
     SQL for a SQL condition on a SQL transformation, an Ibis expression
     otherwise (a SQL condition on an Ibis table is a SQL model over it, with
-    `semantics`)."""
+    `semantics`; an inferred bound needs no SQL reader, `Inferred.over`)."""
+    if isinstance(cond, Inferred) and isinstance(table, ir.Table):
+        bound = cond.over(table)
+        if bound is not None:
+            return table.select(c=bound)
     if isinstance(cond, str):
         # Not `str.format`: a regular expression's `{8}` is no placeholder.
         select = f'SELECT ({cond}) AS "c" FROM '
@@ -4130,7 +4134,9 @@ def violations(
         assert isinstance(q, ir.Table)  # an Ibis table's condition query is Ibis
         broken = q.filter(~q.c.fill_null(False))
         broken = broken.aggregate(n=broken.count())
-        plan = written_plan(plan_json(con, broken, semantics))
+        # An inferred bound is read as its SQL would be.
+        under = _read_under(cond, semantics) if isinstance(cond, Inferred) else semantics
+        plan = written_plan(plan_json(con, broken, under))
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)

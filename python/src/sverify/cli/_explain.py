@@ -248,7 +248,7 @@ CODES: dict[str, str] = {
         "(`CheckerVersionError`). Reinstall sverify, or rebuild the checker."
     ),
     "engine_missing": (
-        "An engine the call names is an extra that is not installed (`EngineMissingError`). "
+        "The engine the call needs is an extra that is not installed (`EngineMissingError`). "
         "Install the extra the message names."
     ),
     "engine_version": (

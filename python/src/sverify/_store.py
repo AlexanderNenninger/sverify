@@ -100,10 +100,10 @@ def engineless() -> tuple[object, Store[Any]]:
     changes no result.
 
     Raises:
-        ValueError: The call runs on no engine with a store, and no engine
-            that runs plans is the default.
-        EngineMissingError: Nor is the engine `SVERIFY_ENGINE` names
-            installed.
+        ValueError: The call runs on no engine with a store, and several
+            engines run plans here with none the default.
+        EngineMissingError: No engine that runs plans is installed, or the
+            one `SVERIFY_ENGINE` names is not.
     """
     from sverify import _engines
 

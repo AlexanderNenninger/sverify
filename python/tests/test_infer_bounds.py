@@ -434,3 +434,76 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
     assert ok.verdict == sv.Verdict.PROVED and inferred(ok) == [], ok
     big = verify("SELECT CAST(v AS SMALLINT) * CAST(1000 AS SMALLINT) AS y FROM t", tables=tables)
     assert big.verdict == sv.Verdict.UNPROVED and any("WRAP16" in str(i) for i in big.errors), big
+
+
+# -- read without a SQL reader (#3396) -------------------------------------------
+
+
+def _expression(plan: str) -> object:
+    """The plan's one expression, with functions by name and no output types;
+    a decimal constant by its value."""
+    import base64
+    import json
+    from decimal import Decimal
+
+    p = json.loads(plan)
+    names = {
+        e["extensionFunction"].get("functionAnchor", 0): e["extensionFunction"]["name"]
+        for e in p["extensions"]
+    }
+
+    def go(x: object) -> object:
+        if isinstance(x, list):
+            return [go(y) for y in x]
+        if not isinstance(x, dict):
+            return x
+        if x.keys() == {"decimal"} and "value" in x["decimal"]:
+            raw = int.from_bytes(base64.b64decode(x["decimal"]["value"]), "little", signed=True)
+            return Decimal(raw).scaleb(-x["decimal"].get("scale", 0)).normalize()
+        if x.keys() in ({"i32"}, {"i64"}) and not isinstance(v := next(iter(x.values())), dict):
+            return Decimal(v).normalize()
+        return {
+            k: names[v] if k == "functionReference" else go(v)
+            for k, v in x.items()
+            if k != "outputType"
+        }
+
+    return go(p["relations"][0]["root"]["input"]["project"]["expressions"])
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("null", ["", "!"])
+@pytest.mark.parametrize(
+    "dtype",
+    ["int8", "int16", "int32", "int64", "float64", "float32"]
+    + ["decimal(18, 2)", "decimal(38, 0)", "decimal(38, 10)", "timestamp(6)", "date"],
+)
+def test_an_inferred_bound_is_one_plan_as_sql_and_as_ibis(dtype, null, semantics):
+    """`verify` reads its own bounds as Ibis, so that it needs no engine's SQL
+    reader; a check on the data may read their SQL. Both are one plan, but for
+    the declared type of a decimal's or a `float32`'s constant."""
+    from sverify._checker import MAX_MAG
+    from sverify.contracts import plan_and_differences
+    from sverify.report import condition_query
+
+    schema = ibis.schema({"a b": null + dtype})
+    column = schema["a b"]
+    table = ibis.table(schema, name="t")
+    codes = [-(2**62) - 5, -1000, 0, 1, 7, 10**9 + 3, 2**61 + 9, 2**63 - 2]
+    if column.is_floating():
+        codes = [-MAX_MAG, -5, 0, 1, 2, MAX_MAG // 2, MAX_MAG, 2 * MAX_MAG - 3]
+    conds = [proposers._not_null_condition("a b")]
+    for k in codes:
+        conds += proposers._bound_conditions("a b", column, k, None)
+        conds += proposers._bound_conditions("a b", column, None, k)
+    if (ne := proposers._ne_condition("a b", column, 0)) is not None:
+        conds.append(ne)
+    assert len(conds) > 4
+    for cond in conds:
+        cond.column = "a b"
+        assert cond.over(table) is not None, cond
+        asked = (condition_query(table, c, semantics) for c in (cond, str(cond)))
+        ibis_form, sql_form = (
+            _expression(plan_and_differences({"t": schema}, q, semantics)[0]) for q in asked
+        )
+        assert ibis_form == sql_form, cond

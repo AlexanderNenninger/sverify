@@ -12,6 +12,9 @@
   "amends": [
     "U-2026-11-09-engine-free-verify-only-base"
   ],
+  "amended_by": [
+    "U-2026-12-25-plain-install-without-sql"
+  ],
   "source": "maintainer, coordinator session 2026-12-11: \"The code should stand on its own without any engine\" and \"We should try to minimize and simplify the public plugin api where possible\"; design per ruling 403 (#3396), which replaced ruling 402",
   "note": "Replaces the reason for the light sverify-duckdb base dependency (writing DuckDB's SQL for verify); the dependency is dropped in #3396's last slice."
 }

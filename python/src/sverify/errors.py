@@ -74,7 +74,7 @@ Setup:
 
 * `CheckerVersionError` (`checker_version`): the `substrait-check` binary
   is older or newer than this sverify.
-* `EngineMissingError` (`engine_missing`): an engine a call names (to run
+* `EngineMissingError` (`engine_missing`): the engine a call needs (to run
   on, to read SQL in, or to verify under) is an extra that is not
   installed; the message names the extra. An `ImportError`.
 * `EngineVersionError` (`engine_version`), `EngineVersionWarning`: an
