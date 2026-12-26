@@ -241,9 +241,16 @@ preconditions on the sources in full once, then only on each batch.
 With `on_unproved="check"` on its transform, a node checks on its output
 the postconditions the checker could not prove. It checks them at every
 refresh: on the full result the first time, then on the rows each batch
-inserts, before its sink commits. A condition on keys (such as uniqueness)
-is checked on the whole new state instead. A violation raises `PostconditionError`,
-and the refresh writes nothing.
+inserts, before its sink commits. Stored rows count too where they can break
+the condition together with a batch:
+
+- `sv.unique` and `sv.rows_per`: the stored rows with an inserted key;
+- `sv.non_overlapping`: the stored ranges that overlap an inserted one;
+- `sv.references`: the rows that refer to a parent the batch deletes. A
+  child and its parent may arrive in one batch;
+- `sv.max_rows`: every row.
+
+A violation raises `PostconditionError`, and the refresh writes nothing.
 
 The report marks those postconditions as checked on data. Transforms
 downstream may assume only the proved ones, so store such a node with

@@ -25,6 +25,8 @@ import sverify as sv
 from _pipelines import rows
 from sverify import contracts
 from sverify.contracts import Fact, discharge
+from sverify.engines import ENGINES
+from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
 from sverify.io import DeltaSink, DeltaSource, IcebergSource, _common
 from sverify.io._common import (
@@ -323,6 +325,85 @@ def test_a_predicate_the_view_implies_prunes_files(tmp_path):
     )
     node.refresh(audit=True)
     assert rows(node) == [(3, 30), (6, 60)]
+
+
+Y2026 = datetime(2026, 1, 1)
+CDF = {"delta.enableChangeDataFeed": "true"}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("bad", [(-9, T1, 1), (9, T0, 5)], ids=["amount", "time"])
+def test_a_batch_raises_on_a_row_the_query_drops(tmp_path, engine, bad):
+    """#5898: the running job took such a row, and the next restart raised."""
+    path, sink = str(tmp_path / "t"), str(tmp_path / "s")
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us")), ("amount", pa.int64())])
+
+    def table(*rs):
+        return pa.table([pa.array(c, f.type) for c, f in zip(zip(*rs), schema)], schema)  # noqa: B905
+
+    write_deltalake(path, table((1, T1, 10)), configuration=CDF)
+
+    @sv.transform(requires={"t": [_.id >= 0, _.ts >= Y2026]})
+    def kept(t):
+        return t.filter((t.amount >= 3) & (t.ts >= Y2026)).select("id", "amount")
+
+    node = kept(DeltaSource(path, name="t")).write(DeltaSink(sink))
+    node.refresh(engine=engine)
+    write_deltalake(path, table(bad), mode="append")
+    for job in (node, node, kept(DeltaSource(path, name="t")).write(DeltaSink(sink))):
+        with pytest.raises(PreconditionError, match="violate"):
+            job.refresh(engine=engine)
+    assert rows(node) == [(1, 10)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, engine):
+    """#5898: each table's filter rested on the other's precondition, and the row that two bad
+    rows join to was missing without an error."""
+    o, c = str(tmp_path / "o"), str(tmp_path / "c")
+
+    def write(ts, **kw):
+        at = pa.array([ts], pa.timestamp("us"))
+        write_deltalake(o, pa.table({"id": [1], "ts": at}), **kw)
+        write_deltalake(c, pa.table({"cid": [1], "since": at}), **kw)
+
+    write(T1, configuration=CDF)
+
+    @sv.transform(requires={"o": [_.ts >= Y2026], "c": [_.since >= Y2026]})
+    def matched(o, c):
+        return o.join(c, o.ts == c.since).select("id", "cid")
+
+    def job():
+        sources = DeltaSource(o, name="o"), DeltaSource(c, name="c")
+        return matched(*sources).write(DeltaSink(str(tmp_path / "s")))
+
+    running = job()
+    running.refresh(engine=engine)
+    write(T0, mode="append")
+    for node in (running, job()):
+        with pytest.raises(PreconditionError, match="violate"):
+            node.refresh(engine=engine)
+
+
+def test_a_source_filter_that_proves_the_preconditions_keeps_the_view_filter(tmp_path):
+    """It holds on every row that is read, so no row is read to check them. A NOT NULL can be
+    dropped later, so it proves none, with another fact beside it or not."""
+    path = str(tmp_path / "t")
+    schema = pa.schema([pa.field("id", pa.int64()), pa.field("n", pa.int64(), nullable=False)])
+    write_deltalake(path, pa.table([[1, 2], [0, 0]], schema=schema))
+    write_deltalake(path, pa.table([[30, 40], [0, 0]], schema=schema), mode="append")
+
+    def filtered(cond, **kw):
+        body = sv.transform(requires={"t": [cond]})(lambda t: t.filter(t.id >= 10))
+        node = body(DeltaSource(path, name="t", **kw))
+        node.refresh(audit=True)
+        assert rows(node) == [(30, 0), (40, 0)]
+        return node._stage.pipe.sources["t"]
+
+    assert len(filtered(_.id >= 0, where="id >= 1").skipped) == 1
+    assert filtered(_.id < 100, where="id >= 1").implied is None
+    assert filtered(_.n.notnull(), where="id >= 1").implied is None
+    assert filtered(_.n.notnull()).implied is None
 
 
 def test_no_implied_predicate_through_a_left_join(tmp_path):

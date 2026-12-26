@@ -1803,14 +1803,31 @@ _STABLE_FACTS = ("Delta constraint", "source filter")
 
 
 def _reads_whole(pipe: Pipeline, t: str) -> bool:
-    """Whether a precondition on `t` is decided on all its rows: a condition
-    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
-    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    """Whether `t` has a precondition that its rows must be read to decide: any that the facts
+    of every version (`_stable`) don't prove, or one that sets rows aside. A predicate the view
+    implies would hide rows from it (#4296), and rests on it: `Rel.need_eval` assumes that every
+    row meets every precondition, so two tables could hide each other's bad rows (#5898). A
+    NOT NULL of the schema proves none: it can be dropped, and the NULLs that follow it would
+    be hidden."""
     from sverify.conditions import TableCondition
+    from sverify.contracts import _prove_from
 
-    return pipe._quarantining(t) or any(
-        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
-    )
+    conds = pipe.requires.get(t, [])
+    if pipe._quarantining(t) or any(isinstance(c, TableCondition) for c in conds):
+        return True
+    if not conds:
+        return False
+    facts = _stable(pipe, t)
+    schema = {c: d.copy(nullable=True) for c, d in pipe.con.table(t).schema().items()}
+    return not facts or not all(_prove_from(ibis.table(schema, name=t), facts, conds))
+
+
+def _stable(pipe: Pipeline, t: str) -> list[str]:
+    """The conditions that every version of source `t` meets (`_STABLE_FACTS`)."""
+    from sverify.contracts import table_facts
+
+    facts = table_facts(pipe.con.table(t)) or []
+    return [f.condition for f in facts if f.source in _STABLE_FACTS]
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
@@ -1818,16 +1835,14 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     `Rel.need_eval`): the view's result is the same on the rows that pass
     it. Derived from the preconditions, which every refresh establishes,
     and the facts that hold at every version (`_STABLE_FACTS`)."""
-    from sverify.contracts import table_facts, verify
+    from sverify.contracts import verify
 
     requires: dict[str, list[Any]] = {}
     for t in pipe.sources:
         conds: list[Any] = [
             c for c in pipe.requires.get(t, []) if not isinstance(c, TableCondition)
         ]
-        facts = table_facts(pipe.con.table(t)) or []
-        conds += [f.condition for f in facts if f.source in _STABLE_FACTS]
-        requires[t] = conds
+        requires[t] = [*conds, *_stable(pipe, t)]
     try:
         report = verify(query, requires=requires, ensures=[], counterexamples=0, on_inferred="off")
     except Exception:  # noqa: BLE001 - a plan the checker cannot read implies nothing

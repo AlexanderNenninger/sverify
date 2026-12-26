@@ -1510,6 +1510,46 @@ def test_a_checked_condition_on_the_whole_state_keeps_every_bucket():
         node.refresh()
 
 
+def test_a_sink_that_dropped_buckets_before_rows_per_kept_them(tmp_path, monkeypatch):
+    """#5863: `rows_per` reads the stored rows since 0.13, so its view keeps every bucket. A
+    sink whose final buckets an earlier release dropped from the state resumes, and the check
+    counts them; the source's purge, or a build in place of a resume, doesn't remove them."""
+
+    @sv.transform(
+        requires={"samples": [LATE_2H, *BOUNDS]},
+        ensures=[sv.rows_per("host", at_most=3)],
+        on_unproved="check",
+    )
+    def hourly(samples):
+        n = samples.count()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(n=n)
+
+    rows, out = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)], str(tmp_path / "hourly")
+
+    def job(rows, version=0):
+        src = StaticSource(samples(rows), name="samples", version=version)
+        return src, src.pipe(hourly).write(DeltaSink(out))
+
+    with monkeypatch.context() as m:
+        m.setattr(type(sv.rows_per("host", at_most=3)), "_on_state", False)
+        job(rows)[1].refresh()
+    before = _sink_state(out)
+    assert before[1] is not None and before[1].retention is not None
+    src, node = job(rows)
+    assert "resumed" in str(node.refresh())
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    with pytest.raises(PostconditionError, match=r"violate rows_per\(host, at_most=3\)"):
+        node.refresh()
+    src, node = job(rows)
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    with pytest.raises(SinkKept, match=r"delete or replace 2 row\(s\) of final buckets"):
+        node.refresh()
+    with pytest.raises(SinkKept, match="holds final buckets of bucket"):
+        job(rows[2:], version=1)[1].refresh()
+    assert _sink_state(out) == before
+
+
 # -- a resume under a changed contract (#4421, ruling 474) ---------------------
 
 
