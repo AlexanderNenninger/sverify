@@ -11,6 +11,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _repo import ROOT, needs_repo
 from sverify import _faults, _plugins
 from sverify.io import Contract, DeltaSink, DeltaSource, StaticSource
 
@@ -123,3 +124,33 @@ def test_a_resume_of_a_record_an_affected_release_wrote_is_marked_until_an_audit
     refresh()
     assert not DeltaSink(out).contract().unchecked
     assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3, 4, 5]
+
+
+def test_an_older_reader_of_a_newer_record_finds_the_write_by_the_texts_digest() -> None:
+    """A release that does not know `unchecked` drops it when it parses the
+    record (0.12.1 does), and Iceberg names the write by the text's digest."""
+    pytest.importorskip("pyiceberg")
+    from sverify.io.iceberg import EPOCH, PLAN, WRITE, _digest, _write_of
+
+    text = json.dumps(
+        {
+            "node": "n", "plan": "p", "sources": {"t": 1}, "epoch": 1, "not_null": [],
+            "checks": {}, "unique": [], "unchecked": ["#5711"], "from_the_future": 1,
+        },
+        sort_keys=True,
+    )  # fmt: skip
+    older = Contract(
+        node="n", plan="p", sources={"t": 1}, epoch=1, not_null=[], checks={}, unique=[]
+    )
+    summary = {PLAN: "p", EPOCH: "1", WRITE: _digest(text)}
+    assert _write_of(older, text)(summary) == summary
+    assert _write_of(older)(summary) is None  # hashed from what it kept: not the write
+
+
+@needs_repo
+def test_the_upgrading_notes_list_every_fault_of_the_table() -> None:
+    notes = (ROOT / "docs" / "upgrading.md").read_text() + "".join(
+        p.read_text() for p in (ROOT / "docs" / "upgrading.d").glob("*.md")
+    )
+    missing = [f.label for f in _faults.FAULTS if f"issues/{f.issue})" not in notes]
+    assert not missing, f"the upgrading notes do not list {missing}: add them to a fragment"

@@ -404,11 +404,12 @@ def _last_record[R](
     )
 
 
-def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
-    """A `_last_record` record: the summary of the write that recorded `c`.
-    A write by sverify 0.11 or earlier names no digest, so its plan and
-    epoch decide."""
-    digest = _digest(c.to_json())
+def _write_of(c: Contract, text: str | None = None) -> Callable[[Summary], Summary | None]:
+    """A `_last_record` record: the summary of the write that recorded `c`,
+    which was read from `text`: a newer release's record has fields this one
+    drops, and their digest is that of the text (#5773). A write by sverify
+    0.11 or earlier names no digest, so its plan and epoch decide."""
+    digest = _digest(c.to_json() if text is None else text)
 
     def record(m: Summary) -> Summary | None:
         same = m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch)
@@ -779,7 +780,7 @@ class IcebergSource(_TableSource):
         if s is None or text is None:
             return None
         c = Contract.from_json(text)
-        mine = _last_record(t, _write_of(c), _rewrites)
+        mine = _last_record(t, _write_of(c, text), _rewrites)
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"

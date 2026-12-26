@@ -2176,7 +2176,11 @@ class IncrementalView:
             return "audit: not compared, the plan leaves a value open"
         self._check_margins({})
         if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
-            raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
+            raise AuditError(
+                self._unmatched(at)
+                + self.rounded_apart(rows)
+                + (_faults.cause(self.unchecked_faults) if self.unchecked_faults else "")
+            )
         self._uncompared = None
         left = self._audit_leaves_out()
         if self.unchecked_faults and not left:

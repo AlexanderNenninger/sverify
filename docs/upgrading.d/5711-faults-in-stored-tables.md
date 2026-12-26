@@ -1,0 +1,4 @@
+A refresh on this release that resumes a table which an earlier release stored tells, in one line of its report, which of these faults the node's kinds of source can have, and marks the record (`unchecked` in the sink contract). Nothing is computed again by that refresh. `refresh(audit=True)` after a restart compares the whole table and clears the mark where it matches; where it differs, the `AuditError` names the faults. To compute a table again, write the node to a new sink, and keep the old table until you have compared them.
+
+- [#5711](https://github.com/AlexanderNenninger/sverify/issues/5711): a Delta or Iceberg source table was dropped and created again while a node kept running over the same source object; the sink holds rows of the old table.
+- [#5712](https://github.com/AlexanderNenninger/sverify/issues/5712): a source of your own returned tuples after changing the order of its columns; two columns of the sink are swapped.

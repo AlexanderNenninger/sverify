@@ -129,3 +129,11 @@ def told(labels: Sequence[str], writer: str | None) -> str:
         f"{who} stored this node, and these faults of it can leave its rows wrong: {what}. "
         "Nothing was recomputed; `refresh(audit=True)` checks the table"
     )
+
+
+def cause(labels: Sequence[str]) -> str:
+    """What a failed audit adds for a table marked `labels`: the faults that
+    can be why it differs."""
+    by_label = {f.label: f for f in FAULTS}
+    what = "; ".join(f"{k}: {by_label[k].what}" for k in labels if k in by_label)
+    return f" The table is marked with faults of earlier releases that can be the cause ({what})."
