@@ -31,7 +31,10 @@ namespace Substrait
 /-- DuckDB's tables under its default settings, as the reports read them. -/
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
-    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], exactRuns := none,
+    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"],
+    -- An exact run on DuckDB is covered end to end by `ContractCheck.verified_duckdb_runs_exact`
+    -- (`keys_duckdb_runs_exact` for reported keys), as Polars's is (#5021, ruling 553).
+    exactRuns := some `Substrait.ContractCheck.verified_duckdb_runs_exact,
     -- DuckDB's SQL runs as written, under a verdict of its own profile (ruling 375).
     ownVerdict := true,
     -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
@@ -68,7 +71,9 @@ def polarsRows : EngineProfile :=
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=
   { table := Profile.spark.table, obs := withReruns Profile.spark.obs, reruns := Profile.spark.reruns,
-    shims := Profile.spark.shimCosts, executes := "batch", exactRuns := none,
+    shims := Profile.spark.shimCosts, executes := "batch",
+    -- `ContractCheck.verified_spark_runs_exact`, and `keys_spark_runs_exact` for reported keys (#5021).
+    exactRuns := some `Substrait.ContractCheck.verified_spark_runs_exact,
     -- Spark's SQL lifts with its own meaning, but its run is the portable route's (ruling 375).
     ownVerdict := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):

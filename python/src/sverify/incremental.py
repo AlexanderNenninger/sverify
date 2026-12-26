@@ -257,19 +257,27 @@ class Changes:
     deletes: pa.Table | Sequence[Row] = field(default_factory=list)
 
 
-def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
+def _as_table(
+    rows: pa.Table | Sequence[Row], schema: pa.Schema, given: pa.Schema | None = None
+) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
-    schema's order."""
+    order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         return rows.select(schema.names).cast(schema)
-    return to_arrow(rows, schema)
+    if given is None:
+        return to_arrow(rows, schema)
+    return to_arrow(rows, given).select(schema.names).cast(schema)
 
 
-def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
+def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
     """`ch` as one weighted table (`sverify._weighted`): each insert with
-    weight 1, each delete with -1, in that order and not added up."""
+    weight 1, each delete with -1, in that order and not added up. Tuples are
+    in the order of `given`, a batch's own schema, where it names one."""
     return concat(
-        [weighted(_as_table(ch.inserts, schema), 1), weighted(_as_table(ch.deletes, schema), -1)]
+        [
+            weighted(_as_table(ch.inserts, schema, given), 1),
+            weighted(_as_table(ch.deletes, schema, given), -1),
+        ]
     )
 
 
@@ -720,6 +728,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5678",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1013,6 +1022,84 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+# The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
+# group, or a count per key of a semi join, held each decimal at Ibis's type. It has too few
+# places in two operations: a product has the sum of its factors' scales, where Ibis takes the
+# larger, and a remainder with a constant on the left has the constant's too, where Ibis takes
+# the column's. Every other operation's scale is right given its operands'. So the test looks
+# for a product of two decimals that both have decimal places, or a remainder (`_rounds`), in
+# or below the relation with that state (`_kept_per_key`). It leaves out what no table held at
+# Ibis's type: an operation under a cast, which states its type (one that Ibis drops is not in
+# the plan, #5686), in a filter or a measure's, and in a `count`. An `avg` had a product's own
+# type, under the functions that a run of 0.12.1 showed right (`_AVERAGED_RIGHT`).
+_AVERAGED_RIGHT = frozenset(
+    {"avg", "multiply", "add", "subtract", "negate", "abs", "divide", "least", "greatest"}
+    | {"equal", "lt", "is_null", "and", "or", "not"}
+)
+
+
+def _kept_per_key(plan: Any) -> Any:
+    """The relation of a plan that a refresh may keep a state per group or key of: a grouped
+    aggregate, a `DISTINCT` or a semi join under filters, sorts and projections, over rows
+    without an aggregate, since those have delta rules; None for another plan."""
+    rel = plan["relations"][0]["root"]["input"]
+    while of := next((rel[k] for k in ("project", "filter", "sort", "fetch") if k in rel), None):
+        rel = of["input"]
+    if "aggregate" in rel:
+        keyed, inputs = rel["aggregate"]["groupingExpressions"], rel["aggregate"]["input"]
+    else:
+        join = rel.get("join", {})
+        keyed = join.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI")
+        inputs = join
+    return rel if keyed and not any("aggregate" in n for n in objects(inputs)) else None
+
+
+def _keeps_a_product(plan: Any) -> bool:
+    """Whether a refresh may have held a product or a remainder of decimals at a type with too
+    few decimal places."""
+    if not _reads_type(plan, "decimal") or (rel := _kept_per_key(plan)) is None:
+        return False
+    apart: set[int] = set()
+    for node in objects(rel):
+        measure = node.get("measure", {})
+        of = measure.get("functionReference")
+        right = of == "count" or (
+            of == "avg"
+            and all(n.get("functionReference", of) in _AVERAGED_RIGHT for n in objects(measure))
+        )
+        for e in (
+            node.get("cast"),
+            node.get("filter") if measure else node.get("filter", {}).get("condition"),
+            measure if right else None,
+        ):
+            if e and not any("subquery" in n for n in objects(e)):
+                apart.update(id(n) for n in objects(e))
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(rel, lambda of: _columns_of(of, known)):
+        if id(node) in apart or not _rounds(call := node.get("scalarFunction", {})):
+            continue
+        places = [_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"]]
+        if all(places) or (call["functionReference"] == "modulus" and any(places)):
+            return True
+    return False
+
+
+def _rounds(call: Any) -> bool:
+    """Whether Ibis may give a call too few places: a product, or a remainder with a constant
+    on the left or a product in it."""
+    if call.get("functionReference") != "modulus":
+        return call.get("functionReference") == "multiply"
+    left, right = (a["value"] for a in call["arguments"])
+    return any("literal" in n for n in objects(left)) or any(
+        n.get("functionReference") == "multiply" for side in (left, right) for n in objects(side)
+    )
+
+
+def _may_have_places(of: Any) -> bool:
+    """Whether a type as `_type_of` gives it may be a decimal with decimal places."""
+    return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1034,6 +1121,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # See `_keeps_a_product`: a product of decimals that a refresh rounded.
+    "#5678": _keeps_a_product,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1790,14 +1879,12 @@ class IncrementalView:
             pipeline._covers(self)
         self.lens_rows: SqlRows = (
             "multiset"
-            if (contract is None or contract.rows == "multiset")
-            and (self.deterministic or not _open_choices(self.plan))
+            if (contract is None or contract.rows == "multiset") and not self.ties_open
             else "sequence"
         )
         """`to_sql`'s `rows` for the view's plans (ruling 300 Q4). Its state is a
         bag, so they run without the row ordinal unless the view's lens reads the
-        order (`ViewContract.rows`), or the plan has open choices (a `LIMIT` or
-        a window over ties) and the report doesn't make them one result: the
+        order (`ViewContract.rows`), or its ties are open (`ties_open`): the
         state then holds the choices of earlier runs, which a later run, as the
         audit's recomputation, reads only through the ordinal (#2795)."""
         self.requires: dict[str, list[Condition]] = contract.requires if contract else {}
@@ -1982,6 +2069,17 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
+        """Plan the view, and how a batch changes it."""
+        self._plan_strategy(query, standalone=standalone)
+        self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
+        """The plan has open choices (a `LIMIT`, a window over ties or a measure
+        that picks a row) and the report doesn't make them one result: its rows
+        follow the order of its inputs' rows, which every change of them may
+        move. So the view is computed as a whole (ruling 559)."""
+        if self.ties_open and self.touched is not None:
+            self.touched, self.touched_off = None, _TIES_OPEN
+
+    def _plan_strategy(self, query: ir.Table | str, *, standalone: bool) -> None:
         plan = json.loads(plan_json(self.con, query))
         self.columns: list[str] = plan["relations"][0]["root"]["names"]
         self.tables = read_tables(plan)
@@ -2058,7 +2156,10 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            found = _touched.plan(self.name, query)
+            try:
+                found = _touched.plan(self.name, query)
+            except UnsupportedError as refused:  # the whole view
+                found = first_line(refused)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):
@@ -2480,7 +2581,7 @@ class IncrementalView:
     def _incomparable(self) -> str | None:
         """Why the resumed rows can differ from the view's although every
         source gives what it gave; None where they can't."""
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+        if self._open_engine or self.ties_open:
             return "the plan leaves a value open"
         if self.unchecked_since is not None:
             return f"sverify {self.unchecked_since} stored them"
@@ -3707,6 +3808,13 @@ def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa
     )
 
 
+_TIES_OPEN = (
+    "it may choose among tied rows; an ORDER BY that ends in a key declared with "
+    "sv.unique keeps them"
+)
+"""Why a view that could be kept by touched groups isn't (`ties_open`)."""
+
+
 def _open_choices(plan: str) -> bool:
     """Whether `plan` has nodes whose rows `Rel.Allowed` leaves open
     (`open_choices`); a plan the SQL model does not read counts as one."""
@@ -4845,11 +4953,11 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
-                if native is not None and not audit:
+                if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
@@ -5160,7 +5268,10 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again.
+        in `summed` is consolidated already, and is not added up again. A view
+        with open ties over a table of `changes` is computed as a whole, also
+        where no row changed: a compaction, or the store's own merge, gives the
+        rows another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
@@ -5197,8 +5308,13 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
+        moved, retied = set(changes), set()
         for v in self._views:
-            if v.recomputed or rerun & set(v.tables):
+            if moved & set(v.tables):
+                moved.add(v.name)
+                if v.ties_open:
+                    retied.add(v.name)
+            if v.recomputed or v.name in retied or rerun & set(v.tables):
                 rerun.add(v.name)
                 read_new.update(v.tables)
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
@@ -5252,12 +5368,14 @@ class Pipeline:
         # is replaced until every view has its change.
         forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(
-                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            if (
+                v.context is None
+                and v.name not in retied
+                and not any(t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables)
             ):
                 continue
             v._check_margins(new_tables)
-            rerun = v.recomputed or any(t in stale for t in v.tables)
+            rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"

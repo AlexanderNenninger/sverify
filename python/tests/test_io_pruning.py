@@ -5,15 +5,17 @@ The criterion is proved in `analysis/Sverify/Analysis/Pruning.lean`; `str_may_tr
 mirrors `StrStats.mayTrue`."""
 
 import math
+import shutil
 import warnings
 from datetime import datetime
 
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import pytest
 import sqlglot as sg
-from deltalake import write_deltalake
+from deltalake import DeltaTable, convert_to_deltalake, write_deltalake
 from hypothesis import given
 from hypothesis import strategies as st
 from ibis import _
@@ -26,8 +28,14 @@ from sverify.contracts import Fact, discharge
 from sverify.engines import ENGINES
 from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
-from sverify.io import DeltaSink, DeltaSource, IcebergSource
-from sverify.io._common import ColumnStats, contradiction, not_null_columns, str_may_true
+from sverify.io import DeltaSink, DeltaSource, IcebergSource, _common
+from sverify.io._common import (
+    ColumnStats,
+    contradiction,
+    not_null_columns,
+    prune,
+    str_may_true,
+)
 from sverify.io.iceberg import _live_files
 
 # -- The string criterion -------------------------------------------------------
@@ -98,6 +106,57 @@ def test_truncated_bounds_never_skip_a_match(values, k, n, increment, op, flip):
 
 
 # -- Delta ----------------------------------------------------------------------
+
+
+def _converted(path, *files):
+    """A folder of Parquet files with fixed names, converted to a new Delta table."""
+    shutil.rmtree(path, ignore_errors=True)
+    path.mkdir()
+    for i, xs in enumerate(files):
+        pq.write_table(pa.table({"x": pa.array(xs, pa.int64())}), path / f"part-{i}.parquet")
+    convert_to_deltalake(str(path))
+
+
+def test_a_file_of_a_recreated_table_is_judged_by_its_own_statistics(tmp_path):
+    """#5730: the new table's file has the path of one that was skipped."""
+    path = tmp_path / "t"
+    src = DeltaSource(str(path), where="x > 10")
+    _converted(path, [1, 2], [30])
+    assert sorted(arrow_rows(src.snapshot().table)) == [(30,)] and len(src.skipped) == 1
+    _converted(path, [20, 40], [3])
+    assert sorted(arrow_rows(src.snapshot().table)) == [(20,), (40,)] and len(src.skipped) == 1
+
+
+def test_the_same_statistics_are_proved_about_once(tmp_path, monkeypatch):
+    path = tmp_path / "t"
+    _converted(path, [1, 2], [30])
+    src = DeltaSource(str(path), where="x > 10")
+    seen = []
+    monkeypatch.setattr(
+        _common, "prune", lambda files, *a, **k: seen.append(set(files)) or prune(files, *a, **k)
+    )
+    src.snapshot()
+    src.snapshot()
+    assert seen == [{"part-0.parquet", "part-1.parquet"}]
+    write_deltalake(path, pa.table({"x": [50]}), mode="append")
+    src.snapshot()
+    assert len(seen) == 2 and len(seen[1]) == 1
+
+
+def test_a_filtered_node_reads_a_recreated_table(tmp_path):
+    """#5730, by the predicate the node's own filter implies."""
+
+    @sv.transform()
+    def big(t):
+        return t.filter(t.x > 10)
+
+    path, out = tmp_path / "t", tmp_path / "out"
+    _converted(path, [1, 2])
+    node = big(DeltaSource(str(path))).write(DeltaSink(str(out)))
+    node.refresh()
+    _converted(path, [20, 30])
+    node.refresh()
+    assert sorted(arrow_rows(DeltaTable(str(out)).to_pyarrow_table())) == [(20,), (30,)]
 
 
 def test_delta_string_bounds_skip_files(tmp_path):
