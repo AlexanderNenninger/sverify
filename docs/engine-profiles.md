@@ -821,8 +821,10 @@ groups:
   unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (the facts
   that the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
-  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false`, none and
-  empty lists, so an entry that states nothing claims no bound.
+  functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
+  empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
+  must bound every elementary function of one argument except `sqrt` and `exp`, which have rules of
+  their own. It may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its entries flagged Lean-exact, the theorems by which the translation
