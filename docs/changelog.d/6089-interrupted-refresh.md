@@ -9,6 +9,8 @@ next refresh in the same process then reported success over it. These cases are 
 - The interruption came as a failed refresh was being undone, or as a source with a cursor
   (`from_files`, `from_query`, a `Source` of your own) took in new rows. The batch was never
   applied, or was applied twice.
+- The interruption came right after a sink that can't be read back had taken its rows. The nodes
+  after it read those rows from memory, and kept the ones of the refresh before.
 - An interrupted refresh left rows set aside by `on_violation="quarantine"` out of step with the
   node ([#5696](https://github.com/AlexanderNenninger/sverify/issues/5696)).
 
