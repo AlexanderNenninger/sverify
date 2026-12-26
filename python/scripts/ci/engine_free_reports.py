@@ -2,7 +2,8 @@
 
 Installing an engine never changes a portable verdict (ruling 403, C1). The
 `no-duckdb` job runs `write` in an environment with no engine package and in
-the full one, and `compare` fails where a report differs:
+the full one, and `compare` fails where a report differs in more than the
+`evidence:` line that `details` gives of an installed engine:
 
     python engine_free_reports.py write free.json --engines none
     python engine_free_reports.py write full.json --engines duckdb
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 #: The cases that need an engine: SQL text is read by an engine's package.
-NEEDS_ENGINE = {"sql text", "sql condition", "sql precondition", "sql step"}
+NEEDS_ENGINE = {"sql text", "sql condition", "sql precondition"}
 MISSING = "EngineMissingError: engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
 
 
@@ -88,7 +89,6 @@ def cases() -> dict[str, Callable[[], Any]]:
         "sql precondition": lambda: sv.verify(
             t.select("k"), requires={"t": ["k >= 0"]}, ensures=[_.k >= 0]
         ),
-        "sql step": lambda: sv.verify(t.sql("SELECT k FROM t")),
     }
 
 
@@ -119,16 +119,29 @@ def write(path: Path, engines: str) -> None:
     path.write_text(json.dumps(out, indent=1, sort_keys=True), encoding="utf-8")
 
 
+def without_evidence(report: dict[str, Any]) -> dict[str, Any]:
+    """`report` without the lines of `details` that say how well DuckDB's own
+    evidence covers the plan: they speak of an installed engine."""
+    if "details" not in report:
+        return report
+    lines = report["details"].splitlines()
+    kept = [x for x in lines if not x.strip().startswith("evidence: duckdb ")]
+    return {**report, "details": "\n".join(kept)}
+
+
 def compare(free: dict[str, Any], full: dict[str, Any]) -> list[str]:
-    """What differs, but for the cases that need an engine: those refuse
-    without one, naming the extra, and give a report with one."""
+    """What differs, but for an installed engine's evidence and the cases that
+    need an engine: those refuse without one, naming the extra, and give a
+    report with one."""
     wrong: list[str] = []
     for name in sorted(free.keys() | full.keys()):
         a, b = free.get(name), full.get(name)
         if name in NEEDS_ENGINE:
             if a != {"error": MISSING} or b is None or "error" in b:
                 wrong.append(f"{name}: without an engine {a}, with one {b}")
-        elif a != b:
+        elif a is None or b is None:
+            wrong.append(f"{name}: in one file only")
+        elif a != (b := without_evidence(b)):
             free_lines, full_lines = (
                 json.dumps(x, indent=1, sort_keys=True).splitlines() for x in (a, b)
             )

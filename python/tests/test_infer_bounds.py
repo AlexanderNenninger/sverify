@@ -440,8 +440,9 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
 
 
 def _expression(plan: str) -> object:
-    """The plan's one expression, with functions by name and no output types;
-    a decimal constant by its value."""
+    """The plan's one expression, with functions by name and no output types; a
+    decimal constant by its value, and a timestamp column cast to microseconds
+    as the column, whose instants the cast keeps."""
     import base64
     import json
     from decimal import Decimal
@@ -460,6 +461,8 @@ def _expression(plan: str) -> object:
         if x.keys() == {"decimal"} and "value" in x["decimal"]:
             raw = int.from_bytes(base64.b64decode(x["decimal"]["value"]), "little", signed=True)
             return Decimal(raw).scaleb(-x["decimal"].get("scale", 0)).normalize()
+        if "precisionTimestamp" in x.get("cast", {}).get("type", {}):
+            return go(x["cast"]["input"])
         if x.keys() in ({"i32"}, {"i64"}) and not isinstance(v := next(iter(x.values())), dict):
             return Decimal(v).normalize()
         return {
@@ -476,12 +479,13 @@ def _expression(plan: str) -> object:
 @pytest.mark.parametrize(
     "dtype",
     ["int8", "int16", "int32", "int64", "float64", "float32"]
-    + ["decimal(18, 2)", "decimal(38, 0)", "decimal(38, 10)", "timestamp(6)", "date"],
+    + ["decimal(18, 2)", "decimal(38, 0)", "decimal(38, 10)", "date"]
+    + ["timestamp", "timestamp(0)", "timestamp(3)", "timestamp(6)", "timestamp(9)"],
 )
 def test_an_inferred_bound_is_one_plan_as_sql_and_as_ibis(dtype, null, semantics):
     """`verify` reads its own bounds as Ibis, so that it needs no engine's SQL
     reader; a check on the data may read their SQL. Both are one plan, but for
-    the declared type of a decimal's or a `float32`'s constant."""
+    the differences `Inferred.over` names."""
     from sverify._checker import MAX_MAG
     from sverify.contracts import plan_and_differences
     from sverify.report import condition_query
