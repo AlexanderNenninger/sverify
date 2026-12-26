@@ -50,7 +50,9 @@ In the new repository on GitHub:
    the approval of a proved contract.
 
 From then on, `refresh` runs daily ([`refresh.yml`](.github/workflows/refresh.yml)),
-and a failed refresh opens an issue labelled `pipeline-alert` that the
+after a check: a failed check stops it before any table is written. A
+transform with `on_unproved="warn"` has opted out of the proof, and its
+table is written. A failed refresh opens an issue labelled `pipeline-alert` that the
 next good refresh closes ([`alerts.yml`](.github/workflows/alerts.yml)).
 
 ## A pipeline from your phone

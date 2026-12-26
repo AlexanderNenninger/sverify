@@ -320,11 +320,12 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     runs, codes = [], []
     if args.check:
         # The check first, in this process: the refresh reuses its proofs. A
-        # failing check, or a node left unproved, stops the refresh before any
-        # target writes (#5962).
+        # failing check stops the refresh before any target writes (#5962). A
+        # node with `on_unproved="check"` passes: its rows are checked as it
+        # runs. One with `"warn"` has opted out of the proof, and it writes.
         check, docs = run_check(
             argparse.Namespace(
-                out=args.check, comment=None, plans=None, require_proved=True, annotate=True
+                out=args.check, comment=None, plans=None, require_proved=False, annotate=True
             )
         )
         if check:
