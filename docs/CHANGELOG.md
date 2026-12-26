@@ -236,7 +236,8 @@ division overflows, which should stop the refresh.
 To go on, write the node to a new sink and refresh it on DuckDB. Continuing the old sink on DuckDB can stop too. To stay
 on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
 differ from the division's. Keep the old table until you have compared the two: the new one holds only the rows that the
-sources still have. Aggregates over a group, and division by a column, refreshed in our tests.
+sources still have. Aggregates over a group, and division by a column of a source table, refreshed in our tests; a
+column that the query sets to a constant counts as a constant.
 
 #### On Polars, a filter on `percent_rank` or `cume_dist` can lose a row
 
