@@ -150,6 +150,15 @@ class _State:
     in a restored state (`consumed`)."""
 
 
+def _numbered(st: _State, version: int, *, keeps: bool = False) -> _State:
+    """`st` numbered `version + 1`, if it is not above (`Source._above`)."""
+    if st.version > version:
+        return st
+    empty = st.table.schema.empty_table()
+    log = st.log.plus(version + 1, _Entry(empty, empty, None, st.named))
+    return replace(st, version=version + 1, log=log, oldest=st.oldest if keeps else version + 1)
+
+
 class Source(Pipeable, ABC):
     """A table you read yourself: subclass it and implement `read`.
 
@@ -523,11 +532,9 @@ class Source(Pipeable, ABC):
                 batch = replace(batch, table=as_arrow(batch.table))
                 schema = batch.table.schema
             schema = plain_schema(schema)
-            self._state = _State(self._base, schema.empty_table())
-            self._take(batch)
-            self._state.oldest = self._state.version
-            if self._unrestored:
-                self._above(self._base)
+            st = self._next(_State(self._base, schema.empty_table()), batch)
+            st.oldest = st.version
+            self._state = _numbered(st, self._base) if self._unrestored else st
         return self._state
 
     def _fit(self, data: Any, schema: pa.Schema | None = None) -> pa.Table:
@@ -543,12 +550,16 @@ class Source(Pipeable, ABC):
 
     def _take(self, batch: Batch | None) -> None:
         """Make `batch` the next version, if it changes anything."""
-        st = self._state
-        assert st is not None
+        assert self._state is not None
+        self._state = self._next(self._state, batch)
+
+    def _next(self, st: _State, batch: Batch | None) -> _State:
+        """The state after `batch`. `st` stays as it is: the cursor moves on
+        together with the rows it passed, or not at all (#6089)."""
         if batch is None:
-            return
+            return st
         empty = st.table.schema.empty_table()
-        rows = self._fit(batch.table)
+        rows = self._fit(batch.table, st.table.schema)
         if batch.kind == "append":
             inserts, deletes = rows, empty
             table = pa.concat_tables([st.table, rows]) if rows.num_rows else st.table
@@ -564,17 +575,19 @@ class Source(Pipeable, ABC):
             table = rows
         else:
             inserts = rows
-            deletes = empty if batch.deletes is None else self._fit(batch.deletes)
+            deletes = empty if batch.deletes is None else self._fit(batch.deletes, st.table.schema)
             table = self._changed(st.table, inserts, deletes)
-        st.cursor = batch.cursor
         if not inserts.num_rows and not deletes.num_rows:
-            if st.named is UNRECORDED:
-                st.named = batch.cursor
-            return
-        st.named = batch.cursor
-        st.version += 1
-        st.table = table
-        st.log.add(st.version, _Entry(inserts, deletes, batch.kind, batch.cursor))
+            named = batch.cursor if st.named is UNRECORDED else st.named
+            return replace(st, cursor=batch.cursor, named=named)
+        return replace(
+            st,
+            version=st.version + 1,
+            table=table,
+            cursor=batch.cursor,
+            named=batch.cursor,
+            log=st.log.plus(st.version + 1, _Entry(inserts, deletes, batch.kind, batch.cursor)),
+        )
 
     def _changed(self, table: pa.Table, inserts: pa.Table, deletes: pa.Table) -> pa.Table:
         """`table` after a batch of kind `"changes"`: `deletes` removed (one
@@ -670,9 +683,14 @@ class Source(Pipeable, ABC):
         inserts, deletes = split(snapshot_diff(st.table, now.table))
         if lacks := self._lacks(deletes):
             return f"{lacks}: rows below the cursor changed, or the read hasn't got there yet"
-        st.log.add(now.version, _Entry(inserts, deletes, "snapshot", now.named))
-        st.version, st.table = now.version, now.table
-        st.cursor, st.named = now.cursor, now.named
+        self._state = replace(
+            st,
+            version=now.version,
+            table=now.table,
+            cursor=now.cursor,
+            named=now.named,
+            log=st.log.plus(now.version, _Entry(inserts, deletes, "snapshot", now.named)),
+        )
         self._caught_up = True
         return None
 
@@ -808,14 +826,8 @@ class Source(Pipeable, ABC):
         """Number the table read so far `version + 1`, if it is not above. The
         versions before it are then an earlier process's, unless it `keeps`
         them: this process read them, and only the number moves on (`_align`)."""
-        st = self._state
-        assert st is not None
-        if st.version <= version:
-            st.version = version + 1
-            empty = st.table.schema.empty_table()
-            st.log.add(st.version, _Entry(empty, empty, None, st.named))
-            if not keeps:
-                st.oldest = st.version
+        assert self._state is not None
+        self._state = _numbered(self._state, version, keeps=keeps)
 
     def _restored(self, version: int, cursor: Any) -> _State | None:
         """The state at `version` from `restore(cursor)`, or None."""
