@@ -49,6 +49,30 @@ Behaviour stays the same: an improvement changes no result and weakens no
 proof. Shorter must also stay clear. Golfed code or a cryptic proof doesn't
 count.
 
+## Before you push: the four commonest causes of wrong results
+
+These caused 248 of the 330 bugs in which somebody saw wrong rows or a false
+proof (October to December 2026). Do the ones your change touches, and put what
+you looked at in the PR body under "Neighbours". The reviewer checks that list.
+
+- **State or a guard in a refresh, sink or source:** write down what happens
+  when the commit lands and then raises, the job restarts, a second job commits
+  in between, the source is replaced, and rows expire. New stored state also
+  names each path that must carry it, rollback included. Test the two likeliest;
+  start from `test_sink_two_jobs.py`, `test_two_jobs_cursor.py` or
+  `test_retention.py`. Why: 25 % of wrong results, such as #5412.
+- **A belief about an engine, SQLGlot, Ibis or a file format:** run it on the
+  pinned version before you code on it, also nested in itself, on NULL, and on
+  the narrowest and widest type. An engine's answer becomes a fact (the
+  `engine-fact` skill). Why: 22 %, such as #5352.
+- **Code that reads SQL, a plan, a contract, a schema or a setting:** refuse
+  every part it doesn't read, and test one such part. `sql_lift/arguments.py`
+  is the pattern. Why: 16 %, such as #5973.
+- **A fix or a new check:** `git grep` the rule and list each other place that
+  needs it: `Report.run`, first build, refresh, restart and `to_sql`; SQL lift
+  and Ibis producer; each engine's writer. Fix them in the same PR or name the
+  issue, and test the fix on an empty and a NULL value. Why: 12 %, such as #5207.
+
 ## Running QA
 
 The poe tasks, what each costs and where it runs are in
