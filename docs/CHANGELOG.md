@@ -477,6 +477,15 @@ rows come out
 ([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. In SQL, `sum(x::DOUBLE)` and
 `avg(x::DOUBLE)` give the right rows in either order. We ran it with DuckDB, not with Polars or Spark.
 
+#### A refresh over a vacuumed Delta table can delete rows that a `from_query` source no longer returns
+
+A refresh can delete stored rows, or store totals that are too small, if a node reads a `from_query` source that no
+longer returns its old rows, together with a Delta table
+([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)). It happens on the first refresh after a restart,
+if the Delta table was changed and then vacuumed, or deleted and created again, since the node's last refresh. The
+report may say only "resumed". Keep the old rows in the source: `audit=True` doesn't stop every such refresh. 0.12.1
+behaves the same.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
