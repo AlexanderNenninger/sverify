@@ -804,9 +804,7 @@ class IcebergSource(_TableSource):
         history = [_version(s) for s in _ancestry(self.table())]
         return version not in history and (not history or history[-1] < version)
 
-    def changes(
-        self, since: int, until: int | None = None, *, read: str | None = None
-    ) -> SourceBatch:
+    def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from sequence number `since` to `until`, as a refresh
         reads it.
 
@@ -814,8 +812,6 @@ class IcebergSource(_TableSource):
             since: The version the node's state was computed from.
             until: A snapshot sequence number to read up to. Default: the
                 current snapshot.
-            read: The table id the caller read at `since`, where this object
-                may have been read by another node since.
 
         Returns:
             The rows of the files appends added (trusted), or the diff of
@@ -827,6 +823,12 @@ class IcebergSource(_TableSource):
                 before `since` and the table still has `since`: the change
                 back would keep the newer rows.
         """
+        return self._changes_read(since, until, None)
+
+    def _changes_read(self, since: int, until: int | None, read: str | None) -> SourceBatch:
+        """`changes`, comparing the id the caller read at `since`, not the one this
+        object remembers: another node over it may have read the table created
+        again (#5729)."""
         t = self.table()
         current = t.current_snapshot() if until is None else _at(t, until)
         if until is not None and current is None and until != 0:
