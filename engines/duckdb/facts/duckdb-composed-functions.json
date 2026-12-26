@@ -1,0 +1,47 @@
+{
+  "id": "duckdb-composed-functions",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "The functions sverify composes on DuckDB, beside the temporal ones, give the reference's values",
+  "verdict": "Each composition gives the reference's value on every edge probed",
+  "area": "strings",
+  "constructs": [
+    "regexp_matches",
+    "ILIKE",
+    "repeat",
+    "ln",
+    "list_reduce",
+    "list_position",
+    "date_part",
+    "date_trunc",
+    "CASE"
+  ],
+  "settings": {},
+  "description": [
+    "Each is what the writer writes where DuckDB's own function is missing or differs. `TRY_CAST` of an integer to a narrower one is a `CASE` that keeps a value in the width's range and is NULL outside it.",
+    "`array_length(regexp_match(s, p))` is a `CASE` on `regexp_matches`: the pattern's number of groups (1 without one), NULL where it does not match.",
+    "`s ILIKE p` escapes with a backslash, and a pattern that ends in a lone one gets a second. `repeat(s, n)` takes a negative count as 0 and one past 2³¹ - 1 as that.",
+    "`logb(x, b)` is `ln(x) / ln(b)`, behind a check that both are positive, `b` is not 1 and not both are infinite. An integer power multiplies the base by itself, and an exponent from a column does so with `list_reduce`; DuckDB's `power` gives a double (duckdb-int-pow).",
+    "The difference of two DATEs is the difference of their days since 1970-01-01. A part of a TIME, and its truncation, is that of the time on 1970-01-01 (duckdb-time-plus-interval).",
+    "`<` of two lists looks for the first position where they differ, NULL equal to NULL, and compares there: NULL where either element is, and the shorter list first where none differs."
+  ],
+  "reference": "`UnFn.narrowOrNull`, `UnFn.regexMatch`, `BinFn.ilike`, `BinFn.strRepeat`, `BinFn.flogb`, `BinFn.ipow`, `BinFn.dateDiff`, `UnFn.datePart` and `UnFn.dateTrunc` of a time of day, and `BinFn.lt` of lists (`Value.listLt3`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "the Lean lane's session (#6093, ruling 576)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/tests/test_duckdb_renderings.py",
+          "note": "The tests from test_a_narrowing_try_cast on: the widths' bounds and one past them, NULL and empty text, patterns with and without a group, patterns ending in a backslash, counts either side of 0, powers at the ends of 64 bits, the ends of the reference's dates, a day's first and last microsecond, and lists with NULL elements and of different lengths."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6093
+  ]
+}

@@ -1,6 +1,6 @@
 UnFn.not	native
 UnFn.isNull	native
-UnFn.neg	native
+UnFn.neg	rendered: narrow (polars-composed-functions)
 UnFn.itof	native
 UnFn.fneg	native
 UnFn.ffloor	native
@@ -10,13 +10,13 @@ UnFn.froundEven	native
 UnFn.froundTo	hand-built entry: Substrait.Polars.froundToEntry
 UnFn.ftoi	native
 UnFn.narrow	native
-UnFn.ftoiOrNull	native
-UnFn.narrowOrNull	native
+UnFn.ftoiOrNull	rendered: try_cast (polars-cast-double-to-int)
+UnFn.narrowOrNull	rendered: try_cast (polars-cast-int)
 UnFn.wrap	native
 UnFn.itos	native
 UnFn.dtext	native
 UnFn.dtextFull	native
-UnFn.dwiden	native
+UnFn.dwiden	rendered: fit_decimal (polars-composed-functions)
 UnFn.widen	native
 UnFn.atUtc	native
 UnFn.upper	native
@@ -25,25 +25,25 @@ UnFn.length	native
 UnFn.reverse	rendered: reverse_chars (polars-reverse)
 UnFn.ascii	rendered: first_code_point (polars-string-functions-missing)
 UnFn.replace	rendered: replace (polars-string-natives)
-UnFn.regexMatch	native
+UnFn.regexMatch	rendered: regex_match (polars-composed-functions)
 UnFn.regexExtract	rendered: regex_rewrite (polars-regex)
 UnFn.regexReplace	rendered: regex_rewrite, rust_replacement (polars-regex)
 UnFn.md5	native
 UnFn.sha256	native
-UnFn.datePart	native
-UnFn.dateTrunc	native
-UnFn.toDate	native
-UnFn.dayPart	native
-UnFn.dayTrunc	native
-UnFn.addMonths	native
-UnFn.timeOfDay	native
+UnFn.datePart	rendered: date_part (polars-composed-functions)
+UnFn.dateTrunc	rendered: date_trunc, time_trunc (polars-composed-functions)
+UnFn.toDate	rendered: to_date (polars-composed-functions)
+UnFn.dayPart	rendered: day_part (polars-composed-functions)
+UnFn.dayTrunc	rendered: trunc_days (polars-composed-functions)
+UnFn.addMonths	rendered: add_months (polars-composed-functions)
+UnFn.timeOfDay	rendered: time_of_day, time_add (polars-int-to-time)
 UnFn.asTime	native
 UnFn.dateTime	native
 UnFn.epochUs	native
 UnFn.strftime	native
 UnFn.bucket	rendered: date_bin (polars-date-parts)
 UnFn.fmath	native
-UnFn.decimal	native
+UnFn.decimal	rendered: fit_decimal (polars-composed-functions)
 UnFn.dkind	native
 UnFn.dround	hand-built entry: Substrait.Polars.droundEntry
 UnFn.dtrunc	native
@@ -58,8 +58,8 @@ UnFn.isNum	native
 UnFn.bbox	native
 UnFn.flatten	native
 UnFn.approx	native
-BinFn.add	native
-BinFn.sub	native
+BinFn.add	rendered: narrow (polars-composed-functions)
+BinFn.sub	rendered: narrow (polars-composed-functions)
 BinFn.mul	native
 BinFn.eq	native
 BinFn.lt	native
@@ -83,10 +83,10 @@ BinFn.like	rendered: like_regex (polars-regex)
 BinFn.substr	hand-built entry: Substrait.Polars.substrEntry
 BinFn.trim	rendered: string (polars-trim)
 BinFn.strRepeat	rendered: string (polars-string-functions-missing)
-BinFn.ilike	native
+BinFn.ilike	rendered: like_regex (polars-composed-functions)
 BinFn.levenshtein	native
-BinFn.dateAdd	native
-BinFn.dateDiff	native
+BinFn.dateAdd	rendered: date_add (polars-composed-functions)
+BinFn.dateDiff	rendered: date_diff (polars-date-days)
 BinFn.fatan2	native
 BinFn.flogb	native
 BinFn.bit .and	hand-written schema: native: #0 & #1
@@ -94,13 +94,13 @@ BinFn.bit .or	hand-written schema: native: #0 | #1
 BinFn.bit .xor	hand-written schema: native: #0 ^ #1
 BinFn.bit .shl	hand-written schema: shl: error outside 0-63, else the low 63-k bits of #0 & -1 times 2^k, the next bit the sign
 BinFn.bit .shr	hand-written schema: shr: error outside 0-63, else (#0 & -1) // 2^#1 floored
-BinFn.dadd	native
-BinFn.dsub	native
+BinFn.dadd	rendered: fit_decimal (polars-composed-functions)
+BinFn.dsub	rendered: fit_decimal (polars-composed-functions)
 BinFn.dmul	hand-built entry: Substrait.Polars.dmulEntry
-BinFn.ddiv	native
+BinFn.ddiv	rendered: decimal_div (polars-decimal-arith)
 BinFn.dmod	hand-written schema: a % b of decimals truncated: Polars's % by -b where the signs differ
 BinFn.splitFirst	hand-written schema: split_first: #0 for an empty #1, else Polars's split
-BinFn.pair	native
+BinFn.pair	rendered: pair_measure (polars-composed-functions)
 BinFn.greatest	rendered: pick (polars-min-max-nan)
 BinFn.least	rendered: pick (polars-min-max-nan)
 BinFn.bbox2	native

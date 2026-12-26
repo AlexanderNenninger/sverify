@@ -6,6 +6,7 @@ Transforms that share a name across test files but not a contract stay in
 their files; the two `paid`s here differ in what they drop and promise, and
 say so in their names."""
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -225,3 +226,29 @@ def random_batch(draw, con, t, row):
     deletes = draw(st.lists(st.sampled_from(current), max_size=3)) if current else []
     deletes = [other_member(r) if draw(st.booleans()) else r for r in multiset_of(current, deletes)]
     return Changes(inserts=draw(st.lists(row, max_size=3)), deletes=deletes)
+
+
+def values_under(node: Any, key: str) -> list[Any]:
+    """The values under `key` anywhere in a JSON document, the outer before the inner."""
+    if isinstance(node, list):
+        return [x for n in node for x in values_under(n, key)]
+    if not isinstance(node, dict):
+        return []
+    found = [node[key]] if key in node else []
+    return found + [x for n in node.values() for x in values_under(n, key)]
+
+
+def match_counts(plan: str) -> str:
+    """The plan of `t.select("i", o=t.s.re_search(p))` whose `o` is the number of entries the
+    match has (`array_length(regexp_match(s, p))`, `UnFn.regexMatch`), which the producers only
+    write inside a test of whether there is a match."""
+    doc = json.loads(plan)
+    names = {f.get("functionAnchor", 0): f["name"] for f in values_under(doc, "extensionFunction")}
+    count = next(
+        f
+        for f in values_under(doc, "scalarFunction")
+        if names[f.get("functionReference", 0)] == "array_length"
+    )
+    (project,) = values_under(doc, "project")
+    project["expressions"][-1] = {"scalarFunction": count}
+    return json.dumps(doc)

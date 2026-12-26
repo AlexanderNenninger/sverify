@@ -154,6 +154,50 @@ def Lowering.polarsRenderings : List Rendering :=
     { construct := "BinFn.strRepeat", hook := "string",
       facts := ["polars-string-functions-missing"], test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["polars-date-parts"], test },
+    { construct := "UnFn.neg", hook := "narrow", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.ftoiOrNull", hook := "try_cast", facts := ["polars-cast-double-to-int"],
+      test },
+    { construct := "UnFn.narrowOrNull", hook := "try_cast", facts := ["polars-cast-int"],
+      test },
+    { construct := "UnFn.regexMatch", hook := "regex_match", facts := ["polars-composed-functions"],
+      test },
+    { construct := "BinFn.ilike", hook := "like_regex", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.datePart", hook := "date_part", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.dateTrunc", hook := "date_trunc, time_trunc", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.toDate", hook := "to_date", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.dayPart", hook := "day_part", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.dayTrunc", hook := "trunc_days", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.addMonths", hook := "add_months", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.timeOfDay", hook := "time_of_day, time_add", facts := ["polars-int-to-time"],
+      test },
+    { construct := "BinFn.dateAdd", hook := "date_add", facts := ["polars-composed-functions"],
+      test },
+    { construct := "BinFn.dateDiff", hook := "date_diff", facts := ["polars-date-days"],
+      test },
+    { construct := "BinFn.add", hook := "narrow", facts := ["polars-composed-functions"],
+      test, operands := [.timestamp] },
+    { construct := "BinFn.sub", hook := "narrow", facts := ["polars-composed-functions"],
+      test, operands := [.timestamp] },
+    { construct := "UnFn.decimal", hook := "fit_decimal", facts := ["polars-composed-functions"],
+      test },
+    { construct := "UnFn.dwiden", hook := "fit_decimal", facts := ["polars-composed-functions"],
+      test },
+    { construct := "BinFn.dadd", hook := "fit_decimal", facts := ["polars-composed-functions"],
+      test },
+    { construct := "BinFn.dsub", hook := "fit_decimal", facts := ["polars-composed-functions"],
+      test },
+    { construct := "BinFn.ddiv", hook := "decimal_div", facts := ["polars-decimal-arith"],
+      test },
+    { construct := "BinFn.pair", hook := "pair_measure", facts := ["polars-composed-functions"],
+      test },
     -- Of a literal pattern; a pattern from a column is refused.
     { construct := "BinFn.like", hook := "like_regex", facts := ["polars-regex"],
       test := "engines/polars/tests/test_polars_natives.py" },
@@ -178,7 +222,27 @@ own function (`UnFn.polarsTmpl`), which the run path does not call. -/
 def Lowering.polarsStated (c : String) : Bool :=
   c == "UnFn.ftod" && (UnFn.polarsTmpl (.ftod 1 0)).isSome
 
+/-- The native constructs `sverify_polars.expr` writes as Polars's own call or operator, with casts
+of the operands or the result at most: no logic of the writer's gives the value. -/
+def Lowering.polarsOwn : List String :=
+  ["UnFn.not", "UnFn.isNull", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil",
+   "UnFn.fround", "UnFn.froundEven", "UnFn.ftoi", "UnFn.narrow", "UnFn.wrap", "UnFn.itos",
+   "UnFn.dtext", "UnFn.dtextFull", "UnFn.widen", "UnFn.atUtc", "UnFn.upper", "UnFn.lower",
+   "UnFn.length", "UnFn.asTime", "UnFn.dateTime", "UnFn.strftime", "UnFn.fmath", "UnFn.dkind",
+   "UnFn.dtrunc", "UnFn.dtof", "UnFn.structField", "UnFn.listElement", "UnFn.cardinality",
+   "UnFn.raise", "UnFn.isNum", "UnFn.approx", "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq",
+   "BinFn.lt", "BinFn.and", "BinFn.or", "BinFn.fadd", "BinFn.fsub", "BinFn.fmul", "BinFn.fdiv",
+   "BinFn.fdivIeee", "BinFn.fpow", "BinFn.concat", "BinFn.startsWith", "BinFn.endsWith",
+   "BinFn.fatan2", "BinFn.flogb", "BinFn.listFn"]
+
+/-- The native constructs the Polars writer refuses. -/
+def Lowering.polarsUnwritten : List String :=
+  ["UnFn.md5", "UnFn.sha256", "UnFn.epochUs", "UnFn.fit", "UnFn.bbox", "UnFn.flatten",
+   "BinFn.levenshtein", "BinFn.bbox2"]
+
 #guard Rendering.onNative Lowering.polarsRenderings polarsOn.coverage Lowering.polarsStated
+#guard Rendering.partition Lowering.polarsRenderings Lowering.polarsOwn Lowering.polarsUnwritten
+  polarsOn.coverage
 
 /-! ## The entries with a parameter, as cases (#5013) -/
 

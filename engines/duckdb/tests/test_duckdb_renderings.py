@@ -18,6 +18,7 @@ import ibis
 import pyarrow as pa
 import pytest
 
+from _pipelines import integer_powers, match_counts
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
@@ -238,3 +239,119 @@ def test_a_decimal_casts_to_the_nearest_double() -> None:
         got = run_plan(con, written_plan(plan_json(con, sql)), "duckdb").to_pylist()
         have = [r["o"] for r in sorted(got, key=lambda r: r["i"])]
         assert have == [float(v) for v in values], (p, s)
+
+
+# The compositions of duckdb-composed-functions (ruling 576).
+
+DAYS = [None, dt.date(1, 1, 1), dt.date(1969, 12, 31), dt.date(1970, 1, 1), dt.date(2024, 2, 29),
+        dt.date(9999, 12, 31)]  # fmt: skip
+
+
+@pytest.mark.parametrize("bits", [32, 16, 8])
+def test_a_narrowing_try_cast_is_null_outside_the_width(bits: int) -> None:
+    top = 2 ** (bits - 1)
+    values = [None, 0, top - 1, top, -top, -top - 1, 2**63 - 1, -(2**63)]
+    r = ibis.table({"i": "int64", "x": "int64"}, name="r")
+    cast = r.select("i", o=r.x.try_cast(f"int{bits}"))
+    _agree_ibis(cast, _typed(x=pa.int64()), list(enumerate(values)))
+
+
+@pytest.mark.parametrize("pattern", ["b", "(a)(X)?b", "^$", "$"])
+def test_a_regular_expressions_match_counts_its_groups(pattern: str) -> None:
+    texts = [None, "", "ab", "aXb", "b", "xyz", "a\n"]
+    rows = [(i, s) for i, s in enumerate(texts)]
+    r = ibis.table({"i": "int64", "s": "string"}, name="r")
+    plan = match_counts(to_substrait_json(r.select("i", o=r.s.re_search(pattern))))
+    want = sorted(lean_values(json.dumps(inline_tables(json.loads(plan), {"r": rows}))))
+    con = connect()
+    put_table(con, "r", pa.table({"i": [r[0] for r in rows], "s": pa.array(texts, pa.string())}))
+    got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+    counts = [r["o"] for r in sorted(got, key=lambda r: r["i"])]
+    assert counts == [r[1] for r in want] and max(c or 0 for c in counts) >= 1
+
+
+def test_ilike_folds_case_and_reads_a_trailing_backslash_as_itself() -> None:
+    subjects = [None, "", "a", "A\\", "aB", "a\nB", "%", "a_b"]
+    patterns = [None, "a", "A%", "a\\", "%b", "a\\%", "\\%", "A\\_B", "_"]
+    rows = [(i, s, p) for i, (s, p) in enumerate((s, p) for s in subjects for p in patterns)]
+    r = ibis.table({"i": "int64", "s": "string", "p": "string"}, name="r")
+    _agree_ibis(r.select("i", o=r.s.ilike(r.p)), _typed(s=pa.string(), p=pa.string()), rows)
+
+
+def test_repeat_reads_a_negative_count_as_zero() -> None:
+    rows = [(s, n) for s in (None, "", "ab", "é") for n in (None, -(2**63), -1, 0, 1, 3)]
+    _agree("SELECT i, repeat(s, n) AS o FROM r", _typed(s=pa.string(), n=pa.int64()), rows)
+    huge = [("", 2**63 - 1)]
+    _agree("SELECT i, repeat(s, n) AS o FROM r", _typed(s=pa.string(), n=pa.int64()), huge)
+
+
+def test_logb_is_the_quotient_of_two_logarithms() -> None:
+    values = [None, 5e-324, 0.5, 2.0, 10.0, 1e308]
+    rows = [(b, x) for b in values for x in [*values, 1.0]]
+    want, got = _both(
+        "SELECT i, log(b, x) AS o FROM r",
+        _typed(b=pa.float64(), x=pa.float64()),
+        [(i, *r) for i, r in enumerate(rows)],
+    )
+    for w, g in zip(want, got, strict=True):
+        assert g == (None if w is None else pytest.approx(w, abs=1e-6, rel=1e-12))
+
+
+def test_an_integer_power_is_exact() -> None:
+    pairs = [(b, e) for b in (None, 0, 1, -1, 2, -2, 10, 2**31) for e in (None, 0, 1, 2, 31, 62)]
+    fits = [(b, e) for b, e in pairs if b is None or e is None or abs(b**e) < 2**63]
+    rows = [(i, *r) for i, r in enumerate(fits)]
+    con = connect()
+    columns = {"i": [r[0] for r in rows], "b": pa.array([r[1] for r in rows], pa.int64()),
+               "e": pa.array([r[2] for r in rows], pa.int64())}  # fmt: skip
+    put_table(con, "r", pa.table(columns))
+    for power in ("pow(b, e)", "pow(b, 3)"):
+        sql = f"SELECT i, {power} AS o FROM r WHERE e IS NULL OR e < 63"
+        if power == "pow(b, 3)":
+            sql = "SELECT i, pow(b, 3) AS o FROM r WHERE b < 1000"
+        plan = json.dumps(integer_powers(json.loads(substrait_json(con, sql, "portable"))))
+        want = sorted(lean_values(json.dumps(inline_tables(json.loads(plan), {"r": rows}))))
+        got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+        assert sorted((r["i"], r["o"]) for r in got) == [tuple(r) for r in want]
+
+
+def test_the_days_between_two_dates() -> None:
+    rows = [(a, b) for a in DAYS for b in DAYS]
+    got = _agree("SELECT i, a - b AS o FROM r", _typed(a=pa.date32(), b=pa.date32()), rows)
+    assert got == [None if a is None or b is None else (a - b).days for a, b in rows]
+
+
+CLOCK = [None, dt.time(0), dt.time(0, 0, 0, 1), dt.time(12, 34, 56, 789_012),
+         dt.time(23, 59, 59, 999_999)]  # fmt: skip
+
+
+@pytest.mark.parametrize("part", ["hour", "minute", "second", "millisecond", "microsecond"])
+def test_a_time_of_days_parts_and_truncations(part: str) -> None:
+    r = ibis.table({"i": "int64", "t": "time"}, name="r")
+    unit = {"hour": "h", "minute": "m", "second": "s", "millisecond": "ms", "microsecond": "us"}
+    columns, rows = _typed(t=pa.time64("us")), list(enumerate(CLOCK))
+    _agree_ibis(r.select("i", o=getattr(r.t, part)()), columns, rows)
+    t = r.t.truncate(unit[part])  # type: ignore[arg-type]
+    # A TIME prints as its microseconds, so the truncated one is read by its parts.
+    for read in (t.hour(), t.minute(), t.second(), t.microsecond()):
+        _agree_ibis(r.select("i", o=read), columns, rows)
+
+
+def test_lists_order_by_their_first_difference() -> None:
+    lists = [None, [], [1], [None], [1, None], [1, 2], [2], [None, 1], [1, 2, 3]]
+    rows = [(a, b) for a in lists for b in lists]
+    kind = pa.list_(pa.int64())
+    _agree("SELECT i, a < b AS o FROM r", _typed(a=kind, b=kind), rows)
+
+
+def test_a_decimal_without_integer_digits_prints_its_zero() -> None:
+    values = [None, Decimal("0.500"), Decimal("-0.999"), Decimal("0.000")]
+    r = ibis.table({"i": "int64", "d": "decimal(3, 3)"}, name="r")
+    text = r.select("i", o=r.d.cast("string"))
+    _agree_ibis(text, _typed(d=pa.decimal128(3, 3)), list(enumerate(values)))
+
+
+def test_an_instant_and_its_timestamp_at_utc() -> None:
+    r = ibis.table({"i": "int64", "ts": "timestamp('UTC')"}, name="r")
+    zoned = {"i": pa.int64(), "ts": pa.timestamp("us", "UTC")}
+    _agree_ibis(r.select("i", o=r.ts.cast("timestamp")), zoned, list(enumerate(TIMES)))

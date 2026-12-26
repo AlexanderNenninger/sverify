@@ -1,6 +1,6 @@
 UnFn.not	native
 UnFn.isNull	native
-UnFn.neg	native
+UnFn.neg	rendered: decimal_neg, decimal_abs (spark-decimal-negate)
 UnFn.itof	native
 UnFn.fneg	native
 UnFn.ffloor	hand-built entry: Substrait.Spark.ffloorEntry
@@ -11,7 +11,7 @@ UnFn.froundTo	rendered: float_round_to (spark-round)
 UnFn.ftoi	hand-built entry: Substrait.Spark.ftoiEntry
 UnFn.narrow	native
 UnFn.ftoiOrNull	hand-built entry: Substrait.Spark.ftoiOrNullEntry
-UnFn.narrowOrNull	native
+UnFn.narrowOrNull	rendered: narrow_or_null (spark-composed-functions)
 UnFn.wrap	native
 UnFn.itos	native
 UnFn.dtext	native
@@ -25,9 +25,9 @@ UnFn.length	native
 UnFn.reverse	native
 UnFn.ascii	native
 UnFn.replace	native
-UnFn.regexMatch	native
-UnFn.regexExtract	native
-UnFn.regexReplace	native
+UnFn.regexMatch	rendered: regex_match (spark-composed-functions)
+UnFn.regexExtract	rendered: regex_extract (spark-composed-functions)
+UnFn.regexReplace	rendered: regex_replace (spark-composed-functions)
 UnFn.md5	native
 UnFn.sha256	native
 UnFn.datePart	rendered: date_part, time_part (spark-temporal-renderings)
@@ -82,7 +82,7 @@ BinFn.fdiv	hand-written schema: CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 =
 BinFn.fdivIeee	derived from fdiv: Substrait.Spark.ref_fdiv_fdivIeee
 BinFn.fmod	hand-written schema: CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND NOT (#1 = 'nan')) THEN error('domain error', #1) ELSE fmod(#0, #1) END
 BinFn.idiv	native
-BinFn.imod	native
+BinFn.imod	rendered: int_mod (spark-int-modulus)
 BinFn.ipow	rendered: int_pow, int_pow_var, int_product (spark-int-pow)
 BinFn.fpow	refused
 BinFn.concat	native
@@ -92,13 +92,13 @@ BinFn.endsWith	native
 BinFn.like	rendered: like_pattern (spark-match-functions)
 BinFn.substr	rendered: substring (spark-substring)
 BinFn.trim	native
-BinFn.strRepeat	native
-BinFn.ilike	native
+BinFn.strRepeat	rendered: repeat (spark-composed-functions)
+BinFn.ilike	rendered: ilike (spark-composed-functions)
 BinFn.levenshtein	native
 BinFn.dateAdd	hand-written schema: date_add: error past the reference's dates
-BinFn.dateDiff	native
+BinFn.dateDiff	rendered: date_diff_days (spark-temporal-micros)
 BinFn.fatan2	refused
-BinFn.flogb	native
+BinFn.flogb	rendered: float_logb (spark-composed-functions)
 BinFn.bit .and	bit(#0, #1)
 BinFn.bit .or	bit(#0, #1)
 BinFn.bit .xor	bit(#0, #1)

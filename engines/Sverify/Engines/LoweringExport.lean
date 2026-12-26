@@ -12,6 +12,19 @@ by hand: DuckDB's SQL printer (`sverify.sql.lowering`, #241), and Polars's
 
 namespace Substrait
 
+/-- A kind of operand a writer hook runs on, where the engine's own call serves the others:
+`"decimal"` for DuckDB's `=` and `<`. -/
+inductive Operand where
+  | decimal | list | timestamp | timeOfDay
+  deriving Repr, DecidableEq
+
+/-- Is a value of the kind such an operand? One of a kind that is not known may be. -/
+def Operand.mayBe : Operand → Kind → Bool
+  | _, .other => true
+  | .decimal, .dec .. | .list, .list _ | .timeOfDay, .tod => true
+  | .timestamp, .time | .timestamp, .timeTz | .timestamp, .timeNs | .timestamp, .timeTzNs => true
+  | _, _ => false
+
 /-- A named rendering (ruling 314, R3): an entry the table calls native whose
 writer hook composes several of the engine's functions, for one model
 function, over the call's own arguments. `construct` is its row of the
@@ -29,8 +42,8 @@ is then the function's name in `Functions`, the plan's functions find it
 translation of that function.
 
 A plan that calls a rendered function is tested on the engine (ruling 576,
-`LoweredEntry.rendered`). `operand` names the kind of operand the hook runs on, where
-it does not run on every one: `"decimal"` for DuckDB's `=` and `<`. -/
+`LoweredEntry.rendered`). `operands` are the kinds of operand the hook runs on, where
+it does not run on every one: the engine's own call serves the rest. -/
 structure Rendering where
   construct : String
   hook : String
@@ -38,7 +51,10 @@ structure Rendering where
   test : String
   params : Option (Int × Int) := none
   exception : Bool := false
-  operand : Option String := none
+  operands : List Operand := []
+
+/-- Does the hook write every call of its construct? -/
+def Rendering.whole (r : Rendering) : Bool := !r.exception && r.params.isNone && r.operands.isEmpty
 
 /-- A coverage row's label: `rendered: <hook> (<facts>)` where a rendering
 names the construct, else the table's own. -/
@@ -65,6 +81,20 @@ def Rendering.onNative (rs : List Rendering) (coverage : List (String × String 
   rs.all fun r => r.params.isSome || r.exception || r.construct.startsWith "HoFn." || coverage.any fun (c, how, _) =>
     c == r.construct && (how == "native" || (how == "refused" && stated c))
 
+/-- **No native construct is left unnamed** (ruling 576, Q4). `native` says only that the table adds
+no template, not who writes the call, so each construct the coverage calls native is one of three:
+a rendering, the engine's own call (`own`), or one the writer refuses (`unwritten`). A construct
+rendered at some operands or numbers only is the engine's own call at the others, so it is in `own`
+too. That an `own` construct is written as one call is a test's
+(`test_an_own_call_is_one_call`), since Lean doesn't see the writer. -/
+def Rendering.partition (rs : List Rendering) (own unwritten : List String)
+    (coverage : List (String × String × Nat)) : Bool :=
+  let native := (coverage.filter (·.2.1 == "native")).map (·.1)
+  let whole := (rs.filter (·.whole)).map (·.construct)
+  native.all (fun c => [whole, own, unwritten].countP (·.contains c) == 1) &&
+    (own ++ unwritten).all native.contains &&
+    rs.all fun r => r.whole || r.exception || own.contains r.construct
+
 /-- The renderings, as JSON: the construct, the hook, the facts and the range
 (`--lowering-table`'s `"<engine>_renderings"`). -/
 def Rendering.json (rs : List Rendering) : Lean.Json :=
@@ -73,6 +103,7 @@ def Rendering.json (rs : List Rendering) : Lean.Json :=
     ("params", match r.params with
       | some (lo, hi) => Lean.toJson [lo, hi]
       | none => Lean.Json.null),
+    ("operands", Lean.toJson (r.operands.map fun o => (reprStr o).splitOn "." |>.getLast!)),
     ("exception", Lean.toJson r.exception)]).toArray
 
 namespace LoweringExport

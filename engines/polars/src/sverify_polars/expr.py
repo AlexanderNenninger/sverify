@@ -1063,6 +1063,42 @@ def time_trunc(unit: str, v: Val) -> Val:
     return Val(((us - us % k) * 1000).cast(pl.Int64).cast(pl.Time), pl.Time, v.issues)
 
 
+def time_of_day(v: Val) -> Val:
+    """`UnFn.timeOfDay`; Polars's times are nanoseconds."""
+    tod = (wide(v) % US_PER_DAY * 1000).cast(pl.Int64).cast(pl.Time)
+    return ts_only(v, tod, pl.Time, "CAST to TIME")
+
+
+def time_add(t: Val, iv: Val, minus: bool) -> Val:
+    """`Time.addTod`: microseconds since midnight, wrapping past it; Polars's
+    times are nanoseconds."""
+    us, by = wide(t) // 1000, wide(iv)
+    m = ((us - by if minus else us + by) % US_PER_DAY + US_PER_DAY) % US_PER_DAY
+    return Val((m * 1000).cast(pl.Int64).cast(pl.Time), pl.Time, issues(t, iv))
+
+
+def to_date(v: Val) -> Val:
+    """`UnFn.toDate`: days since 1970-01-01, rounding down."""
+    days = v.expr.dt.epoch("us") // US_PER_DAY
+    return Val(days.cast(pl.Int32).cast(pl.Date), pl.Date, v.issues)
+
+
+def date_add(d: Val, by: Val) -> Val:
+    """`BinFn.dateAdd`: days, as an interval or a count."""
+    if by.dtype == INTERVAL:
+        n = wide(by) // US_PER_DAY
+    elif by.dtype in (pl.Int64, pl.Null):
+        n = wide(by)
+    else:
+        raise Unsupported(f"add of {d.dtype} and {by.dtype}")
+    return date_range(d, _days(d) + n, DAY_MIN, DAY_MAX, "date + days", by)
+
+
+def date_diff(a: Val, b: Val) -> Val:
+    """`BinFn.dateDiff`, in days."""
+    return Val(_days(a) - _days(b), pl.Int64, issues(a, b))
+
+
 def ts_only(v: Val, value: pl.Expr, dtype: DType, what: str) -> Val:
     """`value`, an error (`Overflow`) where the timestamp `v` is outside the
     portable profile's timestamps (D32)."""
@@ -1315,7 +1351,7 @@ class Exprs:
                 a, b = self(arg_js[0]), self(arg_js[1])
                 if a.dtype != pl.Date or b.dtype not in (pl.Date, pl.Null):
                     raise Unsupported(f"date_diff of {a.dtype} and {b.dtype}")
-                return Val(_days(a) - _days(b), pl.Int64, issues(a, b))
+                return date_diff(a, b)
             if name == "substring" and len(arg_js) in (2, 3):
                 n = self.constant(arg_js[2], "substring length") if len(arg_js) == 3 else None
                 if len(arg_js) == 3 and (not isinstance(n, int) or isinstance(n, bool) or n < 0):
@@ -1574,9 +1610,7 @@ class Exprs:
         if "string" in target and v.dtype in (pl.Int64, pl.Null):
             return Val(v.expr.cast(pl.String), pl.String, v.issues)
         if "precisionTime" in target and v.dtype == US:
-            # `UnFn.timeOfDay`; Polars' times are nanoseconds.
-            tod = (wide(v) % US_PER_DAY * 1000).cast(pl.Int64).cast(pl.Time)
-            return ts_only(v, tod, pl.Time, "CAST to TIME")
+            return time_of_day(v)
         if "precisionTimestampTz" in target and v.dtype == US:
             # `UnFn.atUtc true` (D53): the same microseconds, as an instant.
             return Val(v.expr.dt.replace_time_zone("UTC"), INSTANT, v.issues)
@@ -1600,9 +1634,7 @@ class Exprs:
             message = f"CAST to TIMESTAMP {OUTSIDE_DATES}"
             return Val(value, US, (*v.issues, issue(bad, Overflow, message)))
         if "date" in target and v.dtype == US:
-            # `UnFn.toDate`: days since 1970-01-01, rounding down.
-            days = v.expr.dt.epoch("us") // US_PER_DAY
-            return Val(days.cast(pl.Int32).cast(pl.Date), pl.Date, v.issues)
+            return to_date(v)
         raise Unsupported(f"unsupported cast from {v.dtype} to {json.dumps(target)}")
 
     @staticmethod
@@ -1982,21 +2014,9 @@ class Exprs:
             zero = issue(x.is_not_null() & y.eq(0.0), DivisionByZero, f"{name} by zero")
             return Val(ops[name], pl.Float64, (*issues(a, b), zero, *tiny, nan, *inf))
         if name in ("add", "subtract") and ta == pl.Time and tb in (INTERVAL, pl.Null):
-            # `Time.addTod`: microseconds since midnight, wrapping past it;
-            # Polars's times are nanoseconds.
-            us = wide(a) // 1000
-            iv = wide(b)
-            m = ((us + iv if name == "add" else us - iv) % US_PER_DAY + US_PER_DAY) % US_PER_DAY
-            return Val((m * 1000).cast(pl.Int64).cast(pl.Time), pl.Time, issues(a, b))
+            return time_add(a, b, minus=name == "subtract")
         if name == "add" and ta == pl.Date:
-            # `BinFn.dateAdd`: days, as an interval or a count.
-            if tb == INTERVAL:
-                n = wide(b) // US_PER_DAY
-            elif tb in (pl.Int64, pl.Null):
-                n = wide(b)
-            else:
-                raise Unsupported(f"add of {ta} and {tb}")
-            return date_range(a, _days(a) + n, DAY_MIN, DAY_MAX, "date + days", b)
+            return date_add(a, b)
         if name == "multiply" and tb == INTERVAL and ta in (pl.Int64, pl.Null):
             # A count of days (`add(d, multiply(n, INTERVAL '1' DAY))`).
             return narrow(wide(a) * wide(b), INTERVAL, name, a, b)

@@ -96,7 +96,7 @@ lowering.renderings.construct
 lowering.renderings.exception
 lowering.renderings.facts
 lowering.renderings.hook
-lowering.renderings.operand
+lowering.renderings.operands
 lowering.renderings.params
 lowering.renderings.test
 lowering.un

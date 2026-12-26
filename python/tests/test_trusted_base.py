@@ -255,7 +255,9 @@ def test_the_renderings_are_the_lowering_tables() -> None:
     listed = set()
     for row in rows:
         engine, fn, hook, fact, _ = (c.strip() for c in row.strip("|").split(" | "))
-        listed.add((engine.lower(), fn.strip("`"), hook, re.findall(r"\[([^\]]+)\]", fact)[0]))
+        listed.add(
+            (engine.lower(), fn.strip("`"), hook, ", ".join(re.findall(r"\[([^\]]+)\]", fact)))
+        )
     labelled = set()
     for engine in ("duckdb", "polars", "spark"):
         golden = (ROOT / "tests" / "lowering" / f"{engine}.expected").read_text()
@@ -274,13 +276,16 @@ def _checker_json(flag: str) -> Any:
 def test_a_rendered_polars_function_is_not_missing() -> None:
     """Polars's `missing` (`Profile.polars.table`, the functions it has no
     expression for) names no construct its lowering coverage labels rendered:
-    those run as a composition of its expressions (ruling 314, #2824). `like` runs
-    of a literal pattern alone, so it is in both."""
+    those run as a composition of its expressions (ruling 314, #2824). `like` and
+    `ilike` run of a literal pattern alone, so they are in both."""
     golden = (ROOT / "tests" / "lowering" / "polars.expected").read_text()
     rendered = set(re.findall(r"^([A-Za-z.]+)\trendered: ", golden, re.M))
     by_ctor = {r["ctor"]: r["name"] for r in _checker_json("--functions") if r.get("ctor")}
     missing = {m["function"] for m in _checker_json("--options")["profiles"]["polars"]["missing"]}
-    assert rendered and {by_ctor[c] for c in rendered if c in by_ctor} & missing <= {"like"}
+    assert rendered and {by_ctor[c] for c in rendered if c in by_ctor} & missing <= {
+        "like",
+        "ilike",
+    }
 
 
 def test_every_named_exception_has_its_row() -> None:

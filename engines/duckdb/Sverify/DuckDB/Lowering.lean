@@ -60,9 +60,10 @@ def Lowering.duckdbRenderings : List Rendering :=
     { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
     { construct := "BinFn.eq", hook := "decimal_compare",
-      facts := ["duckdb-decimal-compare-scale"], test, operand := some "decimal" },
-    { construct := "BinFn.lt", hook := "decimal_compare",
-      facts := ["duckdb-decimal-compare-scale"], test, operand := some "decimal" },
+      facts := ["duckdb-decimal-compare-scale"], test, operands := [.decimal] },
+    { construct := "BinFn.lt", hook := "decimal_compare, list_lt",
+      facts := ["duckdb-decimal-compare-scale", "duckdb-composed-functions"], test,
+      operands := [.decimal, .list] },
     { construct := "BinFn.dmul", hook := "decimal_arith", facts := ["duckdb-decimal-arith"], test },
     { construct := "BinFn.like", hook := "like_pattern",
       facts := ["duckdb-string-match-case"], test },
@@ -71,12 +72,53 @@ def Lowering.duckdbRenderings : List Rendering :=
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["duckdb-temporal-renderings"], test },
     { construct := "UnFn.strftime", hook := "strftime",
       facts := ["duckdb-temporal-renderings"], test },
+    { construct := "UnFn.datePart", hook := "time_part", facts := ["duckdb-composed-functions"],
+      test, operands := [.timeOfDay] },
+    { construct := "UnFn.dateTrunc", hook := "time_trunc", facts := ["duckdb-composed-functions"],
+      test, operands := [.timeOfDay] },
+    { construct := "UnFn.atUtc", hook := "to_instant, to_naive",
+      facts := ["duckdb-instant-conversion"], test },
+    { construct := "BinFn.dateDiff", hook := "date_diff_days",
+      facts := ["duckdb-composed-functions"], test },
+    { construct := "UnFn.narrowOrNull", hook := "narrow_or_null",
+      facts := ["duckdb-composed-functions"], test },
+    { construct := "UnFn.dtext", hook := "decimal_to_str",
+      facts := ["duckdb-cast-decimal-timestamp-text"], test },
+    { construct := "UnFn.regexMatch", hook := "regex_match",
+      facts := ["duckdb-composed-functions"], test },
+    { construct := "BinFn.ilike", hook := "ilike", facts := ["duckdb-composed-functions"], test },
+    { construct := "BinFn.strRepeat", hook := "repeat", facts := ["duckdb-composed-functions"], test },
+    { construct := "BinFn.ipow", hook := "int_pow, int_pow_var, int_product",
+      facts := ["duckdb-composed-functions"], test },
+    { construct := "BinFn.flogb", hook := "float_logb", facts := ["duckdb-composed-functions"], test },
     { construct := "BinFn.ddiv", hook := "decimal_div", facts := ["duckdb-decimal-div-rendering"],
       test := "engines/duckdb/tests/test_duckdb_decimal_div.py" },
     { construct := "UnFn.froundTo", hook := "float_round_to", facts := ["duckdb-round-digits-3"],
       test := "python/tests/test_round_midpoints.py", params := some (1, 22) } ]
 
+/-- The native constructs `sverify_duckdb.dialect` writes as DuckDB's own call or operator, with casts
+of the operands or the result at most: no logic of the writer's gives the value. A black box (`bbox`) is the SQL its row holds
+(`BlackBox.DuckDB`). -/
+def Lowering.duckdbOwn : List String :=
+  ["UnFn.not", "UnFn.isNull", "UnFn.neg", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil",
+   "UnFn.fround", "UnFn.froundEven", "UnFn.froundTo", "UnFn.narrow", "UnFn.wrap", "UnFn.itos",
+   "UnFn.dwiden", "UnFn.widen", "UnFn.upper", "UnFn.lower", "UnFn.length", "UnFn.reverse",
+   "UnFn.ascii", "UnFn.replace", "UnFn.regexExtract", "UnFn.regexReplace", "UnFn.md5",
+   "UnFn.sha256", "UnFn.datePart", "UnFn.dateTrunc", "UnFn.toDate", "UnFn.dayPart",
+   "UnFn.dayTrunc", "UnFn.addMonths", "UnFn.timeOfDay", "UnFn.asTime", "UnFn.dateTime",
+   "UnFn.epochUs", "UnFn.decimal", "UnFn.dkind", "UnFn.dround", "UnFn.ftod", "UnFn.listElement",
+   "UnFn.cardinality", "UnFn.raise", "UnFn.isNum", "UnFn.bbox", "UnFn.flatten", "UnFn.approx",
+   "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt", "BinFn.and", "BinFn.or",
+   "BinFn.concat", "BinFn.strpos", "BinFn.startsWith", "BinFn.endsWith", "BinFn.trim",
+   "BinFn.levenshtein", "BinFn.dateAdd", "BinFn.dadd", "BinFn.dsub", "BinFn.dmod",
+   "BinFn.greatest", "BinFn.least", "BinFn.bbox2"]
+
+/-- The native constructs the DuckDB writer refuses. -/
+def Lowering.duckdbUnwritten : List String := ["UnFn.structField"]
+
 #guard Rendering.onNative Lowering.duckdbRenderings duckdbOn.coverage
+#guard Rendering.partition Lowering.duckdbRenderings Lowering.duckdbOwn Lowering.duckdbUnwritten
+  duckdbOn.coverage
 
 variable [Boxes.Ambient]
 /-- The DuckDB table, exported. `"on"` names the setting of

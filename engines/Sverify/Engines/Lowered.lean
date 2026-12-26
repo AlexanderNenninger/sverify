@@ -114,22 +114,25 @@ def Call.param (c : Call) : Option Int := match c.fn with
   | .bin f => f.family?.bind (·.2.2)
   | _ => none
 
-/-- May the expression be a decimal? One of a kind that is not known may. A `NULL` is none, and a
-`CASE` is one where a branch is: a lifted `AND` compares a `CASE` of `1`, `0` and `NULL`
-(`Expr.andG`). -/
-def Expr.mayDecimal (env : List Kind) : Expr → Bool
+/-- May the expression be such an operand (`Operand.mayBe`)? One of a kind that is not known may. A
+`NULL` is none, and a `CASE` is one where a branch is: a lifted `AND` compares a `CASE` of `1`, `0`
+and `NULL` (`Expr.andG`). -/
+def Expr.mayBe (o : Operand) (env : List Kind) : Expr → Bool
   | .lit .null => false
-  | .ifThen _ t e => t.mayDecimal env || e.mayDecimal env
-  | e => match e.kindT env with
-    | some (.kind (.dec ..)) | some (.kind .other) | none => true
-    | _ => false
+  | .ifThen _ t e => t.mayBe o env || e.mayBe o env
+  | e => (e.kindT env).all fun
+    | .kind k => o.mayBe k
+    | .num => false
 
-#guard !(Expr.ifThen (.field 0) (.lit (.int 1)) (.lit .null)).mayDecimal [.bool]
-#guard (Expr.ifThen (.field 0) (.field 1) (.lit .null)).mayDecimal [.bool, .dec 10 2]
-#guard [Kind.other, .dec 10 2, .str].map (fun k => (Expr.field 0).mayDecimal [k]) == [true, true, false]
+#guard !(Expr.ifThen (.field 0) (.lit (.int 1)) (.lit .null)).mayBe .decimal [.bool]
+#guard (Expr.ifThen (.field 0) (.field 1) (.lit .null)).mayBe .decimal [.bool, .dec 10 2]
+#guard [Kind.other, .dec 10 2, .str].map (fun k => (Expr.field 0).mayBe .decimal [k]) ==
+  [true, true, false]
+#guard [Kind.time, .int, .date, .list .int].map (fun k => (Expr.field 0).mayBe .timestamp [k]) ==
+  [true, false, false, false]
 
-/-- May an operand of the call be a decimal? -/
-def Call.mayDecimal (c : Call) : Bool := c.args.any (·.mayDecimal c.env.get)
+/-- May an operand of the call be of the kind? -/
+def Call.mayBe (c : Call) (o : Operand) : Bool := c.args.any (·.mayBe o c.env.get)
 
 /-- The calls of an expression, before `acc`. -/
 def Expr.callsOver (env : Thunk (List Kind)) : Expr → List Call → List Call
@@ -166,6 +169,6 @@ def LoweredEntry.rendered (l : LoweredEntry) (cs : List Call) : List Rendering :
   let named := cs.map fun c => (c.construct, c.param, c)
   l.renderings.filter fun r => !r.exception && named.any fun (name, k?, c) => name == r.construct &&
     (r.params.all fun (lo, hi) => k?.all fun k => lo ≤ k && k ≤ hi) &&
-    (r.operand != some "decimal" || c.mayDecimal)
+    (r.operands.isEmpty || r.operands.any c.mayBe)
 
 end Substrait

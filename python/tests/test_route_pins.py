@@ -90,7 +90,12 @@ def test_every_option_a_catalogue_plan_reads_has_a_rerun_statement() -> None:
 
 
 #: The hooks that are no function of a writer, with the plan functions that reach them.
-INLINE = {"date_bin": {"date_bin"}, "replace": {"replace"}, "collated": {"upper", "lower"}}
+INLINE = {
+    "date_bin": {"date_bin"},
+    "replace": {"replace"},
+    "collated": {"upper", "lower"},
+    "regex_match": {"regexp_match"},
+}
 #: What a hook writes as the engine's own call or as a generated template, by the name it is
 #: called with: only the rest of its functions is a rendering.
 OWN = {

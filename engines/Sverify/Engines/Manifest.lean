@@ -44,7 +44,7 @@ instance : FromJson Rat where
 deriving instance ToJson, FromJson for Choice, ProfileTable
 deriving instance ToJson, FromJson for RowsObs, ElemsObs, DecObs, FloatObs, ZeroNaNObs, TimeUnit,
   TimeObs, StringObs, ErrorObs, Obs, Cls, Evidence, ObsRow
-deriving instance ToJson, FromJson for RerunStmt, ShimCost, Rendering
+deriving instance ToJson, FromJson for RerunStmt, ShimCost, Operand, Rendering
 
 deriving instance ToJson, FromJson for FMath, OverflowMode, IntWidth, NumKind, BitOp, ListOp, HoFn,
   Time.DatePart, Time.TimeUnit

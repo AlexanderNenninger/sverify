@@ -168,6 +168,26 @@ def Lowering.sparkRenderings : List Rendering :=
     { construct := "BinFn.substr", hook := "substring", facts := ["spark-substring"], test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["spark-temporal-renderings"], test },
     { construct := "UnFn.strftime", hook := "strftime", facts := ["spark-temporal-renderings"], test },
+    { construct := "UnFn.neg", hook := "decimal_neg, decimal_abs", facts := ["spark-decimal-negate"],
+      test, operands := [.decimal] },
+    { construct := "BinFn.imod", hook := "int_mod", facts := ["spark-int-modulus"],
+      test },
+    { construct := "UnFn.narrowOrNull", hook := "narrow_or_null", facts := ["spark-composed-functions"],
+      test },
+    { construct := "UnFn.regexMatch", hook := "regex_match", facts := ["spark-composed-functions"],
+      test },
+    { construct := "UnFn.regexExtract", hook := "regex_extract", facts := ["spark-composed-functions"],
+      test },
+    { construct := "UnFn.regexReplace", hook := "regex_replace", facts := ["spark-composed-functions"],
+      test },
+    { construct := "BinFn.ilike", hook := "ilike", facts := ["spark-composed-functions"],
+      test },
+    { construct := "BinFn.strRepeat", hook := "repeat", facts := ["spark-composed-functions"],
+      test },
+    { construct := "BinFn.dateDiff", hook := "date_diff_days", facts := ["spark-temporal-micros"],
+      test },
+    { construct := "BinFn.flogb", hook := "float_logb", facts := ["spark-composed-functions"],
+      test },
     -- A double cast to a decimal: the lowering refuses it (Spark's own cast rounds the
     -- double's shortest text, ruling 278), and the writer rounds the double product half away
     -- from zero, the reference's value, at 18 digits or fewer (ruling 454, H4).
@@ -185,7 +205,27 @@ does not call. -/
 def Lowering.sparkStated (c : String) : Bool :=
   c == "UnFn.ftod" && (sparkUn (.ftod 1 0) (.float 0)).isSome
 
+/-- The native constructs `sverify_spark.dialect` writes as Spark's own call or operator, with casts
+of the operands or the result at most: no logic of the writer's gives the value. -/
+def Lowering.sparkOwn : List String :=
+  ["UnFn.not", "UnFn.isNull", "UnFn.neg", "UnFn.itof", "UnFn.fneg", "UnFn.fround",
+   "UnFn.froundEven", "UnFn.narrow", "UnFn.wrap", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull",
+   "UnFn.dwiden", "UnFn.widen", "UnFn.atUtc", "UnFn.length", "UnFn.reverse", "UnFn.ascii",
+   "UnFn.replace", "UnFn.md5", "UnFn.sha256", "UnFn.toDate", "UnFn.asTime", "UnFn.dateTime",
+   "UnFn.decimal", "UnFn.dkind", "UnFn.dround", "UnFn.dtof", "UnFn.cardinality", "UnFn.raise",
+   "UnFn.isNum", "UnFn.approx", "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt",
+   "BinFn.and", "BinFn.or", "BinFn.idiv", "BinFn.concat", "BinFn.strpos", "BinFn.startsWith",
+   "BinFn.endsWith", "BinFn.trim", "BinFn.levenshtein", "BinFn.dadd", "BinFn.dsub",
+   "BinFn.dmul", "BinFn.dmod", "BinFn.greatest", "BinFn.least"]
+
+/-- The native constructs the Spark writer refuses. -/
+def Lowering.sparkUnwritten : List String :=
+  ["UnFn.epochUs", "UnFn.fit", "UnFn.bbox", "UnFn.flatten", "BinFn.bbox2", "BinFn.listFn",
+   "UnFn.structField"]
+
 #guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage Lowering.sparkStated
+#guard Rendering.partition Lowering.sparkRenderings Lowering.sparkOwn Lowering.sparkUnwritten
+  sparkOn.coverage
 
 /-- The Spark table, exported: its entries that are not the native call. -/
 def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn

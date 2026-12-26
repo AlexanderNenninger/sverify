@@ -172,10 +172,20 @@ portable semantics over the function's edge classes.
 
 No theorem covers the composition, so a plan that reaches one is tested on
 the engine (`LoweredEntry.rendered`): the function is called, at a number the
-rendering covers where it takes one, and with a decimal operand for DuckDB's
-`=` and `<`. An operand of an unknown type counts as a decimal, so `tested`
+rendering covers where it takes one, and with an operand of the type the
+rendering is for where it is for one. DuckDB's `=` composes for decimals only,
+for example. An operand of an unknown type counts as every type, so `tested`
 may be too cautious there: a comparison of a `LAG`, `LEAD`, `MIN` or `MAX`
 column is tested on DuckDB, whatever the column holds.
+
+Every other native entry is the engine's own call or operator, on operands at
+most cast, or one the writer refuses. The lists `Lowering.<engine>Own` and
+`Lowering.<engine>Unwritten` name them, and the build fails where a native
+entry is in none of the three (`Rendering.partition`). Lean doesn't see the
+writer, so [`test_own_calls.py`](../python/tests/test_own_calls.py) writes each
+own call and fails where the text holds a second function or operator, or a
+branch. The checks that raise around a call are set aside there: they compute
+no value.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
@@ -199,12 +209,23 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | DuckDB | `BinFn.pair` | `pair` | [duckdb-list-value-null](../engines/duckdb/facts/duckdb-list-value-null.json) | the same |
 | DuckDB | `BinFn.substr` | `substring` | [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) | the same |
 | DuckDB | `BinFn.eq` | `decimal_compare` | [duckdb-decimal-compare-scale](../engines/duckdb/facts/duckdb-decimal-compare-scale.json) | the same |
-| DuckDB | `BinFn.lt` | `decimal_compare` | [duckdb-decimal-compare-scale](../engines/duckdb/facts/duckdb-decimal-compare-scale.json) | the same |
 | DuckDB | `BinFn.dmul` | `decimal_arith` | [duckdb-decimal-arith](../engines/duckdb/facts/duckdb-decimal-arith.json) | the same |
 | DuckDB | `BinFn.like` | `like_pattern` | [duckdb-string-match-case](../engines/duckdb/facts/duckdb-string-match-case.json) | the same |
 | DuckDB | `UnFn.dtof` | `decimal_to_float` | [duckdb-decimal-to-double](../engines/duckdb/facts/duckdb-decimal-to-double.json) | the same |
 | DuckDB | `UnFn.bucket` | `date_bin` | [duckdb-temporal-renderings](../engines/duckdb/facts/duckdb-temporal-renderings.json) | the same |
 | DuckDB | `UnFn.strftime` | `strftime` | [duckdb-temporal-renderings](../engines/duckdb/facts/duckdb-temporal-renderings.json) | the same |
+| DuckDB | `BinFn.lt` | `decimal_compare`, `list_lt` | [duckdb-decimal-compare-scale](../engines/duckdb/facts/duckdb-decimal-compare-scale.json), [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py`, of decimals and lists |
+| DuckDB | `UnFn.datePart` | `time_part` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py`, of times of day |
+| DuckDB | `UnFn.dateTrunc` | `time_trunc` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py`, of times of day |
+| DuckDB | `UnFn.atUtc` | `to_instant`, `to_naive` | [duckdb-instant-conversion](../engines/duckdb/facts/duckdb-instant-conversion.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.dateDiff` | `date_diff_days` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `UnFn.narrowOrNull` | `narrow_or_null` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `UnFn.dtext` | `decimal_to_str` | [duckdb-cast-decimal-timestamp-text](../engines/duckdb/facts/duckdb-cast-decimal-timestamp-text.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `UnFn.regexMatch` | `regex_match` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.ilike` | `ilike` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.strRepeat` | `repeat` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.ipow` | `int_pow`, `int_pow_var`, `int_product` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.flogb` | `float_logb` | [duckdb-composed-functions](../engines/duckdb/facts/duckdb-composed-functions.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
 | Polars | `BinFn.greatest` | `pick` | [polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `BinFn.least` | `pick` | [polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json) | the same |
 | Polars | `BinFn.ipow` | `_ipow` | [polars-int-pow-exponent](../engines/polars/facts/polars-int-pow-exponent.json) | the same |
@@ -218,6 +239,28 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Polars | `UnFn.bucket` | `date_bin` | [polars-date-parts](../engines/polars/facts/polars-date-parts.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.ftod` | `double_to_decimal` | [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json) | `engines/polars/tests/test_polars_decimal.py` |
 | Polars | `BinFn.like` | `like_regex` | [polars-regex](../engines/polars/facts/polars-regex.json) | `engines/polars/tests/test_polars_natives.py`, of literal patterns; others are refused |
+| Polars | `UnFn.neg` | `narrow` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.ftoiOrNull` | `try_cast` | [polars-cast-double-to-int](../engines/polars/facts/polars-cast-double-to-int.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.narrowOrNull` | `try_cast` | [polars-cast-int](../engines/polars/facts/polars-cast-int.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.regexMatch` | `regex_match` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.ilike` | `like_regex` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.datePart` | `date_part` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.dateTrunc` | `date_trunc`, `time_trunc` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.toDate` | `to_date` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.dayPart` | `day_part` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.dayTrunc` | `trunc_days` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.addMonths` | `add_months` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.timeOfDay` | `time_of_day`, `time_add` | [polars-int-to-time](../engines/polars/facts/polars-int-to-time.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.dateAdd` | `date_add` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.dateDiff` | `date_diff` | [polars-date-days](../engines/polars/facts/polars-date-days.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.add` | `narrow` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py`, of timestamps |
+| Polars | `BinFn.sub` | `narrow` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py`, of timestamps |
+| Polars | `UnFn.decimal` | `fit_decimal` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `UnFn.dwiden` | `fit_decimal` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.dadd` | `fit_decimal` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.dsub` | `fit_decimal` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.ddiv` | `decimal_div` | [polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json) | `engines/polars/tests/test_polars_renderings.py` |
+| Polars | `BinFn.pair` | `pair_measure` | [polars-composed-functions](../engines/polars/facts/polars-composed-functions.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Spark | `UnFn.dtrunc` | `decimal_to_wide` | [spark-decimal-trunc-wide](../engines/spark/facts/spark-decimal-trunc-wide.json) | `engines/spark/tests/test_spark_decimal_wide.py` |
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.datePart` | `date_part`, `time_part` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
@@ -237,6 +280,16 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Spark | `UnFn.bucket` | `date_bin` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.strftime` | `strftime` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.ftod` | `decimal_cast` | [spark-double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json) | `engines/spark/tests/test_spark_decimal.py` |
+| Spark | `UnFn.neg` | `decimal_neg`, `decimal_abs` | [spark-decimal-negate](../engines/spark/facts/spark-decimal-negate.json) | `engines/spark/tests/test_spark_renderings.py`, of decimals |
+| Spark | `BinFn.imod` | `int_mod` | [spark-int-modulus](../engines/spark/facts/spark-int-modulus.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.narrowOrNull` | `narrow_or_null` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.regexMatch` | `regex_match` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.regexExtract` | `regex_extract` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.regexReplace` | `regex_replace` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `BinFn.ilike` | `ilike` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `BinFn.strRepeat` | `repeat` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `BinFn.dateDiff` | `date_diff_days` | [spark-temporal-micros](../engines/spark/facts/spark-temporal-micros.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `BinFn.flogb` | `float_logb` | [spark-composed-functions](../engines/spark/facts/spark-composed-functions.json) | `engines/spark/tests/test_spark_renderings.py` |
 
 ### Named renderings with no lowering row
 
@@ -285,7 +338,9 @@ Over a window, the written plan states the same filter as the window
 function's own `null_handling: IGNORE_NULLS` option (`Write.windowSkip?`,
 ruling 353). DuckDB's writer renders that option as
 `FIRST_VALUE`/`LAST_VALUE(v IGNORE NULLS)`, only where the plan states it.
-This is a named rendering (ruling 350's equivalence, row by row).
+The two agree row by row (ruling 350). It is DuckDB's own call, with no logic of
+the writer's: the plan states the option, and one general rule prints it. So the
+row stays proved, unlike a plan that reaches a rendering above.
 `engines/duckdb/tests/test_duckdb_window_first_nulls.py` tests it on NULLs
 at a frame's start and end, a frame of only NULLs, `LAST_VALUE`'s default
 frame, and ties in the window's order.

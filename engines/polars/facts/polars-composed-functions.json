@@ -1,0 +1,45 @@
+{
+  "id": "polars-composed-functions",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "The functions sverify composes from Polars's expressions give the reference's values",
+  "verdict": "Each composition gives the reference's value on every edge probed",
+  "area": "temporal",
+  "constructs": [
+    "str.contains",
+    "to_physical",
+    "dt.epoch",
+    "dt.truncate",
+    "dt.offset_by",
+    "Int128",
+    "pl.when",
+    "pl.struct"
+  ],
+  "settings": {},
+  "description": [
+    "Each is what `sverify_polars.expr` builds where Polars's own function is missing or differs. `array_length(regexp_match(s, p))` is the pattern's number of groups where `str.contains` finds it, else NULL. `s ILIKE p` matches the pattern written as a regular expression that folds case.",
+    "The clock parts of a timestamp or a time of day are a remainder and a quotient of its microseconds, and `dow` a remainder of its days; the year, quarter, month, ISO week, day and day of the year are Polars's own. A truncation to a day or less subtracts a remainder, to a week counts back to Monday, and to a month or longer is `dt.truncate`. A DATE's parts and truncations are those of its midnight.",
+    "A timestamp's DATE is the quotient of its microseconds by a day, rounded down. Adding months is `dt.offset_by` of the day, with the time of day added back; a day whose result could leave the years Polars computes is NULL before the call and raises.",
+    "A timestamp plus or minus an interval, the difference of two, a DATE plus days and the negation of an integer are computed on the physical counts in 128 bits and brought back to 64, raising outside the range.",
+    "A decimal result is its unscaled value in 128 bits, checked against the digits of its type, times a power of ten (polars-decimal-arith). `COVAR_SAMP`, `COVAR_POP` and `CORR` read a struct of the two sides, both NULL where either is."
+  ],
+  "reference": "`UnFn.regexMatch`, `BinFn.ilike`, `UnFn.datePart`, `UnFn.dateTrunc`, `UnFn.dayPart`, `UnFn.dayTrunc`, `UnFn.toDate`, `UnFn.addMonths`, `BinFn.dateAdd`, `BinFn.add` and `BinFn.sub` of timestamps, `UnFn.neg`, `UnFn.decimal` and `BinFn.pair`.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "the Lean lane's session (#6093, ruling 576)",
+      "evidence": [
+        {
+          "file": "engines/polars/tests/test_polars_renderings.py",
+          "note": "The tests from test_a_try_cast on: the ends of the reference's timestamps and dates, instants either side of the epoch, a week's days, month ends and a leap day, NULL, patterns with and without a group, decimals at the most digits of their type, and pairs with a NULL side."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6093
+  ]
+}
