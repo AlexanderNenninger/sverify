@@ -6,6 +6,7 @@ import pickle
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -850,9 +851,57 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
 
 
+L, S = pa.list_(pa.int64()), pa.struct([("a", pa.int64())])
+NESTED = [
+    (L, [None, [], [None], [None, None], [1], [1, None]]),
+    (pa.list_(L), [None, [], [None], [[]], [[None]]]),
+    (pa.list_(pa.string()), [None, [], [None], [""], ["NULL"], ["a, b"], ["a", "b"]]),
+    (S, [None, {"a": None}, {"a": 1}]),
+    (pa.struct([("s", S)]), [None, {"s": None}, {"s": {"a": None}}]),
+    (pa.map_(pa.string(), L), [None, [], [("k", None)], [("k", [])]]),
+    (pa.list_(pa.int64(), 1), [None, [None], [1]]),
+]
+
+
+@pytest.mark.parametrize(("kind", "values"), NESTED, ids=[str(t) for t, _values in NESTED])
+def test_the_content_digest_tells_nested_values_apart(kind, values):
+    """DuckDB hashes a NULL list like an empty one, and a NULL struct like one
+    of NULLs, so other contents read as the ones recorded (#6086)."""
+    from sverify.incremental import content_digest
+
+    assert len({content_digest(pa.table({"x": pa.array([v], kind)})) for v in values}) == len(
+        values
+    )
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_restart_sees_an_empty_list_become_null(tmp_path, engine):
+    schema = pa.schema([("id", pa.int64()), ("a", L)])
+
+    @sv.transform()
+    def missing(t):
+        return t.select("id", none=t.a.isnull())
+
+    class Api(Source):
+        def __init__(self, a: Any):
+            super().__init__("t", assumes="the server's table", schema=schema)
+            self.a = a
+
+        def read(self, since: Any) -> Batch | None:
+            rows = pa.Table.from_pylist([{"id": 1, "a": self.a}, {"id": 2, "a": [5]}], schema)
+            return Batch(table=rows, cursor=1) if since is None else None
+
+    for a in ([], None, []):
+        node = Api(a).pipe(missing)
+        node.write(DeltaSink(str(tmp_path / "out"))).refresh(engine=engine)
+        found = DeltaTable(str(tmp_path / "out")).to_pyarrow_table().to_pylist()
+        assert {r["id"]: r["none"] for r in found} == {1: a is None, 2: False}
+
+
 def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
     """A sink's record holds the digest, so another value reads as other
-    contents: these are 0.12's on DuckDB 2.0.1. No engine need be the default,
+    contents: these are 0.12's on DuckDB 2.0.1, but for the table with a list,
+    whose digest changed once (#6086). No engine need be the default,
     and the running one doesn't matter: nodes on several share a source."""
     import datetime as dt
     from decimal import Decimal
@@ -882,7 +931,7 @@ def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
         "a375d07789ec5aefd677b547db726548e6aa3d13c3c361a60000e5fc4a3147f4": pa.table(
             {"x": [0.0, -0.0, float("nan"), None]}
         ),
-        "3a46e9576d6421b9ae384f6ebd545d33762bf35c42296833b0d0f16abbdfa592": mixed,
+        "9375577a1a00f3f27491e773246bfaf66acf378a7572d38e991146a85386f8d8": mixed,
         "4a9bbc94860d1a4ce992b6480b5c1dbb2dd15b3c4951abf61c8865eca0087035": pa.table(
             {"id": pa.array([], pa.int64())}
         ),

@@ -162,3 +162,36 @@ def test_a_record_without_the_digest_is_not_taken_for_the_same_rows(case, monkey
     case.put((3, 3))
     x()
     _right(case, [(1, 1), (2, 2), (3, 3)])
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_two_jobs_see_an_empty_list_become_null(tmp_path, engine):
+    """The digest took a NULL list for an empty one."""
+    schema = pa.schema([("id", pa.int64()), ("a", pa.list_(pa.int64()))])
+    a, out = str(tmp_path / "a"), str(tmp_path / "out")
+
+    def put(value: list[int] | None) -> None:
+        rows = pa.Table.from_pylist([{"id": 1, "a": value}, {"id": 2, "a": [5]}], schema)
+        write_deltalake(a, rows, mode="overwrite")
+
+    @sv.transform()
+    def lists(t):
+        return t.select("id", "a")
+
+    @sv.transform()
+    def missing(t):
+        return t.select("id", none=t.a.isnull())
+
+    def job() -> Any:
+        up = DeltaSource(a, name="a").pipe(lists).write(sink_from(lambda t: None, name="up"))
+        return up.pipe(missing).write(DeltaSink(out))
+
+    put([])
+    x, y = job(), job()
+    x.refresh(engine=engine)
+    y.refresh(engine=engine)
+    put(None)
+    for node in (x, y, job()):
+        node.refresh(engine=engine)
+        found = DeltaTable(out).to_pyarrow_table().to_pylist()
+        assert {r["id"]: r["none"] for r in found} == {1: True, 2: False}

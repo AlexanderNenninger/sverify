@@ -9,3 +9,8 @@ and under a proved verdict ([#6086](https://github.com/AlexanderNenninger/sverif
 The record now names a digest of those rows as well, as it does for a `StaticSource`. Where the
 digests differ, the table is replaced. Where they agree, nothing is written, whichever number each
 job gave. A table that an earlier release left without rows is right after the first refresh.
+
+The digest also took a NULL list for an empty one, and a NULL struct for one whose fields are all
+NULL. This affected a `Source` of your own without `restore` as well. If only that changed between
+two runs of a job, the restarted job kept the old rows. The digest now tells them apart. Tables
+that read a list, struct or map from such a source are computed again once after the upgrade.

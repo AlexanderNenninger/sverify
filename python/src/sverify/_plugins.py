@@ -466,7 +466,8 @@ class Store[S](ABC):
         each as often as it occurs, in no order. A source whose cursors don't
         last is recognised by it after a restart, so equal digests of different
         contents would keep a wrong result: only a hash collision may give
-        them. The same contents may give another digest under another version of
+        them. A NULL list differs from an empty one, and a NULL struct from
+        one of NULLs. The same contents may give another digest under another version of
         the engine, and the source then reads as changed. None where the engine
         can't hash the table, and sverify computes a slower digest itself.
         Sverify asks only the store of the engine that reads its SQL, DuckDB's:

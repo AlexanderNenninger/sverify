@@ -854,7 +854,7 @@ Sverify's words claim no more than these theorems give
   (`content_digest`). A restarted job whose first read has an equal digest
   resumes from the sink, and sverify trusts that the contents are the same. The
   digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
-  hashes of the rows. Different contents can share that sum, which is unlikely
+  hashes of the rows, each with the text of its lists and structs. Different contents can share that sum, which is unlikely
   by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
   against someone who builds rows to collide. A different digest only costs a
   recompute.
