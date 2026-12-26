@@ -12,6 +12,7 @@ import math
 from types import SimpleNamespace
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 
@@ -102,6 +103,37 @@ def test_the_cases_reach_chained_joins_and_wide_tables():
 
     draw()
     assert {"chain", "wide"} <= seen
+
+
+def test_the_cases_reach_a_sum_of_an_earlier_steps_constant():
+    """#6053: nothing read a column that an earlier step had computed."""
+    seen = set()
+
+    @settings(max_examples=1000, derandomize=True, database=None, deadline=None)
+    @given(q=fuzz.queries())
+    def draw(q):
+        first = q.sql.partition(" FROM ")
+        seen.update(k for k in ("SUM(z", "UNION ALL SELECT q.", "CROSS JOIN") if k in q.sql)
+        seen.add("two" if "z1" in q.sql and first[2].count("AS q) AS q") else "")
+
+    draw()
+    assert {"SUM(z", "UNION ALL SELECT q.", "CROSS JOIN", "two"} <= seen
+
+
+STEPPED = Query(
+    "SELECT SUM(z0) AS c0 FROM (SELECT q.k, 1.5::DOUBLE AS z0 FROM u AS q) AS q",
+    {"c0": fuzz.DOUBLE},
+)
+
+
+def test_a_wrong_run_under_the_default_semantics_is_a_finding(monkeypatch):
+    """#6056: a proved plan gave 4 for 4.5. The other oracles verify with DuckDB's semantics,
+    which writes the sum otherwise."""
+    rows = {"u": [(1, "a"), (2, "b"), (3, None)]}
+    rounded = SimpleNamespace(run=lambda *a, **k: pa.table({"c0": [4]}))
+    monkeypatch.setattr(fuzz, "portable_report", lambda sql: rounded)
+    findings = check(STEPPED, rows)
+    assert {f.oracle for f in findings} == {f"portable:{e}" for e in fuzz.ENGINES}
 
 
 def test_proved_postconditions_are_checked_on_the_output():

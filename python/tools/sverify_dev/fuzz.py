@@ -492,7 +492,8 @@ def postconditions(draw: st.DrawFn, out: Scope) -> str:
 @dataclass
 class Finding:
     oracle: str
-    """`rows`, `rows:<engine>`, `portable:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
+    """`rows`, `rows:<engine>`, `portable:<engine>`, `types:<engine>`, `types:lift`,
+    `runtime`, `ensures` or `tlp`."""
     sql: str
     tables: dict[str, list[tuple]]
     detail: str
