@@ -84,6 +84,13 @@ POINTS: dict[str, tuple[str, str]] = {
         "the native path's commit",
     ),
     "delta.version": ("deltalake.DeltaTable.version", "reading a Delta table's version"),
+    "delta.compact": (
+        "deltalake.table.TableOptimizer.compact",
+        "compacting a Delta table",
+    ),
+    "delta.vacuum": ("deltalake.DeltaTable.vacuum", "removing a Delta table's old files"),
+    # A callback sink's function (`_events.save`).
+    "callback.save": ("_events.save", "the function that stores a callback sink's table"),
     # The quarantine table (#184), written before the node's sink.
     "quarantine.write": (
         "sverify.nodes._write_quarantine",
