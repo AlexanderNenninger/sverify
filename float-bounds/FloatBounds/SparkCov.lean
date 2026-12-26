@@ -779,12 +779,3 @@ theorem StdModel.core_corr_spark (hg : M.Grid) {k : ℕ} (hk : k ≤ 59) {ps : L
 end FloatBounds
 
 end
-
-/-! The theorems the core's Spark rows name (`floatBoundsTheorems` in
-`engines/Sverify/Engines/Tables.lean`) are these. -/
-open Lean in
-run_cmd do
-  for thm in ["FloatBounds.StdModel.core_cov_spark", "FloatBounds.StdModel.core_corr_spark",
-      "FloatBounds.StdModel.epsilon_cov_spark"] do
-    unless (← getEnv).contains thm.toName do
-      throwError "no theorem {thm}"

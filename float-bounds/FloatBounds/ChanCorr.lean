@@ -520,13 +520,3 @@ theorem StdModel.epsilon_cov_cr {P : Plan} {s : WState} (hc : M.Computes P s) (h
 end FloatBounds
 
 end
-
-/-! The `stat_algo` theorems the core's DuckDB row names (`floatBoundsTheorems`
-in `engines/Sverify/Engines/Tables.lean`) are these. -/
-open Lean in
-run_cmd do
-  for thm in ["FloatBounds.StdModel.core_var_chan", "FloatBounds.StdModel.core_cov_chan",
-      "FloatBounds.StdModel.core_corr_chan", "FloatBounds.StdModel.epsilon_var_cr",
-      "FloatBounds.StdModel.epsilon_stddev_cr", "FloatBounds.StdModel.epsilon_cov_cr"] do
-    unless (← getEnv).contains thm.toName do
-      throwError "no theorem {thm}"

@@ -959,7 +959,7 @@ def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
             n=samples.count(), cpu=(samples.cpu * 2).sum()
         )
     )
-    with pytest.raises(SinkKept, match="the plan changed: the query, or how sverify reads it"):
+    with pytest.raises(SinkKept, match="the plan changed: the query, .* or how sverify reads it"):
         job(doubled).refresh()
     assert stored()[0] == before
 

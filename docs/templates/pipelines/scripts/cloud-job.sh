@@ -6,9 +6,9 @@
 #   scripts/cloud-job.sh <refresh.json> <alert.md>
 #
 # The contract with refresh.yml: start a job in the bucket's region that runs
-# `python scripts/lake.py refresh --out refresh.json --alert alert.md` from
+# `python scripts/lake.py refresh --check check.json --out refresh.json --alert alert.md` from
 # the sverify container image with this commit's pipelines and
-# SVERIFY_LAKE; wait for it; copy its refresh.json (and alert.md) here;
+# SVERIFY_LAKE; wait for it; copy its refresh.json (and check.json, alert.md) here;
 # exit with its exit code. The catalog step then runs in Actions as usual.
 #
 #   AWS:          ECS Fargate (aws ecs run-task, aws ecs wait tasks-stopped) or AWS Batch

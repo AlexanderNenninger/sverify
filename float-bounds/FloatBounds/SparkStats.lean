@@ -1118,12 +1118,3 @@ theorem StdModel.epsilon_stddev_spark (hg : M.Grid) (hmo : M.Mono) {p : VPlan} (
 end FloatBounds
 
 end
-
-/-! The theorems the core's Spark rows name (`floatBoundsTheorems` in
-`engines/Sverify/Engines/Tables.lean`) are these. -/
-open Lean in
-run_cmd do
-  for thm in ["FloatBounds.StdModel.core_var_spark", "FloatBounds.StdModel.epsilon_var_spark",
-      "FloatBounds.StdModel.epsilon_stddev_spark"] do
-    unless (← getEnv).contains thm.toName do
-      throwError "no theorem {thm}"

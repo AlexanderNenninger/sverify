@@ -14,7 +14,8 @@ per value of them. For each it looks for a template the engine runs, in this
 order:
 
 1. **Native:** the function itself, `f(#0, #1)`, unless the engine does not
-   have it (`fns`, such as `UnFn.fit`).
+   have it (`fns`, such as `UnFn.fit`) or an instance of it has a hand-written
+   schema (`BinFn.bit .shl` on Spark, #5629).
 2. **Hand-written schema** (`Schemas`, the engine's own), where the search
    does not reach: for DuckDB, the wrap-around of `overflow` = `SILENT`.
 3. **Guarded:** `CASE WHEN g THEN r ELSE f(#0, #1) END`, where `r` raises with
@@ -791,6 +792,17 @@ def instances (c : Name) (unary : Bool) : MetaM (Option (List Construct)) := do
       combos := combos.flatMap fun a => iv.ctors.map a.push
     return some (combos.map fun a => ⟨c, unary, a⟩)
 
+/-- Whether an instance of the constructor `c` has a hand-written schema. Then
+`c` is lowered instance by instance and not as native: a profile may state an
+instance as the reference's with an exception (`Spark.shiftExcepted`), which
+the native proof doesn't see and the schema guards (#5629). -/
+def Schemas.ofInstance (schemas : Schemas) (c : Name) (unary : Bool) : TermElabM Bool := do
+  let some ks ← instances c unary | return false
+  ks.anyM fun k => do
+    let e := mkAppN (Lean.mkConst c) (k.args.map Lean.mkConst)
+    if unary then return (schemas.un (← evalUnFn e)).isSome
+    else return (schemas.bin (← evalBinFn e)).isSome
+
 /-- `finite_values% T`: the values of the inductive `T` (`UnFn`, `BinFn`) whose
 constructor has no fields, or only fields of types of constructors without
 fields (`instances`): every function a table's export may list, from the type
@@ -1015,7 +1027,7 @@ def elabGenerateLowering : CommandElab := fun stx => do
     let mut same := #[]
     for (c, unary) in ctors do
       let t0 ← IO.monoMsNow
-      if !excluded.contains c then
+      if !excluded.contains c && !(← schemas.ofInstance c unary) then
         -- Each constructor starts afresh: heartbeats count all of the
         -- command's work, and every new constructor adds to it.
         let lem := sameLems.map fun (u, b) => if unary then u else b

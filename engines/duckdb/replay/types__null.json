@@ -23,7 +23,7 @@
     {"file": "types/null/test_null.test", "line": 12, "sql": "SELECT 3 + NULL", "expected": "[\"NULL\"]", "duckdb": "[[\"NULL\"]]", "lean": "[[\"NULL\"]]", "engine": "[[\"NULL\"]]", "cls": "agree"},
     {"file": "types/null/test_null.test", "line": 17, "sql": "SELECT NULL + 3", "expected": "[\"NULL\"]", "duckdb": "[[\"NULL\"]]", "lean": "[[\"NULL\"]]", "engine": "[[\"NULL\"]]", "cls": "agree"},
     {"file": "types/null/test_null.test", "line": 23, "sql": "SELECT NULL + NULL", "expected": "[\"NULL\"]", "duckdb": "[[\"NULL\"]]", "lean": "[[\"NULL\"]]", "engine": "[[\"NULL\"]]", "cls": "agree"},
-    {"file": "types/null/test_null.test", "line": 29, "sql": "SELECT 1 + (NULL + NULL)", "expected": "[\"NULL\"]", "duckdb": "[[\"NULL\"]]", "lean": "[[\"NULL\"]]", "engine": "refused: addition needs an integer, not a value of unknown type; rewrite this step", "cls": "agree"},
+    {"file": "types/null/test_null.test", "line": 29, "sql": "SELECT 1 + (NULL + NULL)", "expected": "[\"NULL\"]", "duckdb": "[[\"NULL\"]]", "lean": "[[\"NULL\"]]", "engine": "refused: addition needs an integer, not a value of unknown type; rewrite this step; verify the plan for another engine,…", "cls": "agree"},
     {"file": "types/null/test_null.test", "line": 38, "sql": "SELECT 4 / 0", "cls": "skipped", "reason": "setting ieee_floating_point_ops"},
     {"file": "types/null/test_null.test", "line": 47, "sql": "SELECT 4 / 0", "cls": "skipped", "reason": "setting error_on_division_by_zero, ieee_floating_point_ops"},
     {"file": "types/null/test_null.test", "line": 59, "sql": "SELECT a FROM test", "cls": "skipped", "reason": "setting error_on_division_by_zero, ieee_floating_point_ops"},
