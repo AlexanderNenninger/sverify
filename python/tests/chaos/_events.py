@@ -646,8 +646,12 @@ class Known:
 
 
 def _two_jobs(script: list[Event]) -> bool:
-    refreshes = [x for x in script if isinstance(x, Refresh)]
-    return any(x.job == 1 or (x.fault and x.fault.does == "other_job") for x in refreshes)
+    return any(
+        x.job == 1 or (x.fault is not None and x.fault.does == "other_job")
+        if isinstance(x, Refresh)
+        else isinstance(x, Maintain) and (x.job == 1 or x.between is not None)
+        for x in script
+    )
 
 
 #: Issues still open: their scripts fail, and the explorer looks past them.
