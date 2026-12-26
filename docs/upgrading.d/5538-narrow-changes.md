@@ -1,7 +1,7 @@
 ### Some stored tables are computed again
 
-This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored
-wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
+This release corrects the result of some queries that 0.12.1 or an earlier release may have
+stored wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
@@ -72,7 +72,8 @@ Such a node stops at every refresh, also where its table is right, and nothing i
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
 It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
-Polars wrote it, for those with a `NULL` (#5504) if DuckDB or Spark did, and for a computed
-`float32` (#5572) if DuckDB did. Its record looks
+Polars wrote it, for those with a `NULL` (#5504) if DuckDB or Spark did, for a computed
+`float32` (#5572) if DuckDB did, and for a product of decimals (#5678) on every engine, once a
+later refresh has changed the table. Its record looks
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.

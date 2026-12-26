@@ -1,5 +1,20 @@
 ### Known issues that ordinary use can meet
 
+#### On Spark, a relative `SVERIFY_STATE_LOCATION` can lose rows
+
+If `SVERIFY_STATE_LOCATION` is a relative path and a job changes its working directory after Spark has started, a
+node that keeps state, such as a join, loses rows, in a proved node and without a message
+([#5803](https://github.com/AlexanderNenninger/sverify/issues/5803),
+[#5832](https://github.com/AlexanderNenninger/sverify/issues/5832)). If the directory changes before the first
+refresh, the sink is created empty. If it changes later, each new row is lost.
+
+Set an absolute path that the driver can read too, or a URI such as `s3://bucket/state`. The same should happen on a
+cluster whose driver can't see the state's directory, which we haven't run. We haven't tested how to repair a sink
+that has lost rows.
+
+Polars gives the right rows after such a change of directory. It loses a row only if an error makes the listing of
+a state directory come back empty.
+
 #### Two jobs on one Delta sink can store a row twice
 
 If one job vacuums a Delta sink while another job refreshes it, the next job that starts on the sink can store the
@@ -85,21 +100,6 @@ t.select(v=t.price.cast(wide)).union(t.select(v=(t.price * t.rate).cast(wide)))
 
 A cast to the type that Ibis gives the product, here `decimal(9, 2)`, changes nothing
 ([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)).
-
-#### On Spark, a relative `SVERIFY_STATE_LOCATION` can lose rows
-
-If `SVERIFY_STATE_LOCATION` is a relative path and a job changes its working directory after Spark has started, a
-node that keeps state, such as a join, loses rows, in a proved node and without a message
-([#5803](https://github.com/AlexanderNenninger/sverify/issues/5803),
-[#5832](https://github.com/AlexanderNenninger/sverify/issues/5832)). If the directory changes before the first
-refresh, the sink is created empty. If it changes later, each new row is lost.
-
-Set an absolute path that the driver can read too, or a URI such as `s3://bucket/state`. The same should happen on a
-cluster whose driver can't see the state's directory, which we haven't run. We haven't tested how to repair a sink
-that has lost rows.
-
-Polars gives the right rows after such a change of directory. It loses a row only if an error makes the listing of
-a state directory come back empty.
 
 ### Other known issues
 
