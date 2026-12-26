@@ -38,3 +38,37 @@ def test_each_owner_keeps_its_own_cursor_until_reset():
     database.reset()
     with database.shared_cursor("test.a") as after:
         assert after is not a
+
+
+def test_an_interrupt_between_a_view_and_its_clean_up_leaves_no_name_behind():
+    """#6114: Ctrl-C while DuckDB creates a block's temporary view is raised
+    before the block registers its clean-up. The next call on that owner's
+    cursor then met `View with name "z" already exists`, until the process
+    restarted. A block that ends with an exception gives its cursor up."""
+    import pyarrow as pa
+    import pytest
+
+    from sverify_duckdb.weighted import _sql
+
+    table = pa.table({"a": [1, 2]})
+    with pytest.raises(KeyboardInterrupt), database.shared_cursor("sverify_duckdb.weighted") as db:
+        db.execute("CREATE TEMP VIEW z AS SELECT 1 AS a")  # the clean-up never ran
+        raise KeyboardInterrupt
+    assert _sql("SELECT a FROM z", z=table).column("a").to_pylist() == [1, 2]
+    with database.shared_cursor("sverify_duckdb.weighted") as db:
+        assert db.execute(
+            "SELECT count(*) FROM duckdb_views() WHERE view_name = 'z'"
+        ).fetchone() == (0,)
+
+
+def test_another_owner_keeps_its_cursor_when_one_block_fails():
+    import pytest
+
+    with database.shared_cursor("test.keep") as keep:
+        keep.execute("SET threads = 3")
+    with pytest.raises(RuntimeError), database.shared_cursor("test.failing"):
+        raise RuntimeError("a plan failed")
+    with database.shared_cursor("test.keep") as again:
+        assert again is keep
+    with database.shared_cursor("test.failing") as fresh:
+        fresh.execute("SELECT 1")
