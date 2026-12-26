@@ -253,6 +253,39 @@ already has the name of the sink with `_quarantine` after it, without a message,
 ([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn either on, check that no table
 has that name. The replaced rows stay in the Delta table's history until a vacuum.
 
+#### On Polars, a refresh can stop after a small update when the query divides by a constant
+
+If a node on Polars stores a quotient by a constant, such as `price / 100.0`, a refresh after an update or delete of a
+few old rows can stop with `ValueError: changes delete rows that are not in the inputs of <sink>`
+([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). We saw it when a change had no more rows than
+Polars has threads, where an updated row counts as two. Polars rounds the last digit of such a quotient differently for
+few rows than for many, so the old row isn't found in the sink. The refresh stops before it writes, and in our runs no
+wrong row was stored. 0.12.1 does the same. The same rounding can store the largest double, about 1.8e308, where the
+division overflows, which should stop the refresh.
+
+To go on, write the node to a new sink and refresh it on DuckDB. Continuing the old sink on DuckDB can stop too. To stay
+on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
+differ from the division's. Keep the old table until you have compared the two: the new one holds only the rows that the
+sources still have. Aggregates over a group, and division by a column of a source table, refreshed in our tests; a
+column that the query sets to a constant counts as a constant. The same can happen with `power(x, y)` when the exponent
+is a column ([#6045](https://github.com/AlexanderNenninger/sverify/issues/6045)).
+
+#### On Polars, a filter on `percent_rank` or `cume_dist` can lose a row
+
+If a query on Polars ranks with `percent_rank()` or `cume_dist()` and a `PARTITION BY`, and the rows it ranks all fall
+into one partition, for example because a `WHERE region = 'EU'` before the ranking keeps only one, the rank can be off
+in its last digit ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). A filter whose limit is exactly
+the rank of a row, such as `cume_dist() OVER (PARTITION BY region ORDER BY id) <= 0.7`, can then leave that row out, or
+keep one that it should leave out. The query is `proved`, and no message says so. In our runs, 1,000 rows gave 699 where
+700 is right. 0.12.1 does the same.
+
+With two or three partitions, or without `PARTITION BY`, our runs gave the right rows. So run such a query on DuckDB, or
+leave out `PARTITION BY` where there is only one partition.
+
+A stored table keeps the wrong rows, also when a later refresh runs on DuckDB. To correct it, write the node to a new
+sink and refresh it on DuckDB. Keep the old table until you have compared the two: the new one holds only the rows that
+the sources still have.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
