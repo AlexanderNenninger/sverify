@@ -2,7 +2,7 @@
   "source": "https://github.com/bitol-io/open-data-contract-standard/tree/v3.2.0/docs/examples",
   "license": "Apache-2.0",
   "summary": {
-    "conditions": 159,
+    "conditions": 160,
     "examples read": 42,
     "round trip no conditions": 8,
     "round trip not tried": 6,
