@@ -166,6 +166,13 @@ write there are no older rows: move the table's directory away and refresh again
 
 Verified runs on Snowflake accept versions 10.44.101 and 10.44.109. A run on a later patch of 10.44 warns, as for the other versions, and another release is still refused.
 
+### Snowflake refuses a sort by a list
+
+`to_sql("snowflake")` and runs on Snowflake refuse a plan that sorts by a list, in an `ORDER BY` or in a window's
+order, as Polars and Spark already do ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)). Before, the report called such a plan exact, though Snowflake
+may place a list with a `NULL` element elsewhere: `ORDER BY xs LIMIT 1` could return another row, and `row_number()`
+other numbers. 0.12.0 and 0.12.1 do the same: there, don't sort by a list whose elements can be `NULL`.
+
 ### Known issues that ordinary use can meet
 
 #### On Spark, a relative `SVERIFY_STATE_LOCATION` can lose rows
