@@ -110,7 +110,7 @@ names. The table has either the old rows or the new ones, and the next refresh g
 A table that is already unreadable can be recovered: with the `deltalake` package,
 `table = DeltaTable(uri)` and `table.restore(table.version() - 1)` bring back the rows from before
 the interrupted refresh, and the next refresh brings them up to date. After an interrupted first
-write there are no older rows: delete the table's directory and refresh again.
+write there are no older rows: move the table's directory away and refresh again.
 
 ### Known issues that ordinary use can meet
 
