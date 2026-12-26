@@ -80,12 +80,12 @@ def test_checklist_options_are_lean() -> None:
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_engine_tables(engine: str) -> None:
     """An engine's table (#444 step 3a) chooses at every option, cites facts
-    that exist and were probed at a version its profile covers, and its shim
-    counts are its rows with a shim."""
+    that exist and were checked at a version its profile was probed at
+    (`sverify_dev.facts`), and its shim counts are its rows with a shim."""
     tables = lean_options()
     options = {o["id"] for o in tables["options"]}
     assert {r["option"] for r in tables["choices"][engine]} == options
-    versions = tables["profiles"][engine]["versions"]
+    versions = _facts().probed_versions(engine)
     assert tables["versions"][engine] in versions
     rows = tables["observations"][engine]
     for r in rows:
@@ -94,7 +94,7 @@ def test_engine_tables(engine: str) -> None:
                 continue
             doc = _facts().facts_dir(engine) / f"{fact}.json"
             assert doc.exists(), fact
-            assert json.loads(doc.read_text())["engine_version"].removeprefix("py-") in versions
+            assert json.loads(doc.read_text())["engine_version"] in versions
     for t in tables["tools"]:
         shims = sum(1 for r in rows if r["option"] == t["option"] and r["row"]["shim"])
         assert t["shims"][engine] == shims, t["option"]

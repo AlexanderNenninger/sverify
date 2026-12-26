@@ -399,6 +399,14 @@ def row_of(table: dict[Key, set[str]], group: str | None, option: str) -> Key | 
     return next((k for k in ((group, option), (None, option)) if k in table), None)
 
 
+def probed_versions(engine: str) -> list[str]:
+    """The versions an engine's profile was probed at, the table's first (#3619); empty for
+    an engine without a profile. A fact is checked at one of them."""
+    from sverify import _lean_tables
+
+    return _lean_tables.export("options")["profiles"].get(engine, {}).get("versions") or []
+
+
 def profile_problems(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
     """Where a fact's `rows` and its profile's rows disagree. The profile's rows are the
     record (#3608): a fact at the table's version that names a row the observation table
@@ -406,15 +414,12 @@ def profile_problems(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
     probed at (#3619). Of the facts that name rows, one is `open` exactly when none of
     them cites it (#3609, #3610): `no-finding` and `fixed` claim nothing a row must act
     on, and are either."""
-    from sverify import _lean_tables
-
     repo = root.parent
-    profiles = _lean_tables.export("options")["profiles"]
     problems: list[str] = []
     tables = {}
     for path, f in sorted(docs.items()):
         engine = path.parent.parent.name
-        versions = profiles.get(engine, {}).get("versions", [])
+        versions = probed_versions(engine)
         if "superseded_by" in f:
             continue
         if versions and f["engine_version"] not in versions:
@@ -458,18 +463,13 @@ def superseded_citations(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]
     such a fact says nothing of the version its successor found different, so it cites
     the successor, or a fact that still holds, instead. Citing it stays right only for a
     profile not probed at the successor's version: the table rests on the old one."""
-    from sverify import _lean_tables
-
     repo = root.parent
-    versions = {
-        e: p.get("versions") or [] for e, p in _lean_tables.export("options")["profiles"].items()
-    }
     byid = {f["id"]: f for f in docs.values()}
     stale = {
         i: f["superseded_by"]
         for i, f in byid.items()
         if "superseded_by" in f
-        and byid.get(f["superseded_by"], {}).get("engine_version") in versions.get(f["engine"], [])
+        and byid.get(f["superseded_by"], {}).get("engine_version") in probed_versions(f["engine"])
     }
     if not stale:
         return []
