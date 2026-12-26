@@ -56,10 +56,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -1377,13 +1379,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
-
-
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1399,7 +1394,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1457,7 +1452,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1470,7 +1465,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1614,11 +1609,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(view, sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
