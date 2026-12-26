@@ -1308,6 +1308,66 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
     assert _sink_state(out)[0] == kept[0]
 
 
+def _two_times(rows: list[tuple[int, int, int]]) -> pa.Table:
+    """Rows of (id, hour of a, hour of b)."""
+
+    def hours(i: int) -> pa.Array:
+        return pa.array([T0 + timedelta(hours=r[i]) for r in rows], pa.timestamp("us"))
+
+    ids = pa.array([r[0] for r in rows], pa.int64())
+    return pa.table({"id": ids, "a": hours(1), "b": hours(2)})
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("between", [False, True], ids=["moved", "dropped between"])
+def test_an_arrives_within_on_another_column_keeps_the_final_buckets(tmp_path, engine, between):
+    """#5866: hour 8 of `a` is final with 2 rows, which the source expired. Dropping by `b`,
+    a late row had the count 2 replaced by 1."""
+    path, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(path, _two_times([(1, 8, 16), (2, 8, 16)]), configuration=CDF)
+
+    def start(on: str | None):
+        @sv.transform(requires={"t": [sv.arrives_within(on, "PT1H")] if on else []})
+        def hourly(t):
+            hours = {"at": t.a.truncate("h"), "seen": t.b.truncate("h")}
+            return t.group_by(**hours).aggregate(n=t.count())
+
+        node = DeltaSource(path, name="t").pipe(hourly).write(DeltaSink(out))
+        return node.refresh(engine=engine)
+
+    start("a")
+    write_deltalake(path, _two_times([(3, 13, 13)]), mode="append")
+    start("a")
+    DeltaTable(path).delete("id < 3")
+    start("a")
+    if between:
+        start(None)
+    kept = _sink_state(out)
+    assert sorted(r[2] for r in kept[0]) == [1, 2]
+    write_deltalake(path, _two_times([(4, 14, 16)]), mode="append")
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="final buckets of at, through .* by seen") as e:
+            start("b")
+        assert "new sink" in str(e.value)
+        assert _sink_state(out) == kept
+    start("a")  # back on the earlier column, the node goes on
+    assert sorted(r[2] for r in _sink_state(out)[0]) == [1, 1, 2]
+
+
+def test_an_arrives_within_may_move_while_no_bucket_is_final(tmp_path):
+    path, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(path, _two_times([(1, 8, 8)]), configuration=CDF)
+    for on in ("a", "b"):
+
+        @sv.transform(requires={"t": [sv.arrives_within(on, "PT1H")]})
+        def hourly(t):
+            hours = {"at": t.a.truncate("h"), "seen": t.b.truncate("h")}
+            return t.group_by(**hours).aggregate(n=t.count())
+
+        done = DeltaSource(path, name="t").pipe(hourly).write(DeltaSink(out)).refresh()
+    assert str(done.nodes[0].started).startswith("resumed")
+
+
 @pytest.mark.parametrize("beside", [True, False])
 @pytest.mark.parametrize("change", ["late row", "expiry", "a restart that can't resume"])
 def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change, beside):

@@ -7,9 +7,8 @@
   "agree_eval_only": 1,
   "disagree_sides": {},
   "skipped_files": {},
-  "refreshed": {"constraints/foreignkey/test_fk_self_referencing.test": "2.0.1", "constraints/foreignkey/test_fk_temporary.test": "2.0.1", "constraints/primarykey/test_pk_updel_multi_column.test": "2.0.1"},
   "results": [
-    {"file": "constraints/check/check_qualified_names.test", "line": 48, "sql": "SELECT z FROM t", "expected": "[\"1\"]", "duckdb": "[[\"1\"]]", "lean": "[[\"1\"]]", "engine": "refused: struct columns have no SQL form yet (#94)", "cls": "agree"},
+    {"file": "constraints/check/check_qualified_names.test", "line": 48, "sql": "SELECT z FROM t", "expected": "[\"1\"]", "duckdb": "[[\"1\"]]", "lean": "[[\"1\"]]", "engine": "refused: struct columns have no SQL form yet (#94); verify the plan for another engine, or rewrite the step it refuses", "cls": "agree"},
     {"file": "constraints/check/test_check.test", "line": 18, "sql": "SELECT * FROM integers", "expected": "[\"3\", \"NULL\"]", "duckdb": "[[\"3\"], [\"NULL\"]]", "lean": "[[\"3\"], [\"NULL\"]]", "engine": "[[\"3\"], [\"NULL\"]]", "cls": "agree"},
     {"file": "constraints/check/test_check.test", "line": 41, "sql": "SELECT * FROM integers", "expected": "[\"3\", \"3\"]", "duckdb": "[[\"3\", \"3\"]]", "lean": "[[\"3\", \"3\"]]", "engine": "[[\"3\", \"3\"]]", "cls": "agree"},
     {"file": "constraints/check/test_update_check_non_updated_columns.test", "line": 26, "sql": "SELECT COUNT(*), MIN(v4) FROM v0;", "expected": "[\"2\", \"44\"]", "duckdb": "[[\"2\", \"44\"]]", "lean": "[[\"2\", \"44\"]]", "engine": "[[\"2\", \"44\"]]", "cls": "agree"},
