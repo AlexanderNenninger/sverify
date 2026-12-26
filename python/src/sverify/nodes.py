@@ -1885,7 +1885,8 @@ class StageRefresh:
     stage; `"checked"`, what isn't proved is checked on the data
     (`on_unproved="check"`); or `"unverified"`, the refresh ran anyway
     (`on_unproved="warn"` or `refresh(unverified=True)`). None for a node
-    that waits for another."""
+    that waits for another. Where the node's state stands is
+    `Node.status()`."""
     transform: str | None = None
     """For a stored node, the transform that made it, where its name differs
     from the node's (the sink's): the entry is headed `daily_revenue →
