@@ -572,7 +572,7 @@ class Sink:
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
-        other = done is not None and bool(other_tables(done, contract, local, _gone(view, rolled)))
+        other = [] if done is None else other_tables(done, contract, local, _gone(view, rolled))
         foreign = self._foreign()
         if done is not None and self._read_apart(done, contract.plan, contract.cursors):
             self._written = None
@@ -586,11 +586,13 @@ class Sink:
         apart = done is not None and (
             done.conditions != contract.conditions or foreign or view.context is not None
         )
-        if done is not None and done.plan == contract.plan and not other:
-            contract = _align(view, done, contract, kept=not foreign)
-            behind = _behind(done, contract, local)
-            if behind and (apart or not _at_or_after(done, contract, at_cursor)):
+        if done is not None and done.plan == contract.plan:
+            if not other:
+                contract = _align(view, done, contract, kept=not foreign)
+            behind = _behind(done, contract, local | set(other))
+            if behind and (apart or other or not _at_or_after(done, contract, at_cursor)):
                 # No skip, and a commit would take these sources back (ruling 567).
+                # Of `other`, another table under the name, no version is later.
                 self._written = None
                 raise ConcurrentWriteError(
                     f"{self.location}: the sink holds a later state of {', '.join(behind)} than "
@@ -607,7 +609,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
             changed = self._changed if foreign else None
-            cause = _cause(done, contract, other, rolled, changed, view.context is not None)
+            cause = _cause(done, contract, bool(other), rolled, changed, view.context is not None)
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)

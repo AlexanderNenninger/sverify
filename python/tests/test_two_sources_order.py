@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from typing import Any
 
 import ibis
@@ -236,7 +237,44 @@ def test_the_same_rows_at_an_older_version_are_not_behind(tmp_path, out, engine)
         assert out[1]() == [*range(1, n + 1), 100]
 
 
-def _under(bound):
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("kind", ["another where", "where in one job", "created again"])
+def test_replacing_one_source_takes_the_other_not_back(tmp_path, out, engine, kind):
+    """Y's `a` is another table than the one X read, so Y replaces the rows. Its
+    `b` is X's, and X has read more of it."""
+    wheres: dict[str, tuple[str | None, str | None]] = {
+        "another where": ("id < 1000", "id < 2000"),
+        "where in one job": (None, "id < 2000"),
+        "created again": (None, None),
+    }
+
+    def job(where) -> Any:
+        a = DeltaSource(str(tmp_path / "a"), name="a", where=where)
+        b = DeltaSource(str(tmp_path / "b"), name="b")
+        return b, both(a, b).write(out[0]())
+
+    _put(tmp_path / "a", 1)
+    _put(tmp_path / "b", 100)
+    mine, theirs = wheres[kind]
+    (_xb, x), (yb, y) = job(mine), job(theirs)
+    x.refresh(engine=engine)
+    y.refresh(engine=engine)
+    _put(tmp_path / "b", 101)
+    x.refresh(engine=engine)
+    if kind == "created again":
+        shutil.rmtree(tmp_path / "a")
+        _put(tmp_path / "a", 2)
+        yb, y = job(theirs)
+    latest, yb.latest = yb.latest, lambda: 0
+    with pytest.raises(ConcurrentWriteError, match="a later state of b than"):
+        y.refresh(engine=engine)
+    assert out[1]() == [1, 100, 101]
+    yb.latest = latest
+    y.refresh(engine=engine)
+    assert out[1]() == [2 if kind == "created again" else 1, 100, 101]
+
+
+def _under(bound) -> dict[str, Any]:
     return {"requires": {"a": [_.id < bound], "b": [_.id < bound]}, "on_violation": "quarantine"}
 
 
