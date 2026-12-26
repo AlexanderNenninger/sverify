@@ -92,6 +92,25 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
+def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
+    """#5018: each loaded engine's package and seal, which a report read back keeps."""
+    query = T.mutate(y=T.x + 1)
+    assert "manifests" not in json.loads(sv.verify(query).to_json())["checker"]
+    mydb = _copy("polars", "mydb")
+    engines(mydb=mydb, broken="{")
+    monkeypatch.setitem(_plugins._registry().packages, "mydb", "acme-mydb==1.2")
+    report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
+    seal = mydb["header"]["seal"]
+    written = report.to_json()
+    named = {"mydb": {"package": "acme-mydb==1.2", "seal": seal}}
+    assert json.loads(written)["checker"]["manifests"] == named
+    line = f"manifest of mydb: acme-mydb==1.2, seal {seal}"
+    assert line in report.details().splitlines()
+    back = sv.Report.from_json(written)
+    assert json.loads(back.to_json())["checker"]["manifests"] == named
+    assert line in back.details().splitlines()
+
+
 def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
     install_plugins, tmp_path: Path
 ) -> None:
@@ -261,6 +280,16 @@ def test_a_process_loads_the_manifests_first_and_once(log: Path, engines) -> Non
         "--rows",
         "--rows",
     ]
+
+
+def test_the_checker_record_names_the_manifests_that_were_taken(log: Path, engines) -> None:
+    """The seals are the checker's, and a refused manifest has none."""
+    assert "manifests" not in _checker.checker_record()
+    assert log.read_text(encoding="utf-8") == ""  # no process is started for the record
+    engines(mydb=_named("mydb"), bad=_named("bad", refused="seal: it does not match"))
+    assert _checker.checker_record()["manifests"] == {
+        "mydb": {"package": None, "seal": "seal-mydb"}
+    }
 
 
 def test_a_restarted_process_loads_them_again(log: Path, engines) -> None:
