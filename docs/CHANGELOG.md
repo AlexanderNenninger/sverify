@@ -10181,7 +10181,6 @@ Migration:
 ```python
 # before
 from sverify.engines import SNOWFLAKE, create_table, run_spark, table_rows, to_sql
-
 create_table(con, "orders", schema, rows)
 table_rows(con, "orders")
 to_sql(json.loads(node.internal_plan), SNOWFLAKE)
@@ -13247,14 +13246,14 @@ A job now reads in the order its data flows
 It adds to the API and changes nothing that exists.
 
 ```python
-paid_orders = orders.pipe(paid).write(DeltaSink("lake/paid"))  # chain, then store
-enriched = paid_orders.pipe(enrich, customers=customers)  # fan-in by keyword
+paid_orders = orders.pipe(paid).write(DeltaSink("lake/paid"))     # chain, then store
+enriched = paid_orders.pipe(enrich, customers=customers)          # fan-in by keyword
 regional = paid_orders.pipe(
     sv.sql("SELECT o.*, c.region FROM orders o JOIN customers c ON c.cid = o.cid"),
     customers=customers,
-)  # SQL is a step
-quick = orders.pipe(lambda t: t.filter(_.amount > 0))  # no contract
-sv.group(paid_orders.pipe(daily_totals), enriched).refresh()  # fan-out
+)                                                                 # SQL is a step
+quick = orders.pipe(lambda t: t.filter(_.amount > 0))             # no contract
+sv.group(paid_orders.pipe(daily_totals), enriched).refresh()      # fan-out
 ```
 
 - `Node.pipe(step, /, **inputs)`, and `pipe` on every source in
@@ -13375,15 +13374,12 @@ import sverify as sv
 from sverify.io import DeltaSink, DeltaSource
 
 orders = DeltaSource("s3://lake/orders")
-p = paid(orders).write(DeltaSink("s3://lake/paid"))  # stored, and a source downstream
+p = paid(orders).write(DeltaSink("s3://lake/paid"))      # stored, and a source downstream
 r = revenue(p).write(DeltaSink("s3://lake/revenue"))
 
-r.refresh()  # DuckDB in memory by default
-r.refresh(engine="polars")  # or "datafusion", "spark", a Spark session
-r.to_arrow()
-r.to_polars()
-r.to_pandas()
-r.table
+r.refresh()                    # DuckDB in memory by default
+r.refresh(engine="polars")     # or "datafusion", "spark", a Spark session
+r.to_arrow(); r.to_polars(); r.to_pandas(); r.table
 ```
 
 - A contracted transform (`@sv.transform`) called on a source or a node
@@ -13413,17 +13409,12 @@ r.table
 A transform's body can be SQL over its inputs, by keyword name:
 
 ```python
-@sv.transform(
-    requires={"orders": ["amount_cents >= 0"]}, ensures=["revenue_cents >= 0"]
-)
+@sv.transform(requires={"orders": ["amount_cents >= 0"]}, ensures=["revenue_cents >= 0"])
 def revenue(orders):
-    return sv.sql(
-        """
+    return sv.sql("""
         SELECT region, coalesce(sum(amount_cents), 0) AS revenue_cents
         FROM orders GROUP BY region
-    """,
-        orders=orders,
-    )
+    """, orders=orders)
 ```
 
 `sv.sql(query, **tables)` returns an Ibis table, so a SQL model is an

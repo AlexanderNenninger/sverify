@@ -78,9 +78,7 @@ The verdict is `proved_with_checks` because the run checks that the variance
 stays finite. Without allowing NULL the postcondition is not proved:
 
 ```python
-report = sv.verify(
-    per_host, requires={"metrics": [*CPU, sv.max_rows(1000)]}, ensures=[_.var >= 0.0]
-)
+report = sv.verify(per_host, requires={"metrics": [*CPU, sv.max_rows(1000)]}, ensures=[_.var >= 0.0])
 print(report.verdict)
 # unproved
 ```

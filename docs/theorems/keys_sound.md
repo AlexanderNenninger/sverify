@@ -90,16 +90,12 @@ A filter keeps the key of its input:
 import ibis
 import sverify as sv
 
-orders = ibis.table(
-    {"id": "int64", "customer": "string", "amount": "int64"}, name="orders"
-)
+orders = ibis.table({"id": "int64", "customer": "string", "amount": "int64"}, name="orders")
 customers = ibis.table({"name": "string", "city": "string"}, name="customers")
 events = ibis.table({"customer": "string", "kind": "string"}, name="events")
 
 kept = orders.filter(orders.amount > 0)
-report = sv.verify(
-    kept, requires={"orders": [sv.unique("id")]}, ensures=[sv.unique("id")]
-)
+report = sv.verify(kept, requires={"orders": [sv.unique("id")]}, ensures=[sv.unique("id")])
 print(report.verdict)
 # proved
 ```
@@ -108,9 +104,7 @@ A join to a table that is unique on the join column keeps it too, because
 each order has at most one customer row:
 
 ```python
-joined = orders.join(customers, orders.customer == customers.name).select(
-    orders.id, customers.city
-)
+joined = orders.join(customers, orders.customer == customers.name).select(orders.id, customers.city)
 report = sv.verify(
     joined,
     requires={"orders": [sv.unique("id")], "customers": [sv.unique("name")]},
@@ -124,12 +118,8 @@ A join to a table with no key can repeat an order, so the promise is not
 proved, and the report gives rows that break it:
 
 ```python
-repeated = orders.join(events, orders.customer == events.customer).select(
-    orders.id, events.kind
-)
-report = sv.verify(
-    repeated, requires={"orders": [sv.unique("id")]}, ensures=[sv.unique("id")]
-)
+repeated = orders.join(events, orders.customer == events.customer).select(orders.id, events.kind)
+report = sv.verify(repeated, requires={"orders": [sv.unique("id")]}, ensures=[sv.unique("id")])
 print(report.verdict)
 # unproved
 print(report)

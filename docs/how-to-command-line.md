@@ -10,12 +10,9 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
 ```
 
 ## Checking without running
@@ -31,9 +28,7 @@ def unit_price(orders):
     return orders.select(orders.id, unit=orders.amount // orders.qty)
 
 
-report = unit_price.verify(
-    tables={"orders": {"id": "int64", "amount": "int64", "qty": "int64"}}
-)
+report = unit_price.verify(tables={"orders": {"id": "int64", "amount": "int64", "qty": "int64"}})
 print(report.verdict == sv.Verdict.PROVED, [n.label for n in report.needs])
 # False ['_.qty.isnull() | (_.qty != 0)']
 print(report.ensures[0].message)

@@ -12,12 +12,9 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
 from sverify.io import DeltaSink, DeltaSource
 ```
 
@@ -28,26 +25,15 @@ the downstream precondition from the upstream contract, with no check on the
 data:
 
 ```python
-@sv.transform(
-    requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
-    ensures=[
-        _.amount >= 0,
-        _.amount < 1_000_000_000,
-        _.amount.notnull(),
-        sv.unique("id"),
-    ],
-)
+@sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
+              ensures=[_.amount >= 0, _.amount < 1_000_000_000, _.amount.notnull(), sv.unique("id")])
 def paid(orders):
     return orders.filter(orders.amount.notnull())
 
-
-@sv.transform(
-    requires={"t": [_.amount >= 0, _.amount < 1_000_000_000, _.amount.notnull()]},
-    ensures=[_.doubled >= 0, _.doubled.notnull()],
-)
+@sv.transform(requires={"t": [_.amount >= 0, _.amount < 1_000_000_000, _.amount.notnull()]},
+              ensures=[_.doubled >= 0, _.doubled.notnull()])
 def doubled_paid(t):
     return t.select(t.id, t.customer, doubled=t.amount * 2)
-
 
 expr = doubled_paid(paid(orders))
 print(doubled_paid.report)
@@ -82,19 +68,14 @@ the delta plans the checker derives. The results come out through
 query further. An update is a delete plus an insert:
 
 ```python
-customers = StaticSource(
-    pa.table({"name": ["ada"], "city": ["Paris"]}), name="customers"
-)
-
+customers = StaticSource(pa.table({"name": ["ada"], "city": ["Paris"]}), name="customers")
 
 @sv.transform()
 def cities(orders, customers):
     return orders.join(customers, orders.customer == customers.name).select(
-        orders.id, customers.city
-    )
+        orders.id, customers.city)
 
-
-c = orders.pipe(cities, customers=customers)  # fan-in: the other inputs by keyword
+c = orders.pipe(cities, customers=customers)   # fan-in: the other inputs by keyword
 c.refresh()
 customers.apply(Changes(inserts=[("cy", "Rome")]))
 print(c.refresh())
@@ -117,7 +98,7 @@ to an Ibis table is a transform with no contract:
 c2 = orders.pipe(
     sv.sql("SELECT o.id, c.city FROM customers c JOIN orders o ON o.customer = c.name"),
     customers=customers,
-)  # the chained node is `orders`
+)                                                    # the chained node is `orders`
 large = orders.pipe(lambda t: t.filter(_.amount > 20))
 ```
 
@@ -275,8 +256,7 @@ downstream may assume only the proved ones, so store such a node with
 def capped(orders):
     return orders.select(orders.id, orders.amount)
 
-
-n = orders.pipe(capped)  # no VerificationError: checked at refresh
+n = orders.pipe(capped)    # no VerificationError: checked at refresh
 print(capped.report)
 # Each run checks on the data:
 #   output: amount < 1000
@@ -295,7 +275,7 @@ versioned source. Without a `.write` in between, transforms fuse into one
 plan and the intermediate rows are never stored:
 
 ```python
-paid_orders = orders.pipe(paid).write(DeltaSink("lake/paid"))  # stored: a source
+paid_orders = orders.pipe(paid).write(DeltaSink("lake/paid"))         # stored: a source
 report = paid_orders.pipe(doubled_paid).write(DeltaSink("lake/report"))
 print(report.refresh(engine="polars"))  # paid first, then report; each written once
 # paid:

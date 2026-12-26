@@ -15,12 +15,9 @@ from sverify.io import Changes, StaticSource
 os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
 from sverify.io import DeltaSink, DeltaSource
 ```
 
@@ -42,80 +39,48 @@ from sverify.engines import ENGINES
 from sverify.io import DeltaSink, DeltaSource
 
 lake = Path(mkdtemp())
-TXN = pa.schema(
-    [
-        pa.field("txn_id", pa.int64(), nullable=False),
-        pa.field("card_id", pa.int64(), nullable=False),
-        pa.field("merchant", pa.string()),
-        pa.field("amount_cents", pa.int64(), nullable=False),
-        pa.field("ts", pa.timestamp("us"), nullable=False),
-    ]
-)
-
+TXN = pa.schema([
+    pa.field("txn_id", pa.int64(), nullable=False),
+    pa.field("card_id", pa.int64(), nullable=False),
+    pa.field("merchant", pa.string()),
+    pa.field("amount_cents", pa.int64(), nullable=False),
+    pa.field("ts", pa.timestamp("us"), nullable=False),
+])
 
 def txns(*rows):
     return pa.Table.from_pylist([dict(zip(TXN.names, r)) for r in rows], schema=TXN)
 
-
 def at(minute):
     return dt.datetime(2026, 3, 2, 9, minute)
 
-
-write_deltalake(
-    lake / "transactions",
-    txns(
-        (1, 10, "coffee", 450, at(0)),
-        (2, 10, "coffee", 450, at(2)),
-        (3, 11, "books", 2599, at(10)),
-    ),
-    configuration={"delta.enableChangeDataFeed": "true"},
-)
-DeltaTable(lake / "transactions").alter.add_constraint(
-    {"non_negative": "amount_cents >= 0"}
-)
-
+write_deltalake(lake / "transactions",
+                txns((1, 10, "coffee", 450, at(0)), (2, 10, "coffee", 450, at(2)),
+                     (3, 11, "books", 2599, at(10))),
+                configuration={"delta.enableChangeDataFeed": "true"})
+DeltaTable(lake / "transactions").alter.add_constraint({"non_negative": "amount_cents >= 0"})
 
 @sv.transform(
-    requires={
-        "transactions": [
-            sv.unique("txn_id"),
-            _.amount_cents >= 0,
-            _.ts < dt.datetime(2100, 1, 1),
-        ]
-    },
-    ensures=[
-        sv.unique("first_txn", "duplicate_txn"),
-        _.first_txn != _.duplicate_txn,
-        _.merchant.notnull(),
-        _.amount_cents >= 0,
-    ],
+    requires={"transactions": [sv.unique("txn_id"), _.amount_cents >= 0,
+                               _.ts < dt.datetime(2100, 1, 1)]},
+    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn != _.duplicate_txn,
+             _.merchant.notnull(), _.amount_cents >= 0],
 )
 def duplicate_payments(transactions):
     a, b = transactions, transactions.view()
     return a.join(
         b,
-        (a.card_id == b.card_id)
-        & (a.merchant == b.merchant)
-        & (a.amount_cents == b.amount_cents)
-        & (a.txn_id != b.txn_id)
-        & (b.ts >= a.ts)
-        & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
+        (a.card_id == b.card_id) & (a.merchant == b.merchant)
+        & (a.amount_cents == b.amount_cents) & (a.txn_id != b.txn_id)
+        & (b.ts >= a.ts) & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
         & (b.ts <= a.ts + ibis.interval(minutes=5)),
-    ).select(
-        first_txn=a.txn_id,
-        duplicate_txn=b.txn_id,
-        merchant=a.merchant,
-        amount_cents=a.amount_cents,
-    )
-
+    ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant,
+             amount_cents=a.amount_cents)
 
 transactions = DeltaSource(str(lake / "transactions"))
 dups = transactions.pipe(duplicate_payments)  # proves the contract
 sink = DeltaSink(str(lake / "duplicate_payments"))
-stored = dups.write(
-    sink
-)  # NOT NULL and CHECK constraints from `ensures`, the contract in the commit
-first = stored.refresh()  # checks the preconditions, computes, writes
+stored = dups.write(sink)  # NOT NULL and CHECK constraints from `ensures`, the contract in the commit
+first = stored.refresh()   # checks the preconditions, computes, writes
 for p in first["duplicate_payments"].preconditions:
     print(p)
 # transactions: unique(txn_id) (checked on data)
@@ -126,16 +91,13 @@ for p in first["duplicate_payments"].preconditions:
 t = DeltaTable(lake / "transactions")
 write_deltalake(t, txns((4, 11, "books", 2599, at(13))), mode="append")
 t.delete("txn_id = 2")
-print(
-    stored.refresh()
-)  # the Change Data Feed v1→v3, the proved delta plans, one MERGE commit
+print(stored.refresh())  # the Change Data Feed v1→v3, the proved delta plans, one MERGE commit
 # duplicate_payments:
 #   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3
 # ...
 #   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted
 assert stored.to_arrow().to_pylist() == [
-    {"first_txn": 3, "duplicate_txn": 4, "merchant": "books", "amount_cents": 2599}
-]
+    {"first_txn": 3, "duplicate_txn": 4, "merchant": "books", "amount_cents": 2599}]
 
 for engine in ENGINES:  # the same rows on DuckDB and Polars
     again = duplicate_payments(transactions)
@@ -382,9 +344,7 @@ location = f"grpc://127.0.0.1:{log.port}"
 
 def send(rows):
     batch = pa.table(rows)
-    writer, _ = fl.connect(location).do_put(
-        fl.FlightDescriptor.for_path("samples"), batch.schema
-    )
+    writer, _ = fl.connect(location).do_put(fl.FlightDescriptor.for_path("samples"), batch.schema)
     writer.write_table(batch)
     writer.close()
 
@@ -418,11 +378,8 @@ A source of your own resumes too if it implements `restore(cursor)`
 A Delta source resumes from its version:
 
 ```python
-restarted = (
-    DeltaSource(str(lake / "transactions"))
-    .pipe(duplicate_payments)
-    .write(DeltaSink(str(lake / "duplicate_payments")))
-)
+restarted = DeltaSource(str(lake / "transactions")).pipe(duplicate_payments).write(
+    DeltaSink(str(lake / "duplicate_payments")))
 print(restarted.refresh())
 # duplicate_payments:
 #   resumed from .../duplicate_payments@v3

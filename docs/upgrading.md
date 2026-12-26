@@ -888,7 +888,6 @@ dialect="snowflake")` raises `EngineMissingError`. The writer's import moves
 ```python
 # 0.11
 from sverify.sql.snowflake import SNOWFLAKE
-
 # 0.12
 from sverify_snowflake.dialect import SNOWFLAKE
 ```
@@ -1401,7 +1400,7 @@ with warnings.catch_warnings():
 # 0.10
 report = sv.verify(query, semantics="polars")
 report.meaning.verdict  # the verdict under Polars's own profile
-report.meaning.open  # the options that leave them unproved there
+report.meaning.open     # the options that leave them unproved there
 ```
 
 ### `sverify.engines.plan.to_sql` writes every check
@@ -1416,8 +1415,8 @@ from sverify.engines.plan import to_sql
 # 0.9
 sql = to_sql(plan, "duckdb", guards=False)
 # 0.10
-sql = to_sql(plan, "duckdb")  # every run-time check written
-table = report.run(con, "duckdb")  # drops the checks the proof allows
+sql = to_sql(plan, "duckdb")          # every run-time check written
+table = report.run(con, "duckdb")     # drops the checks the proof allows
 ```
 
 ### `sverify.contracts` re-exports nothing
@@ -1430,7 +1429,6 @@ imported from it. They are private there now. Import them from `sverify` and
 # 0.9
 from sverify.contracts import Report, unique
 from sverify.contracts import Issue, Lenses
-
 # 0.10
 from sverify import Report, unique
 from sverify.types import Issue, Lenses
@@ -1447,8 +1445,8 @@ own returns, from `changes(since)`, a batch that starts at `since`.
 ```python
 # 0.10: a sketch of a source of your own
 def changes(self, since, until=None):
-    batch = ...  # the changes after version `since`
-    assert batch.start == since  # else the refresh is refused
+    batch = ...                     # the changes after version `since`
+    assert batch.start == since     # else the refresh is refused
     return batch
 ```
 
@@ -1555,8 +1553,6 @@ assert report.verdict in (sv.Verdict.PROVED, sv.Verdict.PROVED_WITH_CHECKS)
 # 0.8
 class ParquetSink(Sink):
     _keeps_retired = True
-
-
 # 0.9
 class ParquetSink(Sink):
     keeps_retired = True
@@ -1580,19 +1576,17 @@ Each row of "Breaking: deprecated aliases are removed" in the changelog,
 old form first:
 
 ```python
-from sverify.io import Changes  # was sverify.Changes
-
-report = sv.Report.from_substrait(data)  # was sv.from_substrait(data)
-from sverify.testing import FlightLog  # was sverify.io.FlightLog
-
-sink.contract()  # was sink.committed()
-delta_sink.maintain(vacuum_retention="7d")  # was maintain(vacuum="7d")
-iceberg_sink.maintain(snapshot_retention="7d")  # was maintain(expire="7d")
+from sverify.io import Changes                     # was sverify.Changes
+report = sv.Report.from_substrait(data)            # was sv.from_substrait(data)
+from sverify.testing import FlightLog              # was sverify.io.FlightLog
+sink.contract()                                    # was sink.committed()
+delta_sink.maintain(vacuum_retention="7d")         # was maintain(vacuum="7d")
+iceberg_sink.maintain(snapshot_retention="7d")     # was maintain(expire="7d")
 FlightSource(uri, "orders", credentials="flight")  # was FlightSource(..., token=...)
 run_sharded(plan, reproducible=sv.equivalent(floats="plan"))  # was float_order="any"
-sv.sql(query, name="orders")  # was sv.sql(query, as_="orders")
-sv.arrives_within("ts", timedelta(hours=1))  # was arrives_within("ts", hours=1)
-sv.rows_per("a", "b", at_most=3)  # was rows_per(["a", "b"], 3)
+sv.sql(query, name="orders")                       # was sv.sql(query, as_="orders")
+sv.arrives_within("ts", timedelta(hours=1))        # was arrives_within("ts", hours=1)
+sv.rows_per("a", "b", at_most=3)                   # was rows_per(["a", "b"], 3)
 ```
 
 `IcebergSink.create_options_ignored`, `Sink.view` and `SinkChange.native`
@@ -1640,11 +1634,9 @@ SELECT CAST(timezone('Europe/Berlin', ordered_at) AS DATE) FROM orders
 ```python
 # 0.8
 from sverify.types import RefreshReport
-
 SinkChange(view, contract, schema, change)
 # 0.9
 from sverify.types import BatchRefresh
-
 SinkChange(view=view, contract=contract, schema=schema, change=change)
 ```
 
@@ -1653,7 +1645,6 @@ SinkChange(view=view, contract=contract, schema=schema, change=change)
 ```python
 # 0.8
 from sverify.substrait_export import recheck
-
 report = recheck(data)
 # 0.9
 report = sv.Report.from_substrait(data)
@@ -1666,24 +1657,24 @@ changelog, as a job meets it:
 
 ```python
 from sverify.types import Lenses, Postcondition  # Observation, CheckedCondition
-from sverify.errors import SQLError  # SqlError
-from sverify.odcs import ODCSContract  # OdcsContract
+from sverify.errors import SQLError              # SqlError
+from sverify.odcs import ODCSContract            # OdcsContract
 
-issue.suggested_requires  # issue.hint_needs
-route.taken, route.why  # route.kind, route.reason
-route.engine_facts, route.theorem_facts  # route.facts, route.proved_facts
-route.probed_version  # route.version
-contract.semantics, stored.semantics  # .profile
-stored.location, stored.location_key  # stored.where, stored.where_key
-write.inserts, write.deletes  # write.inserted, write.deleted
-batch.assumes, batch.mode  # batch.trusted, batch.kind
+issue.suggested_requires                         # issue.hint_needs
+route.taken, route.why                           # route.kind, route.reason
+route.engine_facts, route.theorem_facts          # route.facts, route.proved_facts
+route.probed_version                             # route.version
+contract.semantics, stored.semantics             # .profile
+stored.location, stored.location_key             # stored.where, stored.where_key
+write.inserts, write.deletes                     # write.inserted, write.deleted
+batch.assumes, batch.mode                        # batch.trusted, batch.kind
 SourceBatch.from_changes(0, 1, inserts=rows, assumes="the log")  # trusted=
-SourceBatch.from_snapshot(0, 1, table, why="first read")  # reason=
-retention.node  # retention.view
+SourceBatch.from_snapshot(0, 1, table, why="first read")             # reason=
+retention.node                                   # retention.view
 FlightSource(uri, "orders", credentials="flight")  # secret=
-unread.why  # unread.reason
-upstream.why, upstream.assertions  # .why_unverified, .evidence
-sverify.engines.run(con, node.internal_plan)  # run(con, plan_json)
+unread.why                                       # unread.reason
+upstream.why, upstream.assertions                # .why_unverified, .evidence
+sverify.engines.run(con, node.internal_plan)     # run(con, plan_json)
 ```
 
 A job that reads the JSON reads the new keys: a route's `taken`, `why`,
@@ -1698,11 +1689,9 @@ Import public names from `sverify` and `sverify.types`.
 ```python
 # 0.8
 from sverify.contracts import unique, Report, Unique
-
 # 0.9
 import sverify as sv
 from sverify.types import Unique
-
 sv.unique("id"), sv.Report
 ```
 
@@ -1712,12 +1701,10 @@ sv.unique("id"), sv.Report
 
 ```python
 # 0.8
-for view in batch.diffed:
-    print(view)
+for view in batch.diffed: print(view)
 batch.diffed[0]
 # 0.9
-for view, why in batch.diffed.items():
-    print(view, why)
+for view, why in batch.diffed.items(): print(view, why)
 next(iter(batch.diffed))
 ```
 
@@ -1775,9 +1762,7 @@ sverify refresh pipeline.py:orders || [ $? -eq 6 ]
 
 ```python
 from sverify.cli import ExitCode
-
-if code == ExitCode.QUARANTINED:
-    ...
+if code == ExitCode.QUARANTINED: ...
 worst = max(codes)  # the worst of several runs
 ```
 
@@ -1835,13 +1820,9 @@ SELECT CAST(round(price) AS BIGINT) FROM orders  -- or floor(price), ceil(price)
 
 ```python
 # 0.8
-doc["models"]
-result.proved
-test.status == "not proved"
+doc["models"]; result.proved; test.status == "not proved"
 # 0.9
-doc["items"]
-result.proved_tests
-test.status == "not_proved"
+doc["items"]; result.proved_tests; test.status == "not_proved"
 ```
 
 `sverify_dbt.Needed` is `NeededTest`, `because` is `why` on it and on

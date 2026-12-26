@@ -16,9 +16,7 @@ After, with every field by keyword:
 from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify.engines.parts import WEIGHT
 
-PLUGIN = EnginePlugin(
-    engine="toysql", built_for=20, sql=SQLFrontEnd("toysql", lift_toysql)
-)
+PLUGIN = EnginePlugin(engine="toysql", built_for=20, sql=SQLFrontEnd("toysql", lift_toysql))
 ```
 
 - `Profile`, `Runtime`, `SQLFrontEnd`, `Lifted`, `Setting`, `Finite`,

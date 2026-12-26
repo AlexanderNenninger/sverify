@@ -126,12 +126,7 @@ print(duck.run(con, "duckdb").to_pylist())
 With no `n != 0` the report is `unproved` and nothing runs:
 
 ```python
-unguarded = sv.verify(
-    per_line,
-    requires={"lines": [_.total > -1000, _.total < 1000]},
-    on_inferred="off",
-    semantics="duckdb",
-)
+unguarded = sv.verify(per_line, requires={"lines": [_.total > -1000, _.total < 1000]}, on_inferred="off", semantics="duckdb")
 print(unguarded.verdict)
 # unproved
 ```

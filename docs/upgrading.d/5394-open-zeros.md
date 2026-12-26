@@ -4,7 +4,7 @@ engine a `MIN`, a `MAX` and a `DISTINCT` or `GROUP BY` key of doubles. If the si
 matter to you, say so:
 
 ```python
-ensures = [sv.equivalent(zeros="canon")]
+ensures=[sv.equivalent(zeros="canon")]
 ```
 
 If it does, [fix the zero in an outer query](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member).

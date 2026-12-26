@@ -117,10 +117,7 @@ copy = Path("orders-copy.jsonl")
 copy.write_text(LOG.read_text(encoding="utf-8"), encoding="utf-8")
 audited = big_orders(OrderLog(copy))
 audited.refresh()
-copy.write_text(
-    copy.read_text(encoding="utf-8").replace('"amount": 5}', '"amount": 15}'),
-    encoding="utf-8",
-)
+copy.write_text(copy.read_text(encoding="utf-8").replace('"amount": 5}', '"amount": 15}'), encoding="utf-8")
 with copy.open("a", encoding="utf-8") as f:
     f.write('{"id": 4, "amount": 70}\n')
 try:
@@ -154,11 +151,7 @@ payments = pa.table({"id": [1, 2], "ts": [10, 20], "amount": [30, 5]})
 
 
 def new_payments(since):
-    return (
-        payments
-        if since is None
-        else payments.filter(pc.greater(payments["ts"], since))
-    )
+    return payments if since is None else payments.filter(pc.greater(payments["ts"], since))
 
 
 @sv.transform()
@@ -274,9 +267,9 @@ def from_db(since):
     return new_payments(since)
 
 
-secured = big(
-    from_query(from_db, cursor_on="ts", name="payments", credentials="payments-db")
-).write(sink_from(saved.append, name="big_payments", credentials="warehouse"))
+secured = big(from_query(from_db, cursor_on="ts", name="payments", credentials="payments-db")).write(
+    sink_from(saved.append, name="big_payments", credentials="warehouse")
+)
 for use in secured.credentials():
     print(use)
 # reads payments with payments-db

@@ -10,12 +10,9 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
 from sverify.errors import VerificationError
 ```
 
@@ -34,7 +31,6 @@ the plan
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0])
 def twice(orders):
     return orders.select(orders.id, twice=orders.amount * 2)
-
 
 try:
     twice(orders)
@@ -64,12 +60,9 @@ postcondition, `Postcondition.reason` gives the same as a code
 For example, with `"ignore"`:
 
 ```python
-@sv.transform(
-    requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0], on_inferred="ignore"
-)
+@sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0], on_inferred="ignore")
 def twice_assumed(orders):
     return orders.select(orders.id, twice=orders.amount * 2)
-
 
 twice_assumed(orders)
 print(twice_assumed.report)
@@ -129,12 +122,10 @@ the summed column, and the largest group whose sum then fits 64 bits. When
 the column has no range, the hint gives a bound to add:
 
 ```python
-samples = ibis.table(
-    {"host": "string", "ts": "timestamp", "cpu": "int64"}, name="samples"
+samples = ibis.table({"host": "string", "ts": "timestamp", "cpu": "int64"}, name="samples")
+per_minute = samples.group_by(["host", samples.ts.truncate("m").name("minute")]).aggregate(
+    cpu=samples.cpu.sum()
 )
-per_minute = samples.group_by(
-    ["host", samples.ts.truncate("m").name("minute")]
-).aggregate(cpu=samples.cpu.sum())
 print(sv.verify(per_minute))
 # ...
 # Notes:
@@ -203,16 +194,9 @@ begins. The data check is one query over the ranges ordered by start, and
 its count is the rows that break the condition.
 
 ```python
-facts = ibis.table(
-    {"order_id": "!int64", "customer_id": "!int64", "ts": "!int64"}, name="facts"
-)
+facts = ibis.table({"order_id": "!int64", "customer_id": "!int64", "ts": "!int64"}, name="facts")
 versions = ibis.table(
-    {
-        "customer_id": "!int64",
-        "valid_from": "!int64",
-        "valid_to": "int64",
-        "city": "string",
-    },
+    {"customer_id": "!int64", "valid_from": "!int64", "valid_to": "int64", "city": "string"},
     name="versions",
 )
 during = (
@@ -252,13 +236,7 @@ sales = ibis.table({"customer": "string", "amount": "int64"}, name="sales")
 per_customer = sales.group_by("customer").aggregate(total=sales.amount.sum())
 report = sv.verify(
     per_customer,
-    requires={
-        "sales": [
-            _.amount >= 0,
-            _.amount <= 10**6,
-            sv.rows_per("customer", at_most=10**12),
-        ]
-    },
+    requires={"sales": [_.amount >= 0, _.amount <= 10**6, sv.rows_per("customer", at_most=10**12)]},
 )
 assert not report.assumed and not report.errors
 # Each group's sum is at most 10¹² · 10⁶, which fits 64 bits.

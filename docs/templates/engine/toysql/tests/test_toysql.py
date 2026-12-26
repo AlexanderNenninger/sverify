@@ -106,10 +106,7 @@ def test_toysql_is_proved_under_its_own_profile() -> None:
     )
     report = sv.verify(step, tables=SCHEMAS, semantics="toysql")
     assert report.meaning is not None
-    assert (report.meaning.semantics, report.meaning.verdict) == (
-        "toysql",
-        sv.Verdict.PROVED,
-    )
+    assert (report.meaning.semantics, report.meaning.verdict) == ("toysql", sv.Verdict.PROVED)
 
 
 @needs_checker

@@ -10,12 +10,9 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
 from sverify.errors import VerificationError
 ```
 
@@ -29,7 +26,6 @@ the report lists one:
 @sv.transform(requires={"orders": [_.amount >= 0]}, on_inferred="off")
 def share(orders):
     return orders.select(orders.id, per_unit=orders.amount // (orders.amount - 30))
-
 
 try:
     share(orders)
@@ -77,26 +73,16 @@ keeping its scale, 27 digits or fewer, before the `SUM`, and bound it in
 from decimal import Decimal
 
 payments = StaticSource(
-    pa.table(
-        {
-            "customer": ["ada", "ada"],
-            "amount": pa.array(
-                [Decimal("1.50"), Decimal("2.25")], pa.decimal128(38, 9)
-            ),
-        }
-    ),
+    pa.table({"customer": ["ada", "ada"],
+              "amount": pa.array([Decimal("1.50"), Decimal("2.25")], pa.decimal128(38, 9))}),
     name="payments",
 )
 
-
-@sv.transform(
-    requires={"payments": [_.amount.notnull(), _.amount.between(-(10**15), 10**15)]}
-)
+@sv.transform(requires={"payments": [_.amount.notnull(), _.amount.between(-10**15, 10**15)]})
 def paid(payments):
     return payments.group_by("customer").aggregate(
         total=payments.amount.cast("decimal(25, 9)").sum()
     )
-
 
 node = paid(payments)
 node.refresh()
@@ -127,9 +113,7 @@ gcon = sv.connect()
 gcon.put("lines", pa.table({"id": [1, 2, 3], "n": [4, 0, 2], "total": [100, 250, 30]}))
 lines = gcon.table("lines")
 kept = lines.filter(lines.n != 0)
-per_line = sv.verify(
-    kept.select(kept.id, per=kept.total // kept.n), requires={"lines": [_.total >= 0]}
-)
+per_line = sv.verify(kept.select(kept.id, per=kept.total // kept.n), requires={"lines": [_.total >= 0]})
 print(per_line.run(gcon).to_pylist())
 # [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]
 ```

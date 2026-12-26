@@ -10,15 +10,10 @@ from ibis import _
 from sverify.io import Changes, StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
-    name="orders",
+    pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"
 )
-orders.apply(
-    Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)])
-)  # now orders holds bob and cy
-customers = StaticSource(
-    pa.table({"name": ["ada"], "city": ["Paris"]}), name="customers"
-)
+orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now orders holds bob and cy
+customers = StaticSource(pa.table({"name": ["ada"], "city": ["Paris"]}), name="customers")
 
 
 @sv.transform()
@@ -39,22 +34,14 @@ c.refresh()
 ```python
 from sverify.engines import run
 
-c.refresh(engine="polars")  # or "duckdb", "spark"
-snowflake_sql = c.to_sql(
-    "snowflake"
-)  # or "duckdb", "spark"; a refusal's error says why
-con = sv.connect("duckdb")  # or run a plan on tables of your own
-con.create(
-    "orders",
-    ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
-    [(2, "bob", 5), (3, "cy", 50)],
-)
-con.create(
-    "customers",
-    ibis.schema({"name": "string", "city": "string"}),
-    [("ada", "Paris"), ("cy", "Rome")],
-)
-run(con, c.internal_plan, "polars")  # a node's plan; a report runs by report.run(con)
+c.refresh(engine="polars")                     # or "duckdb", "spark"
+snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; a refusal's error says why
+con = sv.connect("duckdb")                     # or run a plan on tables of your own
+con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
+           [(2, "bob", 5), (3, "cy", 50)])
+con.create("customers", ibis.schema({"name": "string", "city": "string"}),
+           [("ada", "Paris"), ("cy", "Rome")])
+run(con, c.internal_plan, "polars")            # a node's plan; a report runs by report.run(con)
 ```
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
@@ -219,10 +206,7 @@ t = readings.table("t")
 means = sv.verify(
     t.group_by("k").aggregate(mean_x=t.x.mean()).order_by("k"),
     requires={"t": [_.x.between(-1e6, 1e6), sv.max_rows(1_000_000)]},
-    ensures=[
-        sv.equivalent(rows="sequence", floats=sv.within(abs=1e-3)),
-        sv.unique("k"),
-    ],
+    ensures=[sv.equivalent(rows="sequence", floats=sv.within(abs=1e-3)), sv.unique("k")],
 )
 duckdb_result = means.run(readings, "duckdb", route="auto")
 polars_result = means.run(readings, "polars", route="auto")

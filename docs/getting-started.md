@@ -74,8 +74,7 @@ from ibis import _
 from sverify.io import StaticSource
 
 orders = StaticSource(
-    pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]}),
-    name="orders",
+    pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]}), name="orders"
 )
 
 
@@ -84,9 +83,7 @@ orders = StaticSource(
     ensures=[_.unit >= 0, sv.unique("id")],
 )
 def unit_prices(orders):
-    return orders.filter(orders.total > 50).select(
-        orders.id, unit=orders.total // orders.qty
-    )
+    return orders.filter(orders.total > 50).select(orders.id, unit=orders.total // orders.qty)
 
 
 prices = orders.pipe(unit_prices)  # proved here
@@ -114,9 +111,7 @@ and returns the report; `report.run` runs the plan it checked.
 
 ```python
 con = sv.connect()
-con.put(
-    "orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]})
-)
+con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]}))
 report = sv.verify(
     "SELECT id, total // qty AS unit FROM orders WHERE total > 50",
     tables={"orders": con.table("orders")},
@@ -218,9 +213,7 @@ plan where no route applies. The route names the plan's class on that engine
 * `refused`: no route applies.
 
 ```python
-con.put(
-    "orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]})
-)
+con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 250, 30]}))
 print(declared.run(con, "polars", route="auto").to_pylist())
 # [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]
 print(declared.routes["polars"])
@@ -271,9 +264,7 @@ tolerance that no engine meets leaves the plan unproved. The report then
 gives the reason and a tolerance that would do.
 
 ```python
-tight = sv.verify(
-    mean_x, requires=bounded, ensures=[sv.equivalent(floats=sv.within(abs=1e-12))]
-)
+tight = sv.verify(mean_x, requires=bounded, ensures=[sv.equivalent(floats=sv.within(abs=1e-12))])
 print(tight.verdict == sv.Verdict.PROVED)
 # False
 print(tight.details())
@@ -315,9 +306,7 @@ refused for both, and one that accepts the plan's float bound is not:
 from sverify.io import Changes, DeltaSink
 from sverify.errors import RouteError
 
-readings = StaticSource(
-    pa.table({"k": [1, 2, 2], "x": [0.1, 0.2, 0.3]}), name="readings"
-)
+readings = StaticSource(pa.table({"k": [1, 2, 2], "x": [0.1, 0.2, 0.3]}), name="readings")
 
 
 @sv.transform(
@@ -449,10 +438,7 @@ con.put("signed", pa.table({"x": [-7, -2, 3, 8]}))
 s = con.table("signed")
 notnull = {"signed": [_.x.notnull()]}
 parity = sv.verify(
-    s.select(s.x, odd=s.x % 2),
-    requires=notnull,
-    ensures=[_.odd >= 0],
-    semantics="polars",
+    s.select(s.x, odd=s.x % 2), requires=notnull, ensures=[_.odd >= 0], semantics="polars"
 )
 print(parity.semantics)
 # portable
@@ -515,12 +501,7 @@ open
 spread = sv.verify(t.group_by("qty").aggregate(spread=t.total.std()))
 print([s["shim"] for s in spread.substrait_contract()["manifest"]["shims"]])
 # ['variance and std_dev: if count(x) < 2 (1 for POPULATION) then NULL']
-print(
-    [
-        a["text"]
-        for a in spread.substrait_contract(shims="annotate")["manifest"]["assumptions"]
-    ]
-)
+print([a["text"] for a in spread.substrait_contract(shims="annotate")["manifest"]["assumptions"]])
 # ["the consumer gives NULL at agg.var's stat_degenerate"]
 try:
     spread.to_substrait(shims="refuse")

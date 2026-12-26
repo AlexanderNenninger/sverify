@@ -21,9 +21,7 @@ import sverify as sv
 con = sv.connect()
 con.put(
     "orders",
-    pa.table(
-        {"id": [1, 2, 3], "customer": ["ada", "bob", "ada"], "amount": [30, 5, 50]}
-    ),
+    pa.table({"id": [1, 2, 3], "customer": ["ada", "bob", "ada"], "amount": [30, 5, 50]}),
 )
 orders = con.table("orders")
 ```
