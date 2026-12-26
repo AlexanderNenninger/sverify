@@ -48,6 +48,12 @@ def test_a_sum_of_a_double_constant_is_a_double(engine, way):
     assert [r["a"] for r in sorted(grouped, key=lambda r: r["n"])][0] == 3.25
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sum_of_a_constant_lists_elements_is_a_double(engine):
+    of = "(SELECT unnest([3.5::DOUBLE]) AS z FROM t) q"
+    assert values(f"SELECT sum(z) AS a FROM {of}", engine) == [{"a": 10.5}]
+
+
 #: A step over the column `z`, a constant 3.25, with its value beside `n = 1` and `x = 1.5`.
 STEPS = {
     "x + z": 4.75,
