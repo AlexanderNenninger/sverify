@@ -4,7 +4,8 @@ Some runs of a proved plan stopped with an error that nothing in the report had 
 the data met every stated condition. A route now lists those checks, each with what it needs of the
 data (`Route.kept_checks`, and the route's line):
 
-- an `AVG` of doubles, grouped or over a window, whose sum passes the largest double. A range for the
+- a `SUM` or `AVG` of doubles, grouped or over a window, of which a partial sum passes the largest
+  double. A range for the
   column together with a row cap (`sv.max_rows`) removes the check from the list;
 - a `VARIANCE`, `STDDEV` or `COVAR` whose sum of squared deviations passes the largest double,
   though the result would fit. The report's own sentence on it says so too;
@@ -18,7 +19,6 @@ data (`Route.kept_checks`, and the route's line):
   ([#5425](https://github.com/AlexanderNenninger/sverify/issues/5425)).
 
 Verdicts don't change: `proved` speaks of the portable semantics, which has a value there. The
-errors now name the condition as well, after the same kind as before. An entry of `kept_checks`
-reads "overflow to infinity (multiply): the engine's own result stays within the largest double",
-where it was "overflow to infinity (multiply)"
+errors now name the condition as well, after the same kind as before: "overflow to infinity: the run
+needs that every partial sum of a group stays within the largest double"
 ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)).

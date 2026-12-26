@@ -978,7 +978,7 @@
           }
         },
         "kept_checks": {
-          "description": "The run-time checks the run keeps although the reference proves the operation finite, each by its kind and operation; absent where it keeps none, and before 0.13.",
+          "description": "The run-time checks the run keeps although the semantics the plan is verified under has a value, each by its kind, its operation and what it needs of the data; absent where it keeps none, and before 0.13.",
           "type": "array",
           "items": {
             "type": "string"

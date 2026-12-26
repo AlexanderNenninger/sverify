@@ -1831,25 +1831,37 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
     subnormalDivisors own calls senv env l ++
       subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
 
-/-- What stops the measure `m` over the rows of `r` on an engine, where the reference has a value
-(ruling 578): its sum, unless no summation order overflows (`Measure.finiteAnyOrder`), a
-variance's or covariance's sums, whose result may be finite where they are not (no theorem rules that
-out), a correlation's spreads, a continuous quantile's position past `10¹⁴` values and a decimal
-sum's partial sums, past 128 bits. `desc` describes the argument, `rows` bounds the input's rows, and a
-double `SUM` whose overflow the report lists already (`listed`) isn't said twice. -/
-def measureStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRows : Nat)
-    (listed : Issue × Expr → Bool) : List Stop :=
+/-- What stops the measure `m` over the rows of `r` on the engine `e`, where the reference has a
+value (ruling 578):
+
+* a partial sum, unless no summation order overflows (`Measure.finiteAnyOrder`). The report's own
+  issue is another: the exact sum;
+* a variance's or covariance's sums, whose result may be finite where they are not (no theorem
+  rules that out). Schubert and Gertz's merge may make a NaN of them as well;
+* a correlation's spreads;
+* a continuous quantile's position past `10¹⁴` values, where the engine's own function with a guard
+  (`quantile_guard`) takes the neighbours of a double position (`LINEAR`);
+* a decimal sum's partial sums, past 128 bits.
+
+`desc` describes the argument and `rows` bounds the input's rows. -/
+def measureStops (e : EngineProfile) (m : Measure) (desc : Expr → AVal) (rows : Option Nat)
+    (sumRows : Nat) : List Stop :=
+  let statistic (op : String) : List Stop :=
+    ("overflow to infinity", op) ::
+      if (e.table.allows (statGroup m) "stat_algo" []).contains "SCHUBERT_GERTZ"
+      then [("variance computed as NaN", op)] else []
   match m.fn with
   | .avg => if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "avg")]
   | .fsum =>
-    if m.finiteAnyOrder desc rows || listed (.infinite, m.arg) then []
-    else [("overflow to infinity", "sum")]
-  | .var _ _ => [("overflow to infinity", "variance"), ("variance computed as NaN", "variance")]
-  | .cov _ => [("overflow to infinity", "covariance"), ("variance computed as NaN", "covariance")]
+    if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "sum")]
+  | .var _ _ => statistic "variance"
+  | .cov _ => statistic "covariance"
   | .corr => [("overflow to infinity", "corr")]
   -- The position of a fraction `k / 2ⁿ` is exact.
   | .quantile true num scale =>
-    if num % 5 ^ scale == 0 || rows.any (· ≤ 10 ^ 14) then []
+    let position := (e.table.allows "agg.quant" "quantile_interp" []).contains "LINEAR" &&
+      (e.obs.row? "agg.quant" "quantile_interp").any (·.shim == some "quantile_guard")
+    if !position || num % 5 ^ scale == 0 || rows.any (· ≤ 10 ^ 14) then []
     else [("quantile count beyond 10^14", "quantile_cont")]
   | .sum =>
     match (desc m.arg).int with
@@ -1860,8 +1872,8 @@ def measureStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRo
   | _ => []
 
 /-- The checks a run of `r` on `engine` may stop on although the reference has a value there and
-the report lists no issue (`listed`), that is at a limit of the engine (ruling 578): each operation
-that keeps its check against `±∞` (`engineKept`), whether the marks leave it out or not (#5425),
+that is at a limit of the engine (ruling 578): each operation that keeps its check against `±∞`
+(`engineKept`), whether the marks leave it out or not (#5425), unless the report lists it (`listed`),
 each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
 own (`measureStops`). -/
 def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
@@ -1910,7 +1922,8 @@ where
     let env := r.aeval cat A F T true
     let fs := r.facts cat F T
     let capped := r.capReads caps
-    ms.flatMap fun m => measureStops m (·.absD env fs) capped.maxRows capped.sumRows listed
+    (engineNamed? es engine).elim [] fun e =>
+      ms.flatMap fun m => measureStops e m (·.absD env fs) capped.maxRows capped.sumRows
 
 /-- Does an operation whose check the marks `m` of `r` leave out keep it on `engine`
 (`engineKept`)? Then its run reads marks of its own (`uncheckedOnJson`). -/
@@ -1973,12 +1986,15 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
   let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
   let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
   let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
+  let median : Rel := .aggregate (.read "t") [] [{ fn := .quantile true 3 1, arg := .field 0 }]
   let quotient : Rel := .project (.read "t") [.bin .fdiv (.field 0) (.field 1)]
   let tiny := ("subnormal divisor", "divide")
   stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
     stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
-    (stops [v 0 1e150, v 0 1] none variance).all
-      (·.2.contains ("overflow to infinity", "variance")) &&
+    stops [v 0 1e150, v 0 1] none variance == builtinEngines.map (fun ep =>
+      (ep.name, ("overflow to infinity", "variance") ::
+        if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
+    ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
     ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
 

@@ -40,8 +40,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
 
-from sverify import _stops
 from sverify.black_box import BlackBox
+from sverify.engines.plan import stop_message
 from sverify.sql.core import (
     I64_MAX,
     I64_MIN,
@@ -560,7 +560,7 @@ class DuckDBDialect(Dialect):
         # too, like integer `SUM`'s check and `finite`.
         beyond = f"({n1} >= {QUANTILE_ROWS})"
         raise_ = self.raise_(
-            _stops.message("quantile count beyond 10^14", "quantile_cont"),
+            stop_message("quantile count beyond 10^14", "quantile_cont"),
             f"COUNT({v})",
             "float",
             "quantilePosition",

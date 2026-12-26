@@ -327,7 +327,7 @@ class Route:
     kept_checks: tuple[str, ...] = ()
     """The checks the run may stop on at a limit of the engine, where the
     portable semantics has a value, each by its kind, its operation and what it
-    needs of the data ("overflow to infinity (avg): the sum of a group stays
+    needs of the data ("overflow to infinity (avg): every partial sum of a group stays
     within the largest double"). The verdict stands (#5230, #6141, rulings 521
     T1 and 578)."""
 

@@ -10,7 +10,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import _stops, routes
+from sverify import routes
 from sverify._lean_eval import inline_tables, lean_values
 from sverify._stops import INFINITE, NAN, STOPS, route_line
 from sverify.contracts import decode_double
@@ -26,6 +26,13 @@ NINES = "9" * 38
 #: The variance of 40 of them is 9e306, and the sum of their squared deviations 3.6e308.
 SPREAD = ["d BETWEEN -3e153 AND 3e153", "e BETWEEN -3e153 AND 3e153"]
 APART = {"d": [-3e153, 3e153] * 20, "e": [-3e153, 3e153] * 20}
+
+#: The checks that one engine alone writes, by kind.
+ONLY = {
+    NAN: ["polars"],
+    "subnormal divisor": ["polars"],
+    "quantile count beyond 10^14": ["duckdb"],
+}
 
 
 def mean(tail: str) -> str:
@@ -105,7 +112,7 @@ def test_every_check_of_polars_alone_has_an_entry():
 
     own = ALL_GUARDS - {i["name"] for i in export("issues")}
     kinds = {INFINITE if name == InfiniteAggregate.issue else name for name in own}
-    assert kinds <= {kind for kind, op in STOPS if _stops.applies(kind, op, "polars")}
+    assert kinds <= {kind for kind, _ in STOPS}
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -121,7 +128,7 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
         assert [i.kind for i in report.assumed] == [INFINITE]
         assert route_line(*stop) not in route.kept_checks
         return
-    applies = _stops.applies(stop[0], stop[1], engine)
+    applies = engine in ONLY.get(stop[0], ENGINES)
     assert (route_line(*stop) in route.kept_checks) == applies
     if not applies or data is None:
         return
@@ -136,7 +143,7 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     if stop[0] == "SUM overflow":  # the engine's own error
         assert "overflow" in str(raised.value).lower()
     else:
-        assert STOPS[stop].condition in str(raised.value)
+        assert STOPS[stop] in str(raised.value)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -158,24 +165,30 @@ def test_a_check_that_cannot_fire_is_not_listed(sql, requires, engine):
     assert listed(sql, requires, engine) == ()
 
 
-def test_a_check_the_marks_leave_written_is_listed():
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_check_the_marks_leave_written_is_listed(engine):
     """#5425: the marks don't read the row cap, so the product's check is written."""
-    cap = sv.max_rows(1000)
+    pytest.importorskip(f"sverify_{engine}")
     sql = "SELECT s * 1e18 AS x FROM (SELECT sum(d) AS s FROM t)"
-    report = verified(sql, ["d BETWEEN 0 AND 1e280", cap])
+    report = verified(sql, ["d BETWEEN 0 AND 1e280", sv.max_rows(1000)])
     assert report.verdict is sv.Verdict.PROVED
-    for engine in ENGINES:
-        pytest.importorskip(f"sverify_{engine}")
-        checked = "overflow to infinity" in (report.to_sql("duckdb") if engine == "duckdb" else "")
-        kept = routes.choose(report, engine).kept_checks
-        assert engine != "duckdb" or checked == bool(kept)
+    if engine != "polars":
+        assert report.to_sql(engine).count(INFINITE) == 1
+    assert routes.choose(report, engine).kept_checks == (route_line(INFINITE, "multiply"),)
 
 
-def test_an_assumed_overflow_is_not_listed_twice():
-    """The report names an operation it assumes finite, so no route does."""
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_sum_that_fits_may_stop_on_a_partial_sum(engine):
+    """The report assumes that the exact sum stays finite, which the data meets, and the run needs
+    more: the route says so."""
+    pytest.importorskip(f"sverify_{engine}")
     report = verified("SELECT sum(d) AS x FROM t", WIDE)
     assert [i.kind for i in report.assumed] == [INFINITE]
-    assert routes.choose(report, "duckdb").kept_checks == ()
+    assert routes.choose(report, engine).kept_checks == (route_line(INFINITE, "sum"),)
+    con = sv.connect("duckdb")
+    con.put("t", table({"d": [BIG, BIG, -BIG]}))
+    with pytest.raises(Exception, match=INFINITE):
+        report.run(con, engine)
 
 
 @pytest.mark.parametrize("window", ["", " OVER ()"], ids=["group", "window"])
@@ -195,7 +208,7 @@ def test_under_an_engines_own_rules_the_route_has_the_check(window):
     rows = [(BIG, *[None] * (len(SCHEMA) - 1))] * 2
     codes = lean_values(json.dumps(inline_tables(plan, {"t": rows})), codes=True)
     assert {decode_double(v) for (v,) in codes} == {BIG}
-    with pytest.raises(Exception, match=STOPS[INFINITE, "avg"].condition):
+    with pytest.raises(Exception, match=STOPS[INFINITE, "avg"]):
         report.run(con, "duckdb")
 
 
@@ -217,19 +230,19 @@ def test_every_variance_lists_its_sums(fn, window, engine):
     assert route_line(INFINITE, "variance") in routes.choose(report, engine).kept_checks
     con = sv.connect("duckdb")
     con.put("t", table(APART))
-    with pytest.raises(Exception, match=STOPS[INFINITE, "variance"].condition):
+    with pytest.raises(Exception, match=STOPS[INFINITE, "variance"]):
         report.run(con, engine)
 
 
 def test_a_variance_says_what_its_run_needs():
     report = verified("SELECT var_pop(d) AS x FROM t", SPREAD)
-    assert STOPS[INFINITE, "variance"].condition in str(report)
+    assert STOPS[INFINITE, "variance"] in str(report)
 
 
 def test_a_correlation_says_what_its_run_needs():
     """#5221: the report's sentence has the route's words."""
     report = verified("SELECT corr(d, e) AS x FROM t", UNIT)
-    assert STOPS[INFINITE, "corr"].condition in str(report)
+    assert STOPS[INFINITE, "corr"] in str(report)
 
 
 def test_a_stored_node_lists_the_check_of_its_query(tmp_path):

@@ -36,6 +36,8 @@ For an engine that reads the plan itself, outside SQL:
 * `MIN_MOD_GUARD` and `RANGE_GUARD` are the messages of the guards an engine
   lists (`EnginePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
   decimal `%` past 38 digits, which an engine's own refusal repeats.
+* `stop_message` is the error of a check at the engine's own limit, where the portable
+  semantics has a value: a route lists the same check in the same words.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
 from sverify._plan_read import function_names, objects, quantile_fraction
+from sverify._stops import stop_message
 from sverify._unsupported import DECIMAL_MOD_38, MIN_MOD_GUARD, RANGE_GUARD
 
 if TYPE_CHECKING:
@@ -170,6 +173,7 @@ __all__ = [
     "function_names",
     "quantile_fraction",
     "read_tables",
+    "stop_message",
     "rename_tables",
     "substrait_json",
     "widen_tables",

@@ -424,7 +424,7 @@ FINITE_ASSUMED = (
 #: What it adds for a statistic, whose run needs more than a finite value (#5221, #6141). An issue
 #: over pairs doesn't say which statistic it is.
 _VARIANCE, _COVARIANCE, _CORR = (
-    _stops.STOPS[_stops.INFINITE, op].condition for op in ("variance", "covariance", "corr")
+    _stops.STOPS[_stops.INFINITE, op] for op in ("variance", "covariance", "corr")
 )
 _RAISES = "or it raises (docs/float-bounds.md)"
 
@@ -437,7 +437,7 @@ def _finite_assumed(issue: Issue) -> str:
             f"{FINITE_ASSUMED}; a run of COVAR also needs that {_COVARIANCE}, and one of CORR that "
             f"{_CORR}, {_RAISES}"
         )
-    if of.startswith(("var(", "std(")):
+    if re.fullmatch(r"(?:var|std)\((?:[^()]|\([^()]*\))*\)", of):  # the statistic alone
         return f"{FINITE_ASSUMED}; its run also needs that {_VARIANCE}, {_RAISES}"
     return FINITE_ASSUMED
 
@@ -1891,7 +1891,9 @@ class Report:
             for which in ("plan", "run")
         )
         found = dict.fromkeys((k["kind"], k["operation"]) for ks in kept for k in ks)
-        return tuple(_stops.route_line(*k) for k in found if _stops.applies(*k, engine, own=own))
+        # An engine's own semantics lets an operation's infinity through (`_finite`).
+        free = {(_stops.INFINITE, op) for op in _stops.OPERATIONS} if own else set()
+        return tuple(_stops.route_line(*k) for k in found if k not in free)
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under

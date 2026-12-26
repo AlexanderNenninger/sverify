@@ -77,7 +77,8 @@ TOOLKIT_USE = {
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
     # Three since #5004: `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38`,
     # which `sverify.profiles` held.
-    "sverify.engines.plan": 13,
+    # `stop_message` since #6141: the error of a check at an engine's own limit.
+    "sverify.engines.plan": 14,
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,

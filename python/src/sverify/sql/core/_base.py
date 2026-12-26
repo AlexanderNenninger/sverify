@@ -6346,7 +6346,7 @@ class _Writer:
                     value = d.case_when(
                         f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
                         d.raise_(
-                            _stops.message(_stops.INFINITE, "corr"),
+                            _stops.stop_message(_stops.INFINITE, "corr"),
                             f"MIN({x})",
                             "float",
                             "infinite",
@@ -7571,7 +7571,7 @@ class _Writer:
         )
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
-        said = _stops.message(_stops.INFINITE, stops)
+        said = _stops.stop_message(_stops.INFINITE, stops)
         return d.case_when(cond, d.raise_(said, dep or value, "float", "infinite"), result)
 
     def finite(self, sql: str, args: list[str]) -> str:

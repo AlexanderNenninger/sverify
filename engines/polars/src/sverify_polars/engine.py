@@ -77,11 +77,12 @@ from typing import Any, Literal
 import polars.selectors as cs
 import pyarrow as pa
 
-from sverify import _plan_read, _stops, _support
+from sverify import _plan_read, _support
 from sverify.engines.plan import (
     avg_digits,
     function_names,
     quantile_fraction,
+    stop_message,
     sum_digits,
 )
 
@@ -649,7 +650,7 @@ class Measure:
                  # overflows to one (polars-var-bound): its limit, not an overflow
                  # of the reference's value.
                  (pl.col(fin) & r.is_nan(), VarianceNaN,
-                  _stops.route_line(VarianceNaN.issue, "variance"))),
+                  stop_message(VarianceNaN.issue, "variance"))),
             )  # fmt: skip
         if self.fn in _PAIR_FNS:
             return self.pair_native(name)
@@ -723,7 +724,7 @@ class Measure:
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
-                    _stops.route_line(VarianceNaN.issue, "covariance"),
+                    stop_message(VarianceNaN.issue, "covariance"),
                 ),
             ),
         )
@@ -748,7 +749,7 @@ _STREAMED_ONLY = frozenset({"fsum", "avg"}) | _STAT_FNS
 def _overflow(fn: str) -> str:
     """What a run says that stops on the check of the aggregate `fn` at Polars's limit, as its
     route lists it (`sverify._stops`)."""
-    return _stops.route_line(_stops.INFINITE, "sum" if fn == "fsum" else fn)
+    return stop_message(InfiniteResult.issue, "sum" if fn == "fsum" else fn)
 
 
 @dataclass(frozen=True)
