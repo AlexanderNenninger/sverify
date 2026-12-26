@@ -1051,7 +1051,11 @@ def _sums_a_constant(plan: Any) -> bool:
             apart.update(id(a["value"]) for a in node.get("arguments", ()))
         elif (values := _branches(node)) is not None and _beside_a_double(node, values, columns):
             apart.update(map(id, values))
-    return any("fp64" in n.get("literal", {}) and id(n) not in apart for n in objects(plan))
+    return any(
+        ("fp64" in c or any("fp64" in v for v in objects(c.get("list", {})))) and id(n) not in apart
+        for n in objects(plan)
+        if (c := n.get("literal")) is not None
+    )
 
 
 def _beside_a_double(node: Any, values: Sequence[Any], columns: Sequence[Any]) -> bool:

@@ -258,6 +258,8 @@ NARROW = {
     },
     "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE ELSE 1.5::DOUBLE END AS z "
     "FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT unnest([3.5::DOUBLE]) AS z FROM u) q": {"#6056"},
+    "SELECT sum(l[1]) AS v FROM (SELECT [3.5::DOUBLE] AS l FROM u) q": {"#6056"},
     # The constant is an operand or beside a double column, or there is no sum of it.
     "SELECT sum(x * 0.5::DOUBLE) AS v FROM u WHERE x > 0.5::DOUBLE": set(),
     "SELECT sum(coalesce(x, 0::DOUBLE)) AS v FROM u": set(),

@@ -384,6 +384,11 @@ microseconds, under a proved verdict
 Spark, and `3 days` on DuckDB itself. A filter on such a text keeps the wrong rows. Write the text as a constant instead,
 `'3 days'`. Adding the column to a date or timestamp is right. 0.12.1 does the same.
 
+A cast to `BIGINT` of a column that an earlier step filled with a constant timestamp, or `epoch_us` of it, returns
+the timestamp itself on DuckDB, under a proved verdict too
+([#6106](https://github.com/AlexanderNenninger/sverify/issues/6106)). Take the number of the constant in the step
+that writes it: `epoch_us(TIMESTAMP '2024-01-01 02:03:04')` is right. 0.12.1 does the same.
+
 #### `run_sharded` can miss a split key that is on two shards
 
 `run_sharded` refuses data where rows with equal split keys (`keys=`) are on two shards. Since 0.9.0 it
