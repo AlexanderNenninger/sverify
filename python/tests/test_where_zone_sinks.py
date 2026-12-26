@@ -189,6 +189,8 @@ def test_a_node_with_final_buckets_whose_rows_were_deleted_stops_and_keeps_its_t
         _refresh(_hourly(src, out))
         deltalake.write_deltalake(src, hours(11), mode="append")
         _refresh(_hourly(src, out))
+    # The node has final buckets: without them the delete is an ordinary change.
+    assert DeltaSource(out).contract().retention["final_through"] is not None
     held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
     deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
     with pytest.raises(SinkKept):
