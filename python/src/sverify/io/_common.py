@@ -1038,6 +1038,23 @@ _FLIGHT = "flight:"
 """What the fingerprint of a `FlightSource`, which 0.13 removed (#6062), began with."""
 
 
+def refuse_removed_flight(uri: str, committed: Contract, name: str, now: str | None) -> None:
+    """Refuse a source that isn't the Flight server which `committed` read under `name`
+    (`FlightSource`, removed in 0.13, #6062): its cursor holds the server's batch numbers,
+    which no other source reads. Run before a source restores from that cursor."""
+    if committed.fingerprints.get(name, "").startswith(_FLIGHT) and not (now or "").startswith(
+        _FLIGHT
+    ):
+        raise ValueError(
+            f"{uri} holds a state of `{committed.node}` computed from the source `{name}`, "
+            "a table of an Arrow Flight server that sverify 0.12 read with `FlightSource`, "
+            "and sverify no longer has it. Its cursor holds the server's batch numbers, "
+            f"which no other source reads. Write the node to a new sink to read `{name}` "
+            "with a source of your own (a subclass of `sverify.io.Source`), or copy "
+            "`sverify/io/flight.py` of 0.12 into your project to go on with this one."
+        )
+
+
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
     """Refuse a commit over a state computed from another source. Under one
     source name, the two records read different sources where
@@ -1058,16 +1075,7 @@ def check_same_sources(uri: str, committed: Contract, contract: Contract) -> Non
 
     for t in sorted(contract.sources.keys() & committed.sources.keys()):
         was, now = named(committed, t), named(contract, t)
-        stored = committed.fingerprints.get(t, "")
-        if stored.startswith(_FLIGHT) and not contract.fingerprints.get(t, "").startswith(_FLIGHT):
-            raise ValueError(
-                f"{uri} holds a state of `{committed.node}` computed from the source `{t}`, "
-                "a table of an Arrow Flight server that sverify 0.12 read with `FlightSource`, "
-                "and sverify no longer has it. Its cursor holds the server's batch numbers, "
-                f"which no other source reads. Write the node to a new sink to read `{t}` "
-                "with a source of your own (a subclass of `sverify.io.Source`), or copy "
-                "`sverify/io/flight.py` of 0.12 into your project to go on with this one."
-            )
+        refuse_removed_flight(uri, committed, t, contract.fingerprints.get(t))
         was_id, now_id = committed.table_ids.get(t), contract.table_ids.get(t)
         fingerprints = committed.fingerprints.get(t), contract.fingerprints.get(t)
         by_fingerprint = None not in fingerprints and fingerprints[0] != fingerprints[1]

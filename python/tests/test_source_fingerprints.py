@@ -4,8 +4,9 @@ source has no table id (`Source._fingerprint`), and the record a removed
 
 import pytest
 
+import sverify as sv
 from _pipelines import make_orders, orders_table, paid
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import Batch, DeltaSink, Source, StaticSource, from_query
 from sverify.io._common import Contract, check_same_sources
 
 
@@ -76,3 +77,49 @@ def test_a_table_a_removed_flight_source_wrote_is_refused_with_a_message(tmp_pat
     again = StaticSource(orders_table(rows), name="orders")
     again._fingerprint = first._fingerprint  # type: ignore[method-assign]
     paid(again).write(DeltaSink(path)).refresh()
+
+
+class _Log(Source):
+    """The shape of a removed `FlightSource`: batch numbers as its cursor, and its fingerprint."""
+
+    def __init__(self, restore_at: bool = False) -> None:
+        super().__init__("orders", assumes="batches arrive in order")
+        self.restore_at = restore_at
+
+    def _fingerprint(self) -> str | None:
+        return "flight:grpc://pi3:8815/orders"
+
+    def read(self, since):
+        return Batch(table=orders_table([(1, "ada", 5), (2, "bob", 1)]), cursor={"seq": 1})
+
+    def restore(self, cursor):
+        return orders_table([(1, "ada", 5), (2, "bob", 1)])
+
+
+class _Own(_Log):
+    """A source of the user's own, whose cursor is another: `restore` reads `cursor["at"]`."""
+
+    def _fingerprint(self) -> str | None:
+        return None
+
+    def restore(self, cursor):
+        assert cursor["at"] >= 0
+        return super().restore(cursor)
+
+
+def _grouped(orders):
+    return orders.group_by("name").aggregate(total=orders.amount.sum())
+
+
+@pytest.mark.parametrize("kind", ["restore of its own", "from_query, grouped"])
+def test_a_removed_flight_cursor_is_refused_before_a_source_restores_from_it(tmp_path, kind):
+    path = str(tmp_path / "sink")
+    transform = sv.transform()(_grouped if "grouped" in kind else (lambda orders: orders))
+    transform(_Log()).write(DeltaSink(path)).refresh()
+    new = (
+        from_query(lambda k: orders_table([(1, "ada", 5)]), cursor_on="id", name="orders")
+        if "from_query" in kind
+        else _Own()
+    )
+    with pytest.raises(ValueError, match="Arrow Flight"):
+        transform(new).write(DeltaSink(path)).refresh()

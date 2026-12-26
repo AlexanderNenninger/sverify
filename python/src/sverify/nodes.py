@@ -2898,7 +2898,7 @@ def _continue_versions(node: _Stored) -> None:
     exactly once. A source that cannot restore restores by the content
     digest the sink recorded (#889). Each keeps what came after that version
     until the node has resumed, whatever other nodes commit first (#5356)."""
-    from sverify.io._common import UNRECORDED
+    from sverify.io._common import UNRECORDED, refuse_removed_flight
 
     resumes: dict[str, Any] = {}
     for leaf in node._leaves():
@@ -2916,6 +2916,10 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
+        fingerprint = getattr(src, "_fingerprint", None)
+        refuse_removed_flight(
+            node.sink.location, contract, name, fingerprint() if fingerprint else None
+        )
         cursor = cursors.get(name, UNRECORDED)
         src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
