@@ -50,7 +50,10 @@ In the new repository on GitHub:
    the approval of a proved contract.
 
 From then on, `refresh` runs daily ([`refresh.yml`](.github/workflows/refresh.yml)),
-and a failed refresh opens an issue labelled `pipeline-alert` that the
+after a check: a failed check stops it before any table is written. A
+transform with `on_unproved="warn"` and a condition that isn't proved fails
+the check, so it stops the refresh as well; `on_unproved="check"` checks
+the rows as the run goes. A failed refresh opens an issue labelled `pipeline-alert` that the
 next good refresh closes ([`alerts.yml`](.github/workflows/alerts.yml)).
 
 ## A pipeline from your phone
@@ -71,7 +74,11 @@ pull request. On the pull request:
   plan as written, for a consumer that runs it itself: the run's
   `substrait-plans` artifact (`scripts/lake.py check --plans`);
 - `preview` runs the pipeline on the real source into `staging/pr-<n>/` and
-  links a preview catalog. Its data goes when the pull request closes.
+  links a preview catalog. It runs for a pull request from the same
+  repository only, and the comment needs a token that may write to pull
+  requests: a pull request from a fork gets neither. When the pull request
+  closes, its tables leave the `data` branch; earlier commits keep them
+  until the branch is squashed.
 
 Merge it, and the next `refresh` builds the production tables from `main`.
 When an alert issue opens, ask Claude to fix it from the issue's link.
@@ -104,8 +111,9 @@ datasets. Its limits:
 - GitHub refuses files over 100 MB and asks to keep a repository under a
   few GB ([GitHub's limits](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github));
 - each refresh adds a commit. The `data` branch is squashed into one commit
-  after 30 (`SVERIFY_SQUASH_AFTER`, at most 100), and each table keeps 7 days of Delta
-  history (`SVERIFY_KEEP_DAYS`);
+  after 30 (`SVERIFY_SQUASH_AFTER`, at most 100). Older Delta versions of a
+  table are vacuumed every 10 commits, past `SVERIFY_KEEP_DAYS` (7), and its
+  log keeps at least 30 days: a table nobody writes keeps its history;
 - the tables are as public as the repository. A public repository's
   catalog reads the `data` branch's files; a private one's carries a copy.
 
@@ -126,7 +134,11 @@ the sverify container image exists
 ## Stages and credentials
 
 - The pull request branch is staging. `preview` runs in the GitHub
-  environment `staging`, whose credentials write only `staging/`.
+  environment `staging`, whose credentials write only `staging/`. On the
+  `data` branch (the default store) there is one credential for the branch,
+  so the boundary is the folder: `scripts/publish-data.sh` pushes only the
+  stage's folder and fails on a change anywhere else. A bucket store makes
+  the credential the boundary.
 - Merging into `main` is the promotion. `refresh` runs the same code from
   `main` in the environment `production`, the only one that writes the
   production tables. Add required reviewers to `production` to approve

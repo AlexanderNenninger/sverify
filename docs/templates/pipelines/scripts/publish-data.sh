@@ -19,7 +19,29 @@ if [ "$squash_after" -gt 100 ]; then
 fi
 cd _data
 
-git add -A
+# A run writes its own stage's folder (`STAGE`, as lake.yml sets it): a change
+# anywhere else, staged, committed or not, fails the push instead of riding
+# along (#5920). Production also publishes the catalog site, `_data/site`.
+# (A stage with no files, a preview dropped before it ran, matches nothing.)
+paths=("${STAGE:-.}")
+[ "${STAGE:-}" = production ] && paths+=(site)
+if [ -n "${STAGE:-}" ] && git rev-parse -q --verify origin/data >/dev/null; then
+  # NUL-separated: git quotes a name outside plain ASCII otherwise.
+  outside=()
+  while IFS= read -r -d '' file; do
+    inside=false
+    for path in "${paths[@]}"; do
+      case "$file" in "$path"/*) inside=true ;; esac
+    done
+    $inside || outside+=("$file")
+  done < <({ git diff --no-renames --name-only -z origin/data; git ls-files -z --others --exclude-standard; })
+  if [ "${#outside[@]}" -gt 0 ]; then
+    echo "data: changes outside ${paths[*]}:" >&2
+    printf '%s\n' "${outside[@]}" >&2
+    exit 1
+  fi
+fi
+for path in "${paths[@]}"; do git add -A -- "$path" 2>/dev/null || true; done
 if git diff --cached --quiet; then
   echo "data: nothing changed"
   exit 0
