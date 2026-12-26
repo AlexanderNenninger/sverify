@@ -10,8 +10,8 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
   0.12 wrote, and it resumes.
 - `median` and `quantile` of such a number, and a list of them, stop with an
   `UnsupportedError`. The same cast helps.
-- Arithmetic on an integer sum, `t.n.sum() * 0.01`, is `proved_with_checks` where it was
-  `proved`: the check that the sum fits its type covers it.
+- The sum of such a number, `(t.n * 0.1).sum()`, can be `proved_with_checks` where it was
+  `proved`: a check that the decimal sum fits its type runs with it.
 - Two forms are no longer proved, and refused until they are: a constant modulo a column,
   `0.1 % (t.n + 200)`, and the product of two such numbers, `t.n * 0.1 * t.n`, which asks for
   a bound on `n`. The same cast helps, in the modulo of the whole divisor:
