@@ -51,8 +51,9 @@ In the new repository on GitHub:
 
 From then on, `refresh` runs daily ([`refresh.yml`](.github/workflows/refresh.yml)),
 after a check: a failed check stops it before any table is written. A
-transform with `on_unproved="warn"` has opted out of the proof, and its
-table is written. A failed refresh opens an issue labelled `pipeline-alert` that the
+transform with `on_unproved="warn"` and a condition that isn't proved fails
+the check, so it stops the refresh as well; `on_unproved="check"` checks
+the rows as the run goes. A failed refresh opens an issue labelled `pipeline-alert` that the
 next good refresh closes ([`alerts.yml`](.github/workflows/alerts.yml)).
 
 ## A pipeline from your phone
