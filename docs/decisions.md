@@ -2333,6 +2333,8 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | An integer cast to an interval: `n.cast("interval('s')")` | a count past 32 bits: `3000000000` | raises: the SQL casts the count to `INTEGER` first ([IB-22](upstream/bugs/IB-22.json)) | the count's interval: `2000-01-01` plus it is `2095-01-24 05:20:00` | ruling 467 |
 | `as_timestamp("us")` | every input | raises: Ibis's DuckDB compiler refuses the unit ([IB-23](upstream/bugs/IB-23.json)) | the instant in the reference's own unit ([D61](#d61-timestamp-precisions)): `1700000000123456` is `2023-11-14 22:13:20.123456` | ruling 467 |
 | A negative window offset: `rows_window(preceding=3, following=-1)` | every input | raises: the SQL writes `-1 FOLLOWING` ([IB-4](upstream/bugs/IB-4.json)) | the signed offset on the other side, `1 PRECEDING`. `preceding=(3, 1)` runs on both | ruling 467 |
+| `+`, `-`, `*` and `%` of integers with a constant like `0.1`, at the result | a decimal whose nearest double pyarrow's cast misses: `4 + 0.1` | the DECIMAL, which `to_pyarrow` casts to `4.1000000000000005` ([IB-27](upstream/bugs/IB-27.json)) | the double nearest the DECIMAL: `4.1` | ruling 549 |
+| The `mean` of such a number | a mean that rounds differently: 0, 1 and 2 times `0.1` | averages the DECIMAL: `0.09999999999999999` | averages the nearest doubles: `0.1`, up to the engine's summation order ([D35](#d35-engine-summation-orders-are-bounded-sets)) | ruling 549 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
@@ -2394,6 +2396,12 @@ rounding differs from its profile. Row 16 changes no value: `Report.output` stat
 the run returns. Row 20 keeps IB-4's recorded handling, on which two catalogue queries rely
 (amendment A). `tests/test_ibis_d74_rows.py` asserts rows 14 to 19 on both sides, and
 `tests/test_windows.py` row 20.
+
+Amended 2026-12-25 (ruling 549, [#5616](https://github.com/AlexanderNenninger/sverify/issues/5616)):
+rows 21 and 22. Ibis's SQL writes a float constant as a bare `0.1`, a DECIMAL to DuckDB, so its
+arithmetic with integers is exact there and in the frontend. The last digit of the double at the
+result, and of a `mean`, can differ. `tests/test_ibis_exact_constants.py` asserts both rows on
+both sides.
 
 A note, not a row: Ibis's SQL drops `include_null=False` from `first` and `last` over a
 window, so both Ibis on DuckDB and the frontend keep the NULLs there

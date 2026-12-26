@@ -15,10 +15,12 @@ import ibis.expr.operations as ops
 from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.ibis_substrait._base import (
     CONSTANT_FIX,
+    FLOAT_FIX,
     Exprs,
     _sort_key,
     exact,
-    refuse_nested_single,
+    in_doubles,
+    refuse_nested,
     single_fix,
 )
 from sverify.ibis_substrait._constructs import op_construct, op_label
@@ -46,6 +48,7 @@ def measure(x: Exprs, op: Any) -> Json:
             construct=op_construct(op),
             issue=417,
         )
+    op = in_doubles(op)
     distinct = False
     args: list[Json]
     options: list[Json] = []
@@ -92,7 +95,7 @@ def measure(x: Exprs, op: Any) -> Json:
             name = "covar_pop" if op.how == "pop" else "covar_samp"
         args = [x(op.left, dt.float64), x(op.right, dt.float64)]
     elif isinstance(op, ops.ArrayCollect):
-        refuse_nested_single(op, op.arg)
+        refuse_nested(op, op.arg)
         return collect(x, op)
     elif isinstance(op, ops.First | ops.Last | ops.Arbitrary):
         return first_last(x, op)
@@ -265,6 +268,13 @@ def quantile(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"{type(op).__name__.lower()} of {t} {QUANTILE_OF_DECIMAL}; "
             "cast the column to float64 first: x.cast('float64').quantile(q)",
+            construct=op_construct(op),
+        )
+    if exact(op.arg).is_decimal():
+        raise ProducerUnsupported(
+            f"{type(op).__name__.lower()} of a number that DuckDB computes as a decimal "
+            f"{QUANTILE_OF_DECIMAL}",
+            FLOAT_FIX,
             construct=op_construct(op),
         )
     if not (cont or t.is_string() or t.is_date()):
