@@ -89,7 +89,7 @@ def place(path: Path, checked: list[Checked]) -> Plan:
     imports: list[tuple[int, int, str]] = []
     for fix in plan.fixes:
         t = fix.handle
-        call = _decorator(tree, t)
+        call = _decorator(tree, t, path)
         if call is None:
             fix.why = f"no @transform(...) decorator of {fix.transform} in {path.name}"
             continue
@@ -125,8 +125,13 @@ def place(path: Path, checked: list[Checked]) -> Plan:
     return plan
 
 
-def _decorator(tree: ast.Module, t: object) -> ast.Call | None:
+def _decorator(tree: ast.Module, t: object, path: Path) -> ast.Call | None:
+    """The `@transform(...)` of `t` in `path`; None if `t` is defined in
+    another file, whose same-named function here is another transform (#6002)."""
     fn = getattr(t, "fn", None)
+    home = getattr(getattr(fn, "__code__", None), "co_filename", None)
+    if home is not None and Path(home).resolve() != path.resolve():
+        return None
     name = getattr(fn, "__name__", None)
     first = getattr(getattr(fn, "__code__", None), "co_firstlineno", None)
     found: list[tuple[bool, ast.Call]] = []

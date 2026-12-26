@@ -37,7 +37,9 @@ def _fn(path: Path, name: str, nth: int = 0):
     def f(t): ...
 
     f.__name__ = name
-    f.__code__ = f.__code__.replace(co_firstlineno=node.decorator_list[0].lineno)
+    f.__code__ = f.__code__.replace(
+        co_firstlineno=node.decorator_list[0].lineno, co_filename=str(path)
+    )
     return f
 
 
