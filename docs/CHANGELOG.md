@@ -121,8 +121,9 @@ sink with `compact_every` and `vacuum_retention`.
 
 - Run `maintain(vacuum_retention=…)` when no job refreshes the sink. If two jobs write one sink, leave
   `vacuum_retention` out of both.
-- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows, but not for a node with a sum of
-  doubles: there it can raise on a right sink too (the known issue on `refresh(audit=True)` below). To repair it, write
+- `refresh(audit=True)` after a restart raises AuditError if the sink has such rows. For a node with a sum of
+  doubles it can raise on a right sink too: count the rows per group key there instead (the known issue on
+  `refresh(audit=True)` below). To repair it, write
   the node to a new sink, and keep the old table until you have compared the two: the new one has only the rows that
   the sources still hold.
 
