@@ -17,18 +17,18 @@ from sverify.io import DeltaSink, DeltaSource
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
-SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us", tz="UTC"))])
+SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us"))])
 
 
 @sv.transform()
 def recent(t: Any) -> Any:
-    return t.filter(t.ts > ibis.now() - ibis.interval(seconds=2)).select("id")
+    return t.filter(t.ts > ibis.now() + ibis.interval(seconds=-2)).select("id")
 
 
 def at(seconds_ago: float) -> Any:
     from datetime import UTC, datetime, timedelta
 
-    return datetime.now(UTC) - timedelta(seconds=seconds_ago)
+    return (datetime.now(UTC) - timedelta(seconds=seconds_ago)).replace(tzinfo=None)
 
 
 def test_a_row_enters_and_an_old_one_leaves_with_a_later_refresh(tmp_path: Path) -> None:
