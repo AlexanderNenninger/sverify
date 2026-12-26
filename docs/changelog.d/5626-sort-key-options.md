@@ -8,3 +8,5 @@
   Substrait leaves NaN's place in the order open.
 - The checker refuses a Substrait plan that searches a list for a value with `list_contains` or
   `list_position` where either may hold a double. The SQL and Ibis front ends already refused it.
+- Polars and Spark refuse a sort by a list or a struct before the query is written, and the message
+  says why. For a struct on Polars, the error is now a `RouteError`, as it is for a list.

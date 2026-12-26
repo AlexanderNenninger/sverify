@@ -1,7 +1,7 @@
 """A sort on a key that holds a list (#3004) or is a struct (#3098). Polars
 and Spark order a NULL element or field lowest (polars-list-order-2,
-spark-list-order), the reference greatest (#209), so their writers refuse the
-key, as the checker's `Epsilon.mayListKind` does. DuckDB orders as the
+spark-list-order), the reference greatest (#209), so the route refuses the
+key where the checker's `Epsilon.mayListKind` does (#5626). DuckDB orders as the
 reference."""
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def test_polars_refuses_a_struct_key_that_holds_a_list() -> None:
     con = sv.connect()
     kind = pa.struct([("a", pa.list_(pa.int64()))])
     con.put("t", pa.table({"s": pa.array([{"a": [None]}, {"a": [0]}], kind)}))
-    with pytest.raises(sv.errors.UnsupportedError, match="#3004"):
+    with pytest.raises(sv.errors.RouteError, match="#3004"):
         report.run(con, "polars")
 
 
@@ -102,24 +102,22 @@ def struct_table() -> pa.Table:
 @pytest.mark.parametrize("name", list(STRUCT_QUERIES))
 def test_polars_refuses_a_struct_key(name: str) -> None:
     """Polars sorts `{a: 1, b: NULL}` before `{a: 1, b: 2}`: the limit would keep
-    `nullfield`, where the reference keeps `plain` (#3098). The run refuses it: the
-    route has no answer over a struct column, whose type it can't build an empty
-    table of (`empty_inputs`, #4359)."""
+    `nullfield`, where the reference keeps `plain`. The route refuses the key (#3098)."""
     pytest.importorskip("sverify_polars")
     report = sv.verify(STRUCT_QUERIES[name], counterexamples=0)
     con = sv.connect()
     con.put("t", struct_table())
-    with pytest.raises(sv.errors.UnsupportedError, match="#3098"):
+    with pytest.raises(sv.errors.RouteError, match="#3098"):
         report.run(con, "polars")
 
 
 @pytest.mark.parametrize("name", list(STRUCT_QUERIES))
 def test_spark_writes_no_struct_key(name: str) -> None:
-    """Spark's SQL has no struct columns yet (#94), so a struct key never reaches
-    `sort_key` (#3098): the route refuses the plan (#5607). No Spark session."""
+    """The route refuses the key (#3098) before the writer meets the struct column,
+    which Spark's SQL doesn't have yet (#94). No Spark session."""
     pytest.importorskip("sverify_spark")
     report = sv.verify(STRUCT_QUERIES[name], counterexamples=0)
-    with pytest.raises(sv.errors.RouteError, match="#94"):
+    with pytest.raises(sv.errors.RouteError, match="#3098"):
         report.to_sql("spark")
 
 

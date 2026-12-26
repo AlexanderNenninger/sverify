@@ -2,6 +2,7 @@
 (`sverify.sql_lift`)."""
 
 import json
+from subprocess import CalledProcessError
 
 import duckdb
 import ibis
@@ -219,8 +220,9 @@ def test_a_plan_that_searches_a_list_for_a_double_is_refused(name: str, double: 
         types[0]["list"]["type"] = fp64
     if double != "l":
         types[1] = fp64
-    with pytest.raises(Exception, match=f"{name} of a list or a value that may hold a double"):
+    with pytest.raises(CalledProcessError) as raised:
         lean_values(json.dumps(plan))
+    assert f"{name} of a list or a value that may hold a double" in raised.value.stderr
 
 
 def _reads(node: object) -> list[dict]:
