@@ -29,8 +29,8 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
+    content_digest,
     first_line,
-    plan_digest,
     remarked,
 )
 from sverify.io._common import (
@@ -548,7 +548,7 @@ class Sink:
         if done is not None:
             done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
-        pending, self._pending = self._pending, None
+        pending = self._pending
         if (
             pending is not None
             and done is not None
@@ -565,11 +565,10 @@ class Sink:
             engines = [(c.engine, c.engine_version) for c in (done, pending[1])]
             varies = view.reruns_vary or engines[0] != engines[1]
             if varies and not (self.keeps_retired and not self._reads_back()):
-                self._written = self._synced = None
+                self._written, self._synced, self._seen = None, None, done.cursors
             else:
-                self._written, self._last = pending
-                self._synced = _state_key(pending[1])
-            self._seen = done.cursors
+                self._wrote(*pending, done.cursors)
+        self._pending = None
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
@@ -627,11 +626,11 @@ class Sink:
             # another job did, and its rows for the same state may differ.
             own = self._written is not None and self._synced == _state_key(done)
             knows = same and (own or self._takes(view, done))
-            self._written = view.serial if knows else None
-            self._synced = _state_key(done) if self._written is not None else None
-            self._seen = None if self._seen is None else done.cursors
+            seen = None if self._seen is None else done.cursors
+            written, synced = (view.serial, _state_key(done)) if knows else (None, None)
+            self._written, self._synced, self._seen = written, synced, seen
             if same:
-                self._keep(view, contract, None)
+                self._keep(view)
             elif self._kept is not None:
                 # Another writer's rows, which this process cannot read: its
                 # own would be older ones (#4322).
@@ -686,25 +685,28 @@ class Sink:
             # The other writer committed this very state: nothing is left to
             # write, and this refresh reports what the next one would.
             if self._takes(view, now):
-                self._written, self._synced = view.serial, _state_key(now)
-                self._seen = None if self._seen is None else now.cursors
-            self._keep(view, contract, None)
+                seen = None if self._seen is None else now.cursors
+                self._written, self._synced, self._seen = view.serial, _state_key(now), seen
+            self._keep(view)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
-        self._pending = None
         if out is None:
             mode = "overwrite" if change.replace else "update"
             n_in, n_out = change.inserts.num_rows, change.deletes.num_rows
             out = SinkWrite(
                 mode=mode, version=self._version(), contract=contract, inserts=n_in, deletes=n_out
             )
-        self._written = view.serial
-        self._last = contract
-        self._synced = _state_key(contract)
-        self._seen = None if self._seen is None else contract.cursors
-        self._keep(view, contract, change)
+        self._wrote(view.serial, contract, None if self._seen is None else contract.cursors)
+        self._pending = None  # stopped before this, the next refresh finds the commit by it
+        self._keep(view)
         if cause is not None:
             out = replace(out, cause=cause)
         return out
+
+    def _wrote(self, serial: int, contract: Contract, seen: dict[str, Any] | None) -> None:
+        """The sink holds the view's state `serial`, under `contract`. In one
+        statement, since a `KeyboardInterrupt` can come between two (#6089)."""
+        written = serial, contract, _state_key(contract), seen
+        self._written, self._last, self._synced, self._seen = written
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
@@ -733,7 +735,7 @@ class Sink:
             for t, src in view.pipeline.sources.items()
             if t in done.cursors and isinstance(src, Source) and src._state is not None
         }
-        return self._read_apart(done, plan_digest(view.plan, semantics=view.semantics), now)
+        return self._read_apart(done, view.digest, now)
 
     def _reads_back(self) -> bool:
         """Whether a restarted job can read the sink's rows: `DeltaSink` and
@@ -785,33 +787,30 @@ class Sink:
             )
         return self._change_onto(view, source.snapshot(source.latest()).table)
 
-    def _keep(self, view: IncrementalView, contract: Contract, change: SinkChange | None) -> None:
+    def _keep(self, view: IncrementalView) -> None:
         """Hand the written state to the nodes reading the stored node, when
-        they read it from this process."""
+        they read it from this process: the change since the state they have,
+        whichever refresh wrote it."""
         kept = self._kept
         if kept is None:
             return
-        rewritten = change is not None and change.replace
-        if (
-            kept.table is not None
-            and kept.other is None
-            and kept.epoch == contract.epoch
-            and not rewritten
-        ):
-            # The same state; a rewrite at the same epoch (a view that reads
-            # the context, D80) can hold other rows (#4301).
+        at, table, before = (view, view.serial), view.con._arrow[view.name], kept.table
+        if before is None:
+            kept.put(table, None, at)
             return
-        table = view.con._arrow[view.name]
-        before = kept.table
-        retired = view.retired_through is not None and before is not None
-        if retired and change is not None and not change.replace:
+        since = (
+            view.changes_since(kept.at[1]) if kept.at is not None and kept.at[0] is view else None
+        )
+        if since is None:
+            since = self._change_onto(view, before)
+        if not since.num_rows:
+            kept.at, kept.other = at, None
+            return
+        if view.retired_through is not None:
             # The view's rows are its open buckets; the kept table has them all.
             old = weighted(before.cast(table.schema), 1)
-            table = expanded(view.store.consolidated(old, change.change)).cast(table.schema)
-        if change is None or change.replace or kept.table is None:
-            kept.put(contract.epoch, table, None)
-        else:
-            kept.put(contract.epoch, table, (change.inserts, change.deletes))
+            table = expanded(view.store.consolidated(old, since)).cast(table.schema)
+        kept.put(table, split(since), at)
 
 
 _UNREAD = object()
@@ -1104,11 +1103,12 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     """The sources of `view` whose versions count this process's reads, and
     whose digest names what they read: those that can't restore (`Source`
-    without `restore`), or whose cursor can't be recorded."""
+    without `restore`), or whose cursor can't be recorded, and a stored node's
+    table in memory (`_Kept`)."""
     from sverify.io._source import Source
 
     sources = view.pipeline.sources.items()
-    return {t: s for t, s in sources if isinstance(s, Source) and not s._by_cursor()}
+    return {t: s for t, s in sources if isinstance(s, (Source, _Kept)) and not s._by_cursor()}
 
 
 def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract) -> set[str]:
@@ -1193,7 +1193,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
     at_cursor = _at_cursor(view, done, contract)
     versions = view.pipeline.versions
     for t, src in view.pipeline.sources.items():
-        if not isinstance(src, Source):
+        if not isinstance(src, (Source, _Kept)):
             continue
         theirs, ours = done.sources.get(t), contract.sources.get(t)
         if theirs is None or ours is None or theirs < ours:
@@ -1206,11 +1206,9 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
                 continue
         if same and (theirs == ours or not kept):
             continue
-        st = src._state
-        if st is None or st.version != ours or versions.get(t) != ours:
+        if src._number() != ours or versions.get(t) != ours:
             continue
-        src._above(theirs - 1 if same else theirs, keeps=True)
-        versions[t] = st.version
+        versions[t] = src._above(theirs - 1 if same else theirs, keeps=True)
         moved = True
     return view_contract_record(view) if moved else contract
 
@@ -1223,42 +1221,68 @@ class _Write:
 
 class _Kept:
     """A stored node's table as this process wrote it: the source of the
-    nodes reading it when the sink has none. Each write is a version."""
+    nodes reading it when the sink has none. Each write is a version. Another
+    job counts its own, so a sink downstream records `digest` as well (#6086)."""
 
     _forgets = False
 
     def __init__(self, name: str):
         self.name = name
         self.version = 0
-        self.epoch: int | None = None
-        """The epoch of the state it holds."""
+        self.at: tuple[IncrementalView, int] | None = None
+        """The view whose state it holds, and that state's serial."""
         self.table: pa.Table | None = None
         self.log: ChangeLog[_Write] = ChangeLog(KEEP)
         self.other: str | None = None
         """Where another writer's rows are, ahead of this process's: read
         from nowhere until this process writes again."""
+        self._digest: str | None = None
 
-    def put(self, epoch: int, table: pa.Table, change: tuple[pa.Table, pa.Table] | None) -> None:
-        """The next version: `table`, which `change` (inserts, deletes) made
-        from the last, or which replaces it (None)."""
-        self.version += 1
-        self.epoch, self.table, self.other = epoch, table, None
-        if change is None:
-            self.log.reset(self.version)
-        else:
-            self.log.add(self.version, _Write(*change))
+    @property
+    def digest(self) -> str | None:
+        """The content digest of the table, computed once a node reads it."""
+        if self._digest is None and self.table is not None:
+            self._digest = content_digest(self.table)
+        return self._digest
+
+    def _by_cursor(self) -> bool:
+        return False
+
+    def _number(self) -> int:
+        """The version it holds now (`Source._number`)."""
+        return self.version
+
+    def put(
+        self,
+        table: pa.Table,
+        change: tuple[pa.Table, pa.Table] | None,
+        at: tuple[IncrementalView, int],
+    ) -> None:
+        """The next version: `table`, the state `at`, which `change` (inserts,
+        deletes) made from the last, or which replaces it (None). It takes
+        effect in one statement, as an interrupt can come between two."""
+        version = self.version + 1
+        log = (
+            self.log.emptied(version) if change is None else self.log.plus(version, _Write(*change))
+        )
+        self._digest = None  # first, so that no new rows ever have an old digest
+        self.version, self.log, self.table, self.at, self.other = version, log, table, at, None
 
     def _resume_after(self, version: int, cursor: object = None, digest: object = None) -> None:
         """Number the versions above `version`, which a sink downstream
         recorded in an earlier process (`sverify.io.Source._resume_after`;
         a stored node records no cursor)."""
-        if self.version > version:
-            return
         if self.table is None:
-            self.version = version
+            self.version = max(self.version, version)
         else:
-            self.version = version + 1
-            self.log.add(self.version, _Write(None, None))
+            self._above(version)
+
+    def _above(self, version: int, *, keeps: bool = True) -> int:
+        """Number the table `version + 1`, if it is not above (`Source._above`)."""
+        if self.version <= version:
+            log = self.log.plus(version + 1, _Write(None, None))
+            self.version, self.log = version + 1, log
+        return self.version
 
     def ahead(self, location: str) -> None:
         """Another writer committed newer rows to `location` than this

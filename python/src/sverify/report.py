@@ -856,7 +856,8 @@ class Report:
     and up to the member of each class of doubles (`-0.0` and `0.0`; every
     NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group
     key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of
-    a class, which leaves the result determined. False when rows may tie in
+    a class, which leaves the result determined (up to the class: two runs
+    may give `-0.0` for `0.0`, or another NaN). False when rows may tie in
     the ORDER BY of a window or of an ordered aggregate (`first`, `last`,
     `group_concat`; without an `order_by` every row ties), when a `LIMIT`
     takes rows that tie in its `ORDER BY` or has none, when an expression
@@ -1376,7 +1377,8 @@ class Report:
         """The verified plan as SQL whose meaning is the proof's, in
         `dialect`.
 
-        The SQL keeps every run-time check, as `run` does. Under the default
+        The SQL computes the proved plan; the checks `run` makes on the data first
+        are left to you (see Returns). Under the default
         observation (`rows="multiset"`) a window over ties is written with its
         own sort keys alone for every dialect: which tied row gets which number
         is open in the portable semantics, so any engine's choice is allowed, and
@@ -1409,11 +1411,12 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with. It starts with a comment for each condition that
-            `run` checks on the data before the plan and that this SQL leaves
-            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
-            proved rows only where no group lies within its bound of the
-            threshold (`docs/float-bounds.md`).
+            verified with. It keeps the checks written into the query, such
+            as integers at their declared width. It leaves to you the
+            preconditions, for which it writes no comment, and the margin
+            checks, each with a comment at its start: a `HAVING` on a `SUM`
+            or `AVG` of doubles keeps the proved rows only where no group
+            lies within its bound of the threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -4096,7 +4099,11 @@ def condition_query(table: Transform, cond: Condition, semantics: str = "portabl
     """A query selecting one condition column from a table or transformation:
     SQL for a SQL condition on a SQL transformation, an Ibis expression
     otherwise (a SQL condition on an Ibis table is a SQL model over it, with
-    `semantics`)."""
+    `semantics`; an inferred bound needs no SQL reader, `Inferred.over`)."""
+    if isinstance(cond, Inferred) and isinstance(table, ir.Table):
+        bound = cond.over(table)
+        if bound is not None:
+            return table.select(c=bound)
     if isinstance(cond, str):
         # Not `str.format`: a regular expression's `{8}` is no placeholder.
         select = f'SELECT ({cond}) AS "c" FROM '
@@ -4171,7 +4178,9 @@ def violations(
         assert isinstance(q, ir.Table)  # an Ibis table's condition query is Ibis
         broken = q.filter(~q.c.fill_null(False))
         broken = broken.aggregate(n=broken.count())
-        plan = written_plan(plan_json(con, broken, semantics))
+        # An inferred bound is read as its SQL would be.
+        under = _read_under(cond, semantics) if isinstance(cond, Inferred) else semantics
+        plan = written_plan(plan_json(con, broken, under))
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)

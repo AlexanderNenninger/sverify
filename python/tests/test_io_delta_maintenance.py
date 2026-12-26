@@ -12,7 +12,7 @@ from deltalake.table import TableOptimizer
 import sverify as sv
 from _pipelines import doubled, make_orders, orders_table, paid, recomputed, rows
 from sverify.io import DeltaSink, DeltaSource
-from sverify.io.delta import METADATA_KEY
+from sverify.io.delta import METADATA_KEY, _last_commit
 
 
 @sv.transform()
@@ -254,7 +254,7 @@ def test_maintain_keeps_a_record_older_than_the_log_s_retention(tmp_path, before
         grow(src, 1)
         stored.refresh()
     uri = str(tmp_path / "big")
-    own = DeltaSource(uri)._record_version()
+    own = _last_commit(DeltaTable(uri)).walked[-1]["version"]
     if before == "another writer's":
         DeltaTable(uri).optimize.compact()
         vacuum(uri)
