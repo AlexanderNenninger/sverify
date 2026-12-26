@@ -73,7 +73,7 @@ sverify-dbt check . --selectors
 dbt build --exclude selector:sverify_proved
 ```
 
-A proved test holds on every run whose inputs pass their tests, as long as DuckDB computes as its profile states ([what is trusted](trusted-base.md)).
+A proved test holds on every run whose inputs pass their tests, as long as the project's engine (DuckDB here) computes as its profile states ([what is trusted](trusted-base.md)). Under Spark's profile a test the portable route proves can stay unproved where Spark's profile leaves an option of the model open, with the reason `profile_open` ([adapters](dbt-reference.md#adapters)).
 
 The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
 
@@ -86,7 +86,7 @@ The selector holds for the SQL it was checked against, and only in a build that 
 
 ## Add the tests that let it prove more
 
-Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write the file, pass `--output FILE`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
+Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write it to a file, use the shell: `sverify-dbt suggest . > suggested.yml`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
 
 ```bash
 # skip: needs a dbt project
@@ -108,7 +108,7 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 | `--fail-on` | When to exit 1: `contract` (the default), `unproved`, `refused` or `never`; see below |
 | `--target-path` | The target directory, if not `target` |
 
-`suggest` takes `--select`, `--target-path` and `--output`.
+`suggest` takes `--select` and `--target-path`.
 
 ### Exit codes
 

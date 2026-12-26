@@ -2,8 +2,10 @@
 upstream result is proved from the upstream contract, never checked on data."""
 
 from datetime import datetime
+from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 from ibis import _
 
@@ -11,7 +13,13 @@ import sverify as sv
 from _pipelines import bound_orders, spy_on
 from sverify.conditions import label, range_conditions
 from sverify.contracts import _NO_OVERFLOW, provenance
-from sverify.errors import CompositionError, PreconditionError, VerificationError
+from sverify.errors import (
+    CompositionError,
+    PreconditionError,
+    UnprovedWarning,
+    VerificationError,
+)
+from sverify.io import StaticSource
 from sverify_dev.examples import orders
 
 #: What a step hands on of `amount` beside its `ensures` (`Provenance.ranges`).
@@ -303,6 +311,26 @@ def test_a_computed_timestamp_is_not_taken_to_lie_in_the_calendar():
     assert prov is not None and prov.unproved_links == []
 
 
+@pytest.mark.parametrize("ts", ["timestamp", "date", "string"])
+@pytest.mark.parametrize("mode", ["error", "warn", "check"])
+def test_a_missing_guarantee_is_named_beside_a_timestamp(mode, ts):
+    """#5910: a calendar column of the producer's changes nothing about the error."""
+    events = ibis.table({"ts": ts, "v": "int64"}, name="events")
+    first = sv.transform()(lambda events: events.select("ts", "v"))
+    second = sv.transform(requires={"rows": [_.v >= 0]}, on_unproved=mode)(
+        lambda rows: rows.select("v")
+    )
+    if mode == "warn":
+        with pytest.warns(UnprovedWarning, match=r"needs \(_\.v >= 0\)") as w:
+            assert second(first(events)).columns == ("v",)
+        said = str(w[0].message)
+    else:
+        with pytest.raises(CompositionError, match=r"needs \(_\.v >= 0\)") as e:
+            second(first(events))
+        said = str(e.value)
+    assert "calendar" not in said
+
+
 def test_a_timestamp_with_a_time_zone_composes_as_a_plain_one():
     """#4475 X7 for `timestamp('UTC')`: the checker gives a timestamp with a
     time zone no range by its type, so a link asks no calendar of it, and a
@@ -379,8 +407,6 @@ def _ids(u):
 def _amounts():
     import pyarrow as pa
 
-    from sverify.io import StaticSource
-
     return StaticSource(pa.table({"id": [1, 2], "amount": [30, 30]}), name="t")
 
 
@@ -434,8 +460,47 @@ def test_a_projection_over_an_engines_open_option_is_not_determined(semantics, s
     assert ids.report is not None and ids.report.deterministic and not ids.report._own_open
     assert view_contract(result).deterministic is same
     # The same through nodes, whose view the store reads.
-    from sverify.io import StaticSource
-
     rows = pa.table({"id": [1, 2], "x": [0.5, 1.5]})
     node = StaticSource(rows, name="t").pipe(smallest).pipe(ids)
     assert view_contract(node._query()._expr).deterministic is same
+
+
+@pytest.mark.parametrize("requires", [None, {"t": [_.n >= 0, _.n < 1000]}])
+@pytest.mark.parametrize("node", [False, True])
+def test_a_transform_that_only_calls_others(requires, node):
+    """#5234: its own body reads no table, and a condition on its input raised a
+    `KeyError`."""
+
+    @sv.transform(ensures=[sv.unique("g")])
+    def counts(t):
+        return t.group_by("g").aggregate(n=t.count())
+
+    @sv.transform()
+    def many(c):
+        return c.filter(c.n > 1)
+
+    @sv.transform(requires=requires)
+    def busy(t):
+        return many(counts(t))
+
+    def source(rows: pa.Table) -> Any:
+        if node:
+            return StaticSource(rows, name="t")
+        con = sv.connect()
+        con.put("t", rows)
+        return con.table("t")
+
+    rows = pa.table({"g": [1, 1, 2], "n": [3, 4, 5]})
+    result: Any = busy(source(rows))
+    assert busy.report is not None and busy.report.verdict == sv.Verdict.PROVED
+    if node:
+        result.refresh()
+        assert result.to_arrow().to_pylist() == [{"g": 1, "n": 2}]
+    bad = pa.table({"g": [1], "n": [1000]})
+    if requires is None:
+        busy(source(bad))
+        return
+    with pytest.raises(PreconditionError, match="n < 1000"):
+        result = busy(source(bad))
+        if node:
+            result.refresh()

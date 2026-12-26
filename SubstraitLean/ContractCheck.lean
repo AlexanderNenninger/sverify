@@ -179,10 +179,7 @@ def typeEnv : Nat → Json → AVal
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
 
-def schemaEnv (schema : Json) : List AVal :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (typeEnv 8)
-  | none => []
+def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
 /-- A type without its `typeVariationReference`s, which sverify doesn't read
 and producers may leave out or spell `0`. -/
@@ -193,10 +190,7 @@ partial def dropVariations : Json → Json
   | j => j
 
 /-- A `baseSchema`'s column types, each with its nullability. -/
-def schemaTypes (schema : Json) : List Json :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map dropVariations
-  | none => []
+def schemaTypes (schema : Json) : List Json := (columnTypes schema).map dropVariations
 
 /-- A `baseSchema`'s column types, each with its nullability, and its column
 names: what two reads of one table must agree on (#3604). The names too
@@ -330,7 +324,7 @@ def _root_.Substrait.Infer.Bounds.json (b : Infer.Bounds) : Json :=
   Json.mkObj [("needs",
       Json.arr (b.needs.map need ++ b.nes.map needNe ++ b.notNull.map needNotNull ++
         b.text.map needText).toArray),
-    ("split", Lean.toJson b.split),
+    ("split", Lean.toJson b.split), ("lambdas", Lean.toJson b.lambdas),
     ("why", match b.why with | some w => Lean.toJson w | none => .null)]
 
 structure Report where
@@ -625,8 +619,11 @@ def Report.json (r : Report) : Json :=
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
-        ("bound", match r.bounds.find? (fun (i', e', _) => i' == i && e' == e) with
-          | some (_, _, b) => b.json
+        -- A column's bound before an element's, which reads the same in a list (#5664).
+        ("bound",
+          let bs := r.bounds.filterMap fun (i', e', b) => if i' == i && e' == e then some b else none
+          match (bs.find? (·.lambdas == 0)).or bs.head? with
+          | some b => b.json
           | none => .null)]).toArray),
     ("inferred", Json.arr (r.inferred.map need ++ r.inferredNes.map needNe ++
       r.inferredNotNull.map needNotNull ++ r.inferredText.map needText).toArray),

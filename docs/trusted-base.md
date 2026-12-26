@@ -69,6 +69,14 @@ translation numbered a left join's input and read it twice, and the two
 reads could number the rows differently
 ([#3072](https://github.com/AlexanderNenninger/sverify/issues/3072)).
 
+Snowflake's written SQL is tested, not proved. `Engine.snowflake_sound` is
+about the plan its lowering writes, and the `sverify-snowflake` package's
+writer doesn't take its SQL from that lowering yet
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). A
+Snowflake row becomes `proved` again only where the lowering has an entry for
+it that the soundness theorem covers, and the SQL that runs is taken from that
+entry.
+
 ## Kernel-checked
 
 This table lists the top-level theorems and what each rests on beyond Lean's
@@ -135,6 +143,7 @@ What a test checks and no proof does.
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
 | The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
+| Each commit of a refresh is decided against the record it replaces, which `Refresh.Sources.forward` assumes: a write fails where the sink's record is no longer the one that was read. `Sink._commit` decides as `Refresh.next` for one source and as `Refresh.Sources.order` for several | `python/tests/test_io_delta_race.py` and `python/tests/test_io_iceberg_race.py`: `test_an_older_write_does_not_land_on_a_newer_state`; `python/tests/test_refresh_next.py`: `test_commit_decides_as_next`, `test_commit_decides_as_order_over_two_sources` |
 | Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). With the open buckets, these rows are a full recompute over every row the source received, less the deletes at or after the watermark: `Retention.expiry_sound` proves it for one batch, and repeating it over a stream of batches is trusted. A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. `Retention.final_stable` proves over a stream without expiries that the rows of a final bucket don't change. No Lean theorem states the other claims over a stream | `python/tests/test_retention.py`: `test_retention_matches_a_full_recompute`, `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
 ### Renderings
@@ -580,9 +589,31 @@ Sverify's words claim no more than these theorems give
   orders it greatest. So their writers refuse a sort key that holds a list:
   in an `ORDER BY`, a window's order or an ordered aggregate
   ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)).
-  Under `semantics="polars"`, `"spark"` or `"substrait"`, the order of lists
-  is not the portable profile's. There the checker proves nothing of such a plan
-  (`Epsilon.listSortKey`).
+
+- The options of a sort key's order. The core sorts by one fixed order, `Value.le`,
+  under every table, so no theorem has a hypothesis on how a profile orders NaN
+  and the zeros of a double key, or a NULL element of a list key. The hypotheses
+  of the statements are the options in `Rel.reads`. For a sort, those are where
+  NULL keys go and `clustered`. The checker adds a condition of its own by the
+  kinds of the keys (`Epsilon.sortKeyReads`): `nan_order` and `zero_sign` where a
+  key may hold a double, and `list_null_order` where it may hold a list or a
+  struct. A key of unknown kind counts as both. The condition only withholds
+  verdicts: the report names these options among those the plan depends on, and
+  under a profile whose table differs from the portable one at any of them, the
+  checker proves nothing of the plan. That is so for lists under
+  `semantics="polars"` and `"spark"`, and for doubles and lists under
+  `"substrait"`.
+
+- How an engine orders two lists. `<`, `GREATEST` and `LEAST` give the core's one
+  answer under every table, NULL where a NULL element decides the order, and no
+  theorem has a hypothesis on it. The checker adds the condition by the kinds of
+  the arguments (`Epsilon.kindReads`): `list_null_order`, in the group
+  `list.order`, where both may be lists or structs
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)). It
+  withholds verdicts as a sort key's does. No engine's own `<` is the portable
+  one, so under `"duckdb"`, `"polars"`, `"spark"` and `"substrait"` the checker
+  proves nothing of a plan that compares lists. Under the portable semantics
+  DuckDB's writer spells the comparison out (`list_lt`).
 
 - The size hypothesis. It bounds three sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's
@@ -854,7 +885,7 @@ Sverify's words claim no more than these theorems give
   (`content_digest`). A restarted job whose first read has an equal digest
   resumes from the sink, and sverify trusts that the contents are the same. The
   digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
-  hashes of the rows. Different contents can share that sum, which is unlikely
+  hashes of the rows, each with the text of its lists and structs. Different contents can share that sum, which is unlikely
   by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
   against someone who builds rows to collide. A different digest only costs a
   recompute.

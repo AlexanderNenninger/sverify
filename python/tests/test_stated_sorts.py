@@ -287,12 +287,13 @@ def test_read_tables_lists_each_table_once_in_the_plans_order():
     assert read_tables(plan) == ["s.b", "a"]
 
 
-@pytest.mark.slow
-def test_ibis_describe_of_a_wide_table_runs(con):
-    """Ibis's `test_table_describe_large`, whose plan the recursive walk
-    overflowed on (#2760): 129 columns, one union branch each."""
+def test_ibis_describe_runs(con):
+    """Ibis's `describe()`, one union branch per column. A table of 129 columns
+    once overflowed the recursive plan walk (#2760): the depth is
+    `test_a_plan_deeper_than_pythons_stack_is_read`'s and
+    `test_deep_plans.py::test_a_union_of_a_thousand_inputs_runs`'s."""
     import sverify as sv
 
-    t = ibis.memtable({f"col_{i}": [0, 1] for i in range(129)})
+    t = ibis.memtable({f"col_{i}": [0, 1] for i in range(4)})
     report = sv.verify(t.describe(), on_inferred="warn")
-    assert report.run(con, "duckdb").num_rows == 129
+    assert report.run(con, "duckdb").num_rows == 4

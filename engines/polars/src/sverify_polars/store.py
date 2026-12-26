@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify import _plan_read
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import (
@@ -34,7 +33,7 @@ from sverify.engines.parts import (
     part_files,
     probed_footer_type,
 )
-from sverify.engines.plan import function_names
+from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -295,7 +294,7 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
         # polars-elem-rounding: a power by a column has other last digits where
         # one row is computed alone than where many are.
         fns = function_names(plan, Unsupported)
-        for node in _plan_read.objects(plan.get("relations", [])):
+        for node in objects(plan.get("relations", [])):
             call = node.get("scalarFunction")
             if not isinstance(call, dict):
                 continue
@@ -303,7 +302,7 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
             out = call.get("outputType") or {}
             if name != "power" or (sig and not sig.startswith("fp")) or "i64" in out:
                 continue
-            exponent = _plan_read.objects(call.get("arguments", [])[1:])
+            exponent = objects(call.get("arguments", [])[1:])
             if any("selection" in x or "subquery" in x for x in exponent):
                 raise Unsupported(
                     "power(x, y) of doubles, where the exponent y isn't a constant: Polars "
