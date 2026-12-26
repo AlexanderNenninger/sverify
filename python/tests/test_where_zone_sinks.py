@@ -16,7 +16,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import incremental
-from sverify.io import DeltaSink, DeltaSource
+from sverify.io import DeltaSink, DeltaSource, Source
 
 pytest.importorskip("deltalake")
 import deltalake  # noqa: E402
@@ -218,6 +218,60 @@ def test_a_node_with_final_buckets_whose_rows_the_source_expired_stops_and_keeps
     held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
     with pytest.raises(SinkKept):
         _hourly(src, out).refresh()
+    assert _version(out) == before
+    assert deltalake.DeltaTable(out).to_pyarrow_table().equals(held)
+
+
+class _Events(Source):
+    """A source of its own that forgets rows: events are purged without a delete."""
+
+    def __init__(self, rows: dict[int, int]) -> None:
+        super().__init__("events", assumes="k only grows")
+        self.rows = rows
+
+    def _since(self, k: Any) -> pa.Table:
+        ks = [x for x in sorted(self.rows) if k is None or x > k]
+        return pa.table({"k": pa.array(ks, pa.int64()), "v": pa.array([self.rows[x] for x in ks])})
+
+    def read(self, since: Any) -> Any:
+        from sverify.io import Batch
+
+        new = self._since(since)
+        return Batch(table=new, cursor=max(new["k"].to_pylist(), default=since))
+
+    def restore(self, cursor: Any) -> Any:
+        table = self._since(None)
+        return table.filter(pa.array([k <= cursor for k in table["k"].to_pylist()]))
+
+
+def test_a_node_that_also_reads_a_source_that_forgets_rows_stops(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ruling 573 Q1 asks whether a source of the node forgets rows, not whether that source has
+    the `where`: a node over a `where` and a source of its own that purged rows stops too."""
+    from sverify.nodes import SinkKept
+
+    out = str(tmp_path / "out")
+    events = _Events({k: k for k in range(1, 7)})
+
+    def node() -> Any:
+        @sv.transform(ensures=[_.id > 0], requires={"t": [_.id > 0], "events": [_.k > 0]})
+        def joined(t: Any, events: Any) -> Any:
+            return t.join(events, t.id == events.k).select("id", "v")
+
+        return (
+            DeltaSource(source, name="t", where=WHERE)
+            .pipe(joined, events=events)
+            .write(DeltaSink(out))
+        )
+
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(node())
+    held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
+    events.rows = {k: v for k, v in events.rows.items() if k > 2}  # the source purged k = 1, 2
+    with pytest.raises(SinkKept):
+        node().refresh()
     assert _version(out) == before
     assert deltalake.DeltaTable(out).to_pyarrow_table().equals(held)
 
