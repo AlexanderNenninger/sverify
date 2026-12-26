@@ -293,6 +293,10 @@ again. A node that can't be computed again, since it dropped final time buckets
 or its source no longer has the old rows, stops with a message instead, so keep
 the test as narrow as its reason allows.
 
+If the fix changed one engine's results alone, `MEANING_ENGINES` names that
+engine, and a node that runs on another resumes. The engine stays out of the
+digest, so moving a node between engines doesn't change its plan.
+
 The test may err only towards yes. Count every function whose result the change
 can move, also one that the model or a writer computes through the changed one,
 and say why in one line. Leave the test out where that line can't be written:

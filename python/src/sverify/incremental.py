@@ -1135,9 +1135,17 @@ writer computes through the changed one, with one line of reason. An entry
 without a test moves every plan, the safe default. A test is fixed once
 released: a yes that became a no would give a stored node a digest that no
 prefix of its changes has. A correction is a new entry with its own test
-(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). The engine that wrote a
-sink is no part of a test: a record names the last one, and a determined view
-resumes across engines (`IncrementalView._engine_change`)."""
+(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). No engine is
+part of a test, since it is hashed into the plan's digest: the engines whose
+results a fix changed are in `MEANING_ENGINES`."""
+
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",)}
+"""For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
+one that isn't listed changed every engine's. A view that runs on another
+engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
+amendment C). The engine that wrote a sink isn't asked: a record names only
+the last one, and a determined view resumes across engines
+(`IncrementalView._engine_change`)."""
 
 
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
@@ -1180,11 +1188,11 @@ def marked(text: str, plans: Iterable[str]) -> str:
     return json.dumps([*json.loads(text), *moved]) if moved else text
 
 
-def remarked(
+def marks_between(
     stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
-) -> str | None:
-    """Why the conditions that a record `stored` differ from those of `now`, if
-    only by the entries that `marked` adds; None if a condition changed."""
+) -> set[str] | None:
+    """The entries that `marked` adds by which the conditions that a record
+    `stored` differ from those of `now`; None if a condition changed."""
     entries: set[str] = set()
 
     def plain(conds: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
@@ -1199,10 +1207,20 @@ def remarked(
                 out.setdefault(table, {})[json.dumps(rest)] = policy
         return out
 
-    if plain(stored) != plain(now) or not entries:
+    if plain(stored) != plain(now):
         return None
-    what = sorted({e.rsplit(" ", 1)[1] for e in entries})
-    return f"sverify changed what a condition that sets rows aside computes ({', '.join(what)})"
+    return {e.rsplit(" ", 1)[1] for e in entries}
+
+
+def remarked(
+    stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> str | None:
+    """Why the conditions that a record `stored` differ from those of `now`, if
+    only by entries (`marks_between`); None if a condition changed."""
+    if not (entries := marks_between(stored, now)):
+        return None
+    what = ", ".join(sorted(entries))
+    return f"sverify changed what a condition that sets rows aside computes ({what})"
 
 
 def plan_digest(
@@ -2263,7 +2281,15 @@ class IncrementalView:
             # (#4465, #4475).
             return False
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
-        return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+        return bool(unseen) and not any(can_move(c, self.plan) for c in self._changed_here(unseen))
+
+    def _changed_here(self, entries: Iterable[str]) -> list[str]:
+        """Those of `entries` whose fix changed what the engine that this view
+        runs on gives (`MEANING_ENGINES`)."""
+        from sverify.routes import engine_name
+
+        engine = engine_name(self.engine)
+        return [c for c in entries if engine in MEANING_ENGINES.get(c, (engine,))]
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2280,12 +2306,22 @@ class IncrementalView:
         )
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it across
-        changes of meaning (`_resumes_unchecked`): a sink compares digests to
-        tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
-            return record
-        return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
+        """`record` as this release would have written it, where this view
+        resumes on it across changes of meaning: they changed another engine's
+        results (`_changed_here`), or nothing says that they moved the rows
+        (`_resumes_unchecked`). A sink compares the plan's digest and the
+        conditions to tell whether it holds this view's state."""
+        unseen = unseen_changes(record.plan, self.plan, self.semantics)
+        if unseen and (
+            not self._changed_here(unseen) or self._resumes_unchecked(record, keeps_retired)
+        ):
+            record = replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
+        if record.conditions:
+            now = self.set_aside()[0]
+            marks = marks_between(record.conditions, now)
+            if marks and not self._changed_here(marks):
+                record = replace(record, conditions=now)
+        return record
 
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
@@ -2293,15 +2329,17 @@ class IncrementalView:
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
+        stored = self._as_now(stored, stored.keeps_retired)
         unseen = unseen_changes(stored.plan, self.plan, self.semantics)
-        if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
+        if unseen is None or unseen:
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
                     f"the plan was verified under semantics={stored.semantics!r}, "
                     f"and is now under semantics={self.semantics!r}"
                 )
             if unseen:
-                return f"sverify changed what this plan computes ({', '.join(unseen)})"
+                what = ", ".join(self._changed_here(unseen))
+                return f"sverify changed what this plan computes ({what})"
             now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
                 return "the plan changed"
