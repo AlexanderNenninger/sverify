@@ -12,7 +12,7 @@ from _engines import DUCKDB_POLARS
 from sverify._plan_read import without_last
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.incremental import plan_digest, unseen_changes
+from sverify.incremental import MEANING_CHANGES, plan_digest, unseen_changes
 from sverify.io import DeltaSink, from_query
 
 
@@ -78,6 +78,20 @@ def test_another_query_is_another_plan(name: str) -> None:
     for other, expr in _plans({}, {}).items():
         same = unseen_changes(_digest(expr)[1], plan, "portable") is not None
         assert same == (other == name), other
+
+
+@pytest.mark.parametrize("more", [{}, {"note": "string"}])
+@pytest.mark.parametrize("landed", range(len(MEANING_CHANGES) + 1))
+def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -> None:
+    """Also for a record of an earlier release: one that stored the columns of
+    a reordered table swapped (#5712) is computed again."""
+
+    def plan(*names: str) -> str:
+        t = ibis.table({**dict.fromkeys(names, "int64"), **more}, name="t")
+        return written_plan(to_substrait_json(t.select("x", "y")))
+
+    before = plan_digest(plan("x", "y"), MEANING_CHANGES[:landed])
+    assert unseen_changes(before, plan("y", "x"), "portable") is None
 
 
 @pytest.mark.parametrize(
