@@ -26,12 +26,18 @@ cd _data
 paths=("${STAGE:-.}")
 [ "${STAGE:-}" = production ] && paths+=(site)
 if [ -n "${STAGE:-}" ] && git rev-parse -q --verify origin/data >/dev/null; then
-  allowed=$(printf '%s/\n' "${paths[@]}" | paste -sd'|' -)
-  outside=$({ git diff --no-renames --name-only origin/data; git ls-files --others --exclude-standard; } \
-    | grep -v -E "^($allowed)" || true)
-  if [ -n "$outside" ]; then
+  # NUL-separated: git quotes a name outside plain ASCII otherwise.
+  outside=()
+  while IFS= read -r -d '' file; do
+    inside=false
+    for path in "${paths[@]}"; do
+      case "$file" in "$path"/*) inside=true ;; esac
+    done
+    $inside || outside+=("$file")
+  done < <({ git diff --no-renames --name-only -z origin/data; git ls-files -z --others --exclude-standard; })
+  if [ "${#outside[@]}" -gt 0 ]; then
     echo "data: changes outside ${paths[*]}:" >&2
-    echo "$outside" >&2
+    printf '%s\n' "${outside[@]}" >&2
     exit 1
   fi
 fi

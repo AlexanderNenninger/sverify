@@ -559,7 +559,7 @@ def _publish(tmp_path, stage, change):
         text=True,
         check=False,
     )
-    held = run("git", "ls-tree", "-r", "--name-only", "data", cwd=remote).stdout.split()
+    held = run("git", "ls-tree", "-r", "-z", "--name-only", "data", cwd=remote).stdout.split("\0")
     return done.returncode, held
 
 
@@ -569,10 +569,12 @@ def test_publish_data_writes_only_its_stage(tmp_path):
 
     def production(d):
         (d / "production/gdp/b").write_text("2")
+        (d / "production/größe").mkdir()
+        (d / "production/größe/a").write_text("2")  # a name outside plain ASCII
         (d / "site/index.html").write_text("2")
 
     code, held = _publish(tmp_path / "a", "production", production)
-    assert code == 0 and "production/gdp/b" in held
+    assert code == 0 and "production/gdp/b" in held and "production/größe/a" in held
 
     def stray(d):
         (d / "staging/pr-7/gdp/b").write_text("2")
