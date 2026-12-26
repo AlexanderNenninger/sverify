@@ -161,3 +161,43 @@ def test_the_command_line_refuses_the_order(tmp_path, capsys) -> None:
         out = capsys.readouterr()
         assert got == code, out
         assert ("orders an ENUM" in out.out + out.err) == bool(code)
+
+
+#: Queries over the text of an `ENUM`, whose SQL ordered it by position (#5657).
+CAST_TO_TEXT = [
+    "SELECT a, CAST(s AS VARCHAR) < CAST(s2 AS VARCHAR) AS r FROM t",
+    "SELECT a, s BETWEEN s2 AND 'mid' AS r FROM t",
+    "SELECT max(CAST(s AS VARCHAR)) AS r FROM t",
+    "SELECT a FROM t ORDER BY CAST(s AS VARCHAR), a LIMIT 2",
+    "SELECT a, CAST(l AS VARCHAR[])[1] < CAST(l AS VARCHAR[])[2] AS r FROM t",
+]
+
+
+@pytest.mark.parametrize("declared", [True, False], ids=["type names", "Ibis table"])
+@pytest.mark.parametrize("query", CAST_TO_TEXT)
+def test_to_sql_reads_an_enum_as_the_text_that_was_proved(query: str, declared: bool) -> None:
+    con = ibis.duckdb.connect()
+    raw = con.con
+    raw.execute(f"CREATE TABLE t(a BIGINT, s {LEVEL}, s2 {LEVEL}, l {LEVEL}[])")
+    raw.execute(
+        "INSERT INTO t VALUES (1, 'low', 'mid', ['low', 'mid']), "
+        "(2, 'mid', 'high', ['mid', 'high']), (3, 'high', 'low', ['high', 'low'])"
+    )
+    types = {"a": "BIGINT", "s": LEVEL, "s2": LEVEL, "l": f"{LEVEL}[]"}
+    report = sv.verify(query, tables={"t": types if declared else con.table("t")})
+    assert report.verdict == sv.Verdict.PROVED
+    want = sorted(raw.execute(query).fetchall())
+    for optimize in (False, True):
+        sql = report.to_sql("duckdb", optimize=optimize)
+        assert sorted(raw.execute(sql).fetchall()) == want, sql
+
+
+def test_to_sql_casts_no_other_column() -> None:
+    query = "SELECT a, v FROM t WHERE v < 'mid'"
+    text = sv.verify(query, tables={"t": {"a": "BIGINT", "v": "VARCHAR"}}).to_sql("duckdb")
+    with_enum = {"a": "BIGINT", "v": "VARCHAR", "s": LEVEL}
+    assert "CAST(" not in text
+    assert "CAST(" not in sv.verify(query, tables={"t": with_enum}).to_sql("duckdb")
+    # The SQL is kept by plan, and the same plan over an ENUM needs the cast.
+    enum = sv.verify(query, tables={"t": {"a": "BIGINT", "v": LEVEL}}).to_sql("duckdb")
+    assert 'CAST("v" AS VARCHAR)' in enum
