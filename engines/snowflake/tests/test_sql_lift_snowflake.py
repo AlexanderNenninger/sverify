@@ -316,6 +316,8 @@ REFUSED: dict[str, tuple[str, str]] = {
         "orders boolean",
     ),
     "a sum of a scaled number": ("SELECT SUM(amount) AS s FROM orders", "not read"),
+    "COUNT of two columns": ("SELECT COUNT(id, cust) AS n FROM orders", "several arguments.*IFF"),
+    "FOR UPDATE": ("SELECT id FROM orders FOR UPDATE", "FOR UPDATE"),
     "FILTER": ("SELECT COUNT(*) FILTER (WHERE flag) AS n FROM orders", "not read"),
     "a semi join": ("SELECT o.id FROM orders o SEMI JOIN cust c ON o.id = c.id", "SEMI JOIN"),
     "EXCEPT ALL": ("SELECT cust FROM orders EXCEPT ALL SELECT id FROM cust", "no EXCEPT ALL"),
@@ -431,8 +433,25 @@ def test_the_front_end_is_not_registered() -> None:
 def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     """A cast to `NUMBER` has scale 0, but a column listed as one may have any (F577).
     The refusal says what to write."""
-    with pytest.raises(Unsupported, match=r"the column c of t is .*`data_type: number\(12,2\)`"):
+    with pytest.raises(Unsupported, match=r"the column c of T is .*`data_type: number\(12,2\)`"):
         sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
+
+
+def test_a_column_without_a_scale_stops_only_queries_that_read_its_table() -> None:
+    schemas = SCHEMAS | {"db.wide": ibis.schema({"n": "decimal", "id": "int64"})}
+    for query in (
+        "SELECT 1 AS a",
+        "SELECT id FROM orders",
+        "WITH wide AS (SELECT id FROM orders) SELECT id FROM wide",
+    ):
+        lift_snowflake(query, schemas, "portable")
+    for query in (
+        "SELECT id FROM db.wide",
+        "SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM Wide)",
+        "WITH w AS (SELECT * FROM wide) SELECT id FROM w",
+    ):
+        with pytest.raises(Unsupported, match="listed as a NUMBER"):
+            lift_snowflake(query, schemas, "portable")
 
 
 @pytest.mark.usefixtures("registered")

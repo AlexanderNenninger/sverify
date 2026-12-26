@@ -306,6 +306,30 @@ def _outside(select: Any, name: str) -> bool:
     return False
 
 
+def _check_scales(tree: Any) -> Any:
+    """Refuse a query that reads a table with a column listed as a NUMBER alone: its scale
+    may be any. A table the query doesn't read may have one."""
+    read = {
+        _name(t.this)
+        for t in tree.find_all(sge.Table)
+        if isinstance(t.this, sge.Identifier)
+        and (t.args.get("db") or _with_around(t, _name(t.this)) is None)
+    }
+    for table, schema in parse_schemas().items():
+        if table.rpartition(".")[2].upper() not in read:
+            continue
+        for column, t in schema.items():
+            if t.is_decimal() and t.precision is None:
+                raise _refuse(
+                    f"the column {column} of {table} is listed as a NUMBER without its "
+                    "precision and scale, and NUMBER alone may have any",
+                    "write the type in full, in a dbt project's YAML for example as "
+                    "`data_type: number(12,2)`",
+                    "NUMBER",
+                )
+    return tree
+
+
 def _bind_aliases(tree: Any) -> Any:
     """Bind a name that is an output alias and an input column too, where it is written
     without its table: in WHERE, GROUP BY, HAVING, QUALIFY, a window and the select list
@@ -478,11 +502,22 @@ def _not_in(tree: Any) -> Any:
 
 def _check_text(tree: Any) -> Any:
     """Refuse what SQLGlot's tree reads otherwise than Snowflake, or what is not read yet:
-    a chain of comparisons, `IS` of anything but NULL, `* ILIKE`, `UNION … BY NAME`, and
-    a set operation or a join kind Snowflake doesn't have."""
+    a chain of comparisons, `IS` of anything but NULL, `* ILIKE`, `UNION … BY NAME`,
+    `FOR UPDATE`, `COUNT` of several arguments, and a set operation or a join kind
+    Snowflake doesn't have."""
     for star in tree.find_all(sge.Star):
         if star.args.get("ilike"):
             raise _refuse("* ILIKE is not read in Snowflake SQL yet", "name the columns", "*")
+    for select in tree.find_all(sge.Select):
+        if select.args.get("locks"):
+            raise _refuse("FOR UPDATE is not read in Snowflake SQL", "leave it out", "FOR UPDATE")
+    for count in tree.find_all(sge.Count):
+        if count.expressions:
+            raise _refuse(
+                f"{_sql(count)} of several arguments is not read in Snowflake SQL yet",
+                "write COUNT(IFF(a IS NOT NULL AND b IS NOT NULL, 1, NULL))",
+                "COUNT",
+            )
     for node in tree.find_all(*_EQUALITY):
         if isinstance(node.expression, _ORDER):
             raise _refuse(
@@ -872,6 +907,7 @@ def snowflake_sql() -> Surface:
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
+            _check_scales,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
@@ -908,16 +944,6 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
             raise _refuse(
                 f"the tables {other} and {name} differ only in case", "rename one of them", "FROM"
             )
-    for table, schema in schemas.items():
-        for column, t in schema.items():
-            if t.is_decimal() and t.precision is None:
-                raise _refuse(
-                    f"the column {column} of {table} is listed as a NUMBER without its "
-                    "precision and scale, and NUMBER alone may have any",
-                    "write the type in full, in a dbt project's YAML for example as "
-                    "`data_type: number(12,2)`",
-                    "NUMBER",
-                )
     upper = {folded: schemas[name] for folded, name in names.items()}
     lifted = lift(query, upper, semantics, surface=snowflake_sql())
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))
