@@ -436,8 +436,9 @@ def prune(
 # aggregate is refused, as is a subquery (#5740, ruling 565). DuckDB also
 # counts as stable within a query the functions that read the clock or the
 # connection, which are named here, and the calendar functions of a zoned
-# timestamp, which read the `TimeZone` setting that `filter_rows` pins to UTC
-# (`_ZONE`). A test holds both lists against DuckDB's catalogue.
+# timestamp (`_ZONE`), which read the `TimeZone` setting: `filter_rows` pins
+# none, so they read the host's zone until #5677 pins it, and are accepted as
+# they are read today. A test holds both lists against DuckDB's catalogue.
 _CLOCK = frozenset(
     [
         "current_database",
@@ -589,7 +590,6 @@ def refuse_row_dependent(where: str, source: str) -> None:
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (DuckDB)."""
     con = duckdb.connect()
-    con.execute("SET TimeZone = 'UTC'")  # the one setting `_ZONE` functions read
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 
