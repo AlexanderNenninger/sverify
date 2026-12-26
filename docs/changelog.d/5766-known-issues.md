@@ -48,9 +48,16 @@ same, without the warning. 0.13 will read the bound in UTC and check the sinks t
 #### A source of your own can lose its first batch
 
 If the first `read()` of your own source returns a record batch reader or an Arrow stream, and the source doesn't
-declare `schema=`, its first batch is lost, in a proved node and without a message. A restart doesn't repair it
+declare `schema=`, its first batch is lost, in a proved node and without a message
 ([#5728](https://github.com/AlexanderNenninger/sverify/issues/5728)). Declare `schema=`, or return an Arrow
 table.
+
+A table that has lost the batch stays wrong until you repair it. Declare `schema=` first:
+
+- If the source has no `restore`, start the job again on the same sink, which computes the table again.
+- If the source has `restore`, a job on the same sink resumes and stays wrong. Write the node to a new sink. In our
+  run its first refresh brought the lost batch back. Rows that the source got after its first batch should come
+  with the next refresh, which we haven't run.
 
 #### On DuckDB and Spark, a product of decimals can be rounded in a choice or a union
 
