@@ -1,4 +1,4 @@
-"""A column that holds a constant has the constant's type in the written SQL (#6049).
+"""A column that holds a constant has the constant's type in the written SQL (#6056).
 
 The SQL writer took a double constant for an integer. A sum of its column was an integer sum,
 in a proved plan, and other steps over the column were refused.

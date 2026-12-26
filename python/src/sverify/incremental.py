@@ -730,7 +730,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5543",
     "#5504",
     "#5678",
-    "#6049",
+    "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1102,27 +1102,43 @@ def _may_have_places(of: Any) -> bool:
     return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
 
 
-# The test of #6049, frozen once released (`MEANING_TESTS`). The SQL writer took a double constant
-# for an integer, and so wrote `SUM` of a column that holds one as an integer sum. It says no
-# only without a `sum`, or where every double constant is an argument of a call that gives a
-# double or a boolean whatever its arguments: the column is then none of the constant's.
-_OWN_KIND = frozenset(
+# The test of #6056, frozen once released (`MEANING_TESTS`). The SQL writer took a double constant
+# for an integer, and so a `SUM` over a column that holds one for an integer sum. The test says no
+# without a `sum`, and where no double constant can give a column its type. One can't in two
+# places: as an operand of a call that gives a double or a boolean whatever its operands
+# (`_OWN_TYPE`), and beside a value that the writer knew as a double and took the type from
+# (`_beside_a_double`), as in `coalesce(x, 0.0)`.
+_OWN_TYPE = frozenset(
     ("add", "subtract", "multiply", "divide", "modulus", "power")
     + ("equal", "not_equal", "lt", "lte", "gt", "gte", "is_not_distinct_from")
 )
 
 
 def _sums_a_constant(plan: Any) -> bool:
-    """Whether a plan has a `sum` and a double constant that may be a column's value."""
+    """Whether a plan has a `sum` and a double constant that may give a column its type."""
     if not _calls("sum")(plan):
         return False
-    apart = {
-        id(a["value"])
-        for n in objects(plan)
-        if n.get("functionReference") in _OWN_KIND
-        for a in n.get("arguments", ())
-    }
+    apart: set[int] = set()
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
+        if node.get("functionReference") in _OWN_TYPE:
+            apart.update(id(a["value"]) for a in node.get("arguments", ()))
+        elif (values := _branches(node)) is not None and _beside_a_double(node, values, columns):
+            apart.update(map(id, values))
     return any("fp64" in n.get("literal", {}) and id(n) not in apart for n in objects(plan))
+
+
+def _beside_a_double(node: Any, values: Sequence[Any], columns: Sequence[Any]) -> bool:
+    """Whether the writer took the type of a `CASE`, `greatest` or `least` from a double among
+    its `values` that is no constant: a column or a call of `_OWN_TYPE`. Of two constants in a
+    `greatest`, it took the type first."""
+    if "ifThen" not in node and sum("literal" in v for v in values) > 1:
+        return False
+    return any(
+        ("selection" in v or v.get("scalarFunction", {}).get("functionReference") in _OWN_TYPE)
+        and _type_of(v, columns) == "fp64"
+        for v in values
+    )
 
 
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
@@ -1149,7 +1165,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # See `_keeps_a_product`: a product of decimals that a refresh rounded.
     "#5678": _keeps_a_product,
     # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
-    "#6049": _sums_a_constant,
+    "#6056": _sums_a_constant,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
