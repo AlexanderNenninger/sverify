@@ -38,9 +38,9 @@ class Job:
         self.restart, self.key, self.how = restart, key, refresh
         self.node: Any = None
 
-    def make(self, ids: bool = False, late: str = "PT1H") -> Any:
+    def make(self, ids: bool = False, late: str = "PT1H", most: int = 100) -> Any:
         @sv.transform(
-            requires={"t": [self.key("id"), sv.arrives_within("ts", late)]},
+            requires={"t": [self.key("id"), sv.arrives_within("ts", late), sv.max_rows(most)]},
             on_violation="quarantine",
         )
         def hourly(t: Any) -> Any:
@@ -208,3 +208,24 @@ def test_a_late_copy_set_aside_on_arrival_does_not_reach_a_final_bucket(tmp_path
     job.restart = True
     job.refresh(ids=True)  # computed again over the complete source, it counts the row
     assert job.counts() == {0: 2, 4: 1}
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("count", ["set_aside", "expired"])
+def test_a_held_batch_counts_its_rows_once(tmp_path, restart, count):
+    """The record adds up what was applied, however often the batch was held before."""
+    job = Job(tmp_path, restart=restart)
+    job.add((7, 0), most=4)
+    job.add((8, 4), most=4)
+    if count == "expired":
+        DeltaTable(job.src).delete("id = 7")
+    more = (7, 5), (9, 5), (10, 5), (11, 5), (12, 5)
+    write_deltalake(job.src, rows(*more), mode="append")
+    for _ in range(2):
+        node = job.make(most=4) if restart else job.node
+        assert "held" in str(node.refresh())
+    DeltaTable(job.src).delete("id > 9")
+    job.refresh(most=4)
+    assert job.counts() == {0: 1, 4: 1, 5: 1 if count == "set_aside" else 2}
+    other = "expired" if count == "set_aside" else "set_aside"
+    assert job.retention()[count] == 1 and not job.retention().get(other)

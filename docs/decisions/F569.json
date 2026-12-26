@@ -1,0 +1,16 @@
+{
+  "id": "F569",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A final time bucket stays as it is when quarantine sets aside or releases one of its rows, and such a row is neither expired nor late. The report and the sink's record count the rows set aside on their own; a row counts as expired only where a source deletes it from a final bucket, also while it is in quarantine. A row that wasn't set aside and arrives before the watermark still holds the node. A recomputation is allowed where the source still holds everything, and gives the other answer: it leaves out a row that is set aside and counts one that was released.",
+  "issues": [
+    5890
+  ],
+  "prs": [
+    5984
+  ],
+  "source": "fable-ruling-569-5890-a-row-set-aside-after-its-bucket-was-final-stays-in-that-bucket.md",
+  "note": "Applies F464 and ruling 566. Amendment A adds the released rows and the source's deletes of a row in quarantine, and corrects R3: rows that contributed do not stay unique in the key; each bucket was final on a state of the source that met every precondition. Amendment B corrects A1's reason, that a released row was delivered in time: a row set aside was taken out of the batch before its time was judged, so a released row never holds the node, also one that arrived late. Declined: rewriting a final bucket, stopping the job at a repeated key, refusing quarantine beside `arrives_within`, and judging a row's time before the split. Records of earlier releases may count such rows as expired, which can stop a recomputation without need; no stored row is wrong, so there is no entry for a changed meaning."
+}

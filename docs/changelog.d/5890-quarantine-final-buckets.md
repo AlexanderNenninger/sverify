@@ -12,3 +12,6 @@ whose first row was in a final time bucket
   for good. The row is now released (`released_final`), and the final bucket stays as it is.
 
 A row that the source deletes from a final bucket while it is in quarantine now counts as expired.
+
+The record's count of expired rows was also too high after a held batch: each retry in the same job
+added its rows again. They are now counted once, when the batch is applied.

@@ -796,7 +796,7 @@ def test_a_batch_near_the_calendars_first_day_is_checked_without_raising():
     passes, with one view or two, and the report says there is no watermark (#4322)."""
     early = datetime(1, 1, 1, 0, 30)
     for views in (1, 2):
-        (found,), _ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
+        (found,), *_ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
         assert "no watermark yet" in found.source
 
 
