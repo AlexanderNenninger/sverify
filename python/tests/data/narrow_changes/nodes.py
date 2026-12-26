@@ -5,7 +5,8 @@ with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.
 goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
 float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
 Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504). On
-every engine, a refresh by either rounded the sum of a decimal product (#5678)."""
+every engine, a refresh by either rounded the sum of a decimal product (#5678). On
+DuckDB and Spark, both rounded the sum of a double constant's column to an integer (#6056)."""
 
 import shutil
 import sys
@@ -15,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -67,6 +69,10 @@ def text(t: Any) -> Any:
     return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
 
 
+def constant(t: Any) -> Any:
+    return t.mutate(z=ibis.literal(0.25)).aggregate(v=lambda s: s.z.sum())
+
+
 def fees(t: Any) -> Any:
     return t.group_by("i").agg(fee=(t.p * t.r).sum())
 
@@ -112,6 +118,7 @@ def node(name: str, root: Path, held: Any = range(10)) -> Any:
         "plain": sv.transform()(plain),
         "where": sv.transform()(plain),
         "text": sv.transform()(text),
+        "constant": sv.transform()(constant),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
         "fees": sv.transform()(fees),
@@ -122,7 +129,7 @@ def node(name: str, root: Path, held: Any = range(10)) -> Any:
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("plain", "where", "text", "sums", "query", "hourly", "aside")
+NAMES = ("plain", "where", "text", "constant", "sums", "query", "hourly", "aside")
 
 if __name__ == "__main__":
     from importlib.metadata import version

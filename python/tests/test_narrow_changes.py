@@ -105,6 +105,24 @@ def test_a_text_stored_as_a_number_is_text_again(
     assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
 
 
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sum_stored_as_an_integer_is_a_double_again(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
+    wrong = stored(root, "constant")[0]["v"]
+    assert isinstance(wrong, int)
+    started, _ = refresh(nodes, root, "constant", engine)
+    assert "sverify changed what this plan computes (#6056)" in started
+    assert stored(root, "constant") == [{"v": 2.5}]
+    write_deltalake(root / "in", nodes.rows(range(10, 13)), mode="append")
+    started, write = refresh(nodes, root, "constant", engine)
+    assert started.startswith("resumed") and write.mode == "merge"
+    assert stored(root, "constant") == [{"v": 3.25}]
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
 def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
