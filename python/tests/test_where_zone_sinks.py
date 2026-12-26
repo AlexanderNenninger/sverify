@@ -256,4 +256,6 @@ def test_a_where_with_an_offset_is_still_found(
         _refresh(_node(source, out))
     fixed = "ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'"
     started = _refresh(_node(source, out, where=fixed))
-    assert "#5677" in started, started
+    # Another `where` is another source key, so the sink is computed again by that alone.
+    assert started.startswith("computed"), started
+    assert _ids(out) == [2, 3, 4]
