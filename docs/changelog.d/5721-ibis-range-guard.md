@@ -13,3 +13,7 @@ Polars now runs such a frame from SQL too. It refused every one with an offset o
 integer key. Where a key's bound leaves its type, the run stops on Polars as on DuckDB. A
 key that the query itself makes narrower than 64 bits, such as `CAST(k AS INTEGER)`, is
 still refused there.
+
+In SQL, `sum`, `min`, `max`, `avg`, `first_value` and `last_value` of a `DECIMAL` over such a
+frame are now read too, as are `min` and `max` of a timestamp with a time zone or in
+nanoseconds. They were refused.

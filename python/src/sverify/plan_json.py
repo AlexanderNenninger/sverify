@@ -688,8 +688,8 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     DuckDB gives the literal, INTEGER, BIGINT or HUGEINT
     (duckdb-range-offset-widens). The condition on the sort `key` (of a
     column) that a row's bound overflows, or None for a frame without integer
-    offsets or where no row overflows. Both frontends guard with it, in
-    `range_guarded`."""
+    offsets or where no row overflows. The SQL lift guards the function's
+    value with it (`range_guarded`), Ibis's writer the window's input."""
     if not t.is_integer() or not range_offsets(frame):
         return None
     lo, hi = int_bounds(t)
@@ -722,13 +722,20 @@ def range_guarded(guard: Json, value: Json, t: Any) -> Json:
     """The window function's `value`, of type `t`, with a raise on the rows
     where `guard` (`range_guard`) holds; a NULL key computes no bound. The
     value is in THEN, whose kind the CASE has (`Expr.kind`)."""
+    # The checker takes no raise of these types beside a value: a BIGINT's is in
+    # the condition, and the value in both branches.
+    apart = t.is_decimal() or (t.is_timestamp() and (t.timezone or t.scale not in (None, 6)))
     # The reference evaluates a boolean CASE whole, the raise on every row
     # (#5719), so that one is over 1 and 0: BIGINT, whose cast the writers
     # give no range check.
-    over = dt.int64 if t.is_boolean() else t
+    over = dt.int64 if apart or t.is_boolean() else t
     fail = typed_call("sverify_raise", [guard, literal(RANGE_GUARD, dt.string)], over)
+    # After the raise: the order numbers the functions of a stored plan.
     ok = [typed_call(f, [guard], dt.boolean) for f in ("not", "is_null")]
     ok = typed_call("or", ok, dt.boolean)
+    if apart:
+        raises = typed_call("equal", [fail, literal(1, dt.int64)], dt.boolean)
+        return if_then([(ok, value), (raises, value)], value)
     if not t.is_boolean():
         return if_then([(ok, value)], fail)
     ones = if_then([(ok, cast_json(value, dt.int64))], fail)

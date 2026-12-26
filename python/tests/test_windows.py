@@ -18,7 +18,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.errors import NotIncrementalError
@@ -804,3 +804,50 @@ def test_a_range_frames_report_does_not_depend_on_the_engine():
         report = e.value.report
         found.append((report.verdict, [(i.kind, i.message, i.hint) for i in report.errors]))
     assert found[0][1] and found == [found[0]] * len(PROFILED)
+
+
+@pytest.mark.parametrize("kind", ["decimal(10, 2)", "timestamp('UTC')", "timestamp(9)"])
+def test_a_range_frames_guard_takes_every_kind_of_value(kind):
+    """The checker takes no raise of these types beside a value."""
+    r = ibis.table({"k": "int64", "v": kind}, name="r")
+    w = ibis.range_window(order_by="k", preceding=1, following=0)
+    values = {"min": r.v.min(), "max": r.v.max()}
+    if r.v.type().is_decimal():
+        values |= {"sum": r.v.sum(), "avg": r.v.mean()}
+    for name, value in values.items():
+        sql = f"SELECT k, {name}(v) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)"
+        lifted = sv.sql(f"{sql} AS x FROM r", tables={"r": r})
+        for query in (r.select("k", x=value.over(w)), lifted):
+            free = sv.verify(query)
+            assert "Overflow in a RANGE frame bound" in str(free), (name, str(free))
+            bounded = sv.verify(query, requires={"r": [_.k.between(0, 1000)]})
+            assert bounded.verdict != sv.Verdict.UNPROVED, (name, str(bounded))
+
+
+@pytest.mark.parametrize("kind", ["float64", "timestamp('UTC')", "decimal(10, 2)", "string"])
+def test_a_range_frames_guard_leaves_the_rest_of_the_report(kind):
+    """Read in an expression, a `min` of doubles would no longer be determined, and a
+    refresh is refused: the guard is on the window's input."""
+    r = ibis.table({"k": "int64", "v": kind}, name="r")
+
+    def report(how):
+        value = r.v.min().over(how(order_by="k", preceding=1, following=0))
+        return sv.verify(r.select("k", x=value), requires={"r": [_.k.between(0, 1000)]})
+
+    guarded, plain = report(ibis.range_window), report(ibis.window)
+    assert guarded.verdict == plain.verdict == sv.Verdict.PROVED
+    assert guarded.deterministic
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_node_with_a_range_frame_of_doubles_is_refreshed(engine):
+    held = pa.table({"k": [1, 2, 3], "v": [1.5, -0.0, 0.0]})
+
+    @sv.transform(requires={"r": [_.k.between(0, 1000)]})
+    def rolling(r):
+        w = ibis.range_window(order_by="k", preceding=1, following=0)
+        return r.select("k", x=r.v.min().over(w))
+
+    node = rolling(from_frame(lambda: held, name="r"))
+    [entry] = node.refresh(engine=engine).nodes
+    assert entry.started == "computed"

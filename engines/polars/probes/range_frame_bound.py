@@ -1,7 +1,8 @@
 """Polars 2.2.0: a RANGE frame's bound past the end of its key's type (#5721), in memory
 and streaming. For each integer width, keys at both ends of the type: the native `k - 1`
-and `k + 1`, then the plan of `count(*) OVER (ORDER BY k RANGE ...)` as sverify runs it,
-whose bound is a 128-bit `search_sorted`, without the guard's issues and with them."""
+and `k + 1`, then `count(*) OVER (ORDER BY k RANGE ...)` as sverify runs it, whose bound is
+a 128-bit `search_sorted`: the plan without the guard, and with it. The optimizer flags are
+sverify's own (`_OPTIMIZATIONS`): a pushed predicate skips a guard."""
 
 import json
 
@@ -10,16 +11,17 @@ import polars as pl
 import pyarrow as pa
 
 from sverify.engine import written_plan
-from sverify.ibis_substrait import to_substrait
-from sverify_polars.engine import raising_issues, to_lazy
+from sverify.ibis_substrait import relations, to_substrait
+from sverify_polars.engine import _OPTIMIZATIONS, raising_issues, to_lazy
 
 print("polars", pl.__version__)
+guard = relations.frame_guard
 
 
 def outcome(lf: pl.LazyFrame, engine: str) -> object:
     try:
         with raising_issues():
-            return lf.collect(engine=engine).rows()
+            return lf.collect(engine=engine, optimizations=_OPTIMIZATIONS).rows()
     except Exception as e:  # noqa: BLE001 - the outcome is what is recorded
         return f"{type(e).__name__}: {e}"
 
@@ -30,13 +32,16 @@ for bits in (8, 16, 32, 64):
     r = ibis.table({"k": f"int{bits}"}, name="r")
     for keys, frame in (([lo, 0, None], (1, 0)), ([hi, 0, None], (0, 1)), ([lo + 1, 0], (1, 0))):
         w = ibis.range_window(order_by="k", preceding=frame[0], following=frame[1])
-        query = to_substrait(r.select("k", n=r.count().over(w)))
-        plan = json.loads(written_plan(json.dumps(query)))
+        query = r.select("k", n=r.count().over(w))
+        relations.frame_guard = lambda *_: None
+        bare = json.loads(written_plan(json.dumps(to_substrait(query))))
+        relations.frame_guard = guard
+        plan = json.loads(written_plan(json.dumps(to_substrait(query))))
         table = pa.table({"k": pa.array(keys, ty)})
         native = pl.from_arrow(table).lazy().select(pl.col("k") - frame[0] + frame[1])
         frames = {
             "native": native,
-            "no guard": to_lazy(plan, {"r": table}, guards=False),
+            "no guard": to_lazy(bare, {"r": table}),
             "guard": to_lazy(plan, {"r": table}),
         }
         for name, lf in frames.items():

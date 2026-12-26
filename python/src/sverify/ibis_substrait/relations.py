@@ -58,6 +58,7 @@ from sverify.plan_json import (
     logical,
     numbered_rel,
     project_rel,
+    range_guarded,
     read_rel,
     select,
     semantics,
@@ -405,11 +406,18 @@ def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exp
     staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
     x = Exprs({parent: 0}, staged)
     functions = [window(x, w) for w in wins]
-    windowed = {"project": {"input": _stage(input, parent, staged), "expressions": functions}}
-    guards = {w: g for w, j in zip(wins, functions, strict=True) if (g := frame_guard(w, j))}
+    input = _stage(input, parent, staged)
+    # On the input, so that the functions' values stay columns: read in an
+    # expression, a `min` of doubles would no longer be determined.
+    guards = [g for w, f in zip(wins, functions, strict=True) if (g := frame_guard(w, f))]
+    if guards:
+        one = literal(1, dt.int64)
+        checks = [call("equal", [range_guarded(g, one, dt.int64), one]) for g in guards]
+        input = {"filter": {"input": input, "condition": logical("and", checks)}}
+    windowed = {"project": {"input": input, "expressions": functions}}
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
-    return windowed, width + len(wins), Exprs({parent: 0}, cols, guards)
+    return windowed, width + len(wins), Exprs({parent: 0}, cols)
 
 
 def _count_distinct_rows(op: Any, x: Exprs) -> Json:

@@ -37,7 +37,6 @@ from sverify.plan_json import (
     float_common,
     literal,
     plan,
-    range_guarded,
     same_type,
     select,
 )
@@ -62,15 +61,8 @@ CONSTANT_FIX = "use a literal, or write each case with ifelse"
 class Exprs:
     """Translates value expressions over one input."""
 
-    def __init__(
-        self,
-        offsets: Offsets,
-        windows: Mapping[Any, int] | None = None,
-        guards: Mapping[Any, Json] | None = None,
-    ):
+    def __init__(self, offsets: Offsets, windows: Mapping[Any, int] | None = None):
         self.offsets = offsets
-        # The guards of the windows' RANGE frames (`range_guard`).
-        self.guards = guards or {}
         # Window functions computed beforehand, by column (see `project`).
         self.windows = windows or {}
 
@@ -115,8 +107,6 @@ class Exprs:
     def translate(self, op: Any) -> Json:
         if op in self.windows:
             ref = field_ref(self.windows[op])
-            if op in self.guards:
-                ref = range_guarded(self.guards[op], ref, exact(op))
             if isinstance(op, ops.WindowFunction) and isinstance(op.func, _FROM_ZERO):
                 # Ibis's compiler subtracts 1, wherever the rank is read (#4338).
                 return call("subtract", [ref, literal(1, dt.int64)])

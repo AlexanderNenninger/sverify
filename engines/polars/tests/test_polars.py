@@ -9,6 +9,7 @@ which is what makes `FetchRel` and windows meaningful.
 import datetime as dt
 import json
 import math
+from decimal import Decimal
 from pathlib import Path
 
 import ibis
@@ -865,20 +866,32 @@ def test_variance_of_finite_values_that_polars_makes_nan_is_refused(grouped):
     *((bits, *frame) for bits in (8, 32, 64) for frame in ((1, 0), (0, 1), (1, 1))),
     (8, 128, 0), (8, 0, 200),  # past the key's type: DuckDB adds in the offset's
 ])  # fmt: skip
-@pytest.mark.parametrize("value", ["int", "bool", "count"])
+@pytest.mark.parametrize("value", ["int", "bool", "count", "decimal", "tz", "ns"])
 def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, following, desc):
     """Polars computes a frame's bound in 128 bits, so the guard is what stops it where the
     bound leaves the key's type (#5721, polars-range-frame-bound): in memory and streaming,
     where DuckDB and the reference raise. Elsewhere all four give the same rows."""
-    r = ibis.table({"g": "int64", "k": f"int{bits}", "i": "int64", "b": "boolean"}, name="r")
+    kinds = {"decimal": "decimal(10, 2)", "tz": "timestamp('UTC')", "ns": "timestamp(9)"}
+    r = ibis.table(
+        {"g": "int64", "k": f"int{bits}", "i": "int64", "b": "boolean", **kinds}, name="r"
+    )
     w = ibis.range_window(
         group_by="g",
         order_by=ibis.desc("k") if desc else "k",
         preceding=preceding,
         following=following,
     )
-    x = {"int": r.i.min(), "bool": r.b.min(), "count": r.count()}[value].over(w)
+    x = {"int": r.i.min(), "bool": r.b.min(), "count": r.count()}
+    x |= {"decimal": r.decimal.sum(), "tz": r.tz.max(), "ns": r.ns.min()}
+    x = x[value].over(w)
     plan = written_plan(to_substrait_json(r.select("g", "k", x=x)))
+
+    def plain(v):  # Lean gives a timestamp as its count since 1970
+        if not isinstance(v, dt.datetime):
+            return v
+        since = v.replace(tzinfo=dt.UTC) - dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+        return since // dt.timedelta(microseconds=1) * (1000 if value == "ns" else 1)
+
     low, high = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
     down, up = (following, preceding) if desc else (preceding, following)
     ordinary = [(1, 3, 5, True), (1, 4, None, False), (1, 4, 2, None), (1, None, 1, True)]
@@ -887,6 +900,10 @@ def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, f
         # One partition of ordinary keys, and one in which a row may overflow.
         rows = [*ordinary, (2, key, 7, True), (2, 5, 8, False), (2, None, 9, None)]
         records = [dict(zip("gkib", row, strict=True)) for row in rows]
+        for i, row in enumerate(records):
+            day = dt.datetime(2024, 1, 1 + i)
+            row |= {"decimal": Decimal(i) / 4, "tz": day.replace(tzinfo=dt.UTC), "ns": day}
+        rows = [tuple(row.values()) for row in records]
         table = pa.Table.from_pylist(records, r.schema().to_pyarrow())
         con = connect("duckdb")
         put_table(con, "r", table)
@@ -894,7 +911,8 @@ def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, f
 
         def in_memory(lazy=lazy):
             with polars_engine.raising_issues():
-                return lazy.collect(engine="in-memory").rows()
+                kept = polars_engine._OPTIMIZATIONS
+                return lazy.collect(engine="in-memory", optimizations=kept).rows()
 
         runs = {
             "duckdb": lambda con=con: rows_of(run_plan(con, plan, "duckdb")),
@@ -905,12 +923,15 @@ def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, f
             "in-memory": in_memory,
         }
         if raises:
-            says = {"duckdb": "Overflow in (addition|subtraction)", "lean": "Issue.raised"}
+            said = "Overflow in a RANGE frame bound|Overflow in (addition|subtraction)"
             for name, run in runs.items():
-                with pytest.raises(Exception, match=says.get(name, "Overflow in a RANGE frame")):
+                with pytest.raises(Exception, match="raised" if name == "lean" else said):
                     run()
             continue
-        got = {name: sorted(map(tuple, run()), key=repr) for name, run in runs.items()}
+        got = {
+            name: sorted(((*row[:2], plain(row[2])) for row in run()), key=repr)
+            for name, run in runs.items()
+        }
         assert got["streaming"] == got["in-memory"] == got["duckdb"] == got["lean"], got
 
 
