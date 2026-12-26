@@ -11,7 +11,9 @@
   "rows": [
     {"group": "cmp", "option": "nan_order", "types": ["fp64"]},
     {"group": "cmp", "option": "nan_order", "types": ["fp32"], "evidence": "engine_test"},
-    {"group": "agg.quant", "option": "nan_order", "types": ["fp64"]}
+    {"group": "agg.quant", "option": "nan_order", "types": ["fp64"]},
+    {"group": "rel.sort", "option": "nan_order", "types": ["fp64"]},
+    {"group": "rel.sort", "option": "nan_order", "types": ["fp32"], "evidence": "source"}
   ],
   "constructs": [
     "<",

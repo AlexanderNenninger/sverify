@@ -241,11 +241,16 @@ def choosesMember (o : String) : Bool :=
   (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
+/-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+def planOptions : List (String × String) :=
+  relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
+
 /-- The options that choose a member of a class at which the engine states no rerun, or that it is
 open, each with the groups of functions it says so of. A route to the engine is refused there where the
 postcondition tells the members apart (`Realize.openMembers`). -/
 def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List String) :=
-  let silent := (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).filter
+  let silent := (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ planOptions).filter
     fun (g, o) => choosesMember o && match e.rerunAt? g o with
       | some (.upTo _, _) => false
       | some (.open, _) | none => true
@@ -259,6 +264,9 @@ def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List S
 -- An engine that states nothing is silent at the two that a function reads: none reads `nan_kind`.
 #guard ({ duckdbRows with obs := [], reruns := [] } : EngineProfile).openMemberOptions.map (·.1) ==
   ["zero_sign", "round_zero_sign"]
+-- It is also silent at the key of a sort, which the checker reads by the key's kind.
+#guard ({ duckdbRows with obs := [], reruns := [] } : EngineProfile).openMemberOptions.any
+  fun (o, gs) => o == "zero_sign" && gs.contains "rel.sort"
 #guard Functions.groups.all fun (_, os) => !os.contains "nan_kind"
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
@@ -278,10 +286,10 @@ example : builtinEngines.all (·.elemBounded) := by decide +kernel
 variable [Boxes.Ambient]
 example : builtinEngines.all (·.rowsWf) := by decide +kernel
 
-/-- The relational options a plan reads (`relationalReads`), by group. -/
+/-- `planOptions`, by group. -/
 def relationsJson : Lean.Json :=
-  Lean.Json.mkObj <| (relationalReads.map (·.1)).eraseDups.map fun g =>
-    (g, Lean.toJson ((relationalReads.filter (·.1 == g)).map (·.2)))
+  Lean.Json.mkObj <| (planOptions.map (·.1)).eraseDups.map fun g =>
+    (g, Lean.toJson ((planOptions.filter (·.1 == g)).map (·.2)))
 
 open Lean (Json toJson) in
 /-- `substrait-check --options`: the options, the groups' options and the
