@@ -43,8 +43,11 @@ cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads en
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
-18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642). -/
-def protocol : Nat := 18
+18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
+19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
+functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
+expression reads (#5664). -/
+def protocol : Nat := 20
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -442,21 +445,21 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
 
-/-- A profile's comparison of lists, which its sorts use too (ruling 362). -/
-def listOrder : Read := ("agg.order", "list_null_order", [])
+/-- The options at which `u` may order the values of a sort key of `p` otherwise than the reference
+(`Epsilon.sortKeyReads`). The core sorts by one order under every table, so no statement sees them:
+where there is one, nothing is proved of `p` under `u` (#3004, ruling 561). -/
+def sortKeysOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
+  (Epsilon.sortKeyReads (Write.planSchemas p) p.catalog p.root).filter
+    (!u.withinB Profile.reference.table ·)
 
-/-- Is nothing proved of `p` under the table `u` for a sort on a list (#3004): does
-`u` leave the reference's order of lists, and may a sort key of `p` hold one
-(`Epsilon.listSortKey`)? A sort reads no option, so no transfer sees it. -/
-def listSortOpen (u : ProfileTable) (p : Parse.Plan) : Bool :=
-  !u.withinB Profile.reference.table listOrder &&
-    Epsilon.listSortKey (Write.planSchemas p) p.catalog p.root
-
--- Polars's, Spark's and Substrait's order of lists is not the reference's; DuckDB's is.
+-- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as
+-- it does; DuckDB orders all three as it does, and Substrait leaves each open.
 #guard letI := Boxes.Ambient.none
-  (builtinEngines.filter fun e => !e.table.withinB Profile.reference.table listOrder).map (·.name)
-      == ["polars", "spark"] &&
-    !Profile.substrait.table.withinB Profile.reference.table listOrder
+  let open_ (u : ProfileTable) : List String :=
+    (sortKeyOptions.filter (!u.withinB Profile.reference.table ·)).map (·.2.1)
+  builtinEngines.map (fun e => (e.name, open_ e.table)) ==
+      [("duckdb", []), ("polars", ["list_null_order"]), ("spark", ["list_null_order"])] &&
+    open_ Profile.substrait.table == ["nan_order", "zero_sign", "list_null_order"]
 
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
@@ -468,9 +471,9 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
-(`ProfileTable.unmodelled`). A sort on a key that may hold a list
-leaves them unproved too, where the table leaves the reference's order of lists
-(`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
+(`ProfileTable.unmodelled`). A sort leaves them unproved
+too, where the table leaves the reference's order of what its keys may hold
+(`sortKeysOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
 def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : ContractCheck.Report)
     (u : ProfileTable) (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
@@ -489,8 +492,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let assumed := !ok0 && R.assumedChecked K ref &&
     T.assumedAbsorbs R.cat K.cols K.facts (K.windows R.cat) K.keys os
   let basis (g : String) (o : String) : Option String := a.readBasisAssumed u assumed g o
-  let listSort := listSortOpen u p
-  let ok := !listSort && reads.all fun (g, o, _) => (basis g o).isSome
+  let sorts := sortKeysOpen u p
+  let ok := sorts.isEmpty && reads.all fun (g, o, _) => (basis g o).isSome
   -- An option whose scope is every call, which the table opens (ruling 295 W), is any
   -- value at the group's every call: never absorbed, and labelled (ruling 315 P3).
   let anyValue := u.anyValueReads
@@ -499,19 +502,16 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
       ("reference", toJson (Profile.reference.table.allows g o ps)),
       ("basis", match basis g o with | some b => toJson b | none => Json.null)] ++
       if anyValue.contains (g, o) then [("open_scope", toJson openScopeLabel)] else [])
-  let (g, o, ps) := listOrder
-  let sortRow := Json.mkObj [("group", "rel.sort"), ("option", toJson o),
-    ("preferences", toJson ps), (name, toJson (u.allows g o ps)),
-    ("reference", toJson (Profile.reference.table.allows g o ps)),
-    ("basis", Json.null)]
-  let rows := if listSort then rows ++ [sortRow] else rows
+  let rows := rows ++ sorts.map fun (g, o, ps) => Json.mkObj [("group", toJson g),
+    ("option", toJson o), ("preferences", toJson ps), (name, toJson (u.allows g o ps)),
+    ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
   -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
-  -- a sort on a list stay plan-wide (C1), as does a reset that is not total (C3).
+  -- a sort's order stay plan-wide (C1), as does a reset that is not total (C3).
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && !listSort && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
+  let reset := !ok && sorts.isEmpty && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
     T.resetTotal R.cat u X
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
@@ -549,7 +549,7 @@ reference's proof carries over when the transfer check passes on the
 transformation: Substrait allows only behaviours the reference allows at every
 option it meets (`Rel.transfer_of_transferB`). Where it does not, no
 postcondition or key is proved under Substrait, and `"transfer"` names the
-options, `list_null_order` among them for a sort on a list (`listSortOpen`). Under an engine of `es` (DuckDB, Polars, Spark, or one from outside)
+options, those a sort orders its keys by among them (`sortKeysOpen`). Under an engine of `es` (DuckDB, Polars, Spark, or one from outside)
 the report keeps the reference's verdict, which the runs rest on until an
 engine runs its own semantics natively (ruling 308, V1), and adds `"meaning"`:
 the verdict under the engine's own profile (`profileMeaning`). Under a lifted
@@ -571,10 +571,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := plan.root.reads.eraseDups.filter fun p => !S.withinB P p
-  -- A sort on a list reads nothing, yet compares by Substrait's order of lists (#3004).
-  let failures := if listSortOpen S plan && !failures.contains listOrder then
-    failures ++ [listOrder] else failures
+  let failures := (plan.root.reads.eraseDups.filter fun p => !S.withinB P p) ++ sortKeysOpen S plan
   let report := report.setObjVal! "profile" "substrait"
   if failures.isEmpty then
     return (report.setObjVal! "transfer" (Json.mkObj [("from", "reference"), ("ok", true),
@@ -910,10 +907,16 @@ def ManifestSource.printed (src : ManifestSource) : List Manifest :=
     { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
 
 /-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
-(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. -/
+(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. For its author, stderr
+says at which options a route to the engine will be refused because the manifest states no rerun
+(ruling 517); the answer stays the same. -/
 def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
   match Manifest.load text src.model fun _ => src.printed with
   | .ok m =>
+    for (o, groups) in (m.toRows.map (·.openMemberOptions)).getD [] do
+      IO.eprintln s!"note: profile.reruns: nothing says that two runs give the same at {o} \
+        ({", ".intercalate groups}). A plan that reads it there is refused on {m.header.engine} under a \
+        postcondition that tells equal values apart, such as -0.0 from 0.0, and runs under zeros=\"canon\"."
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
     return 0
@@ -975,18 +978,22 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
 beside the built-in ones'. -/
 def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
   let own := ((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
-      Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
+      Lowering.sparkTableJson)
+    |>.setObjVal! "polars_asks" (Lean.toJson (Polars.asks.map Manifest.Ask.of))
     |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
     |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
     |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
     |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
     |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
     |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
-  loaded.foldl (fun j m =>
-    let e := m.header.engine
-    j.setObjVal! e m.lowering.tableJson
-      |>.setObjVal! s!"{e}_families" (Family.json m.lowering.families)
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)) own
+  loaded.foldl (fun j m => match m.lowering with
+    | none => j
+    | some l =>
+      let e := m.header.engine
+      j.setObjVal! e l.tableJson
+        |>.setObjVal! s!"{e}_families" (Family.json l.families)
+        |>.setObjVal! s!"{e}_renderings" (Rendering.json l.renderings)
+        |>.setObjVal! s!"{e}_asks" (Lean.toJson l.asks)) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -1000,7 +1007,9 @@ def served (entries : List EngineEntry) (src : ManifestSource) : List (String ×
   let es := entries.map (·.rows) ++ src.loaded.rows
   let table (j : Unit → Lean.Json) : String → IO UInt32 := fun _ => do
     IO.println (j ()).compress; return 0
-  [("--options", table fun _ => tablesJson es),
+  -- An engine without a profile has functions and no tables.
+  let bare := src.loaded.manifests.filter (·.toRows.isNone)
+  [("--options", table fun _ => tablesJson es (bare.map fun m => (m.header.engine, m.functions))),
    ("--realizability", table fun _ => src.loaded.manifests.foldl (fun j m => match m.toRows with
       | some e => j.setObjVal! e.name
           (e.realizabilityJson (m.theorems.map (·.sound)) (m.theorems.map (·.side)))
@@ -1164,13 +1173,20 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 -- An entry's names must be theorems, and its decision's must state the claim of the kind.
 /-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
-  lowered := some { polarsLowered with guardFree := some ``Profile.polars } }]
+#check_engine_profiles [{ polarsEntry with
+  lowered := some { polarsLowered with guardFree := some ``Profile.polars }
+  lowers := Engine.polars_lowers }]
 /-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+#check_engine_profiles [{ polarsEntry with
   lowered := some { polarsLowered with
-    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } } }]
+    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } }
+  lowers := Engine.polars_lowers }]
+
+-- An entry lowers as its engine does: Polars's lowering without its kind is not Polars's.
+#guard_msgs (drop info) in
+#check_failure ({ polarsEntry with
+  lowered := some { polarsLowered with decision := none }, lowers := Engine.polars_lowers } : EngineEntry)
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics

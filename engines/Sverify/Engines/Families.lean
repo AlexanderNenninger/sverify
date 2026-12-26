@@ -100,8 +100,7 @@ without a parameter, `Template` that of a family's case. -/
 inductive Form (T : Type) where
   | native (exact onDbl : Bool)
   | template (tmpl : T) (exact onDbl : Bool)
-  /-- `reason` is none where Lean states none: Python's texts move here with #5012. -/
-  | refused (reason : Option String)
+  | refused (reason : String)
   deriving Repr, DecidableEq
 
 structure Family.Case where

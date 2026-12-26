@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from sverify._cursor import cursor_json
+from sverify._cursor import cursor_json, same_cursor
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
@@ -51,6 +51,7 @@ from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
+    from sverify import _quarantine
     from sverify.incremental import IncrementalView
 
 KEEP = 64
@@ -515,6 +516,10 @@ class Sink:
         `quarantine`: a table next to this one, or None (kept in memory)."""
         return None
 
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        """The table that `_write_quarantine` would replace, or None."""
+        return None
+
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
         """Replace the table's rows by `rows` (`_quarantine.TABLE_SCHEMA`),
         recording `record` with the commit."""
@@ -547,18 +552,28 @@ class Sink:
         if (
             pending is not None
             and done is not None
-            and (done.plan, done.epoch, done.digests, done.cursors)
-            == (pending[1].plan, pending[1].epoch, pending[1].digests, pending[1].cursors)
+            and (done.plan, done.epoch, done.digests)
+            == (pending[1].plan, pending[1].epoch, pending[1].digests)
+            and same_cursor(done.cursors, pending[1].cursors)
         ):
             # The last write raised after its commit landed: the sink holds
             # that state, as a restarted job finds it. Write on from there.
-            self._written, self._last = pending
-            self._synced = _state_key(pending[1])
+            # Where two computations of it can differ, or two engines made them,
+            # the commit may be another job's, with other rows (#5896). A sink
+            # that alone holds retired rows and can't be read back can't be
+            # replaced, so there it counts as this one's, as in `_takes`.
+            engines = [(c.engine, c.engine_version) for c in (done, pending[1])]
+            varies = view.reruns_vary or engines[0] != engines[1]
+            if varies and not (self.keeps_retired and not self._reads_back()):
+                self._written = self._synced = None
+            else:
+                self._written, self._last = pending
+                self._synced = _state_key(pending[1])
             self._seen = done.cursors
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
-        other = done is not None and bool(other_tables(done, contract, local, _gone(view, rolled)))
+        other = [] if done is None else other_tables(done, contract, local, _gone(view, rolled))
         foreign = self._foreign()
         if done is not None and self._read_apart(done, contract.plan, contract.cursors):
             self._written = None
@@ -569,15 +584,23 @@ class Sink:
                 "from there"
             )
         cause: str | None = None
-        if done is not None and done.plan == contract.plan and not other:
-            contract = _align(view, done, contract, kept=not foreign)
-        if done is not None and (
-            done.plan != contract.plan
-            or done.conditions != contract.conditions
-            or other
-            or foreign
-            or view.context is not None
-        ):
+        apart = done is not None and (
+            done.conditions != contract.conditions or foreign or view.context is not None
+        )
+        if done is not None and done.plan == contract.plan:
+            if not other:
+                contract = _align(view, done, contract, kept=not foreign)
+            behind = _behind(done, contract, local | set(other))
+            if behind and (apart or other or not _at_or_after(done, contract, at_cursor)):
+                # No skip, and a commit would take these sources back (ruling 567).
+                # Of `other`, another table under the name, no version is later.
+                self._written = None
+                raise ConcurrentWriteError(
+                    f"{self.location}: the sink holds a later state of {', '.join(behind)} than "
+                    "this refresh read, as another job wrote it. Nothing was written; the next "
+                    "refresh reads the sources again"
+                )
+        if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
             # rows computed from other tables (a source dropped and created
             # again, #516, or read with another `where`, #3752), rows another
@@ -587,7 +610,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
             changed = self._changed if foreign else None
-            cause = _cause(done, contract, other, rolled, changed, view.context is not None)
+            cause = _cause(done, contract, bool(other), rolled, changed, view.context is not None)
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)
@@ -633,20 +656,30 @@ class Sink:
         self._pending = (view.serial, contract)
         try:
             out = self.write(change)
-        except ConcurrentWriteError:
+        except ConcurrentWriteError as e:
             # Not committed: the sink holds another writer's state, so the
             # next write replaces it (or skips, if it is this state).
             self._pending, self._written = None, None
             now = self.contract()
             if now is not None:
                 now = view._as_now(now, self.keeps_retired)
+                if now.plan != contract.plan:  # a deploy's: this job may be the older one
+                    stop = ConcurrentWriteError(
+                        f"{self.location}: another plan committed to the sink during this "
+                        "refresh, as after a deploy. Nothing was written. If this job runs the "
+                        "newer plan, call refresh() again"
+                    )
+                    stop._another_plan = True
+                    raise stop from e
             if (
                 now is None
                 or _state_key(now) != _state_key(contract)
                 # The plan, versions and digests alone don't make it this
                 # state: rows kept by other conditions, or computed from
-                # other tables of the same names, are another (#4319).
+                # other tables of the same names, are another (#4319), and so
+                # are rows of another read of a source with a cursor (#5914).
                 or now.conditions != contract.conditions
+                or now.cursors != contract.cursors
                 or other_tables(now, contract, _snapshot_sources(view))
             ):
                 raise
@@ -681,8 +714,8 @@ class Sink:
         return (
             self._seen is not None
             and done.plan == plan
-            and done.cursors != self._seen
-            and done.cursors != cursors
+            and not same_cursor(done.cursors, self._seen)
+            and not same_cursor(done.cursors, cursors)
         )
 
     def _other_job(self, view: IncrementalView) -> bool:
@@ -693,7 +726,7 @@ class Sink:
         if self._seen is None or (done := self.contract()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
-        if self._pending is not None and done.cursors == self._pending[1].cursors:
+        if self._pending is not None and same_cursor(done.cursors, self._pending[1].cursors):
             return False  # the write that raised had landed
         now = {
             t: cursor_json(src._cursor_at(src._state.version))
@@ -1089,7 +1122,7 @@ def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract)
         t
         for t, src in view.pipeline.sources.items()
         if (cursor := contract.cursors.get(t)) is not None
-        and cursor == done.cursors.get(t)
+        and same_cursor(cursor, done.cursors.get(t))
         and not getattr(src, "_unrestored", False)
     }
 
@@ -1102,6 +1135,21 @@ def _at_or_after(done: Contract, contract: Contract, same: Collection[str] = ())
     (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
     return done.sources.keys() == contract.sources.keys() and all(
         done.sources[t] >= n or t in same for t, n in contract.sources.items()
+    )
+
+
+def _behind(done: Contract, contract: Contract, same: Collection[str] = ()) -> list[str]:
+    """The sources that the record `done` read at a later version than
+    `contract`, but for those whose versions each job counts for itself: `same`
+    (`_snapshot_sources`, `_at_cursor`), and those at another cursor. The same
+    contents under a higher version aren't later."""
+    return sorted(
+        t
+        for t, n in contract.sources.items()
+        if t not in same
+        and t not in contract.cursors
+        and done.sources.get(t, n) > n
+        and (contract.digests.get(t) is None or contract.digests[t] != done.digests.get(t))
     )
 
 
