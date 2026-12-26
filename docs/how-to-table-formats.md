@@ -3,16 +3,11 @@
 The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
-import os
-
 import ibis
 import pyarrow as pa
 import sverify as sv
 from ibis import _
 from sverify.io import Changes, StaticSource
-
-# With DuckDB and Polars installed, a call that names no engine raises.
-os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
 orders = StaticSource(
     pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}), name="orders"

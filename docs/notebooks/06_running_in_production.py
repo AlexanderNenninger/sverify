@@ -32,6 +32,9 @@ def _():
     import pyarrow as pa
     import sverify as sv
 
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
+
     return (
         Path,
         datetime,
