@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -169,12 +170,12 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        "#5538",
+        *("#5538", "#5543", "#5504"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
 
-FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string"}
+FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string", "d": "date"}
 #: Released answers: a yes that becomes a no gives a stored node a digest no release finds.
 NARROW = {
     "SELECT f::DOUBLE + g::DOUBLE AS v FROM t": {"#5538"},
@@ -183,18 +184,166 @@ NARROW = {
     "SELECT v + v AS w FROM (SELECT CAST(f AS DOUBLE) AS v FROM t) q": {"#5538"},
     # Broad: the integer's cast was written before, but the plan reads a float32 too.
     "SELECT i::DOUBLE AS v FROM t": {"#5538"},
+    # 0.12 wrote another plan for these three, with the `NULL` as an integer, which had the entry
+    # (#5402). So their digest moves by itself (`WRITTEN_BY_0_12_1`).
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        set()
+    ),
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": set(),
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
+    "SELECT CASE WHEN i = 1 THEN least(NULL::DATE, NULL) ELSE d END AS v, (SELECT max(i) FROM u) "
+    "AS k FROM t": {"#5504"},
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
+    # A later NULL, also the one that an IN subquery is written with, had the first text's type.
+    "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "
+    "FROM t": set(),
+    "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
+    # The types of sums and of computed columns are worked out.
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
+    "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
+    "SELECT nullif(trim(s), '') AS v FROM t": set(),
+    "SELECT nullif(i, 0) AS v FROM t": set(),
     "SELECT f AS v FROM t": set(),
     "SELECT i + 1 AS v FROM t": set(),
     "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),
     "SELECT x::DOUBLE + 1.5::DOUBLE AS v FROM u": set(),
+    "SELECT max(a::BIGINT + b::BIGINT) AS v FROM n": {"#5543"},
+    "SELECT a::BIGINT * b AS v, count(*) AS c FROM n GROUP BY 1": {"#5543"},
+    "SELECT max(-(a::BIGINT)) OVER (PARTITION BY b) AS v FROM n": {"#5543"},
+    # Narrow and checked right, or of operands that the test can't tell.
+    "SELECT max(a - b) AS v FROM n": {"#5543"},
+    "SELECT max(v + v) AS v FROM (SELECT j * 2 AS v FROM n) q": {"#5543"},
+    # Each operand is shown to be no narrow integer, though the table has some.
+    "SELECT max(j + j) AS v FROM n": set(),
+    "SELECT sum(x * -1.5::DOUBLE) AS v FROM n WHERE a > 1": set(),
+    "SELECT max(d - INTERVAL 1 DAY) AS v FROM n": set(),
+    "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
+    "SELECT max(a) AS v FROM n": set(),
+    "SELECT max(i + i) AS v FROM u": set(),
 }
+INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+
+
+_T = ibis.table(FLOATS, name="t")
+_ONE = _T.i == 1
+_M = _T.i.cast("decimal(9,2)")
+_NULL: Any = ibis.null("decimal(5,2)")
+#: Ibis needs no subquery for #5504, and gives its `NULL`s other forms and types.
+NARROW_IBIS = {
+    # Another plan than in 0.12, as above.
+    "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), set()),
+    "untyped, boolean": (ibis.cases((_ONE, None), else_=True), set()),
+    # The `NULL` was a double, and has the integer's type now.
+    "float beside an integer": (_T.i.nullif(ibis.null("float64")), set()),
+    "a CASE of decimals": (
+        ibis.ifelse(_ONE, ibis.ifelse(_T.i == 2, *[ibis.null("decimal(5,2)")] * 2), _T.i),
+        {"#5504"},
+    ),
+    # A later NULL types nothing by itself, but beside decimals of two widths it moved the cast.
+    "decimals of two widths": (
+        ibis.cases((_ONE, _M), (_T.i == 2, _M.cast("decimal(18,2)")), else_=None),
+        {"#5504"},
+    ),
+    # The writer computes an expression without a column, so this sum is a `NULL` as well.
+    "a sum of NULLs": (
+        ibis.ifelse(_ONE, _M.cast("decimal(18,2)"), _NULL + _NULL),
+        {"#5504"},
+    ),
+    "typed, constant": (ibis.ifelse(_ONE, ibis.null("string"), "007"), set()),
+    "typed, column": (ibis.ifelse(_ONE, ibis.null(), _T.s), set()),
+    "constant first": (ibis.ifelse(_ONE, "007", ibis.null()), set()),
+    "integers": (_T.i.nullif(7), set()),
+}
+
+
+@pytest.mark.parametrize("form", NARROW_IBIS)
+def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
+    value, changes = NARROW_IBIS[form]
+    plan = sv.verify(_T.select(v=value), counterexamples=0).internal_plan
+    assert plan is not None
+    narrow = incremental.changes_of(incremental.written_plan(plan))[incremental.BEFORE_NARROW :]
+    assert set(narrow) - {"#5538"} == changes
+
+
+#: The digests that 0.12.1 from PyPI gives the plans that #5504 moves and that this release writes
+#: otherwise, without the entry.
+WRITTEN_BY_0_12_1 = {
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        "edcd4fde741f8ba15c56788e67b153c2d52fb763c50255c888c205642980d1fa"
+    ),
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": (
+        "9adcd70fd61a55010e448e4003f1efac96ba00043b9996692c0d8a5f1721d949"
+    ),
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        "0000f56dfcb8b29a0f931f253e1efe98f4661bd77676edeb714978f9c97f70fc"
+    ),
+    "untyped, text": ("9e58f358db513654aff835169678b6026debfb61954f5f857b863c8a92633073"),
+    "untyped, boolean": ("60d15fa9af7acbb0e09cbe166dd2bec19cf2c73826b08c60a89e74d8675dee14"),
+    "float beside an integer": ("98bf747eed3ad2f757a46fcb32cba32f7142fa9d24252701baeaa1e028a157ac"),
+}
+
+
+@pytest.mark.parametrize("form", WRITTEN_BY_0_12_1)
+def test_a_plan_written_otherwise_needs_no_entry(form: str) -> None:
+    """A node that 0.12.1 stored is computed again, since its digest is another one."""
+    if form in NARROW:
+        wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+        report = sv.verify(form, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    else:
+        report = sv.verify(_T.select(v=NARROW_IBIS[form][0]), counterexamples=0)
+    assert report.internal_plan is not None
+    before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
+    plan = incremental.written_plan(report.internal_plan)
+    assert plan_digest(plan, before) != WRITTEN_BY_0_12_1[form]
+
+
+def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> None:
+    q = _T.mutate(n=ibis.null())
+    plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
+    assert plan.internal_plan is not None
+    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
+
+
+@pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])
+def test_a_very_deep_case_counts_as_touched_by_5504(inner: dict[str, object]) -> None:
+    """The test reads a bounded depth, so its answer never depends on the call stack."""
+    e: object = {"literal": inner}
+    for _ in range(3000):
+        clause = {"if": {"literal": {"boolean": True}}, "then": e}
+        e = {"ifThen": {"ifs": [clause], "else": {"literal": {"null": {"i64": {}}}}}}
+    assert incremental.MEANING_TESTS["#5504"](e)
+
+
+@pytest.mark.parametrize("touched", [True, False])
+@pytest.mark.parametrize("chain", ["or", "union"])
+def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
+    """A stored node with a long `OR` or `UNION` refreshes: no test walks a plan by recursion."""
+    column = {"selection": {"directReference": {"structField": {}}, "rootReference": {}}}
+    call = {"functionReference": "add", "arguments": [{"value": column}] * 2}
+    table = {"baseSchema": {"struct": {"types": [{"i32" if touched else "i64": {}}]}}}
+    read = {"read": {**table, "namedTable": {}}}
+    e: Any = {"scalarFunction": call}
+    emit = {"emit": {"outputMapping": [1]}}
+    rel: Any = {"project": {"common": emit, "input": read, "expressions": [e]}}
+    for _ in range(5000):
+        e = {"scalarFunction": {"functionReference": "or", "arguments": [{"value": e}]}}
+        rel = {"set": {"inputs": [rel, read]}}
+    plan = {"project": {"input": read, "expressions": [e]}} if chain == "or" else rel
+    grouped = {"aggregate": {"input": plan, "groupings": [], "groupingExpressions": []}}
+    found = [k for k, test in incremental.MEANING_TESTS.items() if test(grouped)]
+    assert found == (["#5543"] if touched else [])
 
 
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -204,12 +353,20 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
 
 
+def test_the_change_of_5543_is_seen_without_a_cast() -> None:
+    """Ibis widens `x + x` by itself, so no cast is written."""
+    t = ibis.table({"a": "int32"}, name="t")
+    report = sv.verify(t.aggregate(v=(t.a + t.a).max()))
+    assert report.internal_plan is not None
+    assert "#5543" in incremental.changes_of(incremental.written_plan(report.internal_plan))
+
+
 @pytest.mark.parametrize("query", NARROW)
 def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)
@@ -291,3 +448,32 @@ def test_a_sink_written_before_the_spark_regex_fix_recomputes(
     (entry,) = again.refresh(engine="spark").nodes
     assert "#4491" in str(entry), str(entry)
     assert [r["id"] for r in again.to_arrow().to_pylist()] == [1]
+
+
+def _over(rel, column):
+    """`max(column + column)` over a relation, in a plan's canonical form."""
+    field = {"directReference": {"structField": {"field": column}}, "rootReference": {}}
+    value = {"value": {"selection": field}}
+    call = {"scalarFunction": {"functionReference": "add", "arguments": [value, value]}}
+    measure = {"functionReference": "max", "arguments": [{"value": call}]}
+    return {"aggregate": {"input": rel, "measures": [{"measure": measure}]}}
+
+
+def test_5543_reads_a_tables_columns_only_at_the_schemas_positions():
+    """A read or a filter that selects or reorders its columns is unknown, which counts as yes:
+    the test doesn't follow the mapping."""
+    test = incremental.MEANING_TESTS["#5543"]
+    schema = {"struct": {"types": [{"i32": {}}, {"i64": {}}]}}
+    read = {"baseSchema": schema, "namedTable": {"names": ["n"]}}
+    swapped = {"common": {"emit": {"outputMapping": [1, 0]}}}
+    picked = {"projection": {"select": {"structItems": [{"field": 1}, {"field": 0}]}}}
+    condition = {"condition": {"literal": {"boolean": True}}}
+    for rel in ({"read": read}, {"filter": {"input": {"read": read}, **condition}}):
+        assert test(_over(rel, 0)) and not test(_over(rel, 1))
+    for rel in (
+        {"read": read | swapped},
+        {"read": read | picked},
+        {"filter": {"input": {"read": read}, **condition, **swapped}},
+        {"filter": {"input": {"read": read | swapped}, **condition}},
+    ):
+        assert test(_over(rel, 0)) and test(_over(rel, 1))

@@ -91,7 +91,6 @@ PRIVATE = frozenset(
     {
         ("sverify", "_case_tables"),
         ("sverify", "_decimals"),
-        ("sverify", "_duckdb"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
@@ -102,7 +101,6 @@ PRIVATE = frozenset(
         ("sverify._plan_read", "US_PER_DAY"),
         ("sverify._plan_read", "capture_groups"),
         ("sverify._plan_read", "unicode_classes"),
-        ("sverify._scan", "Resident"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify._unsupported", "unstated_sort"),
         ("sverify.black_box", "BlackBox"),
         ("sverify.plan_json", "Unsupported"),
@@ -158,6 +156,51 @@ def test_the_core_imports_no_engine_package():
         if module.split(".")[0].startswith("sverify_")
     ]
     assert not found, "the core imports an engine package:\n" + "\n".join(found)
+
+
+#: The names of engines sverify knows, installed or not.
+NAMES = ("duckdb", "polars", "spark", "snowflake", "fabric")
+
+#: Where the core names an engine in a string of its code (#2354): (module, name),
+#: with what the name stands for. None is a branch on the engine a plan runs on:
+#: what an engine needs, its record or the checker states. A ratchet, as `PRIVATE` is.
+NAMED = {
+    ("_plugins.py", "duckdb"): "`SQL_DIALECT`, the dialect of a SQL string",
+    ("io/_source.py", "polars"): "the library that made a data frame",
+    ("openlineage.py", "snowflake"): "a warehouse of OpenLineage's naming conventions",
+    ("partition.py", "polars"): "the engine `run_sharded` runs the shards on",
+    ("sql_lift/_base.py", "duckdb"): "the semantics a direct call of `lift` reads",
+    ("sql_lift/surface.py", "duckdb"): "DuckDB's semantics, which the toolkit hands to surfaces",
+    ("testing.py", "duckdb"): "the oracle the tests compare with",
+}
+
+
+def _named(path: Path) -> list[tuple[int, str]]:
+    """The strings of `path` that are an engine's name and nothing else, with
+    their lines. A docstring and a message hold more."""
+    return [
+        (n.lineno, n.value)
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in NAMES
+    ]
+
+
+def test_the_core_names_no_engine_it_decides_by():
+    found: dict[tuple[str, str], list[str]] = {}
+    for p in sorted(CORE.rglob("*.py")):
+        for line, name in _named(p):
+            module = p.relative_to(CORE).as_posix()
+            found.setdefault((module, name), []).append(_where(p, line))
+    new = sorted(
+        f"{n} ({', '.join(where)})" for (m, n), where in found.items() if (m, n) not in NAMED
+    )
+    assert not new, (
+        "the core names an engine; let its record (`sverify.engines`) or the checker state "
+        "what the code needs, and use `SQL_DIALECT` for the dialect of a SQL string:\n"
+        + "\n".join(new)
+    )
+    gone = sorted(f"{m}: {n}" for m, n in NAMED.keys() - found.keys())
+    assert not gone, "the core names these no more; drop them from NAMED:\n" + "\n".join(gone)
 
 
 def _public(module: str, name: str) -> bool:

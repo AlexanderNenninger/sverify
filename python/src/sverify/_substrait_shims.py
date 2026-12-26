@@ -77,13 +77,11 @@ class Builder:
             self.anchors[name] = anchor
         return self.anchors[name]
 
-    def call(self, name: str, *args: Json, options: Sequence[Json] = ()) -> Json:
+    def call(self, name: str, *args: Json) -> Json:
         f: Json = {
             "functionReference": self.fn(name),
             "arguments": [{"value": a} for a in args],
         }
-        if options:
-            f["options"] = list(options)
         return {"scalarFunction": f}
 
     @staticmethod

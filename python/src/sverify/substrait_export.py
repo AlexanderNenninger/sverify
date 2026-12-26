@@ -2077,7 +2077,13 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         out,
         request=request,
         issues=[
-            Issue(i["kind"], i["expr"], i["error"] or i["assumed"], assumed=i["assumed"])
+            Issue(
+                i["kind"],
+                i["expr"],
+                i["error"] or i["assumed"],
+                assumed=i["assumed"],
+                _rests_on=i["rests_on"],
+            )
             for i in out["issues"]
         ],
         semantics=m.get("semantics", "portable"),
@@ -2163,10 +2169,6 @@ def context_of(manifest: Mapping[str, Any]) -> ibis.Schema | None:
 
     columns = manifest.get("context")
     return context_schema(dict(columns)) if columns else None
-
-
-_ROW_KINDS = ("row", "text")
-"""The kinds of a precondition entry that are no table condition."""
 
 
 def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str]]:

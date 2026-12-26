@@ -1,5 +1,6 @@
 import Sverify.Engines.ProfileReportCases
 import Sverify.Analysis.AllowedAnalysis
+import Sverify.Analysis.Rows
 
 /-!
 # Assumed issues under an engine's profile (#2545, rulings 309 S3 and 341)
@@ -284,14 +285,14 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
       · exact ⟨_, .inr (.inr (.inr (.inl ⟨m, hm, rfl, grp', hgrp', hn⟩)))⟩
 termination_by _ r => sizeOf r
 
-/-- **A1 over assumed issues** (ruling 341): where every issue the analysis
-reports is assumed and none occurs on the data (`Rel.AssumedHold`), no call of
+/-- **A1 over assumed issues** (ruling 341): where every issue that may happen
+while the `SUM`s fit (`Rel.mayIssuesFit`) is assumed and none occurs on the data (`Rel.AssumedHold`), no call of
 an absorbable plan without choices is in an issue option's scope on any
 reference result. -/
 theorem Rel.not_hitsAll_of_assumed {T : WindowKeys} (hT : T.SoundAll cat) {os : List String}
     (hos : ∀ o ∈ os, o ∈ issueOptions) {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat)
     (hd : r.detPlan cat A F K = true) (hl : r.looseSub = true) (hab : r.issueAbsorbs os = true)
-    (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
+    (hm : (r.mayIssuesFit cat A F T).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
     ¬r.HitsAll cat (InScope os) := fun h => by
   obtain ⟨p, hp⟩ := Rel.hasIssue_of_hitsAll hcat hA hF hK hos false hwf hd hl hab h
   exact Rel.noIssue_of_assumedHold hcat hA hF hT hwf hsm.small hm hok p hp
@@ -301,12 +302,12 @@ end
 /-! ## The decision -/
 
 /-- **The assumed absorber** (ruling 341): an issue option is open, every
-issue the analysis reports is assumed, the plan has no choices (`Rel.detPlan`
+issue that may happen while the `SUM`s fit (`Rel.mayIssuesFit`) is assumed, the plan has no choices (`Rel.detPlan`
 on the tables' keys `K`), keeps its rows under `loose`, and maps each open
 issue option of its aggregates onto the issue analysis. -/
 def Rel.assumedAbsorbs (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (K : TableCond) (os : List String) : Bool :=
-  os.any (· ∈ issueOptions) && (r.mayIssues cat A F T false).all (·.1.assumed) &&
+  os.any (· ∈ issueOptions) && (r.mayIssuesFit cat A F T).all (·.1.assumed) &&
     r.detPlan cat A F K && r.looseSub && r.issueAbsorbs (os.filter (· ∈ issueOptions))
 
 theorem Rel.assumedAbsorbs_detPlan {r : Rel} {cat : Catalog} {A : String → List AVal}

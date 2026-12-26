@@ -158,6 +158,7 @@ SINGLE = [
     ("lean-toolchain", "code floats polars proofs spark"),
     ("python/scripts/lean/RegenLift.lean", "code polars spark"),
     ("python/scripts/lean/checker_speed.py", "code polars proofs spark"),
+    ("python/scripts/lean/check_source_hashes.sh", "code polars proofs spark"),
     ("python/scripts/lean/packages.py", "code polars proofs spark"),
     (
         "python/src/sverify/__init__.py",

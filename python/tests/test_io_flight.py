@@ -110,7 +110,7 @@ def test_batches_below_the_floor_come_back_as_deletes(server):
     node.refresh(audit=True)
 
 
-def test_a_server_that_keeps_some_batches(server):
+def test_a_server_that_keeps_some_batches():
     kept = FlightLog(keep=2)
     try:
         put(kept, "samples", [sample("a", 1, 0.5)], [sample("a", 2, 0.6)], [sample("a", 3, 0.7)])
@@ -505,7 +505,7 @@ def test_a_server_that_names_no_log_is_read_as_before(server):
     assert resumed.reread(named).num_rows == 2
 
 
-def test_the_audit_refuses_a_restarted_log(server, tmp_path):
+def test_the_audit_refuses_a_restarted_log(server):
     put(server, "samples", [sample("a", 1, 0.5)], [sample("a", 2, 0.6)])
     src = FlightSource(location(server), "samples")
     node = busy(src)

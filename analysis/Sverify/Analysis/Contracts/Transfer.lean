@@ -392,25 +392,34 @@ def BinFn.domainSafe : BinFn → Option Bound → Option Bound → Bool
 def partialAbs₂ (tbl : NumKind → NumKind → Option NumKind) (f : BinFn) (a b : AVal) : AVal :=
   mapAbs₂ tbl (fun _ _ => Bound.top) (fun x y => !BinFn.domainSafe f x y) a b
 
-/-- `CAST(x AS DECIMAL(_, s))`'s interval: between the casts of the double's
-bounds, where both have a decimal (`FloatCode.toDecimal?_between`, #223). -/
-def ftodBound (s : Nat) (b : Bound) : Bound :=
+/-- The unscaled integers of `p` digits. -/
+def Bound.digits (p : Nat) : Bound := ⟨some (1 - 10 ^ p), some (10 ^ p - 1)⟩
+
+omit [Boxes.Ambient] in
+theorem Bound.mem_digits {p : Nat} {i : Int} (h : i.natAbs < 10 ^ p) : (Bound.digits p).Mem i := by
+  have h' : (i.natAbs : Int) < (10 : Int) ^ p := by exact_mod_cast h
+  exact ⟨fun z hz => by cases hz; omega, fun z hz => by cases hz; omega⟩
+
+/-- `CAST(x AS DECIMAL(p, s))`'s interval: between the casts of the double's
+bounds, where both have a decimal (`FloatCode.toDecimal?_between`, #223), else any of `p` digits
+(`FloatCode.toDecimal?_lt`). -/
+def ftodBound (p s : Nat) (b : Bound) : Bound :=
   match b with
   | ⟨some l, some h⟩ =>
-    match FloatCode.toDecimal? l s, FloatCode.toDecimal? h s with
+    match FloatCode.toDecimal? l p s, FloatCode.toDecimal? h p s with
     | some x, some y => ⟨some x, some y⟩
-    | _, _ => Bound.top
-  | _ => Bound.top
+    | _, _ => Bound.digits p
+  | _ => Bound.digits p
 
-/-- May `CAST(x AS DECIMAL(_, s))` fail on the interval? Unless both ends cast. -/
-def ftodFails (s : Nat) : Option Bound → Bool
+/-- May `CAST(x AS DECIMAL(p, s))` fail on the interval? Unless both ends cast. -/
+def ftodFails (p s : Nat) : Option Bound → Bool
   | some ⟨some l, some h⟩ =>
-    (FloatCode.toDecimal? l s).isNone || (FloatCode.toDecimal? h s).isNone
+    (FloatCode.toDecimal? l p s).isNone || (FloatCode.toDecimal? h p s).isNone
   | some _ => true
   | none => false
 
-def ftodAbs (s : Nat) (a : AVal) : AVal :=
-  mapAbs NumKind.float.is (fun _ => .int) (ftodBound s) (ftodFails s) a
+def ftodAbs (p s : Nat) (a : AVal) : AVal :=
+  mapAbs NumKind.float.is (fun _ => .int) (ftodBound p s) (ftodFails p s) a
 
 /-! ## Black boxes (#325)
 
@@ -617,7 +626,7 @@ def UnFn.abs : UnFn → AVal → AVal
   | .dtrunc k, a =>
       mapAbs intOrDec (fun _ => .int) (·.mapMono (·.tdiv (10 ^ k))) (fun _ => false) a
   | .dtof s, a => convAbs intOrDec (FloatCode.decConv s) a
-  | .ftod s, a => ftodAbs s a
+  | .ftod p s, a => ftodAbs p s a
   | .itos, a => { null := a.nonNum .int, str := a.int.isSome }
   | .dtext, a | .dtextFull, a => { null := a.nonNumP isDec, str := a.int.isSome }
   | .dwiden, a => a

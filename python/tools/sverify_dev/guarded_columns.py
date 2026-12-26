@@ -73,7 +73,7 @@ CASES: dict[str, dict[str, Any]] = {
 LEVELS_P1 = 4
 
 
-def expected(case: dict[str, Any], levels: int) -> Any:
+def expected(case: dict[str, Any]) -> Any:
     """The reference value of the chain's reading, computed in Python."""
     data = rows(case["data"])
     vals: dict[int, bool | None] = {}
@@ -302,7 +302,7 @@ def p1(engine: str) -> dict[str, Any]:
     for name, case in CASES.items():
         try:
             got = eng["run"](case, LEVELS_P1)
-            ok = got["result"] == expected(case, LEVELS_P1)
+            ok = got["result"] == expected(case)
             out["cases"][name] = {
                 "raised": False,
                 "result_matches": ok,
@@ -322,7 +322,7 @@ def _child(engine: str, levels: int, mode: str) -> None:
     case = CASES["plain"]
     got = eng["run"](case, levels, plan_only=(mode == "plan"))
     if mode == "run":
-        got["result_matches"] = got.pop("result") == expected(case, levels)
+        got["result_matches"] = got.pop("result") == expected(case)
     usage = resource.getrusage(resource.RUSAGE_SELF)
     scale = 1 if sys.platform == "darwin" else 1024  # ru_maxrss: bytes on macOS, KiB on Linux
     got["child_peak_rss_mb"] = round(usage.ru_maxrss * scale / 2**20)

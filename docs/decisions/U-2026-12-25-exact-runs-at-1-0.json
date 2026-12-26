@@ -1,0 +1,20 @@
+{
+  "id": "U-2026-12-25-exact-runs-at-1-0",
+  "date": "2026-12-25",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "For 1.0, native runs on Polars and Spark are enough where the portable result is proved. 1.0 does not need them to run other queries under each engine's own rules.",
+  "issues": [
+    5021,
+    3811,
+    4928,
+    4921
+  ],
+  "amends": [
+    "U-2026-12-21-tier-1-engines-equal-footing",
+    "U-2026-12-21-polars-exact-runs-evidence"
+  ],
+  "source": "The maintainer's answer \"Yes, that's enough\" of 2026-12-25 to the coordinator's question \"For 1.0, are native runs on Polars and Spark enough where we've proved the portable result?\", relayed by the coordinator to the theory advisor.",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. The other choice the coordinator named was that Polars and Spark also run other queries as written under each engine's own rules, which the question gave as what DuckDB does today. The rest of this note is the theory advisor's reading and the coordinator's planning, not the maintainer's words. In ruling F553's terms the runs the answer speaks of are exact runs: the plan as written under the portable verdict, covered end to end by a theorem. The others are own-verdict runs; DuckDB has them today (F375), and for Polars and Spark they are tracked in #4921, whose milestone says when. The question came from F553 (W8), which read two answers of 2026-12-21 together: that each tier-1 engine runs natively at 1.0, and that #3811 in 1.0 is evidence. Spark's theorems are corollaries of `ContractCheck.runs_exact_allowed` (#5021). The bar for how many plans such a run must cover stays open (U-2026-12-19-native-polars-coverage)."
+}

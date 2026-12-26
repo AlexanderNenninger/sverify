@@ -14,6 +14,7 @@ import dataclasses
 import json
 import math
 import re
+import threading
 import uuid
 import warnings
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -33,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _reply
+from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -375,12 +376,13 @@ def _pinned(table: Any) -> bool:
     import pyarrow
 
     from sverify._parts import Expanded, PartsState
-    from sverify._scan import Resident, Scan
+    from sverify._scan import Scan
+    from sverify._store import held
 
     # The parts of a state are files that no one changes.
-    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
+    if isinstance(table, pyarrow.Table | PartsState | Expanded):
         return True
-    return isinstance(table, Scan) and "@v" in table.origin
+    return "@v" in table.origin if isinstance(table, Scan) else held(table)
 
 
 class InferredWarning(SverifyWarning):
@@ -460,6 +462,12 @@ def _sum(issue: Issue) -> bool:
     return issue.kind == SUM_OVERFLOW
 
 
+#: What an engine computes in an order of its own, by the profile's option.
+_CHOSEN_BY = {
+    "sum_order": "a sum or mean of doubles",
+    "window_sum_algo": "a window's sum or mean of doubles",
+    "stat_algo": "a variance, deviation, covariance or correlation of doubles",
+}
 #: The ways out of a check over open rows (`Report._refuse_open_rows`).
 _OPEN_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, run on "
@@ -536,6 +544,66 @@ def _sum_assumed(issue: Issue) -> str:
     return SUM_ASSUMED.format("64 bits")
 
 
+#: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
+#: verdict, digest or contract reads.
+_ADVICE = frozenset({"hint", "needs", "suggested_requires", "unconfirmed"})
+
+
+class Confirmation:
+    """The proofs that confirm the hints of one report's issues (#5515): a
+    proof for each distinct hint, which dominated the time of `verify` on a
+    wide table and which only the report's text, JSON and `suggested_requires`
+    read. They run once, when the first of those reads an `Issue`'s advice
+    (`_ADVICE`) or the issue is pickled or copied, so a pickled report arrives
+    with its hints confirmed and needs no checker; `refuted` gives the
+    positions of the issues whose hint no proof confirms, and those fall back
+    to their `unconfirmed` text. So do all of them where a proof fails (no
+    checker, a timeout): printing the report still works.
+
+    `env` is what the proofs read of the environment (the checker, the proof
+    cache) as `verify` saw it (`_proof_env`); they read it, whatever the caller has
+    set since, and `os.environ` stays as it is. Two threads that read advice at once
+    confirm once."""
+
+    def __init__(
+        self, refuted: Callable[[Sequence[Issue]], set[int]], env: Mapping[str, str | None]
+    ) -> None:
+        self.refuted = refuted
+        self.env = dict(env)
+        self.issues: list[Issue] = []
+        self._lock = threading.RLock()
+        self._running = False
+        self._done = False
+
+    def settle(self) -> None:
+        with self._lock:
+            if self._running or self._done:  # the proofs read the issues' advice themselves
+                return
+            self._running = True
+            try:
+                try:
+                    with _proof_env.using(self.env):
+                        refuted = self.refuted(self.issues)
+                except Exception:  # noqa: BLE001 - advice is not worth a failed print
+                    refuted = set(range(len(self.issues)))
+                for k, i in enumerate(self.issues):
+                    if k in refuted:
+                        for name, value in (
+                            ("hint", i.unconfirmed),
+                            ("suggested_requires", {}),
+                            ("unconfirmed", None),
+                            ("needs", []),
+                        ):
+                            object.__setattr__(i, name, value)
+                    object.__setattr__(i, "_pending", None)
+                self._done = True
+            finally:
+                self._running = False
+
+    def __getstate__(self) -> dict[str, Any]:
+        raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
 @dataclass(frozen=True)
 class Issue:
     """Something that may go wrong when the transformation runs
@@ -601,6 +669,23 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _rests_on: str | None = field(default=None, repr=False, compare=False)
+    """The kind of the assumed issue it happens only with (`"SUM overflow"`),
+    as the checker reports it (`"rests_on"`, #5642): the check of that issue
+    covers it. None for any other."""
+    _pending: Any = field(default=None, repr=False, compare=False)
+    """The proofs that confirm the hints of a report's issues, which run when
+    one of `_ADVICE` is first read (`Confirmation`)."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if name in _ADVICE and (pending := object.__getattribute__(self, "_pending")) is not None:
+            pending.settle()
+        return object.__getattribute__(self, name)
+
+    def __getstate__(self) -> dict[str, Any]:
+        if (pending := self._pending) is not None:
+            pending.settle()
+        return {k: v for k, v in self.__dict__.items() if k != "_pending"}
 
     @property
     def what(self) -> str:
@@ -869,7 +954,7 @@ class Report:
     the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
-    plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs
+    plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
     it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None
     where the checker wrote none (an older one)."""
     _run_exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
@@ -896,6 +981,10 @@ class Report:
     statement of its own on any runner (`assumed_check.standalone`: the plan is
     well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the
     checker gives no answer, as an older one does."""
+    _assumed_moved: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list, repr=False)
+    """Under an engine's own verdict, the assumed issues whose check reads rows that the
+    engine may choose otherwise in each statement, by the checker's kind and expression,
+    with the options that decide it (`assumedMoved`; ruling 521, amendment Z)."""
     _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
@@ -935,6 +1024,9 @@ class Report:
     these values only."""
     _context: pa.Schema | None = field(default=None, repr=False, compare=False)
     """The context's schema where the plan reads it (D80): a run binds it."""
+    _enums: Mapping[str, Collection[str]] = field(default_factory=dict, repr=False, compare=False)
+    """The columns of each input table that its engine holds as an `ENUM` and the
+    plan as text: `to_sql` reads them as text (#5657)."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
     _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
@@ -1072,7 +1164,8 @@ class Report:
     """The checker that made this report (`sverify._checker.checker_record`,
     #3705): the `sverify` version that verified the plan (#4961),
     `generated_proofs`, its binary's `sha256` and its `source`, and the host
-    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it ran on, its `platform` and `libm` (#3794), and the package and seal of
+    each manifest it loaded an engine from (#5018). A report read back keeps
     it, so writing it again keeps the version that verified it. Empty in a
     report read back from one written before 1.0."""
 
@@ -1390,7 +1483,13 @@ class Report:
         from sverify.engine import write_sql
 
         sql = write_sql(
-            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+            plan,
+            d,
+            stated=stated,
+            deterministic=self._tie_free,
+            finite=finite,
+            rows=self._rows,
+            enums=self._enums,
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
@@ -1775,14 +1874,10 @@ class Report:
             self.routes[engine] = dataclasses.replace(route, warnings=(*route.warnings, note))
 
     def _lowered_exactly(self, plan: str, engine: str) -> bool:
-        """Whether Polars's generated table lowers `plan`, the plan a run runs,
-        by exact entries (`_exact_lowering`, `_run_exact_lowering`), as its
-        guard-free run needs (`Engine.PolarsSide`, ruling 282). Fails closed:
-        false where the checker wrote no such field. True for the other
-        engines, whose guard-free runs this gate leaves as they were (Spark
-        reads it after 1.0, ruling 282 Q2)."""
-        if engine != "polars":  # ruling 282 Q2: Spark reads the gate after 1.0
-            return True
+        """Whether `engine`'s table lowers `plan`, the plan a run runs, by exact
+        entries (`_exact_lowering`, `_run_exact_lowering`), as a guard-free run
+        needs (`Engine.PolarsSide`, rulings 282 and 580). Fails closed: false
+        where the checker's answer doesn't name the engine."""
         if self._run_plan is not None and plan == json.dumps(self._run_plan):
             exact = self._run_exact_lowering
         else:
@@ -2040,6 +2135,7 @@ class Report:
                 f"no check of the assumed precondition(s) {labels} for this report: "
                 "refused before the run"
             )
+        self._refuse_moved_rows(among)
         # The check speaks of the reference's choices (`assumedCheck_sound`):
         # where the rows below a site are open, it and the run choose their own.
         # A LIMIT, a pick or a window whose value a filter, join, group key or
@@ -2538,7 +2634,7 @@ class Report:
                     self.routes[chosen.engine] = chosen
             out = self._with_plan(plan, run_engine, run_one, recheck)
         except Exception as e:
-            if (oom := _duckdb.memory_limit_error(e, "run")) is not None:
+            if (oom := _store.memory_limit_error(e, "run", engine)) is not None:
                 raise oom from e
             raise
         finally:
@@ -2629,7 +2725,7 @@ class Report:
             recorded in `_margin_flags` and warned about (`InferredWarning`).
 
         The check and the plan must read one snapshot: each input the check
-        reads is an Arrow table, a `Resident` table or a `Scan` pinned to a
+        reads is an Arrow table, a table a store holds or a `Scan` pinned to a
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
@@ -2737,6 +2833,34 @@ class Report:
             stacklevel=4,
         )
 
+    def _refuse_moved_rows(self, among: Collection[tuple[str, str]] | None) -> None:
+        """Refuse a run whose check of the assumed preconditions reads rows that a rounded
+        value chose (`_assumed_moved`), on every runner alike: the check and the run each
+        round it, so the check may pass on rows the run doesn't take, and numbering the rows
+        doesn't help. `among` names the issues to look at, None for all.
+
+        Raises:
+            PreconditionError: The report was not verified with `on_inferred="warn"`,
+                which warns instead.
+        """
+        shown = {(i.kind, i.expr): _assumption(i) for i in self.assumed}
+        for kind, expr, options in self._assumed_moved:
+            if among is not None and (kind, expr) not in among:
+                continue
+            what = " or ".join(dict.fromkeys(_CHOSEN_BY.get(o, f"`{o}`") for o in options))
+            why = (
+                f"the check of the assumed precondition {shown.get((kind, expr), expr)} reads "
+                f"rows that a filter, key, sort or join chose by {what} "
+                f"({', '.join(options)}), and the check and the run each compute it, so the "
+                "check may pass on rows the run doesn't take"
+            )
+            if self._on_inferred != "warn":
+                raise PreconditionError(
+                    f"{why}: refused before the run; state a bound in `requires` that rules the "
+                    'overflow out, or run with `on_inferred="warn"`'
+                )
+            warnings.warn(InferredWarning(why, self), stacklevel=4)
+
     def _assumed_choices(self) -> list[str]:
         """The open choices of the assumed check's plan, in words and sorted: the
         one answer the gate (`_assumed_broken`) and the numbering (`_run_rows`)
@@ -2753,10 +2877,8 @@ class Report:
         Both speak of the portable semantics, and this gate reads them under an
         engine's own verdict too: the one exception to ruling 375 S5 (ruling
         521 W2). Where a filter, key or sort reads a double that the engine's
-        profile leaves open, the check and the run may decide it differently.
-        A value the run reads is backed by the run's own guard, which raises.
-        What is left is an assumed issue in a value nothing reads, on rows the
-        run takes and the check did not.
+        profile leaves open, the check and the run may decide it differently;
+        such a run is refused before (`_refuse_moved_rows`, amendment Z).
 
         Otherwise the walk (`open_choices`) words them, and tells a window whose
         value is only a value, which warns, from a choice that changes a site's
@@ -3196,8 +3318,8 @@ class Report:
     def _counts(self) -> list[str]:
         """What keeps the plan from being proved, counted."""
 
-        def n(k: int, one: str, many: str | None = None) -> str:
-            return f"{k} {one if k == 1 else many or one + 's'}"
+        def n(k: int, one: str) -> str:
+            return f"{k} {one if k == 1 else one + 's'}"
 
         out = []
         # The checker's own fact: the text counts the two causes apart.
@@ -3370,9 +3492,9 @@ class Report:
 
     def details(self) -> str:
         """The full text of the report: the preconditions and `needs`, each
-        postcondition with its status, the semantics, the evidence for each engine
-        and the routes, as an auditor reads it. `str(report)` is the contract in
-        plain words."""
+        postcondition with its status, the semantics, the evidence for each engine,
+        the manifests that engines from outside were loaded from, and the routes,
+        as an auditor reads it. `str(report)` is the contract in plain words."""
         lines = [self._summary]
         if self._proved and self._generated_proofs is False:
             lines[0] += UNCHECKED_CHECKER
@@ -3407,6 +3529,10 @@ class Report:
         lines += [f"  {_transfer_failure(f)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
+        lines += [
+            f"manifest of {e}: {m['package'] or 'registered in code'}, seal {m['seal']}"
+            for e, m in (self._checker.get("manifests") or {}).items()
+        ]
         for e, r in self.routes.items():
             lines.append(f"route on {e}: {r}")
             lines += [f"  reads {line}" for line in r.read_lines()]
@@ -4138,7 +4264,7 @@ def violation_counts(
             if i in counts:
                 continue
             counts[i] = (
-                _run_planned(table, c, "duckdb")
+                _run_planned(table, c, engine)
                 if isinstance(c, PlannedCondition)
                 else (violations(table, c), None)
             )
@@ -4180,7 +4306,9 @@ def violation_counts(
     return [(c, *counts[i]) for i, c in enumerate(conds)]
 
 
-def _run_planned(table: ir.Table, cond: PlannedCondition, engine: str) -> tuple[int, str | None]:
+def _run_planned(
+    table: ir.Table, cond: PlannedCondition, engine: str | None
+) -> tuple[int, str | None]:
     """The rows of `table` that break a condition read from an export, from its
     own plan run on `engine`; a plan that raises is a violation."""
     con = connection_of(table)

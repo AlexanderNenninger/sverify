@@ -107,6 +107,10 @@ def verdict(
         _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _standalone=bool((out.get("assumed_check") or {}).get("standalone")),
+        _assumed_moved=[
+            (r["kind"], r["expr"], tuple(r["options"]))
+            for r in (out.get("meaning") or {}).get("assumed_moved") or []
+        ],
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),
         _run_unchecked=out.get("run_unchecked"),
@@ -185,9 +189,11 @@ def split_assumed(report: Report) -> Report:
     """`report` with its assumed issues (`Issue.assumed`, the checker's: a
     `SUM` that may leave its type, an operation on finite doubles that may
     give `±∞`, #575) moved from `issues` to `assumed`: they are checked on the
-    data while the job runs."""
+    data while the job runs. An issue that happens only with one of them
+    (`Issue._rests_on`) is covered by its check, and leaves the report (#5642)."""
     report.assumed = [i for i in report.issues if i.assumed]
-    report.issues = [i for i in report.issues if not i.assumed]
+    checked = {i.kind for i in report.assumed}
+    report.issues = [i for i in report.issues if not i.assumed and i._rests_on not in checked]
     return report
 
 

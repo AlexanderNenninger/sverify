@@ -90,12 +90,21 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
+from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
-from sverify._plugins import SQL_DIALECT, _column_type, _dialect_tables, input_schema
+from sverify._plugins import (
+    SQL_DIALECT,
+    _column_type,
+    _dialect_tables,
+    dialect_semantics,
+    input_schema,
+    lift_sql,
+    plain_tables,
+    sql_front_end,
+)
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
@@ -160,6 +169,7 @@ from sverify.report import (
     TRUNC_HINT,
     WINDOW_DECIMAL_SUM,
     Condition,
+    Confirmation,
     OnInferred,
     Semantics,
     Transform,
@@ -655,6 +665,13 @@ def _narrow_range(kind: str, expr: str) -> tuple[str, int, int] | None:
     return _NARROW[int(m[1])], -end, end - 1
 
 
+def _decimal_most(expr: str) -> int | None:
+    """The largest whole number of the decimal type that `expr` casts a double to (Lean's
+    `TO_DECIMAL_p_s(…)`), None for any other expression."""
+    m = re.match(r"TO_DECIMAL_(\d+)_(\d+)\(", expr)
+    return None if m is None else 10 ** (int(m[1]) - int(m[2])) - 1
+
+
 def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
     """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
     `state` is the bound to state where the inference or a guess names one."""
@@ -1029,12 +1046,14 @@ def verify(
             raise TypeError("a Query brings its own tables from the events; give no tables=")
         query, dialect, tables = query._for_verify()
     transform = query
+    enums: dict[str, list[str]] = {}
     if isinstance(transform, str):
         if params:
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
         tables = _dialect_tables(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
+        tables, enums = _enums_as_text(transform, tables, dialect, semantics or "portable")
         if dialect != SQL_DIALECT:
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
@@ -1107,10 +1126,34 @@ def verify(
         )
     except _ConditionError as e:
         raise e._placed(req_origin, ens_origin) from e.__cause__
+    report._enums = enums
     if context is not None:
         report._context = context.to_pyarrow()
         report._unbound = unbound
     return report
+
+
+def _enums_as_text(
+    query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: str
+) -> tuple[dict[str, ir.Table], dict[str, list[str]]]:
+    """The input tables of `query` with each `ENUM` column as the text a plan holds,
+    where the query orders none, and the names of those columns by table. The lift
+    reads them marked once, to refuse one that does (#5377); every plan is of the text."""
+    from sverify._enums import holds_enum
+    from sverify.ibis_substrait.prune import drop_unmentioned, sql_mentions
+
+    enums = {
+        n: columns
+        for n, table in tables.items()
+        if (columns := [c for c, t in table.schema().items() if holds_enum(t)])
+    }
+    if enums:
+        # A semantics that the dialect does not have is refused after this.
+        known = semantics in dialect_semantics(sql_front_end(dialect)[0])
+        read = tables_read_of(query, {n: t.schema() for n, t in tables.items()}, dialect)
+        schemas = drop_unmentioned(read, sql_mentions(query))
+        lift_sql(dialect, query, schemas, semantics if known else "portable")
+    return plain_tables(tables), enums
 
 
 def _sql_over(
@@ -1424,6 +1467,12 @@ def _infer_bounds(
     semantics: Semantics,
     observed: _observation.Lenses | None = None,
 ) -> Report:
+    # The hints' proofs run when a report is first read (`_confirm_hints`), with
+    # what held now, not what the caller has changed since.
+    tables = dict(tables) if tables is not None else None
+    ensures = list(ensures)
+    params = list(params)
+
     def once(reqs: Mapping[str, Sequence[Condition]], n: int, later: list | None = None):
         return _verify_once(
             transform, reqs, ensures, tables, n, params, inputs, semantics, observed, later=later
@@ -1561,27 +1610,39 @@ def _null_preconditions(
 
 
 def _confirm_hints(report: Report, requires, once) -> Report:
-    """`report` with only the hints a proof confirms (#688): each possible
+    """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
     them added to `requires` (and to what was inferred), and its hint is
-    dropped if the error remains."""
-    tried: dict[str, set[tuple[str, str]]] = {}
-    issues = []
-    for i in report.issues:
-        if i.suggested_requires:
+    dropped if the error remains. The proofs, one for each distinct hint, run
+    when a hint is first read (`Confirmation`): a verdict, a digest and
+    `contract_json` read none, so a caller that only reads those pays nothing."""
+    inferred = {t: list(cs) for t, cs in report._inferred.items()}
+    requires = {t: list(cs) for t, cs in requires.items()}
+
+    def refuted(issues: Sequence[Issue]) -> set[int]:
+        tried: dict[str, set[tuple[str, str]]] = {}
+        out = set()
+        for k, i in enumerate(issues):
             key = repr(
                 sorted((t, sorted(_label(c) for c in cs)) for t, cs in i.suggested_requires.items())
             )
             if key not in tried:
-                widened = _widen(requires, report._inferred, i.suggested_requires)
+                widened = _widen(requires, inferred, i.suggested_requires)
                 again = once(widened, 0)[0]
                 tried[key] = {(j.kind, j.expr) for j in again.issues if j.error}
             if (i.kind, i.expr) in tried[key]:
-                i = replace(
-                    i, hint=i.unconfirmed, suggested_requires={}, unconfirmed=None, needs=[]
-                )
+                out.add(k)
+        return out
+
+    pending = Confirmation(refuted, _proof_env.snapshot())
+    issues, held = [], []
+    for i in report.issues:
+        if i.suggested_requires:
+            i = replace(i, _pending=pending)  # reading its advice now would run the proofs
+            held.append(i)
         issues.append(i)
-    return replace(report, issues=issues)
+    pending.issues = held
+    return replace(report, issues=issues) if held else report
 
 
 def _key_sources(
@@ -1885,7 +1946,7 @@ def _prove_once(
             inputs,
             names,
             sql_model_schema(transform, schemas, semantics),
-            "duckdb",
+            SQL_DIALECT,
             semantics,
         ).to_expr()
 
@@ -2509,14 +2570,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        named_as = expr
-        if m := re.fullmatch(r"TO_DECIMAL_(\d+)\(.*\)", expr):
-            # A double's cast to a decimal: the precision is the cast's
-            # around it, `DECIMAL_p_s(TO_DECIMAL_s(x))`.
-            outer = re.compile(rf"DECIMAL_(\d+)_{m[1]}\({re.escape(expr)}\)")
-            if found := next((x for i in raw if (x := outer.search(i["expr"]))), None):
-                named_as = found[0]
-        user = shown(named_as, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
@@ -2530,7 +2584,7 @@ def _issues(
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).
         guessed = (
-            guess(user, narrow[2] if narrow else None)
+            guess(user, narrow[2] if narrow else _decimal_most(expr))
             if error and not constant and bound and bound.get("why") and user
             else {}
         )
@@ -2568,6 +2622,10 @@ def _issues(
                 suggested_requires={t: list(cs) for t, cs in code.items()} if error else {},
                 unconfirmed=fallback,
                 assumed=assumed,
+                # The expression rests on the assumed issue where each member does.
+                _rests_on=members[0]["rests_on"]
+                if len({i["rests_on"] for i in members}) == 1
+                else None,
             )
         )
     return out

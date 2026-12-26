@@ -265,8 +265,8 @@ CODES: dict[str, str] = {
     ),
     "plugin_conflict": (
         "The installed engine packages disagree (`PluginConflictError`): two register one "
-        "engine or read one SQL dialect, or an engine's record did not load. Uninstall or "
-        "set what the message names."
+        "engine or read one SQL dialect, an engine's record did not load, or the checker "
+        "refuses its manifest. Uninstall, update or set what the message names."
     ),
     "not_shardable": (
         "The plan's result would depend on how the rows are split (`NotShardable`), for "

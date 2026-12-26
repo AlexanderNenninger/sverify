@@ -1597,6 +1597,11 @@ class Inferred(str):
         out.text = text
         return out
 
+    def __getnewargs__(self) -> tuple[str, str]:  # pyrefly: ignore[bad-override]
+        """`copy` and `pickle` rebuild it with its SQL and text; `column` and `fact`
+        travel in its state."""
+        return str(self), self.text
+
     def parts(self) -> tuple[str | None, str | None]:
         """The comparison and the SQL value of `col <op> <value>`, after an
         `IS NULL OR` that lets NULL pass: `("<", "9000000000000000000")`,

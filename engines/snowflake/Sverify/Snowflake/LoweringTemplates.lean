@@ -161,11 +161,6 @@ theorem int64Template_agree (f : BinFn) (g : Int → Int → Int)
       Except.bind, sf_isNum, sf_and, hg, Bool.false_eq_true, ↓reduceIte, sf_bin_ref hn]
     exact Outcome.agree_refl _
 
-omit [Boxes.Ambient] in
-theorem not_int_int {x y : Value} (h : ∀ a b, x = .int a → y = .int b → False) :
-    (∀ a, x ≠ .int a) ∨ (∀ b, y ≠ .int b) := by
-  cases x <;> cases y <;> simp_all
-
 theorem ref_int64 (f : BinFn) (g : Int → Int → Int)
     (happly : ∀ a b, BinFn.apply f (.int a) (.int b) = .int (g a b))
     (hissue : ∀ a b, f.issue (.int a) (.int b) = wrapIf (g a b)) (a b : Int) :

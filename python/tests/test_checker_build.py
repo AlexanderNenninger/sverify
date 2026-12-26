@@ -92,7 +92,7 @@ def test_missing_binary_is_unknown(tmp_path: Path) -> None:
     assert _checker._generated_proofs(str(tmp_path / "nope"), None) is None
 
 
-def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The JSON records the checker's SHA-256 and where it comes from, never
     its path (#3705)."""
     path = _checker.checker_path()

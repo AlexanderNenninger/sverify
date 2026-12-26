@@ -1234,7 +1234,7 @@ def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monk
 
 
 @pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
-def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+def test_a_memory_limit_is_a_whole_number_with_a_unit(capsys, value):
     """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
     code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
     assert code == 2 and out.startswith("usage: ")
@@ -1304,13 +1304,13 @@ def test_an_inner_budget_leaves_the_outer_one_running():
 
 
 def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
-    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    was = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
     assert "SVERIFY_MEMORY_LIMIT" not in os.environ
-    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    now = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert now == was
 
 

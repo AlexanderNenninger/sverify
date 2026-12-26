@@ -31,7 +31,10 @@ namespace Substrait
 /-- DuckDB's tables under its default settings, as the reports read them. -/
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
-    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], exactRuns := none,
+    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"],
+    -- An exact run on DuckDB is covered end to end by `ContractCheck.verified_duckdb_runs_exact`
+    -- (`keys_duckdb_runs_exact` for reported keys), as Polars's is (#5021, ruling 553).
+    exactRuns := some `Substrait.ContractCheck.verified_duckdb_runs_exact,
     -- DuckDB's SQL runs as written, under a verdict of its own profile (ruling 375).
     ownVerdict := true,
     -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
@@ -68,7 +71,9 @@ def polarsRows : EngineProfile :=
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=
   { table := Profile.spark.table, obs := withReruns Profile.spark.obs, reruns := Profile.spark.reruns,
-    shims := Profile.spark.shimCosts, executes := "batch", exactRuns := none,
+    shims := Profile.spark.shimCosts, executes := "batch",
+    -- `ContractCheck.verified_spark_runs_exact`, and `keys_spark_runs_exact` for reported keys (#5021).
+    exactRuns := some `Substrait.ContractCheck.verified_spark_runs_exact,
     -- Spark's SQL lifts with its own meaning, but its run is the portable route's (ruling 375).
     ownVerdict := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):
@@ -104,6 +109,12 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `SubstraitLean/Engine.lean`) takes its shims and bounds from them, and
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
+
+-- A function that only a window's aggregate calls counts among those an engine lacks (#5597).
+#guard
+  let r : Rel := .window (.read "t") [] [] [.agg { fn := .min, arg := .un .md5 (.field 0) } [] .all]
+  r.functions == ["min", "md5"] && (polarsRows.missingIn r.functions).map (·.1) == ["md5"] &&
+    (duckdbRows.missingIn r.functions).isEmpty
 
 /-- Does the option `o` choose only which member of its class a result is: does any behaviour of
 it give the reference's value up to canonical codes? As the tables have it: what the reference
@@ -181,6 +192,16 @@ def reportProfiles (es : List EngineProfile) : List (ProfileTable × ObsTable) :
     (Profile.substrait.table, Profile.substrait.obs) :: es.map fun e => (e.table, e.obs)
 
 open Lean (Json toJson) in
+/-- An option the plan meets, as `--dependencies` writes it beside each profile's entry. -/
+def readFields (p : Read) : List (String × Json) := [
+  ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
+  ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
+    match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))]
+
+/-- The keys of `readFields`, which no engine can have as its name. -/
+def readKeys : List String := (readFields ("", "", [])).map (·.1)
+
+open Lean (Json toJson) in
 /-- `substrait-check --dependencies`: the options the plan meets, each with
 every profile's choice and observation row; per pair of profiles whether a
 proof under the first holds under the second (`transferB`); and per engine
@@ -192,10 +213,7 @@ def Rel.dependenciesJson (es : List EngineProfile) (r : Rel) : Json :=
   let rowAt (obs : ObsTable) (p : Read) : Json :=
     match obs.row? p.1 p.2.1 with | some row => row.json | none => Json.null
   Json.mkObj [
-    ("options", Json.arr <| (reads.map fun p => Json.mkObj ([
-      ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
-      ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
-        match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))] ++
+    ("options", Json.arr <| (reads.map fun p => Json.mkObj (readFields p ++
       (reportProfiles es).map fun (t, obs) => (t.name, Json.mkObj [
         ("choice", choiceAt t p), ("allows", toJson (t.allows p.1 p.2.1 p.2.2)),
         ("row", rowAt obs p), ("version", toJson t.version)]))).toArray),

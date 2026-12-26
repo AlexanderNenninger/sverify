@@ -16,8 +16,8 @@ import Sverify.Spark.LiftRefines
 checks below print each one, read it back and compare: the value, and the rows the checker reads
 from it.
 
-`modelSources` says which sources of sverify a proof about an engine may rest on, and
-`modelAt` is their hash beside sverify's version, the manifest's `header.model`.
+`model_sources%` lists the sources of sverify that a proof about an engine may rest on;
+`SubstraitModel.lean` hashes them for a manifest's `header.model`.
 -/
 
 namespace Substrait
@@ -53,21 +53,14 @@ elab "model_sources%" : term => do
   let sorted := mods.qsort fun a b => a.1 < b.1
   -- Only the files' bytes count, so git looks for no repository: the wheel is built in uv's cache,
   -- where an empty file `.git` stops git that looks for one.
-  let out ← IO.Process.output {
-    cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
-    env := #[("GIT_DIR", some "/dev/null")] }
+  let out ← try IO.Process.output {
+      cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
+      env := #[("GIT_DIR", some "/dev/null")] }
+    catch e => throwError "the hash of sverify's model needs `git`, which did not start: {e.toMessageData}"
   let blobs := ((out.stdout.splitOn "\n").filter (· ≠ "")).toArray
   if out.exitCode ≠ 0 || blobs.size ≠ sorted.size then
     throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
   return mkStrLit (String.join ((sorted.zip blobs).toList.map fun ((m, _), b) => s!"{m} {b}\n"))
-
-/-- The sources of sverify's model and of its engines, by module (`model_sources%`). -/
-def modelSources : String := model_sources%
-
-/-- Which model a manifest's claims were made against, for the sverify at `version`: the SHA-256 of
-`modelSources`. -/
-def modelAt (version : String) : Manifest.Model :=
-  { hash := Digest.sha256 modelSources, sverify := version }
 
 open Lean Elab Term Meta in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among
@@ -104,8 +97,9 @@ private def noBuild : Manifest.Build :=
 def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
   ms.filterMap fun m => m.lift.map (m.header.engine, ·)
 
-/-- `substrait-check --lift-table`, from the manifests of `builtinManifests`. -/
-def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManifests noBuild))
+/-- `substrait-check --lift-table`, from the manifests of `builtinManifests` and those of `loaded`. -/
+def liftTable (loaded : List Manifest := []) : Lean.Json :=
+  liftTableJson (Manifest.lifts (builtinManifests noBuild ++ loaded))
 
 /-- `l` with no proof named for a scalar row of its own meaning, for the check here. -/
 private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
