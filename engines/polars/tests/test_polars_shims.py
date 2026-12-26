@@ -29,6 +29,7 @@ from sverify.engine import (
     substrait_json,
     written_plan,
 )
+from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as polars_engine
 from sverify_polars import expr as polars_expr
@@ -633,7 +634,7 @@ def test_md5_is_refused_on_polars_with_the_reason():
     con.create("r", STRINGS, TEXTS)
     t = ibis.table(STRINGS, name="r")
     plan = written_plan(to_substrait_json(t.select(h=t.s.hexdigest("md5"))))
-    with pytest.raises(polars_engine.Unsupported, match="polars-string-functions-missing.json"):
+    with pytest.raises(UnsupportedError, match="polars-string-functions-missing.json"):
         run_plan(con, plan, "polars")
 
 

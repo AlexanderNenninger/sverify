@@ -20,7 +20,7 @@ from importlib.util import find_spec
 from typing import Any, Literal
 
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
-from sverify.engines.plan import MIN_MOD_GUARD
+from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_polars.store import PolarsStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
@@ -277,8 +277,8 @@ PLUGIN = EnginePlugin(
             ISSUE_2849,
         ),
     },
-    # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
-    guards=(MIN_MOD_GUARD,),
+    # The integer `%` guard (#2058) and a RANGE frame's (#5721); the date guards stay refused.
+    guards=(MIN_MOD_GUARD, RANGE_GUARD),
     built_for=20,
 )
 

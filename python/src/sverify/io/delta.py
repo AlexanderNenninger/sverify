@@ -481,12 +481,14 @@ def _partitions(
     dt: DeltaTable, schema: pa.Schema, physical: dict[str, str], paths: dict[str, str]
 ) -> pa.Table:
     """The partition columns' value in each kept file (`Scan.partitions`), from
-    the add actions: a `file` column of local paths and one per column."""
+    the add actions: a first column of local paths, `file` where no column of
+    the table has that name, and one per partition column."""
     actions = _add_actions(dt)
     actions = actions.filter(
         pa.array([p in paths for p in actions["path"].to_pylist()], pa.bool_())
     )
-    cols = {"file": pa.array([paths[p] for p in actions["path"].to_pylist()], pa.string())}
+    file = fresh("file", schema.names)
+    cols = {file: pa.array([paths[p] for p in actions["path"].to_pylist()], pa.string())}
     for c in dt.metadata().partition_columns:
         # delta-rs names the column by its logical name, the log's keys are physical.
         key = (
@@ -673,6 +675,18 @@ class DeltaSource(_TableSource):
             return pinned[1]
         return self.table(version)
 
+    def _partitioned_by(self, version: int | None = None) -> list[str]:
+        """The table's partition columns, as its metadata names them at `version`, or now;
+        none before the table is there."""
+        if version is not None:
+            return self._at(version).metadata().partition_columns
+        pinned = self._pinned.at
+        try:
+            dt = self.table() if pinned is None else pinned[1]
+        except TableNotFoundError:
+            return []
+        return dt.metadata().partition_columns
+
     def _id_at(self, version: int | None) -> str:
         return _table_id(self.table(version))
 
@@ -836,9 +850,9 @@ class DeltaSource(_TableSource):
         where = f"{where_key}@v{dt.version()}"
         return Stored.of(where, where_key, c, _read(dt))
 
-    def _record_version(self) -> int | None:
+    def _recorded_rows(self) -> pa.Table | None:
         last = _last_commit(self.table())
-        return None if last.record is None else last.walked[-1]["version"]
+        return None if last.record is None else self.snapshot(last.walked[-1]["version"]).table
 
     def _last_change(self) -> str:
         dt = self.table()
