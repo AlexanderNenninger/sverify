@@ -1,6 +1,6 @@
 """Sinks that a host outside UTC wrote under a source's `where` on a zoned column
-(#5677, ruling 581 Z5): a node whose plan reads a zoned timestamp and whose source has a
-`where` is computed again once, never resumed from rows that may be wrong. The old run is
+(#5677, ruling 581 Z5): a node whose source has a `where` of its own is computed again once,
+never resumed from rows that may be wrong. The old run is
 simulated: the host's zone for `filter_rows`, and the digests of the release before the fix
 (`MEANING_CHANGES` and `KNOWABLE` without the entry)."""
 
