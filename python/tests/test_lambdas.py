@@ -20,6 +20,7 @@ from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 from sverify.ibis_substrait import Unsupported
 from sverify.incremental import arrow_rows
+from sverify.io import Changes, StaticSource
 
 pytestmark = pytest.mark.backend("polars")
 
@@ -98,6 +99,27 @@ def test_an_error_in_the_body_is_an_error_of_the_row():
     assert "may fail: overflow: element * 2" in str(sv.verify(expr))
     with pytest.raises(Exception, match="multiply leaves 64 bits"):
         run_plan(c, written_plan(plan_json(c, expr)), "polars")
+
+
+def test_a_refresh_names_the_broken_precondition_of_an_element():
+    """The report shows `element`, and the refresh still finds the issue's check, which
+    has the checker's text (#5664)."""
+    schema = pa.schema([("k", pa.int64()), ("y", pa.list_(pa.float64()))])
+
+    def rows(k, y):
+        return pa.table({"k": [k], "y": [[y]]}, schema=schema)
+
+    source = StaticSource(rows(1, 1.0), name="t")
+    node = source.pipe(sv.transform()(lambda t: t.select("k", r=t.y.map(lambda x: x * 2.0))))
+    node.refresh(engine="polars")
+    report = node.report
+    assert report is not None
+    (issue,) = report.assumed
+    assert issue.expr.startswith("($0 *. 2.0") and issue.shown == "element * 2.0"
+    source.apply(Changes(inserts=rows(2, 1.7e308)))
+    done = str(node.refresh(engine="polars"))
+    assert "held" in done
+    assert "breaks an assumed precondition, element * 2.0 stays finite" in done
 
 
 @pytest.mark.parametrize(

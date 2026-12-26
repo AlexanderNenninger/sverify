@@ -2546,20 +2546,20 @@ def _issues(
     branches of the portable profile's form of a floor division (`_user_text.fold`),
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
-    its cause (`_partial_sum`)."""
+    its cause (`_partial_sum`). `Issue.expr` stays the checker's text, by which
+    a refresh finds the issue's check; what is shown names a list's element."""
     from sverify._user_text import fold, past_lambdas
 
-    raw = [
-        {**i, "expr": past_lambdas(i["expr"], i["bound"]["lambdas"] if i["bound"] else 0)}
-        for i in raw
-    ]
-    groups: dict[tuple[str, str], list[dict]] = {}
-    for kind in dict.fromkeys(i["kind"] for i in raw):
-        members = [i for i in raw if i["kind"] == kind]
+    groups: dict[tuple[str, int, str], list[dict]] = {}
+    # `$0` is another value under a lambda than outside it.
+    places = [(i["kind"], i["bound"]["lambdas"] if i["bound"] else 0) for i in raw]
+    for place in dict.fromkeys(places):
+        members = [i for i, p in zip(raw, places, strict=True) if p == place]
         for i, key in zip(members, fold([i["expr"] for i in members], floor), strict=True):
-            groups.setdefault((kind, key), []).append(i)
+            groups.setdefault((*place, key), []).append(i)
     out = []
-    for (kind, expr), members in groups.items():
+    for (kind, lambdas, key), members in groups.items():
+        expr = past_lambdas(key, lambdas)
         # An assumed issue is ruled out by a precondition as an error is
         # (`Issue.assumed`): inferred, and checked on the data while the job
         # runs where the bounds do not prove it.
@@ -2617,14 +2617,14 @@ def _issues(
         out.append(
             _Issue(
                 kind,
-                expr,
+                key,
                 error,
                 text,
                 column(expr) if kind == SUM_OVERFLOW else None,
                 constant,
                 any(i.get("under_and_or", False) for i in members),
                 tuple(_label(c) for cs in code.values() for c in cs) if not fallback else (),
-                user,
+                user or (expr if lambdas else None),
                 # The inference's preconditions, as data; a guess is not one.
                 [_needed(t, c, dialect) for t, cs in code.items() for c in cs]
                 if error and not fallback
