@@ -35,7 +35,7 @@ BC), which `date_trunc` leaves as it is.
 
 import functools
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
@@ -83,6 +83,34 @@ def _no_float(v: float) -> str:
     raise ValueError(f"lowering table: a double literal where none should be ({v})")
 
 
+def _hugeint(x: str) -> str:
+    return f"CAST({x} AS HUGEINT)"
+
+
+def _call(name: str, xs: list[str]) -> str | None:
+    """A call of a template that DuckDB spells its own way; None for a spelling
+    engines share (`sverify.sql.lowering`). The wrap-arounds (`dadd`, …) compute
+    in 128 bits."""
+    match name, xs:
+        case "dadd", [x, y]:
+            return f"({_hugeint(x)} + {y})"
+        case "dsub", [x, y]:
+            return f"({_hugeint(x)} - {y})"
+        case "dmul", [x, y]:
+            return f"({_hugeint(x)} * {y})"
+        case "idiv", [x, y]:  # which truncates integers
+            return f"({x} // {y})"
+        case "bit:bitwise_shift_right", [x, y]:
+            return f"({x} >> {y})"
+        case "Substrait.BinFn.splitFirst", [s, t]:
+            # The template calls it only for a pattern that is not empty (ruling 290,
+            # duckdb-split-part).
+            return f"split_part({s}, {t}, 1)"
+        case "trunc", [x]:  # duckdb-decimal-trunc, ruling 284 V4 as amended
+            return f"trunc({x})"
+    return None
+
+
 @functools.cache
 def _dtrunc_entry() -> Any:
     tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", 0)
@@ -106,7 +134,7 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
         _no_float,
         str,
         call=lambda name, xs: (
-            f"CAST({xs[0]} AS {width})" if name == "Substrait.UnFn.dtrunc" else None
+            f"CAST({xs[0]} AS {width})" if name == "Substrait.UnFn.dtrunc" else _call(name, xs)
         ),
     )
 
@@ -247,19 +275,33 @@ class DuckDBDialect(Dialect):
     def lowered(
         self, fn: str, args: list[str], kind: Kind, consts: Sequence[float | int | None] = ()
     ) -> str | None:
-        # The generated, proved templates (`engines/duckdb/Sverify/DuckDB/Lowering.lean`).
-        sql = render(
+        sql = self.template(
             fn,
             args,
             lambda message, dep: self.raise_always(message, dep, kind, raised_issue(message)),
-            self.float_lit,
-            self.int_lit,
             self.guards,
             consts,
-            engine=TABLE,
         )
         # Wrap-arounds compute in HUGEINT: the result is a BIGINT again.
         return self.cast(sql, "int") if sql is not None and kind == "int" else sql
+
+    def template(
+        self,
+        fn: str,
+        args: Sequence[str],
+        raise_: Callable[[str, str], str],
+        guards: bool = True,
+        consts: Sequence[float | int | None] = (),
+    ) -> str | None:
+        """`fn` as its generated, proved template writes it
+        (`engines/duckdb/Sverify/DuckDB/Lowering.lean`), a wrap-around still a HUGEINT."""
+
+        def int_lit(i: int) -> str:
+            return self.int_lit(i) if -(2**63) <= i < 2**63 else _hugeint(str(i))
+
+        return render(
+            fn, args, raise_, self.float_lit, int_lit, guards, consts, engine=TABLE, call=_call
+        )
 
     # `ROUND`, `ROUND_EVEN`, `CEIL` and `ROUND(x, d)` are DuckDB's own: IEEE's zero, the
     # reference's (duckdb-R15-round, duckdb-round-digits-2, D75).

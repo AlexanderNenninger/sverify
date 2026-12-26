@@ -160,13 +160,6 @@ def Value.num? (v : Value) : Option Int := v.numOf?.map (·.2)
 @[simp] theorem NumKind.num?_val (k : NumKind) (i : Int) : (k.val i).num? = some i := by
   cases k <;> rfl
 
-theorem Value.num?_some {v : Value} {i : Int} (h : v.num? = some i) : ∃ k : NumKind, v = k.val i := by
-  simp only [Value.num?, Option.map_eq_some_iff] at h
-  obtain ⟨⟨k, j⟩, hk, rfl⟩ := h
-  exact ⟨k, Value.numOf?_some hk⟩
-
-theorem Value.num?_null : Value.null.num? = none := rfl
-
 /-! ## Column kinds
 
 Doubles, timestamps and dates all become integers in the model (see

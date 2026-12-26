@@ -276,12 +276,6 @@ theorem Measure.skipNulls_mapExpr {f : Expr → Expr} (hb : Expr.BlindHom f) (m 
   cases hc : m.filter <;>
     simp [Measure.skipNulls, Measure.mapExpr, hc, hn, hb.2 .and _ _ rfl]
 
-/-- The empty kind's block, the measure and a `COUNT` of the same values, maps with its
-measure. -/
-theorem AggShimKind.empty_cols_mapExpr (f : Expr → Expr) (m : Measure) :
-    AggShimKind.empty.cols (m.mapExpr f) = (AggShimKind.empty.cols m).map (Measure.mapExpr f) :=
-  rfl
-
 /-- **A total lowering whose `=` is native keeps the empty kind's guard** (rulings 338 P1
 and 340 F2): what each engine's C3 obligation reduces to for `AggShimKind.empty`. -/
 theorem Lowering.lowerE_emptyGuard {p : Profile} {L : Lowering p} (hL : L.Total)

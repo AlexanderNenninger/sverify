@@ -295,9 +295,6 @@ theorem Expr.evalP_reference : ∀ (e : Expr) (row : Row),
         exact congrArg Except.ok
           (HoFn.apply_congr f _ fun x hx => Expr.refOutcome_val (h x hx))
 
-theorem UnFn.apply_isNum (k : NumKind) (v : Value) : UnFn.apply (.isNum k) v = .bool (v.isNum k) :=
-  rfl
-
 /-! The special codes' order, which the generated proofs compare with. -/
 
 omit [Boxes.Ambient] in
@@ -329,10 +326,6 @@ theorem FloatCode.negInf_lt_negOne : FloatCode.negInf < FloatCode.negOne := by
 omit [Boxes.Ambient] in
 theorem FloatCode.negOne_lt_zero : FloatCode.negOne < 0 := by
   have := FloatCode.zero_lt_one; unfold FloatCode.negOne; omega
-
-omit [Boxes.Ambient] in
-theorem FloatCode.negInf_eq_neg_posInf : FloatCode.negInf = -FloatCode.posInf := by
-  rw [FloatCode.negInf_eq, FloatCode.posInf_eq]
 
 /-! The codes of `-0.0` and the negative NaN, below `-∞` (D31), and the
 canonical values of the special codes, for the generated proofs. -/

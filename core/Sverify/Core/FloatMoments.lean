@@ -63,16 +63,6 @@ theorem isqrt_spec : ∀ n : Nat, isqrt n * isqrt n ≤ n ∧ n < (isqrt n + 1) 
 /-- Squares are monotone. -/
 theorem sq_le_sq {a b : Nat} (h : a ≤ b) : a * a ≤ b * b := Nat.mul_le_mul h h
 
-/-- `isqrt` is the largest `r` with `r² ≤ n`. -/
-theorem le_isqrt {r n : Nat} (h : r * r ≤ n) : r ≤ isqrt n := by
-  have ⟨_, u⟩ := isqrt_spec n
-  apply Classical.byContradiction; intro hlt
-  have := sq_le_sq (show isqrt n + 1 ≤ r by omega)
-  omega
-
-theorem isqrt_mono {m n : Nat} (h : m ≤ n) : isqrt m ≤ isqrt n :=
-  le_isqrt (Nat.le_trans (isqrt_spec m).1 h)
-
 /-! ### `√(a / b)` rounded to the grid of doubles -/
 
 /-- `t / 2⁶⁰` rounded to a multiple of `2ᵉ`, ties to even, where `exact`
@@ -290,17 +280,6 @@ theorem comomentNum_perm {cs ds : List Int} (h : cs.Perm ds) : comomentNum cs = 
 theorem coComomentNum_perm {ps qs : List (Int × Int)} (h : ps.Perm qs) :
     coComomentNum ps = coComomentNum qs := by
   simp only [coComomentNum, prodSumOf_perm h, scaledSum_perm (h.map _), h.length_eq]
-
-/-- The variance's numerator of a pair list's first side is the co-moment
-of the pairs `(x, x)`. -/
-theorem coComomentNum_diag (cs : List Int) :
-    coComomentNum (cs.map fun c => (c, c)) = comomentNum cs := by
-  have h1 : prodSumOf (cs.map fun c => (c, c)) = sqSumOf cs := by
-    induction cs with
-    | nil => rfl
-    | cons c cs ih => simp only [List.map_cons, prodSumOf_cons, sqSumOf_cons, ih]
-  simp only [coComomentNum, comomentNum, h1, List.map_map, List.length_map, Function.comp_def,
-    List.map_id']
 
 -- `n Σx² − (Σx)²` of `1, 2, 3, 4` (scaled) is `4 · 30 − 100 = 20` times the
 -- squared unit: `(2⁻¹⁰⁷⁴)²`'s count of `Σ (x − 2.5)² · 4 = 5 · 4`.

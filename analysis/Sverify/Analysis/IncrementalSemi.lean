@@ -116,9 +116,5 @@ theorem matchCount_by_key {on : Expr} {key : Row → Row} {M : Row → Row → B
     matchCount on x z = keyCount M (key x) z := by
   simp only [matchCount, keyCount, h]
 
-omit [Boxes.Ambient] in
-theorem keyCount_append (M : Row → Row → Bool) (k : Row) (a b : ZSet) :
-    keyCount M k (a ++ b) = keyCount M k a + keyCount M k b := ZSet.lin_append _ _ _
-
 end SemiDelta
 end Substrait

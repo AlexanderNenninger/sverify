@@ -53,10 +53,6 @@ theorem Tol.Le.add_right_le (h : (a.add b).Le t) : b.Le t := fun c => by
   have x := Tol.le_add_right a b c; have y := h c
   revert x y; cases b c <;> cases (a.add b) c <;> cases t c <;> simp [OLe] <;> omega
 
-theorem Tol.le_add_of_le_right (h : b.Le t) : b.Le (a.add t) := fun c => by
-  have y := h c; revert y; simp only [Tol.add]
-  cases a c <;> cases b c <;> cases t c <;> simp [OLe] <;> omega
-
 theorem Tol.add_assoc_le : (a.add (b.add c)).Le ((a.add b).add c) := fun k => by
   simp only [Tol.add]; cases a k <;> cases b k <;> cases c k <;> simp [OLe] <;> omega
 

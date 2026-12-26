@@ -1772,13 +1772,6 @@ def Expr.absD (env : List AVal) (fs : List Fact) (ks : Assumptions := []) : Expr
       f.abs al (b.absD (al.elemsOf :: env) [] [])
 
 omit [Boxes.Ambient] in
-theorem Bound.mem_exact_iff {k i : Int} : (Bound.exact k).Mem i ↔ i = k := by
-  simp only [Bound.Mem, Bound.exact, Option.some.injEq]
-  constructor
-  · intro ⟨h₁, h₂⟩; have := h₁ k rfl; have := h₂ k rfl; omega
-  · rintro rfl; constructor <;> intro _ h <;> subst h <;> omega
-
-omit [Boxes.Ambient] in
 theorem canLt_of_lt {x y : Bound} {i j : Int} (hx : x.Mem i) (hy : y.Mem j) (h : i < j) :
     canLt x y = true := by
   obtain ⟨xl, xh⟩ := x

@@ -116,11 +116,6 @@ theorem Rel.deltaCatalog_new {r : Rel} {cat Δ : ZCatalog} {t : String} (ht : t 
     simp only [deltaName, beq_iff_eq, String.append_left_inj] at this
     rw [this]
 
-/-- A plan only depends on the tables it reads. -/
-theorem Rel.zeval_congr {C cat : ZCatalog} {r : Rel} (h : ∀ t ∈ r.tables, C t = cat t) :
-    r.zeval C = r.zeval cat :=
-  evalK_congr h
-
 /-- **Delta rule**: `Q(D + ΔD) ~ Q(D) + ΔQ`. -/
 theorem Rel.zeval_add {cat Δ : ZCatalog} {r : Rel} (h : r.Incremental) :
     (r.zeval (cat + Δ)).Perm (r.zeval cat ++ r.zdelta cat Δ) :=

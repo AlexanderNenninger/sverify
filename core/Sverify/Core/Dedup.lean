@@ -100,11 +100,6 @@ theorem dedup_flatten_disjoint :
     obtain ⟨B, hB, hb⟩ := List.mem_flatten.mp hb
     exact h.1 B hB a ha b hb
 
-theorem dedup_filter_perm (p : α → Bool) (l : List α) :
-    (dedup (l.filter p)).Perm ((dedup l).filter p) :=
-  (List.perm_ext_iff_of_nodup (nodup_dedup _) ((nodup_dedup l).filter p)).mpr fun y => by
-    simp only [mem_dedup, List.mem_filter]
-
 end
 
 section
@@ -298,14 +293,6 @@ theorem canonReps_length_le (l : List α) : (canonReps c le l).length ≤ l.leng
   simpa [canonReps] using dedup_length_le (l.map (classRep c le l))
 
 theorem canonReps_nodup (l : List α) : (canonReps c le l).Nodup := nodup_dedup _
-
-/-- Lists with the same members have the same representatives. -/
-theorem mem_canonReps_congr (h : RawOrder le) {l l' : List α} (hm : ∀ y, y ∈ l ↔ y ∈ l') {k : α} :
-    k ∈ canonReps c le l ↔ k ∈ canonReps c le l' := by
-  simp only [mem_canonReps]
-  constructor
-  · rintro ⟨x, hx, rfl⟩; exact ⟨x, (hm x).mp hx, (classRep_congr h hm hx).symm⟩
-  · rintro ⟨x, hx, rfl⟩; exact ⟨x, (hm x).mpr hx, classRep_congr h hm ((hm x).mpr hx)⟩
 
 theorem canonReps_perm (h : RawOrder le) {l l' : List α} (hp : l.Perm l') :
     (canonReps c le l).Perm (canonReps c le l') :=

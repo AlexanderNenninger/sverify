@@ -8,6 +8,7 @@ import os
 import shutil
 import warnings
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -19,7 +20,7 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify import incremental
 from sverify import nodes as stages
-from sverify.errors import SverifyWarning
+from sverify.errors import ConcurrentWriteError, SverifyWarning
 from sverify.incremental import Cause, IncrementalView, Why
 from sverify.io import (
     Batch,
@@ -385,3 +386,81 @@ def test_iceberg_without_its_record_is_kept(tmp_path) -> None:
     with pytest.raises(SinkKept, match="the table has no record of sverify's"):
         job.refresh()
     assert rows() == ALL
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_job_behind_in_one_source_does_not_replace_the_other_ones_rows(tmp_path, engine) -> None:
+    """#5867 (ruling 567, R6): neither job's state is at or after the other's,
+    and the source has purged what the first one stored."""
+    ks, out = [1, 2, 3, 4, 5], str(tmp_path / "out")
+    paths = {t: str(tmp_path / t) for t in "ab"}
+
+    def add(t: str, *xs: int) -> None:
+        write_deltalake(paths[t], pa.table({"x": pa.array(xs, pa.int64())}), mode="append")
+
+    def job() -> tuple[Any, Any, Callable[[], Any]]:
+        a, b = (DeltaSource(paths[t], name=t) for t in "ab")
+
+        @sv.transform()
+        def known(events: Any, a: Any, b: Any) -> Any:
+            both = a.union(b)
+            return events.join(both, events.k == both.x).select("k")
+
+        node = known(Events(ks), a, b).write(DeltaSink(out))
+        return a, b, lambda: node.refresh(engine=engine)
+
+    def rows() -> list[int]:
+        return sorted(r["k"] for r in DeltaTable(out).to_pyarrow_table().to_pylist())
+
+    add("a", 1)
+    add("b", 2)
+    a, _b, first = job()
+    _a, b, second = job()
+    first()
+    second()
+    add("a", 3)
+    add("b", 4)
+    add("b", 5)
+    late = a.latest, b.latest
+    a.latest = b.latest = lambda: 0  # each job read one table before its last commits
+    first()
+    assert rows() == [1, 2, 4, 5]
+    ks[:] = [5]
+    with pytest.raises(ConcurrentWriteError, match="events may no longer return the rows"):
+        second()
+    assert rows() == [1, 2, 4, 5]
+    a.latest, b.latest = late
+    second()  # it has read every row, and is behind in no table now
+    assert rows() == [1, 2, 3, 4, 5]
+    first()
+    assert rows() == [1, 2, 3, 4, 5]
+
+
+def test_final_buckets_of_a_table_without_its_record_are_kept(tmp_path) -> None:
+    """#5759: the log no longer has sverify's commit, and a Delta source that
+    deletes old rows forgets none by itself."""
+    out, src = str(tmp_path / "out"), str(tmp_path / "events")
+    day = pa.table(
+        {"ts": pa.array([0, 10 * 3600 * 10**6], pa.timestamp("us")), "n": pa.array([1, 2])}
+    )
+    write_deltalake(src, day, configuration={"delta.enableChangeDataFeed": "true"})
+    late = sv.arrives_within("ts", "PT1H")
+    times = [ibis._.ts >= datetime(1970, 1, 1), ibis._.ts < datetime(2100, 1, 1)]
+
+    def refresh() -> Any:
+        @sv.transform(requires={"events": [late, *times]})
+        def hourly(events: Any) -> Any:
+            return events.group_by(hour=events.ts.truncate("h")).aggregate(rows=events.count())
+
+        return hourly(DeltaSource(src, name="events")).write(DeltaSink(out)).refresh()
+
+    refresh()
+    DeltaTable(src).delete("n = 1")
+    refresh()
+    rows = DeltaTable(out).to_pyarrow_table()
+    assert rows.num_rows == 2
+    shutil.rmtree(out)
+    write_deltalake(out, rows)
+    with pytest.raises(SinkKept, match="no record of sverify's.*final time buckets"):
+        refresh()
+    assert DeltaTable(out).to_pyarrow_table().num_rows == 2

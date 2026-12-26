@@ -44,8 +44,6 @@ theorem NoLists.cross {x y : Relation} (hx : NoLists x) (hy : NoLists y) :
   obtain ⟨a, ha, b, hb, rfl⟩ := mem_crossRows.mp hrow
   exact NoLists.append_row (hx a ha) (hy b hb)
 
-theorem Value.mayList_null : Value.null.mayList = false := rfl
-
 theorem mayList_getD {row : Row} (hr : ∀ v ∈ row, v.mayList = false) (i : Nat) :
     (row.getD i .null).mayList = false := by
   rw [List.getD_eq_getElem?_getD]

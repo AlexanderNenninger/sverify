@@ -133,6 +133,13 @@ reads the settings the plan runs under and compares them:
   refuse every unprobed version, turn the warning into an error:
   `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
+  An engine that is a service may state a wider range in its profile
+  (`version_range`), because you don't choose the version it runs: there an
+  unprobed release warns too. A published package
+  can't know what a later release of the service changed. If one changes a value
+  that sverify relies on, the next release of the package lowers the range and
+  its changelog says so.
+
 For SQL of your own, use `lines.get_backend()`, the connection's Ibis
 DuckDB backend (the backend of a table of the connection). For example:
 `lines.get_backend().raw_sql("SELECT current_setting('threads')")`.

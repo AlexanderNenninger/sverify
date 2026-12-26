@@ -1,6 +1,10 @@
 """Nodes: transforms composed over sources, fused unless `.write` stores a
 result, refreshed upstream first with each stored node written once."""
 
+import contextlib
+import copy
+import threading
+
 import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
@@ -20,7 +24,7 @@ from _pipelines import (
     rows,
     spy_on,
 )
-from sverify import nodes
+from sverify import incremental, nodes
 from sverify.conditions import label
 from sverify.engines import ENGINES
 from sverify.engines.plan import delta_plans
@@ -260,6 +264,66 @@ def test_a_static_source_feeds_its_changes():
     assert (s.start, s.end, s.mode, s.inserts, s.deletes) == (1, 2, "change_feed", 1, 1)
     assert "Δ as applied to orders v1→v2" in s.detail
     assert rows(node) == [(2, "bob", 14)]
+
+
+@pytest.mark.parametrize("second", ["apply", "replace"])
+def test_a_static_source_keeps_the_rows_of_two_threads(monkeypatch, second):
+    """#5699: two writers at once each work on the table the other left. Both
+    wait for the other where the new table is computed, which only an unlocked
+    source lets them reach together."""
+    src = StaticSource(orders_table([(1, "ada", 5)]), version=1, name="orders")
+    node = paid(src)
+    node.refresh()
+    both = threading.Barrier(2, timeout=0.5)
+
+    def together(real):
+        def waiting(*args, **kwargs):
+            out = real(*args, **kwargs)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both.wait()
+            return out
+
+        return waiting
+
+    monkeypatch.setattr(incremental, "_apply_change", together(incremental._apply_change))
+    monkeypatch.setattr(incremental, "table_digest", together(incremental.table_digest))
+    errors: list[Exception] = []
+
+    def run(write):
+        try:
+            write()
+        except Exception as e:
+            errors.append(e)
+
+    def swap():
+        src.replace(orders_table([(3, "cy", 9)]), 5)
+
+    def insert():
+        src.apply(Changes(inserts=[(2, "bob", 7)]))
+
+    other = swap if second == "replace" else lambda: src.apply(Changes(inserts=[(3, "cy", 9)]))
+    threads = [threading.Thread(target=run, args=(w,)) for w in (insert, other)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    node.refresh()
+    held = sorted(tuple(r.values()) for r in src.table.to_pylist())
+    if second == "apply":
+        assert held == [(1, "ada", 5), (2, "bob", 7), (3, "cy", 9)] and src.version == 3
+    else:
+        assert (src.version, held) in [(5, [(3, "cy", 9)]), (6, [(2, "bob", 7), (3, "cy", 9)])]
+    assert src.digest == incremental.table_digest(src.table)
+    assert rows(node) == held
+
+
+def test_a_copied_static_source_changes_alone():
+    src = StaticSource(orders_table([(1, "ada", 5)]), name="orders")
+    twin = copy.deepcopy(src)
+    twin.apply(Changes(inserts=[(2, "bob", 7)]))
+    assert (src.version, src.table.num_rows) == (0, 1)
+    assert (twin.version, twin.table.num_rows) == (1, 2)
 
 
 # -- refresh reports (#378) ------------------------------------------------------

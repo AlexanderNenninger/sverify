@@ -1161,10 +1161,15 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     for leaf in leaves:
         source, name = leaf.source if isinstance(leaf, _Source) else None, leaf.name
         otherwise = getattr(source, "_read_otherwise", None)
-        if otherwise is not None and otherwise(
-            stored.sources[name],
-            committed.cursors.get(name, UNRECORDED),
-            committed.digests.get(name),
+        # A source the state was not stored from has no read of it to compare.
+        if (
+            otherwise is not None
+            and name in stored.sources
+            and otherwise(
+                stored.sources[name],
+                committed.cursors.get(name, UNRECORDED),
+                committed.digests.get(name),
+            )
         ):
             return name
     return None
@@ -1479,7 +1484,9 @@ def _may_replace(
         _refuse_over_final(view, sink, stored, why, foreign=foreign)
     if view.context is not None:  # computed again on every run
         return
-    if foreign and not names:
+    # Without a record, nothing says which buckets of the table are final.
+    final = stored is None and sink.keeps_retired and view.lateness_on is not None
+    if foreign and not (names or final):
         return
     change = why
     if stored is not None and not at_record and not foreign:
@@ -1519,6 +1526,11 @@ def _may_replace(
     )
     if stored is not None and (hidden := _hidden_loss(view, sink, stored, why, leaves)):
         ways.append(hidden)
+    if final:
+        ways.append(
+            "they are in final time buckets, whose rows the source has deleted since, and the "
+            "sink has the only copy"
+        )
     stops = bool(ways) and (not user or len(ways) > bool(names) or USER_CHANGE_STOPS)
     if missing is not None and missing.num_rows and stops:
         raise _kept(view, sink, stored, why, change.cause, missing, ways, apart)
@@ -1767,7 +1779,7 @@ class _Stage:
         if why is not None:
             stage.view.resumed = f"computed: {why}"
             _may_replace(node, leaves, engine, sink, found, target, stage.view, why)
-        sink._attach(stage.view)
+        sink._attach(stage.view, base=found or unread)
         return stage
 
     @staticmethod
@@ -2550,7 +2562,9 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
 
 def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:
     """Write the rows the stage sets aside to `target`, when they changed:
-    the quarantine table matches the node's state, by its epoch."""
+    the quarantine table matches the node's state, by its epoch. The first write
+    of a job compares the rows as well: other conditions, or another writer, may
+    have left others under the same record (#4314)."""
     view = stage.view
     epoch = sum(view.versions.values())
     record = _quarantine.record(name, epoch, view.versions)
@@ -2559,7 +2573,7 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> No
     rows = _quarantine.table_rows(name, stage.pipe.quarantined)
     if first:
         read = target._read_quarantine()
-        if read is not None and read[1] == record and read[0].num_rows == rows.num_rows:
+        if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
             stage._quarantine_written = record  # type: ignore[attr-defined]
             return
     target._write_quarantine(rows, record)
@@ -2676,6 +2690,9 @@ def _start_over(order: Sequence[Node]) -> bool:
     resumes from its own sink, whose record has the cursor to read on from, so
     no row that either job read is lost.
 
+    A node also starts over where another job's commit is in its sink and final
+    buckets keep it from replacing the rows (`Sink._final_elsewhere`, #5864).
+
     Raises:
         ConcurrentWriteError: The sink keeps retired rows and can't be read
             back, so nothing can start from it, and a replacement would drop
@@ -2684,31 +2701,39 @@ def _start_over(order: Sequence[Node]) -> bool:
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._source import Source
 
+    again: set[int] = set()
     for n in order:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
+        final = sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
             if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
         ]
-        if not sources or not sink._other_job(view):
+        if not final and not (sources and sink._other_job(view)):
             continue
         if sink.keeps_retired and not sink._reads_back() and _may_hold_more(n):
+            names = ", ".join(sorted(s.name for s in sources))
             raise ConcurrentWriteError(
-                f"{n.name}: another job wrote the sink {sink.location}, from another read of "
-                f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
+                f"{n.name}: another job wrote the sink {sink.location}"
+                + ("" if final else f", from another read of {names}")
+                + ". Nothing was written: the sink "
                 "keeps retired rows that the sources may no longer have, and can't be read back, "
                 "so this job can't go on from it. Let one job alone write such a sink, or "
                 "implement source() and set writes_atomically = True on its class"
             )
+        if final:
+            again.add(id(n))
         for src in sources:
             src._start_over()
     dropped = False
     for n in order:
         # A run of other nodes may have started a source over, too.
-        if n._stage is not None and n._stage.restarts != _restarts(n._leaves()):
+        if n._stage is None:
+            continue
+        if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
             n._stage, dropped = None, True
             n._again = True
             if isinstance(n, _Stored) and n.sink._kept is not None:

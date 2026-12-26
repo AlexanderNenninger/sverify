@@ -715,6 +715,16 @@ def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=TABLE_SCHEMA)
 
 
+def same_rows(a: pa.Table, b: pa.Table) -> bool:
+    """Whether two quarantine tables hold the same rows, in any order. Their
+    values are compared, since each table format reads its own Arrow types back."""
+
+    def rows(t: pa.Table) -> list[dict[str, Any]]:
+        return sorted(t.to_pylist(), key=lambda r: (str(r.get("source")), str(r.get("row"))))
+
+    return a.num_rows == b.num_rows and rows(a) == rows(b)
+
+
 SCHEMA = "https://alexandernenninger.github.io/substrait-lean/schemas/quarantine/1.json"
 """The `$schema` of a quarantine table's record: its schema's `$id`."""
 

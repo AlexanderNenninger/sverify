@@ -520,18 +520,6 @@ theorem SortKey.le_val_canon {k : SortKey} {x y : Row} {nk : NumKind} {u v : Int
     cases hd : k.desc <;> simp only [hd, Bool.false_eq_true, ↓reduceIte, Value.le, hy, hx] at h ⊢ <;>
       cases nk <;> simp_all [NumKind.val, Value.leRaw_def, Value.leScalar]
 
-/-- Rows in sort order, by the first key: for non-NULL integers (and
-timestamps, and float codes), ascending keys give `y ≤ x`. -/
-theorem SortKey.le_int {k : SortKey} {x y : Row} {u v : Int} (h : k.le y x = true)
-    (hy : y.getD k.col .null = .int u) (hx : x.getD k.col .null = .int v) :
-    if k.desc then v ≤ u else u ≤ v := by
-  simp only [SortKey.le, lexLe, hy, hx, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
-  have hr : k.nullRank (.int u) = k.nullRank (.int v) := by simp [SortKey.nullRank]
-  rcases h with ⟨_, h | h⟩
-  · simp [hr, natLe] at h
-  · unfold SortKey.valLe at h
-    cases hd : k.desc <;> simp_all [Value.le, Value.canonV, Value.leRaw_def, Value.leScalar]
-
 /-- Rows that sort both ways on a key agree on its column, up to `canonV`. -/
 theorem SortKey.le_antisymm {k : SortKey} {x y : Row} (hxy : k.le x y = true) (hyx : k.le y x = true) :
     (x.getD k.col .null).canonV = (y.getD k.col .null).canonV := by

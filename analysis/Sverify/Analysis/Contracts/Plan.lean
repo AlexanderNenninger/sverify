@@ -308,18 +308,6 @@ def Rel.maxRowsK (cat : Catalog) (T : WindowKeys) : Rel → Option Nat
   | .aggregate r gs _ => if gs.isEmpty then some 1 else r.maxRowsK cat T
   | .unnest _ _ => none
 
-omit [Boxes.Ambient] in
-/-- With no keys known, `Rel.maxRowsK` is `Rel.maxRows`. -/
-theorem Rel.maxRowsK_none (cat : Catalog) : ∀ r : Rel, r.maxRowsK cat .none = r.maxRows
-  | .read _ | .values _ _ | .unnest _ _ => rfl
-  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r | .semi r _ _ _
-  | .window r _ _ _ => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-  | .fetch r _ cnt => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-  | .cross a b | .unionAll a b => by simp only [maxRowsK, maxRows, maxRowsK_none cat a, maxRowsK_none cat b]
-  | .join a b ty _ => by
-    cases ty <;> simp [maxRowsK, maxRows, WindowKeys.none, maxRowsK_none cat a, maxRowsK_none cat b]
-  | .aggregate r _ _ => by simp only [maxRowsK, maxRows, maxRowsK_none cat r]
-
 /-- **Keyed row bounds hold on every order**, given a sound key oracle. -/
 theorem Rel.maxRowsK_sound_all {cat : Catalog} (hcat : cat.WF) {T : WindowKeys}
     (hT : T.SoundAll cat) :
