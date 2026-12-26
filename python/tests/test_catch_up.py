@@ -440,3 +440,15 @@ def test_a_changed_query_is_the_users_own_recompute(tmp_path: Path) -> None:
     job.refresh("ahead")
     assert job.refresh().startswith("computed")
     assert job.rows() == [(k, k) for k in range(3, 13)]
+
+
+def test_sink_kept_has_its_own_code_and_a_public_home():
+    """`SinkKept` is importable from `sverify.errors`, as the other errors a
+    refresh raises are, and has a code of its own (#5979)."""
+    import sverify.errors as errors
+    from sverify._retention import SinkKept as defined
+
+    assert errors.SinkKept is defined
+    assert "SinkKept" in errors.__all__
+    assert defined.code == "sink_kept"
+    assert issubclass(defined, errors.SverifyError)

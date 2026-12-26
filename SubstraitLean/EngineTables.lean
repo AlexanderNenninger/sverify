@@ -87,7 +87,7 @@ def polarsFunctions : EngineFunctions :=
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
       "sverify_pair", "regexp_extract", "regexp_replace"]
     window := ["variance", "std_dev", "string_agg"]
-    guards := ["integer overflow: MIN % -1"]
+    guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
     refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
       30 KB of nested CASEs, every copy computed: #2210)")] }
 
@@ -242,7 +242,8 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
+are in a function's group. -/
 def planOptions : List (String × String) :=
   relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
 
