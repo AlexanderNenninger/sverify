@@ -56,6 +56,12 @@ engine computed them right:
   cast to more decimal places than either factor has, and neither does a query with one
   aggregate over another. SQL nodes are touched too, though their rows were right. A node that
   reads such a table resumes, and gets the corrected rows once the table has them.
+- A query with a `SUM` and a `DOUBLE` constant that may be what a column holds, as in
+  `SELECT sum(z) FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)`
+  ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). A constant that is only an operand doesn't count, as in
+  `sum(x * 0.5)`, nor does one beside a `DOUBLE` column, as in `sum(coalesce(x, 0.0))`. On DuckDB
+  and Spark such a node stored the sum as an integer, 10 for 10.5; its column is `DOUBLE` after the
+  refresh, also where the integer was right.
 
 To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
 `sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
@@ -96,12 +102,12 @@ Such a node stops at every refresh, also where its table is right, and nothing i
   If it could be wrong, compare the two tables where both have a row.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
-It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
-Polars wrote it, for those with a `NULL` (#5504) if DuckDB or Spark did, for a computed
-`float32` (#5572) if DuckDB did, and for a product of decimals (#5678) on every engine, once a
-later refresh has changed the table. Its record looks
-like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
-computed again once, or stops in the two cases above and needs a new sink.
+It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if Polars
+wrote it, for those with a `NULL` (#5504) or a sum of a constant's column (#6056) if DuckDB or
+Spark did, for a computed `float32` (#5572) if DuckDB did, and for a product of decimals (#5678)
+on every engine, once a later refresh has changed the table. Its record looks like that of a table
+that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
+stops in the two cases above and needs a new sink.
 
 ### A stored table with a cast to `DECIMAL(10)[]`
 

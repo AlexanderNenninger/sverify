@@ -2,7 +2,7 @@
 
 ## 0.12.2 (2026-12-26)
 
-0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)) and products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
+0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), sums over a column that holds a `DOUBLE` constant ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)) and products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
 Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
 
@@ -28,6 +28,22 @@ place of the constant was right. Also with Ibis, `t.a.nullif(ibis.null("float64"
 integer column gave doubles, which round integers past 2^53; it gives integers now. 0.11.0,
 0.12.0 and 0.12.1 behave as described. Polars refused the runs with a constant and still
 does.
+
+### A sum over a column that holds a `DOUBLE` constant is no longer rounded
+
+`SELECT sum(z) AS s FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)` over three rows gave 10 on DuckDB
+and Spark, under a proved verdict; 10.5 is right
+([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). sverify took the constant for an
+integer once an earlier step had put it in a column, and rounded the sum. Every `SUM` over such a
+column did this: grouped, `DISTINCT`, with a `FILTER` or as a window function, also where the
+constant came from a joined row, a `CASE` of constants or both inputs of a union. A constant such as 4.0 gave the
+right number, as an integer. Polars was right, and so was a sum of a `DOUBLE` column or of an
+expression with one, such as `sum(x * 0.5)`.
+
+Arithmetic, `AVG`, `abs`, `round` and other steps over such a column run now. They were
+refused with `CAST to DOUBLE needs an integer, not float`
+([#6049](https://github.com/AlexanderNenninger/sverify/issues/6049)). 0.11.0 to 0.12.1 round the sum. The
+first refresh computes the nodes that this can have touched again ([Upgrading](upgrading.md)).
 
 ### Only the stored tables that a fix can have touched are computed again
 
@@ -358,6 +374,15 @@ Until this is fixed, convert the column in the source query:
 - To compare for equality, group or join, read it as `CAST(c AS VARCHAR)`.
 - To sort, use `extract('epoch' FROM c::TIME) - extract('timezone' FROM c)`, then
   `extract('timezone' FROM c) DESC`.
+
+#### An interval constant's column becomes a number as text
+
+A cast to text of a column that an earlier step filled with a constant interval gives the interval's
+microseconds, under a proved verdict
+([#6055](https://github.com/AlexanderNenninger/sverify/issues/6055)):
+`SELECT CAST(z AS VARCHAR) FROM (SELECT INTERVAL 3 DAY AS z FROM t)` gives `259200000000` on DuckDB, Polars and
+Spark, and `3 days` on DuckDB itself. A filter on such a text keeps the wrong rows. Write the text as a constant instead,
+`'3 days'`. Adding the column to a date or timestamp is right. 0.12.1 does the same.
 
 #### `run_sharded` can miss a split key that is on two shards
 

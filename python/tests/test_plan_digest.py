@@ -172,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504", "#5678"),
+        *("#5538", "#5543", "#5504", "#5678", "#6056"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -245,6 +245,25 @@ NARROW = {
     "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
     "SELECT sum(p * r) AS v FROM m": set(),
     "SELECT k, p * r AS v FROM m": set(),
+    # A sum, and a double constant that may give a column its type.
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) FILTER (WHERE i > 1) AS v FROM (SELECT i, 4::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT i, sum(z) OVER (ORDER BY i) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT 3.5::DOUBLE AS z FROM u UNION ALL SELECT 1.5::DOUBLE FROM u) "
+    "q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT max(3.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT greatest(1.5::DOUBLE, 2.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE END AS z FROM u) q": {
+        "#6056"
+    },
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE ELSE 1.5::DOUBLE END AS z "
+    "FROM u) q": {"#6056"},
+    # The constant is an operand or beside a double column, or there is no sum of it.
+    "SELECT sum(x * 0.5::DOUBLE) AS v FROM u WHERE x > 0.5::DOUBLE": set(),
+    "SELECT sum(coalesce(x, 0::DOUBLE)) AS v FROM u": set(),
+    "SELECT sum(CASE WHEN i = 1 THEN x ELSE 0::DOUBLE END) AS v FROM u": set(),
+    "SELECT max(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": set(),
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5 AS z FROM u) q": set(),
 }
 DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}

@@ -1953,7 +1953,9 @@ def _get(ks: list, i: int) -> Any:
 
 
 def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
+    # `litKind` for a double (#6056). A timestamp, a date and an interval are integers here.
+    if isinstance(v, float):
+        return "float"
     if v is None:
         return "other"
     if isinstance(v, bool):
