@@ -512,25 +512,19 @@ def pretty(
     doubles: Mapping[str, str] | None = None,
 ) -> str:
     """A named expression (`named`) with the user's operators and casts:
-    `/` of integers as Ibis's `//`, `DECIMAL_10_2(TO_DECIMAL_2(x))` as the
+    `/` of integers as Ibis's `//`, `DECIMAL_10_2(TO_DECIMAL_10_2(x))` as the
     cast the user wrote, a timestamp plus microseconds as an interval
     (`temporal` names the timestamp columns), no implicit casts. `doubles`
     gives the plan's double literals exactly (`plan_doubles`)."""
     out = _drop_implicit_casts(out)
     out = _LEAN_DOUBLE.sub(lambda m: _short_double(m, doubles or {}), out)
     out = re.sub(r"(\d)d\b", r"\1", out)
-    # A cast to a decimal: `DECIMAL_p_s(TO_DECIMAL_s(x))` (a double's), or
-    # `DECIMAL_p_s(x)`, `TO_DECIMAL_s(x)` alone (the precision is the plan's).
+    # A cast to a decimal: `DECIMAL_p_s(TO_DECIMAL_p_s(x))` (a double's), either alone.
+    out = re.sub(r"\bDECIMAL_\d+_\d+\((TO_DECIMAL_\d+_\d+\([^()]*\))\)", r"\1", out)
     out = re.sub(
-        r"\bDECIMAL_(\d+)_(\d+)\(TO_DECIMAL_\d+\(([^()]*)\)\)",
+        r"\b(?:TO_)?DECIMAL_(\d+)_(\d+)\(([^()]*)\)",
         lambda m: _decimal(dialect, m[3], m[1], m[2]),
         out,
-    )
-    out = re.sub(
-        r"\bDECIMAL_(\d+)_(\d+)\(([^()]*)\)", lambda m: _decimal(dialect, m[3], m[1], m[2]), out
-    )
-    out = re.sub(
-        r"\bTO_DECIMAL_(\d+)\(([^()]*)\)", lambda m: _decimal(dialect, m[2], "…", m[1]), out
     )
     trunc = r"\b(?:DATE|DAY)_TRUNC_(\w+)\(([^()]*)\)"
     if dialect == "ibis":

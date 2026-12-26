@@ -34,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _proof_env, _reply
+from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -376,12 +376,13 @@ def _pinned(table: Any) -> bool:
     import pyarrow
 
     from sverify._parts import Expanded, PartsState
-    from sverify._scan import Resident, Scan
+    from sverify._scan import Scan
+    from sverify._store import held
 
     # The parts of a state are files that no one changes.
-    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
+    if isinstance(table, pyarrow.Table | PartsState | Expanded):
         return True
-    return isinstance(table, Scan) and "@v" in table.origin
+    return "@v" in table.origin if isinstance(table, Scan) else held(table)
 
 
 class InferredWarning(SverifyWarning):
@@ -668,6 +669,10 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _rests_on: str | None = field(default=None, repr=False, compare=False)
+    """The kind of the assumed issue it happens only with (`"SUM overflow"`),
+    as the checker reports it (`"rests_on"`, #5642): the check of that issue
+    covers it. None for any other."""
     _pending: Any = field(default=None, repr=False, compare=False)
     """The proofs that confirm the hints of a report's issues, which run when
     one of `_ADVICE` is first read (`Confirmation`)."""
@@ -949,7 +954,7 @@ class Report:
     the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
-    plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs
+    plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
     it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None
     where the checker wrote none (an older one)."""
     _run_exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
@@ -1019,6 +1024,9 @@ class Report:
     these values only."""
     _context: pa.Schema | None = field(default=None, repr=False, compare=False)
     """The context's schema where the plan reads it (D80): a run binds it."""
+    _enums: Mapping[str, Collection[str]] = field(default_factory=dict, repr=False, compare=False)
+    """The columns of each input table that its engine holds as an `ENUM` and the
+    plan as text: `to_sql` reads them as text (#5657)."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
     _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
@@ -1156,7 +1164,8 @@ class Report:
     """The checker that made this report (`sverify._checker.checker_record`,
     #3705): the `sverify` version that verified the plan (#4961),
     `generated_proofs`, its binary's `sha256` and its `source`, and the host
-    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it ran on, its `platform` and `libm` (#3794), and the package and seal of
+    each manifest it loaded an engine from (#5018). A report read back keeps
     it, so writing it again keeps the version that verified it. Empty in a
     report read back from one written before 1.0."""
 
@@ -1474,7 +1483,13 @@ class Report:
         from sverify.engine import write_sql
 
         sql = write_sql(
-            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+            plan,
+            d,
+            stated=stated,
+            deterministic=self._tie_free,
+            finite=finite,
+            rows=self._rows,
+            enums=self._enums,
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
@@ -1859,14 +1874,10 @@ class Report:
             self.routes[engine] = dataclasses.replace(route, warnings=(*route.warnings, note))
 
     def _lowered_exactly(self, plan: str, engine: str) -> bool:
-        """Whether Polars's generated table lowers `plan`, the plan a run runs,
-        by exact entries (`_exact_lowering`, `_run_exact_lowering`), as its
-        guard-free run needs (`Engine.PolarsSide`, ruling 282). Fails closed:
-        false where the checker wrote no such field. True for the other
-        engines, whose guard-free runs this gate leaves as they were (Spark
-        reads it after 1.0, ruling 282 Q2)."""
-        if engine != "polars":  # ruling 282 Q2: Spark reads the gate after 1.0
-            return True
+        """Whether `engine`'s table lowers `plan`, the plan a run runs, by exact
+        entries (`_exact_lowering`, `_run_exact_lowering`), as a guard-free run
+        needs (`Engine.PolarsSide`, rulings 282 and 580). Fails closed: false
+        where the checker's answer doesn't name the engine."""
         if self._run_plan is not None and plan == json.dumps(self._run_plan):
             exact = self._run_exact_lowering
         else:
@@ -2623,7 +2634,7 @@ class Report:
                     self.routes[chosen.engine] = chosen
             out = self._with_plan(plan, run_engine, run_one, recheck)
         except Exception as e:
-            if (oom := _duckdb.memory_limit_error(e, "run")) is not None:
+            if (oom := _store.memory_limit_error(e, "run", engine)) is not None:
                 raise oom from e
             raise
         finally:
@@ -2714,7 +2725,7 @@ class Report:
             recorded in `_margin_flags` and warned about (`InferredWarning`).
 
         The check and the plan must read one snapshot: each input the check
-        reads is an Arrow table, a `Resident` table or a `Scan` pinned to a
+        reads is an Arrow table, a table a store holds or a `Scan` pinned to a
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
@@ -3307,8 +3318,8 @@ class Report:
     def _counts(self) -> list[str]:
         """What keeps the plan from being proved, counted."""
 
-        def n(k: int, one: str, many: str | None = None) -> str:
-            return f"{k} {one if k == 1 else many or one + 's'}"
+        def n(k: int, one: str) -> str:
+            return f"{k} {one if k == 1 else one + 's'}"
 
         out = []
         # The checker's own fact: the text counts the two causes apart.
@@ -3481,9 +3492,9 @@ class Report:
 
     def details(self) -> str:
         """The full text of the report: the preconditions and `needs`, each
-        postcondition with its status, the semantics, the evidence for each engine
-        and the routes, as an auditor reads it. `str(report)` is the contract in
-        plain words."""
+        postcondition with its status, the semantics, the evidence for each engine,
+        the manifests that engines from outside were loaded from, and the routes,
+        as an auditor reads it. `str(report)` is the contract in plain words."""
         lines = [self._summary]
         if self._proved and self._generated_proofs is False:
             lines[0] += UNCHECKED_CHECKER
@@ -3518,6 +3529,10 @@ class Report:
         lines += [f"  {_transfer_failure(f)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
+        lines += [
+            f"manifest of {e}: {m['package'] or 'registered in code'}, seal {m['seal']}"
+            for e, m in (self._checker.get("manifests") or {}).items()
+        ]
         for e, r in self.routes.items():
             lines.append(f"route on {e}: {r}")
             lines += [f"  reads {line}" for line in r.read_lines()]
@@ -4249,7 +4264,7 @@ def violation_counts(
             if i in counts:
                 continue
             counts[i] = (
-                _run_planned(table, c, "duckdb")
+                _run_planned(table, c, engine)
                 if isinstance(c, PlannedCondition)
                 else (violations(table, c), None)
             )
@@ -4291,7 +4306,9 @@ def violation_counts(
     return [(c, *counts[i]) for i, c in enumerate(conds)]
 
 
-def _run_planned(table: ir.Table, cond: PlannedCondition, engine: str) -> tuple[int, str | None]:
+def _run_planned(
+    table: ir.Table, cond: PlannedCondition, engine: str | None
+) -> tuple[int, str | None]:
     """The rows of `table` that break a condition read from an export, from its
     own plan run on `engine`; a plan that raises is a violation."""
     con = connection_of(table)

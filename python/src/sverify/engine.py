@@ -36,7 +36,6 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
     _REBUILD,
     PROTOCOL,
     CheckerVersionError,
-    _checker_file,
     _options,
     _run_checker,
     checker_build,
@@ -48,7 +47,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
-from sverify._scan import Native, Resident, Scan
+from sverify._scan import Native, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
@@ -115,7 +114,7 @@ class _Refusal:
 
 class _Arrow(MutableMapping[str, pa.Table]):
     """`Connection._arrow`: the connection's tables as Arrow tables. A table
-    DuckDB reads where it is (a `Scan` or `Resident`) is read into Arrow
+    DuckDB reads where it is (`Native`) is read into Arrow
     when it is first looked up here, and is held as that Arrow table from
     then on."""
 
@@ -160,7 +159,7 @@ class Connection:
       `get(name)` is the table as given, the input of every engine, and
       `rows(name)` its rows. A table may instead be one DuckDB reads where
       it is: a table format's files (`Scan`), or a table DuckDB holds, such
-      as a view's state (`Resident`).
+      as a view's state.
     * `table(name)` is an Ibis table bound to it, through an Ibis DuckDB
       backend that views the Arrow tables. Contracts find a table's data
       and metadata through it, and Ibis's own `execute` works on it;
@@ -285,7 +284,7 @@ class Connection:
 
     def get(self, name: str) -> pa.Table | Native:
         """Table `name` as it is held: an Arrow table, or a table DuckDB
-        reads where it is (`Scan`, `Resident`)."""
+        reads where it is (`Native`)."""
         return self._tables[name]
 
     def schema(self, name: str) -> pa.Schema:
@@ -303,7 +302,7 @@ class Connection:
         Args:
             name: The table's name.
             table: Its contents, or a table DuckDB reads where it is (a
-                `Scan` of files, a `Resident` table), which the Ibis backend
+                `Scan` of files, a table it holds), which the Ibis backend
                 views.
 
         A table the checks refuse leaves the one already under `name` as it was.
@@ -339,7 +338,7 @@ class Connection:
             self._ibis_tables.drop(name)
 
 
-#: `Connection._ibis_tables` before the store is asked.
+#: `Connection._ibis_tables` before the store is asked, and a plan not in `_REFUSALS`.
 _UNASKED: Any = object()
 
 
@@ -437,14 +436,13 @@ def lift_sql_plan(
     query: str,
     schemas: Mapping[str, ibis.Schema],
     semantics: str = "portable",
-    dialect: str = SQL_DIALECT,
 ) -> Lifted:
-    """The lift of `query` (`sverify.engines.Lifted`) by the installed
-    front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
+    """The lift of `query` (`sverify.engines.Lifted`) by DuckDB's installed
+    front-end, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`EnginePlugin.sql`)."""
-    return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
+    return lift_sql(SQL_DIALECT, query, tables_read_of(query, schemas, SQL_DIALECT), semantics)
 
 
 def tables_read_of[T](query: str, tables: Mapping[str, T], dialect: str) -> dict[str, T]:
@@ -795,7 +793,6 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
 #: plan the route checked, or of the same plan again, writes nothing more to
 #: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
-_UNASKED: Any = object()
 
 
 def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -963,7 +960,7 @@ def run_plan(
         tie_free=tie_free,
         credentials=credentials,
     )
-    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
+    return cast(pa.Table, out)  # a table the engine holds only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.
@@ -1024,7 +1021,7 @@ def _run_plan(
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
     issue_free: bool = False,
-) -> pa.Table | Resident:
+) -> pa.Table | Native:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
     a `"marks_theorem"` for (ruling 223), whose runner takes the keyword.
@@ -1126,9 +1123,7 @@ def run_guard_free(
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
-def _as_read(
-    con: Connection, names: Iterable[str], runner: Any, session: Any = None
-) -> dict[str, pa.Table | Native]:
+def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
     """Each table `names` names as the engine reads it (`Runner.read_route`):
     the connection's `Native` table where it reads that natively, an Arrow
     table otherwise. `con._arrow` alone would read a native one into Arrow,
@@ -1136,14 +1131,14 @@ def _as_read(
     read = runner.read_route if runner is not None else None
 
     def native(t: str) -> bool:
-        return read is not None and read(con, t, session)[0] == "native"
+        return read is not None and read(con, t, None)[0] == "native"
 
     return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
 
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     """Register (or replace) an in-memory table, or one DuckDB reads where
-    it is (`Scan`, `Resident`)."""
+    it is (`Native`)."""
     con.put(name, table)
 
 
@@ -1381,7 +1376,7 @@ def plain_schema(schema: pa.Schema) -> pa.Schema:
     """`schema` with large and view strings as plain `string`: the type the
     plans name (Substrait has one string type). Table formats such as Iceberg read
     strings as `large_string`."""
-    plain = (pa.types.is_large_string, getattr(pa.types, "is_string_view", lambda _: False))
+    plain = (pa.types.is_large_string, pa.types.is_string_view)
     fields = [f.with_type(pa.string()) if any(p(f.type) for p in plain) else f for f in schema]
     return pa.schema(fields, metadata=schema.metadata)
 

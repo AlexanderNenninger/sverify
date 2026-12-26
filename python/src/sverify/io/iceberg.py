@@ -1047,9 +1047,12 @@ def _positions(
     """Positions in the current snapshot's data files of the rows of
     `removed` (each removes one copy), skipping deleted positions, with the
     data files they are in; None if the table does not hold them all, or
-    holds some in a data file of an older partition spec. Only files of the
+    holds some in a data file of an older partition spec, or if a column is a
+    list, struct or map, which Arrow can't group by (#5734). Only files of the
     partitions the removed rows fall in, whose bounds admit a removed row,
     are read. Rows match as `row_key` compares them, in Arrow compute."""
+    if any(pa.types.is_nested(f.type) for f in schema):
+        return None
     keys = [str(i) for i in range(len(schema))]
     need = _copies(_model_values(removed.cast(schema), keys), keys)
     out: dict[str, list[int]] = {}
@@ -1816,7 +1819,7 @@ class IcebergSink(_TableSink[Table]):
             WRITE: _digest(text),
         }
 
-    def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
+    def _write_native(self, table: Table, change: SinkChange) -> SinkWrite | None:
         """Have DuckDB write the data file of the rows the change inserts,
         find the positions of the rows it deletes, and commit them as one
         snapshot with the contract. None where only

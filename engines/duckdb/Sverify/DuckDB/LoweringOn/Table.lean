@@ -99,7 +99,7 @@ def Substrait.duckdbOn : Substrait.Lowering (Substrait.Profile.duckdb (Substrait
     | Substrait.UnFn.dkind _ _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
     | Substrait.UnFn.dround _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
     | Substrait.UnFn.dtrunc a0 => some (Substrait.duckdbOn.dtrunc a0)
-    | Substrait.UnFn.ftod _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
+    | Substrait.UnFn.ftod _ _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
     | Substrait.UnFn.dtof _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
     | Substrait.UnFn.structField _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))
     | Substrait.UnFn.listElement _ => some (Substrait.UnEntry.native _ (Substrait.Lowering.un_agree_of_eq (Substrait.Profile.duckdb_un_same (by intros; rfl))))

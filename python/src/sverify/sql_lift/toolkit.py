@@ -642,15 +642,17 @@ def register(rules: Mapping[type, Rule]) -> None:
     RULES.update(rules)
 
 
-def _scales_exactly(v: float, scale: int) -> bool:
-    """Whether `v * 10^scale` in doubles is the exact product."""
+def _scales_exactly(v: float, t: Any) -> bool:
+    """Whether `v * 10^s` in doubles is the exact product, for a `DECIMAL(p, s)` `t`, and is
+    below `10^p` as a double, where the cast ends (ruling 546)."""
     if not math.isfinite(v):
         return False
-    product = Fraction(v) * 10**scale
+    product = Fraction(v) * 10**t.scale
     try:
-        return float(10**scale) == 10**scale and float(product) == product
+        exact = float(10**t.scale) == 10**t.scale and float(product) == product
     except OverflowError:
         return False
+    return exact and abs(product) < float(10**t.precision)
 
 
 def _fits(v: Any, t: Any) -> bool:

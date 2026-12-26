@@ -128,11 +128,11 @@ theorem rangeIssue_sound {lo hi x y : Int} {aa ar : AVal} {k : Issue} {kx ky : N
     simp [h1, h2] at hn
   · simp
 
-/-- Every double code `a` describes has a decimal at scale `s`: the casts of
+/-- Every double code `a` describes has a decimal of `p` digits at scale `s`: the casts of
 its bounds do (`FloatCode.toDecimal?_between`, #223). -/
-def AVal.decFits (s : Nat) (a : AVal) : Bool := a.int.all fun b =>
+def AVal.decFits (p s : Nat) (a : AVal) : Bool := a.int.all fun b =>
   match b.lo, b.hi with
-  | some l, some h => (FloatCode.toDecimal? l s).isSome && (FloatCode.toDecimal? h s).isSome
+  | some l, some h => (FloatCode.toDecimal? l p s).isSome && (FloatCode.toDecimal? h p s).isSome
   | _, _ => false
 
 /-- Every timestamp `aa` describes, and its truncation `ar`, is within the
@@ -213,7 +213,7 @@ def UnFn.mayIssue : UnFn → AVal → AVal → List Issue
   | .bucket _ _, aa, ar => rangeMay Time.tsMin Time.tsMax aa ar
   | .fmath f, aa, _ => if f.safe aa then [] else [.domain]
   | .decimal p _, aa, _ => if aa.within (1 - 10 ^ p) (10 ^ p - 1) then [] else [.overflow]
-  | .ftod s, aa, _ => if aa.decFits s then [] else [.badCast]
+  | .ftod p s, aa, _ => if aa.decFits p s then [] else [.badCast]
   | .raise _, _, _ => [.raised]
   | .bbox n, _, _ => if BlackBox.mayRaise Boxes.Ambient.boxes n then [.domain] else []
   | _, _, _ => []
@@ -1373,7 +1373,7 @@ theorem UnFn.mayIssue_sound (f : UnFn) {aa ar : AVal} {v : Value} {k : Issue}
     · rename_i hn hfits
       exact absurd (AVal.within_memNum hfits ha) hn
     · simp_all
-  case ftod.float s c =>
+  case ftod.float p s c =>
     simp only [UnFn.mayIssue]
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
     subst hk
@@ -2226,25 +2226,28 @@ theorem Measure.sumMax_nonneg (m : Measure) : 0 ≤ m.sumMax := by
     simp only; omega
   | none => simp only; decide
 
+/-- The least value a `SUM` of `m`'s argument may have. -/
+def Measure.sumMin (m : Measure) : Int :=
+  match m.sumDigits with
+  | some q => 1 - 10 ^ q
+  | none => minI64
+
+omit [Boxes.Ambient] in
+/-- A `SUM` fits its type exactly between `Measure.sumMin` and `Measure.sumMax`. -/
+theorem Measure.sumOk_iff {m : Measure} {i : Int} :
+    m.sumOk i = true ↔ m.sumMin ≤ i ∧ i ≤ m.sumMax := by
+  unfold Measure.sumOk Measure.sumMin Measure.sumMax
+  cases m.sumDigits <;>
+    simp only [sumFits, fitsDigits, inI64, between, Bool.and_eq_true, decide_eq_true_eq]
+
 omit [Boxes.Ambient] in
 theorem Measure.sumOk_of_le {m : Measure} {i : Int} (h1 : -m.sumMax ≤ i) (h2 : i ≤ m.sumMax) :
     m.sumOk i = true := by
-  unfold Measure.sumMax at h1 h2
-  unfold Measure.sumOk
-  cases hq : m.sumDigits with
-  | some q =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    unfold fitsDigits between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-    omega
-  | none =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    have hmax : maxI64 = 2 ^ 63 - 1 := rfl
-    have hmin : minI64 = -(2 ^ 63) := rfl
-    unfold inI64 between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, hmin, hmax]
-    rw [hmax] at h1 h2
-    omega
+  refine Measure.sumOk_iff.mpr ⟨Int.le_trans ?_ h1, h2⟩
+  unfold Measure.sumMin Measure.sumMax
+  cases m.sumDigits
+  · decide
+  · simp only; omega
 
 /-- The most rows a group or window frame of `r`'s rows has: `Rel.maxRows`,
 and fewer than `2⁶³` by the size hypothesis (`Rel.Small`, #437), as
@@ -3233,20 +3236,6 @@ type and no operation on finite doubles gives `±∞` (#575). The job checks
 both on the data. -/
 def Rel.AssumedHold (cat : Catalog) (r : Rel) : Prop :=
   ∀ p, r.HasIssue cat false p → p.1.assumed = false
-
-/-- **Runs without issues under the assumptions**: when every issue
-`Rel.mayIssues` reports is assumed (`Issue.assumed`), a catalog that meets
-the preconditions and the assumptions runs into no issue at all. -/
-theorem Rel.noIssue_of_assumedHold {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
-    {F : String → List Fact}
-    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
-    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {r : Rel} (hwf : r.WF cat) (hsmall : r.Small cat)
-    (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
-    ∀ p, ¬r.HasIssue cat false p := fun p hp => by
-  have := hok p hp
-  rw [List.all_eq_true.mp hm p (mayIssues_sound hcat hA hF hT hwf hsmall p hp)] at this
-  cases this
 
 /-! ## Constant subexpressions that raise (#609)
 

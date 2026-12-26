@@ -364,6 +364,14 @@ holds under that assumption (`Rel.noIssue_of_sumsFit`). With
 `on_inferred="off"`, the overflow is an error that makes the report
 unproved.
 
+The check of a sum also covers what can fail only where that sum leaves its
+type (`Rel.mayIssuesFit_sound`,
+[#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)).
+`SUM(i) * 0.1` casts the sum to a decimal that holds every 64-bit integer, so
+the report lists the sum alone, and the verdict is `proved_with_checks`.
+`SUM(i) + 1` can leave 64 bits after a sum that fits, so it stays an error. A
+`COUNT` is below 2⁶³ by the size hypothesis: `COUNT(*) * 0.1` is `proved`.
+
 A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per
 grouping key (`sv.rows_per(cols, at_most=n)`) discharges the assumption
 statically. With values in `[-m, m]` and at most `n` rows in a group,
@@ -540,7 +548,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | A string to a BIGINT, DOUBLE, BOOLEAN, DATE or TIMESTAMP | DuckDB-defined. DuckDB's rules ([`duckdb-cast-varchar`](../engines/duckdb/facts/duckdb-cast-varchar.json)): spaces around dropped; numbers with a sign, fraction and exponent, a BIGINT rounding the exact decimal half away from zero, a DOUBLE correctly rounded; `true`/`t`/`yes`/`y`/`1` and `false`/`f`/`no`/`n`/`0` in any case; dates and timestamps in ISO form. `CAST` raises on a string DuckDB rejects, and is not NULL for a string; `TRY_CAST` is NULL there. A narrower integer is the BIGINT cast down. Black boxes ([Black boxes](#black-boxes)); a string to a DECIMAL is refused, tracked in [issue #27](https://github.com/AlexanderNenninger/sverify/issues/27). | ✓ on DuckDB |
 | Decimal to a smaller scale | Rounds half away from zero. | ✓ |
 | Integer to decimal | Exact; an error if it doesn't fit the precision. | ✓ |
-| Double to decimal | `round(x · 10ˢ)` computed in doubles, half away from zero (`-2.675` gives `-2.68`). NaN, `±∞` and a product that overflows raise. Monotone, so a double's bounds bound the decimal, and `verify` reports neither the failed cast nor the precision overflow where the casts of the bounds fit (`FloatCode.toDecimal?_between`). | ✓ |
+| Double to decimal | `round(x · 10ˢ)` computed in doubles, half away from zero (`-2.675` gives `-2.68`). It raises for NaN and `±∞`, and where the rounded product isn't below `10ᵖ` in magnitude, as a number and as a double: `1e28` has no `DECIMAL(38, 10)`, since its product is the double nearest `10³⁸` ([duckdb-cast-double-decimal](../engines/duckdb/facts/duckdb-cast-double-decimal.json)). Monotone, so a double's bounds bound the decimal, and `verify` reports no failed cast where the casts of the bounds fit (`FloatCode.toDecimal?_between`). | ✓ |
 | Decimal to double | The nearest double, halves to even: within `2⁻⁵³` of the decimal, relatively (`FloatCode.ofDecimal_rel`), and monotone. | ✓ |
 | Integer to double | The nearest double, halves to even: exact up to `2⁵³` in magnitude (`FloatCode.ofInt_exact`), within `2⁻⁵³` relatively beyond (`FloatCode.ofInt_rel`), and monotone (`ofInt_mono`). An integer up to `2⁵³` survives the round trip to a double and back (`FloatCode.toInt?_ofInt`). | ✓ |
 | `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](../engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (`timestamp(0)`, `timestamp(3)`) it is refused too: the run reads such a column as microseconds, so its type there is `TIMESTAMP`, which the declared type's name does not say ([D61](decisions.md#d61-timestamp-precisions)). The message's exit is to write the type's name as a constant. | ✓ |
@@ -942,6 +950,7 @@ meaning.
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |
 | `x.round(2)` of a double | the double product rounded half away from zero: `2.675` is `2.68` | the exact product decides: `2.67`; `semantics="duckdb"` refuses these digits | half to even: `2.68`, and `0.125` is `0.12` |
+| `(a * b).cast("decimal(9, 2)")`, a cast to the type Ibis states for a product of two decimals | the product, unrounded: Ibis itself drops the cast ([IB-28](upstream/bugs/IB-28.json)), and `Report.output` shows more decimal places than the cast asked for. Cast to a type with more whole digits than both factors have together, `(a * b).cast("decimal(12, 2)")` for a `decimal(9, 2)` and a `decimal(4, 2)`, and it is rounded: `1.15 * 1.15` is `1.32` | same inside an expression, `1.3225`; `1.32` at the result | the product itself has two places: `1.32` |
 | `d * f`, a decimal and a double | the double: `0.75 * 0.5` is `0.375`, typed `float64` | the double rounded to the decimal Ibis declares: `0.38` ([IB-21](upstream/bugs/IB-21.json)) | same as DuckDB |
 | `v.corr(w)` with the default `how="sample"` | the correlation | error: only `how="pop"` is implemented | the correlation |
 | `n.cast("interval('s')")` with `n` past 32 bits | the interval | error: the count is cast to a 32-bit integer ([IB-22](upstream/bugs/IB-22.json)) | the interval |

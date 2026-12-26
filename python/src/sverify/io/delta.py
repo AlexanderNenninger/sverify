@@ -60,6 +60,7 @@ except ImportError as e:
 from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
+from sverify._plugins import SQL_DIALECT
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
@@ -153,6 +154,20 @@ def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
     prefix = "delta.constraints."
     config = dt.metadata().configuration
     return {k.removeprefix(prefix): v for k, v in sorted(config.items()) if k.startswith(prefix)}
+
+
+def _added_constraints(dt: DeltaTable, have: Mapping[str, str]) -> set[str]:
+    """Which of the constraints `have` a `DeltaSink` added: those the table's
+    last contract records, by name and condition (#5769). A log that was cleaned
+    up may have lost the record: then the names it gives, `sverify_1` and so on,
+    decide."""
+    last = last_record(_history(dt), _recorded, lambda c: True)
+    c = last.record
+    if c is not None:
+        return {k for k, v in have.items() if _same_sql(c.checks.get(k), v, c.not_null)}
+    if last.walked and last.walked[-1]["version"] == 0:
+        return set()  # the whole log, and no sink wrote the table
+    return {k for k in have if re.fullmatch(r"sverify_\d+", k)}
 
 
 def constraint_facts(dt: DeltaTable) -> list[Fact]:
@@ -877,7 +892,7 @@ def _row_checks(contract: Contract) -> dict[str, str]:
     name: the contract's CHECK constraints and its NOT NULL columns."""
     out = dict(contract.checks)
     for col in contract.not_null:
-        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql('duckdb')} IS NOT NULL"
+        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql(SQL_DIALECT)} IS NOT NULL"
     return out
 
 
@@ -1461,9 +1476,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         commit = self._commit_properties(contract)
         dt.alter.add_constraint(self._missing, commit_properties=commit)
 
-    def _write_native(
-        self, table: DeltaTable, created: bool, change: SinkChange
-    ) -> SinkWrite | None:
+    def _write_native(self, table: DeltaTable, change: SinkChange) -> SinkWrite | None:
         root = local_path(self.uri)
         if root is None:
             return None
@@ -1655,7 +1668,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         actions: list[AddAction | RemoveAction] = []
         copied = 0
 
-        def add(sql: str) -> int:
+        def add(sql: str) -> None:
             name = f"part-{uuid.uuid4()}-sverify.parquet"
             path = os.path.join(root, name)
             n = writer.copy(sql, path, schema)
@@ -1663,7 +1676,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 actions.append(_add_action(name, path, schema, change._view.store.footer_bounds))
             else:
                 os.remove(path)
-            return n
 
         # The rows to insert must meet every constraint the table holds after
         # the commit: a proof can rest on a source fact the files contradict
@@ -1736,14 +1748,15 @@ class DeltaSink(_TableSink[DeltaTable]):
         an earlier contract that this one does not prove is an error: the
         table would promise what the view no longer guarantees. Unless the
         rows are replaced (`replace`): then the constraints a `DeltaSink`
-        added (`sverify_*`) are dropped."""
+        added (`_added_constraints`) are dropped."""
         have = _stored_constraints(dt)
         stale = {
             k: v
             for k, v in have.items()
             if not _same_sql(contract.checks.get(k), v, contract.not_null)
         }
-        foreign = {k: v for k, v in stale.items() if not (replace and k.startswith("sverify_"))}
+        ours = _added_constraints(dt, stale) if replace and stale else set()
+        foreign = {k: v for k, v in stale.items() if k not in ours}
         if foreign:
             raise ValueError(
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "

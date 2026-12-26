@@ -41,8 +41,10 @@ lowering table's families (`polars_families`), which the writers fill in, in pla
 (`own_verdict`, #5014). 15: an own verdict's `assumed_moved` (#5272, ruling 521 Z), and a double's
 cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads engines' manifests
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
-option a plan reads is refused it (`option_unstated`, #5011, #5012). -/
-def protocol : Nat := 16
+option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
+decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
+18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642). -/
+def protocol : Nat := 18
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -470,8 +472,8 @@ proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is n
 leaves them unproved too, where the table leaves the reference's order of lists
 (`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
-def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
-    (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
+def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : ContractCheck.Report)
+    (u : ProfileTable) (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
     Json := Id.run do
   let some p := R.transform | return Json.null
   let T := p.root
@@ -484,7 +486,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
   -- the issue options unreached (`contract_sound_profile_assumed`).
-  let assumed := !ok0 && R.assumedChecked K &&
+  let assumed := !ok0 && R.assumedChecked K ref &&
     T.assumedAbsorbs R.cat K.cols K.facts (K.windows R.cat) K.keys os
   let basis (g : String) (o : String) : Option String := a.readBasisAssumed u assumed g o
   let listSort := listSortOpen u p
@@ -831,7 +833,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
       | none => base
     match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
-          profileMeaning R K e.table e.name rep fun X =>
+          profileMeaning R K report e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
               Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep ++
                 Epsilon.assumedMovedJson R K e.table X

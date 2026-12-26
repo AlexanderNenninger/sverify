@@ -1654,7 +1654,8 @@ class Exprs:
     @staticmethod
     def double_to_decimal(v: Val, p: int, s: int) -> Val:
         """`FloatCode.toDecimal?`: `x · 10ˢ` rounded to a double, then to an
-        integer half away from zero; NaN and ±∞ fail (`badCast`). Polars rounds
+        integer half away from zero; NaN, ±∞ and a result of `10ᵖ` or more, as a
+        number or as a double, fail (`badCast`). Polars rounds
         the product half to even (polars-decimal-casts). Past `10²²` the double
         `10ˢ` is inexact and Polars's product rounds twice."""
         if s > 22:
@@ -1666,10 +1667,12 @@ class Exprs:
         y = x * (10.0**s)
         fails = ~y.is_finite()
         r = shims.round_half_away(pl.when(fails).then(0.0).otherwise(y))
-        # Past 2¹²⁷ it has more than 38 digits; the cast to `Int128` would fail.
-        big = r.abs() >= 2.0**127
+        # At 38 digits the double nearest 10ᵖ is below it (ruling 546). `10.0**p` need not be
+        # that double on every platform.
+        big = r.abs() >= float(10**p)
         u = pl.when(big).then(0.0).otherwise(r).cast(pl.Int128)
-        out = fit_decimal(u, p, s, f"CAST to DECIMAL({p}, {s})", v, bad=big & ~fails)
+        what = f"CAST to DECIMAL({p}, {s})"
+        out = fit_decimal(u, p, s, what, v, bad=big & ~fails, kind=BadCast)
         bad = issue(fails, BadCast, "cannot cast NaN or infinity to a decimal")
         value = pl.when(fails).then(None).otherwise(out.expr)
         return Val(value, out.dtype, (*out.issues, bad))

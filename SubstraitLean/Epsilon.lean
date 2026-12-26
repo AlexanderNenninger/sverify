@@ -424,7 +424,7 @@ known, never proved. -/
 def inexact : Expr → Bool
   | .bin .fpow _ _ | .bin .fatan2 _ _ | .bin .flogb _ _ | .bin (.bbox2 _) _ _ => true
   | .un (.fmath f) _ => f != .sqrt && f != .exp
-  | .un (.froundTo _) _ | .un (.ftod _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
+  | .un (.froundTo _) _ | .un (.ftod _ _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
   | _ => false
 
 /-- Exact on this engine, with a proof: the same value as the reference's. -/
@@ -1093,7 +1093,7 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
         else measure (arg own fs env m.arg) m false r.maxRows
-      | f => f.abs same.isSome env r.maxRows
+      | f => f.abs env (capRows same.isSome windowCap r.maxRows)
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums
@@ -1472,7 +1472,7 @@ def UnFn.onDouble : UnFn → DoubleUse
   | .fmath .sin | .fmath .cos | .fmath .atan => .total
   | .fmath .sqrt | .fmath .exp | .fmath .ln | .fmath .log10 | .fmath .log2 | .fmath .asin
   | .fmath .acos => .partialIn
-  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _
+  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _ _
   | .isNum _ | .fmath .tan | .bbox _
   | .not | .neg | .itof | .narrow _ | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
   | .dwiden | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
@@ -1558,7 +1558,7 @@ def overflowRange (eng ref : AVal) : AVal :=
 /-- Does the function read a double as a number, and is it then asked of finite ones alone? What an
 overflow gives is asked apart (`Issue.infinite`). -/
 def UnFn.readsDouble (f : UnFn) : Bool :=
-  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _
+  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _ _
 
 /-- `UnFn.readsDouble` of a binary function. -/
 def BinFn.readsDouble (f : BinFn) : Bool :=

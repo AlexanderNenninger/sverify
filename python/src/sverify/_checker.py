@@ -19,12 +19,13 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _lean_tables, _proof_cache, _proof_env, _stages
+from sverify import _lean_tables, _manifests, _plugins, _proof_cache, _proof_env, _stages
+from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
 from sverify._unsupported import (
     COVERAGE_ISSUES,
@@ -131,12 +132,13 @@ def checker_record() -> dict[str, Any]:
     installed engine profile that names it, or `"bundled"`, in that order of
     precedence (`"bundled"` also says that Lean's tables were read from the
     snapshot in the package, `lean_table`); and the host it runs on (#3794): its
-    `platform` and `libm` (`_proof_cache.host_record`). No path: a report reads the
-    same on every machine that ran the same checker on the same platform and libm."""
+    `platform` and `libm` (`_proof_cache.host_record`). Where the checker loaded
+    engines from their manifests, `manifests` holds each one's `package` (None for
+    an engine registered in code) and its `seal` as the checker computed it (#5018).
+    No path: a report reads the same on every machine that ran the same checker on
+    the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
-        from sverify import _plugins
-
         # Its package alone: the engine's version would ask the engine (#4278).
         source = _plugins._package(source) or source
     try:
@@ -151,6 +153,19 @@ def checker_record() -> dict[str, Any]:
         "sha256": sha256,
         "source": source,
         **_proof_cache.host_record(),
+        **({"manifests": loaded} if (loaded := _loaded_manifests()) else {}),
+    }
+
+
+def _loaded_manifests() -> dict[str, dict[str, str | None]]:
+    """The engines the checker in use answers for from their manifests, each with
+    its package and seal; not the ones it refused."""
+    if not _manifests.installed():
+        return {}
+    return {
+        engine: {"package": _plugins._package(engine), "seal": answer.seal}
+        for engine, answer in _manifest_answers().items()
+        if answer.seal is not None
     }
 
 
@@ -222,13 +237,17 @@ def _checker_file() -> Path:
     return _checker_source()[0]
 
 
-def checker_build() -> _Build:
-    """The build of the checker in use, by a `stat` and no process; None where
-    there is no checker."""
+def checker_build() -> Hashable:
+    """What the checker's answers depend on beside the request, for a memo's
+    key: the build of the checker in use, and the manifests it loads where an
+    engine from outside names one. By a `stat` of each file and no process; None
+    where there is no checker."""
     try:
-        return _build(str(_checker_file()))
+        build = _build(str(_checker_file()))
     except FileNotFoundError:
         return None
+    manifests = _manifests.installed()
+    return (build, manifests) if manifests else build
 
 
 def _checker_source() -> tuple[Path, str]:
@@ -236,8 +255,6 @@ def _checker_source() -> tuple[Path, str]:
     whose profile names it, or `"bundled"`."""
     if env := _proof_env.getenv("SVERIFY_CHECKER"):
         return Path(env), "env"
-    from sverify import _plugins
-
     # A profile from outside ships a checker over the built-in profiles and its own.
     if plugged := _plugins.checker():
         return plugged
@@ -301,6 +318,10 @@ _RSS: Callable[[int], int | None] | None = (
 )  # fmt: skip
 
 
+class _ExitedError(RuntimeError):
+    """The checker's process ended without an answer."""
+
+
 class _Checker:
     """One `substrait-check --serve` process, started on first use and
     reused by every request of the Python process (#182).
@@ -316,14 +337,20 @@ class _Checker:
     process (#1074). A runaway evaluation fails its one request and leaves
     the machine alone.
 
-    The process belongs to one checker build: a request after a rebuild,
-    also in place, starts a new one. A forked child leaves its parent's
-    process alone (`forget`) and starts its own."""
+    The process belongs to one checker build and one set of manifests, which
+    it loads before any other request (`_start`): a request after a rebuild,
+    also in place, or under other installed engines starts a new one. A
+    forked child leaves its parent's process alone (`forget`) and starts its
+    own."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.proc: subprocess.Popen[bytes] | None = None
         self.build: _Build = None
+        self.manifests: tuple[Handed, ...] = ()
+        # What became of `manifests`, and of the files that ended a process.
+        self.loaded: dict[str, Answer] = {}
+        self.fatal: dict[tuple[_Build, Handed], Answer] = {}
         self.busy = threading.Event()
         # Held over a memory sample and its kill, and to end a request: a
         # sample then never outlives the request it was taken in.
@@ -332,48 +359,116 @@ class _Checker:
         self.cap = 0  # the running request's memory cap in MB: the watchdog reads it here
         self.watchdog: threading.Thread | None = None
 
-    def ask(self, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+    def ask(
+        self, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...] = ()
+    ) -> tuple[int, str, str]:
         path, build = _checked()
-        flag = " ".join(flags) or "-"
-        data = stdin.encode()
         with self.lock:
-            if self.proc is None or self.proc.poll() is not None or self.build != build:
-                self.close()
-                self.proc = subprocess.Popen(
-                    [path, "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
-                )
-                self.build = build
-            assert self.proc.stdin is not None and self.proc.stdout is not None
-            cap = self.cap = memory_cap_mb()
-            if cap > 0 and _RSS is not None and self.watchdog is None:
-                self.watchdog = threading.Thread(target=self._watch, daemon=True)
-                self.watchdog.start()
-            self.over = None
+            self._running(path, build, manifests)
+            return self._request(" ".join(flags) or "-", stdin)
+
+    def load(self, manifests: tuple[Handed, ...]) -> Mapping[str, Answer]:
+        """What became of each manifest, by engine, in a process that loaded
+        them."""
+        path, build = _checked()
+        with self.lock:
+            self._running(path, build, manifests)
+            return dict(self.loaded)
+
+    def _running(self, path: str, build: _Build, manifests: tuple[Handed, ...]) -> None:
+        """Have a process of this build that loaded `manifests`."""
+        here = self.proc is not None and self.proc.poll() is None
+        if not here or self.build != build or self.manifests != manifests:
+            self._start(path, build, manifests)
+
+    def _spawn(self, path: str) -> None:
+        self.close()
+        self.build = None  # not `_running` for any request until it has loaded
+        self.proc = subprocess.Popen(
+            [path, "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
+
+    def _start(self, path: str, build: _Build, manifests: tuple[Handed, ...]) -> None:
+        """Start a process and load `manifests` into it. Where one of them ends
+        the process, each is tried in a process of its own, and the ones that
+        end it are refused, so that no package's file stops the other engines
+        (#5012). A file of another engine than its record's is left out too:
+        the process starts again without it, since the checker takes no
+        manifest back."""
+        refused = {m.engine: a for m in manifests if (a := self.fatal.get((build, m)))}
+        while True:
+            self._spawn(path)
+            left = [m for m in manifests if m.engine not in refused]
+            found: dict[str, Answer] = {}
+            out: dict[str, Answer] = {}
             try:
-                self.busy.set()
+                if left:
+                    found, out = self._load(left)
+            except (_ExitedError, CheckerMemoryError):
+                out = self._ending(path, left)
+                if not out:  # none alone, all together
+                    raise
+                self.fatal |= {(build, m): out[m.engine] for m in left if m.engine in out}
+            if not out:
+                self.build, self.manifests, self.loaded = build, manifests, refused | found
+                return
+            refused |= out
+
+    def _load(self, manifests: Sequence[Handed]) -> tuple[dict[str, Answer], dict[str, Answer]]:
+        answer = self._request("--load-manifests", _manifests.request(manifests))
+        if self.proc is None:  # over its memory cap as it answered
+            raise _ExitedError("substrait-check --serve went over its memory cap")
+        return _manifests.answers(manifests, *answer)
+
+    def _ending(self, path: str, manifests: Sequence[Handed]) -> dict[str, Answer]:
+        """The manifests that end the checker's process on their own."""
+        out = {}
+        for m in manifests:
+            self._spawn(path)
+            try:
+                self._load([m])
+            except (_ExitedError, CheckerMemoryError) as e:
+                out[m.engine] = Answer(refused=f"the checker stopped while it read {m.path}: {e}")
+        return out
+
+    def _request(self, flag: str, stdin: str) -> tuple[int, str, str]:
+        """One request to the running process, and its answer."""
+        assert self.proc is not None
+        assert self.proc.stdin is not None and self.proc.stdout is not None
+        data = stdin.encode()
+        cap = self.cap = memory_cap_mb()
+        if cap > 0 and _RSS is not None and self.watchdog is None:
+            self.watchdog = threading.Thread(target=self._watch, daemon=True)
+            self.watchdog.start()
+        self.over = None
+        try:
+            self.busy.set()
+            try:
                 self.proc.stdin.write(f"{flag} {len(data)}\n".encode() + data)
                 self.proc.stdin.flush()
-                header = self.proc.stdout.readline()
-                if not header:
-                    raise RuntimeError("substrait-check --serve exited")
-                code, m, k = map(int, header.split())
-                out, err = self.proc.stdout.read(m), self.proc.stdout.read(k)
-                if len(out) != m or len(err) != k:
-                    raise RuntimeError("substrait-check --serve exited mid-answer")
-            except BaseException as e:
-                self._done()
-                self.close()
-                if self.over is not None and not isinstance(e, CheckerMemoryError):
-                    raise CheckerMemoryError(
-                        f"substrait-check used {self.over >> 20} MB on one request, over its "
-                        f"cap of {cap} MB, and was stopped (#1074). Set SVERIFY_CHECKER_MEMORY_MB "
-                        "to raise the cap (0 turns it off)",
-                        cap,
-                    ) from e
-                raise
+            except OSError as e:  # a broken pipe
+                raise _ExitedError("substrait-check --serve exited") from e
+            header = self.proc.stdout.readline()
+            if not header:
+                raise _ExitedError("substrait-check --serve exited")
+            code, m, k = map(int, header.split())
+            out, err = self.proc.stdout.read(m), self.proc.stdout.read(k)
+            if len(out) != m or len(err) != k:
+                raise _ExitedError("substrait-check --serve exited mid-answer")
+        except BaseException as e:
             self._done()
-            if self.over is not None:  # stopped after it had answered
-                self.close()
+            self.close()
+            if self.over is not None and not isinstance(e, CheckerMemoryError):
+                raise CheckerMemoryError(
+                    f"substrait-check used {self.over >> 20} MB on one request, over its "
+                    f"cap of {cap} MB, and was stopped (#1074). Set SVERIFY_CHECKER_MEMORY_MB "
+                    "to raise the cap (0 turns it off)",
+                    cap,
+                ) from e
+            raise
+        self._done()
+        if self.over is not None:  # stopped after it had answered
+            self.close()
         return code, out.decode(), err.decode()
 
     def _done(self) -> None:
@@ -435,14 +530,15 @@ if hasattr(os, "register_at_fork"):  # not on Windows
 
 @functools.lru_cache(maxsize=8192)
 def _run_checker(
-    path: str, build: _Build, flags: tuple[str, ...], stdin: str
+    path: str, build: _Build, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...]
 ) -> tuple[int, str, str]:
-    if (answer := _proof_cache.get(path, flags, stdin)) is not None:
+    key = "".join(f"{m.engine} {m.sha256}\n" for m in manifests)
+    if (answer := _proof_cache.get(path, flags, stdin, key)) is not None:
         _stages.hit("disk")
         return answer
     with _stages.stage("checker", within=("counterexamples",)):
-        answer = _CHECKER.ask(flags, stdin)
-    _proof_cache.put(path, flags, stdin, answer)
+        answer = _CHECKER.ask(flags, stdin, manifests)
+    _proof_cache.put(path, flags, stdin, answer, key)
     return answer
 
 
@@ -451,17 +547,56 @@ def run_checker(flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
 
     Requests go to one long-lived `substrait-check --serve` process (a process
     start costs ~20 ms, most of it Lean's module initialization; a request
-    ~0.04 ms) and are memoized: the checker is a pure function of its input.
+    ~0.04 ms) and are memoized: the checker is a pure function of its input
+    and the manifests it loaded, which are part of the memo's key.
     The answers that prove or write a plan are also kept on disk
     (`sverify._proof_cache`), so the next process does not prove an
     unchanged transform again. The memo is per checker build, so a checker
     rebuilt in place answers afresh."""
     path = str(_checker_file())
     hits = _run_checker.cache_info().hits
-    answer = _run_checker(path, _build(path), flags, stdin)
+    answer = _run_checker(path, _build(path), flags, stdin, _manifests.installed())
     if _run_checker.cache_info().hits > hits:
         _stages.hit("memo")
     return answer
+
+
+@functools.lru_cache(maxsize=32)
+def _answers(path: str, build: _Build, manifests: tuple[Handed, ...]) -> Mapping[str, Answer]:
+    with _stages.stage("checker"):
+        return _CHECKER.load(manifests)
+
+
+def _manifest_answers() -> Mapping[str, Answer]:
+    """What became of each installed manifest in the checker in use."""
+    at = str(_checker_file())
+    return _answers(at, _build(at), _manifests.installed())
+
+
+def _manifest_refused(engine: str, path: str | Path) -> str | None:
+    """Why `engine` can't be used with its manifest at `path`, or None once the
+    checker in use has answered with the manifest's seal. Asked in each process,
+    whatever answers of the checker the disk keeps: they are no word on the file.
+    Warns once per file where the format is a preview."""
+    if reason := _manifests.unreadable(engine, path):
+        return reason
+    answer = _manifest_answers()[engine]
+    if answer.preview is not None:
+        _warn_preview(engine, answer.preview, answer.seal)
+    return answer.refused
+
+
+@functools.cache
+def _warn_preview(engine: str, preview: str, seal: str | None) -> None:
+    warnings.warn(
+        f"the manifest of the engine {engine!r} is a preview ({preview}): its proofs count as "
+        "tests, and a later release of sverify refuses it",
+        _plugins.EnginePluginWarning,
+        stacklevel=6,
+    )
+
+
+_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]
 
 
 # Doubles, timestamps and dates are integer codes in the Lean model
@@ -481,7 +616,16 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
 
 
-def tables_at() -> tuple[str, _Build] | None:
+def tables_at() -> Hashable:
+    """Where Lean's tables are read from, for a memo's key: the checker, by its
+    path and build, or None for the snapshot this sverify was released with
+    (`_own_tables_at`); with the manifests of the engines from outside, whose
+    rows the checker adds."""
+    own, manifests = _own_tables_at(), _manifests.installed()
+    return (own, manifests) if manifests else own
+
+
+def _own_tables_at() -> tuple[str, _Build] | None:
     """The checker Lean's tables are read from, by its path and build; None
     for the snapshot this sverify was released with (`_lean_tables`), which is
     what the checker it ships prints, and what there is without a checker."""
@@ -500,11 +644,16 @@ def lean_table(flag: str) -> Any:
     In a checkout the shipped checker is a link to the lake build, so after a
     change to one of Lean's tables the two are of one build again only once
     `poe regen-lean-tables` has rewritten the snapshot, which CI checks.
+    Where an engine from outside names a manifest, the process that loaded it
+    answers the tables with rows by engine (`_manifests.TABLES`).
 
     Raises:
         CheckerVersionError: That checker gives no such table.
     """
-    at = tables_at()
+    if flag in _manifests.TABLES and (manifests := _manifests.installed()):
+        path = str(_checker_file())
+        return _loaded_table(path, _build(path), flag, manifests)
+    at = _own_tables_at()
     return _lean_tables.export(flag) if at is None else _live_table(*at, flag)
 
 
@@ -526,6 +675,16 @@ def _live_table(path: str, build: _Build, flag: str) -> Any:
         ) from e
 
 
+@functools.lru_cache(maxsize=32)
+def _loaded_table(path: str, build: _Build, flag: str, manifests: tuple[Handed, ...]) -> Any:
+    code, out, err = _CHECKER.ask((f"--{flag}",), "", manifests)
+    if code != 0:
+        raise CheckerVersionError(
+            f"the checker at {path} gave no table for --{flag} ({err.strip()}); {_REBUILD}"
+        )
+    return json.loads(out)
+
+
 def _options() -> dict:
     """The checker's choices tables (`--options`). An answer without one of
     `OPTIONS_KEYS` is refused."""
@@ -533,7 +692,7 @@ def _options() -> dict:
 
 
 @functools.lru_cache(maxsize=8)
-def _checked_options(at: tuple[str, _Build] | None) -> dict:
+def _checked_options(at: Hashable) -> dict:
     found = lean_table("options")
     missing = [k for k in OPTIONS_KEYS if not isinstance(found, dict) or k not in found]
     if missing:

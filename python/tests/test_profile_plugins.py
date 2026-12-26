@@ -102,6 +102,58 @@ def test_the_routes_take_it_in(installed: None) -> None:
         routes.check_version("dummy", "2.0.0")
 
 
+def _service(monkeypatch: pytest.MonkeyPatch, install: Callable[..., None], listed: dict) -> None:
+    """A service whose profile states its range, with `listed` as the checker's profiles."""
+    profile = Profile(versions=("1.2.0", "1.4.1"), version_range=("1.2.0", "2.0"))
+    install(("svc", EnginePlugin(engine="svc", profile=profile, built_for=PLUGIN_API)))
+    monkeypatch.setattr(routes, "_options_json", lambda: {"profiles": listed})
+
+
+@pytest.mark.parametrize("listed", [{}, {"svc": {"engine": "svc", "versions": ["1.2.0", "1.4.1"]}}])
+def test_a_stated_range_covers_the_versions_in_it(
+    monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None], listed: dict
+) -> None:
+    """A service states its range: inside it an unprobed version warns, whichever
+    minor it is, and outside it is refused. It holds where the package's own
+    checker lists the profile too."""
+    _service(monkeypatch, install_plugins, listed)
+    for v in ("1.2.0", "1.4.1"):
+        assert routes.check_version("svc", v) is None
+    for v in ("1.2.7", "1.3.0", "1.99.0"):
+        with pytest.warns(routes.EngineVersionWarning, match=f"svc {v} .* what 1.4.1 does"):
+            assert routes.check_version("svc", v)
+    for v in ("1.1.9", "2.0.0", "nightly"):
+        with pytest.raises(EngineVersionError, match=r"needs a version of svc in >=1\.2\.0,<2\.0"):
+            routes.check_version("svc", v)
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({}, "without versions"),
+        ({"versions": ("1.2.0",), "manifest": "m.json"}, "with a manifest"),
+        ({"versions": ("1.2.0", "2.0.0")}, "leaves out the probed versions 2.0.0"),
+        ({"versions": ("1.1.9",)}, "leaves out the probed versions 1.1.9"),
+        ({"versions": ("1.2.0",), "version_range": ("2.0", "1.2")}, "must be below"),
+        ({"versions": ("1.2.0",), "version_range": ("1.2.0", "2")}, "a major and a minor"),
+        ({"versions": ("1.2.0",), "version_range": ("1.2.0",)}, "two versions as text"),
+        ({"versions": ("1.2.0",), "version_range": (1.2, 2.0)}, "two versions as text"),
+    ],
+)
+def test_a_range_that_does_not_fit_is_refused(fields: dict[str, Any], why: str) -> None:
+    stated: dict[str, Any] = {"version_range": ("1.2.0", "2.0"), **fields}
+    with pytest.raises(ValueError, match=why):
+        Profile(**stated)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_an_engine_users_install_states_no_range(engine: str) -> None:
+    """Its range is the probed minors, which its package's bound repeats (D70)."""
+    pytest.importorskip(f"sverify_{engine}")
+    profile = _plugins.plugins()[engine].profile
+    assert profile is not None and profile.version_range is None
+
+
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_its_settings_are_checked(installed: None) -> None:
     assert _engine_settings.differences("dummy", {"dummy_mode": "strict"}) == []
@@ -361,7 +413,9 @@ PINNED_PARTS = {
     "Lifted": ("plan", "schema", "differences", "context", "partial_sums"),
     "Profile": (
         "checker",
+        "manifest",
         "versions",
+        "version_range",
         "settings",
         "translation",
         "guard_free_theorem",
@@ -391,17 +445,21 @@ PINNED_PARTS = {
     "Store methods": (
         "apply",
         "consolidated",
+        "content_digest",
         "copy",
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "filter_rows",
         "footer_bounds",
         "has_negative",
         "ibis",
+        "in_place",
         "kept",
         "key_counts",
         "key_indices",
         "matching",
+        "memory_limit_error",
         "merge",
         "missing",
         "negated",
@@ -1125,6 +1183,21 @@ def test_a_misspelt_name_is_refused_at_first_use(
         _plugins.find("typo")
     with pytest.raises(PluginConflictError, match=message):
         _plugins.plugins()["typo"]  # and at every use after
+
+
+def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[..., None]) -> None:
+    """A margin check asks whether some engine's store holds its input: an
+    engine whose record is refused, though its name comes first, isn't used."""
+    from sverify.report import _pinned
+    from sverify_duckdb import DuckDBStore
+
+    held = DuckDBStore().keep_table(pa.table({"x": [1]}))
+    wrong = frozenset({"summ"})
+    install_plugins(("acme", EnginePlugin(engine="acme", functions=wrong, built_for=PLUGIN_API)))
+    with pytest.raises(PluginConflictError):
+        _plugins.find("acme")
+    assert _pinned(held)
+    assert not _pinned(object())
 
 
 def test_an_entry_point_named_for_another_engine_is_skipped(

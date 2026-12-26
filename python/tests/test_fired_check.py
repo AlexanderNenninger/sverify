@@ -207,7 +207,7 @@ def test_an_insert_only_batch_refreshes_a_sink_with_a_nullable_or_nonnegative_en
     assert _rows(tmp_path / "out") == [(1, 2.0), (2, 4.0)]
 
 
-def test_another_engines_error_quoting_a_guard_is_not_snowflakes(monkeypatch):
+def test_another_engines_error_quoting_a_guard_is_not_snowflakes():
     """Snowflake recognises its connector's errors only (#4278): any other
     error that quotes a guard's text is a crash, whatever engines are installed."""
     snowflake = plugins().get("snowflake")

@@ -329,12 +329,22 @@ claims were proved against (`substrait-check --model` prints the checker's own).
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
-`verify` doesn't load manifests yet, and the format is not final, so the schema is 0. An engine from
-outside will bring its manifest instead of a checker of its own
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)); `substrait-check --serve`
-already takes one (`--load-manifests`). A report's answers speak for sverify's engines, and for a
-loaded engine as well where the request's profile is that engine. A loaded engine that doesn't meet
-what the report says is refused the plan.
+Sverify's own checker can load the manifest of an engine from outside, which its plugin names
+(`Profile.manifest`). It loads every installed manifest when it starts, whichever engine it is asked
+about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverify/pull/5631)). Where it
+refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
+engines keep working. This is a preview, to try the format with: the schema is 0, a manifest's proofs
+count as tests, sverify warns at the engine's first use, and the release that completes the format
+refuses it. Until then, a published package brings a checker of its own
+([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+
+A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
+profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
+
+A manifest that cites a theorem, such as one with a `proved` row, holds for the sverify it was built
+against. Another release's checker refuses it, so it is printed again for each sverify release. One that
+cites no theorem isn't tied to a release, though a later one refuses it where it no longer knows a name
+in it, or models an option that the file lists as unmodelled.
 
 ## Polars and Spark as profiles
 
@@ -766,8 +776,9 @@ the design above:
 An installed plugin works as sverify's own engines do
 (`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
 
-- its checker is the one sverify runs, though `$SVERIFY_CHECKER` still
-  comes first;
+- a checker its profile names is the one sverify runs, though
+  `$SVERIFY_CHECKER` still comes first, and a manifest its profile names is
+  loaded into the checker in use;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
 - a runner and a dialect give the engine `connect`, `run` and `to_sql`, and
