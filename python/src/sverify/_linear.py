@@ -198,6 +198,12 @@ def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
     return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
 
 
+def equal_or_both_null(a: Any, b: Any) -> Any:
+    """`a.identical_to(b)` in the form that is written back beside decimal
+    arithmetic, where `identical_to` is refused (#2508)."""
+    return (a == b) | (a.isnull() & b.isnull())
+
+
 def held_table(rows: ir.Table, name: str, weighted: bool = True) -> ir.Table:
     """The table `name` of `rows`: their columns, each at the type that holds it, and where
     `weighted`, `__weight`. An expression over `rows` reads it with the types it was written for."""
@@ -226,7 +232,8 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     """How to maintain the view `name` of `query` from a group state, or why
     it cannot be."""
     from sverify.engine import NotIncrementalError, delta_plans, plan_json, written_plan
-    from sverify.ibis_substrait._base import AsIbis, holds
+    from sverify.ibis_substrait._base import AsFloat, AsIbis, holds
+    from sverify.ibis_substrait._base import exact as exact_type
     from sverify.ibis_substrait.core import DecimalDiv
     from sverify.ibis_substrait.prune import narrowed
 
@@ -248,6 +255,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         return written_plan(plan_json(None, expr))  # type: ignore[arg-type]
 
     keys = [f"k{i}" for i in range(len(groups))]
+    if any(g.dtype.is_floating() and exact_type(g).is_decimal() for g in groups.values()):
+        # The state would hold the key as a double, which two keys may share.
+        return "a grouping key is a decimal that Ibis types float64"
 
     exact = tuple(
         _exact_sum.Exact(i, m.kind, m.sample, m.sqrt, _shown(m), _arg_names(m))
@@ -416,9 +426,8 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         # The groups a batch deletes from, recomputed on the new input.
         touched = ibis.table({k: at[k] for k in keys}, name=f"{name}$keys")
         whole = contributions(parent)
-        # NULL equals NULL. (`identical_to` next to decimal arithmetic does
-        # not write back yet.)
-        on = [(whole[k] == touched[k]) | (whole[k].isnull() & touched[k].isnull()) for k in keys]
+
+        on = [equal_or_both_null(whole[k], touched[k]) for k in keys]
         regroup = write(narrowed(added(whole.semi_join(touched, on))))
     state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
@@ -443,6 +452,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.to), mean)
         else:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.state), s)
+        if isinstance(m.state, dt.Decimal) and schema[m.name].is_floating():
+            # `sum(i * 0.1)`: a decimal still to what the view computes from it.
+            out[m.name] = AsFloat(out[m.name].op()).to_expr()  # type: ignore[abstract]
     # A decimal AVG keeps its exact type (Ibis's is the argument's), and so does any other
     # decimal that Ibis's type can't hold: a cast to it would round (#5678).
     kept = {m.name for m in measures if m.kind == "avg"}
@@ -592,6 +604,8 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
         case ops.Sum(arg=arg, where=where) | ops.Mean(arg=arg, where=where):
             t = _model_type(arg)
             mean = isinstance(v, ops.Mean)
+            if mean and arg.dtype.is_floating() and t.is_decimal():
+                t = dt.float64  # DuckDB averages `i * 0.1` as doubles
             if t.is_integer() and not mean:
                 return _Measure(name, "sum", arg, where, dt.int64)
             if t.is_decimal():
@@ -611,13 +625,16 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
             )
         case ops.Min(arg=arg, where=where) | ops.Max(arg=arg, where=where):
             kind = "min" if isinstance(v, ops.Min) else "max"
-            return _Measure(name, kind, arg, where, held_type(arg))
+            t = _model_type(arg) if arg.dtype.is_floating() else held_type(arg)
+            state = t.copy(nullable=arg.dtype.nullable) if t.is_decimal() else arg.dtype
+            return _Measure(name, kind, arg, where, state)
         case (
             ops.Variance(arg=arg, how=how, where=where)
             | ops.StandardDev(arg=arg, how=how, where=where)
         ):
             # D30: the exact moments rounded once, kept exactly (#918).
-            if not exact(arg).is_float64():
+            t = exact(arg)
+            if not (t.is_float64() or (t.is_decimal() and arg.dtype.is_floating())):
                 return f"{name} is a variance of {exact(arg)}: only DOUBLE variances are kept"
             sqrt = isinstance(v, ops.StandardDev)
             return _Measure(name, "var", arg, where, dt.float64, sample=how != "pop", sqrt=sqrt)

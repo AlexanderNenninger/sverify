@@ -27,9 +27,11 @@ from sverify._plan_read import function_names
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
     Exprs,
+    _common_exact,
     _field_exact,
     _sort_key,
     at_types,
+    exact,
     register,
     register_rels,
     rel,
@@ -86,8 +88,14 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"IN of {op.needle.dtype} in a subquery of {column}", construct="IN"
         )
-    needle = x(op.needle, column if column.is_floating() else None)
-    haystack = at_types(rel(op.rel), op.rel, op.rel.schema)
+    (name,) = op.rel.schema.names
+    haystack = rel(op.rel)
+    meets = [op.needle, ops.Field(op.rel, name)]
+    decimals = [exact(m) for m in meets] if column.is_decimal() else []
+    aligned = column.is_floating() or len({d.scale for d in decimals}) > 1
+    t = _common_exact(meets) if aligned else None
+    needle = x(op.needle, t)
+    haystack = at_types(haystack, op.rel, {} if t is None else {name: t})
     return {"subquery": {"inPredicate": {"needles": [needle], "haystack": haystack}}}
 
 
@@ -673,7 +681,11 @@ def _set_op(op: Any) -> Json:
         leaves = [op.left, op.right, *reversed(rights)]
     # The inputs before the types: `exact` then knows the columns they compute.
     plans = [rel(x) for x in leaves]
-    types = {n: _field_exact(whole, n) for n, t in whole.schema.items() if t.is_floating()}
+    types = {
+        n: _field_exact(whole, n)
+        for n, t in whole.schema.items()
+        if t.is_floating() or t.is_decimal()
+    }
     inputs = [at_types(p, x, types) for p, x in zip(plans, leaves, strict=True)]
     if isinstance(op, ops.Union):
         kind = "DISTINCT" if op.distinct else "ALL"

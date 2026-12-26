@@ -32,25 +32,9 @@ of a join stopped at the second refresh with `the plan expects Decimal(precision
 instead; they refresh now
 ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)).
 
-A node that sums or groups by the remainder of a product keeps no state per group for now: each
-refresh computes its view again and writes what changed. A cast of the remainder to a type with
-enough decimal places keeps the state. A remainder that is only in a filter costs no state.
+A node that sums or groups by a decimal whose decimal places sverify doesn't know, such as
+`(price * rate).sign()`, keeps no state per group: each refresh computes its view again and
+writes what changed. A cast to a type with enough decimal places keeps the state.
 
 A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
 stops a refresh.
-
-Still wrong, also in a first run
-([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)): two forms that put a value with
-fewer decimal places first. Sums, averages, arithmetic, comparisons and filters over them round to
-the places of the first value, under a proved verdict. Polars refuses both.
-
-- On DuckDB and Spark, a `CASE` with a remainder of a product after a column, a constant or a whole
-  number: `ibis.ifelse(late, price, (price * rate) % 5)`. Cast the remainder.
-- On DuckDB, a union of a column with a product or such a remainder:
-  `t.select(v=t.price).union(t.select(v=t.price * t.rate))`. Cast both inputs to one type. Spark
-  isn't checked yet for this form.
-
-The cast needs a type with enough decimal places for every value: for the product or its remainder,
-as many as both factors have together. With a `price` of decimal(9,2) and a `rate` of decimal(4,2)
-that's four, so `.cast("decimal(13,4)")`, which gives the right rows on DuckDB and Polars. A cast to
-the type that Ibis shows for the column, here decimal(9,2), doesn't help.
