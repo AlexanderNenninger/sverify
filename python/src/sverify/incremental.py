@@ -2515,7 +2515,9 @@ class IncrementalView:
         for t in self.tables:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
-            return f"static tables changed ({', '.join(sorted(digests))})"
+            # "may": a record of 0.12 has no digest of a stored node's rows (#6086).
+            names = {t for t, _digest in stored.digests.items() ^ digests.items()}
+            return f"the rows of {', '.join(sorted(names))} may have changed"
         # The state holds the rows the conditions kept (#3688).
         if stored.conditions is None:
             return "the record predates the conditions that set rows aside"
@@ -3057,11 +3059,24 @@ class IncrementalView:
         finally:
             self.con.drop(name)
 
-    def _check_near(self, deltas: Mapping[str, pa.Table]) -> list[Discharged]:
+    @property
+    def _refers(self) -> set[str]:
+        """The tables that a checked condition names (`references()`), which the
+        query need not read."""
+        return {c.table for c in self.checked if isinstance(c, References)}
+
+    def _check_near(
+        self,
+        deltas: Mapping[str, pa.Table],
+        new_tables: Mapping[str, pa.Table | Native],
+        gone: Collection[str],
+    ) -> list[Discharged]:
         """Check the conditions that stored rows can break together with the rows a batch
         inserts, a key for one, once every table has its change in `deltas`: on the new state's
         rows near the change alone (`TableCondition._reads`), as the state before it met them
-        (`self.postconditions`). The connection's tables are the old ones."""
+        (`self.postconditions`). The connection's tables are the old ones. For a table in
+        `gone` they can't be read, and its change names no deleted row, so a reference to it is
+        checked on every row."""
         out: list[Discharged] = []
         for c in self.checked:
             if not _on_state(c) or _on_every_row(c):
@@ -3069,6 +3084,17 @@ class IncrementalView:
             assert isinstance(c, TableCondition)
             other = c.table if isinstance(c, References) else None
             if self.name not in deltas and other not in deltas:
+                continue
+            if isinstance(c, References) and c.table in gone:
+                change = deltas.get(self.name)
+                state = self.state if change is None else self._merge(self.state, change)
+                parents = new_tables[c.table]
+                with (
+                    self._put(self.store.expanded(state)) as table,
+                    self._put(parents, "referenced") as to,
+                ):
+                    found = replace(c, table=to.get_name())
+                    out += self._check(table, [found], "row(s)", named=c)
                 continue
             change = self._projected(self.name, c._reads, deltas)
             inserted = rows_of(positive(change))
@@ -5169,10 +5195,11 @@ class Pipeline:
         new_tables: Mapping[str, pa.Table | Native],
         facts: Mapping[str, Sequence[Fact]],
     ) -> list[Discharged]:
-        """Establish the base-table preconditions on a batch alone: row
-        conditions on the inserted rows (from `facts` about them where
-        possible), keys of the inserted rows against the new table, and row
-        caps on the new table."""
+        """Establish the base-table preconditions for a batch: row conditions
+        on the inserted rows alone (from `facts` about them where possible),
+        but keys of the inserted rows against the whole new table (a key an
+        older file holds fails the batch), and row caps on the whole new
+        table."""
         found: list[Discharged] = []
         for t, ch in changes.items():
             conds = self.requires.get(t, [])
@@ -5253,6 +5280,8 @@ class Pipeline:
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
+        vacuumed: set[str] = set()
+        """The tables whose files of the version the pipeline holds are gone."""
         facts: dict[str, list[Fact]] = {}
         versions: dict[str, int] = {}
         snapshot_facts: dict[str, list[Fact]] = {}
@@ -5344,6 +5373,7 @@ class Pipeline:
                     # removed (vacuumed): the views reading it are recomputed
                     # on the new snapshot, all of whose rows are inserts.
                     ch = weighted(new, 1)
+                    vacuumed.add(t)
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
                     # unseen as deletes: how many the source expired is lost.
@@ -5441,6 +5471,7 @@ class Pipeline:
                 whole=whole,
                 audit=audit,
                 summed=summed,
+                gone=vacuumed,
                 moved=moved,
             )
         except PreconditionError as e:
@@ -5568,11 +5599,11 @@ class Pipeline:
 
     def _reading(self, tables: set[str]) -> list[IncrementalView]:
         """The views that read any of `tables`, directly or through other
-        views, in pipeline order."""
+        views, or name one in a checked condition, in pipeline order."""
         out: list[IncrementalView] = []
         seen = set(tables)
         for v in self._views:
-            if seen & set(v.tables):
+            if seen & {*v.tables, *v._refers}:
                 out.append(v)
                 seen.add(v.name)
         return out
@@ -5641,11 +5672,13 @@ class Pipeline:
                 )
 
     def _check_changed(self, changes: Mapping[str, object]) -> None:
-        """Raise unless every table in `changes` is a base table a view reads."""
+        """Raise unless every table in `changes` is a source, or a base table that a view
+        reads or a condition of one names. A node's sources are all it takes, also one that
+        its query doesn't read (#6105)."""
         bad = set(changes) & set(self.views)
         if bad:
             raise ValueError(f"views change only through their inputs: {sorted(bad)}")
-        read = {t for v in self._views for t in v.tables}
+        read = {*self.sources, *(t for v in self._views for t in (*v.tables, *v._refers))}
         unknown = set(changes) - read
         if unknown:
             raise ValueError(f"no view reads {sorted(unknown)}")
@@ -5672,6 +5705,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
+        gone: Collection[str] = (),
         moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
@@ -5680,9 +5714,10 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again. `moved`
-        has what a quarantine did to the change of a table. A view with open
-        ties over a table of `changes` is computed as a whole, also where no
+        in `summed` is consolidated already, and is not added up again. Of a table
+        in `gone` the old rows can't be read, and every new one is an insert.
+        `moved` has what a quarantine did to the change of a table. A view with
+        open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
 
@@ -5859,7 +5894,7 @@ class Pipeline:
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged
         for v in self._views:
-            checked += v._check_near(deltas)
+            checked += v._check_near(deltas, new_tables, gone)
         changed = {name: deltas[name] for name in [*states, *in_place]}
         return _Commit(
             changes,
