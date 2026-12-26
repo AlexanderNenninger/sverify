@@ -460,7 +460,7 @@ class Lineage:
         # Per node: the parts of its events that only change with its plan
         # (the contract, the Substrait export, the column lineage), built
         # on its first refresh and kept for the next ones.
-        self._static: dict[int, tuple[Any, Any, dict[str, Any]]] = {}
+        self._static: dict[int, tuple[tuple[Any, ...], dict[str, Any]]] = {}
         if self.disabled:
             self._transport: Any = None
         elif target is None:
@@ -496,16 +496,16 @@ class Lineage:
 
     def _plan_parts(self, n: Node, datasets: Mapping[str, tuple[str, str]]) -> dict[str, Any]:
         """The contract facet (without the refresh's fields) and the column
-        lineage of `n`, built once per node and report."""
-        report = n.report
+        lineage of `n`, built once per node, report and expression."""
+        key = n, n.report, n._computes()
         hit = self._static.get(id(n))
-        if hit is not None and hit[0] is n and hit[1] is report:
-            return hit[2]
+        if hit is not None and all(a is b for a, b in zip(hit[0], key, strict=True)):
+            return hit[1]
         parts = {
             "contract": contract_facet(n, plan=self.plan),
-            "columnLineage": column_lineage(n._query()._expr, datasets),
+            "columnLineage": column_lineage(key[2], datasets),
         }
-        self._static[id(n)] = (n, report, parts)
+        self._static[id(n)] = (key, parts)
         return parts
 
     def _runs(self, order: Sequence[Node]) -> _Runs:
@@ -602,7 +602,7 @@ class _Runs:
         inputs = []
         for leaf, ns, name in leaves:
             facets: dict[str, Any] = {
-                "schema": _schema_facet(leaf.schema),
+                "schema": _schema_facet(n._reads(leaf)),
                 "dataSource": _source_facet(ns, name),
             }
             if leaf.name in versions:
