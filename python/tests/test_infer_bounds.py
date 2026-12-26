@@ -439,10 +439,10 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
 # -- read without a SQL reader (#3396) -------------------------------------------
 
 
-def _expression(plan: str) -> object:
+def _expression(plan: str, uncast: bool = False) -> object:
     """The plan's one expression, with functions by name and no output types; a
-    decimal constant by its value, and a timestamp column cast to microseconds
-    as the column, whose instants the cast keeps."""
+    decimal constant by its value. `uncast` drops a cast to a timestamp, and the
+    `sverify_or` that keeps such a cast from raising beside a NULL is `or`."""
     import base64
     import json
     from decimal import Decimal
@@ -453,6 +453,9 @@ def _expression(plan: str) -> object:
         for e in p["extensions"]
     }
 
+    if uncast:
+        names = {k: "or" if v == "sverify_or" else v for k, v in names.items()}
+
     def go(x: object) -> object:
         if isinstance(x, list):
             return [go(y) for y in x]
@@ -461,7 +464,7 @@ def _expression(plan: str) -> object:
         if x.keys() == {"decimal"} and "value" in x["decimal"]:
             raw = int.from_bytes(base64.b64decode(x["decimal"]["value"]), "little", signed=True)
             return Decimal(raw).scaleb(-x["decimal"].get("scale", 0)).normalize()
-        if "precisionTimestamp" in x.get("cast", {}).get("type", {}):
+        if uncast and "precisionTimestamp" in x.get("cast", {}).get("type", {}):
             return go(x["cast"]["input"])
         if x.keys() in ({"i32"}, {"i64"}) and not isinstance(v := next(iter(x.values())), dict):
             return Decimal(v).normalize()
@@ -508,6 +511,7 @@ def test_an_inferred_bound_is_one_plan_as_sql_and_as_ibis(dtype, null, semantics
         assert cond.over(table) is not None, cond
         asked = (condition_query(table, c, semantics) for c in (cond, str(cond)))
         ibis_form, sql_form = (
-            _expression(plan_and_differences({"t": schema}, q, semantics)[0]) for q in asked
+            _expression(plan_and_differences({"t": schema}, q, semantics)[0], column.is_timestamp())
+            for q in asked
         )
         assert ibis_form == sql_form, cond
