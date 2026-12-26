@@ -117,7 +117,11 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   recorded version, or write the node to a new sink and keep the old one as
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
-  raises `ValueError` and says what to do.
+  raises `ValueError` and says what to do. If the sink holds final buckets and
+  the record counts no expired row, a node whose plan changed is computed again
+  only where every stored row is in the new result. Otherwise the refresh raises
+  `SinkKept` and writes nothing. A changed measure or a new column changes the
+  stored rows, so such a node needs a new sink.
 - If you move `arrives_within` to another time column, and the sink already
   holds final buckets of the earlier one, the next refresh raises a
   `ValueError` and writes nothing. Put it back on the earlier column, or write
