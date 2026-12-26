@@ -1,0 +1,16 @@
+{
+  "id": "F572",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#5721: Polars lists the RANGE frame guard beside the integer `%` guard, in the PR that gives Ibis range frames the guard, with a fact and tests of its own; the date guards stay refused there.",
+  "issues": [
+    5721
+  ],
+  "amends": [
+    "F206"
+  ],
+  "source": "fable-ruling-572-5721-polars-lists-the-range-frame-guard.md",
+  "note": "Amends E4 of F206 for this guard only."
+}

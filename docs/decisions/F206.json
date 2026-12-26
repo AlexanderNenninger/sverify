@@ -11,6 +11,9 @@
   "amends": [
     "F202"
   ],
+  "amended_by": [
+    "F572"
+  ],
   "source": "fable-ruling-206-1951-guard-on-engines.md",
   "note": "No Lean change, no D-number."
 }

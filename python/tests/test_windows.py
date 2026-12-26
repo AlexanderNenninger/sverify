@@ -11,17 +11,20 @@ import subprocess
 from collections.abc import Callable
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.errors import NotIncrementalError
 from sverify.ibis_substrait import to_substrait
 from sverify.incremental import IncrementalView
+from sverify.io import from_frame
 from sverify.testing import canonical, duckdb_ibis, duckdb_rows, duckdb_sql
 
 SCHEMA = ibis.schema({"s": "int64", "t": "int64", "v": "int64"})
@@ -749,3 +752,111 @@ def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
     )
     capped = sv.verify(lifted, requires={"t": [sv.max_rows(2**31 - 1)]})
     assert capped.verdict == sv.Verdict.PROVED, capped.details()
+
+
+KB = ibis.table({"g": "int64", "k": "int64", "i": "int64", "b": "boolean"}, name="r")
+
+
+def _one_back(value, how="range", r=KB):
+    make = ibis.range_window if how == "range" else ibis.window
+    return r.select("k", x=value.over(make(group_by="g", order_by="k", preceding=1, following=0)))
+
+
+@pytest.mark.parametrize("value", [KB.i.min(), KB.b.min(), KB.count()], ids=["int", "bool", "n"])
+def test_a_range_frame_over_an_integer_needs_a_bound_on_its_key(value):
+    """#5721: the engine computes the frame's bound in the key's type, which a key at the
+    type's end leaves. The report says so, as for SQL, and a bound on the key rules it out."""
+    free = sv.verify(_one_back(value))
+    assert free.verdict == sv.Verdict.UNPROVED and "state `(_.k >= " in str(free), str(free)
+    bounded = sv.verify(_one_back(value), requires={"r": [_.k.between(0, 1000)]})
+    assert bounded.verdict == sv.Verdict.PROVED, str(bounded)
+    # A ROWS frame adds nothing to the key.
+    assert sv.verify(_one_back(value, "rows")).verdict == sv.Verdict.PROVED
+
+
+def test_a_filter_on_a_range_frame_has_its_guard():
+    w = ibis.range_window(group_by="g", order_by="k", preceding=1, following=0)
+    over = KB.filter(KB.i.min().over(w) > 3).select("k")
+    assert sv.verify(over).verdict == sv.Verdict.UNPROVED
+    assert sv.verify(over, requires={"r": [_.k.between(0, 1000)]}).verdict == sv.Verdict.PROVED
+
+
+def test_ibis_and_sql_report_a_range_frame_alike():
+    sql = (
+        "SELECT k, min(i) OVER (PARTITION BY g ORDER BY k"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS x FROM r"
+    )
+    found = [
+        [(i.kind, i.message, i.hint) for i in sv.verify(e).errors]
+        for e in (_one_back(KB.i.min()), sv.sql(sql, tables={"r": KB}))
+    ]
+    assert found[0] == found[1] != []
+
+
+def test_a_range_frames_report_does_not_depend_on_the_engine():
+    """The engine a refresh names changes no verdict and no listed issue."""
+    rows = pa.Table.from_pylist([{"g": 1, "k": 1, "i": 1, "b": True}], KB.schema().to_pyarrow())
+    found = []
+    for engine in PROFILED:
+        node = sv.transform()(lambda r: _one_back(r.i.min(), r=r))
+        with pytest.raises(sv.errors.VerificationError) as e:
+            node(from_frame(lambda: rows, name="r")).refresh(engine=engine)
+        report = e.value.report
+        found.append((report.verdict, [(i.kind, i.message, i.hint) for i in report.errors]))
+    assert found[0][1] and found == [found[0]] * len(PROFILED)
+
+
+@pytest.mark.parametrize("kind", ["decimal(10, 2)", "timestamp('UTC')", "timestamp(9)"])
+def test_a_range_frames_guard_takes_every_kind_of_value(kind):
+    """The checker takes no raise of these types beside a value."""
+    r = ibis.table({"k": "int64", "v": kind}, name="r")
+    w = ibis.range_window(order_by="k", preceding=1, following=0)
+    values = {"min": r.v.min(), "max": r.v.max()}
+    if r.v.type().is_decimal():
+        values |= {"sum": r.v.sum(), "avg": r.v.mean()}
+    for name, value in values.items():
+        sql = f"SELECT k, {name}(v) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)"
+        lifted = sv.sql(f"{sql} AS x FROM r", tables={"r": r})
+        for query in (r.select("k", x=value.over(w)), lifted):
+            free = sv.verify(query)
+            assert "Overflow in a RANGE frame bound" in str(free), (name, str(free))
+            bounded = sv.verify(query, requires={"r": [_.k.between(0, 1000)]})
+            assert bounded.verdict != sv.Verdict.UNPROVED, (name, str(bounded))
+
+
+@pytest.mark.parametrize("above", [False, True], ids=["", "filter above"])
+@pytest.mark.parametrize("bound", ["requires", "filter"])
+@pytest.mark.parametrize("kind", ["int64", "float64", "timestamp('UTC')", "decimal(10, 2)"])
+def test_a_range_frames_guard_leaves_the_rest_of_the_report(kind, bound, above):
+    """A bound from the query's own filter counts too, and a `min` of doubles stays
+    determined, without which a refresh is refused."""
+    r = ibis.table({"k": "int64", "g": "int64", "v": kind}, name="r")
+    rows = r.filter(r.k.between(0, 1000)) if bound == "filter" else r
+    requires = {"r": [_.k.between(0, 1000)] if bound == "requires" else []}
+
+    def report(how):
+        value = rows.v.min().over(how(order_by="k", preceding=1, following=0))
+        query = rows.select("k", "g", x=value)
+        return sv.verify(query.filter(query.g == 1) if above else query, requires=requires)
+
+    guarded, plain = report(ibis.range_window), report(ibis.window)
+    assert guarded.verdict == plain.verdict == sv.Verdict.PROVED, str(guarded)
+    assert guarded.deterministic, str(guarded)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_node_with_a_range_frame_of_doubles_is_refreshed(engine, tmp_path):
+    """Into a sink, which takes only a result that a rerun gives again."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    held = pa.table({"k": [1, 2, 3], "v": [1.5, -0.0, 0.0]})
+
+    @sv.transform(requires={"r": [_.k.between(0, 1000)]})
+    def rolling(r):
+        w = ibis.range_window(order_by="k", preceding=1, following=0)
+        return r.select("k", x=r.v.min().over(w))
+
+    node = rolling(from_frame(lambda: held, name="r")).write(DeltaSink(str(tmp_path / "out")))
+    [entry] = node.refresh(engine=engine).nodes
+    assert entry.started == "computed"

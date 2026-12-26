@@ -17,7 +17,14 @@ from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key, exact
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.ibis_substrait.aggregates import measure
 from sverify.ibis_substrait.temporal import _const_interval
-from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, literal
+from sverify.plan_json import (
+    INTERVAL_MICROS,
+    Json,
+    ProducerUnsupported,
+    Unsupported,
+    literal,
+    range_guard,
+)
 from sverify.plan_json import anchor as _anchor
 
 
@@ -254,6 +261,16 @@ def window(x: Exprs, op: Any) -> Json:
             **_frame(op),
         }
     }
+
+
+def frame_guard(op: Any, function: Json) -> Json | None:
+    """The guard of the window `op`'s RANGE frame over an integer key
+    (`plan_json.range_guard`), read from its `function` in the plan."""
+    w = function["windowFunction"]
+    keys = op.func.order_by if _ordered_pick(op.func) else op.order_by
+    if len(keys) != 1:
+        return None
+    return range_guard(w, w["sorts"][0], keys[0].arg.dtype)
 
 
 def _frame(op: Any) -> Json:

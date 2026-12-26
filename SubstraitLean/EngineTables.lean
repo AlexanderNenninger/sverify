@@ -87,7 +87,7 @@ def polarsFunctions : EngineFunctions :=
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
       "sverify_pair", "regexp_extract", "regexp_replace"]
     window := ["variance", "std_dev", "string_agg"]
-    guards := ["integer overflow: MIN % -1"]
+    guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
     refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
       30 KB of nested CASEs, every copy computed: #2210)")] }
 
