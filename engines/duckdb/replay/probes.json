@@ -6900,6 +6900,34 @@
    "observed": "'INTEGER', 'BIGINT', 'INTEGER'"
   },
   {
+   "construct": "pick-float-aggregates",
+   "area": "doubles",
+   "setup": [],
+   "sql": "SELECT typeof(min(f)), typeof(max(f)), typeof(any_value(f)), typeof(first(f)), typeof(last(f)), typeof(mode(f)), typeof(arg_min(f, o)), typeof(arg_max(f, o)), typeof(quantile_disc(f, 0.5)) FROM (SELECT 0.1::FLOAT f, 1 o)",
+   "observed": "'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT'"
+  },
+  {
+   "construct": "pick-float-windows",
+   "area": "doubles",
+   "setup": [],
+   "sql": "SELECT typeof(lag(f) OVER w), typeof(lead(f) OVER w), typeof(first_value(f) OVER w), typeof(last_value(f) OVER w), typeof(nth_value(f, 1) OVER w) FROM (SELECT 0.1::FLOAT f, 1 o) WINDOW w AS (ORDER BY o)",
+   "observed": "'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT'"
+  },
+  {
+   "construct": "pick-float-greatest",
+   "area": "doubles",
+   "setup": [],
+   "sql": "SELECT typeof(greatest(f, g)), typeof(least(f, g)), typeof(greatest(f, 1)), typeof(greatest(f, 0.5)), typeof(greatest(f, d)), typeof(least(d, f)) FROM (SELECT 0.1::FLOAT f, 0.7::FLOAT g, 0.1::DOUBLE d)",
+   "observed": "'FLOAT', 'FLOAT', 'FLOAT', 'FLOAT', 'DOUBLE', 'DOUBLE'"
+  },
+  {
+   "construct": "pick-float-product",
+   "area": "doubles",
+   "setup": [],
+   "sql": "SELECT any_value(f) * any_value(g) = any_value(f)::DOUBLE * any_value(g)::DOUBLE, typeof(any_value(f) * any_value(g)) FROM (SELECT 0.1::FLOAT f, 0.7::FLOAT g)",
+   "observed": "false, 'FLOAT'"
+  },
+  {
    "construct": "coerce-nullif-int-overflow",
    "area": "nulls",
    "setup": [],
