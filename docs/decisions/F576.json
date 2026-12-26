@@ -14,5 +14,5 @@
     "F369"
   ],
   "source": "fable-ruling-576-6093-a-row-is-proved-only-where-what-runs-is-generated-from-lean-or-is-the-engines-own-call.md",
-  "note": "Amends F314's R3d and F369's K4 and item 4: the trust they describe is unchanged, the label is tested. The first row that returns to proved comes back to the theory advisor with its mechanism (#6135). Related: F312, F319, F329, D77."
+  "note": "Amends F314's R3d and F369's K4 and item 4: the trust they describe is unchanged, the label is tested. The first row that returns to proved comes back to the theory advisor with its mechanism (#6135). Related: F312, F319, F329, D77. Amendment A (2026-12-26): `Report.epsilon`'s `proved_on` follows the `stat_algo` row, so it lists Polars and Spark for `VAR_*` and `STDDEV_*` and no engine for `COVAR_*`; the theorems on the engines' updates stay and are what the rows name. Amendment B (2026-12-26): an operand of unknown kind counts as a possible decimal, and the docs say the label may be too cautious there; the way out is the kinds themselves (`Kinds.lean`), not a second inference."
 }

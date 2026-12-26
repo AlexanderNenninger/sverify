@@ -172,7 +172,9 @@ portable semantics over the function's edge classes.
 No theorem covers the composition, so a plan that reaches one is tested on
 the engine (`LoweredEntry.rendered`): the function is called, at a number the
 rendering covers where it takes one, and with a decimal operand for DuckDB's
-`=` and `<`. An operand of an unknown type counts as a decimal.
+`=` and `<`. An operand of an unknown type counts as a decimal, so `tested`
+may be too cautious there: a comparison of a `LAG`, `LEAD`, `MIN` or `MAX`
+column is tested on DuckDB, whatever the column holds.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
