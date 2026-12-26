@@ -1954,31 +1954,24 @@ def _get(ks: list, i: int) -> Any:
     return ks[i] if i < len(ks) else None
 
 
-def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
-    if v is None:
+def _lean_lit_kind(e: Lit) -> LeanKind:
+    """`litKind`: a constant's kind is its value's. An interval is an integer of
+    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    if e.value is None:
         return "other"
-    if isinstance(v, bool):
-        return "bool"
-    # A list's, from its first element (`.list (v :: _)`); an empty one says nothing.
-    if isinstance(v, tuple):
-        return Lst(_lean_lit_kind(v[0])) if v else "other"
-    return "str" if isinstance(v, str) else "int"
-
-
-def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
-    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
-    date and a decimal from an integer."""
-    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
-        return lean_expr_kind(e, cols)
+    if isinstance(e.value, tuple):
+        elem = e.kind.elem if isinstance(e.kind, Lst) else None
+        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+    if e.kind in (None, "interval"):
+        return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
     """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
     `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = _branch_kind(a, cols)
-    return _branch_kind(b, cols) if k == "other" else k
+    k = lean_expr_kind(a, cols)
+    return lean_expr_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2006,8 +1999,8 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return "int"
         case Un(op="dtof"):
             return "float"
-        case Lit(value=v):
-            return _lean_lit_kind(v)
+        case Lit():
+            return _lean_lit_kind(e)
         case Field(index=i):
             return cols[i] if i < len(cols) else "other"
         case Un(op="neg", arg=a):
@@ -2052,7 +2045,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=t, orelse=o):
             k = lean_expr_kind(t, cols)
             if k == "other":
-                return _branch_kind(o, cols)
+                return lean_expr_kind(o, cols)
             return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
@@ -2319,8 +2312,7 @@ _ARITHMETIC_FNS = (
 
 def _declared_double(fns: dict[int, str], j: Any) -> bool:
     """`Parse.doubleJ`: does the JSON expression `j` declare a double, though
-    its parsed expression may be a double's code, which `lean_expr_kind`
-    calls an integer (#205, #341)?"""
+    its parsed expression may not say so, as a typed `NULL` (#205, #341)?"""
     if not isinstance(j, dict):
         return False
     if isinstance(lit := j.get("literal"), dict):
@@ -3326,8 +3318,7 @@ class _Parser:
                     "add", "subtract", "multiply", "divide", "modulus", "negate", "abs", "power",
                     "floor", "ceil", "round", *DOUBLE_FNS,
                 )  # fmt: skip
-                # A double literal is its code in Lean, which `lean_expr_kind`
-                # calls an integer; its declared kind says double (`doubleJ`).
+                # A `NULL` of a double says so only by its declared kind (`doubleJ`).
                 has_float = any(
                     lean_expr_kind(e, cols.lean) == "float" or _declared_double(self.fns, a)
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -4403,8 +4394,7 @@ class _Parser:
             sort = (SortKey(by.index, name == "arg_max", False),)
             keep = Un("not", Un("is_null", by))
             cond = keep if cond is None else Bin("and", cond, keep)
-        # A double constant is its code, which `lean_expr_kind` calls an
-        # integer (#205): its declared kind says double (#341).
+        # A `NULL` of a double says so only by its declared kind (#205, #341).
         value_args = args[:1] if len(args) == 2 and name != "count" else args
         k = (
             "float"

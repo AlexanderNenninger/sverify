@@ -1706,6 +1706,23 @@ class Report:
         }
         return " and ".join(sorted(found))
 
+    def _margins_on(self, target: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """The margin checks that a run on the engine named `target` needs, each with the
+        checker's entry for it: the one place that looks an engine up in them. A check without
+        an entry isn't needed there: its threshold rule refused the route.
+
+        Raises:
+            ValueError: `target` is no engine's own name, such as `"DUCKDB"` or a session. No
+                check would be found, and none would run (#6016).
+        """
+        from sverify import _plugins
+
+        known = {e for chk in self._margin_checks for e in chk.get("engines") or {}}
+        if self._margin_checks and target not in known and target not in _plugins.plugins():
+            raise ValueError(f"no engine is named {target!r} (`routes.engine_name`)")
+        found = [(chk, (chk.get("engines") or {}).get(target)) for chk in self._margin_checks]
+        return [(chk, on) for chk, on in found if on is not None]
+
     def _open_margin_checks(self, target: str) -> list[tuple[dict[str, Any], list[str]]]:
         """The margin checks that run on `target` with open choices below their
         sums (`open_choices`), each with them; none for a deterministic report.
@@ -1723,9 +1740,7 @@ class Report:
         if self.deterministic:
             return []
         out = []
-        for chk in self._margin_checks:
-            if (chk.get("engines") or {}).get(target) is None:
-                continue
+        for chk, _on in self._margins_on(target):
             root = parse_plan(chk["plan"]).root
             if choices := open_choices(root):
                 out.append((chk, choices))
@@ -2477,11 +2492,12 @@ class Report:
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):
             raise missing
+        # `target` runs plans, a session of the caller's included; `run_engine` is its
+        # engine's own name, which every lookup takes (#6016).
+        run_engine = routes.engine_name(target)
         chosen = None
         if unverified and not routes.verified(self):
-            routes.refuse_unreproducible(
-                self, routes.engine_name(target), reproducible, checks_margins=False
-            )
+            routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
             kind = chosen.taken
@@ -2503,9 +2519,7 @@ class Report:
                 if not unverified:
                     raise
                 # A proved plan on a version outside the range (D70).
-                routes.refuse_unreproducible(
-                    self, routes.engine_name(target), reproducible, checks_margins=False
-                )
+                routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
                 chosen = routes.unverified(self, target, str(err))
                 warnings.warn(
                     f"running on {chosen.engine} unverified: {chosen.why}",
@@ -2520,7 +2534,6 @@ class Report:
                 raise routes.RouteError(chosen)
         # The plan this run runs, decided once: the checks below and the run
         # read the same one.
-        run_engine = chosen.engine if chosen is not None else str(target)
         plan = self._plan_to_run(kind, checked=check_requires, engine=run_engine)
         # Opting out names its own gate only where it changed the plan, and
         # keeps an earlier reason ("route", "unchecked") otherwise.
@@ -2563,16 +2576,14 @@ class Report:
         # translation, a guard-free plan runs without its per-row checks on an
         # engine where a theorem covers the lowering without them, as the checker
         # names it (`"guard_free_theorem"`); the assumed issues keep theirs.
-        name = chosen.engine if chosen is not None else ""
-        theorem = ((self._engines or {}).get(name) or {}).get("guard_free_theorem")
+        answer = (self._engines or {}).get(run_engine) or {}
+        theorem = answer.get("guard_free_theorem")
         # Short of a guard-free plan, the expressions the checker marked run
         # without their checks, the one against `±∞` included, on an engine
         # where a theorem covers the lowering so (`"marks_theorem"`, ruling 223), on
         # the same gate: the preconditions were checked on these tables.
         checked = check_requires and kind == "translated" and self.semantics == "portable"
-        marked = (
-            checked and ((self._engines or {}).get(name) or {}).get("marks_theorem") is not None
-        )
+        marked = checked and answer.get("marks_theorem") is not None
         rows: Literal["multiset"] | None = None
         # The margin checks' inputs over open choices, each run once into a table
         # the checks and the run read (`_share_margins`, #2792).
@@ -2602,9 +2613,9 @@ class Report:
                 )
             # A plan the table lowers with a one-sided entry (Polars's decimal
             # multiply) keeps its guards (`Engine.PolarsSide`, ruling 282).
-            if guard_free and theorem is not None and self._lowered_exactly(plan, name):
-                self._note_guard_free(name, theorem)
-                return run_guard_free(con, plan, name, theorem, finite=finite, rows=rows)
+            if guard_free and theorem is not None and self._lowered_exactly(plan, run_engine):
+                self._note_guard_free(run_engine, theorem)
+                return run_guard_free(con, plan, run_engine, theorem, finite=finite, rows=rows)
             return _run_plan(
                 con,
                 plan,
@@ -2613,7 +2624,7 @@ class Report:
                 # A proved report's exact level justifies Spark's windows
                 # without a row-order tiebreak (`to_sql`'s `deterministic`).
                 tie_free=self._tie_free and kind != "unverified",
-                unchecked=self._marks_of(plan, name) if marked else None,
+                unchecked=self._marks_of(plan, run_engine) if marked else None,
                 rows=rows,
                 # No runtime error is left in the plan, none is assumed (an
                 # assumed `SUM` or `±∞` keeps a live check), and its
@@ -2625,15 +2636,15 @@ class Report:
         try:
             if kind != "unverified":
                 shared = self._share_margins(
-                    con, engine, str(target), plan, reproducible, streaming, finite
+                    con, target, run_engine, plan, reproducible, streaming, finite
                 )
-                self._check_margins(con, engine, target, reproducible is not None, shared)
+                self._check_margins(con, target, run_engine, reproducible is not None, shared)
             # A runner that numbers the rows to keep Lean's order (`Dialect.rows`)
             # leaves the numbering out where the observation doesn't read the order
             # (`_run_rows`, ruling 300 Q4).
             if plugin is not None and _engines.rows(plugin) == "sequence":
                 rows, kept = self._run_rows(
-                    str(target), checked=checked, reproducible=reproducible, shared=shared
+                    run_engine, checked=checked, reproducible=reproducible, shared=shared
                 )
                 if kept is not None and chosen is not None:
                     chosen = dataclasses.replace(chosen, warnings=(*chosen.warnings, kept))
@@ -2647,15 +2658,16 @@ class Report:
             if shared is not None:
                 shared.drop(con)
         out = self._declared_widths(out)
-        self._check_output(con, out, run_engine)
+        self._check_output(con, out, target)
         if kind == "unverified":
             meta = {**(out.schema.metadata or {}), b"sverify.verified": b"false"}
             out = out.replace_schema_metadata(meta)
         return out
 
-    def _check_output(self, con: Connection, out: pa.Table, engine: str) -> None:
+    def _check_output(self, con: Connection, out: pa.Table, engine: Any) -> None:
         """Check the postconditions `on_unproved="check"` left to the data
-        on the run's result, on `engine`, before `run` returns it (#4267).
+        on the run's result, on `engine` (a name or a caller's session), before
+        `run` returns it (#4267).
 
         Raises:
             PostconditionError: The result breaks one, or the report holds
@@ -2748,11 +2760,7 @@ class Report:
         """
 
         total = 0
-        for chk in self._margin_checks:
-            on = (chk.get("engines") or {}).get(target)
-            if on is None:
-                # Not covered on this engine: its threshold rule refused the route.
-                continue
+        for chk, on in self._margins_on(target):
             _refuse_unwritten(chk)
             plan = (shared.check(chk) if shared is not None else None) or json.dumps(
                 _renamed(chk["plan"], renamed)
@@ -4210,7 +4218,7 @@ def _table_counts(
             c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
             for c in conds
         ]
-    on = engine or con.engine
+    on = con.engine if engine is None else engine
     queries = [c._count_query(table, con.table) for c in conds]
     if len(queries) > 1:
         tagged = [
@@ -4559,7 +4567,7 @@ def checked_counts(
             )
         checks[id(c)] = at[key]
     found = (
-        table_broken(con, contract, name, engine or con.engine)
+        table_broken(con, contract, name, con.engine if engine is None else engine)
         if checks and con is not None and contract is not None
         else {}
     )
