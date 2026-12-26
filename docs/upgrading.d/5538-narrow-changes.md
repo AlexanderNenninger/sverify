@@ -36,6 +36,12 @@ engine computed them right:
   cast to more decimal places than either factor has, and neither does a query with one
   aggregate over another. SQL nodes are touched too, though their rows were right. A node that
   reads such a table resumes, and gets the corrected rows once the table has them.
+- A query with a `SUM` and a `DOUBLE` constant that may be what a column holds, as in
+  `SELECT sum(z) FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)`
+  ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). A constant that is only an operand doesn't count, as in
+  `sum(x * 0.5)`, nor does one beside a `DOUBLE` column, as in `sum(coalesce(x, 0.0))`. On DuckDB
+  and Spark such a node stored the sum as an integer, 10 for 10.5; its column is `DOUBLE` after the
+  refresh, also where the integer was right.
 
 To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
 `sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,

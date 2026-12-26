@@ -1,0 +1,3 @@
+### Snowflake: a sort on a list column is refused
+
+`to_sql("snowflake")` and runs on Snowflake now refuse a plan that sorts by a list, in an `ORDER BY` or in a window's order, as Polars and Spark already do ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)). Before, the report called such a plan exact, though Snowflake may place a list with a NULL element elsewhere than the portable semantics does: `ORDER BY xs LIMIT 1` could return another row, and `row_number()` other numbers. 0.12.0 and 0.12.1 do the same: there, don't sort by a list whose elements can be NULL. Selecting a list column, and sorting by other columns beside it, work as before.
