@@ -113,6 +113,11 @@ AREAS: dict[str, str] = {
     "trust": (
         r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"
     ),
+    # The generated lowerings, the scripts that write them (`poe regen-lowering`) and
+    # Lean's version, since the search keeps what its tactics prove.
+    "lowerings": (
+        r"^(lean-toolchain$|engines/(duckdb|polars|spark)/Sverify/[^/]+/LoweringOn/|python/scripts/lean/RegenLowering[^/]*\.lean$)"
+    ),
     "float-bounds": r"^float-bounds/",
     # float-bounds requires the core and the analysis packages.
     "float-bounds-build": (
@@ -182,11 +187,12 @@ _UNREAD = ("notebooks", "dbt", "template")
 #: the dependencies and CI itself.
 _SETUP = ("lock", "ci", "ci-actions")
 
-#: Job flag -> the areas it reads. `floats` also reads the core modules
-#: float-bounds imports (`float_deps`).
+#: Job flag -> the areas it reads. `floats` and `lowerings` also read the Lean
+#: files their sources import (`DEPS`).
 JOBS: dict[str, Reads | Skips] = {
     "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust", "ci")),
     "floats": Reads(("float-bounds", "float-bounds-build", "ci")),
+    "lowerings": Reads(("lowerings", "lean-setup", "ci")),
     # The `test` matrix's engines.
     "polars": Skips(("spark", *_UNREAD)),
     "spark": Skips(("polars", "snowflake", *_UNREAD)),
@@ -210,6 +216,7 @@ JOBS: dict[str, Reads | Skips] = {
 FLAGS = (
     "code",
     "floats",
+    "lowerings",
     "proofs",
     "replay",
     "polarsreplay",
@@ -227,13 +234,20 @@ FLAGS = (
 _IMPORT = re.compile(r"^((public|meta|private) )*import (Sverify\.[A-Za-z0-9_.]+)", re.M)
 
 
-def float_deps(root: Path = ROOT) -> set[str]:
-    """The core and analysis files float-bounds' bridge imports, transitively."""
-    todo = [
-        m.group(3)
-        for f in sorted((root / "float-bounds").rglob("*.lean"))
-        for m in _IMPORT.finditer(f.read_text())
-    ]
+def _packages(root: Path = ROOT) -> list[str]:
+    """The Lean packages: `packages` of python/scripts/lean/packages.py."""
+    path = root / "python" / "scripts" / "lean" / "packages.py"
+    spec = importlib.util.spec_from_file_location("lean_packages", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.packages(root)
+
+
+def lean_deps(sources: Iterable[Path], root: Path = ROOT) -> set[str]:
+    """The packages' files the Lean files `sources` import, transitively."""
+    packages = _packages(root)
+    todo = [m.group(3) for f in sources for m in _IMPORT.finditer(f.read_text())]
     seen: set[str] = set()
     files: set[str] = set()
     while todo:
@@ -241,17 +255,26 @@ def float_deps(root: Path = ROOT) -> set[str]:
         if module in seen:
             continue
         seen.add(module)
-        rel = None
-        for package in ("core", "analysis"):
-            candidate = f"{package}/{module.replace('.', '/')}.lean"
-            if (root / candidate).is_file():
-                rel = candidate
-        if rel is None:
-            continue
-        files.add(rel)
-        todo += [m.group(3) for m in _IMPORT.finditer((root / rel).read_text())]
+        for package in packages:
+            rel = f"{package}/{module.replace('.', '/')}.lean"
+            if (root / rel).is_file():
+                files.add(rel)
+                todo += [m.group(3) for m in _IMPORT.finditer((root / rel).read_text())]
     return files
 
+
+def float_deps(root: Path = ROOT) -> set[str]:
+    """The files float-bounds' bridge imports."""
+    return lean_deps((root / "float-bounds").rglob("*.lean"), root)
+
+
+def lowering_deps(root: Path = ROOT) -> set[str]:
+    """The files the lowerings' generator reads."""
+    return lean_deps((root / "python" / "scripts" / "lean").glob("RegenLowering*.lean"), root)
+
+
+#: The jobs that also read what their Lean sources import.
+DEPS = {"floats": float_deps, "lowerings": lowering_deps}
 
 _NAMED = re.compile(r'\bROOT((?: / "[^"/]+")+)')
 
@@ -331,8 +354,8 @@ def pull_request(
     batch = head_ref.startswith("batch/") or base_ref.startswith("release/")
     out["batch"] = batch
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}
-    deps = float_deps(root)
-    flags["floats"] = flags["floats"] or any(f in deps for f in files)
+    for name, deps in DEPS.items():
+        flags[name] = flags[name] or not deps(root).isdisjoint(files)
     skip = [engine for engine in ("polars", "spark") if not flags.pop(engine)]
     out["matrix"] = matrix(skip, root)
     out.update(flags)
@@ -353,7 +376,7 @@ def outputs(
         print(
             f"Base is {base_ref}: static only until the pull request targets main.", file=sys.stderr
         )
-        return base | {"code": "false", "floats": "false", "upstack": "true"}
+        return base | {"code": "false", "floats": "false", "lowerings": "false", "upstack": "true"}
     return pull_request(files, head_ref, base_ref=base_ref)
 
 

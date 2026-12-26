@@ -36,7 +36,9 @@ permissions:
 # `lean` checks every proof, the generated entries' included
 # (`-Kcheck_generated=true`), when a Lean input changes: a `.lean` file,
 # lakefile, manifest or toolchain of the root package or a package it requires
-# (`LEAN`; float-bounds has a job of its own, `floats`). The golden tests
+# (`LEAN`; float-bounds has a job of its own, `floats`). `lowerings` runs the
+# search for the generated lowerings again when a file it reads changes, and
+# fails if the committed ones differ. The golden tests
 # (`python/tests/test_golden.py`) run in `test (core)` on the shared checker.
 #
 # A pull request that changes only docs (the area `docs`), other than a page
@@ -121,6 +123,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       floats: ${{ steps.diff.outputs.floats }}
+      lowerings: ${{ steps.diff.outputs.lowerings }}
       ledger: ${{ steps.diff.outputs.ledger }}
       upstack: ${{ steps.diff.outputs.upstack }}
       proofs: ${{ steps.diff.outputs.proofs }}
@@ -1160,12 +1163,36 @@ jobs:
       - working-directory: float-bounds
         run: lake exe cache get && lake build --wfail
 
+  # A build checks the committed lowerings' proofs and never searches for the
+  # entries, so nothing else notices that the generator would write others
+  # (#5629). The search takes about 11 minutes; it runs when a file the
+  # generator reads changes (`lowering_deps` of changes.py).
+  lowerings:
+    needs: changes
+    if: needs.changes.outputs.lowerings == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *merge
+      - uses: ./.github/actions/setup-lean
+      - uses: ./.github/actions/setup-uv
+      - run: uv sync --locked --project python --no-install-project
+      - run: uv run --no-sync --project python poe -e simple regen-lowering
+      - run: |
+          git add -A engines
+          git diff --cached --exit-code --stat -- engines || {
+            git diff --cached -- engines | head -n 200
+            echo "::error title=The generated lowerings are stale::Run 'gh workflow run regen.yml -f branch=<branch> -f task=regen-lowering'. If its result loses an entry the engine needs, fix the generator."
+            exit 1
+          }
+
   # The check the `main` ruleset requires: green only if every job above
   # passed or was skipped by `changes`. A job skipped for any other reason
   # follows a failed `changes` or `checker`, which this catches. A pull request
   # into another branch fails it (see the header).
   qa:
-    needs: [changes, checker, lean, static, test, outside-repo, action, no-duckdb, notebooks, bench, dbt, template, float-bounds, duckdb-replay, polars-replay, ledger, evidence]
+    needs: [changes, checker, lean, static, test, outside-repo, action, no-duckdb, notebooks, bench, dbt, template, float-bounds, lowerings, duckdb-replay, polars-replay, ledger, evidence]
     if: always()
     runs-on: ubuntu-latest
     steps:
