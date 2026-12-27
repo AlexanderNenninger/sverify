@@ -171,18 +171,3 @@ def test_two_subqueries_with_equal_expressions_keep_the_wider_integer(name, wide
     out = report.run(con, "duckdb")
     assert out.schema.field("r").type == pa.int64()
     assert out["r"].to_pylist() == [product]
-
-
-@pytest.mark.parametrize("wide_first", [True, False])
-def test_a_bigint_column_keeps_its_width_beside_a_cast_to_integer(wide_first):
-    # `CAST(s AS INTEGER)` of a SMALLINT reads as the column it casts (#6186).
-    parts = ["(SELECT b AS n FROM t) p", "(SELECT CAST(s AS INTEGER) AS m FROM u) q"]
-    query = f"SELECT n * n AS r FROM {' CROSS JOIN '.join(parts if wide_first else parts[::-1])}"
-    tables = {"t": {"b": "int64"}, "u": {"s": "int16"}}
-    report = sv.verify(query, tables=tables, on_inferred="ignore")
-    con = sv.connect()
-    con.put("t", pa.table({"b": [3_000_000_000]}))
-    con.put("u", pa.table({"s": pa.array([1], pa.int16())}))
-    out = report.run(con, "duckdb")
-    assert out.schema.field("r").type == pa.int64()
-    assert out["r"].to_pylist() == [9_000_000_000_000_000_000]

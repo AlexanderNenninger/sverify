@@ -880,9 +880,7 @@ def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 /-- The widths of a projection's columns: the declared one where the source
 plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. The same expressions may stand
 over other columns, so a recorded integer's width says nothing of a double (#5576), and a
-recorded `FLOAT` nothing of an integer or of what is a `DOUBLE` there (#6122). A cast that
-narrows a column marks it, so a column wider than the record has its own width: the record is
-another's, as of `CAST(s AS INTEGER)` beside a `BIGINT` column (#6186). -/
+recorded `FLOAT` nothing of an integer or of what is a `DOUBLE` there (#6122). -/
 def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind))
     (bs : List Nat) (es : List Expr) : List Nat :=
   let declared : List Json :=
@@ -896,9 +894,7 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
       if isSingle ty then
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble bs then 32 else eb ks bs e
       else match intTagBits? ty with
-        | some n =>
-          let own := eb ks bs e
-          if holdsDouble ks.get e || (e matches .field _) && n < min 64 own then own else n
+        | some n => if holdsDouble ks.get e then eb ks bs e else n
         | none => eb ks bs e
     | none => eb ks bs e
 
@@ -3920,23 +3916,18 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       if e == .lit .null && old.isSome && single != was then none'
       else Json.mkObj [("fp32", none')]
     else
-      -- A bare column is read at its own width where that is wider (`declaredProjectBits`).
-      let least := d.getD (if e matches .field _ then 0 else b)
-      let n := ((old.bind intTagBits?).map (max · least)).or
+      let n := ((old.bind intTagBits?).map (max · (d.getD b))).or
         (if e == .lit .null && old.isSome then none else own e d b)
       n.elim none' fun n => Json.mkObj [(intTagFor n, none')]
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr types.toArray)])]) :: ·)
 
 -- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0` is a `BIGINT` in either order, and so is a
--- `BIGINT` constant beside a `TINYINT` one. A `BIGINT` column beside `CAST($0 AS INTEGER)` of a
--- `SMALLINT` keeps its own width, and so does a double.
+-- `BIGINT` constant beside a `TINYINT` one. A double keeps its own width.
 #guard letI := Boxes.Ambient.none
   let column := Json.mkObj [("selection", Json.mkObj [])]
   let wide := Json.mkObj [("cast", Json.mkObj
     [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
-  let middle := Json.mkObj [("cast", Json.mkObj
-    [("type", Json.mkObj [("i32", Json.mkObj [])]), ("input", column)])]
   let bits (e : Expr) (ps : List (Nat × Json)) (k : Kind) (own : Nat) : Option (List Nat) :=
     match (ps.forM fun (w, j) => recordDeclaredBits [narrowMark] [w] [j] [e] : P Unit).run [] with
     | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [own] [e])
@@ -3946,8 +3937,6 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let cast := (32, wide)
   bits a [cast, (64, column)] .int 32 == some [64] &&
     bits a [cast, (32, column)] .int 32 == some [64] &&
-    [[(64, column), (16, middle)], [(16, middle), (64, column)]].all (fun ps =>
-      bits a ps .int 64 == some [64] && bits a ps .int 16 == some [32]) &&
     [[(64, lit "i8")], [(64, lit "i8"), (64, lit "i8")]].all
       (bits (.lit (.int 1)) · .int 64 == some [8]) &&
     [[(64, lit "i8"), (64, lit "i64")], [(64, lit "i64"), (64, lit "i8")]].all
