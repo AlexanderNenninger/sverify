@@ -1,6 +1,6 @@
 import Sverify.Analysis.ProfileImpl
 import Sverify.Engines.LeanExact
-import Sverify.Engines.Manifest
+import Sverify.Engines.LoweringRaises
 
 /-!
 # What the per-plan answers read of a lowering (#5020)
@@ -33,6 +33,9 @@ structure LoweringView.Entry where
 abbrev LoweringView := Functions.Ctor → Option LoweringView.Entry
 
 def LoweringView.exact (V : LoweringView) (c : Functions.Ctor) : Bool := (V c).any (·.exact)
+
+/-- Is the entry of `f` exact? None for a function without one. -/
+def LoweringView.exact? (V : LoweringView) (f : BinFn) : Option Bool := (V (.bin f)).map (·.exact)
 
 def LoweringView.native (V : LoweringView) (c : Functions.Ctor) : Bool := (V c).any (·.native)
 
@@ -196,150 +199,5 @@ theorem Rel.mapExprs_lowerE_of_native {p : Profile} {L : Lowering p} {r : Rel}
   simp [Lowering.lowerE, L.lower_of_native (h e he)]
 
 end
-
-/-! ## A manifest's view -/
-
-/-- An entry, as a manifest states it, of the function that `call` calls natively. -/
-def Form.view (call : Expr) : Form Expr → Option LoweringView.Entry
-  | .native exact _ => some ⟨exact, true⟩
-  | .template t exact _ => some ⟨exact, t == call⟩
-  | .refused _ => none
-
-/-- A function's scale is one the families are proved for (`Family.Of`). -/
-def UnFn.familyStated : UnFn → Bool
-  | .dtrunc k | .dround k => decide (k ≤ Family.maxScale)
-  | _ => true
-
-/-- An entry of a family, of the function that `call` calls natively. -/
-def Family.Stated.view (call : Expr) (s : Family.Stated) : LoweringView.Entry := ⟨s.2.1, s.1 == call⟩
-
-namespace Manifest
-
-/-- **What the per-plan answers read of a manifest's lowering.** A function that it refuses, or that it
-doesn't state, has no entry. -/
-def LoweringTable.view (l : LoweringTable) : LoweringView
-  | .un f => match Family.un l.families f with
-    | some s => if f.familyStated then s.map (·.view (.un f (.field 0))) else none
-    | none => (l.un.lookup f).bind (·.view (.un f (.field 0)))
-  | .bin f => match Family.bin l.families f with
-    | some s => s.map (·.view (.bin f (.field 0) (.field 1)))
-    | none => (l.bin.lookup f).bind (·.view (.bin f (.field 0) (.field 1)))
-  | .agg _ | .hof _ => none
-
-theorem lookup_map_self {α β : Type} [BEq α] [LawfulBEq α] {g : α → β} {a : α} {b : β} :
-    ∀ {xs : List α}, (xs.map fun x => (x, g x)).lookup a = some b → b = g a
-  | [], h => by simp at h
-  | x :: xs, h => by
-    simp only [List.map_cons, List.lookup_cons] at h
-    split at h
-    · rename_i hx
-      rw [← Option.some.inj h, eq_of_beq hx]
-    · exact lookup_map_self h
-
-variable [Boxes.Ambient]
-
-/-- **What a printed lowering states of a function is the compiled entry's.** -/
-theorem LoweringTable.view_of {l : LoweredEntry} {missing : List (String × List String)}
-    {c : Functions.Ctor} {x : LoweringView.Entry} (h : (LoweringTable.of l missing).view c = some x) :
-    l.lowering.view c = some x := by
-  match c with
-  | .agg _ | .hof _ => cases h
-  | .un f =>
-    simp only [LoweringTable.view] at h
-    split at h
-    · rename_i s hs
-      split at h
-      · rename_i hk
-        rw [Lowering.view]
-        have := l.familiesOf.un f s
-          (fun k hf => by rcases hf with rfl | rfl <;> simpa [UnFn.familyStated] using hk) hs
-        rw [← this] at h
-        simpa [Family.Stated.view, Option.map_map, Function.comp_def] using h
-      · cases h
-    · obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.mp h
-      have hy := lookup_map_self hy
-      subst hy
-      rw [Lowering.view]
-      cases hm : missingReason missing (.un f) with
-      | some _ => simp [hm, Form.view] at hx
-      | none =>
-        cases he : l.lowering.un f with
-        | none => simp [hm, he, Form.view] at hx
-        | some e =>
-          simp only [hm, he] at hx
-          split at hx <;> rename_i ht <;> simpa [Form.view, ht] using hx
-  | .bin f =>
-    simp only [LoweringTable.view] at h
-    split at h
-    · rename_i s hs
-      rw [Lowering.view]
-      have := l.familiesOf.bin f s hs
-      rw [← this] at h
-      simpa [Family.Stated.view, Option.map_map, Function.comp_def] using h
-    · obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.mp h
-      have hy := lookup_map_self hy
-      subst hy
-      rw [Lowering.view]
-      cases hm : missingReason missing (.bin f) with
-      | some _ => simp [hm, Form.view] at hx
-      | none =>
-        cases he : l.lowering.bin f with
-        | none => simp [hm, he, Form.view] at hx
-        | some e =>
-          simp only [hm, he] at hx
-          split at hx <;> rename_i ht <;> simpa [Form.view, ht] using hx
-
-/-- A plan that the printed lowering says is lowered exactly, the compiled one lowers exactly. -/
-theorem LoweringTable.exactOnV_of {l : LoweredEntry} {missing : List (String × List String)} {r : Rel}
-    (h : r.exactOnV (LoweringTable.of l missing).view = true) : r.exactOnV l.lowering.view = true := by
-  simp only [Rel.exactOnV, List.all_eq_true] at h ⊢
-  refine fun e he => Expr.allCalls_mono (fun c hc => ?_) (h e he)
-  obtain ⟨x, hx, hb⟩ := (Option.any_eq_true ..).mp hc
-  exact (Option.any_eq_true ..).mpr ⟨x, view_of hx, hb⟩
-
-/-- A plan of native calls alone by the printed lowering is one by the compiled one. -/
-theorem LoweringTable.nativeOnV_of {l : LoweredEntry} {missing : List (String × List String)} {r : Rel}
-    (h : r.nativeOnV (LoweringTable.of l missing).view = true) :
-    r.nativeOnV l.lowering.view = true := by
-  simp only [Rel.nativeOnV, List.all_eq_true] at h ⊢
-  refine fun e he => Expr.allCalls_mono (fun c hc => ?_) (h e he)
-  obtain ⟨x, hx, hb⟩ := (Option.any_eq_true ..).mp hc
-  exact (Option.any_eq_true ..).mpr ⟨x, view_of hx, hb⟩
-
-end Manifest
-
-/-- **What an engine's verdict reads beside its rows** (ruling 584): the theorems by which a run there may
-leave out checks, by name, and the exceptions its writer's translation rests on. A compiled entry gives
-one (`EngineEntry.claims`), and so does a manifest (`Manifest.claims`). -/
-structure EngineClaims where
-  /-- The theorem of `EngineEntry.guardFree`. -/
-  guardFree : Option String := none
-  /-- The theorem of `EngineEntry.marks`. -/
-  marks : Option String := none
-  /-- `Rendering.exceptions` of the engine's lowering. -/
-  exceptions : List (String × List String) := []
-  deriving BEq
-
-def EngineEntry.claims (e : EngineEntry) : EngineClaims where
-  guardFree := e.guardFreeName?.map reportedName
-  marks := e.marksName?.map reportedName
-  exceptions := (e.lowered.map (Rendering.exceptions ·.renderings)).getD []
-
-/-- A manifest's claims, once it is `Manifest.capped`. The guard-free theorem speaks of the engine's
-lowering, so a manifest without one has none. It covers a run only of a plan that `exact_lowering` says yes
-to, by exact entries alone for a loaded engine. A kind in `lowering.decisions` would leave such a plan as it is
-(`ExactKind.fixed`), so a kind is no reason to withhold the name. A manifest from outside that selects one is
-refused at load until #5482 (`Manifest.decisionProblem?`). -/
-def Manifest.claims (m : Manifest) : EngineClaims where
-  guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
-  marks := m.theorems.bind (·.marks)
-  exceptions := (m.lowering.map (Rendering.exceptions ·.renderings)).getD []
-
-/-- What a checker answers for a loaded engine from (#5012): its rows, its lowering where its manifest
-states one, and its claims. -/
-structure LoadedEngine where
-  rows : EngineProfile
-  view : Option LoweringView
-  claims : EngineClaims
 
 end Substrait
