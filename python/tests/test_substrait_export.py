@@ -37,17 +37,6 @@ other = ibis.table({"k": "float64", "w": "int64"}, name="other")
 BOUNDED = {"orders": [_.amount >= 0, _.amount < 1000]}
 
 NAN = float("nan")
-DATA = {
-    "orders": pa.table(
-        {
-            "id": [1, 2, 2, 3, 4, 4],
-            "amount": [5, 7, 0, 9, 1, 2],
-            "x": [1.5, -0.0, 0.0, NAN, NAN, 2.5],
-            "d": pa.array([1, 2, 3, 4, 5, 6], pa.decimal128(10, 2)),
-        }
-    ),
-    "other": pa.table({"k": [0.0, NAN, 2.5], "w": [10, 20, 30]}),
-}
 
 
 ASCII_S = ~_.s.re_search(r"[^\x00-\x7f]")  # the condition D43's guards ask for
@@ -1284,6 +1273,43 @@ def test_an_export_whose_plans_disagree_on_a_tables_columns_raises() -> None:
 
     with pytest.raises(ValueError, match=r"reads table 't' as columns \['x', 'id'\]"):
         sv.Report.from_substrait(_edited(_keyed(), rename))
+
+
+STRUCTS = ibis.table(
+    {"r": "struct<f: int32, s: struct<g: int32>>", "xs": "array<struct<h: int32>>", "b": "int32"},
+    name="t",
+)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        STRUCTS.select("b", q=STRUCTS.r.f),
+        STRUCTS.select("b", q=STRUCTS.r.s.g),
+        STRUCTS.select("b", q=STRUCTS.xs.length()),
+    ],
+    ids=["a field", "a field's field", "a list of structs"],
+)
+def test_an_export_that_reads_a_struct_column_is_read_back(query) -> None:
+    """The names of a struct's fields are no columns of the table (#6213)."""
+    report = sv.verify(query, requires={"t": [_.b > 0]}, counterexamples=0)
+    assert report.verdict == "proved", report
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert back.verdict == "proved", back
+
+
+def test_an_export_whose_plans_disagree_on_a_structs_fields_raises() -> None:
+    """The proof reads a field by position, a run by name, as it does a column (#4475)."""
+
+    def swap(a: dict) -> None:
+        row = next(r for r in a["requires"] if r.get("kind") == "row")
+        read = row["plan"]["relations"][0]["root"]["input"]["project"]["input"]["read"]
+        assert read["baseSchema"]["names"][:3] == ["r", "f", "s"]
+        read["baseSchema"]["names"][:3] = ["r", "s", "f"]
+
+    report = sv.verify(STRUCTS.select(q=STRUCTS.r.f), requires={"t": [_.b > 0]})
+    with pytest.raises(ValueError, match="read table 't' under different names"):
+        sv.Report.from_substrait(_edited(report, swap))
 
 
 def test_a_precondition_of_two_outputs_raises() -> None:

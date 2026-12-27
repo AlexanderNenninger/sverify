@@ -323,15 +323,6 @@ theorem roundMag_fix {m : Nat} (h : K ∣ m) : roundMag m = m := by
   rw [show K * q + K / 2 = K / 2 + q * K by rw [Nat.mul_comm]; omega,
     Nat.add_mul_div_right _ _ hK, Nat.div_eq_of_lt h2, Nat.zero_add, Nat.mul_comm]
 
-theorem floorMag_zero : floorMag 0 = 0 := by simp [floorMag]
-theorem ceilMag_zero : ceilMag 0 = 0 := by
-  have hK := K_pos
-  have h1 : (K - 1) / K = 0 := Nat.div_eq_of_lt (by omega)
-  simp [ceilMag, h1]
-theorem roundMag_zero : roundMag 0 = 0 := by
-  have h1 : K / 2 / K = 0 := Nat.div_eq_of_lt (Nat.div_lt_self K_pos (by decide))
-  simp [roundMag, h1]
-
 theorem floorMag_form (m : Nat) : ∃ j, j ≤ m / K + 1 ∧ floorMag m = j * K := ⟨m / K, by omega, rfl⟩
 
 theorem ceilMag_form (m : Nat) : ∃ j, j ≤ m / K + 1 ∧ ceilMag m = j * K := by
@@ -537,36 +528,6 @@ theorem Dbl.isFin {c : Int} (hd : Dbl c) (h1 : c ≠ posInf) (h2 : c ≠ negInf)
     | exact absurd h h5 | exact absurd h h1 | exact absurd h h2 | exact absurd h h3
     | exact absurd h h4
     | (constructor <;> omega)
-
-/-- `x + 0.0` is `x` for a double that is neither `-0.0` nor the negative NaN (IEEE 754):
-the one-call zero template's `+ 0.0` (ruling 292). -/
-theorem fadd_zero_of_dbl {r : Int} (hd : Dbl r) (h1 : r ≠ negZero) (h2 : r ≠ negNan) :
-    fadd r 0 = r := by
-  have := posInf_eq; have := negInf_eq; have := negZero_eq'; have := negNan_eq'; have := nan_eq
-  have hz0 : isInfCode 0 = false := by simp [isInfCode]; omega
-  have hn0 : isNanCode 0 = false := by simp [isNanCode]; omega
-  unfold fadd addI
-  by_cases hn : r = nan
-  · subst hn; simp [isNanCode]
-  by_cases hp : r = posInf
-  · subst hp; simp [isNanCode, show posInf ≠ nan by omega, show posInf ≠ negNan by omega,
-      show (0 : Int) ≠ negInf by omega, show (0 : Int) ≠ nan by omega, show (0 : Int) ≠ negNan by omega]
-  by_cases hm : r = negInf
-  · subst hm; simp [isNanCode, show negInf ≠ nan by omega, show negInf ≠ negNan by omega,
-      show negInf ≠ posInf by omega, show (0 : Int) ≠ posInf by omega, show (0 : Int) ≠ nan by omega,
-      show (0 : Int) ≠ negNan by omega]
-  have hf := hd.isFin hp hm hn h2 h1
-  have hx := Dbl.ofExact_scaled hd hf
-  simp only [hf.not_nan, hn0, Bool.or_false, Bool.false_eq_true, ite_false, hp, hm, hz0, hf.sv_eq,
-    show sv 0 = 0 from by simp [sv, scaled], Int.add_zero]
-  split
-  · rename_i h0; rw [h0, show ofExact 0 = 0 from ofExactDiv_zero 1] at hx; subst hx
-    simp [zeroOf]
-  · unfold rnd; dsimp only
-    rw [ofExactDiv_one, hx]
-    split
-    · rename_i h; obtain ⟨h0, hneg⟩ := h; subst h0; simp [scaled] at hneg
-    · rfl
 
 /-- `-0.0 + 0.0` is `+0.0` (IEEE 754). -/
 theorem fadd_negZero_zero : fadd negZero 0 = 0 := by

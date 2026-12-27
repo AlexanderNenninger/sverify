@@ -1,0 +1,348 @@
+import SubstraitLean.Manifests
+import SubstraitLean.Obligations
+import SubstraitLean.Realize
+
+/-!
+# The checks a manifest passes when it is loaded (#5011)
+
+`Manifest.load` reads a file (`Manifest.decode`) and holds its claims to what this sverify knows, so
+that an engine from outside answers for itself as the built-in ones do:
+
+* the model: a manifest that names a theorem speaks of the model its proofs are about, so it must
+  state this checker's. One without proofs loads whatever build printed it;
+* the theorems it names are in its own list, which the build that printed it holds, or in this
+  sverify's (`shippedTheorems`);
+* its tables pass the checks `#check_engine_profiles` runs (`EngineProfile.problem?`), and
+  `unmodelled` is what they give.
+
+A refusal is `<key>: <reason>`, the first that is found. An option a table leaves out is refused
+where a plan reads it (`Realize.unstatedAt`), not here.
+-/
+
+namespace Substrait
+
+/-- The theorems the checker names itself, which a manifest may name without listing them: those its
+own engines' manifests name, and `float-bounds`'s. -/
+def shippedTheorems : List String :=
+  ((builtinManifests .unknown).flatMap fun m => m.cites.map (·.2)).eraseDups ++ floatBoundsTheorems
+
+namespace Manifest
+
+/-- A model as a message names it. -/
+def Model.words (m : Option Model) : String := match m with
+  | some m => s!"sverify {m.sverify} ({m.hash.take 12})"
+  | none => "no model"
+
+/-- Why `m`'s claims are refused by the checker whose model is `model`, or none. -/
+def claimProblem? (m : Manifest) (model : Option Model) : Option String :=
+  let cites := m.cites
+  let own := (m.theorems.map (·.cited)).getD []
+  let ofModel : Option String := do
+    let (key, thm) ← cites.head?
+    let some own := model
+      | some s!"header.model: this checker states no model of its own, so it can't tell whether {thm} \
+          ({key}) holds for it; load the manifest with sverify's checker"
+    if m.header.model.map (·.hash) == some own.hash then none
+    else some s!"header.model: {Model.words m.header.model}, and this checker's is {Model.words own}: \
+      {thm} ({key}) is a theorem about the model it was proved for; print the manifest with this sverify"
+  let checks : List (Unit → Option String) := [
+    fun _ => ofModel,
+    fun _ => (cites.find? fun (_, thm) => !(own.contains thm || shippedTheorems.contains thm)).map
+      fun (key, thm) => s!"{key}: {thm}: no theorem of the manifest's or of this sverify's",
+    fun _ => m.toRows.bind (·.problem?),
+    fun _ => do
+      let table := (← m.toRows).table
+      let stated := (← m.profile).«unmodelled»
+      if table.unmodelled == stated then none
+      else some s!"profile.unmodelled: states {stated}, and the table's is {table.unmodelled}"]
+  checks.findSome? (· ())
+
+/-- **Load a manifest**: whole and unchanged, its sections fit, and its claims hold as far as this
+checker can tell. Why not otherwise, as `<key>: <reason>`. -/
+def load (text : String) (model : Option Model) (own : Unit → List Manifest := fun _ => []) :
+    Except String Manifest := do
+  let m ← decode text
+  -- The model comes first: another sverify's build may give other sections or tables.
+  if let some why := (m.claimProblem? model).filter (·.startsWith "header.model") then throw why
+  m.sections own
+  if let some why := m.claimProblem? model then throw why
+  return m
+
+/-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
+nothing says that they hold: where the build that printed it did not check the generated proofs or
+does not say which axioms they rest on, and where one of those is outside sverify's trusted base
+(`trustedAxioms`). -/
+def capped (m : Manifest) : Manifest :=
+  if m.header.generated_proofs &&
+      m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·)) then m
+  else
+    let tested : Evidence → Evidence
+      | .proved _ ids => .tested ids none
+      | e => e
+    { m with
+      rows := m.rows.map (·.map fun (g, o, r) =>
+        (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
+      profile := m.profile.map fun p =>
+        { p with exactRuns := none, exactKeys := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+      lift := m.lift.map ({ · with ownVerdict := false })
+      theorems := none }
+
+end Manifest
+
+/-! ## The engines a running checker loads (#5012) -/
+
+/-- The manifests a checker process has loaded, and the engines it refused, each with why. -/
+structure Loaded where
+  manifests : List Manifest := []
+  refused : List (String × String) := []
+
+/-- The loaded engines, as the per-plan answers read them. -/
+def Loaded.engines (l : Loaded) : List LoadedEngine :=
+  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view)⟩)
+
+/-- The loaded engines' tables, beside the built-in ones'. -/
+def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
+
+/-- One text's answer: the engine it names, if it can be read, and its manifest or why not. -/
+structure Loaded.Answer where
+  engine : Option String
+  /-- The manifest as it is used (`Manifest.capped`), and the seal of the file's own contents. -/
+  result : Except String (Manifest × String)
+
+/-- The longest text that is parsed. DuckDB's manifest has about 172 kB. -/
+def Loaded.maxBytes : Nat := 4 * 1024 * 1024
+
+/-- What the served tables put behind an engine's name for a key of its own, beside `-portable`
+(`liftTableJson`), which no name can end with. -/
+def Loaded.suffixes : List String := ["_families", "_renderings", "_asks"]
+
+/-- Why no manifest may be for the engine `name`, or none: `builtin` are sverify's own engines, and
+`keys` the keys that `--lowering-table` has for them and that `--dependencies` has beside them. A
+loaded engine's name is a key of the served tables, so it is none they have, and none they make of
+another engine's name. -/
+def Loaded.taken? (builtin keys : List String) (name : String) : Option String :=
+  let small (c : Char) : Bool := 'a' ≤ c && c ≤ 'z'
+  if builtin.contains name then
+    some s!"header.engine: {name}: an engine of sverify's own, which a manifest doesn't replace"
+  else if !(name.toList.head?.any small && name.all fun c => small c || c.isDigit || c == '_') then
+    some s!"header.engine: {repr name}: a name is lower-case letters, digits and _, from a letter on"
+  else if (["reference", "portable", "core", "substrait"] ++ keys).contains name ||
+      suffixes.any (name.endsWith ·) then
+    some s!"header.engine: {name}: a name sverify keeps"
+  else none
+
+/-- The engine a manifest's text names, read before its checks, so that a refusal can name it. -/
+def Loaded.engineOf (text : String) : Option String := do
+  let j ← (Lean.Json.parse text).toOption
+  ((j.getObjVal? "header").toOption.bind fun h => (h.getObjValAs? String "engine").toOption)
+
+/-- One text, read by the checker of `model` with the engines `builtin` and the tables' `keys`. -/
+def Loaded.answer (model : Option Manifest.Model) (builtin keys : List String) (text : String) :
+    Answer :=
+  if text.utf8ByteSize > maxBytes then
+    { engine := none, result := .error s!"size: {text.utf8ByteSize} bytes, and a manifest has at most {maxBytes}" }
+  else
+    let engine := engineOf text
+    { engine, result := match engine.bind (taken? builtin keys) with
+        | some why => .error why
+        | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
+
+/-- The process's engines after `answers`, and the answers with two for one engine both refused. The
+order of the texts changes nothing but the order of the answers. A refused text for an engine of
+`builtin` leaves that engine as it is, so a request may name it. -/
+def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × Loaded :=
+  let named := answers.filterMap (·.engine)
+  let answers := answers.map fun a => match a.engine with
+    | some n => if (named.filter (· == n)).length > 1 then
+        { a with result := .error s!"header.engine: {n}: {(named.filter (· == n)).length} manifests are for it" }
+      else a
+    | none => a
+  let ms := answers.filterMap fun a => a.result.toOption.map (·.1)
+  let refused := answers.filterMap fun a => match a.engine, a.result with
+    | some n, .error why => if builtin.contains n then none else some (n, why)
+    | _, _ => none
+  (answers, { manifests := ms.mergeSort fun a b => decide (a.header.engine ≤ b.header.engine)
+              refused := refused.eraseDups })
+
+open Lean (Json toJson) in
+def Loaded.Answer.json (a : Answer) : Json :=
+  Json.mkObj [("engine", toJson a.engine), match a.result with
+    | .ok (_, s) => ("seal", toJson s)
+    | .error why => ("refused", toJson why)]
+
+/-! ## What is loaded, and what is refused
+
+The tests below run in every build. One with `check_generated` off rests the engines' entries on
+`sorryAx`, over which `#eval` stops, so they use `#eval!` (#5586). Only proofs are left out there, and
+none of them runs. -/
+
+private def aModel : Manifest.Model := { hash := "0123456789abcdef", sverify := "1.0.0" }
+private def aBuild : Manifest.Build :=
+  { model := some aModel, toolchain := none, generatedProofs := false }
+
+/-- Why the checker of `aModel` refuses `m`, sealed again; empty where it loads. -/
+private def whyNot (m : Manifest) : String :=
+  match Manifest.load m.print.compress (some aModel) fun _ => builtinManifests aBuild with
+  | .ok _ => ""
+  | .error e => e
+
+private def edited (m : Manifest) (rows : ObsTable → ObsTable := id)
+    (choices : List (Option String × String × Choice) → List (Option String × String × Choice) := id) :
+    Manifest :=
+  { m with rows := m.rows.map rows, table := m.table.map fun t => { t with choices := choices t.choices } }
+
+/-- `m` without a proof: each proved row tested, and nothing that names a theorem. -/
+private def withoutProof (m : Manifest) : Manifest :=
+  let tested : Evidence → Evidence
+    | .proved _ ids => .tested (if ids.isEmpty then ["a-fact"] else ids) (some 1)
+    | e => e
+  { m with
+    header := { m.header with model := none }
+    rows := m.rows.map (·.map fun (g, o, r) =>
+      (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
+    profile := m.profile.map fun p =>
+      { p with exactRuns := none, exactKeys := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+    lowering := m.lowering.map ({ · with decisions := [] }), lift := none, theorems := none }
+
+/-- What `whyNot` finds in `m`'s claims alone, without printing, hashing and reading it. -/
+private def whyClaims (m : Manifest) : String := (m.claimProblem? (some aModel)).getD ""
+
+/-- The manifests `ms` whose refusal `why` gives doesn't hold `part` (isn't empty, where `part` is),
+each with what it says. -/
+private def expect (ms : List Manifest) (what : String) (why : Manifest → String) (part : String) :
+    List String :=
+  ms.filterMap fun m =>
+    let got := why m
+    if (if part.isEmpty then got.isEmpty else (got.splitOn part).length > 1) then none
+    else some s!"{what}, {m.header.engine}: expected '{part}', and it says '{got}'"
+
+private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
+  rows.map fun (g, o, r) => (g, o, { r with evidence := e })
+
+-- This repository's engines load, and under another model none does. Without a proof one loads whatever
+-- its model says. What names something unknown, or claims too much, is refused by its key.
+#eval! show IO Unit from do
+  let ms := builtinManifests aBuild
+  let expect := expect ms
+  let wrong := [
+    expect "as printed" (fun m => whyNot m) "",
+    expect "another model" (fun m =>
+        (m.claimProblem? (some { aModel with hash := "fedcba9876543210" })).getD "")
+      "header.model: sverify 1.0.0 (0123456789ab), and this checker's is sverify 1.0.0 (fedcba987654)",
+    expect "no model" (fun m => whyClaims { m with header := { m.header with model := none } })
+      "header.model: no model",
+    expect "a checker without a model" (fun m => (m.claimProblem? none).getD "")
+      "header.model: this checker states no model of its own",
+    expect "no model on either side" (fun m =>
+        ({ m with header := { m.header with model := none } }.claimProblem? none).getD "")
+      "header.model: this checker states no model of its own",
+    expect "names in it without a proof"
+      (fun m => ", ".intercalate ((withoutProof m).cites.map (·.2))) "",
+    expect "without a proof" (fun m => whyNot (withoutProof m)) "",
+    expect "without a proof, from another model" (fun m =>
+      let bare := withoutProof m
+      whyClaims { bare with header := { bare.header with model := some { aModel with hash := "x" } } }) "",
+    expect "an unknown option" (fun m => whyClaims <| edited m
+        ((none, "no_such", { cls := .refines, evidence := .tested ["f"] (some 1) }) :: ·))
+      "rows[0]: no_such: an option this sverify does not know",
+    expect "an unknown group" (fun m => whyClaims <| edited m (choices := ((some "no.group", "overflow", .any) :: ·)))
+      "table.choices[0]: no.group: a group this sverify does not know",
+    expect "an unknown behaviour" (fun m => whyClaims <| edited m (choices := ((none, "overflow", .oneOf ["NO_SUCH"]) :: ·)))
+      "table.choices[0]: NO_SUCH: a behaviour of overflow this sverify does not know",
+    expect "an unknown function" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with missing := ("no_such", []) :: p.missing } })
+      "profile.missing[0]: no_such: a function this sverify does not know",
+    expect "a negative bound" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with elemUlps := ("ln", -1) :: p.elemUlps } })
+      "profile.elemUlps[0]: ln: a negative bound",
+    expect "functions without a bound" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with sameLibm := none, elemUlps := p.elemUlps.filter (·.1 == "logb") } })
+      "profile.elemUlps: no bound for ln, ",
+    expect "an unknown theorem" (fun m => whyClaims <| edited m (evidenceOf (.proved "NoSuchTheorem" [])))
+      "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
+    expect "a setting of an unknown option" (fun m =>
+        let unknown : EngineSetting :=
+          { name := "x", expected := [.flag true], affects := "", options := ["no_such"] }
+        whyClaims { m with settings := some [unknown] })
+      "settings[0]: no_such: an option this sverify does not know",
+    expect "a theorem for the keys of a run that none covers" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with exactRuns := none, exactKeys := some "ContractCheck.keys_polars_runs_exact" } })
+      "profile.exactKeys: ",
+    expect "a range that leaves out a probed version" (fun m => whyClaims
+        { m with header := { m.header with version_range := some ("1", "1.5") } })
+      "header.version_range: ",
+    expect "an untracked row" (fun m => whyClaims <| edited m (evidenceOf (.tested ["f"] none)))
+      "names no issue tracking its proof",
+    expect "a list of unmodelled options" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with «unmodelled» := [("rel.sort", "x")] } })
+      "profile.unmodelled"].flatten
+  unless wrong.isEmpty do throw <| IO.userError ("\n".intercalate wrong)
+
+/-- `m` for an engine from outside. -/
+private def asEngine (name : String) (m : Manifest) : Manifest :=
+  { m with header := { m.header with engine := name }, 
+           lowering := m.lowering.map ({ · with decisions := [] })
+           lift := m.lift.map ({ · with ownVerdict := false }) }
+
+-- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
+-- None replaces an engine of sverify's own, which a request may name as before.
+#guard
+  let ms := builtinManifests aBuild
+  let text (name : String) : String := ((ms.find? (·.header.engine == "polars")).map fun m =>
+    (asEngine name m).print.compress).getD ""
+  let own := ms.map (·.header.engine)
+  let load (ts : List String) : List (Option String × Bool) × List String × List String :=
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["on"]))
+    (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
+  load [text "mydb", "{", text "duckdb", text "other"] ==
+      ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
+        ["mydb", "other"], []) &&
+    load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"]) &&
+    ["on", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
+      (fun n => (load [text n]).1 == [(some n, false)]) &&
+    (load [text "my_db2"]).2.1 == ["my_db2"]
+
+-- The proofs of a manifest from outside count where its build checked the generated ones and states
+-- axioms of sverify's trusted base alone, and otherwise as tests that grant nothing.
+#guard (builtinManifests aBuild).all fun m =>
+  let proved (m : Manifest) : Bool :=
+    m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
+      e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
+  let built (generated_proofs : Bool) (axioms : Option (List String)) : Bool :=
+    proved { m with header := { m.header with generated_proofs, axioms } }.capped
+  proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
+    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
+
+-- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
+-- its theorems is not capped for it.
+#guard floatBoundsAxioms.all ((trustedAxioms.map toString).contains ·)
+
+-- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
+#guard letI := Boxes.Ambient.none
+  let table (e : String) : Option Lean.Json :=
+    ((builtinManifests aBuild).find? (·.header.engine == e)).bind (·.lowering.map (·.tableJson))
+  table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
+
+-- For every function a lowering lists, the printed lowering tells the per-plan answers what the compiled one
+-- tells them, also after the manifest is read back (#5020). No scale past 38 is stated.
+#guard letI := Boxes.Ambient.none
+  let fns := LoweringExport.unFns.map Functions.Ctor.un ++ LoweringExport.binFns.map Functions.Ctor.bin
+  builtinEntries.all fun e =>
+    match e.lowered, (Manifest.ofEntry aBuild e).lowering, (Manifest.decode (Manifest.ofEntry aBuild e).print.compress) with
+    | some l, some printed, .ok read =>
+      let missing (c : Functions.Ctor) := (Manifest.missingReason e.missing c).isSome
+      (fns.all fun c => missing c || (printed.view c == l.lowering.view c &&
+        (read.lowering.bind (·.view c)) == l.lowering.view c)) &&
+      (printed.view (.un (.dround 39))).isNone && fns.any fun c => printed.view.native c
+    | _, _, _ => false
+
+-- A function of the lowering that is unknown is named with its place.
+#guard (builtinManifests aBuild).all fun m =>
+  let j := m.print
+  let l := (j.getObjVal? "lowering").toOption.getD .null
+  match Manifest.decode (j.setObjVal! "lowering" (l.setObjVal! "un"
+      (.arr #[.arr #["noSuch", .null]]))).compress with
+  | .ok _ => false
+  | .error e => e == "lowering.un[0]: \"noSuch\": a function this sverify does not know"
+
+end Substrait

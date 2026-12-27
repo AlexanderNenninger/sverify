@@ -6,12 +6,10 @@ A list of structs reaches the cast through the list's element-wise branch;
 the core's struct kind carries no field names, so a target with the same field
 kinds in another order was read as the identity."""
 
-import pyarrow as pa
 import pytest
 
 import sverify as sv
 
-TY = pa.list_(pa.struct([("a", pa.int32()), ("b", pa.int16())]))
 COLS = {"l": "array<struct<a: int32, b: int16>>"}
 
 

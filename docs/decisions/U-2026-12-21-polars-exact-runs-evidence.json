@@ -11,6 +11,9 @@
   "amends": [
     "U-2026-12-12-native-polars-runs-1-0"
   ],
+  "amended_by": [
+    "U-2026-12-25-exact-runs-at-1-0"
+  ],
   "source": "The maintainer's answer \"A: evidence, in 1.0\" of 2026-12-21 to the theory advisor's question (fable-ruling-478-3811-step2-design.md, amendment G), relayed by the coordinator to the theory advisor.",
   "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. The question put three readings of what #3811 is for in 1.0: (A) evidence, more of Polars's existing runs covered end to end by a theorem, which is what the ordered steps of F478 build; (B) Polars's own behaviour, a request with `semantics=\"polars\"` running with what Polars computes where that differs from the reference, which needs the engine's own verdict to license a run; (C) speed, a run that leaves out guards shown to be unreachable. The maintainer chose A. The question said why it arose: a request with `semantics=\"polars\"` already runs on Polars through the portable route, and the work so far proves that run covered by a theorem for 52 of 137 catalogue plans without changing which reports run, what a run computes or its speed. The link to the entry of 2026-12-12, whose words are reading B, is the theory advisor's: for 1.0 this answer takes its place, and B and C stay as work after 1.0 (F478, amendment H). The maintainer gave no number for enough (U-2026-12-19-native-polars-coverage)."
 }

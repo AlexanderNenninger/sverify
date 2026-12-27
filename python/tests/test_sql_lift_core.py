@@ -227,7 +227,7 @@ def _duckdb_and_lean(query: str, rows: list[tuple]) -> tuple[list | None, list |
     except duckdb.Error:
         expected = None
     plan = json.dumps(lift(query, {"t": ibis.Schema.from_pyarrow(table.schema)}).plan)
-    inlined = json.dumps(slt._typed_inline(json.loads(plan), {"t": rows}, None))
+    inlined = json.dumps(slt._typed_inline(json.loads(plan), {"t": rows}))
     try:
         got: list | None = [r[0] for r in lean_values(inlined)]
     except LeanRaised:
@@ -871,7 +871,7 @@ def test_an_integer_literal_raises_where_duckdb_does(width, template, literal):
         expected = None
     plan = json.dumps(lift(query, {"t": ibis.Schema.from_pyarrow(table.schema)}).plan)
     rows = {"t": [(v,) for v in table.column("v").to_pylist()]}
-    inlined = json.dumps(slt._typed_inline(json.loads(plan), rows, None))
+    inlined = json.dumps(slt._typed_inline(json.loads(plan), rows))
     try:
         got: list | None = [r[0] for r in lean_values(inlined)]
     except LeanRaised:

@@ -82,6 +82,7 @@ from collections.abc import Callable, Collection, Container, Iterable, Iterator,
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import ibis
@@ -90,12 +91,22 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
+from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import _no_profile as _no_profile
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
-from sverify._plugins import SQL_DIALECT, _column_type, _dialect_tables, input_schema
+from sverify._plugins import (
+    SQL_DIALECT,
+    _column_type,
+    _dialect_tables,
+    dialect_semantics,
+    input_schema,
+    lift_sql,
+    plain_tables,
+    sql_front_end,
+)
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
@@ -114,6 +125,7 @@ from sverify.conditions import (
     freeze,
     is_identity,
     q,
+    range_conditions,
     resolve,
 )
 from sverify.conditions import Approx as _Approx
@@ -150,7 +162,6 @@ from sverify.proposers import (
     _text_condition,
 )
 from sverify.report import (
-    _LIFTED,
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
@@ -160,6 +171,7 @@ from sverify.report import (
     TRUNC_HINT,
     WINDOW_DECIMAL_SUM,
     Condition,
+    Confirmation,
     OnInferred,
     Semantics,
     Transform,
@@ -359,6 +371,11 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # Where the plan orders values as the portable profile does and this one doesn't, its
+    # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
+    # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a
+    # comparison alike, never for the order among ties.
+    orders = [{k: v for k, v in o.items() if k != "orders"} for o in unbased if o.get("orders")]
     # The engine's verdict says why a run rests on tests, the translated route's reason at
     # first: a native run's is the profile's own (ruling 527, R7).
     engines = dict(out.get("engines") or {})
@@ -375,6 +392,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         "keys": keys,
         "profile": semantics,
         "meaning": {**meaning, "portable": portable},
+        **({"transfer": {"ok": False, "failures": orders}} if orders else {}),
     }
 
 
@@ -402,9 +420,15 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"`, DuckDB's (through its
-    lift) and each installed profile."""
-    return (*_LIFTED, *sorted(_profile_requests() - set(_LIFTED)))
+    """The semantics `verify` takes: `"portable"` and each installed engine
+    profile. DuckDB's is one of them, though the checker knows it without the
+    package, which holds what the profile refuses (#6015)."""
+    from sverify import _plugins
+
+    return (
+        "portable",
+        *sorted(e for e, p in _plugins.plugins().items() if p.profile is not None),
+    )
 
 
 def _checked_semantics(semantics: str) -> Semantics:
@@ -618,6 +642,9 @@ def _raised(found: Sequence[dict], names: Sequence[str]) -> tuple[str, ...]:
     return tuple(f"{r['kind']} in `{re.sub(r'\$(\d+)', name, r['expr'])}`" for r in found)
 
 
+NO_BOUND = "sverify found no bound on an input column that rules it out"
+
+
 def _why_hint(why: str, show: Callable[[str], str]) -> str:
     """Why no bound on an input column rules an issue out, from the
     inference's reason (`analysis/Sverify/Analysis/Infer.lean`), in the user's terms."""
@@ -636,7 +663,46 @@ def _why_hint(why: str, show: Callable[[str], str]) -> str:
     m = re.fullmatch(r"(it divides by|it reads|its base is) (.+)(, which .*)", why)
     if m:
         why = f"{m[1]} `{show(m[2])}`{m[3]}"
-    return f"sverify found no bound on an input column that rules it out: {why}"
+    return f"{NO_BOUND}: {why}"
+
+
+_NARROW = {8: "TINYINT", 16: "SMALLINT", 32: "INTEGER"}
+
+
+def _narrow_range(kind: str, expr: str) -> tuple[str, int, int] | None:
+    """The integer type narrower than 64 bits that `expr` casts to (Lean's `INT16(…)`)
+    and its range, for a value that may leave it; None for any other issue."""
+    m = re.match(r"INT(8|16|32)\(", expr) if kind == "cast out of range" else None
+    if m is None:
+        return None
+    end = 2 ** (int(m[1]) - 1)
+    return _NARROW[int(m[1])], -end, end - 1
+
+
+def _decimal_most(expr: str) -> int | None:
+    """The largest whole number of the decimal type that `expr` casts a double to (Lean's
+    `TO_DECIMAL_p_s(…)`), None for any other expression."""
+    m = re.match(r"TO_DECIMAL_(\d+)_(\d+)\(", expr)
+    return None if m is None else 10 ** (int(m[1]) - int(m[2])) - 1
+
+
+def _narrow_hint(narrow: tuple[str, int, int], state: str | None, element: bool = False) -> str:
+    """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
+    `state` is the bound to state where the inference or a guess names one. A list's
+    `element` has none."""
+    name, lo, hi = narrow
+    state = state or "state a bound in `requires` that keeps it inside"
+    ways = (
+        "cast to a wider type (`requires` bounds columns, not the elements of a list)"
+        if element
+        else f"{state}, or cast to a wider type that the bound fits"
+    )
+    return (
+        f"the value may leave {name} ({lo} to {hi}): {ways}. "
+        f"To keep {'elements' if element else 'rows'} outside the range, give them NULL with "
+        f"`CASE WHEN x BETWEEN {lo} AND {hi} THEN … END`, or clamp them with "
+        f"`least(greatest(x, {lo}), {hi})`, which also turns NULL into {lo}"
+    )
 
 
 def _hint(
@@ -898,7 +964,8 @@ def verify(
             transforms; an Ibis expression's own tables are found from it.
         dialect: The dialect of a SQL query, and of the type names in its
             `tables`, as `sverify.sql(dialect=)` takes it: `"duckdb"` (the
-            default), or `"spark"` with sverify-spark. The report is
+            default), `"spark"` with sverify-spark, or `"snowflake"` with
+            sverify-snowflake. The report is
             the one `sv.sql(query, dialect=..., tables=...)` gives over those
             tables. A SQL condition in `requires` or `ensures` stays
             DuckDB's SQL: it states a fact about data, and means the same
@@ -1000,12 +1067,14 @@ def verify(
             raise TypeError("a Query brings its own tables from the events; give no tables=")
         query, dialect, tables = query._for_verify()
     transform = query
+    enums: dict[str, list[str]] = {}
     if isinstance(transform, str):
         if params:
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
         tables = _dialect_tables(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
+        tables, enums = _enums_as_text(transform, tables, dialect, semantics or "portable")
         if dialect != SQL_DIALECT:
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
@@ -1029,6 +1098,8 @@ def verify(
         inputs += [t for t in leaf_tables(transform) if t not in inputs]
     if semantics is None:
         semantics = _expr_semantics(transform)
+    # Before anything reads what the engine's package says of its profile.
+    semantics = _checked_semantics(semantics)
     # The run's environment values, read from the context source (D80).
     # An `ibis.param` left unbound is an unknown of its type, read from the
     # context too: a run binds it (ruling 434).
@@ -1051,11 +1122,14 @@ def verify(
         for d in expand_keys([c])
         if not isinstance(d, _observation.Lenses)
     ]
-    if not isinstance(transform, str):
-        # A function is read once, here, over its table's schema: the proof
-        # and every later check state that value (#4325).
-        leaves = leaf_tables(transform)
-        by_input = {t: [freeze(c, leaves.get(t), t) for c in cs] for t, cs in by_input.items()}
+    # A function is read once, here, over its table's schema: the proof
+    # and every later check state that value (#4325).
+    declared = (
+        {t: input_schema(s) for t, s in (tables or {}).items()}
+        if isinstance(transform, str)
+        else leaf_tables(transform)
+    )
+    by_input = {t: [freeze(c, declared.get(t), t) for c in cs] for t, cs in by_input.items()}
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
@@ -1073,15 +1147,39 @@ def verify(
             counterexamples=_counterexamples(counterexamples),
             params=bound,
             infer=on_inferred != "off",
-            semantics=_checked_semantics(semantics),
+            semantics=semantics,
             on_inferred=on_inferred,
         )
     except _ConditionError as e:
         raise e._placed(req_origin, ens_origin) from e.__cause__
+    report._enums = enums
     if context is not None:
         report._context = context.to_pyarrow()
         report._unbound = unbound
     return report
+
+
+def _enums_as_text(
+    query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: str
+) -> tuple[dict[str, ir.Table], dict[str, list[str]]]:
+    """The input tables of `query` with each `ENUM` column as the text a plan holds,
+    where the query orders none, and the names of those columns by table. The lift
+    reads them marked once, to refuse one that does (#5377); every plan is of the text."""
+    from sverify._enums import holds_enum
+    from sverify.ibis_substrait.prune import drop_unmentioned, sql_mentions
+
+    enums = {
+        n: columns
+        for n, table in tables.items()
+        if (columns := [c for c, t in table.schema().items() if holds_enum(t)])
+    }
+    if enums:
+        # A semantics that the dialect does not have is refused after this.
+        known = semantics in dialect_semantics(sql_front_end(dialect)[0])
+        read = tables_read_of(query, {n: t.schema() for n, t in tables.items()}, dialect)
+        schemas = drop_unmentioned(read, sql_mentions(query))
+        lift_sql(dialect, query, schemas, semantics if known else "portable")
+    return plain_tables(tables), enums
 
 
 def _sql_over(
@@ -1395,6 +1493,12 @@ def _infer_bounds(
     semantics: Semantics,
     observed: _observation.Lenses | None = None,
 ) -> Report:
+    # The hints' proofs run when a report is first read (`_confirm_hints`), with
+    # what held now, not what the caller has changed since.
+    tables = dict(tables) if tables is not None else None
+    ensures = list(ensures)
+    params = list(params)
+
     def once(reqs: Mapping[str, Sequence[Condition]], n: int, later: list | None = None):
         return _verify_once(
             transform, reqs, ensures, tables, n, params, inputs, semantics, observed, later=later
@@ -1532,27 +1636,39 @@ def _null_preconditions(
 
 
 def _confirm_hints(report: Report, requires, once) -> Report:
-    """`report` with only the hints a proof confirms (#688): each possible
+    """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
     them added to `requires` (and to what was inferred), and its hint is
-    dropped if the error remains."""
-    tried: dict[str, set[tuple[str, str]]] = {}
-    issues = []
-    for i in report.issues:
-        if i.suggested_requires:
+    dropped if the error remains. The proofs, one for each distinct hint, run
+    when a hint is first read (`Confirmation`): a verdict, a digest and
+    `contract_json` read none, so a caller that only reads those pays nothing."""
+    inferred = {t: list(cs) for t, cs in report._inferred.items()}
+    requires = {t: list(cs) for t, cs in requires.items()}
+
+    def refuted(issues: Sequence[Issue]) -> set[int]:
+        tried: dict[str, set[tuple[str, str]]] = {}
+        out = set()
+        for k, i in enumerate(issues):
             key = repr(
                 sorted((t, sorted(_label(c) for c in cs)) for t, cs in i.suggested_requires.items())
             )
             if key not in tried:
-                widened = _widen(requires, report._inferred, i.suggested_requires)
+                widened = _widen(requires, inferred, i.suggested_requires)
                 again = once(widened, 0)[0]
                 tried[key] = {(j.kind, j.expr) for j in again.issues if j.error}
             if (i.kind, i.expr) in tried[key]:
-                i = replace(
-                    i, hint=i.unconfirmed, suggested_requires={}, unconfirmed=None, needs=[]
-                )
+                out.add(k)
+        return out
+
+    pending = Confirmation(refuted, _proof_env.snapshot())
+    issues, held = [], []
+    for i in report.issues:
+        if i.suggested_requires:
+            i = replace(i, _pending=pending)  # reading its advice now would run the proofs
+            held.append(i)
         issues.append(i)
-    return replace(report, issues=issues)
+    pending.issues = held
+    return replace(report, issues=issues) if held else report
 
 
 def _key_sources(
@@ -1825,14 +1941,15 @@ def _prove_once(
 
     differences: dict[DialectDifference, None] = {}
 
-    def plan(query: Transform, where: str = "the query") -> Any:
-        text, found = plan_and_differences(sql_schemas, query, lift(query))
+    def plan(query: Transform, where: str = "the query", under: Semantics | None = None) -> Any:
+        under = under or lift(query)
+        text, found = plan_and_differences(sql_schemas, query, under)
         differences.update(dict.fromkeys(replace(d, where=where) for d in found))
         out = json.loads(text)
         # A plan the profile it is verified under refuses (`Profile.refuse_plan`).
         from sverify import _plugins
 
-        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse_plan:
+        if (p := _plugins.need(under)) is not None and p.profile and p.profile.refuse_plan:
             p.profile.refuse_plan(out)
         return out
 
@@ -1856,7 +1973,7 @@ def _prove_once(
             inputs,
             names,
             sql_model_schema(transform, schemas, semantics),
-            "duckdb",
+            SQL_DIALECT,
             semantics,
         ).to_expr()
 
@@ -1884,7 +2001,10 @@ def _prove_once(
         #4935)."""
         side: Literal["requires", "ensures"] = "ensures" if t is None else "requires"
         try:
-            return plan(condition_query(table, c, lift(c)), f"the {side} condition {_label(c)}")
+            # An inferred bound is read as its SQL would be.
+            under = lift(c) if isinstance(c, Inferred) else None
+            query = condition_query(table, c, lift(c))
+            return plan(query, f"the {side} condition {_label(c)}", under)
         except _Unsupported as e:
             err = e
         except IbisError as e:  # the condition does not type-check (#687)
@@ -2045,10 +2165,7 @@ def _prove_once(
         # the engine runs its own semantics natively (ruling 308, V1).
         semantics = "portable"
     elif semantics in _profile_requests() and out.get("profile") != semantics:
-        raise ValueError(
-            f'the checker in use has no profile "{semantics}": install the package that '
-            "registers it (sverify.engines), or set SVERIFY_CHECKER to a checker built with it"
-        )
+        raise _no_profile(semantics)
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
     result = _result_schema(transform, schemas, semantics)
@@ -2210,7 +2327,7 @@ def _prove_once(
             needs=lambda b: INFER.conditions(b["needs"], schemas),
             column=lambda e: _sum_column(transform, e),
             shown=shown,
-            guess=lambda e: _guess_bounds(e, schemas, assumable, dialect),
+            guess=lambda e, most: _guess_bounds(e, schemas, assumable, dialect, most),
             dialect=dialect,
             finite=lambda e: _finite_bounds(e, schemas, assumable, dialect),
             partial=_partial_sums_of(transform),
@@ -2240,7 +2357,7 @@ def _prove_once(
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
         from sverify import _plugins
 
-        plugin = _plugins.plugins().get(semantics)
+        plugin = _plugins.need(semantics)
         if plugin is None or plugin.profile is None or not plugin.profile.floor_division:
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)
@@ -2351,11 +2468,15 @@ def _finite_bounds(
 
 
 def _guess_bounds(
-    shown: str, schemas: Mapping[str, ibis.Schema], assumable: Container[str], dialect: str
+    shown: str,
+    schemas: Mapping[str, ibis.Schema],
+    assumable: Container[str],
+    dialect: str,
+    most: int | None = None,
 ) -> dict[str, list[Condition]]:
     """Bounds on the input columns an expression names, wide enough for
     most data: timestamps and dates in [1900, 2200), integers within ±10⁹,
-    doubles and decimals within ±10⁶.
+    doubles and decimals within ±10⁶, and numbers within ±`most` where given.
     A hint proposes them only where a proof confirms they rule its issue
     out (`_confirm_hints`, #688)."""
     names = set(re.findall(r"(?<![\w.'\"])([A-Za-z_]\w*)\b(?!\s*\()", shown))
@@ -2385,17 +2506,12 @@ def _guess_bounds(
                     if dialect == "ibis"
                     else [f"{q} >= {sql} '1900-01-01'", f"{q} < {sql} '2200-01-01'"]
                 )
-            elif dtype.is_integer():
+            elif dtype.is_numeric():
+                end = min(10**9 if dtype.is_integer() else 10**6, most or 10**9)
                 conds = (
-                    [getattr(ibis._, col) >= -1_000_000_000, getattr(ibis._, col) <= 1_000_000_000]
+                    [getattr(ibis._, col) >= -end, getattr(ibis._, col) <= end]
                     if dialect == "ibis"
-                    else [f"{q} >= -1000000000", f"{q} <= 1000000000"]
-                )
-            elif dtype.is_floating() or dtype.is_decimal():
-                conds = (
-                    [getattr(ibis._, col) >= -1_000_000, getattr(ibis._, col) <= 1_000_000]
-                    if dialect == "ibis"
-                    else [f"{q} >= -1000000", f"{q} <= 1000000"]
+                    else [f"{q} >= -{end}", f"{q} <= {end}"]
                 )
             else:
                 continue
@@ -2440,7 +2556,7 @@ def _issues(
     needs: Callable[[dict], Mapping[str, Sequence[Inferred]]],
     column: Callable[[str], str | None],
     shown: Callable[..., str | None],
-    guess: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
+    guess: Callable[[str, int | None], dict[str, list[Condition]]] = lambda e, most: {},
     dialect: str = "ibis",
     finite: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
     partial: PartialSums | None = None,
@@ -2451,16 +2567,20 @@ def _issues(
     branches of the portable profile's form of a floor division (`_user_text.fold`),
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
-    its cause (`_partial_sum`)."""
-    from sverify._user_text import fold
+    its cause (`_partial_sum`). `Issue.expr` stays the checker's text, by which
+    a refresh finds the issue's check; what is shown names a list's element."""
+    from sverify._user_text import fold, past_lambdas
 
-    groups: dict[tuple[str, str], list[dict]] = {}
-    for kind in dict.fromkeys(i["kind"] for i in raw):
-        members = [i for i in raw if i["kind"] == kind]
+    groups: dict[tuple[str, int, str], list[dict]] = {}
+    # `$0` is another value under a lambda than outside it.
+    places = [(i["kind"], i["bound"]["lambdas"] if i["bound"] else 0) for i in raw]
+    for place in dict.fromkeys(places):
+        members = [i for i, p in zip(raw, places, strict=True) if p == place]
         for i, key in zip(members, fold([i["expr"] for i in members], floor), strict=True):
-            groups.setdefault((kind, key), []).append(i)
+            groups.setdefault((*place, key), []).append(i)
     out = []
-    for (kind, expr), members in groups.items():
+    for (kind, lambdas, key), members in groups.items():
+        expr = past_lambdas(key, lambdas)
         # An assumed issue is ruled out by a precondition as an error is
         # (`Issue.assumed`): inferred, and checked on the data while the job
         # runs where the bounds do not prove it.
@@ -2481,22 +2601,23 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        named_as = expr
-        if m := re.fullmatch(r"TO_DECIMAL_(\d+)\(.*\)", expr):
-            # A double's cast to a decimal: the precision is the cast's
-            # around it, `DECIMAL_p_s(TO_DECIMAL_s(x))`.
-            outer = re.compile(rf"DECIMAL_(\d+)_{m[1]}\({re.escape(expr)}\)")
-            if found := next((x for i in raw if (x := outer.search(i["expr"]))), None):
-                named_as = found[0]
-        user = shown(named_as, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
+        narrow = None if constant or not error else _narrow_range(kind, expr)
+        if narrow and text and bound:
+            if bound["why"] is None:
+                text = _narrow_hint(narrow, text)
+            elif text.startswith(NO_BOUND):
+                text = _narrow_hint(narrow, None, element=bool(bound.get("lambdas")))
         # The inference does not reach the columns (a window's value, a cast):
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).
         guessed = (
-            guess(user) if error and not constant and bound and bound.get("why") and user else {}
+            guess(user, narrow[2] if narrow else _decimal_most(expr))
+            if error and not constant and bound and bound.get("why") and user
+            else {}
         )
         if not guessed and error and not constant and kind == "domain error" and user:
             # `sum(x)` is NaN where x holds both +inf and -inf: finite bounds
@@ -2512,17 +2633,19 @@ def _issues(
                 )
                 + " (or tighter bounds your data keeps)"
             )
+            if narrow:
+                text = _narrow_hint(narrow, text.removeprefix("bound the columns it reads: "))
         out.append(
             _Issue(
                 kind,
-                expr,
+                key,
                 error,
                 text,
                 column(expr) if kind == SUM_OVERFLOW else None,
                 constant,
                 any(i.get("under_and_or", False) for i in members),
                 tuple(_label(c) for cs in code.values() for c in cs) if not fallback else (),
-                user,
+                user or (expr if lambdas else None),
                 # The inference's preconditions, as data; a guess is not one.
                 [_needed(t, c, dialect) for t, cs in code.items() for c in cs]
                 if error and not fallback
@@ -2530,6 +2653,10 @@ def _issues(
                 suggested_requires={t: list(cs) for t, cs in code.items()} if error else {},
                 unconfirmed=fallback,
                 assumed=assumed,
+                # The expression rests on the assumed issue where each member does.
+                _rests_on=members[0]["rests_on"]
+                if len({i["rests_on"] for i in members}) == 1
+                else None,
             )
         )
     return out
@@ -3083,6 +3210,42 @@ def _nested_calendar(t: dt.DataType) -> bool:
     return any(_calendar_typed(k) or _nested_calendar(k) for k in kids)
 
 
+def _read_type(op: Any, col: str) -> dt.DataType | None:
+    """The type that holds every value of the column `col` of the relation `op`, where each
+    is one of a table's column, as it is there; None for a computed column, or where unsure."""
+    from sverify.ibis_substrait._base import AsIbis
+
+    match op:
+        case ops.UnboundTable() | ops.DatabaseTable() | ops.InMemoryTable():
+            return op.schema[col].copy(nullable=True)
+        case (
+            ops.Filter()
+            | ops.Sort()
+            | ops.Limit()
+            | ops.Distinct()
+            | ops.DropColumns()
+            | ops.DropNull()
+            | ops.Sample()
+            | ops.Reference()
+        ):
+            return _read_type(op.parent, col)
+        case ops.Union():
+            left, right = _read_type(op.left, col), _read_type(op.right, col)
+            if isinstance(left, dt.Decimal) and isinstance(right, dt.Decimal):
+                if left.scale != right.scale or None in (left.precision, right.precision):
+                    return None
+                return max(left, right, key=lambda t: t.precision or 0)
+            return left if left == right else None
+        case ops.Intersection() | ops.Difference():
+            return _read_type(op.left, col)
+        case ops.Project() | ops.JoinChain() | ops.Aggregate():
+            value: Any = dict(op.values)[col]  # type: ignore[call-overload]
+            if isinstance(value, (ops.First, ops.Last, ops.Arbitrary, ops.Min, ops.Max, AsIbis)):
+                value = value.arg
+            return _read_type(value.rel, value.name) if isinstance(value, ops.Field) else None
+    return None
+
+
 def _passes_through(table: ir.Table, col: str) -> bool:
     """Whether `col` of `table` is a column read as it is, through projections
     and operations that only keep, drop or order rows; False where unsure."""
@@ -3353,6 +3516,11 @@ class CompositionError(_VerificationError):
         )
 
 
+#: The range a step hands on for an integer of 64 bits: half of the type's, so that twice the
+#: value and one more fit. #5720 replaces it: the checker then hands on the ranges it proves.
+_NO_OVERFLOW = (-(2**62), 2**62 - 1)
+
+
 @dataclass(frozen=True)
 class Provenance:
     """How a contracted result was made, kept so that a later contracted
@@ -3403,6 +3571,45 @@ class Provenance:
     """The provenances of the contracted inputs computed in the same
     expression (not tables): an incremental view checks their reports too
     (`IncrementalView.assumed`, ruling 483 C4)."""
+
+    @cached_property
+    def ranges(self) -> dict[str, tuple[int, int]]:
+        """What the next step may assume of the integers, by column: the range of Ibis's type where
+        the plan's is wider, else `_NO_OVERFLOW`, or nothing. The checker proves each as it proves
+        an `ensures`. Without one, `year() + 1` in the next step might overflow: the checker types
+        an integer that it computes as 64 bits (#5685)."""
+        if not self.report._proved:
+            return {}
+        held = self.report.output
+        ints: dict[str, tuple[Any, Any]] = {
+            c: (t, held[c])
+            for c, t in self.body.schema().items()
+            if t.is_integer() and c in held and held[c].is_integer()
+        }
+        out = self._proved_ranges(
+            {
+                c: (t.bounds.lower, t.bounds.upper)
+                for c, (t, h) in ints.items()
+                if t.nbytes < h.nbytes
+            }
+        )
+        wide = {c: _NO_OVERFLOW for c, (_, h) in ints.items() if h.nbytes == 8 and c not in out}
+        return out | self._proved_ranges(wide)
+
+    def _proved_ranges(self, asked: dict[str, tuple[int, int]]) -> dict[str, tuple[int, int]]:
+        conds = range_conditions(asked)
+        if not conds:
+            return {}
+        report = self.transform._verify(
+            self.body, self.assumptions, conds, "ranges", counterexamples=0
+        )
+        kept = [report._holds(e) for _, e in _paired(conds, report)]
+        return {c: b for (c, b), ok in zip(asked.items(), kept, strict=True) if ok}
+
+    @property
+    def handed_on(self) -> list[Condition]:
+        """The conditions the next step may assume: `guarantees` and `ranges`."""
+        return [*self.guarantees, *range_conditions(self.ranges)]
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3495,11 +3702,13 @@ class _Abstraction:
     external: dict[str, list[Condition]]
     unproved_links: list[str]
     policies: Policies = field(default_factory=dict)
-    schema: ibis.Schema | None = None
-    """The input's schema for its placeholder, where `_link` proved it."""
+    output: Mapping[str, Any] | None = None
+    """The input's column types for its placeholder, where `_link` proved them."""
     replaced: tuple[Node, ...] = ()
     """The operations replaced by placeholder tables, also one that `body`
     doesn't seem to read: a step in SQL may."""
+    ranges: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
+    """`Provenance.ranges` of the contracted results, by placeholder."""
 
 
 def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
@@ -3511,12 +3720,28 @@ def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
     )
 
 
-def _placeholder_schema(op: Node) -> ibis.Schema:
-    """The schema of the placeholder of a contracted result: its proof's
-    output types."""
-    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+def step_table(name: str, seen: ibis.Schema, output: Mapping[str, Any]) -> ir.Table:
+    """The table `name` that stands for a step's result, whose columns an expression sees at
+    the types `seen`. It declares the types the step's plan gives (`output`, a
+    `Report.output`), so a proof over it assumes no more than the step's values keep: Ibis
+    types a product of decimals with too few places, and `p < 0.01` proved `p <= 0` of a
+    `p` of 0.0005 (#5685)."""
+    from sverify.ibis_substrait._base import AsIbis
+
+    seen = _as_proved(seen, output)
+    held = {c: output.get(c, t).copy(nullable=t.nullable) for c, t in seen.items()}
+    table = ibis.table(held, name=name)
+    moved = {c: AsIbis(table[c].op(), t).to_expr() for c, t in seen.items() if held[c] != t}  # type: ignore[abstract]
+    return table.mutate(**moved) if moved else table
+
+
+def _placeholder(op: Node, name: str, output: Mapping[str, Any] | None) -> Node:
+    """The placeholder `name` of the step `op`, by its proof's output types."""
     prov = _lookup(op)
-    return schema if prov is None else _as_proved(schema, prov.report.output)
+    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+    if output is None and prov is None:
+        return ibis.table(schema, name=name).op()
+    return step_table(name, schema, prov.report.output if output is None else output).op()  # type: ignore[union-attr]
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3530,11 +3755,11 @@ def _abstract(
     expr: ir.Table,
     placeholders: Mapping[Node, tuple[str, list[Condition]]] | None = None,
     taken: set[str] | None = None,
-    schemas: Mapping[Node, ibis.Schema] | None = None,
+    outputs: Mapping[Node, Mapping[str, Any]] | None = None,
 ) -> _Abstraction:
     """Replace `placeholders` (op -> table name and its assumptions) and every
     other contracted result inside `expr` by placeholder tables, of the
-    `schemas` given or their proofs' output types."""
+    types of the `outputs` given or their own proofs'."""
     placeholders = dict(placeholders or {})
     given = set(placeholders)
     taken = set(leaf_tables(expr)) | {n for n, _ in placeholders.values()} | (taken or set())
@@ -3543,9 +3768,9 @@ def _abstract(
         if prov is not None and op not in placeholders and op is not expr.op():
             name = fresh(prov.transform.name, taken)
             taken.add(name)
-            placeholders[op] = (name, list(prov.guarantees))
+            placeholders[op] = (name, prov.handed_on)
     mapping: dict[Node, Node] = {
-        op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
+        op: _placeholder(op, name, (outputs or {}).get(op))
         for op, (name, _) in placeholders.items()
     }
     root = expr.op()
@@ -3555,6 +3780,8 @@ def _abstract(
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
+        if name in used and (made := _lookup(op)) and made.ranges:
+            out.ranges[name] = made.ranges
         if name in used and op not in given and (prov := _lookup(op)):
             _merge(out.external, prov.external)
             _merge_policies(out.policies, prov.policies)
@@ -3899,7 +4126,7 @@ class ContractedTransform:
                 list(prov.unproved_links) + _checked_links(prov),
                 prov.policies,
             )
-            known = list(prov.guarantees)
+            known = prov.handed_on
         else:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
@@ -3932,7 +4159,10 @@ class ContractedTransform:
         )
         # A plain expression's placeholder is non-NULL where its plan is
         # proved so, never by Ibis's type alone (#4326).
-        typed = prov is None and any(not t.nullable for t in value.schema().values())
+        # Its types are its plan's too, wherever it computes one (#5685).
+        typed = prov is None and any(
+            not t.nullable or not _passes_through(inner.body, c) for c, t in value.schema().items()
+        )
         if not needed and not typed:
             return out
         # Proved under the producer's observation: what it ignores of its
@@ -3949,12 +4179,19 @@ class ContractedTransform:
                 counterexamples=counterexamples,
             )
         except _Unsupported:
-            if needed:
+            # sverify can't read the expression, a call of `hash()` say. Its types are
+            # then Ibis's, except a decimal's, which may be too small (#5685).
+            decimals = {
+                c: _read_type(inner.body.op(), c)
+                for c, t in value.schema().items()
+                if "decimal" in str(t)
+            }
+            if needed or None in decimals.values():
                 raise
-            out.schema = _as_proved(value.schema(), {})
+            out.output = decimals
             return out
         if prov is None:
-            out.schema = _as_proved(value.schema(), report.output)
+            out.output = report.output
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
         unproved = [c for c, e in _paired(needed, report) if not report._holds(e)]
@@ -3969,7 +4206,8 @@ class ContractedTransform:
         error = CompositionError(
             report, self.name, param, prov.transform.name, [_label(c) for c in known]
         )
-        if cols := [c for c, cond in calendar.items() if cond in unproved]:
+        failed = {condition_key(c) for c in unproved}  # `==` of two Ibis conditions is no bool
+        if cols := [c for c, cond in calendar.items() if condition_key(cond) in failed]:
             error.args = (
                 f"{error}. For {', '.join(cols)}: that is {CALENDAR}, "
                 "which a computed one may leave",
@@ -4194,7 +4432,7 @@ class ContractedTransform:
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.
-        ensures = [freeze(c, result.schema(), "t") for c in self.ensures]
+        ensures = [freeze(c, result.schema(), None) for c in self.ensures]
         placeholders: dict[Node, tuple[str, list[Condition]]] = {}
         base: dict[str, list[Condition]] = {}
         bound_inputs: dict[str, tuple[str, ir.Table]] = {}
@@ -4207,7 +4445,7 @@ class ContractedTransform:
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
         # The bound base inputs to check on the data once the proof is in.
         on_data: list[tuple[ir.Table, str, list[Condition]]] = []
-        schemas: dict[Node, ibis.Schema] = {}
+        outputs: dict[Node, Mapping[str, Any]] = {}
         taken = set(leaf_tables(result))
         for param, value in self._table_inputs(inputs):
             op = value.op()
@@ -4226,8 +4464,8 @@ class ContractedTransform:
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
-            if link.schema is not None:
-                schemas[op] = link.schema
+            if link.output is not None:
+                outputs[op] = link.output
             if op in placeholders:  # the same input under two parameters
                 name, assumed = placeholders[op]
                 _merge({name: assumed}, {name: link.assumptions[param]})
@@ -4239,16 +4477,18 @@ class ContractedTransform:
                 table_params[name] = param
                 if prov is None:
                     plain[name] = (param, value)
-        abstraction = _abstract(result, placeholders, taken, schemas)
+        abstraction = _abstract(result, placeholders, taken, outputs)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
-        # A `references()` target the transform takes but does not read.
+        # A table the transform takes but does not read, that a `references()`
+        # names or that has a precondition of its own (#6013).
         read = leaf_tables(abstraction.body)
-        targets = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named = {c.table for cs in assumptions.values() for c in cs if isinstance(c, _References)}
+        named |= {t for t, cs in assumptions.items() if cs}
         unread = {
             t: value.schema()
             for t, (_, value) in bound_inputs.items()
-            if t in targets and t not in read
+            if t in named and t not in read
         }
         report = self.report = self._verify(
             abstraction.body,
@@ -4291,6 +4531,7 @@ class ContractedTransform:
                 _context=report._context or _context_of(abstraction.body),
                 preconditions=found or report.preconditions,
                 _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+                _handed_on=abstraction.ranges,
             ),
             result,
         )

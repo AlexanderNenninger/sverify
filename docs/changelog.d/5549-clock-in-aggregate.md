@@ -1,0 +1,3 @@
+### SQL: `current_date` and subqueries beside `GROUP BY`
+
+`verify` reads `count(CASE WHEN due < current_date THEN 1 END)`, in DuckDB SQL and Spark SQL. It was refused as a nested aggregate, as was every scalar subquery in an aggregate's argument, such as `count(CASE WHEN x > (SELECT max(y) FROM u) THEN 1 END)`. The clock and subqueries are read in a `GROUP BY` key too, `GROUP BY due < current_date`, and in DuckDB SQL in an aggregate's `FILTER`. Spark SQL's refusals of a timestamp beside one with a time zone now name what Spark has, `current_date()` and `now()`, in place of DuckDB's `AT TIME ZONE` ([#5549](https://github.com/AlexanderNenninger/sverify/issues/5549)).

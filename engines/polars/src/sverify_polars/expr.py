@@ -29,6 +29,7 @@ from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     DECIMAL_MOD_38,
     mod_digits,
+    stop_message,
 )
 
 try:
@@ -446,7 +447,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
         # Structs of one shape: a table's field names win over `f0`, `f1`, ….
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
-        # One scale: the larger precision holds both (`Parse.decimalPassThrough`).
+        # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
     raise Unsupported(f"{what} of {a} and {b}")
 
@@ -664,13 +665,17 @@ MIN_NORMAL = 2.0**-1022
 
 
 def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
-    """Division of doubles, Polars's own. Where the divisor is a constant
-    (a literal, or a column made from one), Polars multiplies by its
-    reciprocal (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
-    `0.9999999999999999`. The portable profile's division is `approx` there, within
-    2 ulps per division, given a divisor that is not subnormal
-    (`subnormal_divisor`, checked on the data)."""
-    return x / y
+    """`x / y` of doubles, as IEEE divides. By a divisor held as one value (a
+    literal, a column made from one, or the size of a window's only
+    partition, #6039) Polars multiplies by its reciprocal
+    (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
+    `0.9999999999999999`, and a quotient past the largest double can stay
+    finite, which hides the overflow (#5996). A plan doesn't show how a column
+    is held, so the divisor always gets a factor of the dividend's length,
+    1.0 wherever `x` has a value: Polars then divides row by row
+    (polars-exact-division). Read a check of the divisor from `y` itself: the
+    product is `0.0 * y` where `x` is NULL."""
+    return x / (y * (1.0 - x.is_null().cast(pl.Float64)))
 
 
 def subnormal_divisor(y: pl.Expr) -> pl.Expr:
@@ -1654,7 +1659,8 @@ class Exprs:
     @staticmethod
     def double_to_decimal(v: Val, p: int, s: int) -> Val:
         """`FloatCode.toDecimal?`: `x · 10ˢ` rounded to a double, then to an
-        integer half away from zero; NaN and ±∞ fail (`badCast`). Polars rounds
+        integer half away from zero; NaN, ±∞ and a result of `10ᵖ` or more, as a
+        number or as a double, fail (`badCast`). Polars rounds
         the product half to even (polars-decimal-casts). Past `10²²` the double
         `10ˢ` is inexact and Polars's product rounds twice."""
         if s > 22:
@@ -1666,10 +1672,12 @@ class Exprs:
         y = x * (10.0**s)
         fails = ~y.is_finite()
         r = shims.round_half_away(pl.when(fails).then(0.0).otherwise(y))
-        # Past 2¹²⁷ it has more than 38 digits; the cast to `Int128` would fail.
-        big = r.abs() >= 2.0**127
+        # At 38 digits the double nearest 10ᵖ is below it (ruling 546). `10.0**p` need not be
+        # that double on every platform.
+        big = r.abs() >= float(10**p)
         u = pl.when(big).then(0.0).otherwise(r).cast(pl.Int128)
-        out = fit_decimal(u, p, s, f"CAST to DECIMAL({p}, {s})", v, bad=big & ~fails)
+        what = f"CAST to DECIMAL({p}, {s})"
+        out = fit_decimal(u, p, s, what, v, bad=big & ~fails, kind=BadCast)
         bad = issue(fails, BadCast, "cannot cast NaN or infinity to a decimal")
         value = pl.when(fails).then(None).otherwise(out.expr)
         return Val(value, out.dtype, (*out.issues, bad))
@@ -1704,8 +1712,8 @@ class Exprs:
     def raise_guard(self, arg_js: list[dict]) -> Val:
         """`sverify_raise(dep, message)`: NULL, and an issue on every row where
         the call is evaluated (`Profile.reference.un (.raise m)`); an enclosing
-        `CASE` restricts it to the rows that take its branch. Only the integer
-        `%` guard is listed (`EnginePlugin.guards`, #2058)."""
+        `CASE` restricts it to the rows that take its branch. The guards of the
+        integer `%` and of a RANGE frame are listed (`EngineEntry.guards`)."""
         dep = self(arg_js[0])
         msg = arg_js[1].get("literal", {}).get("string", "")
         # A NULL of no type: the `CASE` around it takes its other branch's.
@@ -1829,7 +1837,7 @@ class Exprs:
                 raise Unsupported(f"an element of a value of type {base.dtype}")
             off = int(le.get("offset", 0))
             inner: Any = base.dtype.inner
-            out = Val(base.expr.list.get(off, null_on_oob=True), inner, base.issues)
+            out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
         child = seg.get("structField", seg.get("listElement", {})).get("child")
@@ -1969,7 +1977,7 @@ class Exprs:
             )  # fmt: skip
             tiny = (
                 (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       "divide by a subnormal double"),)
+                       stop_message(SubnormalDivisor.issue, "divide")),)
                 if name == "divide" else ()
             )  # fmt: skip
             if name != "divide":
@@ -2108,6 +2116,8 @@ class Exprs:
                 idx = pl.coalesce(first_nan, idx)
             else:
                 idx = pl.coalesce(idx, first_nan)
+        # A plain `get`: `concat_list` raises before a chunk holds the 2³² elements that
+        # `lowering.list_element` is for (polars-list-index).
         e = pl.concat_list([v.expr.cast(t) for v in vals]).list.get(idx, null_on_oob=True)
         return Val(e, t, issues(*vals))
 

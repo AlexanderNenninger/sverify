@@ -3,8 +3,10 @@
 restarted against what its sinks recorded."""
 
 import pickle
+import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -33,6 +35,7 @@ from sverify.io import (
     from_query,
     sink_from,
 )
+from sverify.nodes import SinkKept
 
 
 @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount > 10, _.amount.notnull()])
@@ -527,8 +530,8 @@ def test_of_two_sinks_the_one_further_ahead_resumes(tmp_path):
     out = sv.group(a, b).refresh()
     assert out["b"].started is not None and out["b"].started.startswith("resumed from")
     w = out["a"].write
-    # a's state at v1 is gone: it is computed at v2 and overwrites its sink.
-    assert w is not None and (w.mode, w.contract.sources) == ("overwrite", {"payments": 2})
+    # The source is at b's read, so a catches up from its own record (#5358).
+    assert w is not None and (w.mode, w.contract.sources) == ("merge", {"payments": 2})
     assert out["b"].write is not None and out["b"].write.mode == "skipped"
 
 
@@ -624,7 +627,7 @@ def test_from_query_audits_a_source_with_no_rows(tmp_path):
     assert node.refresh(audit=True).writes[0].mode == "skipped"
 
 
-def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
+def test_from_files_resumes_after_a_file_it_read_is_gone(tmp_path):
     drop = tmp_path / "drop"
     drop.mkdir()
     pq.write_table(pa.table({"id": [1], "ts": [1], "amount": [30]}), drop / "a.parquet")
@@ -639,7 +642,7 @@ def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
     (drop / "a.parquet").unlink()
     w = job().refresh().writes[0]
-    assert (w.mode, w.inserts, w.contract.sources) == ("overwrite", 1, {"payments": 3})
+    assert (w.mode, w.inserts, w.contract.sources) == ("skipped", 0, {"payments": 2})
 
 
 @pytest.mark.parametrize(
@@ -707,8 +710,12 @@ def test_versions_continue_through_a_stored_node_in_memory(tmp_path):
     f.add({"id": 3, "ts": 30, "amount": 50})
     node.refresh()
     restarted = job()
+    # The same rows under another number: their digest tells (#6086).
     w = restarted.refresh()["ids"].write
-    assert w is not None and w.mode == "overwrite" and w.contract.sources == {"mid": 3}
+    assert w is not None and w.mode == "skipped"
+    f.add({"id": 4, "ts": 40, "amount": 60})
+    w = restarted.refresh()["ids"].write
+    assert w is not None and w.mode == "merge" and w.contract.sources == {"mid": 4}
 
 
 def test_a_contract_with_fields_it_does_not_know():
@@ -845,6 +852,119 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
 
 
+L, S = pa.list_(pa.int64()), pa.struct([("a", pa.int64())])
+NESTED = [
+    (L, [None, [], [None], [None, None], [1], [1, None]]),
+    (pa.list_(L), [None, [], [None], [[]], [[None]], [[1], [2]], [[1, 2]], [[1, 2], []]]),
+    (pa.list_(pa.string()), [None, [], [None], [""], ["NULL"], ["a, b"], ["a", "b"]]),
+    (pa.list_(pa.binary()), [[None, b"NULL"], [b"NULL", None], [b"a, NULL"], [b"a", None]]),
+    (S, [None, {"a": None}, {"a": 1}]),
+    (pa.struct([("s", S)]), [None, {"s": None}, {"s": {"a": None}}]),
+    (pa.map_(pa.string(), L), [None, [], [("k", None)], [("k", [])]]),
+    (pa.list_(pa.int64(), 1), [None, [None], [1]]),
+]
+
+
+@pytest.mark.parametrize(("kind", "values"), NESTED, ids=[str(t) for t, _values in NESTED])
+def test_the_content_digest_tells_nested_values_apart(kind, values):
+    """DuckDB hashes a NULL list like an empty one, and a NULL struct like one
+    of NULLs, so other contents read as the ones recorded (#6086)."""
+    from sverify.incremental import content_digest
+
+    assert len({content_digest(pa.table({"x": pa.array([v], kind)})) for v in values}) == len(
+        values
+    )
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_restart_sees_an_empty_list_become_null(tmp_path, engine):
+    schema = pa.schema([("id", pa.int64()), ("a", L)])
+
+    @sv.transform()
+    def missing(t):
+        return t.select("id", none=t.a.isnull())
+
+    class Api(Source):
+        def __init__(self, a: Any):
+            super().__init__("t", assumes="the server's table", schema=schema)
+            self.a = a
+
+        def read(self, since: Any) -> Batch | None:
+            rows = pa.Table.from_pylist([{"id": 1, "a": self.a}, {"id": 2, "a": [5]}], schema)
+            return Batch(table=rows, cursor=1) if since is None else None
+
+    for a in ([], None, []):
+        node = Api(a).pipe(missing)
+        node.write(DeltaSink(str(tmp_path / "out"))).refresh(engine=engine)
+        found = DeltaTable(str(tmp_path / "out")).to_pyarrow_table().to_pylist()
+        assert {r["id"]: r["none"] for r in found} == {1: a is None, 2: False}
+
+
+def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
+    """A sink's record holds the digest, so another value reads as other
+    contents: these are 0.12's on DuckDB 2.0.1, but for the table with a list,
+    whose digest changed once (#6086). No engine need be the default,
+    and the running one doesn't matter: nodes on several share a source."""
+    import datetime as dt
+    from decimal import Decimal
+
+    import duckdb
+
+    from sverify._store import running_on
+    from sverify.incremental import content_digest
+
+    if duckdb.__version__ != "2.0.1":
+        pytest.skip("another DuckDB may hash otherwise")
+    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    mixed = pa.table(
+        {
+            "s": ["a", None],
+            "d": pa.array([Decimal("1.50"), None], pa.decimal128(10, 2)),
+            "l": [[1, 2], None],
+            "t": pa.array(
+                [dt.datetime(2026, 1, 1, 2, tzinfo=dt.UTC), None], pa.timestamp("us", "UTC")
+            ),
+        }
+    )
+    recorded = {
+        "a2a0fdd7139d7a99ce4311b6e4d31af2f0492af75b20ae4cebaee89bec800ac8": pa.table(
+            {"id": [1, 2, 2, None]}
+        ),
+        "a375d07789ec5aefd677b547db726548e6aa3d13c3c361a60000e5fc4a3147f4": pa.table(
+            {"x": [0.0, -0.0, float("nan"), None]}
+        ),
+        "9375577a1a00f3f27491e773246bfaf66acf378a7572d38e991146a85386f8d8": mixed,
+        "4a9bbc94860d1a4ce992b6480b5c1dbb2dd15b3c4951abf61c8865eca0087035": pa.table(
+            {"id": pa.array([], pa.int64())}
+        ),
+        "1fa0d98b76b44a0f045e04a0a1370d3c3292a62bc33f0828e6e6221c1668cc62": pa.table({}),
+    }
+    for digest, t in recorded.items():
+        assert content_digest(t) == digest
+        with running_on("snowflake"):
+            assert content_digest(t) == digest
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="the system sets no zone by variable")
+def test_a_sources_condition_reads_utc_whatever_the_hosts_time_zone(monkeypatch):
+    """`filter_rows` runs on a connection of its own with the time zone UTC, on any host:
+    both rows are on or after midnight UTC, though one lies before it in New York
+    (#5677, ruling 581)."""
+    import datetime as dt
+
+    from sverify.io._common import filter_rows
+
+    ts = [dt.datetime(2026, 1, 1, h, tzinfo=dt.UTC) for h in (2, 6)]
+    t = pa.table({"ts": pa.array(ts, pa.timestamp("us", "UTC"))})
+    try:
+        with monkeypatch.context() as m:
+            m.setenv("TZ", "America/New_York")
+            time.tzset()
+            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts
+    finally:
+        time.tzset()
+
+
 def test_a_process_behind_another_never_writes_a_lower_epoch(tmp_path):
     """Q reads payments@v2 by its own count while P, another process, has
     written the sink at v4 with other contents. A source that cannot restore
@@ -955,7 +1075,8 @@ def test_two_processes_skip_on_each_others_records_and_resume(tmp_path):
 def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_path):
     """#4320 (H5, I5, K12): the cursor no longer restores and the source is
     now empty. The first read must not take the sink's version, or the node
-    resumes over rows the source no longer has."""
+    resumes over rows the source no longer has. The sink has the only copy of
+    them, so it stays as it is (ruling 573)."""
     log = entries()
 
     def job():
@@ -964,9 +1085,12 @@ def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_pat
 
     job().refresh()
     del log[:]  # the log was truncated to nothing: cursor 2 is gone
-    w = job().refresh().writes[0]
-    assert w.mode == "overwrite"
-    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0
+    before = DeltaTable(str(tmp_path / "big")).to_pyarrow_table()
+    assert before.num_rows > 0
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="no longer returns rows that they came from"):
+            job().refresh()
+    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table() == before
 
 
 @pytest.mark.parametrize("kind", ["append", "snapshot"])

@@ -1,0 +1,58 @@
+{
+  "id": "spark-void-equality",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "EXCEPT, INTERSECT and a join on `<=>` match no two NULLs of columns without a type",
+  "verdict": "Over two columns of the type void, EXCEPT keeps rows it should drop, INTERSECT drops rows it should keep, and `<=>` in a join matches nothing, where the optimizer has not folded the NULL away",
+  "area": "relations",
+  "constructs": [
+    "EXCEPT",
+    "INTERSECT",
+    "<=>",
+    "JOIN ON <=>",
+    "IS DISTINCT FROM",
+    "=",
+    "<>",
+    "EXISTS"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true"
+  },
+  "description": [
+    "`NULL AS n` has the type void. With such a column on both sides, `SELECT a, NULL AS n FROM t EXCEPT SELECT a, NULL AS n FROM t` gives every distinct row and the same INTERSECT none; `x.n <=> y.n` as a join's condition or in a correlated EXISTS matches nothing.",
+    "The same holds where the optimizer writes `<=>` for another condition: `NOT (x.n IS DISTINCT FROM y.n)`, `x.n = y.n OR (x.n IS NULL AND y.n IS NULL)` in either order, also beside another key or as a WHERE over `x, y`, and with `NOT (x.n <> y.n)` in place of the `=`. `x.n IN (y.n) OR (x.n IS NULL AND y.n IS NULL)` gives SQL's rows.",
+    "Spark's plan hashes `coalesce(n, null)` for a void key, which is NULL, and a NULL key matches nothing. The join's strategy does not matter. Over VALUES and DataFrames made from Arrow it always happens. Over a file the optimizer folds the NULL and the rows are right, but not for a void column behind a LEFT JOIN.",
+    "`CASE WHEN … THEN NULL END` and `coalesce(NULL, NULL)` are void too. A type on one side, `CAST(NULL AS INT)` or a column, gives SQL's rows. So do EXCEPT ALL, INTERSECT ALL, UNION, DISTINCT, GROUP BY, PARTITION BY, IN, `=` alone, and `<=>` as a value."
+  ],
+  "reference": "NULLs match in a set operation and in `<=>`. sverify's own SQL gives every NULL a type and writes EXCEPT and INTERSECT as EXISTS, so its runs are right. The Spark lift refuses EXCEPT, INTERSECT, `<=>`, IS DISTINCT FROM, `=` and `<>` over two columns without a type.",
+  "status": "decided",
+  "evidence": "probe",
+  "issues": [
+    5471
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "Claude session for #5471 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/void_equality.py",
+          "note": "python engines/spark/probes/void_equality.py; t(a, b) holds (1, NULL), (2, 3), (NULL, NULL), from VALUES and from Parquet"
+        },
+        {
+          "sql": "SELECT a, NULL AS n FROM t EXCEPT SELECT a, NULL AS n FROM t, over VALUES",
+          "observed": "(1, NULL), (2, NULL), (NULL, NULL)"
+        },
+        {
+          "sql": "SELECT x.a, y.n FROM t x LEFT JOIN (SELECT a, NULL AS n FROM t) y ON x.a = y.a EXCEPT the same query, over Parquet",
+          "observed": "(1, NULL), (2, NULL), (NULL, NULL)"
+        },
+        {
+          "sql": "SELECT count(*) AS c FROM (SELECT a, NULL AS n FROM t) x JOIN (SELECT a, NULL AS n FROM t) y ON x.n = y.n OR (x.n IS NULL AND y.n IS NULL), over VALUES",
+          "observed": "0; over Parquet 9"
+        }
+      ]
+    }
+  ]
+}

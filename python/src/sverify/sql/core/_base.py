@@ -10,7 +10,7 @@ import math
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -20,7 +20,15 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 if TYPE_CHECKING:
     from sverify._plugins import Finite
 
-from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
+from sverify import (
+    _case_tables,
+    _decimals,
+    _functions,
+    _plan_read,
+    _stops,
+    _support,
+    black_box,
+)
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
@@ -231,11 +239,11 @@ class Dialect:
     """The engine's own function for each context column, at its native type,
     as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP",
     "timestamp[us, tz=UTC]"), ...}`): `Report.to_sql` binds the context to
-    them (ruling 395). Set only where the engine fact `Profile.context_fact`
+    them (ruling 395). Set only where the engine fact `_checker.EngineEntry.context_fact`
     names says the value is never NULL as well, as the context's knowledge
     does (ruling 391, M5). Empty: `to_sql` refuses a plan that reads the
     context for this dialect, as an out-of-tree dialect does until it brings
-    its own evidence. `Profile.context_fact` alone gates the run, which binds
+    its own evidence. That fact alone gates the run, which binds
     a literal."""
 
     not_yet: ClassVar[str] = OPEN_COVERAGE
@@ -299,15 +307,11 @@ class Dialect:
         `Unsupported` into the refusal (#4359). It refuses only what no run
         could write: a refusal that depends on the report (its checks, its
         ties, what its result observes) is `to_sql`'s. A plan the writer
-        cannot read is not refused here.
+        cannot read is refused too: every run reads it first.
 
         It writes a plain run's SQL first, which `to_sql` keeps for the run,
         and where that fails the other runs': the same without ties, and
         without checks, the rows as a multiset, with and without ties."""
-        try:
-            parse_plan(plan)
-        except Unsupported:
-            return
         tie_free = functools.partial(to_sql, deterministic=True)
         open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
         refused: Unsupported | None = None
@@ -347,6 +351,11 @@ class Dialect:
 
     def cast(self, sql: str, kind: Kind) -> str:
         return f"CAST({sql} AS {self.type_name(kind)})"
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """Raise `Unsupported` if a table's column cannot have this kind, as `type_name` says.
+        A dialect that reads a type it doesn't write overrides this."""
+        self.type_name(_asked(kind, self.decimals))
 
     def result_kind(self, kind: Kind | None) -> None:
         """Raise `Unsupported` if a result column cannot have this kind."""
@@ -1064,9 +1073,9 @@ class Dialect:
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
-        measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the portable profile's value
-        (`momentNum_shift`)."""
+        measure's argument over the group `partition` (its keys as `canon_key`
+        writes them), or None for `x` itself. A shift by a constant per group keeps the
+        portable profile's value (`momentNum_shift`)."""
         return None
 
     def keeps_nulls(self, fn: str) -> bool:
@@ -1225,6 +1234,23 @@ class Dialect:
         if isinstance(kind, Lst) and not self.list_sort_keys:
             raise self.not_written("sort keys with lists", "#3004")
         return f"{expr} {'DESC' if desc else 'ASC'} NULLS {'FIRST' if nulls_first else 'LAST'}"
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        """The key `expr`, a value of `kind`, in the form in which values the reference
+        holds equal are one, for an engine that tells some apart where it sorts or
+        partitions rows (Snowflake: `-0.0` and `0.0`).
+
+        The writer calls it on each column a window, a deduplication, the first row
+        per value of a DISTINCT measure or a shift by the group's mean (`stat_input`)
+        partitions by, and on the value key of a sort; the NaN rank reads `expr`.
+        Group keys, join keys and comparisons don't pass through it, and only the key
+        is rewritten: the column a query returns stays raw.
+
+        An override's result is equal to `expr` wherever the reference holds two
+        values apart, keeps their order, and is NULL exactly when `expr` is. An engine
+        package outside this repository that relies on it needs a sverify that calls it
+        (0.13 on)."""
+        return expr
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         parts = []
@@ -1440,7 +1466,7 @@ class Field:
 CoreUnOp = Literal[
     "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
-    "narrow_or_null", "black_box", "raise",
+    "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
 CoreBinOp = Literal[
     "add", "sub", "mul", "eq", "lt", "and", "or", "fadd", "fsub", "fmul", "fdiv", "fdivIeee",
@@ -1624,6 +1650,9 @@ class Read:
     columns: tuple[str, ...]
     kinds: tuple[Kind | None, ...]
     lean_kinds: tuple[LeanKind, ...]
+    nanoseconds: bool = False
+    """Whether a column holds nanosecond timestamps, zoned or in a list or a map too,
+    which `kinds` names by another kind."""
 
 
 @dataclass(frozen=True)
@@ -1850,7 +1879,11 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            return lean_kinds(xs[0])
+            # The first input that knows the column's kind: a `NULL` has none (#6190).
+            return [
+                next((k for k in ks if k != "other"), "other")
+                for ks in zip(*map(lean_kinds, xs), strict=True)
+            ]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
@@ -1946,7 +1979,7 @@ def _issue_free(e: Expr) -> bool:
     match e:
         case Lit() | Field():
             return True
-        case Un(op="itof", arg=a):
+        case Un(op="itof" | "fwiden", arg=a):
             return _issue_free(a)
     return False
 
@@ -1955,31 +1988,24 @@ def _get(ks: list, i: int) -> Any:
     return ks[i] if i < len(ks) else None
 
 
-def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
-    if v is None:
+def _lean_lit_kind(e: Lit) -> LeanKind:
+    """`litKind`: a constant's kind is its value's. An interval is an integer of
+    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    if e.value is None:
         return "other"
-    if isinstance(v, bool):
-        return "bool"
-    # A list's, from its first element (`.list (v :: _)`); an empty one says nothing.
-    if isinstance(v, tuple):
-        return Lst(_lean_lit_kind(v[0])) if v else "other"
-    return "str" if isinstance(v, str) else "int"
-
-
-def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
-    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
-    date and a decimal from an integer."""
-    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
-        return lean_expr_kind(e, cols)
+    if isinstance(e.value, tuple):
+        elem = e.kind.elem if isinstance(e.kind, Lst) else None
+        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+    if e.kind in (None, "interval"):
+        return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
     """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
     `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = _branch_kind(a, cols)
-    return _branch_kind(b, cols) if k == "other" else k
+    k = lean_expr_kind(a, cols)
+    return lean_expr_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -1989,6 +2015,7 @@ UN_KINDS: dict[str, FixedKind] = {
     "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
+    "fwiden": "float",
     **_functions.kinds("core", un=True),
 }  # fmt: skip
 BIN_KINDS: dict[str, FixedKind] = {
@@ -2006,8 +2033,8 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return "int"
         case Un(op="dtof"):
             return "float"
-        case Lit(value=v):
-            return _lean_lit_kind(v)
+        case Lit():
+            return _lean_lit_kind(e)
         case Field(index=i):
             return cols[i] if i < len(cols) else "other"
         case Un(op="neg", arg=a):
@@ -2052,7 +2079,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=t, orelse=o):
             k = lean_expr_kind(t, cols)
             if k == "other":
-                return _branch_kind(o, cols)
+                return lean_expr_kind(o, cols)
             return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
@@ -2222,7 +2249,7 @@ def _always_evaluated(e: Expr) -> bool:
             op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
         ):
             return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg", arg=a):
+        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
             return _always_evaluated(a)
         case Un(op=op, arg=a) if op in _DATE_OPS:
             return _always_evaluated(a)
@@ -2293,8 +2320,7 @@ _ARITHMETIC_FNS = (
 
 def _declared_double(fns: dict[int, str], j: Any) -> bool:
     """`Parse.doubleJ`: does the JSON expression `j` declare a double, though
-    its parsed expression may be a double's code, which `lean_expr_kind`
-    calls an integer (#205, #341)?"""
+    its parsed expression may not say so, as a typed `NULL` (#205, #341)?"""
     if not isinstance(j, dict):
         return False
     if isinstance(lit := j.get("literal"), dict):
@@ -2351,8 +2377,33 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
     return "other", None
 
 
+def _asked(kind: Kind | None, decimals: bool) -> Kind:
+    """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
+    every dialect has, stands for a type the model doesn't know (a binary column), and for a
+    decimal without `decimals` (`Dialect.decimals`). There `type_name` refuses the arithmetic,
+    not a type the engine lacks, so the column is still read; the exception goes when the last
+    dialect computes decimals."""
+    if isinstance(kind, Lst):
+        return Lst(_asked(kind.elem, decimals))
+    if kind is None or (isinstance(kind, Dec) and not decimals):
+        return "int"
+    return kind
+
+
 def _lean_type_kind(ty: Any) -> LeanKind:
     return _type_kinds(ty)[0]
+
+
+def _holds_nanoseconds(ty: Any) -> bool:
+    """Does a value of the Substrait type `ty` hold a timestamp finer than microseconds?"""
+    if isinstance(ty, list):
+        return any(map(_holds_nanoseconds, ty))
+    if not isinstance(ty, dict):
+        return False
+    match _plan_read.type_kind(ty):
+        case (("time" | "instant"), int(precision)) if precision > 6:
+            return True
+    return any(map(_holds_nanoseconds, ty.values()))
 
 
 def _schema_types(schema: Any) -> list:
@@ -2552,7 +2603,7 @@ def _year_months(ym: dict) -> int:
     return _plan_read.year_months(ym, Unsupported)
 
 
-#: `Parse.decimalPassThrough`: functions the integer path computes on
+#: `Parse.returnsOperandFns`: functions the integer path computes on
 #: decimals of one scale, keeping their type.
 _DECIMAL_PASS_THROUGH = (
     "coalesce", "greatest", "least", "nullif", "greatest_skip_null", "least_skip_null",
@@ -2757,15 +2808,38 @@ def _conjuncts(e: Expr) -> list[Expr]:
 
 def _is_plain(e: Expr) -> bool:
     """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
-    `OR`. It raises on no row (`Expr.issues_plain`), whichever columns stand in it."""
+    `OR`; a widening cast of a float stands for its input. It raises on no row
+    (`Expr.issues_plain`), whichever columns stand in it."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
-        case Un(op="not" | "is_null", arg=a):
+        case Un(op="not" | "is_null" | "fwiden", arg=a):
             return _is_plain(a)
         case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
             return _is_plain(a) and _is_plain(b)
     return False
+
+
+#: Operations that raise on no value, in the model and in the text written for DuckDB: beside
+#: another key, one of them stays a key (ruling 537 R4). `tests/test_plain_operands.py` runs
+#: each on its type's extremes. A missing one costs a join a hash key, never a raise.
+_NEVER_RAISE = frozenset({"concat", "itof", "itos", "length", "replace", "trim"})
+
+
+def _never_raises(e: Expr) -> bool:
+    """Is `e` plain, or built from plain expressions by `_NEVER_RAISE` and `CASE`?"""
+    match e:
+        case Un(op=op, arg=a) if op in _NEVER_RAISE:
+            return _never_raises(a)
+        case Bin(op=op, left=a, right=b) if op in _NEVER_RAISE:
+            return _never_raises(a) and _never_raises(b)
+        case If(cond=c, then=t, orelse=o):
+            return _never_raises(c) and _never_raises(t) and _never_raises(o)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _never_raises(a) and _never_raises(b)
+        case Un(op="not" | "is_null", arg=a):
+            return _never_raises(a)
+    return _is_plain(e)
 
 
 def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
@@ -2781,27 +2855,151 @@ def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
     return None
 
 
-def _stay(on: Expr, nl: int) -> set[int]:
+type _ColumnId = tuple[int, int]
+"""A column of a plan: the `id` of the node that makes it, and its place there."""
+
+
+@dataclass(frozen=True)
+class _Source:
+    """What a column of a relation was computed from, in the SELECTs that an engine merges with
+    a condition on it: a condition on `s`, where `s` is `w * w`, is one on `w * w`."""
+
+    refs: frozenset[_ColumnId]
+    """The columns it reads."""
+    two: bool = False
+    """Whether an expression of two columns went into it, which may equate them."""
+    raises: bool = False
+    """Whether an expression that can raise went into it."""
+
+
+def _source(e: Expr, cols: list[_Source]) -> _Source:
+    """The source of the value of `e` over the columns `cols`."""
+    read = [cols[i] for i in expr_refs(e) if i < len(cols)]  # `check_refs` refuses the rest
+    return _Source(
+        frozenset().union(*(c.refs for c in read)),
+        len(read) > 1 or any(c.two for c in read),
+        not _never_raises(e) or any(c.raises for c in read),
+    )
+
+
+def _sources(r: Rel, memo: dict[int, list[_Source]]) -> list[_Source]:
+    """The source of each column of `r`. An aggregate's measure, a window function's value and a
+    list's element are columns of their own: no condition on one goes below its node."""
+    if id(r) in memo:
+        return memo[id(r)]
+    ins = [_sources(x, memo) for x in inputs(r)]
+    own = [_Source(frozenset({(id(r), i)})) for i in range(arity(r))]
+    match r:
+        case Read() | Values():
+            out = own
+        case Project(exprs=es):
+            out = [*ins[0], *(_source(e, ins[0]) for e in es)]
+        case Emit(mapping=m):
+            out = [ins[0][i] if i < len(ins[0]) else own[j] for j, i in enumerate(m)]
+        case Cross() | Join():
+            out = [*ins[0], *ins[1]]
+        case Aggregate(groups=gs):
+            out = [*(_source(g, ins[0]) for g in gs), *own[len(gs) :]]
+        case Window():
+            out = [*ins[0], *own[len(ins[0]) :]]
+        case Unnest(col=c):
+            out = [*ins[0][:c], own[c], *ins[0][c + 1 :]]
+        case UnionAll():
+            out = [
+                _Source(
+                    frozenset().union(*(c.refs for c in arms)),
+                    any(c.two for c in arms),
+                    any(c.raises for c in arms),
+                )
+                for arms in zip(*ins, strict=True)
+            ]
+        case _:
+            out = ins[0]
+    memo[id(r)] = out
+    return out
+
+
+def _stay(on: Expr, nl: int, cols: list[_Source]) -> set[int]:
     """The conjuncts (by `id`) of a join's condition that are written as they stand; any
-    other goes through `Dialect.join_term`.
+    other goes through `Dialect.join_term`. `cols` are the sources of both sides' columns.
 
     The invariant for an engine that puts one side's column in place of the other's in a
     comparison and evaluates it there (DuckDB): an expression that can raise stands in no
-    comparison the engine may combine with another (ruling 537). So the plain terms stay
-    (`_is_plain`). Two exceptions keep joins fast, and rest on what the engine's fact
-    (duckdb-exec-filter-pushdown) says it copies:
+    comparison the engine may combine with another (ruling 537), neither itself nor as a
+    column computed below. So the plain terms stay (`_is_plain`), and the keys that raise on
+    no value (`_never_raises`). Two exceptions
+    keep joins fast, and rest on what the engine's fact (duckdb-exec-filter-pushdown) says it
+    copies:
 
     - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
-    - the first key with an expression, where no key is plain, so that the join is hashed.
+    - the first key that can raise, where no other key stays, so that the join is hashed.
       No other term that stays then reads a column of that key: over an equality of such a
-      column (`u.w = u.x`) the engine would copy the key's expression too."""
+      column (`u.w = u.x`) the engine would copy the key's expression too. Over another
+      join's key on that column it doesn't: by probes, not by a known rule (#5525)."""
     terms = _conjuncts(on)
+    of = {id(c): _source(c, cols) for c in terms}
     keys = [c for c in terms if _across(c, nl) == "eq"]
-    stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
-    if keys and not any(_is_plain(k) for k in keys):
+    stay = [c for c in terms if _is_plain(c) and not of[id(c)].raises or _across(c, nl) == "lt"]
+    stay += [k for k in keys if not _is_plain(k) and not of[id(k)].raises]
+    if keys and all(of[id(k)].raises for k in keys):
         key = keys[0]
-        stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
+        stay = [key, *(c for c in stay if not of[id(c)].refs & of[id(key)].refs)]
     return {id(c) for c in stay}
+
+
+def _stay_in_filter(
+    cond: Expr, nl: int, cols: list[_Source], equated: set[_ColumnId], keyed_by_risk: bool
+) -> set[int]:
+    """`_stay` of a filter, whose terms an engine combines with those of the joins around it.
+    Over a cross join, whose left side has `nl` columns, a filter is a join's condition (#5519);
+    over anything else `nl` is 0 and no term is a key. A term stays where the plan equates
+    none of its columns (`_equated`), so that the engine compares `x + 1 > 5` with a file's
+    statistics. Of the others any term that raises on no value stays,
+    but one: where a join of the plan has a key that can raise (`_keyed_by_risk`), an equality
+    of two columns would carry that key's expression to the other column (#5469)."""
+    terms = _conjuncts(cond)
+    of = {id(c): _source(c, cols) for c in terms}
+    stay = _stay(cond, nl, cols)
+    if not any(_across(c, nl) == "eq" and of[id(c)].raises for c in terms if id(c) in stay):
+        stay |= {i for i, c in of.items() if not c.raises}
+    if keyed_by_risk:
+        stay -= {id(c) for c in terms if _links(c, cols) and not _across(c, nl)}
+    return stay | {i for i, c in of.items() if not c.refs & equated}
+
+
+def _equated(r: Rel, memo: dict[int, list[_Source]]) -> set[_ColumnId]:
+    """The columns that a condition in `r` may equate with another. Only on those can an engine
+    evaluate a condition that wasn't written for them. Each column of a term over two counts,
+    also of one that reads a column computed from two."""
+    found = set().union(*(_equated(x, memo) for x in inputs(r)))
+    match r:
+        case Join(on=on) | Semi(on=on) | Filter(cond=on):
+            cols = [c for x in inputs(r) for c in _sources(x, memo)]
+            found.update(*(t.refs for c in _conjuncts(on) if (t := _source(c, cols)).two))
+    return found
+
+
+def _links(e: Expr, cols: list[_Source]) -> bool:
+    """Does `e` equate two columns, or read a column that may?"""
+    refs = expr_refs(e)
+    return (isinstance(e, Bin) and e.op == "eq" and len(refs) > 1) or any(cols[i].two for i in refs)
+
+
+def _keyed_by_risk(r: Rel, memo: dict[int, list[_Source]]) -> bool:
+    """Does a join in `r`, or a filter over a cross join, keep a key that can raise (`_stay`)?"""
+    match r:
+        case (Join(left=left, right=right, on=on) | Semi(left=left, right=right, on=on)) | Filter(
+            input=Cross(left=left, right=right), cond=on
+        ):
+            nl, cols = arity(left), [*_sources(left, memo), *_sources(right, memo)]
+            stay = _stay(on, nl, cols)
+            if any(
+                _across(c, nl) == "eq" and _source(c, cols).raises
+                for c in _conjuncts(on)
+                if id(c) in stay
+            ):
+                return True
+    return any(_keyed_by_risk(x, memo) for x in inputs(r))
 
 
 def _asof_other(c: Expr, nl: int) -> bool:
@@ -3141,8 +3339,7 @@ class _Parser:
                     "add", "subtract", "multiply", "divide", "modulus", "negate", "abs", "power",
                     "floor", "ceil", "round", *DOUBLE_FNS,
                 )  # fmt: skip
-                # A double literal is its code in Lean, which `lean_expr_kind`
-                # calls an integer; its declared kind says double (`doubleJ`).
+                # A `NULL` of a double says so only by its declared kind (`doubleJ`).
                 has_float = any(
                     lean_expr_kind(e, cols.lean) == "float" or _declared_double(self.fns, a)
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -3324,6 +3521,10 @@ class _Parser:
                     if bits == 64:
                         return e
                     return Un("narrow_or_null" if or_null else "narrow", e, digits=bits)
+                # A FLOAT column cast to DOUBLE: written, or the engine computes in
+                # single precision (#5538). A literal has no narrower type.
+                if target == "float" and k == "float":
+                    return e if isinstance(e, Lit) else Un("fwiden", e)
                 if target == k and target != "other":
                     return e
                 raise WriterUnsupported(f"unsupported cast from {k} to {target}")
@@ -3658,7 +3859,11 @@ class _Parser:
         base: Rel
         if key == "namedTable":
             base = Read(
-                tuple(_arr(v, "names")), tuple(_arr(schema, "names")), sql_kinds, tuple(lean)
+                tuple(_arr(v, "names")),
+                tuple(_arr(schema, "names")),
+                sql_kinds,
+                tuple(lean),
+                nanoseconds=_holds_nanoseconds(types),
             )
         else:
             if _field(v, "expressions") is not None:
@@ -4210,8 +4415,7 @@ class _Parser:
             sort = (SortKey(by.index, name == "arg_max", False),)
             keep = Un("not", Un("is_null", by))
             cond = keep if cond is None else Bin("and", cond, keep)
-        # A double constant is its code, which `lean_expr_kind` calls an
-        # integer (#205): its declared kind says double (#341).
+        # A `NULL` of a double says so only by its declared kind (#205, #341).
         value_args = args[:1] if len(args) == 2 and name != "count" else args
         k = (
             "float"
@@ -5269,12 +5473,20 @@ class _Writer:
     need: dict[int, frozenset[int]] = field(default_factory=dict)
     """The columns of each node (`id`) something above it reads
     (`needed_columns`); a node not in it writes all of its columns."""
+    equated: set[_ColumnId] = field(default_factory=set)
+    """The columns that a condition of the plan may equate with another (`_equated`)."""
+    keyed_by_risk: bool = False
+    """Whether a join of the plan has a key that can raise (`_keyed_by_risk`)."""
+    sources: dict[int, list[_Source]] = field(default_factory=dict)
+    """What each node's columns were computed from (`_sources`), by `id`."""
     seq: bool = True
     """Write Lean's row order (`rows="sequence"`): every relation carries its
     ordinal and ties break by it. Off, only the rows an `OrderBy` orders carry
     one, numbered by its keys, and ties are open as `Rel.Allowed` leaves them.
     Below a window or an ordered aggregate it is on again: they read the
     ordinal."""
+    enums: Mapping[str, Collection[str]] = field(default_factory=dict)
+    """The columns of each table to read as text (`to_sql`)."""
     binds: list[tuple[str, str]] | None = None
     """While a projection's expressions are written: the subexpressions bound once
     as columns of a layer below it, as (name, SQL); None elsewhere."""
@@ -5457,6 +5669,15 @@ class _Writer:
             kept.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
         return self.select(kept, d.subquery(self.select(items, join), a))
 
+    def as_text(self, column: str, kind: Kind | None) -> str:
+        """The table's `column`, an `ENUM` or a list of one, as the text the plan holds."""
+        if kind is None:
+            raise WriterUnsupported(
+                f"column {column} holds an ENUM inside another type, which has no cast to text; "
+                "cast it to text in a view, and verify the query over that"
+            )
+        return self.d.cast(self.d.quote(column), kind)
+
     def rel(self, r: Rel, ordered: bool) -> str:
         d = self.d
         n = arity(r)
@@ -5482,11 +5703,23 @@ class _Writer:
                     raise WriterUnsupported(
                         f"table {'.'.join(name)} needs one name per column in its baseSchema"
                     )
+                if r.nanoseconds:
+                    d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
+                read = [i for i in range(n) if keep is None or i in keep]
+                for i in read:
+                    try:
+                        d.read_kind(r.kinds[i])
+                    except Unsupported as e:
+                        where = f"column {columns[i]} of table {'.'.join(name)}"
+                        why = f"{where}: {e.why}"
+                        raise Unsupported(f"{where}: {e}", hint=e.hint, why=why) from e
+                enums = self.enums.get(".".join(name), ())
                 items = [
-                    f"{d.quote(col)} AS {self.c(i)}"
+                    f"{self.as_text(col, r.kinds[i]) if col in enums else d.quote(col)} "
+                    f"AS {self.c(i)}"
                     for i, col in enumerate(columns)
-                    if keep is None or i in keep
+                    if i in read
                 ]
                 if ordered:
                     ordinal = d.row_ordinal()
@@ -5532,8 +5765,11 @@ class _Writer:
                 a = self.alias()
                 ks = kinds(i)
                 self.check_refs(cond, len(ks))
+                nl = arity(i.left) if isinstance(i, Cross) else 0
+                cols = _sources(i, self.sources)
+                stay = _stay_in_filter(cond, nl, cols, self.equated, self.keyed_by_risk)
                 with self.slot(r, 0):
-                    where = d.where(self.expr(cond, lambda j: self.ref(a, self.c(j)), ks, "bool"))
+                    where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),
                     d.subquery(self.rel(i, ordered), a),
@@ -5630,7 +5866,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    on = self.join_condition(r.on, side, ks, nl)
+                    on = self.join_condition(r, side, ks)
                 join = "INNER JOIN" if r.type == "inner" else "LEFT JOIN"
                 return self.select(items, f"{lsub} {join} {rsub} ON {on}")
             case Fetch(input=OrderBy(input=src, keys=sort), offset=off, count=cnt) if sort:
@@ -5711,7 +5947,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    cond = self.join_condition(on, side, kinds(left) + kinds(right), nl)
+                    cond = self.join_condition(r, side, kinds(left) + kinds(right))
                 rsub = d.subquery(self.rel(right, False), ra)
                 exists = f"{'NOT ' if anti else ''}EXISTS (SELECT 1 FROM {rsub} WHERE {cond})"
                 return self.select(
@@ -5826,7 +6062,8 @@ class _Writer:
                     column_of[x] = c
                     items.append(f"{x} AS {c}")
                 if ms.fn in VAR_FNS and not ms.distinct:
-                    shifted = d.stat_input(x, g_sql)
+                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                    shifted = d.stat_input(x, part)
                     if shifted is not None:
                         t_cols[j] = d.quote(f"t{j}")
                         items.append(f"{shifted} AS {t_cols[j]}")
@@ -5892,8 +6129,10 @@ class _Writer:
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
                 if not ms.distinct or native(ms):
                     continue
-                part = [*keys, col(c)]
-                order = [self.asc(self.ordinal(b))] if needs else part
+                raw = [*keys, col(c)]
+                part_kinds = [*g_kinds, expr_kind(ms.arg, ks)]
+                part = [d.canon_key(x, k) for x, k in zip(raw, part_kinds, strict=True)]
+                order = [self.asc(self.ordinal(b))] if needs else raw
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
                 value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
                 items.append(f"{value} AS {dc}")
@@ -6085,6 +6324,7 @@ class _Writer:
                     d.case_when(none, d.null("float"), engine),
                     nan_free=clean,
                     result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
+                    stops="corr" if m.fn == "corr" else "covariance",
                 )
                 if m.fn == "corr" and d.finite:
                     # Where the reference has a number, an engine's NULL is the
@@ -6103,7 +6343,12 @@ class _Writer:
                     )
                     value = d.case_when(
                         f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
-                        d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
+                        d.raise_(
+                            _stops.stop_message(_stops.INFINITE, "corr"),
+                            f"MIN({x})",
+                            "float",
+                            "infinite",
+                        ),
                         value,
                     )
                 if not d.guards:
@@ -6140,6 +6385,7 @@ class _Writer:
                     shape(engine),
                     nan_free=self.no_nan_count(v),
                     result=shape(d.clamp_stat(m.fn, engine)),
+                    stops="variance",
                 )
                 if not d.guards:
                     return value
@@ -6272,7 +6518,8 @@ class _Writer:
                 "GROUP BY " + ", ".join(keys),
             )
         first = d.quote("first")
-        over = d.over(keys, [self.asc(self.ordinal(a))])
+        part = [d.canon_key(x, k) for x, k in zip(keys, ks, strict=True)]
+        over = d.over(part, [self.asc(self.ordinal(a))])
         items = self.passthrough(a, n, True) + [f"{d.row_number(over)} AS {first}"]
         b = self.alias()
         return self.select(
@@ -6307,7 +6554,7 @@ class _Writer:
 
         def order() -> tuple[list[str], list[str], list[str]]:
             """The partition, the sort keys (the peers) and the keys the node orders by."""
-            partition = [col(p) for p in part]
+            partition = [d.canon_key(col(p), ks[p]) for p in part]
             peers: list[str] = []
             for k in sort:
                 for x, kind in self.sort_exprs(col(k.col), ks[k.col]):
@@ -6599,6 +6846,7 @@ class _Writer:
             shape(engine),
             nan_free=self.no_nan_count(v, w),
             result=shape(d.clamp_stat(fn, engine)),
+            stops="variance",
         )
         if not d.guards:
             return value
@@ -6611,9 +6859,10 @@ class _Writer:
     def sort_exprs(self, x: str, kind: Kind | None) -> list[tuple[str, Kind | None]]:
         """Expressions (and their kinds) that sort like `Value.le` on a column,
         NULL exactly when the value is NULL."""
+        key = self.d.canon_key(x, kind)
         if kind != "float" or self.d.nan_orders:
-            return [(x, kind)]
-        return [(self.d.float_rank(x), "int"), (x, "float")]
+            return [(key, kind)]
+        return [(self.d.float_rank(x), "int"), (key, "float")]
 
     def check_refs(self, e: Expr, n: int) -> None:
         match e:
@@ -6669,11 +6918,18 @@ class _Writer:
         return d.int_lit(v)
 
     def join_condition(
-        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
+        self, r: Join | Semi, col: Callable[[int], str], ks: list[Kind | None]
     ) -> str:
-        """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
-        the terms of `_stay` as they stand, and any other as the dialect's `join_term`."""
-        stay = _stay(on, nl)
+        """The condition of the join or `EXISTS` `r`: `terms` with those of `_stay`."""
+        cols = [*_sources(r.left, self.sources), *_sources(r.right, self.sources)]
+        return self.terms(r.on, col, ks, _stay(r.on, arity(r.left), cols))
+
+    def terms(
+        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], stay: set[int]
+    ) -> str:
+        """The condition `on` of a filter, a join or an `EXISTS`, each of which keeps a row
+        only when it is TRUE: the conjuncts of `stay` as they stand, and any other as the
+        dialect's `join_term`."""
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
@@ -6719,6 +6975,8 @@ class _Writer:
                 return d.int_neg(self.int_operand(a, ref, cols, "negation"))
             case Un(op="itof", arg=a):
                 return d.int_to_float(self.int_operand(a, ref, cols, "CAST to DOUBLE"))
+            case Un(op="fwiden", arg=a):
+                return d.cast(self.float_operand(a, ref, cols), "float")
             # Values stay raw: a `-0.0` is the reference's too (D31), and the
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):
@@ -7260,7 +7518,7 @@ class _Writer:
         total = d.case_when(f"{count} = {d.int_lit(0)}", d.null("float"), total)
         # A sum its inputs do not explain (#575, ruling 417), kept without guards.
         infs = (d.float_eq(top, d.float_lit(math.inf)), d.float_eq(low, d.float_lit(-math.inf)))
-        total = self.agg_finite(total, infs, low, nan_free)
+        total = self.agg_finite(total, infs, low, nan_free, stops="avg" if fn == "avg" else "sum")
         if not d.guards:
             return total
         # `+∞` and `-∞` would sum to NaN, which no operation creates (#257).
@@ -7275,6 +7533,8 @@ class _Writer:
         dep: str | None = None,
         nan_free: str | None = None,
         result: str | None = None,
+        *,
+        stops: str,
     ) -> str:
         """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
@@ -7290,7 +7550,9 @@ class _Writer:
 
         `result` is what is returned where nothing raises (None: `value`): a
         statistic's clamped form, so that the check reads the engine's own
-        number, which a clamp would turn from `-∞` into `0` or `±1`."""
+        number, which a clamp would turn from `-∞` into `0` or `±1`. `stops` is the
+        operation by which `sverify._stops` names the check, whose condition the
+        error then gives."""
         d = self.d
         result = value if result is None else result
         if not d.finite:
@@ -7306,9 +7568,8 @@ class _Writer:
         )
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
-        return d.case_when(
-            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), result
-        )
+        said = _stops.stop_message(_stops.INFINITE, stops)
+        return d.case_when(cond, d.raise_(said, dep or value, "float", "infinite"), result)
 
     def finite(self, sql: str, args: list[str]) -> str:
         """`sql`, raising where its finite arguments `args` (those that are not
@@ -7486,6 +7747,7 @@ def to_sql(
     unchecked: dict | None = None,
     finite: Finite = True,
     rows: Literal["sequence", "multiset"] | None = None,
+    enums: Mapping[str, Collection[str]] | None = None,
 ) -> str:
     """SQL for a Substrait JSON plan, with the semantics `Rel.eval` gives it.
 
@@ -7537,6 +7799,10 @@ def to_sql(
             `±∞` (`Dialect.finite`), the portable profile's precondition (#575).
             Default: True; False for a plan verified with
             `semantics="duckdb"`.
+        enums: The columns of each table that its engine holds as an `ENUM`
+            and the plan as text. The SQL casts them to text where it reads
+            the table, since the engine orders an `ENUM` by its values'
+            positions (#5657). Default: None.
 
     Returns:
         One SQL query in the dialect. It reads the plan's tables by their
@@ -7588,6 +7854,7 @@ def to_sql(
         json.dumps(unchecked),
         finite,
         rows,
+        frozenset((t, frozenset(cs)) for t, cs in (enums or {}).items()),
         PRUNE_COLUMNS,
         checker_build(),
     )
@@ -7603,6 +7870,7 @@ def to_sql(
         unchecked,
         finite,
         rows,
+        enums or {},
     )
     with _WRITTEN_LOCK:
         _WRITTEN[key] = sql
@@ -7644,6 +7912,7 @@ def _write(
     unchecked: dict | None,
     finite: Finite,
     rows: Literal["sequence", "multiset"],
+    enums: Mapping[str, Collection[str]],
 ) -> str:
     """`to_sql`'s writing, unmemoized."""
     if not guards:
@@ -7661,7 +7930,9 @@ def _write(
         )
     for k in kinds(p.root):
         dialect.result_kind(k)
-    w = _Writer(dialect, deterministic, seq=rows == "sequence")
+    w = _Writer(dialect, deterministic, seq=rows == "sequence", enums=enums)
+    w.equated = _equated(p.root, w.sources)
+    w.keyed_by_risk = _keyed_by_risk(p.root, w.sources)
     w.native = p.native
     if PRUNE_COLUMNS:
         w.need = needed_columns(p.root, p.native)

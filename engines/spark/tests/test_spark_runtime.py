@@ -17,10 +17,10 @@ pytestmark = pytest.mark.backend("spark")
 T = ibis.table({"i": "!int64"}, name="t")
 
 
-def plan_over(table: pa.Table, expr=None):
+def plan_over(table: pa.Table):
     con = connect()
     put_table(con, "t", table)
-    return con, written_plan(plan_json(con, T.select("i") if expr is None else expr))
+    return con, written_plan(plan_json(con, T.select("i")))
 
 
 def ints(out: pa.Table) -> list[int]:

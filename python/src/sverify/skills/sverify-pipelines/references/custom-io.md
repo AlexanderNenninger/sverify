@@ -64,18 +64,27 @@ from sverify.io import Batch, Source
 class Events(Source):
     """An append-only log read by offset: the offset lasts across restarts."""
 
+    SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+
     def __init__(self, log):
-        super().__init__("events", assumes="events are only appended")
+        super().__init__("events", assumes="events are only appended", schema=self.SCHEMA)
         self.log = log
 
+    def _table(self, rows):
+        return pa.Table.from_pylist(rows, schema=self.SCHEMA)  # also an empty log
+
     def read(self, since):
-        new = self.log[since or 0 :]
-        return Batch(table=pa.Table.from_pylist(new), cursor=len(self.log)) if new else None
+        end = len(self.log)  # once: a producer may append meanwhile
+        new = self.log[since or 0 : end]
+        return Batch(table=self._table(new), cursor=end) if new else None
+
+    def reread(self, cursor):
+        return self._table(self.log[:cursor])  # the audit reads what was pinned
 
     def restore(self, cursor):
         if cursor > len(self.log):
             return None  # truncated: read everything again
-        return pa.Table.from_pylist(self.log[:cursor])
+        return self._table(self.log[:cursor])
 
 
 class Prices(Source):
@@ -117,11 +126,6 @@ What such sources can and cannot promise:
   `sverify.io.VersionedSource` protocol instead (`schema`, `latest`,
   `snapshot`, `changes`), building its results with `Snapshot` and
   `SourceBatch.unchanged`, `.from_changes` and `.from_snapshot`.
-* An Arrow Flight server is a source already:
-  `sverify.io.flight.FlightSource(location, "samples")` (the `flight` extra)
-  reads the batches appended since the last refresh, assuming the server
-  numbers them in order of arrival. `schema=` proves contracts without asking
-  the server, and `token=` sends a bearer token.
 
 ## A sink: `write(change)`, and `contract()` for exactly once
 
@@ -162,8 +166,14 @@ class JsonLines(Sink):
 
     def write(self, change):
         rows = change.table.to_pylist()
+        # The old contract goes first: after a crash between the two writes there is
+        # none, and the next refresh writes the whole file.
+        self.record.unlink(missing_ok=True)
         self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
-        self.record.write_text(change.contract.to_json())
+        # The contract goes last and whole: a partial file would fail every `contract()`.
+        tmp = self.record.with_suffix(".tmp")
+        tmp.write_text(change.contract.to_json())
+        tmp.replace(self.record)
 
 
 orders = StaticSource(pa.table({"id": [1, 2], "ts": [1, 2], "amount": [30, 5]}), name="events")
@@ -204,13 +214,12 @@ errors show names only. Never write a secret's value into a pipeline.
   `"gcp-sm:projects/p/secrets/s"`, `"azure-kv:vault/name"`,
   `"keychain:service/account"`, or a bare name that
   `[tool.sverify.secrets.names]` in `pyproject.toml` maps (else the
-  environment variable: `flight-token` reads `FLIGHT_TOKEN`).
+  environment variable: `api-token` reads `API_TOKEN`).
 * Delta: `storage_options=Storage(credentials="lake")` (the secret's
   fields are the options), a mapping whose values are `Secret`s, or a
   `Storage` holding a function that returns fresh options. `writes=` and
   `reads=` declare the prefixes the credential may touch; `sverify check`
   warns about a sink outside them.
-* Flight: `FlightSource(..., credentials="flight-token")`.
 * Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:
   `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`,
   `~/.pyiceberg.yaml` or `PYICEBERG_*` variables.

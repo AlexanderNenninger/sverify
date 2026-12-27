@@ -10,6 +10,7 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify._decimals import EXACT
+from sverify._plugins import declared_types
 from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
@@ -19,7 +20,7 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import _sql
+from sverify.sql_lift.surface import _sql, _zone_exit
 from sverify.sql_lift.temporal import _temporal
 from sverify.sql_lift.toolkit import Column, E, Sub, _fits, _generated, _numeric, fn, register
 
@@ -34,7 +35,7 @@ _FROM_VARCHAR = (
 )
 
 
-def _from_varchar(lf: _Lift, a: E, t: Any, try_: bool) -> E | None:
+def _from_varchar(a: E, t: Any, try_: bool) -> E | None:
     """`CAST(s AS t)` or `TRY_CAST(s AS t)` of a string: the black box of the
     target (`black_box.py`), DuckDB's rules. An integer narrower than a
     BIGINT is the BIGINT cast down, as DuckDB fails (or, trying, is NULL)
@@ -120,14 +121,11 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     if node.args.get("format"):
         raise SqlUnsupported("CAST … FORMAT is not supported", construct="CAST FORMAT")
     try:
-        t: Any = lf.surface.types.to_ibis(node.to).copy(nullable=True)
+        t: Any = declared_types(lf.surface.types).to_ibis(node.to).copy(nullable=True)
     except Exception as e:  # noqa: BLE001 - Ibis raises a variety
         raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST") from e
     if node.to.this == sge.DataType.Type.NULL:
         raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST")
-    if t.is_decimal() and len(node.to.expressions) == 1:
-        # `DECIMAL(p)` is `DECIMAL(p, 0)` in DuckDB; Ibis reads it with scale 3 (IB-12).
-        t = t.copy(scale=0)
     check_precision(node.to)
     if node.to.this in (sge.DataType.Type.INT128, sge.DataType.Type.UINT128):
         raise SqlUnsupported(
@@ -178,9 +176,11 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     to_tz = t.is_timestamp() and t.timezone is not None
     if (in_tz and not to_tz) or (to_tz and not in_tz and not (a.type.is_string() and a.constant)):
         raise SqlUnsupported(
-            f"{_sql(node)} follows the session time zone in DuckDB; write "
-            "x AT TIME ZONE 'UTC' to convert between a timestamp and a timestamp with a "
-            "time zone at UTC (#1725)",
+            f"{_sql(node)} follows the session time zone in {lf.surface.title}; "
+            + _zone_exit(
+                "write x AT TIME ZONE 'UTC' to convert between a timestamp and a "
+                "timestamp with a time zone at UTC"
+            ),
             issue=1725,
             construct="CAST",
         )
@@ -191,7 +191,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
             "argument before the FILTER, and raises on a row it filters out; use TRY_CAST",
             construct="CAST",
         )
-    if from_string and (lifted := _from_varchar(lf, a, t, try_)) is not None:
+    if from_string and (lifted := _from_varchar(a, t, try_)) is not None:
         return lifted
     if try_:
         raise SqlUnsupported("TRY_CAST is only supported of strings yet", construct="TRY CAST")
@@ -250,8 +250,8 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         # DuckDB's cast rounds half to even (R9, D55); the generated table has the cast of a
         # DOUBLE to BIGINT. Narrower targets wait for their probe (#322).
         hint = (
-            "write CAST(x AS BIGINT), or CAST(round(x) AS the type), CAST(floor(x) AS the type) "
-            "or CAST(ceil(x) AS the type)"
+            f"write CAST(x AS BIGINT), or CAST(round(x) AS {_sql(node.args['to'])}) (or floor, "
+            "ceil), with a bound on x in `requires` that fits the type"
         )
         if a.type.is_float32():
             # `round` of a REAL lifts once it is a DOUBLE, which holds it exactly (#2152).

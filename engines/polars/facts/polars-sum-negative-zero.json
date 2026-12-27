@@ -3,7 +3,7 @@
   "engine": "polars",
   "engine_version": "2.2.0",
   "title": "SUM and AVG of a group or window frame of one `-0.0` give `-0.0`",
-  "verdict": "-0.0 for a one-row group or frame holding -0.0; +0.0 otherwise",
+  "verdict": "-0.0 for a one-row group or frame holding -0.0 in memory, and in streaming for a table of one row; +0.0 otherwise",
   "area": "aggregates",
   "constructs": [
     "SUM",
@@ -15,7 +15,7 @@
     "platform": "macOS arm64"
   },
   "description": [
-    "A grouped `sum`/`mean` (in memory and streaming) and an in-memory `.over` window of a group whose only value is `-0.0` return `-0.0`: a one-row group's sum is its value. Ungrouped `sum`/`mean`, `cum_sum`, a streaming `.over`, and every group of two `-0.0` give `+0.0`, as the accumulator starts at `+0.0`.",
+    "A grouped `sum`/`mean` (in memory; in streaming for a table of one row, but `+0.0` for the tables of 2 to 5,000 one-row groups probed) and an in-memory `.over` window of a group whose only value is `-0.0` return `-0.0`: a one-row group's sum is its value. Ungrouped `sum`/`mean`, `cum_sum`, a streaming `.over`, and every group of two `-0.0` give `+0.0`, as the accumulator starts at `+0.0`.",
     "sverify's translation gives Polars's own zero for every double SUM and AVG, grouped, ungrouped and windowed (ruling 411, #3683): the member is within the class (D47 rule 1, as amended), and the exact level (`zeros=\"exact\"`) names each such place open until a tie-down above it fixes the zero (`CASE WHEN x = 0.0 THEN 0.0 WHEN isnan(x) THEN …`, ruling 301). From ruling 367 (#3029) to ruling 411 the translation gave the reference's +0.0 through `shims.reference_zero`, `pl.when(s == 0.0).then(pl.lit(0.0)).otherwise(s)`; ruling 285 F1's `s + 0.0` would meet the literal shortcut of polars-zero-add."
   ],
   "reference": "The reference's SUM is D25's exact sum rounded once (`floatSumCR`), so a sum of only -0.0 is the exact zero, +0.0; AVG divides it, +0.0 (ruling 285, F285). The promise is up to the class: Polars's zero is a member of it, and the exact level names the place open on every profile (`AggFn.zeroOpen`, ruling 411).",
@@ -46,6 +46,32 @@
         }
       ],
       "notes": "Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (`engines/polars/probes/py-2.2.0/`, against Lean's outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions."
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "Claude session for #5115: polars 2.2.0 from PyPI, macOS arm64, Python 3.12",
+      "evidence": [
+        {
+          "sql": "group_by(k).agg(sum(x), mean(x)) over 1, 2, 10, 300 and 5,000 groups of one row holding -0.0, collected in memory and streaming",
+          "observed": "in memory: -0.0 at every size; streaming: -0.0 for one group, +0.0 for 2, 10, 300 and 5,000 groups"
+        },
+        {
+          "sql": "sverify's translation on Polars, 300 rows of -0.0: SUM and AVG grouped (one row a group), over a partition, and over frames ROWS BETWEEN CURRENT ROW AND CURRENT ROW and ROWS BETWEEN 1 PRECEDING AND CURRENT ROW",
+          "observed": "frames of one row: -0.0; grouped, over a partition and frames of two rows: +0.0"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "the reviewer of #5532: polars 2.2.0, Linux x86-64, 12 threads",
+      "evidence": [
+        {
+          "sql": "the grouped probe above, up to 200,000 groups of one row holding -0.0, streaming",
+          "observed": "-0.0 for a table of one row only, +0.0 for the others"
+        }
+      ]
     }
   ],
   "issues": [

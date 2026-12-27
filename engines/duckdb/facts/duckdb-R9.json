@@ -19,6 +19,7 @@
   "settings": {},
   "description": [
     "DuckDB rounds casts of `FLOAT` and `DOUBLE` to integers half to even (`CAST(1.5::DOUBLE AS INTEGER) = 2`, `CAST(0.5::DOUBLE AS INTEGER) = 0`, `CAST(126.5::DOUBLE AS TINYINT) = 126`; `float_integer_cast.test`), and casts of `DECIMAL` half away from zero (`CAST(0.55 AS INTEGER) = 1`, `CAST(-0.55 AS BIGINT) = -1`, `CAST(2.5 AS INTEGER) = 3`). `avg(d)::INTEGER` rounds too, half to even, since `avg` is a `DOUBLE`. (Corrected 2026-11-04: this said half away from zero for doubles as well; the earlier examples were `DECIMAL` literals.)",
+    "An integral double (`round`, `floor` or `ceil` of one) inside the range of `TINYINT`, `SMALLINT` or `INTEGER` casts to its value; one outside it, NaN and ±∞ raise a `Conversion Error` (#5501).",
     "Shim: sverify's SQL writes `CAST(trunc(x) AS BIGINT)` (`DuckDBDialect.float_to_int`)."
   ],
   "reference": [
@@ -133,6 +134,17 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 1 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "API lane (#5501), duckdb 2.0.1, Python 3.12, macOS arm64",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/double_to_narrow_int.py",
+          "note": "per type, `round`, `floor` and `ceil` of seven values up to both ends of the range, one past each end, NaN and both infinities: 36 of 36 as stated for each of the three types"
+        }
+      ]
     }
   ],
   "issues": [

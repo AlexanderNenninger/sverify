@@ -10,9 +10,10 @@
     "CAST"
   ],
   "description": [
-    "A DOUBLE is cast to a `DECIMAL(p, s)` by multiplying it by 10^s in doubles and rounding. The result is the double's exact value where that product is exact, as for 0.5 and s = 22; at s = 37 the power of ten itself is rounded, and 0.5 comes out as 0.4999999999999999769381329101060571136."
+    "A DOUBLE is cast to a `DECIMAL(p, s)` by multiplying it by 10^s in doubles and rounding. The result is the double's exact value where that product is exact, as for 0.5 and s = 22; at s = 37 the power of ten itself is rounded, and 0.5 comes out as 0.4999999999999999769381329101060571136.",
+    "The cast raises where the rounded product isn't below 10^p, as a number and as a double: 99.5 to `DECIMAL(2, 0)` raises, since it rounds to 100, and so does 1e28 to `DECIMAL(38, 10)`, whose product is the double nearest 10^38, although that is smaller than 10^38. The double nearest 10^p is smaller at the precisions 23, 24, 28, 29, 31, 33, 34, 35, 37 and 38. In 300 of the 322 types of those precisions some double reaches it (#5502)."
   ],
-  "reference": "The lift folds a constant double to its exact value only where the product is exact, decided in exact arithmetic (`_scales_exactly` in `sql_lift/toolkit.py`); elsewhere the plan casts it.",
+  "reference": "`UnFn.ftod p s` (`FloatCode.toDecimal?`): the rounded product in doubles, and no value where it isn't below `10ᵖ` as a number and as a double (ruling 546). The lift folds a constant double to its exact value only where the product is exact, decided in exact arithmetic (`_scales_exactly` in `sql_lift/toolkit.py`); elsewhere the plan casts it.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
@@ -29,9 +30,21 @@
       "notes": [
         "DuckDB 2.0.1 (Python), macOS arm64."
       ]
+    },
+    {
+      "checked_at": "2026-12-25",
+      "method": "probe",
+      "checked_by": "API lane (#5502), duckdb 2.0.1, Python 3.12, macOS arm64",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/double_to_decimal_end.py",
+          "note": "18934 of 18934 casts raise or give a value as stated, over all 779 types; types per precision where a double reaches the end: 23: 24, 24: 25, 28: 29, 29: 30, 31: 29, 33: 33, 34: 28, 35: 35, 37: 29, 38: 38"
+        }
+      ]
     }
   ],
   "issues": [
-    4351
+    4351,
+    5502
   ]
 }

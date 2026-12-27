@@ -347,6 +347,20 @@ def _names(expr: str, seen: Seen) -> tuple[dict[int, str], dict[int, list[str]]]
     return found[0]
 
 
+def past_lambdas(expr: str, d: int) -> str:
+    """`expr` (Lean's notation) from under `d` lambdas, whose elements are its
+    first `d` columns: `$i` counts the row's columns again, and a list's element
+    is `element`, or `x0` (the outermost) to `x{d-1}` where lambdas nest."""
+
+    def name(m: re.Match[str]) -> str:
+        i = int(m[1])
+        if i >= d:
+            return f"${i - d}"
+        return "element" if d == 1 else f"x{d - 1 - i}"
+
+    return _FIELD.sub(name, expr) if d else expr
+
+
 #: Lean's binary operators (`Functions.prettyOf`) as the user writes them.
 _OPS: dict[Dialect, dict[str, str]] = {
     "ibis": {
@@ -512,25 +526,19 @@ def pretty(
     doubles: Mapping[str, str] | None = None,
 ) -> str:
     """A named expression (`named`) with the user's operators and casts:
-    `/` of integers as Ibis's `//`, `DECIMAL_10_2(TO_DECIMAL_2(x))` as the
+    `/` of integers as Ibis's `//`, `DECIMAL_10_2(TO_DECIMAL_10_2(x))` as the
     cast the user wrote, a timestamp plus microseconds as an interval
     (`temporal` names the timestamp columns), no implicit casts. `doubles`
     gives the plan's double literals exactly (`plan_doubles`)."""
     out = _drop_implicit_casts(out)
     out = _LEAN_DOUBLE.sub(lambda m: _short_double(m, doubles or {}), out)
     out = re.sub(r"(\d)d\b", r"\1", out)
-    # A cast to a decimal: `DECIMAL_p_s(TO_DECIMAL_s(x))` (a double's), or
-    # `DECIMAL_p_s(x)`, `TO_DECIMAL_s(x)` alone (the precision is the plan's).
+    # A cast to a decimal: `DECIMAL_p_s(TO_DECIMAL_p_s(x))` (a double's), either alone.
+    out = re.sub(r"\bDECIMAL_\d+_\d+\((TO_DECIMAL_\d+_\d+\([^()]*\))\)", r"\1", out)
     out = re.sub(
-        r"\bDECIMAL_(\d+)_(\d+)\(TO_DECIMAL_\d+\(([^()]*)\)\)",
+        r"\b(?:TO_)?DECIMAL_(\d+)_(\d+)\(([^()]*)\)",
         lambda m: _decimal(dialect, m[3], m[1], m[2]),
         out,
-    )
-    out = re.sub(
-        r"\bDECIMAL_(\d+)_(\d+)\(([^()]*)\)", lambda m: _decimal(dialect, m[3], m[1], m[2]), out
-    )
-    out = re.sub(
-        r"\bTO_DECIMAL_(\d+)\(([^()]*)\)", lambda m: _decimal(dialect, m[2], "…", m[1]), out
     )
     trunc = r"\b(?:DATE|DAY)_TRUNC_(\w+)\(([^()]*)\)"
     if dialect == "ibis":
@@ -837,6 +845,15 @@ def open_measures(plan: Mapping[str, Any] | None, boxes: Iterable[str] = ()) -> 
         for n, box in _opened(plan, boxes)
     ]
     return "; ".join(clauses) or "an aggregate's result is open, and the proof covers one value"
+
+
+def own_order(engine: str, where: str) -> str:
+    """Why nothing is proved under `engine`'s own semantics of a plan that orders values at the
+    options `where`: the plan computes the portable order (ruling 575)."""
+    return (
+        f"{engine} orders values in its own way at {where}, and the plan gives the portable "
+        'order: verify with semantics="portable"'
+    )
 
 
 def profile_options(engine: str, opened: Sequence[str], pinned: Sequence[str]) -> str:

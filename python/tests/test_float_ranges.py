@@ -8,8 +8,8 @@ import pytest
 import sverify as sv
 
 
-def facts(expr, **kw) -> str:
-    return str(sv.verify(expr, counterexamples=0, **kw).facts["v"])
+def facts(expr) -> str:
+    return str(sv.verify(expr, counterexamples=0).facts["v"])
 
 
 def bounded():

@@ -30,10 +30,10 @@ from _ledger import Violation
 from _world import SETUPS, World, check, quiet
 
 
-def inject(job, scenario, point: str, when: str, nth: int = 1) -> BaseException | None:
+def inject(job, scenario, point: str, when: str) -> BaseException | None:
     """Refresh `job` with one fault armed; the error it raised, if any."""
     with Faults() as faults:
-        fault = faults.arm(point, when=when, nth=nth)  # type: ignore[arg-type]
+        fault = faults.arm(point, when=when)  # type: ignore[arg-type]
         scenario["fault"] = fault.record()
         try:
             job.refresh()

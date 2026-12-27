@@ -20,7 +20,7 @@ async function connect(name, files) {
     names.push(`'${local}'`);
   }
   const conn = await db.connect();
-  await conn.query(`CREATE VIEW "${name}" AS SELECT * FROM read_parquet([${names.join(", ")}])`);
+  await conn.query(`CREATE VIEW "${name.replaceAll('"', '""')}" AS SELECT * FROM read_parquet([${names.join(", ")}])`);
   return conn;
 }
 

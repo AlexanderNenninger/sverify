@@ -28,8 +28,9 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
+from sverify._enums import ZonedTime, holds_enum, plain
 from sverify._lean_tables import own_verdicts
-from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
+from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD, RANGE_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
 
 Json = dict[str, Any]
@@ -182,6 +183,11 @@ def _type_json(dtype: Any) -> Json:
         if dtype.timezone is not None:
             return {"precisionTimestampTz": {"precision": precision, **NULLABLE}}
         return {"precisionTimestamp": {"precision": precision, **NULLABLE}}
+    if isinstance(dtype, ZonedTime):
+        raise Unsupported(
+            "TIME WITH TIME ZONE is not supported, since its order needs the offset; read it as "
+            "text with CAST(column AS VARCHAR) in the source query to compare it for equality"
+        )
     if dtype.is_time():
         return {"precisionTime": {"precision": 6, **NULLABLE}}
     if dtype.is_null():
@@ -249,7 +255,9 @@ def literal(value: Any, dtype: Any) -> Json:
             "constant is not modelled; encode it as text at the source (hex or base64)",
             issue=1918,
         )
-    if value is None or dtype.is_null():
+    if dtype.is_null():  # an untyped NULL alone in its column is a TINYINT
+        return {"literal": {"null": {"i8": NULLABLE}}}
+    if value is None:
         return {"literal": {"null": type_json(dtype)}}
     if dtype.is_boolean():
         return {"literal": {"boolean": bool(value)}}
@@ -311,7 +319,8 @@ def literal(value: Any, dtype: Any) -> Json:
 
 def same_type(a: Any, b: Any) -> bool:
     """Are the Ibis types `a` and `b` the same, nullability aside?"""
-    return a.copy(nullable=True) == b.copy(nullable=True)
+    a, b = a.copy(nullable=True), b.copy(nullable=True)
+    return a == b or ((holds_enum(a) or holds_enum(b)) and plain(a) == plain(b))
 
 
 def float_common(types: Iterable[Any]) -> Any:
@@ -492,6 +501,13 @@ def substring_left(args: list[Json]) -> Json:
     return j
 
 
+def typed_call(name: str, args: Iterable[Json], out: Any) -> Json:
+    """A call of `name` with its output type written out."""
+    c = call(name, args)
+    c["scalarFunction"]["outputType"] = type_json(out)
+    return c
+
+
 def ieee_divide(a: Json, b: Json) -> Json:
     """`a / b` with `on_division_by_zero` = IEEE: `±inf` or NaN by zero rather
     than an error."""
@@ -657,6 +673,82 @@ def make_date_json(y: Json, m: Json, d: Json) -> Json:
     return if_then([(call("is_null", [a]), null) for a in (y, m, d)] + [(valid, date)], fail)
 
 
+def int_bounds(t: Any) -> tuple[int, int]:
+    """The least and the greatest value of the signed integer type `t`."""
+    half = 2 ** (t.nbytes * 8 - 1)
+    return -half, half - 1
+
+
+def range_offsets(frame: Json) -> list[int]:
+    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame."""
+    if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
+        return []
+    bounds = (frame["lowerBound"], frame["upperBound"])
+    return [int(b[s]["offset"]) for b in bounds for s in ("preceding", "following") if s in b]
+
+
+def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
+    """Where the engine raises computing a RANGE frame's bounds: it adds an
+    offset to (subtracts it from) an integer key in the key's type `t`, and a
+    bound that leaves the type is an overflow (`sql_export/range_frames.test`,
+    spark-range-offset-cast). An offset past the type is added in the type
+    DuckDB gives the literal, INTEGER, BIGINT or HUGEINT
+    (duckdb-range-offset-widens). The condition on the sort `key` (of a
+    column) that a row's bound overflows, or None for a frame without integer
+    offsets or where no row overflows. The SQL lift guards the function's
+    value with it (`range_guarded`), Ibis's writer a filter above the window."""
+    if not t.is_integer() or not range_offsets(frame):
+        return None
+    lo, hi = int_bounds(t)
+    desc = "DESC" in key["direction"]
+    conds = []
+    for b in (frame["lowerBound"], frame["upperBound"]):
+        side = "preceding" if "preceding" in b else "following" if "following" in b else None
+        if side is None:
+            continue
+        n = int(b[side]["offset"])
+        wide = t if n <= hi else dt.int32 if n < 2**31 else dt.int64
+        lo_w, hi_w = int_bounds(wide) if n < 2**63 else (-(2**127), 2**127 - 1)
+        # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
+        # An edge past the key's type is one no key reaches: no row overflows.
+        if (side == "preceding") != desc:
+            edge, op = lo_w + n, "lt"
+        else:
+            edge, op = hi_w - n, "gt"
+        if lo <= edge <= hi:
+            conds.append(typed_call(op, [key["expr"], literal(edge, t)], dt.boolean))
+    if not conds:
+        return None
+    out = conds[0]
+    for c in conds[1:]:
+        out = typed_call("or", [out, c], dt.boolean)
+    return out
+
+
+def range_guarded(guard: Json, value: Json, t: Any) -> Json:
+    """The window function's `value`, of type `t`, with a raise on the rows
+    where `guard` (`range_guard`) holds; a NULL key computes no bound. The
+    value is in THEN, whose kind the CASE has (`Expr.kind`)."""
+    # The checker takes no raise of these types beside a value: a BIGINT's is in
+    # the condition, and the value in both branches.
+    apart = t.is_decimal() or (t.is_timestamp() and (t.timezone or t.scale not in (None, 6)))
+    # The reference evaluates a boolean CASE whole, the raise on every row
+    # (#5719), so that one is over 1 and 0: BIGINT, whose cast the writers
+    # give no range check.
+    over = dt.int64 if apart or t.is_boolean() else t
+    fail = typed_call("sverify_raise", [guard, literal(RANGE_GUARD, dt.string)], over)
+    # After the raise: the order numbers the functions of a stored plan.
+    ok = [typed_call(f, [guard], dt.boolean) for f in ("not", "is_null")]
+    ok = typed_call("or", ok, dt.boolean)
+    if apart:
+        raises = typed_call("equal", [fail, literal(1, dt.int64)], dt.boolean)
+        return if_then([(ok, value), (raises, value)], value)
+    if not t.is_boolean():
+        return if_then([(ok, value)], fail)
+    ones = if_then([(ok, cast_json(value, dt.int64))], fail)
+    return typed_call("equal", [ones, literal(1, dt.int64)], dt.boolean)
+
+
 def make_timestamp_json(y: Json, m: Json, d: Json, h: Json, mi: Json, sec: Json) -> Json:
     """`make_timestamp(y, m, d, h, mi, s)` of integers (#1928): the date at
     midnight plus `h` hours, `mi` minutes and `s` seconds, NULL if an argument
@@ -720,28 +812,53 @@ _PLAIN_FUNCTIONS = frozenset(
         "or",
     }
 )  # fmt: skip
+#: More functions without an issue on any value (`tests/test_plain_operands.py`), which only a
+#: join's condition reads (`join_condition`): a filter keeps its guards, since without them the
+#: plan of a stored node would change (#5467).
+_KEY_FUNCTIONS = _PLAIN_FUNCTIONS | {
+    "btrim", "character_length", "coalesce", "ltrim", "nullif", "replace", "rtrim", "str_concat",
+}  # fmt: skip
+#: The types a `cast` reaches without an issue from every type it is written for: a text's cast
+#: to a number is a function of its own.
+_KEY_CASTS = frozenset({"fp64", "string"})
 
 
-def is_plain(e: Json) -> bool:
+def is_plain(e: Json, key: bool = False) -> bool:
     """Is `e` built from columns and literals by `=`, `<`, `IS NULL`, `NOT`, `AND`
     and `OR` (and their spellings), a literal's cast or `IN` over such? Such an
     expression raises on no row, apart from a constant's cast, which D21 gives to
     the whole plan in the eager and in the lifted reading alike. A chain called plain
     is written eager (D19); this table decides only which chains pay for the lift
-    (`Expr.plain` in `Guard.lean` is the narrower, proved one)."""
+    (`Expr.plain` in `Guard.lean` is the narrower, proved one). With `key`, also by
+    `_KEY_FUNCTIONS` and a cast to one of `_KEY_CASTS`."""
     if "literal" in e or "selection" in e:
         return True
     if (c := e.get("cast")) is not None:  # a constant's cast raises on every row or on none
-        return "literal" in c["input"]
+        return "literal" in c["input"] or (
+            key and not _KEY_CASTS.isdisjoint(c["type"]) and is_plain(c["input"], key)
+        )
     if (ol := e.get("singularOrList")) is not None:  # `x IN (…)` parses to `=` and `OR`
-        return is_plain(ol["value"]) and all(is_plain(o) for o in ol.get("options", []))
+        return is_plain(ol["value"], key) and all(is_plain(o, key) for o in ol.get("options", []))
     fn = e.get("scalarFunction")
     if fn is None:
         return False
     names = {a: n for n, a in _COMPILER.get().functions.items()}
-    if names.get(fn["functionReference"]) not in _PLAIN_FUNCTIONS:
+    if names.get(fn["functionReference"]) not in (_KEY_FUNCTIONS if key else _PLAIN_FUNCTIONS):
         return False
-    return all(is_plain(a["value"]) for a in fn["arguments"])
+    return all(is_plain(a["value"], key) for a in fn["arguments"])
+
+
+def join_condition(e: Json) -> Json:
+    """A join's condition without the guards that hide its keys: a chain of `sverify_and` whose
+    operands raise on no row (`is_plain` with `key`) becomes the eager `AND`, whose equalities
+    an engine hashes (#5467). It is checked as written, so a wrong entry could lose a proof,
+    not make one."""
+    fn = e.get("scalarFunction")
+    names = {a: n for n, a in _COMPILER.get().functions.items()}
+    if fn is None or names.get(fn["functionReference"]) != "sverify_and":
+        return e
+    operands = [a["value"] for a in fn["arguments"]]
+    return chain("and", operands) if all(is_plain(o, key=True) for o in operands) else e
 
 
 def logical(name: str, operands: list[Json], eager: bool = False) -> Json:
@@ -888,7 +1005,15 @@ def values_rel(schema: Any, rows: list[list[Json]]) -> Json:
 @contextlib.contextmanager
 def compiling(semantics: str = "portable") -> Iterator[Compiler]:
     """A fresh `Compiler` for the plan built inside the block, read under
-    `semantics`."""
+    `semantics`.
+
+    Raises:
+        EngineMissingError: `semantics` is an engine's whose package is not
+            installed: its profile decides what the producer writes.
+    """
+    from sverify import _plugins
+
+    _plugins.need(semantics)
     compiler = Compiler()
     token = _COMPILER.set(compiler)
     sem = _SEMANTICS.set(semantics)

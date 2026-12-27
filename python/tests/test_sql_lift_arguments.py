@@ -95,6 +95,7 @@ def test_a_list_of_one_scalar_subquery_is_read() -> None:
         'SELECT "A" AS k, b, count(*) AS n FROM t GROUP BY GROUPING SETS ((a, b), ("A"))',
         'SELECT t.a AS k, count(*) AS n FROM t GROUP BY GROUPING SETS (("T".a), (t.a))',
         'SELECT a, count(*) AS n FROM t GROUP BY ROLLUP ("A", a)',
+        "SELECT count(*) AS n FROM t GROUP BY ROLLUP (coalesce(b, 'k'), coalesce(\"b\", 'k'))",
         'SELECT "a", GROUPING("A") AS g, count(*) AS n FROM t GROUP BY CUBE (a)',
         'SELECT "a" + 1 AS r, count(*) AS n FROM t GROUP BY a + 1 HAVING count("b") > 0',
     ],
@@ -159,6 +160,10 @@ def test_a_name_the_star_does_not_give_is_refused(star: str, names: str) -> None
         ("SELECT * EXCLUDE (z.a) FROM t", "no column z.a; check the name"),
         ("SELECT * EXCLUDE (a, A) FROM t", "lists A twice"),
         ("SELECT * EXCLUDE (a) REPLACE (1 AS a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (t.a) REPLACE (1 AS a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (a, t.a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (a) RENAME (a AS z) FROM t", "lists a twice"),
+        ("SELECT * REPLACE (1 AS a) RENAME (t.a AS z) FROM t", "lists a twice"),
     ],
 )
 def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
@@ -166,12 +171,25 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
     _refused(sql, says)
 
 
+@pytest.mark.parametrize("join", ["JOIN u", "LEFT JOIN u", "FULL JOIN u"])
+@pytest.mark.parametrize("names", ["u.a AS z", "t.a AS z, u.a AS y", "u.a AS z, a AS y"])
+def test_a_rename_of_the_right_sides_key_is_refused(join: str, names: str) -> None:
+    """DuckDB gives the key as `t.a` and passes over the `RENAME` of `u.a` (#5550)."""
+    sql = f"SELECT * RENAME ({names}) FROM t {join} USING (a)"
+    assert _runs(sql)
+    _refused(sql, r"the \* gives the join's key a as t.a, and DuckDB renames nothing")
+
+
 @pytest.mark.parametrize(
     "sql",
     [
+        "SELECT * RENAME (a AS z) FROM t JOIN u USING (a)",
+        "SELECT * RENAME (t.a AS z) FROM t FULL JOIN u USING (a)",
+        "SELECT * EXCLUDE (t.a) RENAME (u.a AS z) FROM t JOIN u USING (a)",
         'SELECT * EXCLUDE ("A") FROM t',
         "SELECT * EXCLUDE (t.a, b) FROM t JOIN u ON t.a = u.a",
         "SELECT * EXCLUDE (t.a, u.a) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (u.a) RENAME (t.a AS z) FROM t JOIN u ON t.a = u.a",
         "SELECT * EXCLUDE (a) FROM t LEFT JOIN u USING (a)",
         "SELECT * EXCLUDE (z) FROM t q(z, y, x)",
         "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
@@ -190,6 +208,35 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
 def test_a_stars_list_of_its_columns_is_read(sql: str) -> None:
     result = check(sql, FORMS)
     assert result.ok, result.detail
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT b, count(CASE WHEN a < (SELECT max(d) FROM u) THEN 1 END) AS n FROM t GROUP BY b",
+        "SELECT sum(a + (SELECT min(d) FROM u)) AS n, max((SELECT min(d) FROM u)) AS m FROM t",
+        "SELECT b, count(a) FILTER (WHERE a < (SELECT max(d) FROM u)) AS n FROM t GROUP BY b",
+        "SELECT b, count(CASE WHEN a IN (SELECT a FROM u) THEN 1 END) AS n FROM t GROUP BY b",
+        "SELECT a < (SELECT min(d) FROM u) AS k, count(*) AS n FROM t GROUP BY 1",
+        "SELECT b, sum(CASE WHEN a > (SELECT min(d) FROM u) THEN c END) AS n "
+        "FROM t GROUP BY ROLLUP (b)",
+    ],
+)
+def test_an_aggregate_reads_a_subquery(sql: str) -> None:
+    """In its argument, its FILTER and its keys: a subquery's aggregate is its own, and
+    the plan computes it below the grouping (#5549)."""
+    result = check(sql, FORMS)
+    assert result.ok, result.detail
+
+
+def test_equal_subqueries_of_an_aggregate_are_computed_once() -> None:
+    top = "(SELECT max(d) FROM u)"
+    sql = (
+        f"SELECT count(CASE WHEN a < {top} THEN 1 END) AS n, "
+        f"sum(CASE WHEN a > {top} THEN a END) AS m FROM t"
+    )
+    plan = lift(sql, {n: ibis.Schema.from_pyarrow(t.schema) for n, t in FORMS.items()}).plan
+    assert str(plan).count("'subquery'") == 1
 
 
 #: L3's tables: a tie, a NULL in each column and no order.

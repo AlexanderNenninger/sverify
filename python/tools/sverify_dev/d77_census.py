@@ -7,8 +7,8 @@ branch (ii) (the earlier statement), and why plans stay on (ii) (the report's
 `Rel.anyValueIn` would give one (ruling 364). `native` counts, per engine, the plans
 on the exact route (`Request.exactRoute`, #3811, ruling 478): the plans it would cover, the
 postcondition columns it would carry, and why plans miss it, each reason also counted where
-it alone holds a plan out. Only Polars's run has a theorem (`polars_runs_exact_allowed`);
-for DuckDB and Spark the counts say what the route would cover, and no route reads them.
+it alone holds a plan out. Each engine's run on the route has a theorem
+(`<engine>_runs_exact_allowed`, #5021).
 
     python -m sverify_dev.d77_census          # the counts, as JSON
 """
@@ -22,7 +22,7 @@ from collections.abc import Iterable
 import sverify
 from sverify_dev.catalogue import build, contract, load_queries, load_schemas, tables
 
-#: The reason `Engine.branchReasons` gives where only the table-free any-value check
+#: The reason `Rel.branchReasons` gives where only the table-free any-value check
 #: (`Rel.anyValueFree`) leaves a list option without a basis (ruling 364).
 TABLE_FREE = "table-free any-value check:"
 

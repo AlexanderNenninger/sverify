@@ -114,17 +114,19 @@ to a double, then the product rounded, as Polars's `f64_to_dec128` and the
 reference's `FloatCode.toDecimal?` compute it. -/
 def ftodProduct (s : Nat) : Expr := .bin .fmul (.field 0) (.lit (.float (FloatCode.ofInt (10 ^ s))))
 
-/-- Polars's cast of a double, the argument as field 0, to a decimal of scale `s`:
+/-- Polars's cast of a double, the argument as field 0, to a decimal of `p` digits at scale `s`:
 the product `x · 10ˢ` rounded half to even (polars-decimal-casts), where the
 reference rounds it half away from zero (`decimal_rescale`, ruling 278). The two
 differ only at an exact tie whose neighbour away from zero is odd, which is where
 `round` and `round(mode='half_to_even')` of the product differ: there it is the
 even neighbour, below `2⁵²` in magnitude, which the cast to an integer takes
 exactly. Everywhere else, NaN, `±∞` and a product that overflows included, it is
-the reference's cast. -/
-def ftodEvenT (s : Nat) : Expr :=
+the reference's cast. So is the end of its range, which isn't Polars's own
+(polars-decimal-casts). No route runs this function: the lowering refuses it, and the run
+path renders the reference's cast (`double_to_decimal`; ruling 546). -/
+def ftodEvenT (p s : Nat) : Expr :=
   .ifThen (.un .not (.bin .eq (.un .fround (ftodProduct s)) (.un .froundEven (ftodProduct s))))
-    (.un .ftoi (.un .froundEven (ftodProduct s))) (.un (.ftod s) (.field 0))
+    (.un .ftoi (.un .froundEven (ftodProduct s))) (.un (.ftod p s) (.field 0))
 
 /-- Polars's cast of a decimal, the argument as field 0, to a scale `k` digits
 smaller: half to even (polars-decimal-casts), where the reference rounds half
@@ -169,7 +171,7 @@ template, in the reference's operations. A double cast to a decimal and a decima
 a smaller scale round half to even (polars-decimal-casts). Its rounding is the
 reference's, IEEE's zero included (polars-round, polars-round-digits, D75). -/
 def UnFn.polarsTmpl : UnFn → Option Expr
-  | .ftod s => some (Polars.ftodEvenT s)
+  | .ftod p s => some (Polars.ftodEvenT p s)
   | .dround k => some (Polars.droundEvenT k)
   | _ => none
 
@@ -687,9 +689,9 @@ theorem Profile.polars_un_not_float (f : UnFn) (v : Value) (hv : ∀ c, v ≠ .f
   cases hf : f.polarsTmpl with
   | none => rfl
   | some t =>
-    have : (∃ s, f = .ftod s) ∨ ∃ k, f = .dround k := by
+    have : (∃ p s, f = .ftod p s) ∨ ∃ k, f = .dround k := by
       cases f <;> simp_all [UnFn.polarsTmpl]
-    obtain ⟨s, rfl⟩ | ⟨k, rfl⟩ := this
+    obtain ⟨p, s, rfl⟩ | ⟨k, rfl⟩ := this
     all_goals first
       | exact absurd rfl (hd _)
       | (simp only [UnFn.polarsTmpl, Option.some.injEq] at hf
@@ -734,9 +736,9 @@ theorem Profile.polars_un_not_float (f : UnFn) (v : Value) (hv : ∀ c, v ≠ .f
   [(0.125, 2, 12, 13), (-0.125, 2, -12, -13), (0.375, 2, 38, 38), (0.625, 2, 62, 63),
     (2.5, 0, 2, 3), (-2.5, 0, -2, -3), (3.5, 0, 4, 4), (1.005, 2, 100, 100),
     (-2.675, 2, -268, -268)].all fun (x, s, polars, ref) =>
-  (match Profile.polars.un (.ftod s) (.float (FloatCode.ofFloat x)) with
+  (match Profile.polars.un (.ftod 38 s) (.float (FloatCode.ofFloat x)) with
     | .ok (.int m) => m == polars | _ => false) &&
-  (match Profile.reference.un (.ftod s) (.float (FloatCode.ofFloat x)) with
+  (match Profile.reference.un (.ftod 38 s) (.float (FloatCode.ofFloat x)) with
     | .ok (.int m) => m == ref | _ => false)
 
 -- A decimal cast to a smaller scale (polars-decimal-casts, ruling 278's

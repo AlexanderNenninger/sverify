@@ -23,6 +23,9 @@ over what `Profile.snowflake` says Snowflake computes.
   (`Shim.avg_trunc`).
 * `null_order`: the writer states each key's NULL placement
   (`Shim.null_order`).
+* `canon_key`: a sort or partition key of doubles is written with one zero,
+  `CASE WHEN x = 0 THEN 0 ELSE x END`; Snowflake's order of such keys, `-0.0`
+  below `0.0`, is then the reference's, which ties them.
 
 Snowflake's soundness is `Engine.snowflake_sound` over its own profile
 (ruling 346 Q1).
@@ -45,9 +48,6 @@ theorem int_div_mod (a : Int) {b : Int} (hb : b ≠ 0) : exactDiv (a - a.tmod b)
   rw [this, Int.mul_ediv_cancel_left _ hb]
 
 /-! ## Aggregates: `SUM` and `AVG` of integers -/
-
-/-- 38 digits are within Snowflake's `NUMBER` range. -/
-theorem decimal38_lt : (10 : Nat) ^ 38 < 2 ^ 127 := by decide
 
 variable [Boxes.Ambient]
 
@@ -96,5 +96,31 @@ orders rows as the reference (`sortLe`); its comparator is the engines'
 theorem null_order (ks : List SortKey) :
     Shim.sortWith (ks.map fun k => (k, Shim.nullsLast k)) = sortLe ks :=
   Shim.null_order ks
+
+/-- The key the writer writes for a double: `CASE WHEN x = 0 THEN 0 ELSE x END`. -/
+def canonKey (c : Int) : Int := if FloatCode.isZeroCode c then 0 else c
+
+omit [Boxes.Ambient] in
+/-- **`Snowflake.canon_key`**: on the written keys, the order that puts `-0.0` right below
+`0.0` (`FloatFormat.key`) is the reference's order of the values (`Value.le`). So two keys
+are equal exactly where the reference holds the values equal, and all others keep their
+order. The negative NaN is left out: the writer sorts NaN by a rank of its own
+(`Dialect.float_rank`), and Snowflake holds every NaN as one. -/
+theorem canon_key {a b : Int} (ha : a ≠ FloatCode.negNan) (hb : b ≠ FloatCode.negNan) :
+    decide (fp64.key (canonKey a) ≤ fp64.key (canonKey b)) =
+      Value.le (.float a) (.float b) := by
+  have key_eq : ∀ {c : Int}, c ≠ FloatCode.negNan →
+      fp64.key (canonKey c) = 2 * FloatCode.canon c := by
+    intro c hc
+    have h0 : (0 : Int) ≠ fp64.negZero := by rw [fp64.negZero_eq]; omega
+    have h1 : (0 : Int) ≠ fp64.negNan := by rw [fp64.negNan_eq]; omega
+    by_cases hz : c = 0 ∨ c = FloatCode.negZero
+    · rcases hz with rfl | rfl <;>
+        simp [canonKey, FloatCode.isZeroCode, FloatFormat.key, FloatFormat.canon, h0, h1]
+    · have hz' := not_or.mp hz
+      simp [canonKey, FloatCode.isZeroCode, FloatFormat.key, FloatFormat.canon, hz'.1, hz'.2, hc]
+  rw [key_eq ha, key_eq hb, Value.le, Value.canonV_float, Value.canonV_float, Value.leRaw_def]
+  simp only [Value.leScalar]
+  exact decide_eq_decide.mpr (by omega)
 
 end Substrait.Snowflake

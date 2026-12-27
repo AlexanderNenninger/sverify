@@ -39,7 +39,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
 
 from sverify import _meta, _reply
-from sverify._plan_read import function_names
+from sverify._plan_read import column_names, function_names
 from sverify._unsupported import SverifyError
 from sverify._verdict import contract_facts, contract_request
 from sverify.plan_json import field_ref
@@ -204,6 +204,9 @@ class Ty:
 
     name: str
     params: tuple[Any, ...] = ()
+    #: An integer the checker takes for a 64-bit one though its type is narrower: a
+    #: division of it states no width in the written plan (Lean's `Expr.bits`, #5552).
+    wide: bool = dataclasses.field(default=False, compare=False)
 
     def json(self) -> Json:
         key = _YAML_TO_JSON.get(self.name)
@@ -736,9 +739,9 @@ class _Typer:
 
     def _one_set_type(self, b: Json, outs: list[list[Ty]]) -> list[list[Ty]]:
         """Give every input of a set relation one schema, which Substrait asks
-        (#1904): an input whose decimal column is narrower than another's, at the
-        same scale, gets a projection casting it to the widest precision, which
-        changes no value. Other differences stay a refusal."""
+        (#1904): an input whose integer column is narrower than another's, or whose
+        decimal column is, at the same scale, gets a projection casting it to the
+        widest, which changes no value. Other differences stay a refusal."""
         n = len(outs[0])
         if any(len(o) != n for o in outs):
             raise ExportError(
@@ -748,6 +751,9 @@ class _Typer:
         target = []
         for j in range(n):
             cs = [o[j] for o in outs]
+            if (width := _widest(cs)) is not None:
+                target.append(width)
+                continue
             wide = max(cs, key=lambda t: t.params[0] if t.name == "decimal" else 0)
             if any(
                 c != wide
@@ -800,24 +806,29 @@ class _Typer:
     # expressions
 
     @staticmethod
-    def _one_branch_type(branches: list[Json], outs: list[Ty]) -> None:
-        """Give an `ifThen`'s literal branches the type of its other branches,
-        which Substrait asks of them (#862): a NULL the writer could not type
-        (it writes i64), and a decimal literal written at the precision of
-        its digits, widened to the others' at the same scale. Neither changes
-        a value."""
-        pairs = list(zip(branches, outs, strict=True))
+    def _one_branch_type(slots: list[tuple[Json, str]], outs: list[Ty]) -> None:
+        """Give an `ifThen`'s branches, each a clause and its key, one type, which
+        Substrait asks of them (#862): integers take the widest one's (#5557), and
+        a NULL the writer could not type (it writes i64) and a decimal literal
+        written at the precision of its digits take the other branches' type, at
+        the same scale. None changes a value."""
+        pairs = list(zip((at[key] for at, key in slots), outs, strict=True))
         typed = [t for b, t in pairs if "literal" not in b]
         typed = typed or [t for b, t in pairs if "null" not in b["literal"]]
+        wide = _widest([t for b, t in pairs if "null" not in b.get("literal", {})])
+        if wide is not None:
+            typed = [wide]
         if not typed or any(t != typed[0] for t in typed):
             return
         target = typed[0]
-        for i, b in enumerate(branches):
-            lit = b.get("literal")
-            if lit is None or outs[i] == target:
+        for i, (at, key) in enumerate(slots):
+            lit = at[key].get("literal", {})
+            if outs[i] == target:
                 continue
             if "null" in lit:
-                b["literal"] = {"null": target.json()}
+                at[key]["literal"] = {"null": target.json()}
+            elif wide is not None:
+                at[key] = _widened(at[key], outs[i], target)
             elif (
                 "decimal" in lit
                 and target.name == "decimal"
@@ -829,7 +840,8 @@ class _Typer:
                 continue
             outs[i] = target
 
-    def expr(self, e: Json, cols: list[Ty]) -> Ty:
+    def expr(self, e: Json, cols: list[Ty], checked: Ty | None = None) -> Ty:
+        """The type of `e`; `checked`: the type a cast right around it raises at."""
         if "selection" in e:
             sel = e["selection"]
             if "rootReference" not in sel and "expression" not in sel:
@@ -840,31 +852,37 @@ class _Typer:
                 else Ty("struct", tuple(cols))
             )
             ref = sel.get("directReference")
+            of_row = "expression" not in sel  # the next step picks a column of the row
             while ref:
                 if "structField" in ref:
                     sf = ref["structField"]
                     t = t.params[int(sf.get("field", 0))]
+                    t = t if of_row else _taken_wide(t)
                     ref = sf.get("child")
                 elif "listElement" in ref:
-                    t = t.params[0]
+                    t = _taken_wide(t.params[0])
                     ref = ref["listElement"].get("child")
                 else:
                     raise ExportError(
                         f"cannot read the reference {sorted(ref)}",
                         hint=_MALFORMED,
                     )
+                of_row = False
             return t
         if "literal" in e:
             return _literal(e["literal"])
         if "cast" in e:
-            self.casts.append((e["cast"], self.expr(e["cast"]["input"], cols)))
+            to = ty_of(e["cast"]["type"])
+            raises = e["cast"].get("failureBehavior") != "FAILURE_BEHAVIOR_RETURN_NULL"
+            t = self.expr(e["cast"]["input"], cols, to if raises else None)
+            self.casts.append((e["cast"], t))
             if (
                 e["cast"].get("failureBehavior", "FAILURE_BEHAVIOR_UNSPECIFIED")
                 == "FAILURE_BEHAVIOR_UNSPECIFIED"
             ):
                 # ST-6: the reference throws (the parser's default).
                 e["cast"]["failureBehavior"] = "FAILURE_BEHAVIOR_THROW_EXCEPTION"
-            return ty_of(e["cast"]["type"])
+            return to
         if "scalarFunction" in e:
             f = e["scalarFunction"]
             name = self.names.get(f.get("functionReference", 0), "")
@@ -876,7 +894,7 @@ class _Typer:
             ):
                 self._canonical(e)
                 return self.expr(e, cols)
-            return self.call(f, cols, ("scalar",), holder=e)
+            return self.call(f, cols, ("scalar",), holder=e, checked=checked)
         if "windowFunction" in e:
             w = e["windowFunction"]
             for p in w.get("partitions", []):
@@ -890,13 +908,13 @@ class _Typer:
             for c in it.get("ifs", []):
                 self.expr(c["if"], cols)
                 outs.append(self.expr(c["then"], cols))
-            branches = [c["then"] for c in it.get("ifs", [])] + (
-                [it["else"]] if "else" in it else []
-            )
+            slots = [(c, "then") for c in it.get("ifs", [])]
             if "else" in it:
                 outs.append(self.expr(it["else"], cols))
-            self._one_branch_type(branches, outs)
-            return outs[0]
+                slots.append((it, "else"))
+            wide = any(t.wide for t in outs)
+            self._one_branch_type(slots, outs)
+            return _taken_wide(outs[0]) if wide else outs[0]
         if "singularOrList" in e:
             s = e["singularOrList"]
             self.expr(s["value"], cols)
@@ -955,7 +973,14 @@ class _Typer:
             self._sort(s, cols)
         return self.call(f, cols, ("aggregate",))
 
-    def call(self, f: Json, cols: list[Ty], kinds: Sequence[str], holder: Json | None = None) -> Ty:
+    def call(
+        self,
+        f: Json,
+        cols: list[Ty],
+        kinds: Sequence[str],
+        holder: Json | None = None,
+        checked: Ty | None = None,
+    ) -> Ty:
         name = self.names.get(f.get("functionReference", 0))
         if name is None:
             raise ExportError(
@@ -984,6 +1009,7 @@ class _Typer:
                 )
         if base in _COMPARISONS and len(args) == 2 and args[0] != args[1]:
             args = self._unify(f, args)
+        args = self._one_width(f, base, kinds, args, checked)
         if base in ("shift_left", "shift_right") and len(args) == 2 and args[1] == Ty("i64"):
             # The YAML's count is an `i32`. The cast raises only on counts
             # outside `[0, 63]`, where the reference raises (ST-1).
@@ -994,7 +1020,8 @@ class _Typer:
         f["functionReference"] = self.anchor(r)
         f["outputType"] = r.output.json()
         self.calls.append(Call(f, base, r, tuple(args), holder))
-        return r.output
+        wide = any(isinstance(a, Ty) and a.wide for a in args)
+        return _taken_wide(r.output) if wide or base not in _OPERAND_WIDE else r.output
 
     def _unify(self, f: Json, args: list[Ty | str]) -> list[Ty | str]:
         """A comparison's arguments cast to a common type where the writer
@@ -1011,6 +1038,35 @@ class _Typer:
                 arg = f["arguments"][k]
                 arg["value"] = _cast(arg["value"], common)
         return [common, common]
+
+    def _one_width(
+        self, f: Json, base: str, kinds: Sequence[str], args: list[Ty | str], checked: Ty | None
+    ) -> list[Ty | str]:
+        """A call's integer arguments cast to the width the written plan computes at.
+
+        The written form states no type (`docs/trusted-base.md`): `+`, `-`, `*`, a negation
+        and a left shift are 64-bit over columns of any width, and a narrower check is the
+        cast right around the call, at its operands' width. Typed by its arguments alone, the
+        call would be narrow (#5557), and so would a division with an operand that the
+        checker takes for 64 bits (`Ty.wide`). Any other call is written as it stands, or at
+        its widest argument's width where Substrait has none of mixed widths."""
+        n = 1 if base == "shift_left" else len(args)
+        width = _widest(args[:n])
+        if width is None:
+            return args
+        if base == "shift_left":
+            width = Ty("i64")
+        elif base in _WIDE_ARITHMETIC or (
+            base == "divide" and any(isinstance(t, Ty) and t.wide for t in args)
+        ):
+            if checked != width and not _narrow_overflow(f):
+                width = Ty("i64")
+        elif _known(base, kinds, args):
+            return args
+        for arg, t in zip(f["arguments"][:n], args[:n], strict=True):
+            if isinstance(t, Ty):  # each is, or there would be no widest
+                arg["value"] = _widened(arg["value"], t, width)
+        return [width] * n + args[n:]
 
     def run(self) -> None:
         for rel in self.plan.get("relations", []):
@@ -1036,6 +1092,51 @@ _COMPARISONS = frozenset(
 )
 _INT_DIGITS = {"i8": 3, "i16": 5, "i32": 10, "i64": 19}
 _INT_ORDER = ("i8", "i16", "i32", "i64")
+#: The arithmetic the written form means at 64 bits, unless a cast around it says less.
+_WIDE_ARITHMETIC = frozenset({"add", "subtract", "multiply", "negate"})
+#: The calls whose integer result the checker takes at its operands' width; at 64 bits for any
+#: other (Lean's `Expr.bits`, `Measure.bits` and `WinFn.bits`).
+_OPERAND_WIDE = frozenset(
+    {"modulus", "divide", "min", "max", "lag", "lead", "first_value", "last_value", "nth_value"}
+)
+
+
+def _taken_wide(t: Ty) -> Ty:
+    """`t`, taken for 64 bits where it is a narrower integer."""
+    return dataclasses.replace(t, wide=True) if t.name in ("i8", "i16", "i32") else t
+
+
+def _widest(ts: Sequence[Ty | str]) -> Ty | None:
+    """The widest of integer types; None where one is no integer."""
+    if not ts or any(not isinstance(t, Ty) or t.name not in _INT_ORDER for t in ts):
+        return None
+    return max((t for t in ts if isinstance(t, Ty)), key=lambda t: _INT_ORDER.index(t.name))
+
+
+def _widened(e: Json, was: Ty, to: Ty) -> Json:
+    """The integer `e` of type `was` at the width of `to`, no narrower."""
+    if was == to:
+        return e
+    if "literal" in e and was.name in e["literal"]:
+        return {"literal": {to.name: e["literal"][was.name]}}
+    return _cast(e, to)
+
+
+def _narrow_overflow(f: Json) -> bool:
+    """Does the call wrap or saturate, which it does at its operands' width?"""
+    return any(
+        o["name"] == "overflow" and {"SILENT", "SATURATE"} & set(o["preference"])
+        for o in f.get("options", [])
+    )
+
+
+def _known(name: str, kinds: Sequence[str], args: Sequence[Ty | str]) -> bool:
+    """Has Substrait an impl of `name` for these argument types?"""
+    try:
+        resolve(name, kinds, args)
+    except ExportError:
+        return False
+    return True
 
 
 def _common(a: Ty, b: Ty) -> Ty | None:
@@ -2077,7 +2178,13 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         out,
         request=request,
         issues=[
-            Issue(i["kind"], i["expr"], i["error"] or i["assumed"], assumed=i["assumed"])
+            Issue(
+                i["kind"],
+                i["expr"],
+                i["error"] or i["assumed"],
+                assumed=i["assumed"],
+                _rests_on=i["rests_on"],
+            )
             for i in out["issues"]
         ],
         semantics=m.get("semantics", "portable"),
@@ -2165,10 +2272,6 @@ def context_of(manifest: Mapping[str, Any]) -> ibis.Schema | None:
     return context_schema(dict(columns)) if columns else None
 
 
-_ROW_KINDS = ("row", "text")
-"""The kinds of a precondition entry that are no table condition."""
-
-
 def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str]]:
     """Each table's columns, as the plans read them, after raising where the
     export disagrees with itself on what they read: a table read under other
@@ -2177,17 +2280,25 @@ def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str
     or a row precondition with more than one output (the proof assumes each,
     a run checks the first) (#4475)."""
     columns = {t: list(cs) for t, cs in stated.items()}
+    nested: dict[str, list[str]] = {}
     plans = [imp.plan, *(r["plan"] for r in imp.requires if r.get("kind") == "row")]
     for plan in plans:
         for read in _reads(plan):
             table = ".".join(read.get("namedTable", {}).get("names", []))
-            names = list(read.get("baseSchema", {}).get("names", []))
+            schema = read.get("baseSchema", {})
+            names = column_names(schema)
             if not table:
                 continue
             if columns.setdefault(table, names) != names:
                 raise ValueError(
                     f"the plan reads table {table!r} as columns {names}, and its sverify "
                     f"contract states {columns[table]}"
+                )
+            every = list(schema.get("names", []))  # the fields of its structs too
+            if nested.setdefault(table, every) != every:
+                raise ValueError(
+                    f"the plans read table {table!r} under different names: {nested[table]} "
+                    f"and {every}"
                 )
     for r in imp.requires:
         if r.get("kind") == "row":

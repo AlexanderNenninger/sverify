@@ -68,8 +68,7 @@ def of(c: Checked, file: Path) -> list[dict[str, Any]]:
         extra = {"hint": i.hint} if i.hint else {}
         out.append(_finding(c, _explain.code_of(i.kind), f"may fail: {i.message}", file, **extra))
     if r._transfer:
-        text = f"Substrait allows more at {len(r._transfer)} option(s)"
-        out.append(_finding(c, "transfer", text, file))
+        out.append(_finding(c, "transfer", r._transfer_text, file))
     if r.floats_unmet:
         out.append(_finding(c, "floats", r.floats_unmet, file))
     out += [_finding(c, "composition", m, file) for m in c.links]

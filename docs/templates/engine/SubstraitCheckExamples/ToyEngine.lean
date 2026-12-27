@@ -47,13 +47,29 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. DuckDB's
+later versions are not Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's
+profile, so its own verdict stands for none. -/
 def toysql : EngineEntry :=
-  (engine_entry% Engine.toy_sound).withRows duckdbRows
+  EngineEntry.runsOn { (engine_entry% Engine.toy_sound).withRows duckdbRows with
+    alsoProbed := [], ownVerdict := false } duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 
+/-- What `substrait-check --manifest toysql` prints: DuckDB's lowering under toysql's name, table and
+soundness theorem (ruling 447). -/
+def toysqlManifests (b : Manifest.Build) : List Manifest := [Manifest.ofEntry b toysql]
+
 #guard toysql.name == "toysql"
+#guard toysql.rows.table.version :: toysql.alsoProbed == ["0.1.0"] && !toysql.ownVerdict
+
+-- The manifest is toysql's, over DuckDB's lowering, and reads back as it was printed.
+#guard (toysqlManifests .unknown).map (·.header.engine) == ["toysql"]
+#guard (toysqlManifests .unknown).map (·.lowering) ==
+  ((builtinManifests .unknown).filter (·.header.engine == "duckdb")).map (·.lowering)
+#guard (toysqlManifests .unknown).all (·.roundTrips)
+-- DuckDB's exact runs are covered by theorems about DuckDB, so toysql names none.
+#guard duckdbEntry.exactRuns.isSome && toysql.exactRuns.isNone && toysql.exactKeys.isNone
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
   |>.getObjValD "theorem") == "ToyEngine.Engine.toy_sound"
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"

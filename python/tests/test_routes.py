@@ -421,6 +421,10 @@ def test_the_class_and_the_refusals_are_the_checker_s(con) -> None:
     refused = {"code": "option_refused", "group": "", "option": "b", "facts": ["polars-b"]}
     r = _on_polars(report, cls="refused", problems=[refused])
     assert r.refused and r.cls == "refused" and "b is refused on polars (polars-b)" in r.why
+    # An option the engine's table leaves out (#5011): nothing is known of the engine there.
+    unstated = {"code": "option_unstated", "group": "", "option": "b"}
+    r = _on_polars(report, cls="refused", problems=[unstated])
+    assert r.refused and "polars's profile doesn't state what b does" in r.why
     report._engines = None
     r = routes.choose(report, "polars")
     assert r.refused and "gave no verdict on polars" in r.why

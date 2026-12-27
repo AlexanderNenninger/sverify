@@ -188,7 +188,7 @@ def UnFn.kindOf (f : UnFn) (t : KT) : Option KT :=
   | .strftime _ => need (t.okI Kind.isTime) (.kind .str)
   | .decimal p s | .dkind p s => need (t.okI Kind.isIntOrDec) (.kind (.dec p s))
   | .dround _ | .dtrunc _ => need (t.okI Kind.isIntOrDec) (.kind .int)
-  | .ftod _ => need (t.okI Kind.isFloat) (.kind .int)
+  | .ftod _ _ => need (t.okI Kind.isFloat) (.kind .int)
   | .dtof _ => need (t.okI Kind.isIntOrDec) (.kind .float)
   | .structField i => match t with
     | .kind (.struct ks) => some (.kind (ks.getD i .other))
@@ -354,7 +354,7 @@ def UnFn.out : UnFn → Kind
   | .itos | .dtext | .dtextFull | .upper | .lower | .reverse | .replace _ _ | .regexExtract _ _ | .regexReplace _ _ _
   | .md5 | .sha256 | .strftime _ => .str
   | .neg | .ftoi | .ftoiOrNull | .narrow _ | .narrowOrNull _ | .length | .ascii | .regexMatch _
-  | .datePart _ | .dayPart _ | .epochUs | .dround _ | .dtrunc _ | .ftod _ | .cardinality => .int
+  | .datePart _ | .dayPart _ | .epochUs | .dround _ | .dtrunc _ | .ftod _ _ | .cardinality => .int
   | .itof | .fneg | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .fmath _ | .dtof _ => .float
   | .toDate | .dayTrunc _ | .addMonths _ false => .date
   | .addMonths _ true | .bucket _ _ | .asTime | .dateTime => .time

@@ -546,9 +546,6 @@ def canonical(rows) -> list[str]:
     return sorted(repr(tuple(normalize(v) for v in r)) for r in rows)
 
 
-Run = Callable[[str], list[tuple]]
-
-
 def load_tables(cur, suffix: str) -> Callable[[str], str]:
     """Create every test table (as a temporary table named `name + suffix`) and
     return a function that points a query at them."""

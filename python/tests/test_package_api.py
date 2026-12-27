@@ -62,7 +62,7 @@ def test_every_public_name_is_documented(dist, name):
 
 @needs_repo
 @pytest.mark.parametrize(("dist", "name"), MODULES)
-def test_every_public_name_has_an_entry_with_text(dist, name, tmp_path):
+def test_every_public_name_has_an_entry_with_text(dist, name):
     pytest.importorskip("griffe")
     module = pytest.importorskip(name)
     pages = _docs_pages()

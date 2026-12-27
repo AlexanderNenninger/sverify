@@ -285,12 +285,12 @@ theorem Profile.polars_un_within (f : UnFn) (v w : Value) (h : Profile.polars.un
   cases hf : f.polarsTmpl with
   | none => simp only [Profile.polars, hf] at h; exact .inl (raiseIf_ok h)
   | some t =>
-    have hfc : (∃ s, f = .ftod s) ∨ ∃ k, f = .dround k := by
+    have hfc : (∃ p s, f = .ftod p s) ∨ ∃ k, f = .dround k := by
       cases f <;> simp only [UnFn.polarsTmpl, reduceCtorEq] at hf <;> simp
-    rcases hfc with ⟨s, rfl⟩ | ⟨k, rfl⟩
+    rcases hfc with ⟨p, s, rfl⟩ | ⟨k, rfl⟩
     · -- Every double cast to a decimal is in `decimal_rescale`'s scope.
-      have hd : extraAtB Profile.polars.table (.un (.ftod s)) "decimal_rescale" = true :=
-        (show extraAtB Profile.polars.table (.un (.ftod 0)) "decimal_rescale" = true by decide)
+      have hd : extraAtB Profile.polars.table (.un (.ftod p s)) "decimal_rescale" = true :=
+        (show extraAtB Profile.polars.table (.un (.ftod 1 0)) "decimal_rescale" = true by decide)
       exact .inr (callExtra_of_at hd (by simp [optionScope]))
     · -- Every decimal cast to a smaller scale is in `decimal_rescale`'s scope.
       have hd : extraAtB Profile.polars.table (.un (.dround k)) "decimal_rescale" = true :=

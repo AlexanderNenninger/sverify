@@ -82,6 +82,7 @@ from sverify.engines.plan import (
     avg_digits,
     function_names,
     quantile_fraction,
+    stop_message,
     sum_digits,
 )
 
@@ -122,6 +123,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _float_key,
     and3,
     col,
+    fdiv,
     i128,
     is_decimal,
     is_true,
@@ -475,7 +477,7 @@ class Measure:
             # (the difference overflowed) is `lo`; equal neighbours are the value, and
             # the sum is kept between the neighbours, which rounding may leave.
             lo, hi, rest = self.neighbours(values)
-            raw = lo + (hi - lo) * (rest.cast(pl.Float64) / float(self.q[1]))
+            raw = lo + (hi - lo) * fdiv(rest.cast(pl.Float64), pl.lit(float(self.q[1])))
             inf = float("inf")
             return (
                 pl.when(values.list.len() == 0)
@@ -493,6 +495,9 @@ class Measure:
                 .then(hi)
                 .otherwise(raw)
             )
+        # A plain `get`, `first` or `last` below, and in `neighbours`: a group's list holds
+        # one element per row, and Polars raises before a chunk of them holds the 2³² that
+        # `lowering.list_element` is for (polars-list-index).
         if self.fn == "qdisc":
             # `quantile` reads the values as doubles (polars-quantile): the
             # index is taken in integers, the sort puts NaN last (polars-nan-order).
@@ -597,7 +602,7 @@ class Measure:
                 aggs,
                 result,
                 ((both, DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
-                 (inf, InfiniteAggregate, f"{self.fn} overflows to infinity")),
+                 (inf, InfiniteAggregate, _overflow(self.fn))),
             )  # fmt: skip
         if self.fn == "count":
             return NativeAgg({name: v.count().cast(pl.Int64)}, r)
@@ -644,13 +649,12 @@ class Measure:
                 ((pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                  # `agg_makes_infinite`, its two halves read after the aggregation.
                  (pl.col(fin) & r.is_infinite(), InfiniteAggregate,
-                  f"{self.fn} overflows to infinity (the result, or a step of Polars's "
-                  "algorithm)"),
+                  _overflow("variance")),
                  # Finite values give no NaN in the reference; Polars's algorithm
                  # overflows to one (polars-var-bound): its limit, not an overflow
                  # of the reference's value.
                  (pl.col(fin) & r.is_nan(), VarianceNaN,
-                  f"{self.fn} of finite values: Polars's algorithm overflows to NaN")),
+                  stop_message(VarianceNaN.issue, "variance"))),
             )  # fmt: skip
         if self.fn in _PAIR_FNS:
             return self.pair_native(name)
@@ -704,9 +708,7 @@ class Measure:
                 (
                     pl.col(fin) & outside,
                     InfiniteAggregate,
-                    "corr of finite values whose spreads are outside the range "
-                    "sverify allows (about 3e-145 to 8e140 for a spread "
-                    "and for the product of both)",
+                    _overflow("corr"),
                 ),
             )
         else:
@@ -721,12 +723,13 @@ class Measure:
                 (
                     pl.col(fin) & result.is_infinite(),
                     InfiniteAggregate,
-                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
+                    _overflow("corr" if self.fn == "corr" else "covariance"),
                 ),
+                # For `corr`, whose spreads passed `spreads`, it has no way to fire.
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
-                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
+                    stop_message(VarianceNaN.issue, "covariance"),
                 ),
             ),
         )
@@ -746,6 +749,12 @@ _PAIR_FNS = frozenset({"cov_samp", "cov_pop", "corr"})
 #: The statistics, whose result is a double read from Polars's own algorithm.
 _STAT_FNS = _WINDOW_VARS | _PAIR_FNS
 _STREAMED_ONLY = frozenset({"fsum", "avg"}) | _STAT_FNS
+
+
+def _overflow(fn: str) -> str:
+    """What a run says that stops on the check of the aggregate `fn` at Polars's limit, as its
+    route lists it (`sverify._stops`)."""
+    return stop_message(InfiniteResult.issue, "sum" if fn == "fsum" else fn)
 
 
 @dataclass(frozen=True)
@@ -1051,8 +1060,8 @@ class Windows:
             if f.fn == "dense_rank":
                 return self.per_part((g == first).cast(pl.Int64).cum_sum())
             if f.fn == "percent_rank":
-                return pl.when(m <= 1).then(0.0).otherwise((first - ps) / (m - 1))
-            return (last - ps + 1) / m
+                return pl.when(m <= 1).then(0.0).otherwise(fdiv(first - ps, m - 1))
+            return fdiv(last - ps + 1, m)
         if f.fn == "ntile":
             # The SQL standard's buckets (`ntileOf`): the first `m % n` hold
             # one row more.
@@ -1109,10 +1118,8 @@ class Windows:
             self.issues.append(
                 issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
-            self.issues.append(
-                issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
-            )
-            return pl.when(some).then(s if f.agg == "fsum" else s / n)
+            self.issues.append(issue(some & bad, InfiniteAggregate, _overflow(f.agg)))
+            return pl.when(some).then(s if f.agg == "fsum" else fdiv(s, n))
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many
             # values: for a variance, against one value per row; for
@@ -1195,7 +1202,6 @@ class Translator:
         guards: Guards = True,
         rows: Literal["sequence", "multiset"] = "sequence",
     ):
-        self.rows = rows
         self.sequence = rows == "sequence"
         """Give `Rel.eval`'s row order. Under `"multiset"` the joins, sorts,
         `DISTINCT`s and windows leave it open, as `Rel.Allowed` does (ruling 300
@@ -1449,7 +1455,7 @@ class Translator:
                     default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:
-                spec = self.window_spec(ex, name, args, w, dtypes, sorts)
+                spec = self.window_spec(ex, name, args, w, dtypes)
                 framed.append((n + k, spec))
                 out.append(spec.dtype)
                 continue
@@ -1474,7 +1480,7 @@ class Translator:
         return out
 
     def window_spec(
-        self, ex: Exprs, name: str, args: list[dict], w: dict, dtypes: list[DType], sorts: list
+        self, ex: Exprs, name: str, args: list[dict], w: dict, dtypes: list[DType]
     ) -> WindowSpec:
         """A window function `Windows` computes (`WinFn.valueIn`)."""
 
@@ -2346,12 +2352,12 @@ def fallback_nodes(lf: pl.LazyFrame) -> list[str]:
 UNINSPECTABLE = "unknown: Polars cannot describe the streaming plan (an expression too long)"
 
 
-def plan_fallbacks(plan: str | dict, tables: Tables, *, guards: Guards = True) -> list[str]:
+def plan_fallbacks(plan: str | dict, tables: Tables) -> list[str]:
     """`fallback_nodes` of a plan in Lean's written form, as `run` would run
     it over `tables`. The plan is only looked at: an as-of join with a
     tolerance is written in its form here, and the run that follows refuses it
     where it carries a check of the tolerance (`Translator.asof_join`)."""
-    lf, _ = _translate(plan, tables, guards, inspects=True)
+    lf, _ = _translate(plan, tables, inspects=True)
     return fallback_nodes(lf)
 
 

@@ -48,10 +48,10 @@ def _declared(plan: dict) -> set[int]:
 
 def _verify(name: str):
     # A SUM of doubles has no bound without a row cap, and a quotient of doubles differs on
-    # Polars by its reciprocal (#2486, #2573), so the exact lens is not met; this test is about
-    # the plan's functions, not the doubles' lens.
+    # Polars by its reciprocal (#2486, #2573), so the exact lens is not met, and an engine picks
+    # the zero a MAX returns; this test is about the plan's functions, not the doubles' lens.
     plan_lens = name in ("double sum", "arithmetic")
-    lens = sv.equivalent(floats="plan") if plan_lens else sv.equivalent()
+    lens = sv.equivalent(floats="plan" if plan_lens else "exact", zeros="canon")
     return sv.verify(PLANS[name], requires=REQUIRES, ensures=[lens])
 
 

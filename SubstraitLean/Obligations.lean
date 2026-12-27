@@ -208,9 +208,10 @@ def askingReads : List Read :=
 /-- **The engine returns no value where its table refuses a read.** `Engine.Runs` speaks of a
 result the engine returned, and gives such a call the model's value. That is true where the
 engine supports what the read asks for, or raises: what its table allows unasked is a raise,
-and its row names the fact. -/
+and its row names the fact. An option the table does not state is another matter
+(`EngineProfile.answersAll`): a plan that reads it is refused on the engine. -/
 def EngineProfile.refusalsRaise (e : EngineProfile) : Bool :=
-  askingReads.all fun p => !e.table.refuses p ||
+  askingReads.all fun p => !e.table.refuses p || (e.table.choice? p.1 p.2.1).isNone ||
     (!e.table.refuses (p.1, p.2.1, []) && (e.table.allows p.1 p.2.1 []).all behaviourRaises &&
       (e.obs.row? p.1 p.2.1).any (!·.evidence.facts.isEmpty))
 
@@ -219,7 +220,7 @@ option without a row would refuse every plan that reads it (`ProfileTable.within
 def EngineProfile.answersAll (e : EngineProfile) : Bool :=
   (Functions.groups.flatMap fun (g, os) => os.map fun o => (g, o, ([] : List Behaviour))).all
       (!e.table.refuses ·) &&
-    (keyReads ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
+    (keyReads ++ sortKeyOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
       ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
 
 /-- Both checks of this repository's engines, decided by the kernel at once:
@@ -261,6 +262,86 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
       ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
   simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
     Evidence.tracked_iff]
+
+/-- The groups an option may be stated for: a function's, and those of the relational options. -/
+def knownGroups : List String :=
+  (Functions.groups.map (·.1) ++ relationalReads.map (·.1) ++
+    builtinEngines.flatMap fun e => e.table.choices.filterMap (·.1) ++ e.obs.filterMap (·.1)).eraseDups
+
+/-- The behaviours a choice names. -/
+def Choice.behaviours : Choice → List Behaviour
+  | .oneOf bs | .loose bs => bs
+  | .asked bs dflt => bs ++ dflt
+  | .any => []
+
+/-- The first option, group, behaviour or function `e`'s tables name that this sverify does not know,
+under its key in a manifest. -/
+def EngineProfile.unknown? (e : EngineProfile) : Option String :=
+  let at_ (key : String) (g? : Option String) (o : String) : Option String :=
+    if (OptionSpec.find? o).isNone then some s!"{key}: {o}: an option this sverify does not know"
+    else match g?.filter (!knownGroups.contains ·) with
+      | some g => some s!"{key}: {g}: a group this sverify does not know"
+      | none => none
+  let behaviour (key o : String) (c : Choice) : Option String :=
+    let core := ((OptionSpec.find? o).map (·.core)).getD []
+    (c.behaviours.find? (!core.contains ·)).map fun b =>
+      s!"{key}: {b}: a behaviour of {o} this sverify does not know"
+  let named := (Functions.all ++ Functions.casts).map (·.name)
+  let checks : List (Unit → Option String) := [
+    fun _ => e.table.choices.zipIdx.findSome? fun ((g, o, c), i) =>
+      let key := s!"table.choices[{i}]"
+      (at_ key g o).or (behaviour key o c),
+    fun _ => e.table.facts.zipIdx.findSome? fun ((o, _), i) => at_ s!"table.facts[{i}]" none o,
+    fun _ => e.obs.zipIdx.findSome? fun ((g, o, _), i) => at_ s!"rows[{i}]" g o,
+    fun _ => e.reruns.zipIdx.findSome? fun ((g, o, _), i) => at_ s!"profile.reruns[{i}]" g o,
+    fun _ => e.missing.zipIdx.findSome? fun ((f, _), i) =>
+      if named.contains f then none
+      else some s!"profile.missing[{i}]: {f}: a function this sverify does not know",
+    fun _ => e.elemUlps.zipIdx.findSome? fun ((f, ulps), i) =>
+      if !elemNames.contains f then
+        some s!"profile.elemUlps[{i}]: {f}: a function this sverify does not know"
+      else if ulps < 0 then some s!"profile.elemUlps[{i}]: {f}: a negative bound"
+      else none]
+  checks.findSome? (· ())
+
+/-- The key of a row in words: its group, if it has one, and its option. -/
+private def whereAt (g : Option String) (o : String) : String :=
+  match g with | some g => s!"{o} of {g}" | none => o
+
+/-- **Why `e`'s tables are not an engine's**, by the key that is wrong in a manifest, or none: the
+checks of `#check_engine_profiles` and of a loaded manifest (`Manifest.load`), the first that fails.
+An option the table does not state is no reason here: a plan that reads it is refused
+(`Realize.unstatedAt`), and `#check_engine_profiles` asks for `answersAll` beside this. -/
+def EngineProfile.problem? (e : EngineProfile) : Option String :=
+  let os := obligations e.table e.obs
+  let unless' (ok : Bool) (why : String) : Option String := if ok then none else some why
+  let checks : List (Unit → Option String) := [
+    fun _ => e.unknown?,
+    fun _ => e.obs.zipIdx.findSome? fun ((g, o, r), i) => unless' r.wf
+      s!"rows[{i}]: {whereAt g o}: its class doesn't fit its observation or shim",
+    fun _ => unless' e.rowsWf
+      "rows: not well-formed: a row is stated twice, or a rerun has no evidence",
+    -- `leCore` decides; the options are walked only to name the place.
+    fun _ => if e.leCore then none else
+      let wide := options.find? fun o =>
+        let at_ : ProfileTable := { e.table with choices := e.table.choices.filter (·.2.1 == o.id) }
+        !at_.leB Profile.core.table
+      some s!"table.choices: {((wide.map (·.id)).getD "an option")}: allows what the core doesn't",
+    fun _ => (os.find? (·.case == .inconsistent)).map fun r =>
+      s!"rows: {whereAt r.group r.option}: differs from the portable semantics with no shim",
+    fun _ => unless' e.evidenced "rows: a shim or row without evidence or cost",
+    fun _ => unless' e.tracked "rows: a tested or probed row names no issue tracking its proof",
+    fun _ => unless' e.refusalsRaise
+      "table.choices: lacks a behaviour a call asks for, and doesn't say it raises",
+    fun _ => unless' e.elemBounded
+      s!"profile.elemUlps: no bound for {", ".intercalate
+        (e.elemNoBound.filter (!elemOptional.contains ·))}: state sameLibm or their elemUlps",
+    fun _ => rangeProblem? e.versionRange (e.table.version :: e.alsoProbed),
+    fun _ => unless' (e.exactKeys.isNone || e.exactRuns.isSome)
+      "profile.exactKeys: a theorem for the keys of an exact run, and profile.exactRuns names none",
+    fun _ => e.functions.problem?,
+    fun _ => settingsProblem? e.settings]
+  checks.findSome? (· ())
 
 /-- This repository's tables refine the core (`Profile.duckdb_le_core`, …): each
 engine's test, from `Profile.duckdb_leB`, `Profile.polars_leB` and
@@ -386,15 +467,10 @@ def uncheckedModules (env : Environment) : NameSet :=
     else ms
 
 open Lean in
-/-- Why the soundness theorem `thm` of `engine` is not one the checker may
-trust (ruling 494, R5 and Amendment C), or none: it rests on a `sorry`
-outside the generated modules this build left unchecked, or on an axiom
-outside `trustedAxioms`. Whenever a `sorry` is let through, some module's
-`checkedIn` is `false`, so `generated_checked%` is `false`: `--build` reports
-the build unchecked. A plugin's released checker is built with
-`check_generated`. -/
-def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option String :=
-  let (axs, sorries) := axiomsAndSorries env [thm] {} {} {}
+/-- What the constants `names` rest on that the checker may not trust, or none: a `sorry` outside the
+generated modules this build left unchecked, or an axiom outside `trustedAxioms`. -/
+def untrusted? (env : Environment) (names : List Name) : Option String :=
+  let (axs, sorries) := axiomsAndSorries env names {} {} {}
   -- Read the records only where a `sorry` is found: a checked build has none.
   let outside := if sorries.isEmpty then [] else
     let generated := uncheckedModules env
@@ -403,11 +479,20 @@ def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option S
       | some i => !generated.contains env.allImportedModuleNames[i]!
       | none => true
   match outside, axs.toList.filter (fun a => a != ``sorryAx && !trustedAxioms.contains a) with
-  | c :: _, _ =>
-    some s!"{engine}: {thm} rests on `sorry` in {c}, outside the generated proofs this build left unchecked"
-  | [], a :: _ =>
-    some s!"{engine}: {thm} rests on the axiom {a}, outside sverify's trusted base"
+  | c :: _, _ => some s!"`sorry` in {c}, outside the generated proofs this build left unchecked"
+  | [], a :: _ => some s!"the axiom {a}, outside sverify's trusted base"
   | [], [] => none
+
+open Lean in
+/-- Why the soundness theorem `thm` of `engine` is not one the checker may
+trust (ruling 494, R5 and Amendment C), or none: it rests on a `sorry`
+outside the generated modules this build left unchecked, or on an axiom
+outside `trustedAxioms`. Whenever a `sorry` is let through, some module's
+`checkedIn` is `false`, so `generated_checked%` is `false`: `--build` reports
+the build unchecked. A plugin's released checker is built with
+`check_generated`. -/
+def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option String :=
+  (untrusted? env [thm]).map fun why => s!"{engine}: {thm} rests on {why}"
 
 /-- What the decision `e` selects claims of its lowering: nothing without one. -/
 def EngineEntry.Claim [Boxes.Ambient] (e : EngineEntry) : Prop :=
@@ -417,31 +502,51 @@ def EngineEntry.Claim [Boxes.Ambient] (e : EngineEntry) : Prop :=
     | none => True
     | some d => d.kind.Claim l.lowering
 
-/-- `EngineEntry.Claim` of the `i`-th entry, as a theorem states it. -/
-def EngineEntry.ClaimAt : List EngineEntry → Nat → Prop
+/-- The claim `P` of the `i`-th entry, as a theorem states it. -/
+def EngineEntry.At (P : ∀ [Boxes.Ambient], EngineEntry → Prop) : List EngineEntry → Nat → Prop
   | [], _ => False
-  | e :: _, 0 => ∀ [Boxes.Ambient], e.Claim
-  | _ :: es, i + 1 => ClaimAt es i
+  | e :: _, 0 => ∀ [Boxes.Ambient], P e
+  | _ :: es, i + 1 => EngineEntry.At P es i
 
 /-- The theorem that `e`'s decision meets its kind's claim, by the name its entry gives. -/
 def EngineEntry.claimName? (e : EngineEntry) : Option Lean.Name :=
   letI := Boxes.Ambient.none
   e.lowered.bind fun l => l.decision.map (·.claimName)
 
+/-- The theorems `e` names without holding their proofs, each with its field and the claim of `e` that the
+field stands for. The claims of an exact run are in `SubstraitLean/Statements.lean`, above this file. -/
+def EngineEntry.claims (e : EngineEntry) : List (String × Lean.Name × Lean.Name) :=
+  [("exactRuns", e.exactRuns, `Substrait.EngineEntry.ExactRunsPosts),
+    ("exactKeys", e.exactKeys, `Substrait.EngineEntry.ExactRunsKeys),
+    ("lowered.decision", e.claimName?, ``EngineEntry.Claim)].filterMap
+      fun (field, n?, claim) => n?.map (field, ·, claim)
+
 /-- The theorems `e` names beside its soundness, each with its field. -/
 def EngineEntry.cited (e : EngineEntry) : List (String × Lean.Name) :=
-  [("exactRuns", e.exactRuns), ("lowered.guardFree", e.lowered.bind (·.guardFree)),
-    ("lowered.marks", e.lowered.bind (·.marks)), ("lowered.decision", e.claimName?)].filterMap
-      fun (field, n?) => n?.map (field, ·)
+  e.claims.map (fun (field, n, _) => (field, n)) ++
+    e.guardFreeName?.toList.map ("guardFree", ·) ++ e.marksName?.toList.map ("marks", ·)
+
+open Lean Elab Meta in
+/-- Fail unless each theorem that `e`, the `i`-th entry of `list`, names without its proof is a theorem
+that states its field's claim of `e`. -/
+def EngineEntry.checkClaims (e : EngineEntry) (list : Lean.Expr) (i : Nat) : TermElabM Unit := do
+  for (field, n, claim) in e.claims do
+    let some (.thmInfo _) := (← getEnv).find? n | throwError "{e.name}: {field}: {n} is no theorem"
+    unless (← getEnv).contains claim do
+      throwError "{e.name}: {field}: import SubstraitLean.Statements, which states its claim"
+    unless ← isDefEq (← inferType (mkConst n))
+        (mkApp3 (mkConst ``EngineEntry.At) (mkConst claim) list (toExpr i)) do
+      throwError "{e.name}: {field}: {n} does not state the field's claim of this engine"
 
 open Lean Elab Command Meta in
 /-- `#check_engine_profiles es`: fail the build unless the theorems the rows
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
-The theorems the entry names beside it (`EngineEntry.cited`) must be theorems, held to
-`untrustedSound` too, and its decision's must state the claim (`EngineEntry.ClaimAt`).
+and tracked (the reruns' evidence and the reruns table included, #4277), with a bound, none negative, on every elementary function of one argument (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
+The theorems the entry names beside it (`EngineEntry.cited`) are held to `untrustedSound` too, those
+without a proof in the entry must state their field's claim of it (`EngineEntry.checkClaims`), and so is
+every proof the entries hold.
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -454,13 +559,11 @@ elab "#check_engine_profiles " t:term : command => do
   let env ← getEnv
   for (e, i) in es.zipIdx do
     if let some why := untrustedSound env e.rows.name e.soundName then throwError why
-    for (field, n) in e.cited do
-      let some (.thmInfo _) := env.find? n | throwError "{e.name}: {field}: {n} is no theorem"
+    liftTermElabM (e.checkClaims list i)
+    for (_, n) in e.cited do
       if let some why := untrustedSound env e.name n then throwError why
-    if let some n := e.claimName? then
-      let states ← liftTermElabM do
-        isDefEq (← inferType (mkConst n)) (mkApp2 (mkConst ``EngineEntry.ClaimAt) list (toExpr i))
-      unless states do throwError "{e.name}: lowered.decision: {n} does not state its kind's claim"
+  if let some why := untrusted? env list.getUsedConstants.toList then
+    throwError "{", ".intercalate (es.map (·.name))}: a proof the entries hold rests on {why}"
   let known (thm : String) : Bool :=
     env.contains (`Substrait ++ thm.toName) || env.contains thm.toName ||
       floatBoundsTheorems.contains thm
@@ -480,17 +583,8 @@ elab "#check_engine_profiles " t:term : command => do
       if let .proved thm _ := ev then
         unless known thm do
           throwError "{e.name}'s reruns table at {o}: no theorem {thm}"
-    unless e.rowsWf do throwError "{e.name}: rows not well-formed"
-    unless e.leCore do throwError "{e.name}: choices not within the core's"
-    unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"
-    unless e.evidenced do throwError "{e.name}: a shim or row without evidence or cost"
-    unless e.tracked do throwError "{e.name}: a tested or probed row names no issue tracking its proof"
+    if let some why := e.problem? then throwError "{e.name}: {why}"
     unless e.answersAll do throwError "{e.name}: an option a plan reads has no row in the table"
-    unless e.refusalsRaise do
-      throwError "{e.name}: the table lacks a behaviour a call asks for, and doesn't say it raises"
-    unless e.elemBounded do
-      throwError "{e.name}: an elementary function with no bound: state sameLibm or its elemUlps"
-
 
 /-! ## For Python -/
 
@@ -525,27 +619,29 @@ def Obligation.json (e : EngineProfile) (r : Obligation) : Json :=
       | .none => [("evidence", Json.null), ("facts", toJson ([] : List String))])
 
 open Lean (Json toJson) in
-/-- `substrait-check --realizability`: per engine, its version, the theorem
-that its run is sound (`EngineEntry.soundName`) and the side condition it
-is sound under (`sideName`), its shims with their costs, the functions it
-refuses, and `obligations reference E`'s rows. -/
+/-- One engine of `--realizability`: its version, the theorem that its run is sound and the side
+condition it is sound under, its shims with their costs, the functions it refuses, and `obligations
+reference E`'s rows. -/
+def EngineProfile.realizabilityJson (e : EngineProfile) (sound side : Option String) : Json :=
+  let os := obligations e.table e.obs
+  Json.mkObj [
+    ("version", toJson e.table.version), ("theorem", toJson sound), ("side", toJson side),
+    ("shims", Json.arr <| ((shimNames os).map fun s => Json.mkObj [
+      ("name", toJson s), ("cost", toJson ((e.shimCost? s).map ShimCost.name))]).toArray),
+    ("refused_functions", Json.arr <| (e.missing.map fun (f, ids) =>
+      Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray),
+    -- Ruling 295 W: where the model allows any value at every call of a group, with
+    -- ruling 315's label, which the reports read rather than copy.
+    ("any_value", Json.arr <| (e.table.anyValueReads.map fun (g, o) =>
+      Json.mkObj [("group", toJson g), ("option", toJson o)]).toArray),
+    ("any_value_label", toJson openScopeLabel),
+    ("rows", Json.arr <| (os.map (·.json e)).toArray)]
+
+open Lean (Json toJson) in
+/-- `substrait-check --realizability`, per engine (`EngineProfile.realizabilityJson`), with the theorem
+and the side of its entry. -/
 def realizabilityJson (es : List EngineEntry) : Json :=
-  Json.mkObj <| es.map fun entry =>
-    let e := entry.rows
-    let os := obligations e.table e.obs
-    (e.name, Json.mkObj [
-      ("version", toJson e.table.version),
-      ("theorem", toJson (reportedName entry.soundName)),
-      ("side", toJson (reportedName entry.sideName)),
-      ("shims", Json.arr <| ((shimNames os).map fun s => Json.mkObj [
-        ("name", toJson s), ("cost", toJson ((e.shimCost? s).map ShimCost.name))]).toArray),
-      ("refused_functions", Json.arr <| (e.missing.map fun (f, ids) =>
-        Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray),
-      -- Ruling 295 W: where the model allows any value at every call of a group, with
-      -- ruling 315's label, which the reports read rather than copy.
-      ("any_value", Json.arr <| (e.table.anyValueReads.map fun (g, o) =>
-        Json.mkObj [("group", toJson g), ("option", toJson o)]).toArray),
-      ("any_value_label", toJson openScopeLabel),
-      ("rows", Json.arr <| (os.map (·.json e)).toArray)])
+  Json.mkObj <| es.map fun e =>
+    (e.name, e.rows.realizabilityJson (reportedName e.soundName) (reportedName e.sideName))
 
 end Substrait

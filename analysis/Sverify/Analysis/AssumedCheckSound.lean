@@ -319,32 +319,15 @@ theorem Measure.wide_eval_sum {m : Measure} (hf : m.fn = .sum) {rows : Relation}
 theorem Measure.sumOutE_isTrue {m : Measure} {i : Int} (h : m.sumOk i = false) {s : Expr}
     {row : Row} (hs : s.eval row = .dec m.unscaledArg.1 i) :
     ((m.sumOutE s).eval row).isTrue = true := by
-  have hout : i < (match m.sumDigits with | some _ => -m.sumMax | none => FloatCode.minI64) ∨
-      (match m.sumDigits with | some _ => m.sumMax | none => FloatCode.maxI64) < i := by
-    cases hq : m.sumDigits with
-    | some q =>
-      simp only
-      apply Classical.byContradiction
-      intro hc
-      rw [Measure.sumOk_of_le (m := m) (by omega) (by omega)] at h
-      cases h
-    | none =>
-      have hb : ¬(FloatCode.minI64 ≤ i ∧ i ≤ FloatCode.maxI64) := by
-        intro hc
-        have ht : inI64 i = true := by
-          unfold inI64 between
-          rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-          exact hc
-        rw [show m.sumOk i = inI64 i by unfold Measure.sumOk; rw [hq]; rfl, ht] at h
-        cases h
-      simp only
-      omega
+  have hout : i < m.sumMin ∨ m.sumMax < i := by
+    apply Classical.byContradiction
+    intro hc
+    rw [Measure.sumOk_iff.mpr ⟨by omega, by omega⟩] at h
+    cases h
   have key : ∀ a b : Bool, a = true ∨ b = true → (or3 (.bool a) (.bool b)).isTrue = true := by
     intro a b; cases a <;> cases b <;> simp [or3, Value.isTrue]
-  unfold Measure.sumOutE
-  cases hq : m.sumDigits <;> simp only [hq] at hout ⊢ <;>
-    simp only [Expr.eval, hs, BinFn.apply, Value.numPair, ↓reduceIte] <;>
-    exact key _ _ (hout.imp decide_eq_true decide_eq_true)
+  simp only [Measure.sumOutE, Expr.eval, hs, BinFn.apply, Value.numPair, ↓reduceIte]
+  exact key _ _ (hout.imp decide_eq_true decide_eq_true)
 
 /-- A group's row of the aggregate: its keys, then its measures. -/
 theorem exists_row_of_mem_aggGroups {gs : List Expr} {ms : List Measure} {rows grp : Relation}

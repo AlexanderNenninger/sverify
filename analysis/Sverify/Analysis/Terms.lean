@@ -22,13 +22,6 @@ def Rel.terms : Rel → List Rel
   | .join a b ty on => a.terms.flatMap fun x => b.terms.map fun y => .join x y ty on
   | r => [r]
 
-def Rel.hasUnion : Rel → Bool
-  | .unionAll _ _ => true
-  | .read _ | .values _ _ => false
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _
-  | .distinct r | .aggregate r _ _ | .unnest r _ => r.hasUnion
-  | .cross a b | .join a b _ _ | .semi a b _ _ => a.hasUnion || b.hasUnion
-
 omit [Boxes.Ambient] in
 theorem perm_flatMap_congr {α β : Type} {L : List α} {f g : α → List β}
     (h : ∀ x ∈ L, (f x).Perm (g x)) : (L.flatMap f).Perm (L.flatMap g) := by

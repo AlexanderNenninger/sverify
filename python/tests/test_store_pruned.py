@@ -11,6 +11,7 @@ import sverify as sv
 from sverify._state import arrow_of
 from sverify._weighted import WEIGHT
 from sverify.errors import PreconditionError
+from sverify.incremental import Snapshot, SourceBatch
 from sverify.io import Batch, Changes, Source, StaticSource, from_files, from_frame
 
 ORDERS = pa.table(
@@ -324,3 +325,62 @@ def test_a_failed_replan_takes_back_the_rows_a_copied_input_took():
     aux.replace(pa.table({"x": pa.array([4], pa.int64())}), 2)
     node.refresh()
     assert sorted(node.to_arrow().column("x").to_pylist()) == [1, 2, 4]
+
+
+class _Narrowed:
+    """A source of the user's own: empty at version 0, one row of a narrower
+    type at version 1, and a `digest` that can fail."""
+
+    def __init__(self, name: str, row: int) -> None:
+        self.name, self.version, self.fails = name, 0, False
+        new = pa.table({"x": pa.array([row], pa.int32())})
+        self.tables = [pa.table({"x": pa.array([], pa.int64())}), new]
+
+    @property
+    def digest(self) -> None:
+        if self.fails:
+            self.fails = False
+            raise OSError("no answer")
+
+    def schema(self) -> pa.Schema:
+        return self.tables[self.version].schema
+
+    def latest(self) -> int:
+        return self.version
+
+    def snapshot(self, version: int | None = None) -> Snapshot:
+        at = self.version if version is None else version
+        return Snapshot(version=at, table=self.tables[at], facts=[])
+
+    def changes(self, since: int, until: int | None = None) -> SourceBatch:
+        end = self.version if until is None else until
+        if since == end:
+            return SourceBatch.unchanged(since)
+        new = self.tables[end]
+        return SourceBatch.from_changes(since, end, inserts=new, assumes="x", schema=new.schema)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("failing", ["a", "b"])
+def test_a_digest_that_raises_after_a_replan_changes_nothing(engine, failing):
+    """#5696, G15: the sources' versions and digests are recorded with the views
+    planned again, so a digest that raises takes all of it back, and the retry
+    adds each source's rows once."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    a, b = _Narrowed("a", 1), _Narrowed("b", 2)
+
+    @sv.transform()
+    def both(a, b):
+        return a.union(b, distinct=False)
+
+    node = both(a, b)
+    node.refresh(engine=engine)
+    a.version = b.version = 1
+    {"a": a, "b": b}[failing].fails = True
+    with pytest.raises(OSError, match="no answer"):
+        node.refresh(engine=engine)
+    assert node.versions == {"a": 0, "b": 0} and not node.to_arrow().num_rows
+    node.refresh(engine=engine)
+    assert node.versions == {"a": 1, "b": 1}
+    assert sorted(node.to_arrow().column("x").to_pylist()) == [1, 2]

@@ -104,13 +104,11 @@ class Direct:
 class Appended(Source):
     def __init__(self, n: int):
         super().__init__("t", assumes="ids only grow")
-        self.n, self.last = n, None
+        self.n = n
 
     def read(self, since):
         if since is None:
             return Batch(table=rows(0, self.n), cursor=self.n)
-        if self.last == since:
-            return None
         return Batch(table=rows(since, since + CHANGE), cursor=since + CHANGE)
 
 

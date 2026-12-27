@@ -85,9 +85,7 @@ def test_decimal_sum_raises_where_duckdb_does(a, b, op):
     plan = lift(query, {"t": ibis.Schema.from_pyarrow(table.schema)}).plan
     rows = {"t": [tuple(r.values()) for r in table.to_pylist()]}
     try:
-        got: list | None = [
-            r[0] for r in lean_values(json.dumps(slt._typed_inline(plan, rows, None)))
-        ]
+        got: list | None = [r[0] for r in lean_values(json.dumps(slt._typed_inline(plan, rows)))]
     except LeanRaised:
         got = None
     assert got == expected

@@ -397,8 +397,8 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | strings | `str.opaque` | `md5`, `sha256` | none |
 | temporal | `time.arith` | date and timestamp `±` intervals, `date_diff`, `date_bin` | `date_range`, `time_interval_months` |
 | temporal | `time.part` | `date_part`, `date_trunc`, `strftime` | none (their range is the reference's timestamps, D32) |
-| nested | `list.order` | `list_lt`, `ORDER BY`/`MIN`/`MAX` of lists | `list_null_order`, and the element's options |
-| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none |
+| nested | `list.order` | `list_lt`: `<`, `GREATEST` and `LEAST` of lists, by the arguments' types | `list_null_order` |
+| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none (the size hypothesis bounds a length and a position) |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
 | aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |
 | aggregates | `agg.var` | `variance`, `std_dev` | `distribution` (Substrait's: the sample's or the population's), `rounding`, `stat_algo`, `nan_creation`, `stat_degenerate`, `float_overflow` |
@@ -416,8 +416,8 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | windows | `win.agg` | aggregates over a frame | the aggregate's group's, and `window_sum_algo` (how the frame's sum is kept) |
 | casts | `cast.num` | double or decimal to integer (`CAST`, `TRY_CAST`) | `float_to_int` |
 | casts | `cast.dec` | a decimal to a smaller scale, a double to a decimal | `decimal_rescale` |
-| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none) |
-| relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT` | `nan_equality`, `zero_sign` |
+| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none); by the key's type `nan_order` and `zero_sign` (a double) and `list_null_order` (a list or a struct) |
+| relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT`, a window's partition, a measure's `DISTINCT` and `MODE` | `nan_equality`, `zero_sign` |
 
 `tests/test_functions.py` checks this table against `Functions.groups`.
 
@@ -435,8 +435,11 @@ states the cast's `failureBehavior`
 - `dround` brings a decimal to a smaller scale. The reference rounds it half
   away from zero, and Substrait leaves that rounding open
   ([ST-8](upstream/bugs/ST-8.json), ruling 273).
-- `ftod` casts a double to a decimal of scale `s`. The reference rounds the
-  double product `x · 10ˢ` half away from zero. Substrait leaves open both
+- `ftod` casts a double to a `DECIMAL(p, s)`. The reference rounds the
+  double product `x · 10ˢ` half away from zero, and raises where the result
+  isn't below `10ᵖ` in magnitude, both as a number and as a double. At 38 digits
+  the double nearest `10³⁸` is smaller than `10³⁸`, so a product equal to it
+  raises too (ruling 546). Substrait leaves open both
   which value is rounded and how (ST-8, ruling 278).
 
 Each engine's profile states its own rounding for these casts. For `ftod`,
@@ -766,6 +769,7 @@ codes raw, with one zero and one NaN at the identity boundaries through
 | Timestamp precisions | `precisionTimestamp` at 0, 3, 6 and 9, a count of units ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)) | No: the value is an `int` already; the precision is the type's. Refused in every profile until #323. |
 | Decimal division | `DECIMAL(p, s)` is its unscaled `int`; division needs the YAML's result type and a rounding ([#27](https://github.com/AlexanderNenninger/sverify/issues/27)) | No: refused in every profile until #27. |
 | Strings | code points, as now; the size hypothesis (fewer than 2³² characters) is a premise of every theorem, `Profile.substrait`'s included | No. Decided (#336). |
+| Lists | fewer than 2⁶² elements by the size hypothesis, in every profile | No. Decided (#5484). |
 | Unsigned integers | Substrait's `unsigned_integers.yaml` | No: outside the core until a profile needs them. |
 
 The extra codes go into the `FloatFormat` layer. There is one more code for
@@ -898,6 +902,7 @@ state them.
 | `time_interval_months` | all others | `DROP_MONTHS`, `ERROR` | refused | raise |
 | `list_null_order` | all others | `NULL`, `GREATEST`, `LEAST` | `NULL` | choose |
 | `list_null_order` | `agg.order` | `NULL`, `GREATEST`, `LEAST` | `GREATEST` | choose |
+| `list_null_order` | `rel.sort` | `NULL`, `GREATEST`, `LEAST` | `GREATEST` | choose |
 | `sum_order` | all others | `ANY`, `SEQUENTIAL`, `PAIRWISE`, `COMPENSATED`, `SCALED_CONSTANT`, `EXACT` | `EXACT` | choose |
 | `stat_algo` | all others | `GENERIC`, `WELFORD_CHAN`, `SCHUBERT_GERTZ`, `EXACT` | `EXACT` | choose |
 | `window_sum_algo` | all others | `RECOMPUTE`, `TREE`, `RUNNING_ADD`, `SLIDING` | `RECOMPUTE` | choose |
@@ -1186,6 +1191,10 @@ in `Rel.AllowedP`. These options are a key's `zero_sign` and
 within the reference for them. `ProfileTable.unmodelled` lists where an
 engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.
+Where a plan reads an option on the list, the report leaves it open. The
+exception is an option only doubles are in the scope of (`zero_sign`,
+`nan_order`, `nan_equality`) in a plan in which no double occurs: the report
+then gives it the basis `no double` (`Absorbers.unmodelledBasis`).
 Polars's `zero_sign` at keys left the list once probed
 (`polars-join-float-keys`,
 [#2539](https://github.com/AlexanderNenninger/sverify/issues/2539)).

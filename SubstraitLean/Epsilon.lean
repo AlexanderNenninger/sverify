@@ -2,6 +2,7 @@ import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
+import Sverify.Core.NoDouble
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
@@ -373,6 +374,10 @@ def elemKey : Expr → Option String
   | .bin .fatan2 _ _ => some "atan2"
   | _ => none
 
+-- `elemNames`, which a manifest's bounds are held to, are the keys.
+#guard ((FMath.all.map fun f => Expr.un (.fmath f) (.field 0)) ++
+    [BinFn.flogb, .fpow, .fatan2].map fun f => Expr.bin f (.field 0) (.field 1)).filterMap elemKey == elemNames
+
 /-- An engine's own error at one call, beyond the reference's, relative to `u`
 and the result's bound: twice its `elemUlps` entry. An elementary function
 without an entry is the reference's on an engine that calls its `libm`
@@ -385,7 +390,7 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     let ep ← engineNamed? es engine
     match ep.elemUlps.lookup k with
     | some v => some (2 * v)
-    | none => if ep.sameLibm then some 0 else none
+    | none => if ep.sameLibm.isEmpty then none else some 0
 
 /-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
 multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/
@@ -420,7 +425,7 @@ known, never proved. -/
 def inexact : Expr → Bool
   | .bin .fpow _ _ | .bin .fatan2 _ _ | .bin .flogb _ _ | .bin (.bbox2 _) _ _ => true
   | .un (.fmath f) _ => f != .sqrt && f != .exp
-  | .un (.froundTo _) _ | .un (.ftod _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
+  | .un (.froundTo _) _ | .un (.ftod _ _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
   | _ => false
 
 /-- Exact on this engine, with a proof: the same value as the reference's. -/
@@ -1089,7 +1094,7 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
         else measure (arg own fs env m.arg) m false r.maxRows
-      | f => f.abs same.isSome env r.maxRows
+      | f => f.abs env (capRows same.isSome windowCap r.maxRows)
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums
@@ -1468,7 +1473,7 @@ def UnFn.onDouble : UnFn → DoubleUse
   | .fmath .sin | .fmath .cos | .fmath .atan => .total
   | .fmath .sqrt | .fmath .exp | .fmath .ln | .fmath .log10 | .fmath .log2 | .fmath .asin
   | .fmath .acos => .partialIn
-  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _
+  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _ _
   | .isNum _ | .fmath .tan | .bbox _
   | .not | .neg | .itof | .narrow _ | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
   | .dwiden | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
@@ -1554,7 +1559,7 @@ def overflowRange (eng ref : AVal) : AVal :=
 /-- Does the function read a double as a number, and is it then asked of finite ones alone? What an
 overflow gives is asked apart (`Issue.infinite`). -/
 def UnFn.readsDouble (f : UnFn) : Bool :=
-  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _
+  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _ _
 
 /-- `UnFn.readsDouble` of a binary function. -/
 def BinFn.readsDouble (f : BinFn) : Bool :=
@@ -1714,13 +1719,14 @@ quotient by an integer). `senv` describes the engine's columns with the size of 
 So a check is left out by a theorem alone (`meanSize`), and `overflowSlack`, which only refuses,
 is not read here (ruling 532, R4). The reference proves the operation finite on its own operands,
 and nothing else says the engine's value is one. -/
-def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) : Expr → List String
+def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) :
+    Expr → List (String × Expr)
   | .lit _ | .field _ => []
   -- `exp` is the one function of one argument that can make an infinity (`UnFn.mayInf`).
   | .un f a =>
     engineKept recip exact senv env a ++
       (if f == .fmath .exp && !exact a && !(f.mayInf (a.engineAbs recip senv)).isEmpty
-        then ["exp"] else [])
+        then [("exp", .un f a)] else [])
   | .bin f a b =>
     -- The operands' ranges are described only for an operation that can make an infinity: a
     -- comparison chain of thousands of terms would describe each subtree again at every node.
@@ -1731,7 +1737,7 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) : E
         if !(exact a && exact b) &&
             !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
               (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
-          then [BinFn.opName f] else []
+          then [(BinFn.opName f, .bin f a b)] else []
       else [])
   | .ifThen c t e =>
     let own := (c.calls recip).isEmpty
@@ -1754,7 +1760,7 @@ def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
 check on `engine` (`engineKept`). -/
 def engineKeptOver (es : List EngineProfile) (engine : String)
     (input : List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal)
-    (e : Expr) : List String :=
+    (e : Expr) : List (String × Expr) :=
   let (env, own, senv) := input
   let exact (y : Expr) : Bool :=
     own.any fun (env, cs, held) => (exprEps es engine env cs y held).any (·.1 == 0)
@@ -1768,8 +1774,8 @@ def engineKeptOver (es : List EngineProfile) (engine : String)
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 1e300)⟩, nk := some .float }
   let kept (r : Rel) (e : Expr) : List (List String) := builtinEngines.map fun ep =>
-    engineKeptOver builtinEngines ep.name (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩)
-      (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none r) e
+    (engineKeptOver builtinEngines ep.name (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩)
+      (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none r) e).map (·.1)
   let mean (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .avg, arg := .field 1 }]
   let a := mean (.read "t")
   let none' := builtinEngines.map fun _ => ([] : List String)
@@ -1785,57 +1791,212 @@ def engineKeptOver (es : List EngineProfile) (engine : String)
     -- `exp` is finite up to 709.
     [(200, []), (400, ["exp"])].all fun ((hi, ops) : Float × List String) =>
       let y : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat hi)⟩, nk := some .float }
-      (builtinEngines.map fun ep => engineKeptOver builtinEngines ep.name
+      (builtinEngines.map fun ep => (engineKeptOver builtinEngines ep.name
         (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, y]) (fun _ => [])
-          WindowKeys.none a) (.un (.fmath .exp) (.field 1))) == builtinEngines.map fun _ => ops
+          WindowKeys.none a) (.un (.fmath .exp) (.field 1))).map (·.1)) ==
+        builtinEngines.map fun _ => ops
 
-/-- The operations the marks `m` of `r` leave unchecked, that keep their check on `engine`: the
-checks a run there gains (`Rel.marks` with `ok` taking them out). -/
-def keptOps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → List String
-  | .read _, _ | .values _ _, _ => []
-  | .filter r c, m =>
-    (if m.slots.contains 0 then engineKeptOver es engine (keptInput es engine cat A F T r) c else []) ++
-      keptOps es engine cat A F T r (m.input 0)
-  | .project r xs, m =>
+/-- A check a run may stop on at a limit of its engine: its kind and its operation, as
+`sverify._stops` names them. -/
+abbrev Stop := String × String
+
+/-- May a value described by `a` be a subnormal double, below `2⁻¹⁰²²` and not zero? -/
+def mayBeSubnormal (a : AVal) : Bool :=
+  match a.int with
+  | some ⟨lo, hi⟩ =>
+    let least := FloatCode.ofFloat 2.2250738585072014e-308
+    !(lo.any (least ≤ ·) || hi.any (· ≤ -least) || (lo == some 0 && hi == some 0))
+  | none => true
+
+/-- The divisions of `e` whose divisor may be subnormal, where the engine divides by the divisor's
+reciprocal (`divRecip`), which overflows there (ruling 578). A nonzero integer or decimal is at
+least `10⁻³⁸` as a double. `own` describes the engine's operand under the columns `senv` and
+`env`. -/
+def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls : Expr → Bool)
+    (senv env : List AVal) : Expr → List Stop
+  | .lit _ | .field _ => []
+  | .un _ a => subnormalDivisors own calls senv env a
+  | .bin f a b =>
+    subnormalDivisors own calls senv env a ++ subnormalDivisors own calls senv env b ++
+      (match f, b with
+        | .fdiv, .un .itof _ | .fdiv, .un (.dtof _) _ => []
+        | .fdiv, _ | .fdivIeee, _ =>
+          if mayBeSubnormal (own senv env b) then [("subnormal divisor", "divide")] else []
+        | _, _ => [])
+  | .ifThen c t e =>
+    let (cs, ns) := if calls c then (senv, senv) else (c.refine senv, c.refineNeg senv)
+    subnormalDivisors own calls senv env c ++ subnormalDivisors own calls cs (c.refine env) t ++
+      subnormalDivisors own calls ns (c.refineNeg env) e
+  | .hof _ l b =>
+    subnormalDivisors own calls senv env l ++
+      subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
+
+/-- What stops the measure `m` over the rows of `r` on the engine `e`, where the reference has a
+value (ruling 578):
+
+* a partial sum, unless no summation order overflows (`Measure.finiteAnyOrder`). The report's own
+  issue is another: the exact sum;
+* a variance's or covariance's sums, whose result may be finite where they are not (no theorem
+  rules that out). Schubert and Gertz's merge may make a NaN of them as well;
+* a correlation's spreads;
+* a continuous quantile's position past `10¹⁴` values, where the engine's own function with a guard
+  (`quantile_guard`) takes the neighbours of a double position (`LINEAR`);
+* a decimal sum's partial sums, past 128 bits.
+
+`desc` describes the argument and `rows` bounds the input's rows. -/
+def measureStops (e : EngineProfile) (m : Measure) (desc : Expr → AVal) (rows : Option Nat)
+    (sumRows : Nat) : List Stop :=
+  let statistic (op : String) : List Stop :=
+    ("overflow to infinity", op) ::
+      if (e.table.allows (statGroup m) "stat_algo" []).contains "SCHUBERT_GERTZ"
+      then [("variance computed as NaN", op)] else []
+  match m.fn with
+  | .avg => if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "avg")]
+  | .fsum =>
+    if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "sum")]
+  | .var _ _ => statistic "variance"
+  | .cov _ => statistic "covariance"
+  | .corr => [("overflow to infinity", "corr")]
+  -- The position of a fraction `k / 2ⁿ` is exact.
+  | .quantile true num scale =>
+    let position := (e.table.allows "agg.quant" "quantile_interp" []).contains "LINEAR" &&
+      (e.obs.row? "agg.quant" "quantile_interp").any (·.shim == some "quantile_guard")
+    if !position || num % 5 ^ scale == 0 || rows.any (· ≤ 10 ^ 14) then []
+    else [("quantile count beyond 10^14", "quantile_cont")]
+  | .sum =>
+    match (desc m.arg).int with
+    | none => []
+    | some ⟨some lo, some hi⟩ =>
+      if max lo.natAbs hi.natAbs * sumRows < 2 ^ 127 then [] else [("SUM overflow", "decimal sum")]
+    | some _ => if (desc m.arg).kindOnly .int then [] else [("SUM overflow", "decimal sum")]
+  | _ => []
+
+/-- The checks a run of `r` on `engine` may stop on although the reference has a value there and
+that is at a limit of the engine (ruling 578): each operation that keeps its check against `±∞`
+(`engineKept`), whether the marks leave it out or not (#5425), unless the report lists it (`listed`),
+each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
+own (`measureStops`). -/
+def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (caps : String → Option Nat) (listed : Issue × Expr → Bool) : Rel → List Stop
+  | .read _ | .values _ _ => []
+  | .filter r c => at' r [c] ++ engineStops es engine cat A F T caps listed r
+  | .project r xs => at' r xs ++ engineStops es engine cat A F T caps listed r
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
+    engineStops es engine cat A F T caps listed r
+  | .window r _ _ fns =>
+    measures r (WinFn.aggs fns) ++ engineStops es engine cat A F T caps listed r
+  | .cross a b | .unionAll a b =>
+    engineStops es engine cat A F T caps listed a ++ engineStops es engine cat A F T caps listed b
+  | .join a b _ c | .semi a b _ c =>
+    at' (Rel.cross a b) [c] ++ engineStops es engine cat A F T caps listed a ++
+      engineStops es engine cat A F T caps listed b
+  | .aggregate r gs ms =>
+    at' r (gs ++ ms.flatMap Measure.exprs) ++ measures r ms ++
+      engineStops es engine cat A F T caps listed r
+where
+  /-- The stops of the expressions `xs` over the rows of `r`. -/
+  at' (r : Rel) (xs : List Expr) : List Stop :=
+    -- Most expressions hold no operation on doubles, and their rows need no description.
+    if xs.all fun x => (subExprs x).all fun
+      | .bin f _ _ => !f.makesInf
+      | .un f _ => f != .fmath .exp
+      | _ => true then [] else
     let input := keptInput es engine cat A F T r
-    (xs.mapIdx fun i e =>
-      if m.slots.contains i then engineKeptOver es engine input e else []).flatten ++
-      keptOps es engine cat A F T r (m.input 0)
-  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
-  | .window r _ _ _, m => keptOps es engine cat A F T r (m.input 0)
-  | .cross a b, m | .unionAll a b, m =>
-    keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
-  | .join a b _ c, m | .semi a b _ c, m =>
-    (if m.slots.contains 0
-      then engineKeptOver es engine (keptInput es engine cat A F T (Rel.cross a b)) c else []) ++
-      keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
-  | .aggregate r gs ms, m =>
-    (if m.slots.contains 0 then
-      let input := keptInput es engine cat A F T r
-      (gs ++ ms.flatMap Measure.exprs).flatMap fun e => engineKeptOver es engine input e
-    else []) ++
-      keptOps es engine cat A F T r (m.input 0)
+    let recip := divRecip es engine
+    let (env, own, senv) := input
+    let exact (y : Expr) : Bool :=
+      own.any fun (env, cs, held) => (exprEps es engine env cs y held).any (·.1 == 0)
+    xs.flatMap fun x =>
+      ((engineKeptOver es engine input x).filterMap fun (op, e) =>
+        if listed (.infinite, e) then none else some ("overflow to infinity", op)) ++
+      if recip then subnormalDivisors
+        (fun senv env e => if exact e then e.absD env [] else e.engineAbs recip senv)
+        (fun c => !(c.calls recip).isEmpty) senv env x
+      else []
+  /-- The stops of the measures `ms` over the rows of `r`. -/
+  measures (r : Rel) (ms : List Measure) : List Stop :=
+    if ms.all fun m => match m.fn with
+      | .avg | .fsum | .var _ _ | .cov _ | .corr | .quantile .. | .sum => false
+      | _ => true then [] else
+    let env := r.aeval cat A F T true
+    let fs := r.facts cat F T
+    let capped := r.capReads caps
+    (engineNamed? es engine).elim [] fun e =>
+      ms.flatMap fun m => measureStops e m (·.absD env fs) capped.maxRows capped.sumRows
 
-/-- `"unchecked_on"` of the root `r`: for each of `engines` (those with a marks theorem,
-`LoweredEntry.marks`: the others write every check) whose run keeps a check the reference leaves
-out (`Rel.marks`, with `ok` taking it out), its marks as `Rel.marksJson` and the checks it keeps,
-each by its kind and operation (#5230, ruling 521 T1). -/
+/-- Does an operation whose check the marks `m` of `r` leave out keep it on `engine`
+(`engineKept`)? Then its run reads marks of its own (`uncheckedOnJson`). -/
+def keepsMarked (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → Bool
+  | .read _, _ | .values _ _, _ => false
+  | .filter r c, m => slots r m [(0, c)] || keepsMarked es engine cat A F T r (m.input 0)
+  | .project r xs, m =>
+    slots r m (xs.mapIdx fun i x => (i, x)) || keepsMarked es engine cat A F T r (m.input 0)
+  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
+  | .window r _ _ _, m => keepsMarked es engine cat A F T r (m.input 0)
+  | .cross a b, m | .unionAll a b, m =>
+    keepsMarked es engine cat A F T a (m.input 0) || keepsMarked es engine cat A F T b (m.input 1)
+  | .join a b _ c, m | .semi a b _ c, m =>
+    slots (Rel.cross a b) m [(0, c)] || keepsMarked es engine cat A F T a (m.input 0) ||
+      keepsMarked es engine cat A F T b (m.input 1)
+  | .aggregate r gs ms, m =>
+    slots r m ((gs ++ ms.flatMap Measure.exprs).map (0, ·)) ||
+      keepsMarked es engine cat A F T r (m.input 0)
+where
+  /-- Whether one of the expressions `xs` over the rows of `r`, each at its slot, does. -/
+  slots (r : Rel) (m : Marks) (xs : List (Nat × Expr)) : Bool :=
+    let marked := xs.filter fun (i, _) => m.slots.contains i
+    if marked.isEmpty then false else
+      let input := keptInput es engine cat A F T r
+      marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
+
+/-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
+limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
+keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
+`Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
+engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
+check. -/
 def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (r : Rel) : Json :=
+    (caps : String → Option Nat) (r : Rel) (reads : String → Bool) : Json :=
   let base := r.marks cat A F T caps false
+  let issues : Thunk (List (Issue × Expr)) :=
+    Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
   Json.mkObj <| engines.filterMap fun engine =>
-    match (keptOps es engine cat A F T r base).eraseDups with
-    | [] => none
-    | ops =>
-      let own : Rel → Expr → Bool := fun i =>
-        let input := keptInput es engine cat A F T i
-        fun x => (engineKeptOver es engine input x).isEmpty
-      some (engine, Json.mkObj
-        [("marks", r.marksJson (r.marks cat A F T caps false own)),
-         ("kept", Json.arr (ops.toArray.map fun op =>
-           Json.mkObj [("kind", Json.str "overflow to infinity"), ("operation", Json.str op)]))])
+    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
+    let own : Rel → Expr → Bool := fun i =>
+      let input := keptInput es engine cat A F T i
+      fun x => (engineKeptOver es engine input x).isEmpty
+    let marks := if reads engine && keepsMarked es engine cat A F T r base
+      then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
+    if stops.isEmpty && marks.isEmpty then none else
+      some (engine, Json.mkObj (marks ++
+        [("kept", Json.arr (stops.toArray.map fun (kind, op) =>
+          Json.mkObj [("kind", Json.str kind), ("operation", Json.str op)]))]))
+
+-- The mean of values up to 1e300 and a division by a column: which engine stops on what.
+#guard letI := Boxes.Ambient.none
+  let v (lo hi : Float) : AVal :=
+    { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
+  let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
+    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name
+      (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
+      (fun _ => false) r)
+  let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
+  let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
+  let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
+  let median : Rel := .aggregate (.read "t") [] [{ fn := .quantile true 3 1, arg := .field 0 }]
+  let quotient : Rel := .project (.read "t") [.bin .fdiv (.field 0) (.field 1)]
+  let tiny := ("subnormal divisor", "divide")
+  stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
+    stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
+    stops [v 0 1e150, v 0 1] none variance == builtinEngines.map (fun ep =>
+      (ep.name, ("overflow to infinity", "variance") ::
+        if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
+    ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
+    stops [v 0 1, v 1 2] none quotient == every [] &&
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
@@ -1987,23 +2148,23 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .filter r c => onDouble r c || rowDoubles schemas cat r
   | .project r es => es.any (fun e => (subExprs e).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
-  | .orderBy r keys => keys.any (fun k => (kinds r)[k.col]? == some .float) ||
+  | .orderBy r keys => keys.any (fun k => ((kinds r).getD k.col .other).mayDouble) ||
       rowDoubles schemas cat r
-  | .distinct r => (kinds r).any (· == .float) || rowDoubles schemas cat r
+  | .distinct r => (kinds r).any Kind.mayDouble || rowDoubles schemas cat r
   | .window r part sort fns =>
       (windowDecides part sort fns).any (onDouble r) ||
         rowDoubles schemas cat r
   | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
   | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
   | .join a b _ on | .semi a b _ on =>
-    (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
+    (subExprs on).any (holdsDouble (kinds a ++ kinds b)) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
       ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
-  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any fun x => x.kind (kinds r) == .float
+  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any (holdsDouble (kinds r))
 
 /-- `rowDoubles` of a parsed plan; false without one. -/
 def planRowDoubles (P : Parsed) : Bool :=
@@ -2046,7 +2207,7 @@ def floorsReciprocalOn (es : List EngineProfile) (P : Parsed) (engine : String) 
 
 /-- `"margin_checks"` of a `--contract` request (#929): the margin check of
 each threshold filter on a double `SUM` that no static bound decides, as a
-plan of its own (`Rel.marginCheck`), with the column it reads. `Report.run`
+plan of its own (`Rel.marginCheck`) in the written form, with the column it reads. `Report.run`
 runs each on the engine before the plan and counts the groups it flags. -/
 def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let some ⟨_, plan, cat, A, F, caps, _, T⟩ := P.I? | return Json.arr #[]
@@ -2062,7 +2223,6 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
     | .aggregate i _ _ | .unnest i _ => sites i
     | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => sites a ++ sites b
     | .read _ | .values _ _ => []
-  let schemaOf := Write.planSchemas plan
   return Json.arr <| (sites plan.root).toArray.map fun (node, site) =>
     let chk := site.check
     let j := site.col
@@ -2095,8 +2255,8 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++
         "DECIMAL, or verify with on_inferred=\"warn\" to keep them, the contract holding up " ++
         "to the bound"))])
-    Json.mkObj [("plan", Write.writePlan schemaOf plan.catalog chk ["flagged"]),
-      ("column", if root then toJson (plan.names.getD j "") else Json.null),
+    Json.mkObj <| Parse.Plan.writtenJson { plan with root := chk, names := ["flagged"] } ++
+      [("column", if root then toJson (plan.names.getD j "") else Json.null),
       ("threshold", match tf with | some f => toJson f | none => Json.null),
       ("label", toJson (col ++ " is farther than its bound from the threshold" ++ atT ++
         (if site.win then " in every row, so the engine keeps the portable profile's rows"
@@ -2388,28 +2548,30 @@ knows more, the columns' types and what the preconditions rule out, and its
 `"depends"` leaves out the options the plan cannot meet:
 
 * the keys' NaN and zeros (`rel.keys`), where no grouping or `DISTINCT` key
-  is a double and no join compares doubles;
+  may hold a double, and no join or measure compares such values;
 * `empty_group_aggregates`, where every `SUM` and `AVG` is grouped, without a
   filter, over an argument that cannot be NULL (a group then has a value);
 * a comparison's NaN and zeros options (`cmp`), where no comparison has a
-  double side;
+  side that may hold a double;
 * `min_mod_neg_one`, where every integer `%`'s dividend is bounded above
   `-2⁶³` by the preconditions;
-* `list_null_order`, where no call that reads it takes an argument that may be
-  a list (`listOrders`): its scope is a list argument (#2439);
+* `list_null_order` in `agg.order`, where no measure that reads it takes an argument that
+  may be a list (`listOrders`): its scope is a list argument (#2439);
 * `zero_sign` in `agg.order`, where no `MIN`, `MAX` or other call of the group
   takes an argument that may be a double (`zeroOrders`): a value of another kind
   has no zero sign (ruling 291, by ruling 282's per-function scopes);
 * `zero_sign` in `agg.order` at a `MIN`, `MAX` or `QUANTILE_DISC` whose result
   reaches the output only up to its class, through a tie-down above it
   (`liveReads`'s class-only columns, ruling 301);
+* `zero_sign` in `fp.arith` at the outermost `+` or `-` of such a column (ruling 517);
 * a value-side or open option of an expression whose result reaches neither
   the output nor the rows kept (`liveReads`): a projected column nothing reads.
   An error-side option counts wherever it is met, since an engine may still
   compute such a column and raise.
 
 `avg_int_result` needs no filter: since reads are per function (D34,
-`ctorReads`), only an integer `AVG` reads it. -/
+`ctorReads`), only an integer `AVG` reads it. The options that depend on the kinds of what a plan
+orders are added to these (`kindReads`). -/
 
 /-- Every aggregate of a plan: its input, keys and measures. A window's
 aggregates count as ungrouped: a frame may be empty. -/
@@ -2422,12 +2584,48 @@ def aggNodes : Rel → List (Rel × List Expr × List Measure)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
   | .aggregate r gs ms => (r, gs, ms) :: aggNodes r
 
-/-- Does a comparison (`cmp`) compare doubles? -/
+/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
+def elemKind : Kind → Kind
+  | .list k => k
+  | _ => .other
+
+/-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
+within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the
+element. -/
 def cmpDouble (cols : List Kind) : Expr → Bool
-  | .un f a => (Functions.rowOf (.un f)).any (·.group == "cmp") && a.kind cols == .float
-  | .bin f a b => (Functions.rowOf (.bin f)).any (·.group == "cmp") &&
-      (a.kind cols == .float || b.kind cols == .float)
-  | _ => false
+  | .lit _ | .field _ => false
+  | .un f a => cmpDouble cols a ||
+      f.compared != .no && holdsDouble cols a
+  | .bin f a b => cmpDouble cols a || cmpDouble cols b ||
+      f.compared != .no && (holdsDouble cols a || holdsDouble cols b)
+  | .ifThen c t e => cmpDouble cols c || cmpDouble cols t || cmpDouble cols e
+  | .hof _ l b => cmpDouble cols l || cmpDouble (elemKind (l.kind cols) :: cols) b
+
+-- `GREATEST(v, 0.0)`, `v = 1` and `v > 0.5` in a lambda over a list of doubles, of integers, of
+-- lists of doubles and of a kind not known (#5604).
+#guard letI := Boxes.Ambient.none
+  let over (e : Expr) (b : Expr) : Expr := .hof .transform e b
+  let zero : Expr := .lit (.float 0)
+  let max0 := over (.field 0) (.bin .greatest (.field 0) zero)
+  let one := over (.field 0) (.bin .eq (.field 0) (.lit (.int 1)))
+  let nested := over (.field 0) (over (.field 0) (.bin .lt zero (.field 0)))
+  cmpDouble [.list .float] max0 && cmpDouble [.list .float] one &&
+    !cmpDouble [.list .int] one && cmpDouble [.list (.list .float)] nested &&
+    cmpDouble [.other] one && !cmpDouble [.list .float] (over (.field 0) (.field 0))
+
+-- The same outside a lambda, over a list and a struct (#5621). `v IS NOT NULL` compares nothing, as
+-- no table gives a call that reads no value another value (`Impl.Within.un_valueBlind`).
+#guard letI := Boxes.Ambient.none
+  let nested : List Kind := [.list .float, .list (.list .float), .struct [.int, .float]]
+  let plain : List Kind := [.int, .str, .list .int, .struct [.int, .list .str]]
+  let same : Expr := .bin .eq (.field 0) (.field 0)
+  let notNull : Expr := .un .not (.un .isNull (.field 0))
+  (.float :: nested).all (fun k => cmpDouble [k] same && !cmpDouble [k] notNull &&
+      cmpDouble [k] (.bin .and notNull same)) &&
+    plain.all (fun k => !cmpDouble [k] same) &&
+    -- Beside a `NULL` or a guard's raise, whose kind is unknown, an integer is still no double.
+    [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>
+      !cmpDouble [.int] (.bin .lt (.field 0) e) && cmpDouble [.float] (.bin .lt (.field 0) e)
 
 /-- May a value of this kind be a list: a list, a struct (whose fields may be),
 or a kind the analysis does not know. -/
@@ -2435,93 +2633,231 @@ def mayListKind : Kind → Bool
   | .list _ | .struct _ | .other => true
   | _ => false
 
-/-- Does the plan sort by a key that may hold a list (`mayListKind`): in an
-`ORDER BY`, a window's order or an ordered measure? A sort reads no option, so the
-transfer check does not see that an engine may order such a key otherwise than the
-reference (#3004). -/
-def listSortKey (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
-  | .read _ | .values _ _ => false
+/-- The sort keys a window function holds: the window's, by which a rank counts and a frame ends, and
+an ordered measure's. -/
+def WinFn.sortKeys : WinFn → List SortKey
+  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
+  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
+  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort
+  | .agg m sort _ => m.sort ++ sort
+
+/-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
+ordered measure's. -/
+def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
+  | .read _ | .values _ _ => []
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .distinct r | .unnest r _ =>
-    listSortKey schemas cat r
-  | .orderBy r ks => keyed r ks || listSortKey schemas cat r
+    sortKeyKinds schemas cat r
+  | .orderBy r ks => keyed r ks ++ sortKeyKinds schemas cat r
   | .window r _ ks fns =>
-    keyed r (ks ++ fns.flatMap fun | .agg m _ _ => m.sort | _ => []) || listSortKey schemas cat r
-  | .aggregate r _ ms => keyed r (ms.flatMap (·.sort)) || listSortKey schemas cat r
+    keyed r (ks ++ fns.flatMap WinFn.sortKeys) ++ sortKeyKinds schemas cat r
+  | .aggregate r _ ms => keyed r (ms.flatMap (·.sort)) ++ sortKeyKinds schemas cat r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
-    listSortKey schemas cat a || listSortKey schemas cat b
+    sortKeyKinds schemas cat a ++ sortKeyKinds schemas cat b
 where
-  keyed (r : Rel) (ks : List SortKey) : Bool :=
-    let cols := (Write.relKinds schemas cat r).map Write.WKind.toKind
-    ks.any fun k => mayListKind (cols.getD k.col .other)
+  keyed (r : Rel) (ks : List SortKey) : List Kind :=
+    -- The input's kinds, only where there is a key.
+    if ks.isEmpty then [] else
+      let cols := (Write.relKinds schemas cat r).map Write.WKind.toKind
+      ks.map fun k => cols.getD k.col .other
 
--- A sort on an `array_agg` is refused, one on the integer column it collects is not.
+/-- **How the plan's sorts order their keys' values** (`sortKeyOptions`): NaN and the zeros where a
+key may hold a double, a NULL element where one may hold a list. A key of unknown kind may hold
+both. `Rel.reads` has none of them, so the dependencies (`dependsReads`) and the verdicts under a
+profile's own table (`SubstraitCheck.ordersOpen`) ask here, through `kindReads` (ruling 561). -/
+def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  let ks := sortKeyKinds schemas cat r
+  sortKeyOptions.filter fun p =>
+    ks.any (if p.2.1 == "list_null_order" then mayListKind else Kind.mayDouble)
+
+-- **Every place a sort key stands names its options, by the key's kind**, and no other place does:
+-- `ORDER BY`, a window's order, with a rank or without, and an ordered measure, grouped or over a
+-- window, each at the top of the plan and on both sides of a join.
 #guard letI := Boxes.Ambient.none
-  let schemas : Write.Schemas := ⟨fun _ n => Write.placeholderSchema n, false⟩
-  let cat : Catalog := fun _ => ⟨1, []⟩
-  let t : Rel := .orderBy (.read "t") [{ col := 0 }]
-  let lists : Rel := .orderBy (.aggregate (.read "t") [] [{ fn := .collect, arg := .field 0 }])
-    [{ col := 0 }]
-  listSortKey schemas cat lists && !listSortKey schemas cat t
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let nans := ["nan_order", "zero_sign"]
+  let kinds : List (Json × List String) := [(ty "fp64", nans), (ty "i64", []), (ty "string", []),
+    (list (ty "i64"), ["list_null_order"]), (list (ty "fp64"), nans ++ ["list_null_order"]),
+    (struct [ty "i64", ty "fp64"], nans ++ ["list_null_order"]),
+    (ty "unheard_of", nans ++ ["list_null_order"])]
+  let t : Rel := .read "t"
+  let key : List SortKey := [{ col := 0 }]
+  let first : Measure := { fn := .pick false, arg := .field 0, sort := key }
+  let sorts : List Rel := [.orderBy t key, .window t [] key [.rowNumber],
+    .window t [] key [.rank key], .aggregate t [] [first], .window t [] [] [.agg first [] .all]]
+  let others : List Rel := [t, .distinct t, .window t [0] [] [.rowNumber],
+    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }]]
+  let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := fun _ => false }
+  let named (k : Json) (r : Rel) : List String :=
+    (sortKeyReads (schemas k) (fun _ => ⟨1, []⟩) r).map (·.2.1)
+  kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
+    (others.flatMap below).all (named k · == [])
 
-/-- Does a call that reads `list_null_order` (`ctorReads`: `MIN`, `MAX`, `list_lt`, …)
-take an argument that may be a list? Its scalar calls are found in `exprs` (each with its
-input's kinds), and its measures, a window's among them, in `aggNodes`. Where none does,
-no call meets the option's scope (`optionScope`, #2439). -/
-def listOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × List Kind))
-    (r : Rel) : Bool :=
-  exprs.any (fun (e, cols) => (subExprs e).any (onList cols)) ||
-    (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
-      let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      (reads (.agg m.fn) && mayListKind (m.arg.kind cols)) ||
-        (m.arg :: m.filter.toList).any fun e => (subExprs e).any (onList cols)
+/-- May the value of `e` be a list or a struct, over columns of the kinds `cols`? A literal shows
+what it is, and a raise gives no value (`holdsDouble` is the same for doubles). -/
+def holdsList (cols : List Kind) : Expr → Bool
+  | .lit v => v.mayList
+  | .un (.raise _) _ => false
+  | e => mayListKind (e.kind cols)
+
+/-- Does an expression order two lists (`Ctor.ordersScalars`)? Both arguments may be one: a list
+beside a value of another kind, or beside `NULL`, is not compared. It follows a lambda's body too,
+whose column 0 is the element. -/
+def ordersLists (cols : List Kind) : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un _ a => ordersLists cols a
+  | .bin f a b => ordersLists cols a || ordersLists cols b ||
+      Functions.Ctor.ordersScalars (.bin f) && holdsList cols a && holdsList cols b
+  | .ifThen c t e => ordersLists cols c || ordersLists cols t || ordersLists cols e
+  | .hof _ l b => ordersLists cols l || ordersLists (elemKind (l.kind cols) :: cols) b
+
+/-- Does an expression of the plan order two lists? A measure's and a window's among them. -/
+def comparesLists (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
+  | .read _ | .values _ _ => false
+  | .emit r _ | .fetch r _ _ | .distinct r | .unnest r _ | .orderBy r _ => comparesLists schemas cat r
+  | .filter r c => over [r] [c] || comparesLists schemas cat r
+  | .project r es => over [r] es || comparesLists schemas cat r
+  | .window r _ _ fns =>
+    over [r] ((WinFn.aggs fns).flatMap Measure.exprs) || comparesLists schemas cat r
+  | .aggregate r gs ms => over [r] (gs ++ ms.flatMap Measure.exprs) || comparesLists schemas cat r
+  | .cross a b | .unionAll a b => comparesLists schemas cat a || comparesLists schemas cat b
+  | .join a b _ on | .semi a b _ on =>
+    over [a, b] [on] || comparesLists schemas cat a || comparesLists schemas cat b
 where
-  reads (c : Functions.Ctor) : Bool := (ctorReads c).any (·.2.1 == "list_null_order")
-  onList (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && mayListKind (a.kind cols)
-    | .bin f a b => reads (.bin f) && (mayListKind (a.kind cols) || mayListKind (b.kind cols))
-    -- A lambda's body sees the elements, whose kinds `cols` does not give.
-    | .hof _ _ b => b.ctors.any reads
-    | _ => false
+  over (rs : List Rel) (es : List Expr) : Bool :=
+    -- The input's kinds, only where a call orders its arguments.
+    es.any (·.ctors.any (·.ordersScalars)) &&
+      let cols := rs.flatMap fun r => (Write.relKinds schemas cat r).map Write.WKind.toKind
+      es.any (ordersLists cols)
 
-/-- May a value of this kind hold a double, whose zero has a sign: a double, a list or
-a struct (whose elements or fields may be), or a kind the analysis does not know. -/
-def mayDoubleKind : Kind → Bool
-  | .float | .list _ | .struct _ | .other => true
-  | _ => false
+/-- **The options a plan meets by the kinds of what it orders** (`kindOptions`): its sort keys'
+(`sortKeyReads`) and, where it compares lists, `listOrderOptions`. -/
+def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  sortKeyReads schemas cat r ++ if comparesLists schemas cat r then listOrderOptions else []
+
+-- **Every place an expression stands names a comparison of lists**, by its arguments' kinds, and
+-- `=` of lists, which `list_null_order` doesn't move, is none.
+#guard letI := Boxes.Ambient.none
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let lists := [list (ty "i64"), struct [ty "i64", ty "i64"], list (list (ty "i64")), ty "unheard_of"]
+  let scalars := [ty "i64", ty "string", ty "fp64", ty "date"]
+  let t : Rel := .read "t"
+  let (c, zero) : Expr × Expr := (.field 0, .lit (.int 0))
+  let count (e : Expr) : Measure := { fn := .count, arg := e }
+  let places (e : Expr) : List Rel := [.filter t e, .project t [zero, e], .join t t .inner e,
+    .semi t t false e, .aggregate t [e] [], .aggregate t [] [count e],
+    .aggregate t [] [{ count zero with filter := some e }], .window t [] [] [.agg (count e) [] .all]]
+  let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := fun _ => false }
+  let named (k : Json) (r : Rel) : List Read := kindReads (schemas k) (fun _ => ⟨1, []⟩) r
+  let orders : List Expr := [BinFn.lt, .greatest, .least].flatMap fun f =>
+    [.bin f c c, .un .isNull (.bin f c c), .hof .anyMatch (.lit (.list [])) (.bin f (.field 1) (.field 1))]
+  let others : List Expr := [.bin .eq c c, .bin .lt c zero, .bin .greatest c (.lit .null), c]
+  (orders.flatMap fun e => (places e).flatMap below).all (fun r =>
+      lists.all (named · r == listOrderOptions) && scalars.all (named · r == [])) &&
+    (others.flatMap fun e => (places e).flatMap below).all fun r =>
+      (lists ++ scalars).all (named · r == [])
+
+-- A lambda over a list of lists orders lists, over a list of integers it doesn't.
+#guard letI := Boxes.Ambient.none
+  let e : Expr := .hof .filter (.field 0) (.bin .lt (.field 0) (.field 0))
+  ordersLists [.list (.list .int)] e && !ordersLists [.list .int] e && ordersLists [.other] e
+
+/-- Does a measure that reads `list_null_order` (`ctorReads`: `MIN`, `MAX`, …), a window's among
+them, take an argument that may be a list? Where none does, no call meets the option's scope
+(`optionScope`, #2439). -/
+def listOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
+  (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
+    (ctorReads (.agg m.fn)).any (·.2.1 == "list_null_order") &&
+      holdsList ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
 
 /-- Does a call that reads `zero_sign` in `agg.order` (`MIN`, `MAX`, …) take an argument
 that may hold a double? Where none does, the plan picks no zero there: the call is outside
 the option's scope (`Scopes.optionScope`: a zero argument or result), and the dependency
 report drops the read (ruling 291). Found as `listOrders` finds its calls. -/
-def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × List Kind))
-    (r : Rel) : Bool :=
-  exprs.any (fun (e, cols) => (subExprs e).any (onDouble cols)) ||
-    (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
-      let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      reads (.agg m.fn) && mayDoubleKind (m.arg.kind cols)
-where
-  reads (c : Functions.Ctor) : Bool :=
-    (ctorReads c).any fun (g, o, _) => g == "agg.order" && o == "zero_sign"
-  onDouble (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && mayDoubleKind (a.kind cols)
-    | .bin f a b => reads (.bin f) && (mayDoubleKind (a.kind cols) || mayDoubleKind (b.kind cols))
-    | .hof _ _ b => b.ctors.any reads
-    | _ => false
+def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
+  (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
+    (ctorReads (.agg m.fn)).any (fun (g, o, _) => g == "agg.order" && o == "zero_sign") &&
+      holdsDouble ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
 
-/-- Does a grouping, `DISTINCT` or join compare doubles as keys? -/
+-- Only aggregates read what the two look for, so the scalar calls need no search.
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  c matches .agg _ || (ctorReads c).all fun (g, o, _) => g != "agg.order" && o != "list_null_order"
+
+/-- Does a grouping, `DISTINCT`, join, window or measure compare values as keys that may hold a
+double (`Kind.mayDouble`)? -/
 def doubleKeys (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .read _ | .values _ _ => false
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _
   | .unnest r _ => doubleKeys schemas cat r
-  | .window r part _ _ => part.any (fun i => (kinds r)[i]? == some .float) || doubleKeys schemas cat r
-  | .distinct r => (kinds r).any (· == .float) || doubleKeys schemas cat r
+  | .window r part _ fns => part.any (fun i => ((kinds r).getD i .other).mayDouble) ||
+    fns.any (fun | .agg m _ _ => onDouble r m | _ => false) || doubleKeys schemas cat r
+  | .distinct r => (kinds r).any Kind.mayDouble || doubleKeys schemas cat r
   | .cross a b | .unionAll a b => doubleKeys schemas cat a || doubleKeys schemas cat b
   | .join a b _ on | .semi a b _ on =>
-    (subExprs on).any (cmpDouble (kinds a ++ kinds b)) || doubleKeys schemas cat a ||
+    cmpDouble (kinds a ++ kinds b) on || doubleKeys schemas cat a ||
       doubleKeys schemas cat b
-  | .aggregate r gs _ =>
-    gs.any (fun g => g.kind (kinds r) == .float) || doubleKeys schemas cat r
-where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
+  | .aggregate r gs ms => gs.any (holdsDouble (kinds r)) ||
+    ms.any (onDouble r) || doubleKeys schemas cat r
+where
+  onDouble (r : Rel) (m : Measure) : Bool :=
+    m.comparesKeys && holdsDouble (kinds r) m.arg
+  kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
+
+section keyPlaces
+/-- A number for each relation, so that a new one doesn't compile without a line here, and
+`relPlans` then lacks a plan for it. -/
+private def relPlace : Rel → Nat
+  | .read _ => 0 | .values _ _ => 1 | .filter _ _ => 2 | .project _ _ => 3 | .emit _ _ => 4
+  | .cross _ _ => 5 | .join _ _ _ _ => 6 | .fetch _ _ _ => 7 | .unionAll _ _ => 8
+  | .window _ _ _ _ => 9 | .semi _ _ _ _ => 10 | .orderBy _ _ => 11 | .distinct _ => 12
+  | .aggregate _ _ _ => 13 | .unnest _ _ => 14
+
+/-- A plan for each relation, over tables of one column. -/
+private def relPlans : List Rel :=
+  let t : Rel := .read "t"
+  let same : Expr := .bin .eq (.field 0) (.field 1)
+  [t, .values 1 [], .filter t (.lit (.bool true)), .project t [.field 0], .emit t [0], .cross t t,
+    .join t t .inner same, .fetch t 0 none, .unionAll t t, .window t [0] [] [.rowNumber],
+    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t,
+    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }], .unnest t 0]
+
+/-- A measure of each kind, grouped by nothing and over a window. -/
+private def measurePlans : List (Bool × Rel) :=
+  let x : Expr := .field 0
+  [({ fn := .count, arg := x } : Measure), { fn := .count, arg := x, distinct := true },
+    { fn := .fsum, arg := x, distinct := true }, { fn := .mode, arg := x }].flatMap
+    fun m => [(m.comparesKeys, .aggregate (.read "t") [] [m]),
+      (m.comparesKeys, .window (.read "t") [] [] [.agg m [] .all])]
+
+-- **Every relation and measure that compares values as keys reads `rel.keys`, and the report
+-- counts it where they may hold a double, and only there** (#5621), at the top of the plan and
+-- below another relation.
+#guard letI := Boxes.Ambient.none
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let double := ty "fp64"
+  let doubles := [double, list double, list (list double), struct [ty "i64", double]]
+  let others := [ty "i64", ty "string", list (ty "i64"), struct [ty "i64", ty "string"]]
+  let keyed (t : Json) (r : Rel) : Bool :=
+    doubleKeys { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])],
+                 declaresProjects := fun _ => false } (fun _ => ⟨1, []⟩) r
+  let plans : List (Bool × Rel) := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
+  let below (p : Bool × Rel) : Bool × Rel := (p.1, .filter p.2 (.lit (.bool true)))
+  relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&
+    (plans ++ plans.map below).all fun (k, r) =>
+      r.reads.any (·.1 == "rel.keys") == k && doubles.all (keyed · r == k) &&
+        others.all (!keyed · r)
+end keyPlaces
 
 /-- Each expression of a plan with its input columns' kinds and description. -/
 def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
@@ -2545,6 +2881,8 @@ where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WK
 
 /-- May an integer `%` see `MIN % -1`: a dividend not bounded above `-2⁶³`? -/
 def minModPossible (env : List AVal) : Expr → Bool
+  -- A lambda's body sees the elements, whose bounds `env` does not give.
+  | .hof _ _ b => b.ctors.contains (.bin .imod)
   | .bin .imod a _ => match ((a.absD env []).int).bind (·.lo) with
     | some lo => lo ≤ -(2 ^ 63 : Int)
     | none => true
@@ -2565,9 +2903,21 @@ def usedLiveCls {α : Type} (live cls : List Nat) (base : Nat) (xs : List α) : 
   ((ys.filter fun (_, i) => live.contains (base + i)).map (·.1),
     (ys.filter fun (_, i) => !live.contains (base + i) && cls.contains (base + i)).map (·.1))
 
-/-- `MIN`, `MAX` and `QUANTILE_DISC`'s `zero_sign` (`agg.order`): which zero a pick
-returns, which a consumer that reads only the class does not see. -/
-def pickZeroSign (r : Read) : Bool := r.1 == "agg.order" && r.2.1 == "zero_sign"
+/-- Does the read `r` of the function `c` choose only which member of its class `c`'s result is
+(`-0.0` or `0.0`), so that a consumer that reads only the class does not see it? `zero_sign` at a
+class pick (`MIN`, `MAX`, `QUANTILE_DISC`, ruling 301) and at an addition or subtraction of
+doubles (ruling 517, K1: Polars keeps `-0.0` in `x + 0.0`). -/
+def memberRead (c : Functions.Ctor) (r : Read) : Bool := r.2.1 == "zero_sign" && match c with
+  | .agg f => f.classPick && r.1 == "agg.order"
+  | .bin .fadd | .bin .fsub => r.1 == "fp.arith"
+  | _ => false
+
+/-- The reads of an expression whose value is consumed only up to its class: its outermost
+function's without the choice of a member (`memberRead`), its operands' in full, since
+`1 / (x + 0.0)` tells the two zeros apart. -/
+def classReads : Expr → List Read
+  | .bin f a b => (ctorReads (.bin f)).filter (!memberRead (.bin f) ·) ++ a.reads ++ b.reads
+  | e => e.reads
 
 /-- The options whose behaviour can reach the plan's output columns or decide
 which rows it keeps: those of the expressions computing live columns, filters,
@@ -2576,8 +2926,8 @@ projected column nothing reads. `live` are the columns whose values reach the
 output; `cls` those that reach it only up to their class, through a tie-down
 (`classOnly`) or a class-congruent expression above it, or a condition that reads
 its input up to the class (`Expr.canonSafe`). A class pick (`MIN`, `MAX`,
-`QUANTILE_DISC`) whose result is only in `cls` does not read `agg.order`'s
-`zero_sign` (ruling 301). -/
+`QUANTILE_DISC`) or an outermost `+` or `-` of doubles whose result is only in `cls` does
+not read its `zero_sign` (`memberRead`; rulings 301 and 517). -/
 def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) : Rel → List Nat → List Nat → List Read
   | .read _, _, _ | .values _ _, _, _ => []
@@ -2591,7 +2941,7 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     let (usedL, usedC) := usedLiveCls live cls n es
     let toCls (e : Expr) : Bool := !(e matches .field _) && classOnly env.get e
     let toClsC (e : Expr) : Bool := e.classCongr || classOnly env.get e
-    (usedL ++ usedC).flatMap Expr.reads ++
+    usedL.flatMap Expr.reads ++ usedC.flatMap classReads ++
       liveReads cat A F T r
         (live.filter (· < n) ++ (usedL.filter (!toCls ·)).flatMap colRefs ++
           (usedC.filter (!toClsC ·)).flatMap colRefs)
@@ -2625,15 +2975,45 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
       (m.filter.map colRefs).getD [] ++ m.sort.map (·.col)
     gs.flatMap Expr.reads ++ (if gs.isEmpty then [] else keyReads) ++
       (usedL ++ others).flatMap Measure.reads ++
-      picks.flatMap (fun m => (Measure.reads m).filter (!pickZeroSign ·)) ++
+      picks.flatMap (fun m => (Measure.reads m).filter (!memberRead (.agg m.fn) ·)) ++
       liveReads cat A F T r
         (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ rowRefs m) ++
-          picks.flatMap rowRefs)
-        (picks.flatMap fun m => colRefs m.arg)
+          picks.flatMap rowRefs ++ (picks.filter (!·.arg.classCongr)).flatMap (colRefs ·.arg))
+        ((picks.filter (·.arg.classCongr)).flatMap (colRefs ·.arg))
+
+section liveReadsExamples
+/-- `x + 0.0` over a table of one column `x`, as column 1. -/
+private def added (e : Expr := .bin .fadd (.field 0) (.lit (.float 0))) : Rel :=
+  .project (.read "t") [e]
+/-- Does the plan read the sign of an addition's zero, where the columns `live` are its output? -/
+private def seesSign (r : Rel) (live : List Nat) : Bool :=
+  letI := Boxes.Ambient.none
+  (liveReads (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => []) WindowKeys.none r live []).any
+    fun p => p.1 == "fp.arith" && p.2.1 == "zero_sign"
+
+-- A tie-down above the addition closes it; the addition alone, or beside its tie-down, is open.
+#guard seesSign added [1] && !seesSign (.project added [.tieDown 1]) [2] &&
+  seesSign (.project added [.tieDown 1]) [1, 2]
+-- What stands above the addition may tell the zeros apart: `1 / (x + 0.0)`, within the column
+-- or between the column and its tie-down.
+#guard seesSign (.project (added (.bin .fdiv (.lit (.float FloatCode.one))
+    (.bin .fadd (.field 0) (.lit (.float 0))))) [.tieDown 1]) [2] &&
+  seesSign (.project (.project added
+    [.bin .fdiv (.lit (.float FloatCode.one)) (.field 1)]) [.tieDown 2]) [3]
+-- A comparison with a literal reads the class; another condition may not.
+#guard !seesSign (.filter added (.bin .lt (.field 1) (.lit (.float FloatCode.one)))) [0] &&
+  seesSign (.filter added (.bin .lt (.bin .fatan2 (.field 1) (.field 0)) (.lit (.float 0)))) [0]
+-- `MIN` of the column itself passes the class on, `MIN` of a function of it does not.
+#guard
+  let least (e : Expr) : Rel :=
+    .project (.aggregate added [] [{ fn := .min, arg := e }]) [.tieDown 0]
+  !seesSign (least (.field 1)) [1] && seesSign (least (.bin .fdiv (.field 0) (.field 1))) [1]
+end liveReadsExamples
 
 /-- The reads `"depends"` reports for a `--contract` request: those that can
-reach the output, or raise; none without a transformation. -/
-def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
+reach the output, or raise; none without a transformation. With `tied`, those that still
+can where a tie-down stands above every output column. -/
+def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (List Read)) := do
   let some ⟨_, plan, cat, A, F, _, _, T⟩ := P.I? | return none
   let ps := Write.planSchemas plan
   let aggs := aggNodes plan.root
@@ -2642,16 +3022,16 @@ def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
     (m.fn = .sum || m.fn = .fsum || m.fn = .avg) &&
       (gs.isEmpty || m.filter.isSome || (m.arg.absD (r.aeval cat A F T) []).null)
   let ctx := exprCtx (ps) cat A F T plan.root
-  let cmp := ctx.any fun (e, cols, _) => (subExprs e).any (cmpDouble cols)
+  let cmp := ctx.any fun (e, cols, _) => cmpDouble cols e
   let minMod := ctx.any fun (e, _, env) => (subExprs e).any (minModPossible env)
-  let lists := listOrders (ps) cat (ctx.map fun (e, cols, _) => (e, cols))
-    plan.root
-  let zeros := zeroOrders (ps) cat (ctx.map fun (e, cols, _) => (e, cols))
-    plan.root
+  let lists := listOrders ps cat plan.root
+  let zeros := zeroOrders ps cat plan.root
   -- Error-side options count wherever they are met (an engine may evaluate a
   -- column nothing reads, and raise); the others where they reach the output.
   -- Without its repeats: a read per call, and every read is looked up in it (#1902).
-  let live := (liveReads cat A F T plan.root (List.range (plan.root.arity cat)) []).eraseDups
+  let out := List.range (plan.root.arity cat)
+  let live := (if tied then liveReads cat A F T plan.root [] out
+    else liveReads cat A F T plan.root out []).eraseDups
   let raises (o : String) : Bool :=
     (Profile.reference.tools.find? (·.option == o)).any (·.tool == .raise)
   let reads := (plan.root.reads.filter fun p => raises p.2.1 || live.contains p).filter
@@ -2660,7 +3040,7 @@ def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
       !(g == "cmp" && !cmp) &&
       !(o == "min_mod_neg_one" && !minMod) && !(o == "list_null_order" && !lists) &&
       !(g == "agg.order" && o == "zero_sign" && !zeros)
-  return some reads
+  return some (reads ++ kindReads ps cat plan.root)
 
 /-- `"depends"` of a `--contract` request. -/
 def depends (P : Parsed) : Except String Json :=

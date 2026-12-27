@@ -134,7 +134,7 @@ def check(
 
     rows = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in tables.items()}
     try:
-        inlined = slt._typed_inline(json.loads(plan), rows, None)
+        inlined = slt._typed_inline(json.loads(plan), rows)
         lean = slt._as_table(lean_values(json.dumps(inlined)), schema)
     except subprocess.CalledProcessError as e:
         return Check("eval", f"Lean: {((e.stderr or '') + (e.output or '')).strip()[-200:]}")

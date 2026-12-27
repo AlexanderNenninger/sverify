@@ -18,8 +18,9 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
+from sverify.conditions import Frozen, condition_key, freeze
 from sverify.contracts import discharge
-from sverify.errors import PreconditionError
+from sverify.errors import ConditionError, PreconditionError, UnsupportedError
 
 T = ibis.table({"x": "int64"}, name="t")
 U = ibis.table({"k": "int64"}, name="u")
@@ -108,7 +109,6 @@ def test_a_reordered_table_on_a_plain_ibis_backend_is_checked_by_name():
     a named premise (ruling 482, amendment F), and reads a positional
     condition in its bound form, by name (F1): `_[0]`, bound over `s(a, b)`,
     is `a` on a table stored as `s(b, a)`."""
-    from sverify.conditions import freeze
 
     pytest.importorskip("duckdb")
     backend = ibis.duckdb.connect()
@@ -210,3 +210,103 @@ def test_a_tables_check_that_is_no_answer_refuses_before_the_run(change, refusal
     report.check_inputs(con)
     with pytest.raises(PreconditionError, match=refusal):
         _with_checks(report, change).check_inputs(con)
+
+
+def test_a_check_that_cannot_be_written_refuses_before_the_run():
+    """The checker writes the plan as an engine runs it, or says why it can't (#5559)."""
+    report = sv.verify(T.select("x"), requires={"t": THREE})
+    con = sv.connect()
+    con.put("t", pa.table({"x": [1, 2]}))
+    unwritten = _with_checks(report, lambda c: c[0].update(refused="this decimal arithmetic"))
+    with pytest.raises(UnsupportedError, match="can't be written: this decimal") as refused:
+        unwritten.check_inputs(con)
+    assert refused.value.hint
+
+
+#: The types of a column beside `b` that the proof's table lacks, or has with another type.
+BESIDE = [
+    "struct<f: int32>",
+    "json",
+    "map<string, int32>",
+    "binary",
+    "timestamp",
+    "uint32",
+    "int32",
+]
+
+
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("sql", [False, True], ids=["ibis", "sql"])
+def test_a_condition_on_the_table_itself_is_read_whatever_columns_are_unread(beside, sql):
+    """`t.b > 0` was refused where the proof's table differs from `t` (#6214)."""
+    t = ibis.table({"r": beside, "a": "int32", "b": "int32"}, name="t")
+    query = "SELECT a FROM t" if sql else t.select("a")
+    tables = {"t": t} if sql else None
+    report = sv.verify(query, tables=tables, requires={"t": [t.b > t.a]}, counterexamples=0)
+    assert report.verdict == "proved", report
+
+
+def test_a_condition_on_the_table_itself_is_checked_on_the_data():
+    t = ibis.table({"at": "timestamp", "b": "int32"}, name="t")
+    report = sv.verify(t.select("b"), requires={"t": [t.b > 0]}, counterexamples=0)
+    con = sv.connect()
+    rows = pa.table({"at": pa.nulls(1, pa.timestamp("us")), "b": pa.array([5], pa.int32())})
+    con.put("t", rows)
+    assert report.run(con).to_pylist() == [{"b": 5}]
+    con.put("t", rows.set_column(1, "b", pa.array([-5], pa.int32())))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        report.run(con)
+
+
+def test_a_condition_on_a_connections_table_is_read():
+    pytest.importorskip("ibis.backends.duckdb")
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t AS SELECT 5::INTEGER AS b")
+    t = con.table("t")
+    assert sv.verify(t.select("b"), requires={"t": [t.b > 0]}).verdict == "proved"
+
+
+def test_a_condition_on_another_table_is_refused():
+    t, u = (ibis.table({"b": "int32", "r": "struct<f: int32>"}, name=n) for n in "tu")
+    other = ibis.table({"b": "int64"}, name="t")
+    for b in (u.b, other.b):
+        with pytest.raises(ConditionError, match="belong to another relation"):
+            sv.verify(t.select("b"), requires={"t": [b > 0]})
+
+
+def test_a_timestamp_of_a_connection_is_the_declared_one():
+    """DuckDB's `TIMESTAMP` is Ibis's `timestamp(6)`, which a `timestamp` means."""
+    pytest.importorskip("duckdb")
+    declared = ibis.table({"at": "timestamp", "b": "int32"}, name="t")
+
+    @sv.transform(requires={"t": [declared.b > 0]})
+    def f(t: ibis.Table) -> ibis.Table:
+        return t.select("b")
+
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t AS SELECT TIMESTAMP '2020-01-01' AS at, 5::INTEGER AS b")
+    f(con.table("t"))
+    con.raw_sql("UPDATE t SET b = -5")
+    with pytest.raises(PreconditionError):
+        f(con.table("t"))
+
+
+@pytest.mark.parametrize("name", ["t", "orders"])
+def test_a_postcondition_on_an_input_says_nothing_of_the_result(name):
+    """The result has the input's columns, and an input may have any name."""
+    t = ibis.table({"b": "int32"}, name=name)
+
+    @sv.transform(requires={"t": [_.b.between(1, 5)]}, ensures=[t.b > 0])
+    def f(t: ibis.Table) -> ibis.Table:
+        return t.select(b=(t.b + 1).cast("int32"))
+
+    with pytest.raises(ConditionError, match="belong to another relation"):
+        f(t)
+
+
+def test_a_condition_on_the_table_itself_keeps_its_identity():
+    """A store tells the conditions that are new to it by what each states."""
+    t = ibis.table({"b": "int32"}, name="t")
+    frozen = freeze(t.b > 0, t.schema(), "t")
+    assert isinstance(frozen, Frozen)
+    assert condition_key(frozen) == condition_key(t.b > 0) != condition_key(t.b > 1)

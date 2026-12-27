@@ -67,6 +67,21 @@ structure ObsCtx.Comp (c₁ c₂ c₃ : ObsCtx) : Prop where
   near : ∀ n c a b d, c₁.near n c a b → c₂.near n c b d → c₃.near n c a d
   str : ∀ s a b d, c₁.strEq s a b → c₂.strEq s b d → c₃.strEq s a d
 
+/-- `ctx` with every number and string compared by equality: two values are equal under it
+only where they are the same or in one class the observation reads as one (the two zeros
+under `zeros="canon"`). -/
+def ObsCtx.classOnly (ctx : ObsCtx) : ObsCtx :=
+  { ctx with near := fun _ _ a b => a = b, strEq := fun _ a b => a = b }
+
+/-- A step within a class adds nothing to `ctx`'s tolerance. -/
+theorem ObsCtx.Comp.classOnly (ctx : ObsCtx) : ObsCtx.Comp ctx ctx.classOnly ctx where
+  keys₁ := rfl
+  keys₂ := rfl
+  kind₁ := rfl
+  kind₂ := rfl
+  near _ _ _ _ _ h e := e ▸ h
+  str _ _ _ _ h e := e ▸ h
+
 theorem ObsCtx.WF.default : ObsCtx.WF {} where
   near_refl _ _ _ := rfl
   near_symm _ _ _ _ h := h.symm
@@ -492,10 +507,6 @@ theorem Value.EquivList.eq_of_valExact (hq : q.valExact = true) :
     rw [Value.Equiv.eq_of_valExact hq a b e, Value.EquivList.eq_of_valExact hq as bs t]
   | [], _ :: _, e | _ :: _, [], e => e.elim
 end
-
-theorem Value.equiv_iff_eq (hq : q.valExact = true) {a b : Value} :
-    Value.Equiv q ctx col a b ↔ a = b :=
-  ⟨Value.Equiv.eq_of_valExact hq a b, fun e => e ▸ Value.Equiv.refl (ctx.reflAt_of_valExact hq) a⟩
 
 end
 

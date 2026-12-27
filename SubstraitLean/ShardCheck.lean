@@ -243,7 +243,8 @@ def floatBounds (root : Rel) : Option Json := do
 
 variable [Boxes.Ambient]
 def check (input : Json) : Except String Json := do
-  let plan ← parsePlan ((input.getObjVal? "plan").toOption.getD .null).compress
+  let read ← parsePlan ((input.getObjVal? "plan").toOption.getD .null).compress
+  let plan := read.filled read.root
   let sharded := ((input.getObjValAs? (Array String) "sharded").toOption.getD #[]).toList
   let S : String → Bool := (sharded.contains ·)
   let keyJson := (input.getObjVal? "keys").toOption.getD (Json.mkObj [])
@@ -281,6 +282,8 @@ def check (input : Json) : Except String Json := do
     let bounds := if proved then [] else match floatBounds plan.root with
       | some j => [("float_bounds", j)]
       | none => []
+    for (s, c, r) in [(schemas, cat, p), (schemas', cat', q)] do
+      if let some why := mixedRefusal? s c r then throw why
     return Json.mkObj ([
       ("mode", toJson (if linear then "linear" else "two_phase")),
       ("proved", toJson proved),

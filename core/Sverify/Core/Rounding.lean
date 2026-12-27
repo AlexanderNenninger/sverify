@@ -162,9 +162,6 @@ theorem roundMag_le_ceilMag (m : Nat) : roundMag m ≤ ceilMag m := by
   have := K_pos
   omega
 
-theorem maxMag_bound {f : Nat → Nat} (hf : ∀ m, m ≤ maxMag → f m ≤ maxMag) {m : Nat}
-    (hm : m ≤ maxMag) : f m ≤ maxMag := hf m hm
-
 theorem floorMag_bound (m : Nat) (hm : m ≤ maxMag) : floorMag m ≤ maxMag :=
   Nat.le_trans (floorMag_le m) hm
 

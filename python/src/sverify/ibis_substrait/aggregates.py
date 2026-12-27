@@ -13,8 +13,17 @@ import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
 from sverify._unsupported import QUANTILE_OF_DECIMAL
-from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key
-from sverify.ibis_substrait._constructs import op_construct
+from sverify.ibis_substrait._base import (
+    CONSTANT_FIX,
+    FLOAT_FIX,
+    Exprs,
+    _sort_key,
+    exact,
+    in_doubles,
+    refuse_nested,
+    single_fix,
+)
+from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import (
     Json,
     ProducerUnsupported,
@@ -25,8 +34,21 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import anchor as _anchor
 
+#: The statistics whose result depends on their argument's width (ruling 186 P5).
+_OF_DOUBLES = (
+    ops.Sum, ops.Mean, ops.Variance, ops.StandardDev, ops.Median, ops.Quantile, ops.MultiQuantile,
+)  # fmt: skip
+
 
 def measure(x: Exprs, op: Any) -> Json:
+    if isinstance(op, _OF_DOUBLES) and exact(op.arg).is_float32():
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} of a float32, FLOAT (fp32), is not supported",
+            single_fix(op),
+            construct=op_construct(op),
+            issue=417,
+        )
+    op = in_doubles(op)
     distinct = False
     args: list[Json]
     options: list[Json] = []
@@ -73,6 +95,7 @@ def measure(x: Exprs, op: Any) -> Json:
             name = "covar_pop" if op.how == "pop" else "covar_samp"
         args = [x(op.left, dt.float64), x(op.right, dt.float64)]
     elif isinstance(op, ops.ArrayCollect):
+        refuse_nested(op, op.arg)
         return collect(x, op)
     elif isinstance(op, ops.First | ops.Last | ops.Arbitrary):
         return first_last(x, op)
@@ -245,6 +268,13 @@ def quantile(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"{type(op).__name__.lower()} of {t} {QUANTILE_OF_DECIMAL}; "
             "cast the column to float64 first: x.cast('float64').quantile(q)",
+            construct=op_construct(op),
+        )
+    if exact(op.arg).is_decimal():
+        raise ProducerUnsupported(
+            f"{type(op).__name__.lower()} of a number that DuckDB computes as a decimal "
+            f"{QUANTILE_OF_DECIMAL}",
+            FLOAT_FIX,
             construct=op_construct(op),
         )
     if not (cont or t.is_string() or t.is_date()):

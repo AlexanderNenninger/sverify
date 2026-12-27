@@ -261,7 +261,7 @@ end Example
 `LoweringExport.unFns` leaves out: every decimal scale and integer width, and digits
 around zero. -/
 def DuckDB.paramUnFns : List UnFn :=
-  (List.range 39).flatMap (fun k => [.dtrunc k, .dround k, .ftod k, .dtof k,
+  (List.range 39).flatMap (fun k => [.dtrunc k, .dround k, .ftod 38 k, .dtof k,
     .decimal 38 k, .dkind 38 k]) ++
   ([8, 16, 32, 64].flatMap fun b => [.narrow b, .narrowOrNull b, .wrap b]) ++
   ((List.range 9).map fun d => .froundTo (d - 4 : Int))

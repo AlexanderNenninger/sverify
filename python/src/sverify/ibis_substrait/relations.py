@@ -24,11 +24,24 @@ from ibis.expr.schema import Schema
 
 from sverify import _decorrelation
 from sverify._plan_read import function_names
-from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
+from sverify._plugins import SQL_DIALECT
+from sverify.ibis_substrait._base import (
+    Exprs,
+    _common_exact,
+    _field_exact,
+    _sort_key,
+    at_types,
+    exact,
+    register,
+    register_rels,
+    rel,
+    same_type,
+)
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
     _window_functions,
+    frame_guard,
     window,
     window_inputs,
 )
@@ -47,6 +60,7 @@ from sverify.plan_json import (
     logical,
     numbered_rel,
     project_rel,
+    range_guarded,
     read_rel,
     select,
     semantics,
@@ -76,7 +90,15 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"IN of {op.needle.dtype} in a subquery of {column}", construct="IN"
         )
-    return {"subquery": {"inPredicate": {"needles": [x(op.needle)], "haystack": rel(op.rel)}}}
+    (name,) = op.rel.schema.names
+    haystack = rel(op.rel)
+    meets = [op.needle, ops.Field(op.rel, name)]
+    decimals = [exact(m) for m in meets] if column.is_decimal() else []
+    aligned = column.is_floating() or len({d.scale for d in decimals}) > 1
+    t = _common_exact(meets) if aligned else None
+    needle = x(op.needle, t)
+    haystack = at_types(haystack, op.rel, {} if t is None else {name: t})
+    return {"subquery": {"inPredicate": {"needles": [needle], "haystack": haystack}}}
 
 
 #: Ibis's reductions that a correlated scalar subquery may compute, as the
@@ -266,6 +288,7 @@ def _filter(op: Any) -> Json:
         return rel(plain)
     if any(_window_functions([p]) for p in op.predicates):
         return _qualify(op)
+    input = rel(op.parent)  # before the conditions, as in `_set_op`
     x = Exprs({op.parent: 0})
     n = len(op.parent.schema)
     conds: list[Json] = []
@@ -279,7 +302,6 @@ def _filter(op: Any) -> Json:
         y = Exprs({op.parent: 0, inner: n})
         on = chain("and", [y(q) for q in preds] or [literal(True, dt.boolean)])
         joins.append((inner, on, "JOIN_TYPE_LEFT_ANTI" if anti else "JOIN_TYPE_LEFT_SEMI"))
-    input = rel(op.parent)
     for inner, on, kind in joins:
         input = {"join": {"left": input, "right": rel(inner), "expression": on, "type": kind}}
     if not conds:
@@ -391,12 +413,16 @@ def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exp
     width = len(parent.schema)
     staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
     x = Exprs({parent: 0}, staged)
-    windowed = {
-        "project": {
-            "input": _stage(input, parent, staged),
-            "expressions": [window(x, w) for w in wins],
-        }
-    }
+    functions = [window(x, w) for w in wins]
+    windowed: Json = {"project": {"input": _stage(input, parent, staged), "expressions": functions}}
+    # In a filter, so that a function's value stays a column: read in an expression, a
+    # `min` of doubles would no longer be determined. Above the window, since the checker
+    # doesn't apply a filter's bound on the key to the condition of the next one.
+    guards = [g for w, f in zip(wins, functions, strict=True) if (g := frame_guard(w, f))]
+    if guards:
+        one = literal(1, dt.int64)
+        checks = [call("equal", [range_guarded(g, one, dt.int64), one]) for g in guards]
+        windowed = {"filter": {"input": windowed, "condition": logical("and", checks)}}
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     return windowed, width + len(wins), Exprs({parent: 0}, cols)
@@ -647,6 +673,8 @@ def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link
 
 
 def _set_op(op: Any) -> Json:
+    whole = op
+    leaves = [op.left, op.right]
     if isinstance(op, ops.Union) and not op.distinct:
         # A left-deep chain `((a ∪ b) ∪ c) ∪ d`, as `a.union(b).union(c)` builds
         # it, is one SetRel of its leaves: the checker folds a SetRel's inputs
@@ -657,10 +685,18 @@ def _set_op(op: Any) -> Json:
             rights.append(op.right)
             op = op.left
         leaves = [op.left, op.right, *reversed(rights)]
-        return {"set": {"inputs": [rel(x) for x in leaves], "op": "SET_OP_UNION_ALL"}}
-    left, right = rel(op.left), rel(op.right)
+    # The inputs before the types: `exact` then knows the columns they compute.
+    plans = [rel(x) for x in leaves]
+    types = {
+        n: _field_exact(whole, n)
+        for n, t in whole.schema.items()
+        if t.is_floating() or t.is_decimal()
+    }
+    inputs = [at_types(p, x, types) for p, x in zip(plans, leaves, strict=True)]
     if isinstance(op, ops.Union):
-        return {"set": {"inputs": [left, right], "op": "SET_OP_UNION_DISTINCT"}}
+        kind = "DISTINCT" if op.distinct else "ALL"
+        return {"set": {"inputs": inputs, "op": f"SET_OP_UNION_{kind}"}}
+    left, right = inputs
     # INTERSECT and EXCEPT are a semi or anti join on all columns, NULLs
     # equal: DISTINCT of it, or with ALL the k-th
     # copy of a row matching the k-th copy on the right, which keeps
@@ -841,7 +877,7 @@ def _physical_tables(op: Any) -> dict[str, Any]:
 
 
 def _lift(
-    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = "duckdb"
+    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = SQL_DIALECT
 ) -> Any:
     """The lift of `query` by the installed front-end of `dialect`, once per
     query, inputs and semantics: a `sverify.sql` step is read for its schema,
@@ -896,7 +932,7 @@ def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
             construct="function sql",
         )
     if not names:
-        plugin, _ = _plugins.sql_front_end(_plugins.SQL_DIALECT)
+        plugin, _ = _plugins.sql_front_end(SQL_DIALECT)
         where = "on tables bound to no backend"
     else:
         (name,) = names
@@ -1011,7 +1047,7 @@ class SQLModel(ops.Relation):
 
 
 def sql_model_schema(
-    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = "duckdb"
+    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = SQL_DIALECT
 ) -> Any:
     """The schema of `query` over tables of these (Ibis) schemas."""
     return _lift(query, tables, semantics, dialect).schema
@@ -1021,7 +1057,7 @@ def lifted(op: Any) -> Any:
     """The lift of the `sverify.sql` step `op` (`SQLModel`), once per query,
     inputs and semantics (`_lift`)."""
     tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-    return _lift(op.query, tables, op.semantics or "portable", op.dialect or "duckdb")
+    return _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
 
 
 def _sql_model(op: Any) -> Json:

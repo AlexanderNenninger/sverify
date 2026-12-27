@@ -45,7 +45,7 @@ def _public(base: type) -> list[type]:
 
 def test_every_error_has_its_own_snake_case_code() -> None:
     errors = _public(SverifyError)
-    assert len(errors) == 24
+    assert len(errors) == 25
     codes = {c.code for c in errors if c is not SverifyError}
     assert len(codes) == len(errors) - 1
     assert all(re.fullmatch(r"[a-z]+(_[a-z]+)*", c) for c in codes), codes
@@ -113,7 +113,8 @@ def test_contracted_transform_takes_keywords() -> None:
 
 
 def test_the_old_environment_names_are_not_read(monkeypatch, tmp_path) -> None:
-    from sverify import _checker, _duckdb
+    from sverify import _checker
+    from sverify_duckdb import database
 
     monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
     monkeypatch.setenv("SVERIFY_CHECK", str(tmp_path / "old"))
@@ -125,15 +126,15 @@ def test_the_old_environment_names_are_not_read(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "1GB")
     monkeypatch.delenv("SVERIFY_TEMP_DIRECTORY", raising=False)
     monkeypatch.setenv("SVERIFY_SPILL_DIRECTORY", str(tmp_path))
-    assert _duckdb.limits()["temp_directory"] != str(tmp_path)
+    assert database.limits()["temp_directory"] != str(tmp_path)
 
 
 def test_sverify_temp_directory_sets_duckdbs_temp_directory(monkeypatch, tmp_path) -> None:
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "1GB")
     monkeypatch.setenv("SVERIFY_TEMP_DIRECTORY", str(tmp_path))
-    assert _duckdb.limits() == {"memory_limit": "1GB", "temp_directory": str(tmp_path)}
+    assert database.limits() == {"memory_limit": "1GB", "temp_directory": str(tmp_path)}
 
 
 def test_result_dataclasses_are_keyword_only() -> None:

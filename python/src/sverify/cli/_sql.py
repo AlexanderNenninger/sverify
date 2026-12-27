@@ -67,11 +67,11 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
     )
     if not ok:
         raise UsageError(f"{path}: the schemas are `{{table: {{column: type}}}}`, types as strings")
-    from sverify._plugins import dialect_tables
+    from sverify._plugins import _dialect_tables
 
     named = {str(t): {str(c): n for c, n in cols.items()} for t, cols in raw.items()}
     try:
-        return {t: table.schema() for t, table in dialect_tables(dialect, named).items()}
+        return {t: table.schema() for t, table in _dialect_tables(dialect, named).items()}
     except ValueError as e:
         raise UsageError(f"{path}: {e}") from None
 
@@ -131,7 +131,7 @@ def load_sql(
     schema: str | None,
     dialect: str | None,
     semantics: str | None,
-) -> Discovery:
+) -> None:
     """Prove the query of `path` over the schemas of `schema`, into `out`.
     `dialect` and `semantics` are `sverify.sql`'s, with its defaults."""
     import sverify as sv
@@ -165,4 +165,3 @@ def load_sql(
         semantics=semantics,  # type: ignore[arg-type]
     )
     out.checked.append(Checked(path.stem, [], report, [], {}, step))
-    return out

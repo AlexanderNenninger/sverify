@@ -181,14 +181,6 @@ theorem DoubleStats.colStats_correct {s : DoubleStats} {c : Nat} {rows : Relatio
 /-! ## Strings: bounds that may be prefixes -/
 
 omit [Boxes.Ambient] in
-theorem take_le_self : ∀ (l : List Char) (n : Nat), l.take n ≤ l
-  | [], n => by simp
-  | a :: l, 0 => by simp
-  | a :: l, n + 1 => by
-      simp only [List.take_succ_cons]
-      exact List.cons_le_cons_iff.mpr (.inr ⟨rfl, take_le_self l n⟩)
-
-omit [Boxes.Ambient] in
 theorem take_mono : ∀ {a b : List Char} (n : Nat), a ≤ b → a.take n ≤ b.take n
   | [], b, n, _ => by simp
   | x :: a, [], n, h => by simp at h

@@ -1,11 +1,13 @@
-"""The process's DuckDB database (`sverify._duckdb`): a resident's weakref
+"""The process's DuckDB database (`sverify_duckdb.database`): a resident's weakref
 finalizer queues it to be dropped (`forget`), and the garbage collector may
 run it while this thread holds the module's lock, inside `cursor` or
 `collect`. That deadlocked the process (tests hung in `cursor`)."""
 
+import contextlib
 import threading
 
-from sverify import _duckdb
+from _interrupts import interrupted
+from sverify_duckdb import database
 
 
 def run(fn) -> bool:
@@ -18,23 +20,160 @@ def run(fn) -> bool:
 
 def test_forget_while_the_lock_is_held():
     def finalizer_inside_cursor():
-        with _duckdb._LOCK:  # as in `cursor`, when the collector runs
-            _duckdb.forget("sverify_gone", "TABLE")
+        with database._LOCK:  # as in `cursor`, when the collector runs
+            database.forget("sverify_gone", "TABLE")
 
     assert run(finalizer_inside_cursor)
-    assert ("sverify_gone", "TABLE") in _duckdb._GONE
-    _duckdb.collect(_duckdb.cursor())
-    assert ("sverify_gone", "TABLE") not in _duckdb._GONE
+    assert ("sverify_gone", "TABLE") in database._GONE
+    database.collect(database.cursor())
+    assert ("sverify_gone", "TABLE") not in database._GONE
 
 
 def test_each_owner_keeps_its_own_cursor_until_reset():
     """`shared_cursor` (#3396, R3): an owner gets the same cursor across calls,
     another owner a cursor of its own, and `reset` drops them all."""
-    with _duckdb.shared_cursor("test.a") as a:
+    with database.shared_cursor("test.a") as a:
         a.execute("SET threads = 3")
-    with _duckdb.shared_cursor("test.a") as again, _duckdb.shared_cursor("test.b") as b:
+    with database.shared_cursor("test.a") as again, database.shared_cursor("test.b") as b:
         assert again is a and b is not a
         assert again.execute("SELECT current_setting('threads')").fetchone() == (3,)
-    _duckdb.reset()
-    with _duckdb.shared_cursor("test.a") as after:
+    database.reset()
+    with database.shared_cursor("test.a") as after:
         assert after is not a
+
+
+def test_an_interrupt_between_a_view_and_its_clean_up_leaves_no_name_behind():
+    """#6114: Ctrl-C while DuckDB creates a block's temporary view is raised
+    before the block registers its clean-up. The next call on that owner's
+    cursor then met `View with name "z" already exists`, until the process
+    restarted. A block that ends with an exception gives its cursor up."""
+    import pyarrow as pa
+    import pytest
+
+    from sverify_duckdb.weighted import _sql
+
+    table = pa.table({"a": [1, 2]})
+    with pytest.raises(KeyboardInterrupt), database.shared_cursor("sverify_duckdb.weighted") as db:
+        db.execute("CREATE TEMP VIEW z AS SELECT 1 AS a")  # the clean-up never ran
+        raise KeyboardInterrupt
+    assert _sql("SELECT a FROM z", z=table).column("a").to_pylist() == [1, 2]
+    with database.shared_cursor("sverify_duckdb.weighted") as db:
+        assert db.execute(
+            "SELECT count(*) FROM duckdb_views() WHERE view_name = 'z'"
+        ).fetchall() == [(0,)]
+
+
+def test_another_owner_keeps_its_cursor_when_one_block_fails():
+    import pytest
+
+    with database.shared_cursor("test.keep") as keep:
+        keep.execute("SET threads = 3")
+    with pytest.raises(RuntimeError), database.shared_cursor("test.failing"):
+        raise RuntimeError("a plan failed")
+    with database.shared_cursor("test.keep") as again:
+        assert again is keep
+    with database.shared_cursor("test.failing") as fresh:
+        fresh.execute("SELECT 1")
+
+
+def test_an_interrupted_block_leaves_nobody_waiting():
+    """#6184: Ctrl-C inside contextlib left the block's generator suspended
+    with the owner's lock, for as long as the exception was held. A clean-up
+    that used the same cursor then waited for itself. Interrupted here at each
+    place of contextlib and of `shared_cursor`."""
+
+    def block() -> None:
+        with database.shared_cursor("test.stopped") as db:
+            db.execute("CREATE TEMP VIEW left_over AS SELECT 1 AS a")
+            db.execute("DROP VIEW left_over")
+
+    codes = (contextlib.__file__, database.__file__)
+    names = ("__enter__", "__exit__", "shared_cursor")
+    free: list[list[tuple[int]]] = []
+
+    def clean_up() -> None:
+        with database.shared_cursor("test.stopped") as db:
+            db.execute("CREATE TEMP VIEW left_over AS SELECT 2 AS a")
+            free.append(db.execute("SELECT a FROM left_over").fetchall())
+            db.execute("DROP VIEW left_over")
+
+    def block_then_clean_up() -> None:
+        try:
+            block()
+        except KeyboardInterrupt:
+            # The exception is held here, as in a refresh's own clean-up.
+            assert run(clean_up)
+            raise
+
+    nth = 1
+    while interrupted(
+        nth, block_then_clean_up, lambda c: c.co_filename in codes and c.co_name in names
+    ):
+        nth += 1
+    assert nth > 10 and free == [[(2,)]] * (nth - 1)
+    assert not database._USED
+
+
+def test_a_cursor_in_use_is_nobody_elses():
+    """Two threads, or a block within a block, each have a cursor of their own,
+    and both are kept for the next calls."""
+    with database.shared_cursor("test.two") as a, database.shared_cursor("test.two") as b:
+        assert b is not a
+        a.execute("CREATE TEMP TABLE t AS SELECT 1 AS a")
+        b.execute("CREATE TEMP TABLE t AS SELECT 2 AS a")
+        assert a.execute("SELECT a FROM t").fetchall() == [(1,)]
+    with database.shared_cursor("test.two") as c, database.shared_cursor("test.two") as d:
+        assert {c, d} == {a, b}
+
+
+def test_reset_during_a_block_drops_its_cursor_too():
+    with database.shared_cursor("test.reset") as a:
+        database.reset()
+    with database.shared_cursor("test.reset") as b:
+        assert b is not a and b.execute("SELECT 1").fetchall() == [(1,)]
+
+
+def test_the_check_before_a_write_reads_its_rows_beside_another_thread(monkeypatch):
+    """The rows are registered on one cursor, and read on it: where another thread had it
+    by then, the check found no table, and the Delta sink wrote without it."""
+    import pyarrow as pa
+
+    from sverify_duckdb import sink
+
+    others, taken = [], sink._cursor
+
+    def another_thread_is_first():
+        other = taken()
+        other.__enter__()
+        others.append(other)
+        return taken()
+
+    with taken():  # one is there to be taken
+        pass
+    monkeypatch.setattr(sink, "_cursor", another_thread_is_first)
+    try:
+        rows = pa.table({"a": [1, -1, 2]})
+        assert sink.breaking_rows(rows, {"positive": "a > 0"}) == {"positive": 1}
+    finally:
+        for other in others:
+            other.__exit__(None, None, None)
+
+
+def test_a_cursor_is_made_under_the_lock(monkeypatch):
+    """So that a fork meanwhile gives the child a database of its own (`_forked`)."""
+    free = []
+
+    class Made:
+        def cursor(self):
+            return self
+
+        def execute(self, sql):
+            def try_it():
+                free.append(database._LOCK.acquire(blocking=False))
+
+            assert run(try_it)
+
+    monkeypatch.setattr(database, "_DB", Made())
+    monkeypatch.setattr(database, "_LIMIT", database._limit())
+    database.cursor()
+    assert free == [False]

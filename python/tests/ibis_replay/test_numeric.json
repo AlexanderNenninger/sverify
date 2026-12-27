@@ -7,8 +7,8 @@
   "summary": {
     "agree": 101,
     "disagree": 0,
-    "refused": 21,
-    "unproved": 36,
+    "refused": 23,
+    "unproved": 34,
     "skipped": 1
   },
   "results": {
@@ -252,12 +252,14 @@
       "reason": "division by zero: double_col / N"
     },
     "test_divide_by_zero[duckdb-float_col-0.0]": {
-      "outcome": "unproved",
-      "reason": "division by zero: float_col / N"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
+      "issue": 417
     },
     "test_divide_by_zero[duckdb-float_col-0]": {
-      "outcome": "unproved",
-      "reason": "division by zero: float_col / N"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
+      "issue": 417
     },
     "test_divide_by_zero[duckdb-int_col-0.0]": {
       "outcome": "unproved",

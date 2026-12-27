@@ -20,7 +20,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import routes
-from sverify.errors import PostconditionError
+from sverify.errors import PostconditionError, PreconditionError
 
 SQL = "SELECT g, AVG(x) AS a FROM t GROUP BY g"
 TABLES = {"t": {"g": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL"}}
@@ -265,8 +265,8 @@ def test_an_open_option_leaves_the_native_run_undetermined():
 def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
     """Ruling 521 W5: the portable semantics fixes which group has the smallest sum, so the
     flag is true; DuckDB's profile leaves the order of additions open, and the checker says
-    that DuckDB's rows may differ. Two gates of a run rest on that (`_open_margin_checks`,
-    `_assumed_choices`)."""
+    that DuckDB's rows may differ. The check of the assumed `SUM(n)` would read the rows of
+    another group than the run, so the run is refused (amendment Z, #5272)."""
 
     t = ibis.table({"g": "!int64", "x": "!float64", "n": "!int64"}, name="t")
     least = t.group_by("g").aggregate(s=t.x.sum()).order_by(["s", "g"]).limit(1)
@@ -280,6 +280,100 @@ def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
         )
     assert duck.deterministic and "sum_order" in duck._own_open
     assert duck._rows_exact is not None and duck._rows_exact["duckdb"] is False
+    con = sv.connect()
+    con.put("t", _GROUPS)
+    with pytest.raises(PreconditionError, match="chose by a sum or mean of doubles.*requires"):
+        duck.run(con, "duckdb")
+
+
+_GROUPS = pa.table(
+    {
+        "g": pa.array([1, 1, 2], pa.int64()),
+        "x": [0.1, 0.2, 9.0],
+        "n": pa.array([1, 2, 3], pa.int64()),
+    }
+)
+_SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
+
+
+@pytest.mark.parametrize(
+    ("sql", "option"),
+    [
+        (f"SELECT g, m FROM {_SUMS} WHERE s > 1", None),
+        (f"SELECT g, m, rank() OVER (ORDER BY s) AS r FROM {_SUMS}", None),
+        (f"SELECT SUM(m) AS q FROM {_SUMS} WHERE s > 1", "sum_order"),
+        (
+            f"SELECT SUM(m) AS q FROM (SELECT m, rank() OVER (ORDER BY s, g) AS r FROM {_SUMS})"
+            " WHERE r = 1",
+            "sum_order",
+        ),
+        (f"SELECT g, SUM(m) OVER (ORDER BY s, g) AS q FROM {_SUMS}", "sum_order"),
+        (f"SELECT SUM(m) FILTER (WHERE s > 1) AS q FROM {_SUMS}", "sum_order"),
+        ("SELECT SUM(n) AS q FROM t WHERE sqrt(x) > 1", None),
+    ],
+    ids=[
+        "below a HAVING",
+        "below a rank",
+        "above a HAVING",
+        "above a rank's filter",
+        "a window over the sum's order",
+        "a measure's filter",
+        "above a function of one row",
+    ],
+)
+def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option):
+    """Ruling 521, amendment Z: the check and the run each add the doubles up, so only a check
+    below the choice reads the run's rows. With `on_inferred="warn"` the run warns."""
+
+    def verify(**more) -> sv.Report:
+        return sv.verify(
+            sql,
+            tables={"t": _GROUPS.schema},
+            requires={"t": ["x BETWEEN 0 AND 10", "g IS NOT NULL"]},
+            semantics="duckdb",
+            counterexamples=0,
+            **more,
+        )
+
+    con = sv.connect()
+    con.put("t", _GROUPS)
+    report = verify()
+    assert report.assumed and not report.errors, report.errors
+    if option is None:
+        assert not report._assumed_moved
+        assert report.run(con, "duckdb").num_rows > 0
+        return
+    assert {o for *_, options in report._assumed_moved for o in options} == {option}
+    with pytest.raises(PreconditionError, match="may pass on rows the run doesn't take"):
+        report.run(con, "duckdb")
+    with pytest.warns(UserWarning, match="may pass on rows the run doesn't take"):
+        assert verify(on_inferred="warn").run(con, "duckdb").num_rows > 0
+
+
+@pytest.mark.parametrize("measure", ["SUM({n})", "SUM({y})", "AVG({y})"])
+def test_an_overflow_in_a_value_the_run_reads_raises_without_the_check(measure, monkeypatch):
+    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendment AA): a rounded
+    value may move an operand of the checked operation, which no flag asks. The run's own guard
+    still stops an overflow in what it reads, here with the check switched off."""
+    case = "CASE WHEN a > 1 THEN {} END"
+    q = measure.format(n=case.format("n"), y=case.format("y"))
+    schema = pa.schema([("x", pa.float64()), ("n", pa.int64()), ("y", pa.float64())])
+    report = sv.verify(
+        f"SELECT {q} AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
+        tables={"t": schema},
+        requires={"t": ["x BETWEEN 0 AND 10", "n IS NOT NULL", "y IS NOT NULL"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.assumed and not report._assumed_moved
+    monkeypatch.setattr(sv.Report, "_check_assumed", lambda self, con, engine: None)
+    con = sv.connect()
+    con.put("t", pa.table({"x": [2.0, 2.0], "n": [1, 2], "y": [1.0, 2.0]}, schema=schema))
+    assert report.run(con, "duckdb").num_rows == 1
+    huge = {"x": [2.0, 2.0], "n": [2**62, 2**62], "y": [1e308, 1e308]}
+    con.put("t", pa.table(huge, schema=schema))
+    with pytest.raises(Exception, match="(?i)overflow|out of range|infinit"):
+        report.run(con, "duckdb")
 
 
 def test_a_raise_duckdbs_profile_adds_is_an_error():

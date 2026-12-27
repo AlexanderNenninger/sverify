@@ -15,7 +15,7 @@ the models and sources the model reads. For each model, the report says:
 - which source tests would let it prove more.
 
 `dbt build` can leave out the tests sverify-dbt proves. Sverify-dbt reads
-dbt-duckdb and dbt-spark projects.
+dbt-duckdb, dbt-spark and dbt-snowflake projects.
 
 ## Install
 
@@ -26,7 +26,8 @@ Sverify-dbt is published with sverify, at the same version:
 pip install sverify-dbt dbt-duckdb
 ```
 
-A dbt-spark project also needs `sverify-spark`
+A dbt-spark project also needs `sverify-spark`, and a dbt-snowflake project
+`sverify-snowflake`
 ([adapters](https://alexandernenninger.github.io/sverify/dbt/dbt-reference.html#adapters)).
 
 ## Check a project

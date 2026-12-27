@@ -57,7 +57,7 @@ derived view `--options` prints.
 | `model` | the sverify model the claims were produced against (below) | a `proved` row under another model is refused, naming both |
 | `toolchain` | the Lean toolchain of the build that printed it, or null | recorded |
 | `generated_proofs` | whether that build checked the generated entries (`--build`) | false caps evidence at `tested` |
-| `axioms` | the axioms the listed theorems rest on | anything beyond the three standard ones caps evidence at `tested` |
+| `axioms` | the axioms the listed theorems rest on | anything outside `trustedAxioms`, the three standard ones and `FloatCode.exp_fin`, caps evidence at `tested` |
 | `source` | the plugin's source commit the build ran on, and whether its tree was clean; null for a manifest written by hand | recorded; part of the seal |
 | `seal` | the seal (below) | recomputed at load; a report cites it |
 
@@ -159,8 +159,7 @@ which the rows lack today.
 
 Which functions the engine runs that not every engine runs, as scalar,
 aggregate and window functions, and the raising guards it runs, by the
-start of their message. Today `ProfilePlugin.functions`,
-`window_functions` and `guards`.
+start of their message. Python reads them through `_checker.engine_entry`.
 
 DECIDED by the maintainer on 2026-12-22: an engine with no profile ships a
 small manifest for this. Such a manifest has `header`, `functions` and the
@@ -171,8 +170,8 @@ verdict an engine without a profile gets today (`"profile": false`).
 ### `settings`
 
 The engine settings the facts hold under: name, expected values, refuse or
-warn, what it affects, the options it changes. Today `Profile.settings` in
-Python.
+warn, what it affects, the options it changes. Python reads them through
+`_checker.engine_entry`.
 
 ### `theorems`
 
@@ -208,11 +207,11 @@ refuses at load a manifest whose seal does not match.
 
 ## Load
 
-1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
-   refused before the checker starts, naming both versions.
+1. Python refuses a file it cannot read, and one whose engine, as the
+   checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, recompute the seal, compare
-   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   starts, before the first request. For each: decode, compare `schema`, recompute the
+   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to
@@ -344,3 +343,109 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   entries don't meet, and any decision in a manifest the checker doesn't print itself.
   Nobody would apply the kind's rewrite to the plan such an engine runs
   ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).
+
+## Amendment, 2026-12-24: the checks at load (#5011)
+
+- A refusal is `<key>: <reason>`: the place in the file, and the first problem found. The
+  order is the JSON, the schema, the keys, the seal, the model, the sections, then the claims.
+- The model binds a manifest that names a theorem: it must state the checker's own. One that
+  names none loads whatever build printed it.
+- `theorems` holds `guardFree`, `marks` and `cited` beside `sound` and `side`. `cited` lists every
+  theorem the manifest names. A name must be in it or among those sverify's own manifests
+  name. A manifest without proofs has no `theorems` section.
+- An option the table leaves out refuses a plan that reads it, on that engine, with the
+  problem `option_unstated`. It is not refused at load.
+
+## Amendment, 2026-12-24: `--load-manifests` (#5012)
+
+- `--serve` takes the installed manifests in one request, once and before any other: a JSON
+  list of the files' texts. The answer has one entry for each, in order, `{engine, seal}` or
+  `{engine, refused}`, with exit 0 also where all are refused.
+- Two texts for one engine are both refused. A text for an engine of sverify's own is
+  refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
+- A refused engine is missing from every answer, and a request that names it is refused with
+  the same reason.
+- A loaded engine has tables and no Lean model. `exact_lowering`, `exact_route` and `d77_branch` are read
+  from its manifest's `lowering` and rows (#5020): a yes is the yes of the entry the manifest was printed
+  from (`Request.exactRoute_of_printed`, `LoweringTable.exactOnV_of`). A function that the manifest refuses or
+  doesn't state is a no, and so is a plan that only a kind in `decisions` accepts, since a loaded engine
+  selects none (#5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
+  branch explain it and aren't among the answers: a loaded engine may get fewer reasons than its compiled entry.
+- Its proved rows count as tested, and its theorems grant nothing, where its build did not check
+  the generated proofs, or they rest on an axiom outside sverify's trusted base
+  (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the
+  header lists the axioms of the soundness theorem alone. The load answer says so with
+  `"preview": "schema 0"`. This replaces the line of 2026-12-23 that a version-0 manifest is
+  loaded only for the checker's own engines.
+- `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
+  `--serve` too, over the loaded engines. As commands they speak of sverify's own.
+- An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
+  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  `_families`, `_renderings` or `_asks`) is refused.
+- A report's answers speak for sverify's engines, and for a loaded engine as well where the
+  request's profile is that engine. No loaded engine changes what is said of the others (ruling
+  547). Each loaded engine is judged with sverify's and itself. Where the report says something
+  that doesn't hold on it (a postcondition on every engine's doubles, a decision on a marked
+  value), it is refused that plan, with the problem `report_not_met`.
+
+## Amendment, 2026-12-24: Python's side of the load (#5012)
+
+- An engine from outside is usable in a Python process once the load's answer holds
+  its seal. No cached answer stands in for the load, and a report prints that seal,
+  never the one the file states.
+- Python starts a new process when the installed files change, so the checker takes
+  no manifest back.
+- An answer of the checker depends on the manifests it loaded, so Python's memos and
+  its cache on disk are keyed on the files' contents too. The stated seal is no key:
+  a hand edit leaves it as it was.
+- A file that ends the process is refused: Python tries each alone, once. A file that
+  is another engine's than its record says is refused and not left loaded.
+- That the checker keeps its own entry where a file names a built-in engine doesn't
+  lift the registry's rule: two records of one engine block its name
+  (`PluginConflictError`), also where one is sverify's own.
+- Python warns at the first use of an engine whose answer has `"preview"`.
+
+## Amendment, 2026-12-25: schema 1 (#5649)
+
+- The schema is 1. The answer to `--load-manifests` has no `preview`. A file of schema 0 is refused with
+  both versions named, and is printed again.
+- `header.axioms` covers every theorem the manifest names, computed by the build (`with_axioms%`), or is
+  null where the build did not say. For a theorem of `float-bounds`, which the checker's build doesn't
+  see, it takes `floatBoundsAxioms`, and `float-bounds`'s own build checks that list.
+- The proofs of a manifest from outside count where its build checked the generated proofs and `axioms`
+  lies within `trustedAxioms`. Otherwise they count as tests, and its theorems grant nothing.
+- A name that is neither in `theorems.cited` nor one of sverify's refuses the file.
+- `functions` is there in every manifest: `extra` and `window` (names in a plan), `guards` (the start of a
+  message) and `refused` (name, reason). Sverify's Python checks the names.
+- `settings` goes with the profile: `name`, `expected`, `action`, `affects`, `options`.
+- `profile.context` is `{"perStatement": <fact>}`, `{"refused": <fact>}` or null. With null, a plan that
+  reads the clock is refused on the engine.
+- `profile.sameLibm` names the facts that say so, or is null.
+- `header.version_range` is null, or the lowest version the profile holds at and the first above it. It
+  holds every probed version.
+- `lowering.asks` lists what a rendering asks of an engine's function: function, option, behaviour. The
+  function is one the lowering runs, and reads the option.
+- Every refused entry of the lowering has a reason.
+- `lift.ownVerdict: true` is refused in a manifest that the checker doesn't print itself.
+- `lowering` is there only where the build has the proof that the engine lowers by it: the entry's `lowers`
+  field, which is `Engine.LowersAs`. An engine that runs on another takes over its lowering with
+  `EngineEntry.runsOn`, which asks for the proof that the two lower alike. An entry without a lowering prints a
+  manifest without the section, and a manifest has a table or a lowering.
+- `profile.exactKeys` names the theorem that covers the keys of an exact run, or is null. It is cited and
+  checked as `exactRuns` is, and refused where `exactRuns` is null.
+- `--options` gives as `exact_runs` the names of both theorems, `posts` and `keys`, or null, and gives the functions, settings, clock and version range of every engine, a loaded one's too.
+- Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
+  `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
+  the reader inverts the printer are left out too.
+- Left out too: the pairs of a window function and a kind of frame that a plugin refuses in
+  `EnginePlugin.refuses` ([#5669](https://github.com/AlexanderNenninger/sverify/issues/5669)). `functions.refused`
+  holds plain names, so the pairs stay in Python's record.
+
+## Amendment, 2026-12-25: a cited theorem is about its engine (#5020)
+
+- `theorems.guardFree` and `theorems.marks` name theorems whose claim of the engine the entry holds a proof of
+  (`Engine.GuardFree`, `Profile.MarksUnchecked`). For `profile.exactRuns`, `profile.exactKeys` and a
+  decision's theorem, the build compares the theorem's statement with the claim (`EngineEntry.checkClaims`).
+- A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
+- Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
+  file came from such a build (#5025).

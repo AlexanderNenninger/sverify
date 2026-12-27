@@ -16,18 +16,28 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 
 from sverify.ibis_substrait._base import (
+    FLOAT_FIX,
+    AsFloat,
+    AsIbis,
+    Declared,
     Exprs,
     _common,
     _common_exact,
-    _compared_as_decimals,
-    _compared_type,
+    _decimal,
+    _decimal_args,
+    _digits,
+    _is_single,
     _unary,
+    _undeclared,
+    cast_text,
     exact,
     register,
     register_refusals,
     same_type,
+    single_fix,
     table_rules,
 )
+from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import (
     Json,
     ProducerUnsupported,
@@ -61,7 +71,9 @@ def _field(x: Exprs, op: Any) -> Json:
 
 
 def _literal(x: Exprs, op: Any) -> Json:
-    return literal(op.value, op.dtype)
+    if op.dtype.is_floating() and (t := exact(op)).is_decimal():
+        return literal(repr(op.value), t)  # as Ibis writes it: `0.1`
+    return literal(op.value, exact(op) if op.dtype.is_floating() else op.dtype)
 
 
 def _logical(name: str, kind: type) -> Callable[[Exprs, Any], Json]:
@@ -83,11 +95,38 @@ def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     model computes decimals at their exact scales itself."""
 
     def rule(x: Exprs, op: Any) -> Json:
+        _refuse_single(op)
         if exact(op).is_decimal():
-            return call(name, [x.operand(op.left), x.operand(op.right)])
+            return call(name, [x(op.left), x(op.right)])
         return call(name, [x(op.left, exact(op)), x(op.right, exact(op))])
 
     return rule
+
+
+def _refuse_single(op: Any) -> None:
+    """Refuse arithmetic that DuckDB rounds to a float32 (#417), and what only
+    Ibis calls one: beside a float32 constant DuckDB computes in DECIMAL or
+    DOUBLE, so `i % ibis.literal(0.1, "float32")` is 0 there and 0.1 in double."""
+    if op.dtype.is_float32() and not _is_single(op.left, op.right):
+        text = cast_text(op)
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} with a float32 constant, which Ibis types float32 and "
+            "DuckDB computes as a DECIMAL or a DOUBLE, is not supported",
+            f"write `{text}`"
+            if text is not None
+            else "write the constant as a Python float, and cast a float32 column with "
+            '.cast("float64")',
+            construct=op_construct(op),
+            issue=417,
+        )
+    if _is_single(op.left, op.right):
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} of a float32, which DuckDB computes at FLOAT (fp32), "
+            "is not supported",
+            single_fix(op),
+            construct=op_construct(op),
+            issue=417,
+        )
 
 
 def _floors() -> bool:
@@ -96,13 +135,14 @@ def _floors() -> bool:
     as that engine computes them."""
     from sverify import _plugins
 
-    p = _plugins.plugins().get(semantics())
+    p = _plugins.need(semantics())
     return p is not None and p.profile is not None and p.profile.floor_division
 
 
 def _modulus(x: Exprs, op: Any) -> Json:
     """`%`; of doubles, sverify's own `sverify_fmod` (C's `fmod`, #256), as
     Substrait's `modulus` has no double impl."""
+    _refuse_single(op)
     if exact(op).is_floating():
         args = [x(op.left, exact(op)), x(op.right, exact(op))]
         if _floors():
@@ -114,16 +154,26 @@ def _modulus(x: Exprs, op: Any) -> Json:
         return floor_call("modulus", [x(op.left, exact(op)), x(op.right, exact(op))])
     if _floors() and exact(op).is_decimal():
         # So does its `%` of decimals (polars-decimal-modulus, D62).
-        return floor_call("modulus", [x.operand(op.left), x.operand(op.right)])
+        return floor_call("modulus", [x(op.left), x(op.right)])
     return _arith("modulus")(x, op)
 
 
 def _compare(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
-        if _compared_as_decimals(op.left, op.right):
-            return call(name, [x.operand(op.left), x.operand(op.right)])
-        t = _compared_type(op.left, op.right)
-        return call(name, [x.compared(op.left, t), x.compared(op.right, t)])
+        if _decimal_args(op.left, op.right):
+            return call(name, [x(op.left), x(op.right)])
+        t = _common_exact([op.left, op.right])
+        if t.is_float32() and any(
+            not (exact(a).is_float32() or isinstance(a, ops.Literal)) for a in (op.left, op.right)
+        ):
+            raise ProducerUnsupported(
+                "a float32 is compared with a number that DuckDB rounds to FLOAT (fp32) first, "
+                "which is not supported",
+                single_fix(op),
+                construct=op_construct(op),
+                issue=417,
+            )
+        return call(name, [x(op.left, t), x(op.right, t)])
 
     return rule
 
@@ -140,10 +190,12 @@ def _power(x: Exprs, op: Any) -> Json:
 
 def _divide(x: Exprs, op: Any) -> Json:
     # Ibis's `/` is division of doubles (upstream divided integers).
+    _refuse_single(op)
     return call("divide", [x(op.left, dt.float64), x(op.right, dt.float64)])
 
 
 def _floor_divide(x: Exprs, op: Any) -> Json:
+    _refuse_single(op)
     if op.left.dtype.is_integer() and op.right.dtype.is_integer() and _floors():
         # The engine's own `//` (Polars's, `Profile.polars`).
         return floor_call("divide", [x(op.left, op.dtype), x(op.right, op.dtype)])
@@ -178,6 +230,8 @@ def _floor_divide(x: Exprs, op: Any) -> Json:
 def _rounding(name: str) -> Callable[[Exprs, Any], Json]:
     # `CAST(FLOOR(x) AS <type>)` and friends, as Ibis's base compiler writes them.
     def rule(x: Exprs, op: Any) -> Json:
+        if op.arg.dtype.is_floating() and exact(op.arg).is_decimal():
+            return _rounded_decimal(x, op, name)
         args = [x(op.arg)]
         if getattr(op, "digits", None) is not None:
             args.append(x(op.digits))
@@ -188,19 +242,32 @@ def _rounding(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
-    return lambda x, op: call(name, [x(a, exact(op)) for a in op.arg])
+    def rule(x: Exprs, op: Any) -> Json:
+        t = exact(op)
+        # The model takes decimals of one scale, so an untyped NULL gets it too.
+        return call(
+            name,
+            [literal(None, t) if t.is_decimal() and a.dtype.is_null() else x(a, t) for a in op.arg],
+        )
+
+    return rule
 
 
 def _clip(x: Exprs, op: Any) -> Json:
     """`LEAST` and `GREATEST` of the column and its bounds, in the column's
     type: Ibis types the result so, and its SQL computes `LEAST(1.9, i)` in
-    the wider type (#4344). A bound of a wider type is refused, a decimal one
+    the wider type (#4344). A bound of a wider type is refused, as is a float32
+    constant that DuckDB reads as a DOUBLE (`1e-05`), and a decimal one
     of a larger scale; a decimal of more integer digits is rescaled exactly."""
-    t = exact(op.arg)
+    t = exact(op if op.dtype.is_floating() else op.arg)
     for bound in (op.lower, op.upper):
-        if bound is not None and not _fits(exact(bound), t):
+        if bound is None:
+            continue
+        b = exact(bound)
+        shown = dt.float64 if b.is_decimal() and bound.dtype.is_float64() else b
+        if not (t.is_float32() and b.is_decimal() or _fits(b, t)):
             raise Unsupported(
-                f"clip() of a {t} column to a {exact(bound)} bound is not "
+                f"clip() of a {t} column to a {shown} bound is not "
                 "supported; cast the column to the bound's type, or the bound to the column's",
                 construct="function clip",
             )
@@ -226,18 +293,19 @@ def _nullif(x: Exprs, op: Any) -> Json:
     constant with an exponent is a double there (#5483)."""
     a, b = exact(op.arg), exact(op.null_if_expr)
     if same_type(a, b) and same_type(a, _common_exact([op.arg, op.null_if_expr])):
-        return call("nullif", [x(op.arg), x(op.null_if_expr)])
+        # A float32 constant from its decimal, rounded once.
+        t = a if a.is_float32() else None
+        return call("nullif", [x(op.arg), x(op.null_if_expr, t)])
     same = x(ops.Equals(op.arg, op.null_if_expr))
     return if_then([(same, literal(None, exact(op)))], x(op.arg))
 
 
 def _between(x: Exprs, op: Any) -> Json:
-    if _compared_as_decimals(op.arg, op.lower_bound, op.upper_bound):
-        a, lo, hi = x.operand(op.arg), x.operand(op.lower_bound), x.operand(op.upper_bound)
+    if _decimal_args(op.arg, op.lower_bound, op.upper_bound):
+        a, lo, hi = x(op.arg), x(op.lower_bound), x(op.upper_bound)
     else:
-        args = op.arg, op.lower_bound, op.upper_bound
-        t = _compared_type(*args)
-        a, lo, hi = (x.compared(e, t) for e in args)
+        t = _common_exact([op.arg, op.lower_bound, op.upper_bound])
+        a, lo, hi = x(op.arg, t), x(op.lower_bound, t), x(op.upper_bound, t)
     return between(a, lo, hi)
 
 
@@ -245,7 +313,7 @@ def _in_values(x: Exprs, op: Any) -> Json:
     t = _common_exact([op.value, *op.options])
     lits = [o.value if isinstance(o, ops.Literal) else None for o in op.options]
     ints = lits if op.value.dtype.is_integer() else None
-    return in_values(x.compared(op.value, t), [x.compared(o, t) for o in op.options], ints)
+    return in_values(x(op.value, t), [x(o, t) for o in op.options], ints)
 
 
 def _if_else(x: Exprs, op: Any) -> Json:
@@ -274,7 +342,7 @@ def _simple_case(x: Exprs, op: Any) -> Json:
 
     def equal(c: Any) -> Json:
         t = _common_exact([op.base, c])
-        return call("equal", [x.compared(op.base, t), x.compared(c, t)])
+        return call("equal", [x(op.base, t), x(c, t)])
 
     ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))
@@ -283,6 +351,30 @@ def _simple_case(x: Exprs, op: Any) -> Json:
 def _is_nan(x: Exprs, op: Any) -> Json:
     # NULL for NULL, as Ibis's DuckDB SQL (`ISNAN(x)`) computes it (#2690).
     return call("is_nan", [x(op.arg)])
+
+
+def _rounded_decimal(x: Exprs, op: Any, name: str) -> Json:
+    """`floor`, `ceil` or `round` of a decimal that Ibis types a float64
+    (`(i * 0.15).round(1)`), exactly as DuckDB: a cast to fewer decimal places
+    rounds half away from zero, and one to an integer truncates
+    (duckdb-decimal-round). Of a decimal column it is refused still (#27): its
+    result would be a decimal, of a type Ibis leaves open."""
+    a, (p, s) = x(op.arg), _digits(exact(op.arg), op.arg)
+    if name == "round":
+        digits = 0 if op.digits is None else getattr(op.digits, "value", None)
+        if not isinstance(digits, int) or digits < 0:
+            raise ProducerUnsupported(
+                "round() of a number that DuckDB computes as a decimal needs a constant "
+                "number of places, 0 or more",
+                FLOAT_FIX,
+                construct=op_construct(op),
+            )
+        if digits < s:
+            a = cast_json(a, _decimal(p - s + digits + 1, digits))
+        return cast_json(a, op.dtype)
+    n = cast_json(a, op.dtype)
+    beyond, step = ("lt", "subtract") if name == "floor" else ("gt", "add")
+    return if_then([(call(beyond, [a, n]), call(step, [n, literal(1, op.dtype)]))], n)
 
 
 def _double(v: float) -> Json:
@@ -368,6 +460,7 @@ register(
         ops.Field: _field,
         ops.Literal: _literal,
         ops.Alias: lambda x, op: x(op.arg),  # a name, not another value
+        AsIbis: lambda x, op: x(op.arg),
         ops.Add: _arith("add"),
         ops.Subtract: _arith("subtract"),
         ops.Multiply: _arith("multiply"),
@@ -425,6 +518,8 @@ register(
         ops.BitwiseNot: lambda x, op: call("bitwise_xor", [x(op.arg), literal(-1, op.dtype)]),
         ops.Xor: _xor,
         DecimalDiv: _decimal_div,
+        AsFloat: lambda x, op: x(op.arg),
+        Declared: lambda x, op: x(op.arg, op.dtype if _undeclared(op.arg) else None),
     }
 )
 

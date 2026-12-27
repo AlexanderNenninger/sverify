@@ -1,0 +1,16 @@
+{
+  "id": "F580",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "`report._lowered_exactly` asks every engine for an explicit yes in the checker's `exact_lowering`, and a missing key is a no. Its test on Polars's name goes before 1.0.",
+  "issues": [
+    2354
+  ],
+  "amends": [
+    "F407"
+  ],
+  "source": "fable-ruling-580-2354-the-guard-free-gate-asks-every-engine.md",
+  "note": "Asked by the plugin lane for #2354, since #4928 has the base branch on no engine's name at 1.0. It amends F407's Q1, which kept the test as ruling F282 Q2's phasing. The change can only keep checks: the gate is asked where the checker names a guard-free theorem for the engine, and only Polars's entry names one, so DuckDB's and Spark's runs do not change. When Spark's entry names a theorem the gate applies to it as written. An engine whose lowering has no one-sided entry gets no key today and would keep its checks; the checker writing the key for every engine with a lowering goes with #5020. Read at origin/main b5fa42462; nothing run when ruled."
+}

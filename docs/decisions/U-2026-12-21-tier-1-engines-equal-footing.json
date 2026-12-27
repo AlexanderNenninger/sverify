@@ -13,6 +13,9 @@
   "amends": [
     "U-2026-12-12-native-polars-runs-1-0"
   ],
+  "amended_by": [
+    "U-2026-12-25-exact-runs-at-1-0"
+  ],
   "source": "The maintainer's message of 2026-12-21 in the theory advisor's plugin design session: \"All 3 tier 1 engines should be able to run natively for 1.0. All should be on equal footing and implement as plugins as we just discussed.\"",
   "note": "Consequences the theory advisor recorded in #4928: the checker names no engine; decision code an engine brings today (Polars's `Rel.ExactOnDiv`) becomes a named, proved kind in engines-common that a manifest selects; `liftedSemantics` and `NATIVE_VERDICT` (F451) become a condition on the request. What a native run is, as one statement for the three engines, is proposed in #4928 and not ruled: F418, F451 and F478 are to be read in full first."
 }

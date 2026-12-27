@@ -74,7 +74,8 @@ node.quarantined()  # the rows set aside, with _conditions, _reason, _source_ver
 ## Which rows are set aside
 
 The rows set aside depend on the source's rows alone, so a refresh batch by
-batch and a recompute agree:
+batch and a recompute agree, except in a [final time
+bucket](#final-time-buckets):
 
 - A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value
   sets, inferred bounds).
@@ -102,12 +103,35 @@ the row out of the quarantine, and the updated row is judged again. A key that i
 on one row again lets that row through. The report counts what each refresh
 set aside, released and saw deleted upstream.
 
+### Final time buckets
+
+A node with `arrives_within` never changes a [final
+bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
+
+- If a second copy of an `id` arrives after the first one's bucket is final,
+  both rows are set aside, and the bucket still counts the first. The report
+  lists it as already published and kept (`retracted_final`).
+- If you then delete one copy upstream, the other is released. If its bucket is
+  final, the bucket stays as it is, whether or not it counts the row
+  (`released_final`). That includes a row that arrived late: quarantine set it
+  aside before its time was checked, so it doesn't hold the node.
+
+In both cases a recomputation over a complete source gives the other answer:
+it leaves out a row that is set aside, and counts one that was released.
+
 ## Storing set-aside rows
 
-A stored node writes the rows it sets aside to a table next to its sink.
-The table's name is the sink's URI, or Iceberg identifier, with
+A stored node writes the rows it sets aside to a table next to its sink,
+where the sink has one by default: a Delta table by path or an Iceberg
+table. A Unity Catalog table and a sink of your own have none, and keep
+the rows in memory unless `write` names a `quarantine`. The table's name is the sink's URI, or Iceberg identifier, with
 `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names
 another table, and `quarantine=False` keeps the rows in memory.
+
+Each write replaces the table's rows, so sverify only writes to a table of its
+own, which it knows by the record of an earlier write. If something else holds
+that name, the refresh raises `ValueError` and writes nothing. Name another
+table, or move that one away. Two nodes can't share one quarantine table.
 
 The table has one row per distinct row set aside. Each row holds the source,
 the row as JSON, its copies, the conditions it breaks, the reason, the

@@ -341,7 +341,7 @@ def test_a_spark_node_keeps_its_view_in_the_spark_store(spark, tmp_path) -> None
     """A node refreshed on Spark keeps its view's state in Spark's store from
     the first state on, not in DuckDB's, whose connection the stage reads its
     sources through (#1881)."""
-    from sverify._scan import Resident
+    from sverify_duckdb.database import Resident
     from sverify_spark.store import SparkStore
 
     @sv.transform(requires={"t": [_.amount >= 0, _.amount < 1_000_000_000]})

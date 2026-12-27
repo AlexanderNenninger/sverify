@@ -68,7 +68,7 @@ def Snowflake.trueWhereReached : List (Functions.Ctor × String) :=
   [(.bin .fmod, "sf-ev-014"),
    (.bin (.bit .shl), "sf-ev-023"), (.bin (.bit .shr), "sf-ev-023"),
    (.un .ftoi, "sf-ev-004"), (.un .ftoiOrNull, "sf-ev-004"),
-   (.un (.ftod 0), "sf-ev-004"),
+   (.un (.ftod 1 0), "sf-ev-004"),
    (.bin .idiv, "sf-ev-020"), (.bin .ipow, "sf-ev-022")]
 
 variable [Boxes.Ambient]

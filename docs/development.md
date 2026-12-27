@@ -33,16 +33,16 @@ Names are verb-object, grouped by their first word:
 
 | Group | Tasks | Cost | Where |
 |---|---|---|---|
-| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); the others: seconds | `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
+| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it), `check-engine-free` (writes or compares `verify`'s reports with and without an engine package, as CI's `no-duckdb` job does), `check-source-hashes` (whether the built checker's source hashes follow a comment-only edit) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); `check-source-hashes`: a rebuild of the checker, about 90 seconds; the others: seconds | `check-source-hashes` in CI's Lean job or on homelab; `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
 | `build-*` | `build-checker` | An incremental `lake build substrait-check` | Laptop, two slots |
 | `test*` | `test`, `test-all`, `test-cov`, `test-core`, `test-duckdb`, `test-polars`, `test-snowflake`, `test-spark`, `test-golden`, `test-notebooks`, `test-wheel`, `test-chaos` | `test`: the fast set on 2 workers, without the `slow` tests and with a tenth of the Hypothesis examples (the `dev` profile, `python/tests/conftest.py`); `test-all` takes every core with full Hypothesis counts, as CI runs them, `core` in three shards | `test` and `test-golden` on the laptop; the rest in CI, `test-chaos` on homelab |
 | `lint`, `fmt`, `typecheck` | ruff and pyrefly over python/, the notebooks and the engine packages | Seconds | Laptop, before every push |
-| `regen-*` | `regen-lowering`, `regen-lift`, `regen-lean-tables`, `regen-trusted-base`, `regen-tables` | The lowering and lift searches cap Lean at 8 GB | `regen-lowering`, `regen-lift` and `regen-lean-tables` on a GitHub runner ([Generated files](#generated-files)) or on homelab (`homelab-run --detach`), whichever is free; `regen-trusted-base` and `regen-tables` on homelab |
+| `regen-*` | `regen-lowering`, `regen-lift`, `regen-lean-tables`, `regen-snowflake-table`, `regen-trusted-base`, `regen-tables` | The lowering and lift searches cap Lean at 8 GB | `regen-lowering`, `regen-lift` and `regen-lean-tables` on a GitHub runner ([Generated files](#generated-files)) or on homelab (`homelab-run --detach`), whichever is free; `regen-trusted-base` and `regen-tables` on homelab |
 | `bench*` | `bench NAME`, `bench-lean`, `bench-checker`, `bench-memory` | Minutes to hours | Homelab, `--exclusive` |
 | `probe-*` | `probe-writer-bounds ENGINE`: whether an engine's Parquet writer's footer bounds bound its values, the writer facts' evidence. `probe-timestamp-range WHAT`: a timestamp moved outside 0001 to 9999 and its date on an engine (`plan`: one verified plan on each), the date-range facts' evidence | Seconds | DuckDB and Polars on the laptop, Spark on homelab |
 | `replay-*`, `fuzz-*` | `replay-duckdb`, `replay-polars`, `replay-spark`, `replay-ibis`, `replay-substrait`, `fuzz-queries`, `fuzz-duckdb` | Many checker calls, whose memory grows past the laptop's | CI or homelab; the ledgers' re-recordings also on a GitHub runner ([Generated files](#generated-files)) |
 | `docs-*` | `docs-pages`, `docs-navbar`, `docs-build`, `docs-build-versions`, `docs-preview` | Needs [Quarto](https://quarto.org) and `uv sync --group docs` | Laptop |
-| `release-*` | `release-set-version`, `release-pin-links`, `release-notebooks`, `release-wheel-notebooks`, `release-check-packages`, `release-check-inventory`, `release-check-wheel` | Seconds | The release branch ([the release skill](../.claude/skills/release-sverify/SKILL.md)) |
+| `release-*` | `release-set-version`, `release-pin-links`, `release-notebooks`, `release-wheel-notebooks`, `release-check-packages`, `release-check-inventory`, `release-notebooks-guard`, `release-check-wheel` | Seconds | The release branch ([the release skill](../.claude/skills/release-sverify/SKILL.md)) |
 | `doctor`, `report-*` | `doctor` checks the setup (elan and Lean, uv and `.venv`, Java, the checker); `report-coverage` summarises `test-cov`'s report as CI does | Seconds | Laptop |
 | `ci-*`, `lean-*` | `ci-changes`: the CI jobs a pull request from this branch runs ([How CI picks jobs](#how-ci-picks-jobs)); `ci-base-checker`: main's checker for the checker job's speed comparison, with `REPO` and `GH_TOKEN` set; `lean-packages`: the Lean packages the root lakefile requires | Seconds | Laptop |
 | `start-*`, `stop-*` | `start-marquez`, `stop-marquez`: a Marquez server for the OpenLineage tests | Needs podman or Docker | Laptop |
@@ -73,7 +73,7 @@ directories. For development:
 |---|---|
 | `pyproject.toml`, `uv.lock` | The uv workspace and its one lock; the poe tasks, and the directories they read in `[tool.poe.env]` |
 | `python/scripts/bench/` | The benchmarks (`poe bench NAME`) |
-| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`) and the checker's speed guard |
+| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`), the checker's speed guard and the check of its source hashes |
 | `python/scripts/release/` | The version bump, the PyPI page's links, the notebooks' headers and the wheel checks |
 | `python/scripts/ci/` | `poe doctor`, homelab's QA script, the docs site's pages, the coverage summary and the other CI helpers |
 | `python/tools/sverify_dev/` | The development package: coverage, catalogue, replays, fuzzers, the ledger checkers |
@@ -88,7 +88,11 @@ runs `static`, the Lean build when a Lean input changes and the tests the
 changed files can affect; the slower jobs (the replays, the notebooks,
 `bench`, `template`, `dbt`, `outside-repo`, `evidence`) run there only when
 their own files change. A merge batch (`batch/*`), main and the release
-branches run everything, so the batch is where the slower jobs gate. A pull request that changes only
+branches run everything, so the batch is where the slower jobs gate.
+`outside-repo` runs the first case of each fast test, and every case of the
+tests that `EVERY_CASE` in
+[_suite.py](../python/tests/_suite.py) lists; the nightly Wheels run tests
+every case outside the repository. A pull request that changes only
 docs runs `static`, unless a page's examples run in `tests/test_readme.py`;
 one that changes only the ledgers (facts, probes,
 `docs/upstream/`) runs `static` and `ledger`, and one into a branch other
@@ -152,6 +156,7 @@ writes them again and commits the result.
 | The lowerings and the SQL lifts, Lean modules with their proofs | `poe regen-lowering`, `poe regen-lift` | what [proofs.md, Generated modules](proofs.md#generated-modules) lists for each module; also when a build fails in them or their golden test changes |
 | `core/Sverify/Core/CaseTable.lean` and `python/src/sverify/_case_tables.py` | `python -m sverify_dev.case_mapping --write` | the probed case tables (`engines/case-differences.json`) |
 | `python/src/sverify/_lean_tables/` (`options.json`, `functions.json`, `black-boxes.json`, `issues.json`, `lowering-table.json`, `lift-table.json`), the snapshot of Lean's tables Python reads | `poe regen-lean-tables` | the options, the profiles' choices, the function rows or the black boxes in Lean, and after every `poe regen-lowering` or `poe regen-lift`: until then the writers and the SQL lift use the committed templates with a newer checker |
+| `engines/snowflake/src/sverify_snowflake/_lean_table.json`, the functions, settings and clock of Snowflake's Lean entry | `poe regen-snowflake-table` | `engines/snowflake/Sverify/Snowflake/Tables.lean` |
 | The axioms column of [trusted-base.md](trusted-base.md) | `poe regen-trusted-base`, after a checked build | a theorem's axioms |
 | `catalogue/status.json`, the results `tests/test_catalogue.py` expects | `python -m sverify_dev.catalogue --write` | a catalogue query or the coverage |
 | The replay ledgers | the `Regenerate` workflow, below | the replays' outcomes |
@@ -163,7 +168,10 @@ lakefile's `check_generated` option on (`engines/Sverify/Engines/Generated.lean`
 `lake -R -Kcheck_generated=true build`): `poe check-proofs`, CI, the Wheels
 workflow and the wheel's build hook turn it on. A change to a generated
 module, `Profile.duckdb` or the generators' tactics needs that checked build:
-CI runs it, and so does the `Regenerate` workflow's `check-proofs` task. Lake
+CI runs it, and so does the `Regenerate` workflow's `check-proofs` task. CI
+then builds the library once more with the proofs left out, as a plain
+`lake build` does: an `#eval` over the generated entries stops there, and
+`#eval!` runs. Lake
 keeps the setting of the last `-R`, so after one of those, `lake -R build` is
 quick again.
 
@@ -180,7 +188,7 @@ gh run list --workflow regen.yml --json databaseId,displayTitle \
 
 | `task` | Runs |
 |---|---|
-| `regen-lowering`, `regen-lift`, `regen-lean-tables` | The poe task of that name |
+| `regen-lowering`, `regen-lift`, `regen-lean-tables`, `regen-snowflake-table` | The poe task of that name |
 | `check-proofs` | The full checked build, `lake -R -Kcheck_generated=true build --wfail`; it writes nothing |
 | `spark-ledgers` | `poe replay-spark --write`, then `poe replay-spark --engine --write` on Spark |
 | `polars-ledgers` | `python -m sverify_dev.polars_tests --write` |
@@ -201,8 +209,60 @@ access to contents. Without them the run pushes with `GITHUB_TOKEN`, which
 starts no CI, and warns: the checks then run on your next push.
 
 Homelab runs the same jobs (`homelab-run --detach`); pick whichever is free.
-Benchmarks, probes, long fuzzing, checker runs and anything that reads
-private evidence (Snowflake, Fabric) stay on homelab.
+
+### Scripts on a GitHub runner
+
+The `Script` workflow ([`script.yml`](../.github/workflows/script.yml)) runs a
+script you give it, for the work homelab has no slot for: a random search split
+into shards, a replay, a comparison of two checkers. It reads `ref` (a pushed
+branch, tag or commit), `script` (its text, at most 64 KB), `language` (`bash`
+or `python`), `checker` (`none`, `ref`, or `both` with `other_ref`), `shards`
+(1 to 10) and `timeout` (minutes, at most 300).
+
+It runs only on a branch named `script-run/...`, which `gh-run` makes from
+main's head for each run and deletes when the run has ended. A run writes its
+caches in the scope of the ref it started on, and CI and the release's wheels
+read those of main, the release branches, the merge batches and the tags. The
+plan job refuses any other ref before the code of `ref` runs, and `ref` itself
+may be any branch, tag or commit of ours.
+
+The `gh-run` driver in `~/Projects/agentic-tools/drivers` starts it, waits at
+most one check a minute and downloads the results:
+
+```bash
+# skip: starts a workflow run on GitHub
+gh-run --ref claude/my-branch --checker --shards 8 -- 'python scripts/search.py'
+gh-run --attach 51838913578   # a run started with --detach
+```
+
+Each shard runs the script with `SHARD` (from 0) and `SHARDS`, so a random
+search splits by seed, and `RESULTS`, a directory whose files come back as the
+artifact `results-shard-N`, kept for three days. With a checker the script also
+gets `CHECKER`, the `substrait-check` built from `ref` (from CI's cache, or
+`lake build`; `CHECKER_OTHER` for `other_ref`), and `uv sync --locked` has run.
+The tail of each shard's output goes to the job summary.
+
+The runs are public, as the repository is: so are the script, its log and its
+artifacts. Put nothing in them about Snowflake's or Fabric's behaviour, and no
+private notes, paths or personal details. A runner's timings vary, so
+timings are taken on homelab. The workflow has no secrets and no environment,
+reads contents only and saves no cache; the script reaches the shell through a
+file, never through `${{ }}` in a command. Only someone with write access can
+start it.
+
+To leave CI its jobs, the plan job refuses a run while two others are active,
+or when the active runs' shards together would pass 12. Start the next run when
+one ends.
+
+### Which runs where
+
+| Work | Where |
+|---|---|
+| Edits, `poe test`, lint, typecheck, one Lean file | Laptop, in its two slots |
+| A pull request's checks | CI |
+| A regeneration, or a ledger's re-recording | `regen.yml`, or homelab |
+| A script, a search or a comparison that needs no private evidence and no timing | `script.yml` when homelab's slots are taken |
+| Benchmarks, probes, long fuzzing and checker runs, timings, and anything that reads private evidence (Snowflake, Fabric) | Homelab |
 
 ## Lean rules
 
@@ -228,15 +288,27 @@ has the workflow.
 A sink records a digest of its node's plan and of `MEANING_CHANGES`
 (`python/src/sverify/incremental.py`). A change that makes an unchanged plan
 compute another result, a decision or the fix of a wrong lowering, adds an
-entry there, and every stored node is computed again at its next refresh.
+entry there, in the same pull request as the fix, and the stored nodes that it
+can move are computed again at their next refresh.
 
-A node that drops final time buckets is the exception: only its sink may hold
-them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
-it can have moved such a node's rows, read off the plan. The test may err only
-towards yes. Count every function whose result the change can move, also one
-that the model or a writer computes through the changed one, and say why in
-one line. Leave the test out where that line can't be written: the entry then
-moves every plan, which is safe.
+`MEANING_TESTS` says of an entry whether it can move a plan, read off the plan.
+Such an entry is narrow: it goes into the digest of the plans it can move, and
+every other node resumes. An entry without a test has every node computed
+again. A node that can't be computed again, since it dropped final time buckets
+or its source no longer has the old rows, stops with a message instead, so keep
+the test as narrow as its reason allows.
+
+If the fix changed one engine's results alone, `MEANING_ENGINES` names that
+engine, and a node that runs on another resumes. The engine stays out of the
+digest, so moving a node between engines doesn't change its plan.
+
+The test may err only towards yes. Count every function whose result the change
+can move, also one that the model or a writer computes through the changed one,
+and say why in one line. Leave the test out where that line can't be written:
+the entry then moves every plan, which is safe. A released test is never
+changed, and the entries stand in the same order on `main` and on a release
+branch: otherwise a stored node's digest is found by no later release. Correct
+a test with a new entry.
 
 ## Adding a function, a fact or an engine
 

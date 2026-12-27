@@ -109,15 +109,6 @@ def test_references_takes_cols_table_and_others():
     assert (r.cols, r.table, r.others) == (("a",), "t", ("b",))
 
 
-def test_flight_source_takes_credentials():
-    pytest.importorskip("pyarrow.flight")
-    from sverify.io import FlightSource
-
-    for old in ("secret", "token"):
-        with pytest.raises(TypeError, match=f"'{old}'"):
-            FlightSource("grpc://localhost:1", "t", **{old: "x"})  # type: ignore[call-arg]
-
-
 def test_batch_refresh_diffed_is_a_dict():
     """`RefreshReport.diffed`, a list, is `BatchRefresh.diffed`, a dict of
     view to reason: `.append` and indexing by position no longer work."""

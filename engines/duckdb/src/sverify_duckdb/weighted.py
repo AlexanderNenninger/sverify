@@ -13,19 +13,25 @@ table itself, so no value round-trips through DuckDB's types.
 from __future__ import annotations
 
 import functools
+import hashlib
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
 from sverify.engines.parts import WEIGHT, fresh
+from sverify_duckdb import database
 from sverify_duckdb.scan import _q, attach
+from sverify_duckdb.where import where_refusal
 
 if TYPE_CHECKING:
     import duckdb
+
+    from sverify.errors import MemoryLimitError
+else:
+    from sverify_duckdb.database import lazy as duckdb
 
 _ONE = "__sverify_one"
 _ROW = "__sverify_row"
@@ -63,8 +69,8 @@ def rows_of(z: pa.Table) -> pa.Table:
 
 def _sql(sql: str, **tables: pa.Table | Native) -> pa.Table:
     """Run `sql` over `tables` (Arrow tables, or tables DuckDB reads where
-    they are) on the process's DuckDB database (`sverify._duckdb`)."""
-    with _duckdb.shared_cursor("sverify_duckdb.weighted") as db:
+    they are) on the process's DuckDB database (`sverify_duckdb.database`)."""
+    with database.shared_cursor("sverify_duckdb.weighted") as db:
         drops: list[Callable[[], None]] = []
         try:
             for name, table in tables.items():
@@ -273,10 +279,55 @@ def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
     return out.column(row_).combine_chunks()
 
 
+_NESTED = frozenset({"list", "array", "struct", "map", "union"})
+"""DuckDB's ids of the types whose values hold other values."""
+
+
+def content_digest(table: pa.Table) -> str | None:
+    """`Store.content_digest`: the sum of DuckDB's hashes of the rows, and their
+    count. Each row is hashed as the row of every column, named, so no column's
+    name changes what is hashed (#3753). DuckDB's hash of a nested value
+    covers the values in it, not where a list ends or what is NULL: a NULL list
+    hashes like an empty one, [[1], [2]] like [[1, 2]]. So a nested column's
+    text is hashed too, which tells them apart (#6086). Another DuckDB version may hash
+    otherwise. None for a type DuckDB doesn't hash."""
+    # The process's database, not a connection of its own: a connection's
+    # setup cost more than hashing a small table.
+    with database.shared_cursor("sverify_duckdb.content_digest") as con:
+        try:
+            con.register("__sverify_digest", table)
+            given = con.table("__sverify_digest")
+            names = [_q(c) for c in given.columns]
+            texts = [
+                f"{c}::VARCHAR" for c, t in zip(names, given.types, strict=True) if t.id in _NESTED
+            ]
+            row = f"hash(ROW({', '.join([*names, *texts])}))" if names else "0"
+            ((total, count),) = con.execute(
+                f"SELECT sum({row}::HUGEINT), count(*) FROM __sverify_digest"
+            ).fetchall()
+        except duckdb.Error:
+            return None
+        finally:
+            con.unregister("__sverify_digest")
+    return hashlib.sha256(repr(("rows", str(table.schema), total, count)).encode()).hexdigest()
+
+
+def filter_rows(table: pa.Table, where: str) -> pa.Table:
+    """`Store.filter_rows`. On a connection of its own, with the time zone UTC as on
+    every path that reads a source's `where` (ruling 581, #5677): a `where` that
+    compares a zoned column with a time without an offset keeps the same rows on any
+    host."""
+    con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")
+    con.register("t", table)
+    return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+
+
 class WeightedSQL:
     """The nine operations of a `sverify.engines.Store` that group rows or
-    match whole rows, over Arrow tables, in DuckDB's SQL in this process, and
-    `row_count` for a table DuckDB holds or reads itself. DuckDB's store takes
+    match whole rows, over Arrow tables, in DuckDB's SQL in this process,
+    `row_count` for a table DuckDB holds or reads itself, and what a store of
+    DuckDB says of its memory, a table's digest and a `where`. DuckDB's store takes
     them, and Polars's and Spark's until they implement them natively (C-3). A
     store of another engine takes them too, and then needs
     `sverify-duckdb[run]`: name it before the base class,
@@ -315,3 +366,15 @@ class WeightedSQL:
 
     def row_count(self, table: pa.Table | Native) -> int:
         return row_count(table)
+
+    def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
+        return database.memory_limit_error(error, stage)
+
+    def content_digest(self, table: pa.Table) -> str | None:
+        return content_digest(table)
+
+    def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
+        return filter_rows(table, where)
+
+    def where_refusal(self, where: str) -> str | None:
+        return where_refusal(where)

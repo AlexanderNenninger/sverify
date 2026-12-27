@@ -87,6 +87,6 @@ TABLE: dict[str, dict[str, str]] = {
 }
 
 
-def difference(key: str, construct: str, sql: str, where: str = "the query") -> DialectDifference:
+def difference(key: str, construct: str, sql: str) -> DialectDifference:
     """The entry for `key`, at the construct `construct` that the SQL `sql` writes."""
-    return DialectDifference(key, construct, sql, where, **TABLE[key])
+    return DialectDifference(key, construct, sql, "the query", **TABLE[key])

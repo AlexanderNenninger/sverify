@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from sverify._plugins import Store
+    from sverify._unsupported import MemoryLimitError
 
 type State = Any
 """A weighted table as the engine holds it: its store's handle (`Store`'s
@@ -28,12 +29,13 @@ def store_for(engine: object) -> Store[Any]:
     plugin's `Store`.
 
     Raises:
+        EngineMissingError: The engine's package is not installed.
         ValueError: The engine's plugin has no store, so it keeps no
             pipeline state.
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     name = plugin.engine if plugin is not None else engine
     if plugin is None or plugin.store is None:
         stores = sorted(e for e, p in _plugins.plugins().items() if p.store)
@@ -79,10 +81,13 @@ def _shared(engine: object) -> Store[Any] | None:
     from sverify import _plugins
 
     plugin = _plugins.find(engine)
-    if plugin is None or plugin.store is None:
-        return None
-    if (store := _SHARED.get(plugin.store)) is None:
-        store = _SHARED[plugin.store] = plugin.store()
+    return None if plugin is None or plugin.store is None else _one(plugin.store)
+
+
+def _one(kind: type[Store[Any]]) -> Store[Any]:
+    """The process's one store of the class `kind`."""
+    if (store := _SHARED.get(kind)) is None:
+        store = _SHARED[kind] = kind()
     return store
 
 
@@ -96,10 +101,10 @@ def engineless() -> tuple[object, Store[Any]]:
     changes no result.
 
     Raises:
-        ValueError: The call runs on no engine with a store, and no engine
-            that runs plans is the default.
-        EngineMissingError: Nor is the engine `SVERIFY_ENGINE` names
-            installed.
+        ValueError: The call runs on no engine with a store, and several
+            engines run plans here with none the default.
+        EngineMissingError: No engine that runs plans is installed, or the
+            one `SVERIFY_ENGINE` names is not.
     """
     from sverify import _engines
 
@@ -134,6 +139,51 @@ def optional[T](ask: Callable[[Store[Any]], T | None], own: Store[Any] | None) -
     return None if default is None else ask(default)
 
 
+def sql_store() -> Store[Any]:
+    """The store of the engine that reads SQL text (`_plugins.SQL_DIALECT`),
+    shared by the process. It runs a source's `where`, which is that SQL, and
+    computes the digest of a source's rows. A source belongs to no engine, and
+    several nodes may read one, so neither depends on the engine a node runs on
+    or on the default engine, which there may be none of.
+
+    Raises:
+        EngineMissingError: The engine is not installed; the message names its
+            extra.
+    """
+    from sverify import _plugins
+
+    plugin, _ = _plugins.sql_front_end(_plugins.SQL_DIALECT)
+    return _shared(plugin.engine) or store_for(plugin.engine)
+
+
+def memory_limit_error(e: BaseException, stage: str, engine: object) -> MemoryLimitError | None:
+    """`e` as a `MemoryLimitError` where the store of `engine`, the one the run
+    or refresh is on, or `sql_store` says it is one."""
+    from sverify._unsupported import EngineMissingError, MemoryLimitError
+
+    if isinstance(e, MemoryLimitError):
+        return None
+    try:
+        own = _shared(engine)
+        if own is not None and (found := own.memory_limit_error(e, stage)) is not None:
+            return found
+        return sql_store().memory_limit_error(e, stage)
+    except (ValueError, EngineMissingError):
+        return None
+
+
+def held(table: object) -> bool:
+    """Whether an installed engine's store holds `table` itself (`Store.in_place`).
+
+    It reads the records and looks no engine up by name, which would refuse one
+    whose record or manifest is wrong: a run on DuckDB doesn't need that one."""
+    from sverify import _plugins
+    from sverify._plugins import Store
+
+    kinds = [p.store for p in _plugins.plugins().values() if p.store is not None]
+    return any(_one(k).in_place(table) for k in kinds if k.in_place is not Store.in_place)
+
+
 def holds_tables(engine: object) -> Any:
     """The engine whose connection holds the Arrow tables of a run on `engine`
     (a name or a session), for `sverify.engine.connect`: `engine` itself where
@@ -142,7 +192,7 @@ def holds_tables(engine: object) -> Any:
     where its store names none: the call named its engine (ruling 514, R1)."""
     from sverify import _engines, _plugins
 
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     if plugin is None:
         return None
     if plugin.engine in _engines.LOCAL:

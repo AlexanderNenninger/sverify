@@ -10,8 +10,10 @@ import pytest
 
 from sverify._weighted import (
     WEIGHT,
+    beyond_rounding,
     expanded,
     negated,
+    one_pair,
     weighted,
 )
 from sverify.incremental import _apply_change, arrow_rows, row_key, snapshot_diff
@@ -109,6 +111,78 @@ def test_snapshot_diff_is_the_bag_difference():
     old = pa.table({"a": [1, 1, 2]})
     new = pa.table({"a": [1, 3, 3]})
     assert pairs(snapshot_diff(old, new)) == [((1,), -1), ((3,), 2), ((2,), -1)]
+
+
+@pytest.mark.parametrize("more", [[], [3.0, 3.0, 1.0], [math.nan, None, -0.0]])
+@pytest.mark.parametrize("held", [[], [1.0, 1.0, None], [math.nan, 0.0]])
+def test_the_change_of_a_table_that_only_grew(held, more):
+    """The rows after the old ones, each with its copies: what the whole
+    difference gives, for which the same rows are put in another order."""
+    old = pa.table({"a": pa.array(held, pa.float64()), "b": pa.array(range(len(held)), pa.int64())})
+    rest = pa.table({"a": pa.array(more, pa.float64()), "b": pa.array([7] * len(more), pa.int64())})
+    new = pa.concat_tables([old, rest.cast(old.schema)])
+    turned = new.take(pa.array(range(new.num_rows)[::-1], pa.int64()))
+    got, want = (sorted(map(repr, pairs(snapshot_diff(old, t)))) for t in (new, turned))
+    assert got == want
+    assert sum(w for _, w in pairs(snapshot_diff(old, new))) == len(more)
+
+
+U = 2.0**-52
+
+
+@pytest.mark.parametrize(
+    ("stored", "given", "largest", "same"),
+    [
+        (0.1, 0.1 * (1 + U), 0.0, True),
+        (0.1, 0.1 * (1 + 2.0**-31), 0.0, True),
+        (0.1, 0.1 * (1 + 2.0**-29), 0.0, False),
+        (1e-17, -3e-17, 0.0, False),  # a mean near zero, by cancellation
+        (1e-17, -3e-17, 1.0, True),
+        (1e-3, 2e-3, 1.0, False),
+        (0.0, -0.0, 0.0, True),
+        (math.nan, math.nan, 0.0, True),
+        (math.nan, 1.0, 1.0, False),
+        (math.inf, 1.0, 1.0, False),
+        (math.inf, -math.inf, 1.0, False),
+        (None, 0.0, 1.0, False),
+        (1.7e308, -1.7e308, 1.0, False),
+    ],
+)
+@pytest.mark.parametrize("key", ["x", None], ids=str)
+def test_what_rounding_explains(stored, given, largest, same, key):
+    rows = pa.table(
+        {
+            "k": pa.array([key, key, "y"], pa.string()),
+            "hi": pa.array([math.nan, math.nan, 0.5], pa.float64()),
+            "m": pa.array([stored, given, 7.0], pa.float64()),
+            WEIGHT: pa.array([-1, 1, 1], pa.int64()),
+        }
+    )
+    left = beyond_rounding(rows, {"m": largest})
+    assert left.num_rows == (1 if same else 3)
+    assert left.column("k").to_pylist()[-1] == "y"
+    if not same:
+        assert one_pair(left, ["m"]) is None  # the row of `y` has no partner
+        assert repr(one_pair(left.slice(0, 2), ["m"])) == repr(("m", stored, given))
+
+
+def test_what_is_exact_or_not_alone_is_not_rounding():
+    """A `max` in another last digit, two rows under one key, another count, and
+    a list, which has no code to pair rows by."""
+    near = 0.1 * (1 + U)
+    rows = pa.table(
+        {
+            "k": [1, 1, 2, 2, 2, 3, 3],
+            "hi": [0.1, near, 0.5, 0.5, 0.5, 0.5, 0.5],
+            "m": [0.1, 0.1, 0.1, near, 0.1, 0.1, near],
+            WEIGHT: pa.array([-1, 1, -1, 1, 1, -1, 2], pa.int64()),
+        }
+    )
+    assert beyond_rounding(rows, {"m": 1.0}).num_rows == 7
+    assert one_pair(rows, ["m"]) is None
+    assert beyond_rounding(rows, {}).num_rows == 7
+    lists = rows.slice(0, 2).append_column("l", pa.array([[1], [1]])).select(["l", "m", WEIGHT])
+    assert beyond_rounding(lists, {"m": 1.0}).num_rows == 2
 
 
 def test_apply_change_checks_deletes_first():

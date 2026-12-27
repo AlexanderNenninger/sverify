@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 
 pytest.importorskip("deltalake")
 
@@ -42,6 +43,24 @@ class Backwards(DeltaSource):
         snap = super().snapshot(version)
         rows = snap.table
         return replace(snap, table=rows.take(list(reversed(range(rows.num_rows)))))
+
+
+class OneStepOff(DeltaSource):
+    """The same table, each 0.5 read as a hair more but in group 1, so that every other
+    sum differs, as adding in another order can make it. How an engine adds is chance:
+    with three threads, Polars gave both jobs equal sums in 60 of 60 groups."""
+
+    def _native(self, version=None):
+        return None
+
+    def snapshot(self, version=None):
+        snap = super().snapshot(version)
+        x = [
+            r["x"] + 2**-52 if r["x"] == 0.5 and r["g"] != 1 else r["x"]
+            for r in snap.table.to_pylist()
+        ]
+        at = snap.table.schema.get_field_index("x")
+        return replace(snap, table=snap.table.set_column(at, "x", pa.array(x, pa.float64())))
 
 
 def _put(tmp_path, rows):
@@ -131,6 +150,77 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
     again.refresh()
     assert [g for g, *_ in _rows(out)] == [1, 2, 3]
     assert _rows(out) == _own(again)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
+@pytest.mark.parametrize("landed", [False, True], ids=["another job's", "its own"])
+@pytest.mark.parametrize("changed", [1, 2], ids=["same row", "other row"])
+def test_a_commit_after_a_failed_write_may_be_another_jobs(
+    tmp_path, out, monkeypatch, changed, landed, batch_first, engine
+):
+    """The sink holds the state of the write that raised (#5896). The job can't tell whose
+    commit that is, and the rows of the two differ, though both run on one engine. The
+    next batch changes a group whose row is the same in both, or one that isn't."""
+    # These add up exactly in any order, for both jobs.
+    groups = range(1, 6)
+    _put(tmp_path, [(g, x) for x in (1.0, 0.5, 0.25) for g in groups])
+    late = _job(tmp_path, out, OneStepOff)
+    kind = type(late.sink)
+    write = kind.write
+
+    def failing(self, change):
+        if landed:
+            write(self, change)
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(kind, "write", failing)
+        late.refresh(engine=engine)
+    if not landed:
+        _job(tmp_path, out).refresh(engine=engine)
+        pairs = list(zip(_own(late), _rows(out), strict=True))
+        assert [a[0] for a, b in pairs if a[1] != b[1]] == [2, 3, 4, 5]
+        assert all(a[2] == b[2] for a, b in pairs)
+    if not batch_first:
+        assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
+        assert _own(late) == _rows(out)
+    for g in (6, 7):
+        _put(tmp_path, [(changed, 2.0), (g, 7.0)])
+        late.refresh(engine=engine)
+        assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
+        assert _rows(out) == _own(late)
+    assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
+
+
+@sv.transform(requires={"t": REQUIRES})
+def sums(t):
+    return t.group_by("g").aggregate(s=t.x.sum(), a=t.x.mean())
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_sum_alone_is_the_same_in_both_jobs(tmp_path, out, monkeypatch, engine):
+    """Without a MIN or MAX beside it, sverify keeps the exact sum, so another job's commit
+    has the rows of the write that raised, and the next change goes on from it (#5896)."""
+    _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in range(1, 61)])
+    late = _job(tmp_path, out, Backwards, sums)
+
+    def failing(self, change):
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(type(late.sink), "write", failing)
+        late.refresh(engine=engine)
+    _job(tmp_path, out, node=sums).refresh(engine=engine)
+
+    def held():
+        return sorted((r["g"], r["s"], r["a"]) for r in out[1]().to_pylist())
+
+    assert held() == _own(late)
+    _put(tmp_path, [(1, 2.0), (61, 7.0)])
+    write = late.refresh(engine=engine).nodes[0].write
+    assert write is not None and write.mode != "overwrite"
+    assert held() == _own(late) and len(held()) == 61
 
 
 def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
@@ -230,6 +320,10 @@ def test_an_audit_after_the_skip_names_the_other_job(tmp_path, out, monkeypatch)
     _put(tmp_path, NEAR)
     late = _job(tmp_path, out, Backwards)
     _race(tmp_path, out, monkeypatch, late)
+    # 1 + 1e16 - 1e16 is 1 or 0 by the order, and both are what the view gives
+    # (ruling 545). Further apart than the threshold allows, the audit tells.
+    late.refresh(audit=True)
+    monkeypatch.setattr(IncrementalView, "_largest", lambda self, cs: dict.fromkeys(cs, 0.0))
     with pytest.raises(AuditError, match="rows that another job stored"):
         late.refresh(audit=True)
 
@@ -272,8 +366,8 @@ def test_a_sink_that_cannot_be_read_keeps_its_retired_rows(tmp_path):
     def hourly(s):
         return s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
 
-    def job(node=hourly):
-        return node(DeltaSource(path, name="s")).write(Unread(held))
+    def job():
+        return hourly(DeltaSource(path, name="s")).write(Unread(held))
 
     put(range(7))
     running = job()

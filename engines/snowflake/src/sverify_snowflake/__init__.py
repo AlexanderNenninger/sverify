@@ -1,5 +1,6 @@
 """sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
-(`sverify_snowflake.dialect`) and the runner on a Snowflake connection
+(`sverify_snowflake.dialect`), the front-end that reads its SQL
+(`sverify_snowflake.sql`) and the runner on a Snowflake connection
 (`sverify_snowflake.engine`), registered as the `EnginePlugin` `PROFILE`
 under the entry-point group `sverify.engines`.
 
@@ -24,13 +25,31 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.engines import EnginePlugin, Profile, Runner, Setting
-from sverify.engines.plan import RANGE_GUARD
+import ibis.expr.datatypes as dt
+from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 
-__all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
+from sverify.engines import (
+    EnginePlugin,
+    Profile,
+    Runner,
+    Setting,
+    SQLFrontEnd,
+    UnsupportedError,
+)
+from sverify.engines.plan import function_names
+
+__all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
-VERSIONS = ("10.40.102", "10.41.102", "10.42.104")
+VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
+
+#: The versions a run goes ahead on: Snowflake upgrades an account by itself, so
+#: a version in the range that is not one of `VERSIONS` warns. A later version
+#: found to change a value the profile states lowers the upper bound.
+VERSION_RANGE = (VERSIONS[0], "11.0")
+
+#: Not a parameter: `engine.enabled_bundles` reads which behaviour change bundles are on.
+_BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
 TARGET = "substrait-check-snowflake"
@@ -46,46 +65,6 @@ def checker() -> Path | None:
         if path.is_file():
             return path
     return None
-
-
-#: The session parameters a routed run checks. The SQL sverify writes reads
-#: date and timestamp literals in the default input formats and quotes every
-#: identifier; every sort key states its NULL placement, so
-#: `DEFAULT_NULL_ORDERING` only warns.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "DATE_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written date literals are read",
-    ),
-    Setting(
-        "TIMESTAMP_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written timestamp literals are read",
-    ),
-    Setting(
-        "TIME_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written time literals are read",
-    ),
-    Setting(
-        "QUOTED_IDENTIFIERS_IGNORE_CASE",
-        (False,),
-        "refuse",
-        affects="the written quoted column names",
-    ),
-    Setting(
-        "DEFAULT_NULL_ORDERING",
-        ("last",),
-        "warn",
-        affects=(
-            "the NULL placement of a key that states none, which the written SQL never leaves open"
-        ),
-    ),
-)
 
 
 def _run(
@@ -126,7 +105,12 @@ def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     # This package's own connection, once opened, has `engine.SESSION`.
     opened = engine.connection.cache_info().currsize > 0
     conn = session if session is not None else engine.connection() if opened else None
-    return engine.session_parameters(conn, names) if conn is not None else {}
+    if conn is None:
+        return {}
+    values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
+    if _BUNDLES_SETTING in names:
+        values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
+    return values
 
 
 def _is_session(obj: Any) -> bool:
@@ -153,8 +137,119 @@ def _server_version(conn: Any) -> str | None:
 
 def _restore(setting: Setting) -> str:
     v = setting.expected[0]
-    value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
+    # Snowflake writes a number and a Boolean without quotes.
+    value = f"'{v.upper()}'" if isinstance(v, str) and not v.isdigit() else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
+
+
+#: What the front-end assumes (`sverify_snowflake.sql`), which a run on a session
+#: checks (`snowflakeSettings` in `Tables.lean`). No session shows a collation: a
+#: database, a schema, a table or a column may have one, and with it text compares
+#: otherwise.
+ASSUMES = (
+    f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
+    "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
+)
+
+
+def _whole(cls: Any, nullable: bool | None = None) -> dt.Decimal:
+    return dt.Decimal(38, 0, nullable=nullable)
+
+
+class SnowflakeType(IbisSnowflakeType):
+    """Ibis's Snowflake types, with a number as Snowflake has it: `NUMBER` without
+    parameters is `NUMBER(38,0)`, and every integer type is a name of it. Ibis reads
+    a number of scale 0 as 64 bits."""
+
+    default_decimal_precision = 38
+    default_decimal_scale = 0
+
+    @classmethod
+    def _from_sqlglot_DECIMAL(
+        cls, precision: Any = None, scale: Any = None, nullable: bool | None = None
+    ) -> dt.Decimal:
+        p = 38 if precision is None else int(precision.this.this)
+        s = 0 if scale is None else int(scale.this.this)
+        return dt.Decimal(p, s, nullable=nullable)
+
+    _from_sqlglot_TINYINT = classmethod(_whole)
+    _from_sqlglot_SMALLINT = classmethod(_whole)
+    _from_sqlglot_INT = classmethod(_whole)
+    _from_sqlglot_BIGINT = classmethod(_whole)
+
+    @classmethod
+    def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
+        """`CHAR` without a length is `CHAR(1)`, and `VARCHAR` without one is any text."""
+        if length is None:
+            return dt.String(length=1, nullable=nullable)
+        return cls._from_sqlglot_VARCHAR(length, nullable=nullable)
+
+    _from_sqlglot_NCHAR = _from_sqlglot_CHAR
+
+
+#: The names of a number that state its digits: a number with them written, or an integer
+#: type, each of which is a name of `NUMBER(38,0)` (sf-ev-059). SQLGlot parses more names to
+#: the same types, such as `FIXED`, which stands for a number of any scale.
+_FULL_NUMBER = re.compile(
+    r"(?:NUMBER|DECIMAL|NUMERIC|DEC)\s*\(\s*\d+\s*(?:,\s*\d+\s*)?\)"
+    r"|INT|INTEGER|BIGINT|SMALLINT|TINYINT|BYTEINT",
+    re.IGNORECASE,
+)
+
+
+def reads(t: Any) -> bool:
+    """The types of the values the front-end reads: numbers of a known scale, doubles,
+    text, booleans, dates and timestamps without a zone."""
+    if t.is_timestamp():
+        return t.timezone is None
+    if t.is_decimal():
+        return t.precision is not None
+    return (
+        t.is_integer()
+        or t.is_float64()
+        or t.is_string()
+        or t.is_boolean()
+        or t.is_date()
+        or t.is_null()
+    )
+
+
+def opaque(t: Any) -> dt.DataType:
+    """`t` as a column's type: itself, or binary where the front-end doesn't read it
+    (`reads`). A binary column is opaque (D67): the plan keeps it in its place, so every
+    other column keeps its own, and no step may use its value."""
+    return t if reads(t) else dt.Binary(nullable=t.nullable)
+
+
+class SnowflakeColumn(SnowflakeType):
+    """The type names of a table's columns, as a schema file or a catalog states them. A
+    column of a type the front-end doesn't read is `opaque`. So is a number whose name
+    doesn't state its digits (`_FULL_NUMBER`), such as `NUMBER` alone: in a cast that is
+    `NUMBER(38,0)`, but the column may have any scale."""
+
+    #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
+    #: kind of each type only, and Snowflake converts the values to the declared types.
+    _casts_contract = True
+
+    @classmethod
+    def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
+        got = super().from_string(text, nullable)
+        if got.is_decimal() and not _FULL_NUMBER.fullmatch(text.strip()):
+            return dt.Binary(nullable=got.nullable)
+        return opaque(got)
+
+
+def _lift(query: str, schemas: Any, semantics: str) -> Any:
+    """Snowflake's SQL lifted to a plan (`sverify_snowflake.sql`, no connection)."""
+    from sverify_snowflake.sql import lift_snowflake
+
+    return lift_snowflake(query, schemas, semantics)
+
+
+#: Snowflake's SQL front-end (`sverify_snowflake.sql`), which needs no connection.
+FRONT_END = SQLFrontEnd("snowflake", _lift, assumes=ASSUMES, types=SnowflakeColumn)
 
 
 #: What a route through this profile rests on, as its line names it.
@@ -206,6 +301,29 @@ RUNNER = Runner(
 )
 
 
+#: The functions whose value on Snowflake the choice table can't state, by Substrait
+#: name, each with the difference: the function reads no option that has the value. The
+#: table's rows for them hold only for the plans `_refuse_unstated` admits (ruling 626).
+#: `string_agg`'s is #6273.
+UNSTATED = {
+    "string_agg": (
+        "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
+        "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
+        "portable semantics gives NULL "
+        "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
+        "verify under semantics='portable' (#6273)"
+    ),
+}
+
+
+def _refuse_unstated(plan: Any) -> None:
+    """Refuse a plan that names a function of `UNSTATED`, grouped or over a
+    window, from any frontend: Snowflake's `Profile.refuse_plan`."""
+    for name in function_names(plan, UnsupportedError).values():
+        if why := UNSTATED.get(name.partition(":")[0]):
+            raise UnsupportedError(why)
+
+
 #: Where a refusal points that no issue of its own tracks.
 COVERAGE = (
     "see the open coverage issues, "
@@ -213,12 +331,11 @@ COVERAGE = (
 )
 
 
-#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
-#: and its runner. Snowflake keeps no pipeline state, so it names no store and
-#: a refresh on it is refused by name. `to_sql` reads `context_native` from the dialect, which
-#: leaves it empty: a plan that reads the context is refused there (ruling
-#: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
-#: M5).
+#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`), its
+#: SQL front-end (`FRONT_END`) and its runner. Snowflake keeps no pipeline state, so it
+#: names no store and a refresh on it is refused by name. `to_sql` reads `context_native`
+#: from the dialect, which leaves it empty: a plan that reads the context is refused there
+#: (ruling 395), as Snowflake's functions are not stated never to be NULL (ruling 391, M5).
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
@@ -226,14 +343,12 @@ PROFILE = EnginePlugin(
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,
-        settings=SETTINGS,
+        version_range=VERSION_RANGE,
         translation=TRANSLATION,
-        # One CURRENT_TIMESTAMP and CURRENT_DATE per statement (ruling 386 K4):
-        # plans verified under this profile read `now` and `today` from the
-        # context source (D80).
-        context_fact="sf-ev-009",
+        refuse_plan=_refuse_unstated,
     ),
     dialect=_dialect,
+    sql=FRONT_END,
     runner=RUNNER,
     refuses={
         "sverify_raise": (
@@ -260,5 +375,4 @@ PROFILE = EnginePlugin(
             for f in ("bitwise_shift_left", "bitwise_shift_right")
         },
     },
-    guards=(RANGE_GUARD,),
 )

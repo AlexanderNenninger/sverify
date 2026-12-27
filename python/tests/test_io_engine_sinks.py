@@ -95,7 +95,7 @@ def steps_delta(path):
     return [append, delete, update, everything]
 
 
-def follow(tmp_path, monkeypatch, make_source, make_sink, read_sink, steps):
+def follow(monkeypatch, make_source, make_sink, read_sink, steps):
     """Refresh `kept` over the source with a sink on DuckDB and on Polars,
     through `steps`, and compare the sink tables after each refresh."""
     nodes = {
@@ -128,7 +128,6 @@ def test_delta_sinks_written_by_duckdb(tmp_path, monkeypatch):
     path = tmp_path / "orders"
     write_deltalake(path, orders(range(20)), configuration=CDF)
     writes = follow(
-        tmp_path,
         monkeypatch,
         lambda: DeltaSource(str(path)),
         lambda engine: DeltaSink(str(tmp_path / f"kept_{engine}")),
@@ -286,7 +285,7 @@ def catalog(tmp_path):
     return cat
 
 
-def test_iceberg_sinks_written_by_duckdb(tmp_path, monkeypatch, catalog):
+def test_iceberg_sinks_written_by_duckdb(monkeypatch, catalog):
     t = catalog.create_table("db.orders", schema=SCHEMA)
     t.append(orders(range(20)))
 
@@ -300,7 +299,6 @@ def test_iceberg_sinks_written_by_duckdb(tmp_path, monkeypatch, catalog):
         catalog.load_table("db.orders").delete("id >= 0")
 
     writes = follow(
-        tmp_path,
         monkeypatch,
         lambda: IcebergSource(catalog, "db.orders"),
         lambda engine: IcebergSink(catalog, f"db.kept_{engine}"),
@@ -310,7 +308,7 @@ def test_iceberg_sinks_written_by_duckdb(tmp_path, monkeypatch, catalog):
     assert [w.mode for w in writes] == ["created", "append", "row_level", "row_level"]
 
 
-def test_iceberg_statistics_as_pyiceberg_writes_them(tmp_path, catalog):
+def test_iceberg_statistics_as_pyiceberg_writes_them(catalog):
     from sverify.io.iceberg import _live_files, _stats
 
     t = catalog.create_table("db.rs", schema=SCHEMA)
@@ -331,7 +329,7 @@ def test_iceberg_statistics_as_pyiceberg_writes_them(tmp_path, catalog):
     assert {c: s for c, s in duck.items() if c != "x"} == {c: s for c, s in rs.items() if c != "x"}
 
 
-def test_a_node_reads_a_duckdb_written_iceberg_sink(tmp_path, catalog):
+def test_a_node_reads_a_duckdb_written_iceberg_sink(catalog):
     t = catalog.create_table("db.orders", schema=SCHEMA)
     t.append(orders(range(20)))
     node = kept(IcebergSource(catalog, "db.orders")).write(IcebergSink(catalog, "db.kept"))

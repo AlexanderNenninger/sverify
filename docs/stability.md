@@ -44,9 +44,10 @@ Within 1.x each format follows these rules:
   sverify. The versions, and how 1.0 reached them:
   - 3 for the sink's contract record, which 1.0 renamed twice;
   - 3 for the Substrait metadata, which 1.0 renamed twice;
-  - 6 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
-    lenses and facts their 1.0 shape, renamed a route's keys and gave the
-    rewrites their object;
+  - 7 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
+    lenses and facts their 1.0 shape, renamed a route's keys, gave the
+    rewrites their object and marks a postcondition `pass` only where it
+    holds for the verdict;
   - 2 for the command line's JSON and the refresh report, in which 1.0
     renamed a write's counts;
   - 3 for the OpenLineage facet, which 1.0 renamed twice;
@@ -415,8 +416,8 @@ for each engine, the versions its profile describes, the class of every
 option and its shims.
 
 Some functions only DuckDB runs so far. The other engines refuse them, as
-each engine's plugin lists them (`EnginePlugin.functions` and
-`window_functions`, read by [`_support.py`](../python/src/sverify/_support.py)).
+each engine's profile lists them (`functions` in the checker's `--options`, read
+by [`_support.py`](../python/src/sverify/_support.py)).
 The refusal names the reason or points to
 [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 

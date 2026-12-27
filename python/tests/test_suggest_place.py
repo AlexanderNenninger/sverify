@@ -11,20 +11,14 @@ from types import SimpleNamespace as NS
 from sverify.cli._suggest import place
 
 
-def _transform(src: str, name: str):
-    ns: dict = {}
-    exec(compile(src, f"<{name}>", "exec"), ns)  # noqa: S102 - the test's own code
-    return ns[name]
-
-
-def _app(fn, table="t", column="x", code="_.x < 5", name=None):
-    need = NS(table=table, column=column, op="<", sql="x < 5", code=code)
-    t = NS(fn=fn, name=name or fn.__name__)
+def _app(fn, column="x", code="_.x < 5"):
+    need = NS(table="t", column=column, op="<", sql="x < 5", code=code)
+    t = NS(fn=fn, name=fn.__name__)
     return NS(
         name=t.name,
         transform=t,
         report=NS(needs=[need], _dialect="ibis"),
-        params={table: "t"},
+        params={"t": "t"},
     )
 
 
@@ -43,7 +37,9 @@ def _fn(path: Path, name: str, nth: int = 0):
     def f(t): ...
 
     f.__name__ = name
-    f.__code__ = f.__code__.replace(co_firstlineno=node.decorator_list[0].lineno)
+    f.__code__ = f.__code__.replace(
+        co_firstlineno=node.decorator_list[0].lineno, co_filename=str(path)
+    )
     return f
 
 

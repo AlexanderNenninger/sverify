@@ -1,5 +1,5 @@
-"""Tables DuckDB reads or holds itself (#173): Parquet files, and tables
-it keeps between calls.
+"""Tables an engine reads itself (#173): a table format's version as its
+Parquet files.
 
 Internal: not part of sverify's public API.
 
@@ -7,8 +7,8 @@ A `Native` table is one that DuckDB reads where it is, instead of an Arrow
 table handed to it. A connection holds one like an Arrow table
 (`sverify.engine.Connection.get`); DuckDB attaches it to the cursor that
 runs a plan (`attach`), and every other consumer reads it into Arrow
-(`to_arrow`). There are two kinds: a `Scan` of Parquet files, and a
-`Resident` table in the process's database (`sverify._duckdb`).
+(`to_arrow`). There are two kinds: a `Scan` of Parquet files, and a table
+DuckDB holds between calls (`sverify_duckdb.database.Resident`).
 
 A `Scan` is a table format's snapshot as sverify chose its rows: the data
 files to read, after sverify's own pruning (#81, #108), the positions
@@ -30,19 +30,16 @@ from __future__ import annotations
 
 import os
 import re
-import uuid
-import weakref
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
 import pyarrow as pa
 
-from sverify import _duckdb
-
 if TYPE_CHECKING:
     import duckdb
+    from pyarrow.fs import S3FileSystem
 
     from sverify.contracts import Fact
     from sverify.io._storage import Storage
@@ -112,61 +109,6 @@ class Native:
         return True
 
 
-class Resident(Native):
-    """A table DuckDB holds between calls, in the main schema of the
-    process's database (`sverify._duckdb`), such as a view's state. An
-    operation on it makes a new one, except that a refresh updates a view's
-    state in place (`sverify._state.DuckDBStore.apply`). Its table is dropped
-    once nothing refers to the `Resident`.
-
-    Attributes:
-        name: The table's (or view's) name in the main schema.
-        schema: Its schema, as DuckDB gives it to Arrow.
-        kind: `"TABLE"`, or `"VIEW"` for a view of other residents, which
-            it keeps alive (`reads`).
-    """
-
-    def __init__(
-        self,
-        name: str,
-        schema: pa.Schema,
-        kind: str = "TABLE",
-        reads: tuple[Resident, ...] = (),
-    ):
-        self.name, self.schema, self.kind, self.reads = name, schema, kind, reads
-        weakref.finalize(self, _duckdb.forget, name, kind)
-
-    @staticmethod
-    def new_name() -> str:
-        return f"__sverify_resident_{uuid.uuid4().hex}"
-
-    @property
-    def ref(self) -> str:
-        """The table's qualified name, for SQL."""
-        return f"main.{_q(self.name)}"
-
-    def attach(
-        self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
-    ) -> Callable[[], None]:
-        kind = "TABLE" if table else "VIEW"
-        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS SELECT * FROM {self.ref}")
-
-        def drop() -> None:
-            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
-
-        return drop
-
-    def to_arrow(self) -> pa.Table:
-        db = _duckdb.cursor()
-        try:
-            return db.sql(f"SELECT * FROM {self.ref}").to_arrow_table().cast(self.schema)
-        finally:
-            db.close()
-
-    def __repr__(self) -> str:
-        return f"Resident({self.name!r}, {self.kind})"
-
-
 @dataclass(frozen=True)
 class EqualityDelete:
     """An Iceberg equality delete file: the rows of `applies_to` (data files,
@@ -216,10 +158,11 @@ class Scan(Native):
             by name.
         physical: The name each column of `schema` has in the files (Delta's
             column mapping by name), in order. None: the column's own name.
-        partitions: The partition columns' values: a table with a `file`
-            column (one of `files`) and a column, named and typed as in
-            `schema`, for each partition column, one row per file. Those
-            columns are not read from the files. None: no partition columns.
+        partitions: The partition columns' values: a table whose first column
+            is the file (one of `files`), under any other name, and with a
+            column, named and typed as in `schema`, for each partition column,
+            one row per file. Those columns are not read from the files. None:
+            no partition columns.
         equality: Iceberg equality deletes, applied to their data files.
         storage: How to open the files when they are URIs of an object store
             (`s3://...`): its options and credentials, by name. Resolved where
@@ -236,17 +179,60 @@ class Scan(Native):
     physical: tuple[str, ...] | None = None
     partitions: pa.Table | None = None
     storage: Storage | None = None
+    _lost: bool = False
+    """Whether files in an object store were found to be gone (`_found_lost`)."""
+
+    def __post_init__(self) -> None:
+        if self.partitions is not None:
+            file, *columns = self.partitions.column_names
+            if file in self.schema.names or not {*columns} <= {*self.schema.names}:
+                raise ValueError(
+                    f"Scan.partitions has the columns {[file, *columns]}: its first column is the "
+                    "file, under a name that the table doesn't have, and the others are the "
+                    "table's partition columns"
+                )
 
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
-        of old versions); a file in an object store is not looked up."""
-        return all(os.path.exists(f) for f in self.files if local_path(f) is not None)
+        of old versions). A file in an object store is looked up only once a read
+        has failed: each takes a request."""
+        return not self._lost and all(
+            os.path.exists(f) for f in self._read if local_path(f) is not None
+        )
+
+    def _found_lost(self) -> Scan | None:
+        """The scan as one that can't be read, where a file of it is gone from an
+        object store; None where all are there, or are local. Raises what the
+        lookup raises."""
+        at = [urlparse(f) for f in self._read if local_path(f) is None]
+        found = self._s3().get_file_info([u.netloc + u.path for u in at]) if at else []
+        return None if all(i.is_file for i in found) else replace(self, _lost=True)
+
+    def _s3(self) -> S3FileSystem:
+        """The object store of the scan's files, with its options as they are now."""
+        from pyarrow.fs import S3FileSystem
+
+        given = {} if self.storage is None else self.storage.options()
+        o = {k.lower(): v for k, v in given.items()}
+        endpoint = urlparse(o.get("aws_endpoint_url", ""))
+        return S3FileSystem(
+            access_key=o.get("aws_access_key_id"),
+            secret_key=o.get("aws_secret_access_key"),
+            session_token=o.get("aws_session_token"),
+            region=o.get("aws_region"),
+            endpoint_override=endpoint.netloc or None,
+            scheme=endpoint.scheme or "https",
+        )
 
     def local(self) -> bool:
-        """Whether every file the scan reads, data and equality-delete files
-        both, is a local path, with no object store's options."""
-        files = (*self.files, *(e.file for e in self.equality))
-        return self.storage is None and all(local_path(f) is not None for f in files)
+        """Whether every file the scan reads is a local path, with no object
+        store's options."""
+        return self.storage is None and all(local_path(f) is not None for f in self._read)
+
+    @property
+    def _read(self) -> tuple[str, ...]:
+        """The files the scan reads: data and equality-delete files both."""
+        return (*self.files, *(e.file for e in self.equality))
 
     @staticmethod
     def local_path(uri: str) -> str | None:
@@ -268,7 +254,7 @@ class Scan(Native):
         log's, one set per file, and are not read from the files."""
         if self.partitions is None:
             return []
-        return [c for c in self.partitions.column_names if c != "file"]
+        return self.partitions.column_names[1:]
 
     def partition_values(self) -> dict[str, tuple[Any, ...]]:
         """Each file's partition values, in the order of `partition_columns`,
@@ -281,7 +267,7 @@ class Scan(Native):
         if self.partitions is None:
             return {}
         cols = [self.partitions.column(c).to_pylist() for c in self.partition_columns()]
-        files = self.partitions.column("file").to_pylist()
+        files = self.partitions.column(0).to_pylist()
         out = dict(zip(files, zip(*cols, strict=True), strict=True))
         if missing := [f for f in self.files if f not in out]:
             raise ValueError(f"{self.origin}: no partition values for {missing[0]}")

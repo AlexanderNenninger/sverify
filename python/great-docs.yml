@@ -161,7 +161,6 @@ reference:
       - io.IcebergSource
       - io.IcebergSink
       - io.StaticSource
-      - io.FlightSource
       - io.SinkWrite
       - io.Contract
       - io.Storage
@@ -250,6 +249,8 @@ reference:
       - engines.plan.widen_tables
       - engines.plan.engine_plan
       - engines.plan.function_names
+      - engines.plan.objects
+      - engines.plan.settings_of
       - engines.plan.quantile_fraction
       - engines.plan.sum_digits
       - engines.plan.avg_digits
@@ -268,7 +269,6 @@ reference:
       - testing.cases
       - testing.source
       - testing.installed_engines
-      - testing.FlightLog
       - testing.LeanRaised
 
   - title: Command line
@@ -342,7 +342,7 @@ reference:
       - engines.parts.PartsState
       - engines.parts.Part
       - engines.parts.Lazy
-      - engines.parts.part_glob
+      - engines.parts.part_files
       - engines.parts.WEIGHT
       - engines.parts.fresh
       - engines.parts.MERGE_A
@@ -350,6 +350,7 @@ reference:
       - engines.plan.MIN_MOD_GUARD
       - engines.plan.RANGE_GUARD
       - engines.plan.DECIMAL_MOD_38
+      - engines.plan.stop_message
 
   - title: Errors
     desc: >
@@ -370,6 +371,7 @@ reference:
       - errors.RouteError
       - errors.NotIncrementalError
       - errors.ConcurrentWriteError
+      - errors.SinkKept
       - errors.UnsupportedError
       - errors.SQLError
       - errors.ExportError

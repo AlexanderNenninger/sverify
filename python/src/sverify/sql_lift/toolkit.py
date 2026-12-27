@@ -26,9 +26,11 @@ from sverify.plan_json import (
     call,
     cast_json,
     column_of,
+    field_ref,
     if_then,
     literal,
     type_json,
+    typed_call,
 )
 from sverify.sql_lift.surface import CONSTANT_FIX
 
@@ -231,6 +233,27 @@ def _with_shared(rel: Json, width: int, shared: list[Json]) -> Json:
             width, group = width + len(group), []
         group.append(j)
     return {"project": {"input": rel, "expressions": group}} if group else rel
+
+
+def _subqueries_below(rel: Json, width: int, exprs: list[Json]) -> tuple[Json, list[Json]]:
+    """`exprs`, a grouping's keys and measures over `rel`'s `width` columns, with each
+    subquery in them read as a column of a projection of `rel`: the checker joins
+    subqueries below a filter or a projection only. Equal ones are one column."""
+    found: list[Json] = []
+
+    def read(j: Any) -> Any:
+        if isinstance(j, list):
+            return [read(x) for x in j]
+        if not isinstance(j, dict):
+            return j
+        if "subquery" not in j:
+            return {k: read(v) for k, v in j.items()}
+        if j not in found:
+            found.append(j)
+        return field_ref(width + found.index(j))
+
+    out = read(exprs)
+    return ({"project": {"input": rel, "expressions": found}} if found else rel), out
 
 
 @dataclasses.dataclass(frozen=True)
@@ -549,8 +572,7 @@ def _partial_sums(lf: _Lift, a: E, acc: Any, invocation: str) -> list[Json]:
 
 def fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> Json:
     """A call of `name` with its output type and options written out."""
-    c = call(name, args)
-    c["scalarFunction"]["outputType"] = type_json(out)
+    c = typed_call(name, args, out)
     if options:
         c["scalarFunction"]["options"] = list(options)
     return c
@@ -620,15 +642,17 @@ def register(rules: Mapping[type, Rule]) -> None:
     RULES.update(rules)
 
 
-def _scales_exactly(v: float, scale: int) -> bool:
-    """Whether `v * 10^scale` in doubles is the exact product."""
+def _scales_exactly(v: float, t: Any) -> bool:
+    """Whether `v * 10^s` in doubles is the exact product, for a `DECIMAL(p, s)` `t`, and is
+    below `10^p` as a double, where the cast ends (ruling 546)."""
     if not math.isfinite(v):
         return False
-    product = Fraction(v) * 10**scale
+    product = Fraction(v) * 10**t.scale
     try:
-        return float(10**scale) == 10**scale and float(product) == product
+        exact = float(10**t.scale) == 10**t.scale and float(product) == product
     except OverflowError:
         return False
+    return exact and abs(product) < float(10**t.precision)
 
 
 def _fits(v: Any, t: Any) -> bool:

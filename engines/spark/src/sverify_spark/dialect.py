@@ -91,7 +91,6 @@ from sverify.sql.core import (
     Kind,
     Lst,
     Unsupported,
-    _timestamp_text,
     raised_issue,
     render,
 )
@@ -313,6 +312,13 @@ _TYPES: dict[str, str] = {
 }
 
 
+#: Why Spark refuses a column of nanosecond timestamps (D61).
+NANOS = (
+    "nanosecond timestamps are not supported on Spark, which holds microseconds only "
+    "(spark-timestamp-precision); cast the column to microseconds, or run on DuckDB or Polars"
+)
+
+
 def _digits(k: Kind) -> tuple[int, int]:
     """The precision and scale Spark gives an operand of kind `k` in decimal
     arithmetic: a `BIGINT` is a `DECIMAL(20, 0)`."""
@@ -452,6 +458,8 @@ class SparkDialect(Dialect):
             if kind.elem is None:
                 raise Unsupported("a list whose elements' type is not known")
             return f"ARRAY<{self.type_name(kind.elem)}>"
+        if kind == "timeNs":
+            raise Unsupported(NANOS)
         return _TYPES[kind]
 
     def raise_(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
@@ -601,7 +609,10 @@ class SparkDialect(Dialect):
         return "'" + "".join(f"\\u{ord(c):04x}" if ord(c) < 32 else c for c in s) + "'"
 
     def timestamp_lit(self, micros: int) -> str:
-        return f"TIMESTAMP_NTZ '{_timestamp_text(micros)}'"
+        literal = super().timestamp_lit(micros)
+        if not literal.startswith("TIMESTAMP '"):
+            raise AssertionError(f"the base's timestamp literal has another form: {literal}")
+        return literal.replace("TIMESTAMP", "TIMESTAMP_NTZ", 1)
 
     # Integers: ANSI mode raises on BIGINT overflow.
 

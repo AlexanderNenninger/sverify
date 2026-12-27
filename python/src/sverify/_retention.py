@@ -3,9 +3,12 @@
 Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
-batch inserts or deletes has `ts` at or after the watermark: the largest `ts`
-seen before the batch, minus the lateness. The pipeline checks it on every
-batch (`_check_batch`) and rejects a batch with a late row.
+batch inserts has `ts` at or after the watermark: the largest `ts` seen
+before the batch, minus the lateness. A row it deletes before the watermark
+is an expiry, the source's own retention, where it lies in a final bucket of
+every view that retires buckets of `ts` (with no such view, always). The
+pipeline checks both on every batch (`check_batch`), and rejects a batch that
+inserts a late row or deletes an early one of a bucket that is still open.
 
 A view that aggregates such a source by a time bucket of `ts` (`plan`
 recognises it) then has final buckets: one that ends at or before the
@@ -28,19 +31,20 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 from ibis.common.graph import Node
 
-from sverify._unsupported import SverifyError
-from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
+from sverify._unsupported import SverifyError, SverifyWarning
+from sverify._weighted import (  # noqa: F401  (`after`, `buckets` are called from here by incremental)
     WEIGHT,
     _call,
     _scalar,
@@ -49,11 +53,15 @@ from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` ar
     negated,
     positive,
     rows_of,
-    through,
 )
 from sverify.conditions import ArrivesWithin, TableCondition, label, show_duration
 from sverify.plan_json import INSTANT_NOTE, is_utc
 from sverify.report import Condition
+
+if TYPE_CHECKING:
+    from sverify.incremental import IncrementalView, Stored
+    from sverify.io._common import Contract
+    from sverify.io._sink import Sink
 
 # `date_trunc` to these units is a bucket from 1970-01-01 (`Retention.trunc_eq_bucket`).
 _UNITS = {
@@ -219,6 +227,14 @@ def _aggregate(op: ops.Relation) -> tuple[ops.Aggregate, dict[str, str]] | None:
     return None if found is None else (found[0], found[1])  # type: ignore[return-value]
 
 
+def _step_names(query: ir.Table | str) -> set[str]:
+    """The columns of every step of `query`, the tables that it reads and its output
+    included; none for SQL."""
+    if isinstance(query, str):
+        return set()
+    return {c for r in query.op().find(ops.Relation) for c in r.schema.names}
+
+
 def _under(
     op: ops.Relation, top: Callable[[ops.Relation], bool]
 ) -> tuple[ops.Relation, dict[str, str], bool] | None:
@@ -346,11 +362,25 @@ warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kep
 class SinkKept(SverifyError, ValueError):
     """A refresh would replace a sink that may hold the only copy of its rows,
     and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
+    so that `sverify refresh` shows it; `rows` has some of them,
+    where sverify has read them."""
+
+    code = "sink_kept"
 
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
         self.rows = rows
+        self._final = False
+        """Computing the node again would hide what this says, so a node that
+        catches up doesn't fall back to that (`nodes._caught_up`)."""
+
+    @classmethod
+    def _of_gone_files(cls, message: str) -> SinkKept:
+        """What a source no longer has decides the result, and no stored row
+        shows it (ruling 548, amendment C)."""
+        out = cls(message)
+        out._final = True
+        return out
 
 
 def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
@@ -367,6 +397,61 @@ def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
     else:
         last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
     return rows.filter(_call("less_equal", column, pa.scalar(last)))
+
+
+UNCOMPARED = "its rows can't be read back, so they weren't compared"
+READ_BACK = "implement source() and set writes_atomically = True on the sink's class"
+
+
+def before_retention(record: Contract | Stored) -> bool:
+    """Whether 0.11 or earlier wrote `record`, or nothing says which release: it
+    names no final buckets (`Contract.retention`). A later release leaves the
+    field out only where the node dropped none and declared no lateness, so its
+    record says that no row of one expired (ruling 622)."""
+    release = re.match(r"(\d+)\.(\d+)", record.sverify or "0.0")
+    old = release is None or tuple(map(int, release.groups())) < (0, 12)
+    return old and record.retention is None
+
+
+def may_have_dropped(view: IncrementalView, sink: Sink, record: Contract | Stored) -> bool:
+    """Whether 0.11 or earlier may have dropped final buckets of `view` into
+    `sink`, whose `record` doesn't say (`before_retention`): by what the user
+    declared, since 0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None and before_retention(record)
+
+
+def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
+    """Refuse to replace the rows of `sink`, which keeps retired rows and can't
+    be read back, where its `record` says that rows of its final buckets had
+    left the sources at the last commit, or can't say: the sink has the only
+    copy of those buckets (ruling 573, amendment A). A sink that can be read back
+    is compared before, by `nodes._may_replace`. Where none had, `view` had
+    them all then, and a warning says what may be missing since."""
+    kept = record.retention
+    if kept is None and not may_have_dropped(view, sink, record):
+        return
+    if kept is not None and kept["expired"] == 0:
+        if kept["final_through"] is not None and UNCOMPARED not in (view.resumed or ""):
+            warnings.warn(
+                f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
+                f"buckets of {kept['column']} too, as {UNCOMPARED}. Rows of those buckets that "
+                "the sources expired since the last commit are lost from it. To let a restarted "
+                f"job go on from the sink, {READ_BACK}",
+                SverifyWarning,
+                stacklevel=2,
+            )
+        return
+    holds = "may hold final buckets"
+    if kept is not None and kept["final_through"] is not None:
+        holds = f"holds final buckets of {kept['column']} through {kept['final_through']}"
+    expired = None if kept is None else kept["expired"]
+    count = "doesn't say how many" if expired is None else f"counts {expired}"
+    raise SinkKept(
+        f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
+        "that the sources had expired. The job would replace those buckets with what is left, as "
+        f"{UNCOMPARED}. Nothing was written to this sink. Write the node to a new sink and "
+        f"keep this one as the record. To let a restarted job go on from its sink, {READ_BACK}"
+    )
 
 
 def declared(requires: Iterable[Condition]) -> str | None:
@@ -551,6 +636,12 @@ def _before(z: pa.Table, col: str, t: Any) -> int:
     """How many rows of `z` have `col` before `t`."""
     c = z.column(col)
     return _copies(z, _call("less", c, _scalar(t, c.type)))
+
+
+def count_before(z: pa.Table | None, col: str, t: Any) -> int:
+    """How many rows of `z`, a weighted table of positive weights (None: no
+    rows), have `col` before `t` (None: before no time)."""
+    return 0 if z is None or t is None else _before(z, col, t)
 
 
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:

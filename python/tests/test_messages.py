@@ -153,7 +153,6 @@ def test_a_decimal_cast_reads_as_the_cast() -> None:
     )
     assert [str(i) for i in report.errors] == [
         "cast out of range: CAST(amount AS DECIMAL(10, 2))",
-        "overflow: CAST(amount AS DECIMAL(10, 2))",
     ]
     assert "TO_DECIMAL" not in report.details()
 

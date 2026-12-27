@@ -17,15 +17,8 @@ The constructs the lowering search does not reach on `Profile.snowflake`, for
 * IEEE division is `/`'s entry (`Spark.ref_fdiv_fdivIeee`, not exact,
   ruling 249).
 
-Refused (`refusing`, ruling 346 Q3), each a function `Profile.snowflake` keeps
-as the reference's where it is not reached (`Snowflake.trueWhereReached`) or
-one with no Lean-exact template yet: double `%`, the bit functions, casts of a
-double to an integer or a decimal, `DATEADD`, `ATAN2`, integer `/` and `POWER`.
-Refused too, the functions the Snowflake writer never writes (#4932): the
-elementary functions and `LOG(b, x)`, `ROUND` half to even, `overflow` =
-`SILENT` or `SATURATE`, time zones, a date as a timestamp, a timestamp's
-microseconds, a decimal's text, rounding and widening, lists, `md5`, `sha256`,
-`regexp_extract`, `regexp_replace` and the black boxes.
+`Lowering.snowflakeRefusals` says why each refused function is refused
+(`refusing`, ruling 346 Q3).
 -/
 
 namespace Substrait.LoweringSearch

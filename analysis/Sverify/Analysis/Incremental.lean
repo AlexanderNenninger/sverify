@@ -17,7 +17,8 @@ cancels `+1` against `-1`), so every `Perm` result below also holds for Z-sets.
 `WSet` theorems at `Int`. For the incremental fragment (`Rel.Incremental`:
 reads, values, filters, projections, emits, sorts, cross and inner joins and
 `UNION ALL`; not left joins, fetches, windows, semi and anti joins, `DISTINCT`,
-aggregates or unnests, whose delta rules keep a state of their own, #4322):
+aggregates or unnests, #4322. Of those, semi and anti joins, `DISTINCT` and
+aggregates per group have rules that keep a state of their own):
 
 * `Rel.zeval_add`: evaluating on an updated database equals the old result
   plus a delta, `Q(D + ΔD) ~ Q(D) + ΔQ`.
@@ -115,11 +116,6 @@ theorem Rel.deltaCatalog_new {r : Rel} {cat Δ : ZCatalog} {t : String} (ht : t 
     have := List.find?_some h
     simp only [deltaName, beq_iff_eq, String.append_left_inj] at this
     rw [this]
-
-/-- A plan only depends on the tables it reads. -/
-theorem Rel.zeval_congr {C cat : ZCatalog} {r : Rel} (h : ∀ t ∈ r.tables, C t = cat t) :
-    r.zeval C = r.zeval cat :=
-  evalK_congr h
 
 /-- **Delta rule**: `Q(D + ΔD) ~ Q(D) + ΔQ`. -/
 theorem Rel.zeval_add {cat Δ : ZCatalog} {r : Rel} (h : r.Incremental) :

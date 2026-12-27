@@ -14,8 +14,17 @@ import sqlglot as sg
 import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify.plan_json import Unsupported
-from sverify.sql_lift import DUCKDB, Lifted, Surface, lift, reading
+from sverify.sql_lift import (
+    DUCKDB,
+    RULES,
+    E,
+    Lifted,
+    SqlUnsupported,
+    Surface,
+    lift,
+    read_once,
+    reading,
+)
 from sverify.sql_lift.surface import _KNOWN, CONTEXT_WORDS, context_column, full_name
 
 #: Quoted text (strings, quoted names) and comments, which hold no numbers.
@@ -31,9 +40,10 @@ def _check_numbers(query: str, tokens: Sequence[Any]) -> None:
     separator (12), docs/upstream/bugs/SG-4.json."""
     for m in _NUMBER.finditer(_QUOTED.sub(" ", query)):
         if re.search(r"(?<!\d)_|_(?!\d)", m.group()):
-            raise Unsupported(
+            raise SqlUnsupported(
                 f"the number {m.group()!r}: an underscore not between two digits is read "
-                "differently by DuckDB and SQLGlot (SG-4); write the number without it",
+                "differently by DuckDB and SQLGlot (SG-4)",
+                hint="write the number without it",
                 construct="NUMERIC LITERAL",
             )
 
@@ -49,8 +59,9 @@ def _check_date_bin(query: str, tokens: Sequence[Any]) -> None:
             and tok.text.lower() == "date_bin"
             and after.token_type == TokenType.L_PAREN
         ):
-            raise Unsupported(
-                "DuckDB has no function date_bin; write time_bucket(width, ts[, origin])",
+            raise SqlUnsupported(
+                "DuckDB has no function date_bin",
+                hint="write time_bucket(width, ts[, origin])",
                 construct="function date_bin",
             )
 
@@ -75,9 +86,9 @@ def _check_date_units(query: str, tokens: Sequence[Any]) -> None:
             and paren.token_type == TokenType.L_PAREN
             and unit.token_type != TokenType.STRING
         ):
-            raise Unsupported(
-                f"{tok.text}'s unit must be a string constant, such as 'day'; a unit read from "
-                "a column is not supported",
+            raise SqlUnsupported(
+                f"{tok.text}'s unit must be a string constant, such as 'day'",
+                hint="a unit read from a column is not supported",
                 construct=f"function {tok.text.lower()}",
             )
 
@@ -94,9 +105,9 @@ def _check_intervals(query: str, tokens: Sequence[Any]) -> None:
             and tok.token_type == TokenType.STRING
             and re.search(r"\bago\b", tok.text, re.I)
         ):
-            raise Unsupported(
-                f"INTERVAL {tok.text!r}: an interval with `ago` is not supported yet (SG-8); "
-                "write a negative interval, INTERVAL '-1' DAY",
+            raise SqlUnsupported(
+                f"INTERVAL {tok.text!r}: an interval with `ago` is not supported yet (SG-8)",
+                hint="write a negative interval, INTERVAL '-1' DAY",
                 construct="INTERVAL",
             )
 
@@ -120,6 +131,28 @@ def _builtin_schemas(tree: sge.Expr) -> sge.Expr:
     return tree.transform(bare, copy=False)
 
 
+def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
+    """`x BETWEEN lo AND hi`. DuckDB's binder types `x` with `lo` first: two texts,
+    or a text and a NULL, are VARCHAR, which it refuses to mix with a date or a
+    time in `hi` (#5461). The shared rule reads the text as the date."""
+    sub = read_once(sub)
+    first = [sub(node.this).type, sub(node.args["low"]).type]
+    if any(t.is_string() for t in first) and all(t.is_string() or t.is_null() for t in first):
+        saved, lf.shared = lf.shared, None  # as the shared rule reads the upper bound
+        try:
+            high = sub(node.args["high"]).type
+        finally:
+            lf.shared = saved
+        if high.is_temporal():
+            raise SqlUnsupported(
+                f"{node.sql(dialect='duckdb')} mixes text with a {high}, "
+                "which DuckDB refuses in a BETWEEN",
+                hint="cast the text to the type of the upper bound",
+                construct="BETWEEN",
+            )
+    return RULES[sge.Between](lf, node, sub, scope)
+
+
 #: DuckDB's SQL as the lift reads it: its own semantics is `DUCKDB`, and its
 #: generated lift table's semantics are `duckdb` and `duckdb-portable`.
 DUCKDB_SQL = Surface(
@@ -137,6 +170,7 @@ DUCKDB_SQL = Surface(
     generated={"duckdb": "duckdb", "portable": "duckdb-portable"},
     checks=(_check_numbers, _check_intervals, _check_date_bin, _check_date_units),
     rewrites=(_builtin_schemas,),
+    translations={sge.Between: _between},
     known=_KNOWN,
     # One value per statement, the transaction's start
     # (duckdb-current-timestamp-per-statement).

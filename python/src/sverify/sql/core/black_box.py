@@ -33,12 +33,6 @@ def call(name: str, args: list[Expr]) -> Expr | None:
     return None
 
 
-def result_kind(name: str) -> Kind | None:
-    """The result kind of the black box `name` (`Parse.bbScalarKind`)."""
-    row = black_box.SCALARS.get(name) or black_box.AGGREGATES.get(name)
-    return KINDS.get(row.result) if row is not None else None
-
-
 def expr(
     self: _Writer, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
 ) -> str | None:

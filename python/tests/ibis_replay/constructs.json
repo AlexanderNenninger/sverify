@@ -94,7 +94,7 @@
       "design": "sverify cannot build a struct value yet; cast its fields"
     },
     {
-      "match": "avg of FLOAT (fp32) values is not modelled",
+      "match": "no single-precision arithmetic yet",
       "issue": 417
     },
     {

@@ -37,6 +37,7 @@ import Sverify.DuckDB.LiftRefines
 import Sverify.Analysis.Semantic
 import SubstraitLean.Obligations
 import Sverify.Core.Robust
+import Sverify.Frontend.NullColumns
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
@@ -49,6 +50,7 @@ import SubstraitLean.Compose
 import SubstraitLean.InputChecks
 import SubstraitLean.Assumed
 import SubstraitLean.Engine
+import SubstraitLean.EngineBranch
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
 import Sverify.Polars.OpenSums
@@ -321,6 +323,10 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.ContractCheck.runs_exact_allowed
 #print axioms Substrait.ContractCheck.verified_polars_runs_exact
 #print axioms Substrait.ContractCheck.keys_polars_runs_exact
+#print axioms Substrait.ContractCheck.verified_spark_runs_exact
+#print axioms Substrait.ContractCheck.keys_spark_runs_exact
+#print axioms Substrait.ContractCheck.verified_duckdb_runs_exact
+#print axioms Substrait.ContractCheck.keys_duckdb_runs_exact
 #print axioms Substrait.Rel.keys_sound_allowed
 #print axioms Substrait.Rel.aeval_sound_allowed
 #print axioms Substrait.contract_sound_allowed_unkeyed
@@ -339,6 +345,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Measure.allowed_eq_of_ties
 #print axioms Substrait.map_eq_of_perm_of_pairwise
 #print axioms Substrait.ContractCheck.check_issues_sound
+#print axioms Substrait.ContractCheck.check_unmarked_issues_sound
 #print axioms Substrait.Rel.floatOpenSafeP_aggregate
 #print axioms Substrait.Engine.polars_sum_example
 #print axioms Substrait.SumOrder.near_tol
@@ -515,6 +522,13 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.contract_sound_allowed
 #print axioms Substrait.Rel.floatOpenSafe_of_closed
 #print axioms Substrait.contract_sound_allowed_closed
+#print axioms Substrait.Engine.duckdb_lowers
+#print axioms Substrait.Engine.polars_lowers
+#print axioms Substrait.Engine.spark_lowers
+#print axioms Substrait.Engine.LowersAs.of_same
+#print axioms Substrait.Engine.branchB_view
+#print axioms Substrait.Engine.exactRouteB_view
+#print axioms Substrait.ContractCheck.Request.exactRoute_of_printed
 #print axioms Substrait.Engine.duckdb_sound
 #print axioms Substrait.Rel.polars_sound
 #print axioms Substrait.Rel.spark_sound
@@ -524,6 +538,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Engine.contract_sound
 #print axioms Substrait.Engine.contract_sound_runs
 #print axioms Substrait.Engine.contract_sound_runs_near
+#print axioms Substrait.Engine.contract_sound_runs_class
 #print axioms Substrait.Engine.polars_soundRuns
 #print axioms Substrait.Engine.spark_soundRuns
 #print axioms Substrait.Engine.spark_sound_join
@@ -578,3 +593,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.tolerateSites_refines
 #print axioms Substrait.asofInner_refines
 #print axioms Substrait.asofLeft_refines
+-- A column of NULLs is written as the NULL (ruling 556).
+#print axioms Substrait.Rel.nullCols_sound
+#print axioms Substrait.Rel.evalI_fillNulls
+#print axioms Substrait.Rel.raises_fillNulls

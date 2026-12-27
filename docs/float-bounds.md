@@ -196,6 +196,13 @@ sequential sum. The bounds cost a few integer operations per measure.
   every relation's rows (`Rel.maxRows`, `Rel.maxRows_sound`). With a cap
   `n`, a `SUM` of doubles in `[lo, hi]` lies in `[min(lo, n·lo), max(hi, n·hi)]`
   rounded once.
+
+  Without a cap, `n` is 2⁶³ - 1, by the
+  [size hypothesis](portable-semantics.md#overrides). That range is too wide for
+  most postconditions, but it rules out an overflow to infinity:
+  `SUM(x) * 2` with `x` in `[-1000, 1000]` stays finite, and the report lists no
+  check for it. An engine's own sum has no proved end without a cap, so DuckDB,
+  Polars and Spark still check the product while the job runs.
 - The sequential sum's tolerances hold too. Take a cap `n ≤ 2³²` and an
   input interval `[lo, hi]` within `2⁴⁰⁰`. A `SUM` lies in
   `[min(lo, n·lo) − τ, max(hi, n·hi) + τ]` (`floatSumCR_mem`). An `AVG` lies
@@ -204,7 +211,7 @@ sequential sum. The bounds cost a few integer operations per measure.
   `floatAvgCR_mem`). The result
   rounded once lies inside these intervals, so the tolerances add nothing.
   `floatBound` (`Measure.abs`) is the bound above. It keeps the sign where
-  the values have no finite bound or a `SUM` has no cap (`signBound`).
+  the values have no finite bound or nothing bounds a `SUM`'s rows (`signBound`).
 - Casts carry these bounds on. A cast to an integer truncates both ends of
   the interval, so `CAST(AVG(cpu) AS BIGINT)` is in `[0, 100]`. A cast to a
   decimal rounds the ends. Both casts are monotone, and `verify` reports no
@@ -281,8 +288,8 @@ the bound the checker proves on that column (`ε`, below).
   The same holds for a projection that rounds, casts or compares such a
   double (`floor`, `round`, a cast to an integer, a decimal or text, `=`,
   ruling 275, [#1849](https://github.com/AlexanderNenninger/sverify/issues/1849)).
-  For example, `floor(x / 49.0)` is `0` on Polars, whose quotient by a
-  constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to
+  For example, a sum of doubles may land one ulp below `1` on one engine and
+  on `1` on another, and its `floor` is `0` or `1`. `CAST(SUM(x) AS BIGINT)` may round to
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
 
@@ -304,7 +311,14 @@ the bound the checker proves on that column (`ε`, below).
   `avg(x) * 1e7` with `x` up to 1e300 runs without the check, and `avg(x) * 1e8` keeps it
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
   route lists that check (`Route.kept_checks`), and a run may stop on it with
-  the verdict standing. The verdict and `Report.assumed` still speak of the
+  the verdict standing. It lists every other check at a limit of the engine
+  too: a sum past the largest double under an `AVG`, unless a range and a row
+  cap (`sv.max_rows`) rule it out, a sum of squared deviations past it under a
+  `VARIANCE` or `STDDEV`, a partial sum of the products of the deviations under a
+  `COVAR`, a `CORR` whose spreads leave the range above,
+  a subnormal divisor on Polars, a `QUANTILE_CONT` of more than 10^14 values on
+  DuckDB, and a decimal `SUM` whose partial sums leave 128 bits
+  ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` still speak of the
   portable semantics. A kept check writes every guard of its operation today,
   so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
   group, over 10 million rows in 100,000 groups, the run takes 1 % longer

@@ -85,7 +85,6 @@ class Raise:
         return f"raise {self.cls}"
 
 
-NULL = None
 I8, I16, I32, I64 = (2**7, 2**15, 2**31, 2**63)
 
 
@@ -1316,13 +1315,7 @@ def _list_index() -> list[Target]:
         return None if a is None or not 0 <= i < len(a) else a[i]
 
     def try_at(row: tuple, ansi: bool) -> Any:
-        a, i = row
-        if a is None:
-            return None
-        if i == 0:
-            return Raise("INVALID_INDEX_OF_ZERO")
-        v = element_at(row, False)
-        return v
+        return element_at(row, False)
 
     def size(row: tuple, ansi: bool) -> Any:
         a, _ = row
@@ -1719,10 +1712,6 @@ class Group:
     """One group's values, cut into the scan's slices (in input order)."""
 
     parts: list[list[Any]]
-
-    @property
-    def values(self) -> list[Any]:
-        return [v for p in self.parts for v in p]
 
 
 def _sum_double(parts: list[list[float | None]]) -> list[Any]:
@@ -2354,7 +2343,7 @@ def _expected_type(e: Expr, ansi: bool) -> str | None:
 
 def _lean(t: Target, e: Expr, rows: list[tuple]) -> list[Any] | None:
     """`Rel.eval`'s values of the DuckDB form on the rows (by position)."""
-    if e.duckdb is None or t.ibis is None or t.group:
+    if e.duckdb is None or t.ibis is None:
         return None
     import ibis
 
@@ -2383,7 +2372,7 @@ def _lean_same(a: Any, b: Any) -> bool:
     return a == b
 
 
-def _finding(stats: Stats, t: Target, e: Expr, setting: str, row: Any, got: Any, want: Any) -> None:
+def _finding(stats: Stats, e: Expr, setting: str, row: Any, got: Any, want: Any) -> None:
     if len([f for f in stats.findings if f["expr"] == e.name]) >= 5:
         return
     stats.findings.append({
@@ -2431,7 +2420,7 @@ def run_scalar(
                         stats.runs += 1
                         ok = [i for i, w in enumerate(want) if not isinstance(w, Raise)]
                         bad = [i for i, w in enumerate(want) if isinstance(w, Raise)]
-                        _batch(sp, t, e, ok, rows, want, stats, setting, ansi, lean)
+                        _batch(sp, e, ok, rows, want, stats, setting, ansi, lean)
                         for i in rng.sample(bad, min(sample, len(bad))):
                             got = sp.query(f"SELECT id, {e.spark} FROM t WHERE id = {i}")
                             g = got if isinstance(got, Raise) else got[0][0][1]
@@ -2441,12 +2430,12 @@ def run_scalar(
                             if _matches(e, g, want[i]):
                                 stats.agree += 1
                             else:
-                                _finding(stats, t, e, setting, rows[i], g, want[i])
+                                _finding(stats, e, setting, rows[i], g, want[i])
     finally:
         sp.drop()
 
 
-def _batch(sp: Spark, t: Target, e: Expr, ids: list[int], rows: list[tuple], want: list[Any],
+def _batch(sp: Spark, e: Expr, ids: list[int], rows: list[tuple], want: list[Any],
            stats: Stats, setting: str, ansi: bool, lean: list[Any] | None) -> None:  # fmt: skip
     if not ids:
         return
@@ -2456,7 +2445,7 @@ def _batch(sp: Spark, t: Target, e: Expr, ids: list[int], rows: list[tuple], wan
         if len(ids) == 1:
             stats.rows += 1
             stats.raised[got.cls] += 1
-            _finding(stats, t, e, setting, rows[ids[0]], got, want[ids[0]])
+            _finding(stats, e, setting, rows[ids[0]], got, want[ids[0]])
             return
         if sum(1 for f in stats.findings if f.get("expr") == e.name) >= 5:
             # Enough rows of this construct shown: count the rest as
@@ -2465,19 +2454,19 @@ def _batch(sp: Spark, t: Target, e: Expr, ids: list[int], rows: list[tuple], wan
             stats.raised[got.cls] += len(ids)
             return
         mid = len(ids) // 2
-        _batch(sp, t, e, ids[:mid], rows, want, stats, setting, ansi, lean)
-        _batch(sp, t, e, ids[mid:], rows, want, stats, setting, ansi, lean)
+        _batch(sp, e, ids[:mid], rows, want, stats, setting, ansi, lean)
+        _batch(sp, e, ids[mid:], rows, want, stats, setting, ansi, lean)
         return
     values, typ = got
     expected = _expected_type(e, ansi)
     if expected is not None and typ != expected:
-        _finding(stats, t, e, setting, "result type", typ, expected)
+        _finding(stats, e, setting, "result type", typ, expected)
     for i, v in values:
         stats.rows += 1
         if _matches(e, v, want[i]):
             stats.agree += 1
         else:
-            _finding(stats, t, e, setting, rows[i], v, want[i])
+            _finding(stats, e, setting, rows[i], v, want[i])
         if lean is not None and setting.startswith("ansi=true folded"):
             stats.lean_compared += 1
             if not _lean_same(v, lean[i]):
@@ -2510,7 +2499,7 @@ def run_grouped(sp: Spark, t: Target, rows: list[tuple], stats: Stats) -> None:
                         )
                         sp.settings(ansi, path, extra)
                         stats.runs += 1
-                        _group_batch(sp, t, e, sorted(groups), groups, want, stats, setting, ansi)
+                        _group_batch(sp, e, sorted(groups), groups, want, stats, setting, ansi)
     finally:
         sp.drop()
 
@@ -2536,14 +2525,14 @@ def _set_legacy(t: Target, legacy: bool) -> None:
                     st["legacy"] = legacy
 
 
-def _group_batch(sp: Spark, t: Target, e: Expr, keys: list, groups: dict, want: dict,
+def _group_batch(sp: Spark, e: Expr, keys: list, groups: dict, want: dict,
                  stats: Stats, setting: str, ansi: bool) -> None:  # fmt: skip
     if not keys:
         return
     expected_raise = [g for g in keys if all(isinstance(w, Raise) for w in want[g])]
     keys = [g for g in keys if g not in expected_raise] if len(keys) > 1 else keys
     for g in expected_raise[:3] if len(keys) != 1 or keys[0] not in expected_raise else []:
-        _group_batch(sp, t, e, [g], groups, want, stats, setting, ansi)
+        _group_batch(sp, e, [g], groups, want, stats, setting, ansi)
     if not keys:
         return
     where = f"g IN ({', '.join(map(str, keys))})"
@@ -2555,16 +2544,16 @@ def _group_batch(sp: Spark, t: Target, e: Expr, keys: list, groups: dict, want: 
             if any(_matches(e, got, w) for w in want[keys[0]]):
                 stats.agree += 1
             else:
-                _finding(stats, t, e, setting, groups[keys[0]], got, want[keys[0]])
+                _finding(stats, e, setting, groups[keys[0]], got, want[keys[0]])
             return
         mid = len(keys) // 2
-        _group_batch(sp, t, e, keys[:mid], groups, want, stats, setting, ansi)
-        _group_batch(sp, t, e, keys[mid:], groups, want, stats, setting, ansi)
+        _group_batch(sp, e, keys[:mid], groups, want, stats, setting, ansi)
+        _group_batch(sp, e, keys[mid:], groups, want, stats, setting, ansi)
         return
     values, typ = got
     expected = _expected_type(e, ansi)
     if expected is not None and typ != expected:
-        _finding(stats, t, e, setting, "result type", typ, expected)
+        _finding(stats, e, setting, "result type", typ, expected)
     for g, v in values:
         stats.rows += 1
         w = want[g]
@@ -2572,7 +2561,7 @@ def _group_batch(sp: Spark, t: Target, e: Expr, keys: list, groups: dict, want: 
         if ok:
             stats.agree += 1
         else:
-            _finding(stats, t, e, setting, groups[g], v, w)
+            _finding(stats, e, setting, groups[g], v, w)
 
 
 def run(
@@ -2580,7 +2569,7 @@ def run(
     n_rows: int,
     seed: int,
     sample: int,
-    save: Callable[[dict], None] | None = None,
+    save: Callable[[dict], None],
 ) -> dict[str, Any]:
     import pyspark
 
@@ -2625,8 +2614,7 @@ def run(
                     "seconds": round(time.monotonic() - t0, 1),
                     "note": t.note,
                 }
-                if save is not None:
-                    save(out)
+                save(out)
                 print(f"  {stats.agree}/{stats.rows} agree, {len(stats.findings)} finding(s), "
                       f"Rel.eval differs on {stats.lean_differs}/{stats.lean_compared}", flush=True)  # fmt: skip
         jvm: Any = sp.spark._jvm
@@ -2649,7 +2637,6 @@ def dry(names: Sequence[str], n_rows: int, seed: int) -> list[str]:
     errors = []
     for name in names:
         for k, t in enumerate(targets()[name]):
-            rows = [t.rows(random.Random(f"{seed}:{name}:{k}")) for _ in range(1)]
             rng = random.Random(f"{seed}:{name}:{k}")
             rows = [t.rows(rng) for _ in range(n_rows)]
             for e in t.exprs:

@@ -172,7 +172,7 @@ def test_a_record_of_0_11_stops_once_at_a_rolled_back_source(lake, kept, tmp_pat
     were rolled back look the same. Written by this release, the sink follows
     its source as ruling 515 has it."""
     pytest.importorskip("deltalake")
-    from sverify import nodes
+    from sverify import _meta
     from sverify.io import DeltaSink, DeltaSource
 
     cat, _node = lake
@@ -181,11 +181,13 @@ def test_a_record_of_0_11_stops_once_at_a_rolled_back_source(lake, kept, tmp_pat
     def delta():
         return paid(IcebergSource(cat, ORDERS, name="orders")).write(DeltaSink(path))
 
-    delta().refresh()
+    with monkeypatch.context() as patch:
+        if kept:
+            patch.setattr(_meta, "VERSION", "0.11.0")
+        delta().refresh()
     rollback(cat, 2)  # ids 1-3
     if kept:
-        monkeypatch.setattr(nodes, "_before_retention", lambda stored: stored.retention is None)
-        with pytest.raises(ValueError, match="and orders is at v2. Nothing was written"):
+        with pytest.raises(ValueError, match=r"and orders is at v2\). Nothing was written"):
             delta().refresh()
     else:
         delta().refresh()
@@ -242,3 +244,14 @@ def test_a_refresh_pinned_back_is_refused_where_the_table_holds_its_version(lake
     rollback(cat, 2)
     pipe.refresh(until={"orders": 2})
     assert pipe.versions["orders"] == 2
+
+
+def test_recreated_behind_the_same_source_object(lake):
+    """A new node over the source object that read the old table sees that the
+    table is another one (G2, #5697): the object's cache of ids is not asked."""
+    cat, _node = lake
+    source = IcebergSource(cat, ORDERS, name="orders")
+    paid(source).write(IcebergSink(cat, SINK)).refresh()
+    recreate(cat, [10, 11])
+    paid(source).write(IcebergSink(cat, SINK)).refresh()
+    assert ids(cat) == [10, 11]

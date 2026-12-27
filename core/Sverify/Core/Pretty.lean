@@ -52,7 +52,7 @@ def UnFn.render : UnFn → String
   | .dateTime => "DATE_TIMESTAMP" | .epochUs => "EPOCH_US"
   | .strftime fmt => s!"STRFTIME_{fmt.quote}" | .bucket k o => s!"BUCKET_{k}_{o}"
   | .decimal p s => s!"DECIMAL_{p}_{s}" | .dkind p s => s!"AS_DECIMAL_{p}_{s}" | .dround k => s!"DROUND_{k}" | .dtrunc k => s!"DTRUNC_{k}"
-  | .ftod s => s!"TO_DECIMAL_{s}" | .dtof s => s!"DECIMAL_TO_DOUBLE_{s}"
+  | .ftod p s => s!"TO_DECIMAL_{p}_{s}" | .dtof s => s!"DECIMAL_TO_DOUBLE_{s}"
   | .structField i => s!"FIELD_{i}" | .listElement off => s!"ELEMENT_{off}"
   | .raise msg => s!"RAISE_{msg.quote}"
   | .fit m w => s!"{m.name}{w.bits}"

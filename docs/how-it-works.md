@@ -464,7 +464,7 @@ The parser checks the argument kinds a signature names.
 Plans come from the Ibis producer or sverify's SQL lift. They run on DuckDB
 (the default), [Polars](https://pola.rs) or Spark
 ([the engines](stability.md#engines)). You pick one with `engine="polars"`
-on `node.refresh`, `sv.connect` or `sverify.engines.run(con, plan, "polars")`.
+on `node.refresh`, `sv.connect` or `sverify.engines.run(con, node.internal_plan, "polars")`.
 The tables stay in `con` and are handed to the engine as Arrow. Contracts
 take `engine=` for their runtime checks on data too:
 

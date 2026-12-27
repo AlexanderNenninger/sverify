@@ -61,7 +61,7 @@ def classify(exc: BaseException) -> tuple[str, str, str | None]:
     return "stuck", "a refresh after the fault succeeds", where(exc.__traceback__)
 
 
-def record(item: Any, report: Any, call: Any, scenario: dict[str, Any]) -> dict[str, Any]:
+def record(item: Any, call: Any, scenario: dict[str, Any]) -> dict[str, Any]:
     from sverify_dev import chaos
 
     out: dict[str, Any] = {

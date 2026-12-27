@@ -29,7 +29,6 @@ T = pa.table(
         "s": pa.array(STRUCTS, S),
     }
 )
-ROWS = {"t": [tuple(r.values()) for r in T.to_pylist()]}
 
 
 @pytest.fixture(scope="module")

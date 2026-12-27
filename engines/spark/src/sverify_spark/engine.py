@@ -34,7 +34,7 @@ import pyarrow as pa
 from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF, setting_of
+from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
 
 try:
     import pyspark  # noqa: F401
@@ -118,13 +118,6 @@ def check_pinned(spark: Any) -> None:
             f"({'; '.join(off)}): stop the session this process started, or pass one "
             "configured with sverify_spark.dialect.SPARK_CONF"
         )
-
-
-#: Why Spark refuses a column of nanosecond timestamps (D61).
-NANOS = (
-    "nanosecond timestamps are not supported on Spark, which holds microseconds only "
-    "(spark-timestamp-precision); cast the column to microseconds, or run on DuckDB or Polars"
-)
 
 
 def spark_type(t: pa.DataType) -> str:
@@ -424,17 +417,18 @@ def _start(
 
 def check_session(spark: Any) -> None:
     """Refuse a run on a session whose settings the written SQL assumes
-    otherwise (`SETTINGS`, the ones every plan relies on): `run` and `run_df`
+    otherwise (its profile's, the ones every plan relies on): `run` and `run_df`
     take any session, where a report's run checked only its own (#4492, Y10).
 
     Raises:
         EngineSettingsError: A setting differs; the message says how to restore it.
     """
+    from sverify.engines.plan import settings_of
     from sverify.errors import EngineSettingsError
-    from sverify_spark import SETTINGS, _read_settings, _restore
+    from sverify_spark import _read_settings, _restore
 
     # The settings every plan relies on (`Setting.options` empty).
-    needed = [s for s in SETTINGS if s.action == "refuse" and not s.options]
+    needed = [s for s in settings_of("spark") if s.action == "refuse" and not s.options]
     found = _read_settings([s.name for s in needed], spark)
     off = []
     for s in needed:
@@ -480,9 +474,9 @@ def check_time_type(plan: str | dict, spark: Any) -> None:
 
 
 def _condition(e: BaseException) -> str | None:
-    """The error condition of a Spark exception (`getCondition`, `getErrorClass`
-    before PySpark 4), None for an exception without one."""
-    get = getattr(e, "getCondition", None) or getattr(e, "getErrorClass", None)
+    """The error condition of a Spark exception (`getCondition`), None for an
+    exception without one."""
+    get = getattr(e, "getCondition", None)
     return get() if get is not None else None
 
 

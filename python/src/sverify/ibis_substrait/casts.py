@@ -12,7 +12,7 @@ from typing import Any, cast
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
-from sverify.ibis_substrait._base import Exprs, register, same_type
+from sverify.ibis_substrait._base import Exprs, exact, register, same_type
 from sverify.ibis_substrait.temporal import from_unix, wall_clock
 from sverify.plan_json import Json, Unsupported, call, cast_json, literal
 
@@ -115,17 +115,20 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     if isinstance(to, dt.Timestamp) and to.scale in (0, 3):
         narrow = "second" if to.scale == 0 else "millisecond"
         to = to.copy(scale=6)
-    if same_type(op.arg.dtype, to):
+    if (
+        (to.is_float64() or isinstance(op.arg, ops.Literal) or exact(op.arg).is_float32())
+        and to.is_floating()
+        and op.arg.dtype.is_floating()
+        and not try_
+    ):
+        # A constant from the text Ibis writes, and no cast of a float32 to itself.
+        j = x(op.arg, to)
+    elif same_type(op.arg.dtype, to):
         j = x(op.arg)
     elif from_string := _from_varchar(x, op, try_, to):
         j = from_string
     elif from_seconds := _from_seconds(x, op, try_, to):
         j = from_seconds
-    elif op.arg.dtype.is_floating() and to.is_integer() and not same_type(to, dt.int64):
-        # The checker converts a double to a BIGINT only: to a narrower
-        # integer through it, each step checked (#4345).
-        wide = cast_json(x(op.arg), dt.int64, or_null=try_)
-        j = cast_json(wide, to, or_null=try_)
     else:
         j = cast_json(_instant_to_calendar(x, op)(op.arg), to, or_null=try_)
     return j if narrow is None else call("date_trunc", [literal(narrow, dt.string), j])
@@ -180,6 +183,8 @@ def _typeof(x: Exprs, op: Any) -> Json:
             construct="function typeof",
         )
     t = cast("dt.DataType", column.dtype)
+    if t.is_floating():
+        t = exact(column)
     # A second or millisecond column is read as microseconds (D61): its type
     # in the run is TIMESTAMP, which the declared type's name does not say.
     name = None if isinstance(t, dt.Timestamp) and t.scale in (0, 3) else duckdb_type_name(t)

@@ -8,7 +8,7 @@ it:
 
 with EXTRA one of:
 
-    base         sverify alone: no DuckDB, no engine
+    base         sverify alone: no engine package
     duckdb       sverify[duckdb]
     polars       sverify[polars] (brings DuckDB)
     spark        sverify[spark] (brings DuckDB)
@@ -20,8 +20,8 @@ with EXTRA one of:
 Each checks the engines sverify finds (`sverify.engines`), that every
 installed sverify distribution is at sverify's version, a `verify` of a small
 plan, and a run of it on each installed engine against DuckDB's rows. The
-base install verifies and writes SQL with no DuckDB, and a run names the
-extra; the light Spark install writes Spark SQL and refuses a run, naming
+base install verifies an Ibis expression, and a SQL query, SQL text and a run
+name the extra; the light Spark install writes Spark SQL and refuses a run, naming
 the extra.
 """
 
@@ -102,34 +102,44 @@ def check(engines: set[str], absent: tuple[str, ...] = (), local: str = "duckdb"
 
 
 def base() -> None:
-    """sverify alone: no engine runs plans and DuckDB is not installed, a
-    plan verifies and is written as SQL, and a run names the extra."""
+    """sverify alone: no engine package is installed, an Ibis expression
+    verifies, and reading SQL, writing it and a run each name the extra
+    (#3396)."""
     from sverify.engines import plugins
 
+    engines = [d for d in pinned() if d != "sverify-dbt"]
+    assert not engines, f"the base brought {engines}"
     assert importlib.util.find_spec("duckdb") is None, "duckdb is installed in the base"
     import ibis
 
     import sverify as sv
+    from sverify.errors import EngineMissingError
 
     t = ibis.table({"a": "int64"}, name="t")
     report = sv.verify(
         t.filter(t.a > 2), requires={"t": [sv.unique("a")]}, ensures=[sv.unique("a")]
     )
     assert report.verdict == "proved", report
-    assert "SELECT" in report.to_sql("duckdb").upper()
     assert not [e for e, p in plugins().items() if p.runner and p.runner.local]
-    try:
-        sv.connect()
-    except ValueError as e:
-        assert "sverify[duckdb]" in str(e), e
-    else:
-        raise AssertionError("a connection without an engine did not refuse")
-    print(f"engines {sorted(plugins())}; verified and wrote SQL; pinned {pinned()}")
+    needs_an_engine: dict[str, Callable[[], object]] = {
+        "a SQL query": lambda: sv.verify("SELECT a FROM t WHERE a > 2", tables={"t": t}),
+        "a SQL condition": lambda: sv.verify(t, requires={"t": ["a > 2"]}, ensures=["a > 1"]),
+        "SQL text": lambda: report.to_sql("duckdb"),
+        "a connection": sv.connect,
+    }
+    for what, call in needs_an_engine.items():
+        try:
+            call()
+        except EngineMissingError as e:
+            assert "sverify[duckdb]" in str(e), e
+        else:
+            raise AssertionError(f"{what} without an engine did not refuse")
+    print(f"engines {sorted(plugins())}; verified; pinned {pinned()}")
 
 
 def spark_light() -> None:
-    """sverify-spark without PySpark: it writes Spark SQL, and a run on Spark
-    names the extra that brings PySpark."""
+    """sverify-spark without PySpark: it reads and writes Spark SQL, and a run
+    on Spark names the extra that brings PySpark."""
     check({"duckdb"}, absent=("pyspark",))
     from sverify.engines import plugins
 
@@ -188,10 +198,6 @@ def _iceberg(tmp: str) -> None:
     assert IcebergSource(catalog, "n.t").schema().names == ["a"]
 
 
-def _flight(tmp: str) -> None:
-    import sverify.io.flight  # noqa: F401 - its import needs pyarrow.flight
-
-
 def _testing(tmp: str) -> None:
     import pyarrow as pa
     from ibis import _
@@ -243,7 +249,6 @@ def _secrets(*modules: str) -> Callable[[str], None]:
 EXTRAS: dict[str, Callable[[str], None]] = {
     "delta": _delta,
     "iceberg": _iceberg,
-    "flight": _flight,
     "testing": _testing,
     "odcs": _odcs,
     "openlineage": _openlineage,

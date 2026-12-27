@@ -17,7 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -30,13 +30,12 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _plan_read, _stages
+from sverify import _checker, _context, _engines, _plan_read, _plugins, _stages, _support
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
     PROTOCOL,
     CheckerVersionError,
-    _checker_file,
     _options,
     _run_checker,
     checker_build,
@@ -48,7 +47,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
-from sverify._scan import Native, Resident, Scan
+from sverify._scan import Native, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
@@ -59,12 +58,19 @@ Engine = str
 `"duckdb"`, `"polars"`, `"spark"`, and any installed one. A `Connection` runs
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
-ENGINES: tuple[Engine, ...] = _engines.LOCAL
+ENGINES: tuple[Engine, ...]
 """The engines a `Connection` runs plans on: every installed plugin whose
 runner is local, such as `"duckdb"` and `"polars"` with their extras; the
 default is the one whose plugin says it is. Loop over it to run a plan on
 each, as the tests do.
 `sverify.engines.run` also takes `"spark"` or a Spark session."""
+
+
+def __getattr__(name: str) -> Any:
+    # Read when it is used: importing this module loads no engine (#6018).
+    if name == "ENGINES":
+        return _engines.LOCAL
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class _NoBackend:
@@ -115,7 +121,7 @@ class _Refusal:
 
 class _Arrow(MutableMapping[str, pa.Table]):
     """`Connection._arrow`: the connection's tables as Arrow tables. A table
-    DuckDB reads where it is (a `Scan` or `Resident`) is read into Arrow
+    DuckDB reads where it is (`Native`) is read into Arrow
     when it is first looked up here, and is held as that Arrow table from
     then on."""
 
@@ -160,7 +166,7 @@ class Connection:
       `get(name)` is the table as given, the input of every engine, and
       `rows(name)` its rows. A table may instead be one DuckDB reads where
       it is: a table format's files (`Scan`), or a table DuckDB holds, such
-      as a view's state (`Resident`).
+      as a view's state.
     * `table(name)` is an Ibis table bound to it, through an Ibis DuckDB
       backend that views the Arrow tables. Contracts find a table's data
       and metadata through it, and Ibis's own `execute` works on it;
@@ -180,12 +186,10 @@ class Connection:
     """
 
     def __init__(self, engine: Engine | None = None):
-        from sverify import _plugins
-
         plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
-                f"unknown engine {engine!r}; expected one of {ENGINES}"
+                f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
@@ -285,7 +289,7 @@ class Connection:
 
     def get(self, name: str) -> pa.Table | Native:
         """Table `name` as it is held: an Arrow table, or a table DuckDB
-        reads where it is (`Scan`, `Resident`)."""
+        reads where it is (`Native`)."""
         return self._tables[name]
 
     def schema(self, name: str) -> pa.Schema:
@@ -303,10 +307,12 @@ class Connection:
         Args:
             name: The table's name.
             table: Its contents, or a table DuckDB reads where it is (a
-                `Scan` of files, a `Resident` table), which the Ibis backend
+                `Scan` of files, a table it holds), which the Ibis backend
                 views.
 
-        A table the checks refuse leaves the one already under `name` as it was.
+        A table the checks refuse leaves the one already under `name` as it was,
+        and so does an interrupt: the connection holds one of the two at every
+        moment (#6151).
         """
         if isinstance(table, Native):
             _refuse_coarse_timestamps(table.schema)
@@ -319,16 +325,27 @@ class Connection:
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
         old = self._tables.get(name)
-        self.drop(name)
+        try:
+            self._replace(name, table, tables, calendar)
+        except BaseException:
+            if old is None:
+                self.drop(name)
+            else:
+                self._tables[name] = old
+                self._replace(name, old, tables, ())  # it passed the checks before
+            raise
+
+    def _replace(
+        self, name: str, table: pa.Table | Native, tables: Any, calendar: Sequence[tuple[str, str]]
+    ) -> None:
+        """Hold `table` as `name`, here and in Ibis's `tables`, where the
+        engine checks the rows of its `calendar` columns."""
+        self._facts.pop(name, None)
+        if tables is not None and name in self._tables:
+            tables.drop(name)
         self._tables[name] = table
         if tables is not None:
-            try:
-                tables.put(name, table, calendar)  # the engine checks those columns' rows
-            except BaseException:
-                self.drop(name)
-                if old is not None:
-                    self.put(name, old)  # it passed these checks before
-                raise
+            tables.put(name, table, calendar)
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
@@ -339,7 +356,7 @@ class Connection:
             self._ibis_tables.drop(name)
 
 
-#: `Connection._ibis_tables` before the store is asked.
+#: `Connection._ibis_tables` before the store is asked, and a plan not in `_REFUSALS`.
 _UNASKED: Any = object()
 
 
@@ -437,14 +454,13 @@ def lift_sql_plan(
     query: str,
     schemas: Mapping[str, ibis.Schema],
     semantics: str = "portable",
-    dialect: str = SQL_DIALECT,
 ) -> Lifted:
-    """The lift of `query` (`sverify.engines.Lifted`) by the installed
-    front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
+    """The lift of `query` (`sverify.engines.Lifted`) by DuckDB's installed
+    front-end, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`EnginePlugin.sql`)."""
-    return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
+    return lift_sql(SQL_DIALECT, query, tables_read_of(query, schemas, SQL_DIALECT), semantics)
 
 
 def tables_read_of[T](query: str, tables: Mapping[str, T], dialect: str) -> dict[str, T]:
@@ -495,11 +511,11 @@ class NotIncrementalError(SverifyError):
     """The plan is outside the fragment with verified delta rules.
 
     Raised by `sverify.engines.plan.delta_plans` for a plan with an operator
-    without a delta rule (a left join, aggregate, window, `DISTINCT` or
-    `LIMIT`). A node over such a plan is recomputed and diffed instead, so
-    refreshing it does not raise this. (A view that ends in `COUNT` and `SUM`
-    per group, or in `DISTINCT`, is maintained from a state per group,
-    `sverify._linear`.) The message is the checker's reason.
+    without a delta rule (a left, semi or anti join, an aggregate, a window,
+    `DISTINCT`, `LIMIT` or `UNNEST`). A node over such a plan is maintained
+    from a state per group or key where sverify keeps one (`sverify._linear`,
+    `sverify._semi`), and recomputed otherwise, so refreshing it does not
+    raise this. The message is the checker's reason.
     """
 
     code = "not_incremental"
@@ -612,7 +628,8 @@ def stated_plan(plan_json: str) -> str:
     (`Rel.writeSorts`: an open key's placement as the portable semantics reads it,
     `NULLS_LAST`, D8, and a clustered key sorted in its direction), which
     rewrites nothing else and has none of `--write`'s gates, so a plan a writer
-    ran before is not refused. The front ends state every placement, and the
+    ran before is not refused. It reads `plan_json` in the written form
+    (`written_plan`). The front ends state every placement, and the
     checker writes every plan it hands an engine stated, so only a plan built
     by hand takes the call. Each public path to a writer (`run_plan`,
     `run_guard_free`, `sverify.engines.plan.to_sql`, `Node.to_sql`, the
@@ -689,7 +706,9 @@ def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
     of `engine`'s profile written into it and every sort key's NULL placement
     stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
-    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
+    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). `plan_json` is in the checker's
+    written form (`written_plan`), where arithmetic without a type is 64-bit (#5543).
+    Where the engine's table
     allows an aggregate a behaviour the portable semantics does not, at an option the
     shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
     computes the portable profile's value itself, so the writer renders the native
@@ -728,7 +747,8 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
     (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
-    engine without a `Dialect` refuses as its runner translates the plan,
+    engine without a `Dialect` is asked for the functions its plugin declares
+    (`_support.check`), and refuses the rest as its runner translates the plan,
     which is what its route asked (`writer_refusal`).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
@@ -739,15 +759,15 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
-    from sverify._plugins import EnginePlugin
     from sverify.sql.core._base import WriterUnsupported
 
-    if isinstance(dialect, EnginePlugin):
-        dialect = dialect.dialect() if dialect.dialect is not None else None
+    runner = None
+    if isinstance(dialect, _plugins.EnginePlugin):
+        runner, dialect = dialect.engine, _plugins.writes(dialect)
     out, dialect = _engine_form(plan_json, dialect, stated=stated)
-    if dialect is not None and (
-        reason := _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
-    ):
+    if dialect is None and runner is not None and _ask_functions(runner, out):
+        _support.check(json.loads(out), runner, UnsupportedError)  # raises it with its hint
+    if dialect is not None and (reason := _ask_dialect(dialect, out)):
         raise WriterUnsupported(
             reason, hint="verify the plan for another engine, or rewrite the step it refuses"
         )
@@ -772,35 +792,48 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
     dialect is asked as `writer_plan` asks it, so the run that follows asks
     nothing more; an engine without one through `Runner.refuse_plan`, over
     empty tables of the types the plan declares, where they are known."""
-    from sverify._plugins import EnginePlugin
     from sverify._run_schema import empty_inputs
 
     dialect = target
-    if isinstance(target, EnginePlugin):
+    if isinstance(target, _plugins.EnginePlugin):
         if target.dialect is None:
             refuse = target.runner.refuse_plan if target.runner is not None else None
             if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
                 return None
             return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
-        dialect = target.dialect()
+        dialect = _plugins.writes(target)
     out, dialect = _engine_form(plan_json, dialect)
-    return _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+    return _ask_dialect(dialect, out)
 
 
-#: Each engine's answer for a plan it was asked about, keyed by its
-#: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
+def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
+    """`_ask` of `Dialect.refuse_plan`. The dialect is in the key: two of one
+    class and name may differ in a field that the hook reads (#6022)."""
+    asked = (type(dialect).refuse_plan, dialect)
+    return _ask(asked, dialect.name, plan_json, dialect.refuse_plan)
+
+
+def _ask_functions(engine: str, plan_json: str) -> str | None:
+    """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
+    without a dialect; a SQL writer asks for its own (#6021)."""
+    record = _plugins.plugins()[engine]
+    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
+    return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
+
+
+#: Each engine's answer for a plan it was asked about, keyed by what was
+#: asked, its name and the plan's bytes (ruling 482, F2): a run of the
 #: plan the route checked, or of the same plan again, writes nothing more to
 #: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
-_UNASKED: Any = object()
 
 
-def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
+def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
     """The reason the engine refuses the plan it is to write or run (`refuse`,
     a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
-    key = (key_fn, name, plan_json)
+    key = (asked, name, plan_json)
     # Read in one step: another thread may clear the answers (`run_sharded`).
     known = _REFUSALS.get(key, _UNASKED)
     if known is not _UNASKED:
@@ -831,6 +864,11 @@ def written_plan(plan_json: str) -> str:
     """The plan as Lean parsed it, written back out from its `Rel`
     (`substrait-check --write`; the golden tests check this round trip), once
     the checker has found it well-formed.
+
+    `plan_json` is a front end's plan. A plan the checker returned (a check of a
+    report, this function's own result) is in the written form already: written
+    again, its 64-bit arithmetic over narrow columns would be checked at their
+    width (#5559).
 
     This is the form `sverify.engines.run` and `sverify.engines.plan.to_sql`
     take, and what a node's `plan` holds.
@@ -866,7 +904,10 @@ def run_plan(
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
-    connection's), over the tables of `con`. `"spark"` runs it
+    connection's), over the tables of `con`. Any other plan is read as if it were in
+    that form, so narrow integer arithmetic without an output type isn't checked.
+    A report's `internal_plan` is such a plan: use `Report.run`, or pass it through
+    `written_plan` first. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
     registers (`sverify.engines`, `Runner.run`) runs by its name,
@@ -884,7 +925,7 @@ def run_plan(
 
     Args:
         con: The connection whose tables the plan reads.
-        plan: A plan in Lean's written form (a node's `plan`, or
+        plan: A plan in Lean's written form (a node's `internal_plan`, or
             `sverify.engines.plan.written_plan`'s output).
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.
@@ -952,7 +993,7 @@ def run_plan(
         tie_free=tie_free,
         credentials=credentials,
     )
-    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
+    return cast(pa.Table, out)  # a table the engine holds only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.
@@ -1013,7 +1054,7 @@ def _run_plan(
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
     issue_free: bool = False,
-) -> pa.Table | Resident:
+) -> pa.Table | Native:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
     a `"marks_theorem"` for (ruling 223), whose runner takes the keyword.
@@ -1022,14 +1063,12 @@ def _run_plan(
     `"multiset"` where the result needs no ordinal (`Report._run_rows`), and
     an incremental view where its lens doesn't read the order
     (`IncrementalView.lens_rows`)."""
-    from sverify import _plugins
-
-    engine = engine or con.engine
+    engine = con.engine if engine is None else engine
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
         raise _engines.not_installed(engine) or ValueError(
-            f"unknown engine {engine!r}; expected one of {ENGINES}"
+            f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
         )
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
@@ -1094,9 +1133,7 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    from sverify import _plugins
-
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     runner = plugin.runner if plugin is not None else None
     run = runner.run_tables if runner is not None else None
     covers = (
@@ -1115,9 +1152,7 @@ def run_guard_free(
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
-def _as_read(
-    con: Connection, names: Iterable[str], runner: Any, session: Any = None
-) -> dict[str, pa.Table | Native]:
+def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
     """Each table `names` names as the engine reads it (`Runner.read_route`):
     the connection's `Native` table where it reads that natively, an Arrow
     table otherwise. `con._arrow` alone would read a native one into Arrow,
@@ -1125,14 +1160,37 @@ def _as_read(
     read = runner.read_route if runner is not None else None
 
     def native(t: str) -> bool:
-        return read is not None and read(con, t, session)[0] == "native"
+        return read is not None and read(con, t, None)[0] == "native"
 
     return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
 
+def read_raw[T](backend: Any, sql: str, read: Callable[[Any], T]) -> T:
+    """What `read` makes of the result of `sql`, run on an Ibis backend; it reads
+    every row. Stopped before that, as by an interrupt, the result is given up:
+    DuckDB refuses every `register` on a connection with one left open (#6151)."""
+    try:
+        return read(backend.raw_sql(sql))
+    except BaseException:
+        # Some of Ibis's backends have no `con`, and only DuckDB's has an `abort`.
+        if (abort := getattr(getattr(backend, "con", None), "abort", None)) is not None:
+            abort()
+        raise
+
+
+def raw_rows(backend: Any, sql: str) -> list[dict[str, Any]]:
+    """The rows of `sql` on an Ibis backend (`read_raw`), by column name."""
+
+    def read(cur: Any) -> list[dict[str, Any]]:
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+    return read_raw(backend, sql, read)
+
+
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     """Register (or replace) an in-memory table, or one DuckDB reads where
-    it is (`Scan`, `Resident`)."""
+    it is (`Native`)."""
     con.put(name, table)
 
 
@@ -1370,7 +1428,7 @@ def plain_schema(schema: pa.Schema) -> pa.Schema:
     """`schema` with large and view strings as plain `string`: the type the
     plans name (Substrait has one string type). Table formats such as Iceberg read
     strings as `large_string`."""
-    plain = (pa.types.is_large_string, getattr(pa.types, "is_string_view", lambda _: False))
+    plain = (pa.types.is_large_string, pa.types.is_string_view)
     fields = [f.with_type(pa.string()) if any(p(f.type) for p in plain) else f for f in schema]
     return pa.schema(fields, metadata=schema.metadata)
 

@@ -187,10 +187,10 @@ def test_to_sql_takes_deterministic_and_a_plan_string(tmp_path) -> None:
     orders = make_orders(tmp_path / "orders", [(1, "ada", 5)])
     node = paid(orders)
     plan = _quiet(lambda: node.internal_plan)
-    text = _quiet(to_sql, plan, "snowflake", deterministic=True)
-    assert text == _quiet(to_sql, json.loads(plan), "snowflake", deterministic=True)
+    text = _quiet(to_sql, plan, "spark", deterministic=True)
+    assert text == _quiet(to_sql, json.loads(plan), "spark", deterministic=True)
     with pytest.raises(TypeError, match="tie_free"):
-        to_sql(plan, "snowflake", tie_free=True)  # type: ignore[call-arg]
+        to_sql(plan, "spark", tie_free=True)  # type: ignore[call-arg]
 
 
 def test_node_plan_is_internal_plan(tmp_path) -> None:
@@ -241,7 +241,7 @@ def test_a_refresh_report_is_headed_by_transform_and_sink(tmp_path) -> None:
     assert out["daily"].heading == "daily_revenue → daily"
 
 
-def test_a_summary_says_changes_from(tmp_path) -> None:
+def test_a_summary_says_changes_from() -> None:
     src = StaticSource(pa.table({"k": [1], "amount": [3]}), name="payments")
 
     @sv.transform(requires={"payments": [_.amount >= 0, _.amount < 1_000]})

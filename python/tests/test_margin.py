@@ -8,6 +8,7 @@ plan of its own; `Report.run` runs it on the engine first and raises if it
 flags a group, or, with `on_inferred="warn"`, warns and counts them.
 """
 
+import copy
 import json
 import warnings
 
@@ -20,6 +21,7 @@ from ibis import _
 import sverify as sv
 from sverify import _plugins
 from sverify.engine import run_plan, written_plan
+from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify.errors import InferredWarning, PreconditionError
 
 ORDERS = ibis.table({"customer_id": "int64", "amount": "float64"}, name="orders")
@@ -91,6 +93,20 @@ def test_far_groups_pass_and_a_near_one_is_refused(having, engine):
     near = _con([1, 1, 2], [500.0, 500.0, 5000.0])
     with pytest.raises(PreconditionError, match=r"1 group\(s\) have total within its bound"):
         r.run(near, engine)
+
+
+def test_a_check_that_names_one_engine_runs_there_alone(having, install_plugins):
+    """A check that a loaded engine alone needs names it alone (ruling 547): a run on DuckDB skips
+    it, and one on that engine makes it. DuckDB computes for the engine here."""
+    install_plugins(("mydb", EnginePlugin(engine="mydb", built_for=PLUGIN_API)))
+    [check] = having._margin_checks
+    r = copy.copy(having)
+    r._margin_checks = [check | {"engines": {"mydb": check["engines"]["duckdb"]}}]
+    near = _con([1, 1, 2], [500.0, 500.0, 5000.0])
+    r.run(near, "duckdb")
+    assert r._check_margins(near, "duckdb", "duckdb") == 0
+    with pytest.raises(PreconditionError, match=r"1 group\(s\) have total within its bound"):
+        r._check_margins(near, "duckdb", "mydb")
 
 
 def test_warn_keeps_the_flagged_groups_and_counts_them(having_warn):
@@ -271,7 +287,7 @@ def test_duckdb_writes_both_statements_with_the_ordinal_and_neither_warns():
     from sverify_duckdb.dialect import DUCKDB
 
     r = _open_site("duckdb")
-    plan = json.loads(written_plan(json.dumps(r._margin_checks[0]["plan"])))
+    plan = r._margin_checks[0]["plan"]
     assert "rowid" in to_sql(plan, DUCKDB)
     con = _con([1, 1, 2, 2, 3], [10.0, 20.0, 30.0, 40.0, 50.0])
     with warnings.catch_warnings():

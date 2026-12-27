@@ -27,7 +27,7 @@ import pyarrow as pa
 import sqlglot as sg
 from ibis.common.deferred import Deferred
 
-from sverify import _engines
+from sverify import _checker, _engines, _plugins
 from sverify._plugins import SQL_DIALECT, lift_sql, sql_front_end
 from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
@@ -175,7 +175,7 @@ class Stated:
         tree = tree.transform(
             lambda n: sg.exp.column(n.name) if isinstance(n, sg.exp.Column) else n
         )
-        self.__name__ = tree.sql("duckdb")
+        self.__name__ = tree.sql(SQL_DIALECT)
 
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         mapping = {p: table[c].op() for p, c in self._columns.items()}
@@ -403,8 +403,8 @@ def of_ibis(
     the context on every engine and under every `semantics` (ruling 434, E1).
     `ibis.now()` and `ibis.today()` stay as they are under a `semantics`, or
     with tables of a backend, whose engine has no fact for them
-    (`Profile.context_fact`): the producer then refuses them, as before.
-    Where the engine's plugin sets `context_refused` (Polars) it refuses them
+    (`_checker.EngineEntry.context_fact`): the producer then refuses them, as before.
+    Where a fact of the engine refuses them (`context_refused`, Polars) it refuses them
     itself, citing the engine fact.
 
     Ibis writes `now()` as a `timestamp` without a zone (DuckDB's
@@ -417,7 +417,7 @@ def of_ibis(
             and from Ibis, or from SQL of two dialects; or it reads a
             parameter beside a SQL step that reads the context.
         ProducerUnsupported: `expr` reads `now()` or `today()` under the
-            semantics of an engine whose plugin sets `context_refused`
+            semantics of an engine whose fact refuses them (`context_refused`)
             (Polars), or from tables bound to it; or a parameter of a type
             the context cannot hold.
     """
@@ -481,24 +481,24 @@ def _clock(expr: ir.Table, found: Sequence[Any], semantics: str) -> dict[str, An
     (ruling 386, K4).
 
     Raises:
-        ProducerUnsupported: The engine's plugin sets `context_refused`.
+        ProducerUnsupported: An engine fact refuses it (`EngineEntry.context_refused`).
+        EngineMissingError: As `_checker.engine_entry`.
     """
     backend = _backend(expr)
-    if fact := _engines.CONTEXT_REFUSED.get(semantics) or (
-        backend and _engines.CONTEXT_REFUSED.get(backend)
-    ):
+    # The portable semantics (no plugin) reads it too; an engine only with its fact.
+    named = [semantics] if backend is None else [semantics, _engines.BACKENDS.get(backend)]
+    plugins = [_plugins.need(e) for e in named if e is not None]
+    entries = [_checker.engine_entry(p) for p in plugins if p is not None]
+    if fact := next((e.context_refused for e in entries if e.context_refused), None):
         _refuse_per_call(found[0], fact)
-    # The reference reads it too (`portable`); an engine only with its fact.
-    if semantics not in (*_engines.CONTEXT, "portable"):
-        return {}
-    if backend not in (None, *_engines.CONTEXT_BACKENDS):
+    if None in named or not all(e.context_fact for e in entries):
         return {}
     return {"now": ops.TimestampNow().dtype, "today": ops.DateNow().dtype}
 
 
 def _refuse_per_call(op: Any, fact: str) -> None:
     """Refuse `ibis.now()` or `ibis.today()` where the engine's Ibis backend
-    gives each call a value of its own (`Profile.context_refused`), with
+    gives each call a value of its own (`EngineEntry.context_refused`), with
     the producer's reason and the engine fact: one query can read several
     values where the context holds one.
 

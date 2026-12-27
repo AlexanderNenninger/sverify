@@ -105,8 +105,8 @@ def _boolean(lf: _Lift, node: sge.Boolean, sub: Sub, scope: list[Column]) -> E:
 
 
 def _null(lf: _Lift, node: sge.Null, sub: Sub, scope: list[Column]) -> E:
-    # Typed where it is used (`to`); alone, an INTEGER NULL.
-    return E(literal(None, dt.int32), dt.null, None)
+    # Typed where it is used (`to`); alone, an untyped NULL.
+    return E(literal(None, dt.null), dt.null, None)
 
 
 def _paren(lf: _Lift, node: sge.Paren, sub: Sub, scope: list[Column]) -> E:
@@ -394,8 +394,7 @@ def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> 
     # A string constant beside a date is one before its order is asked for.
     a, b = _temporal_literals([sub(node.this), sub(node.expression)], lf.surface.issue)
     if name not in ("equal", "not_equal"):
-        for x in (a, b):
-            lf.ordered_by(x.type, node)
+        lf.ordered_by(node, a.type, b.type)
     if name not in ("equal", "not_equal") and any(_has_struct(x.type) for x in (a, b)):
         # DuckDB orders structs field by field, NULLs last; the model's order
         # of structs is not that one yet. (Lists it orders as DuckDB does.)
@@ -473,9 +472,7 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
     finally:
         lf.shared = saved
     es = _temporal_literals(es, lf.surface.issue)
-    for e in es:
-        if not e.type.is_null():
-            lf.ordered_by(e.type, node)
+    lf.ordered_by(node, *(e.type for e in es if not e.type.is_null()))
     if any(e.type.is_array() for e in es):
         _list_order(lf, node, [node.this, node.args["low"], node.args["high"]])
     x, lo, hi = _operands(lf, es, "BETWEEN", node)
@@ -534,7 +531,7 @@ def _always_null(lf: _Lift, args: list[E]) -> E:
     """A function's NULL, where its arguments make it one whatever they are: typed
     where it is used (`null_as`), as DuckDB's `"NULL"`. The arguments stay in
     conditions, for the errors they may raise."""
-    null = literal(None, dt.int32)
+    null = literal(None, dt.null)
     reads = [e if not e.type.is_null() else lf.to(e, dt.int32) for e in args if not e.constant]
     if not reads:
         return E(null, dt.null, None)
@@ -618,13 +615,9 @@ def _doubles(lf: _Lift, es: list[E], what: str) -> list[Json]:
     return [lf.to(e, dt.float64).json for e in es]
 
 
-#: Elementary functions of doubles (the function table's), by SQLGlot's node,
-#: where this SQLGlot has the node.
+#: Elementary functions of doubles (the function table's), by SQLGlot's node.
 _ELEMENTARY: dict[type, str] = {
-    cls: f.name
-    for f in _functions.area("core")
-    for cls in (getattr(sge, n, None) for n in f.lift)
-    if cls is not None
+    getattr(sge, n): f.name for f in _functions.area("core") for n in f.lift
 }
 
 
@@ -747,6 +740,7 @@ def _extremum(name: str) -> Callable[..., E]:
         t = lf.common(es, name)
         if t.is_null():
             return _always_null(lf, es)
+        lf.enum_order(node, t)
         if t.is_array():
             _list_order(lf, node, [node.this, *node.expressions])
         sql = "BIGINT" if t.is_int64() else "DOUBLE" if t.is_float64() else None

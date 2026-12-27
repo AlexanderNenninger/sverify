@@ -132,8 +132,11 @@ def test_the_plan_layer_is_its_own_module():
         "read_tables",
         "rename_tables",
         "widen_tables",
+        # the settings its profile holds under, as the checker states them (#5011)
+        "settings_of",
         # what an engine that reads the plan itself uses (ruling 403, J-W)
         "function_names",
+        "objects",
         "quantile_fraction",
         "sum_digits",
         "avg_digits",
@@ -142,6 +145,8 @@ def test_the_plan_layer_is_its_own_module():
         "DECIMAL_MOD_38",
         "MIN_MOD_GUARD",
         "RANGE_GUARD",
+        # the error of a check at an engine's limit (#6141)
+        "stop_message",
     }
     for name in [*plan.__all__, "create_table", "table_rows", "Unsupported"]:
         assert not hasattr(sverify.engines, name), name

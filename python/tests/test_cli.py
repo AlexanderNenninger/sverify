@@ -1026,10 +1026,66 @@ CHECKED = NOT_PROVED.replace(
 )
 
 
+WARNED = CHECKED.replace('"check"', '"warn"')
+# A plain function has a report of its own: that no run raises.
+PLAIN = """
+p = orders.pipe(lambda t: t.filter(t.amount > 10))
+"""
+LINKED = """
+@sv.transform()
+def every(orders):
+    return orders.select("id", "amount")
+
+
+@sv.transform(requires={"t": [_.amount >= 20]}, on_unproved="warn")
+def large(t):
+    return t.select("id", "amount")
+
+
+p = orders.pipe(every)STORED.pipe(large)
+"""
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "node", "line"),
+    [
+        (PROVED, "proved", "proved", ": computed"),
+        (CHECKED, "checked", "checked", ": computed"),
+        (WARNED, "unverified", "unverified", ": unverified, computed"),
+        (PLAIN, "proved", "proved", ": computed"),
+    ],
+    ids=["proved", "checked", "warned", "plain function"],
+)
+@pytest.mark.filterwarnings("ignore::sverify.routes.UnverifiedRunWarning")
+def test_a_refresh_says_what_stands_behind_its_rows(tmp_path, capsys, code, status, node, line):
+    """Only a proved node's refresh says `proved`; all exit 0 (#5971)."""
+    path = write(tmp_path, HEAD + code)
+    got, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert (got, doc["outcome"], doc["status"]) == (0, "ok", status)
+    (entry,) = doc["nodes"]
+    assert entry["status"] == node and line in entry["summary"]
+    got, out = run(capsys, "refresh", f"{path}:p")
+    assert got == 0 and line in out
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["fused", "stored"])
+@pytest.mark.filterwarnings("ignore::sverify.errors.UnprovedWarning")
+def test_a_refresh_over_a_precondition_only_warned_about_is_not_proved(tmp_path, capsys, stored):
+    """The step before doesn't guarantee the precondition, and `"warn"` lets the
+    node be built: its refresh is refused, and never `proved` (#5971)."""
+    sink = f".write(DeltaSink({str(tmp_path / 'lake')!r}))" if stored else ""
+    path = write(tmp_path, HEAD + LINKED.replace("STORED", sink))
+    got, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert (got, doc["status"]) == (1, "not_proved")
+    # The stored step before it is proved, and written first.
+    assert [n["node"] for n in doc["nodes"]] == (["lake"] if stored else [])
+    assert "(_.amount >= 20) on t" in doc["error"]["message"]
+
+
 def test_require_proved_fails_a_node_that_is_only_checked_on_the_data(tmp_path, capsys):
     path = write(tmp_path, HEAD + CHECKED)
     got, doc = run_json(capsys, "check", f"{path}:p")
-    assert got == 0 and doc["items"][0]["status"] == "checked"
+    assert got == 0 and doc["items"][0]["status"] == doc["status"] == "checked"
     assert doc["items"][0]["relaxations"] == ['on_unproved="check"']
     got, doc = run_json(capsys, "check", f"{path}:p", "--require-proved")
     assert got == 1 and doc["status"] == "not_proved"
@@ -1234,7 +1290,7 @@ def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monk
 
 
 @pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
-def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+def test_a_memory_limit_is_a_whole_number_with_a_unit(capsys, value):
     """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
     code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
     assert code == 2 and out.startswith("usage: ")
@@ -1304,13 +1360,13 @@ def test_an_inner_budget_leaves_the_outer_one_running():
 
 
 def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
     monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
-    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    was = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
     assert "SVERIFY_MEMORY_LIMIT" not in os.environ
-    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    now = database.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
     assert now == was
 
 
@@ -1402,3 +1458,75 @@ def test_a_transform_of_another_file_has_no_line_in_this_one(tmp_path, capsys):
     assert doc["findings"] and all(f["line"] is None for f in doc["findings"])
     code, doc = run_json(capsys, "check", str(write(tmp_path, NOT_PROVED, "own.py")))
     assert doc["findings"] and all(isinstance(f["line"], int) for f in doc["findings"])
+
+
+LENSES = """
+@sv.transform(
+    requires={"orders": [sv.max_rows(1000)]},
+    ensures=[sv.unique("customer", "amounts")],
+)
+def grouped(orders):
+    return orders.group_by("customer").aggregate(amounts=orders.amount.collect())
+
+
+p = orders.pipe(grouped)
+"""
+
+
+def test_a_postcondition_that_depends_on_the_lenses_fails_every_format(tmp_path, capsys):
+    """The exit code says not proved, so JUnit fails the case and SARIF's
+    level is `error`, as the report's own JSON says (#6004)."""
+    from xml.etree import ElementTree
+
+    path = write(tmp_path, LENSES)
+    code, out = run(capsys, "check", str(path), "--format", "junit")
+    assert code == 1
+    cases = list(next(iter(ElementTree.fromstring(out))))
+    assert [c.find("failure") is not None for c in cases] == [True]
+    code, out = run(capsys, "check", str(path), "--format", "sarif")
+    assert code == 1
+    results = json.loads(out)["runs"][0]["results"]
+    assert [(r["ruleId"], r["level"]) for r in results] == [("lenses", "error")]
+
+
+@pytest.mark.parametrize("fmt", ["sarif", "junit", "github"])
+def test_a_dbt_project_that_fails_without_output_is_an_error_finding(
+    tmp_path, capsys, monkeypatch, fmt
+):
+    """An uncompiled dbt project exits 2 and prints no SARIF or JUnit: the
+    parent writes the error in that format, so that a merged log or suite
+    shows it (#6005)."""
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    _dbt_is(monkeypatch, installed=True)
+
+    def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(argv, 2, stdout="")
+
+    monkeypatch.setattr("subprocess.run", call)
+    code, out = run(capsys, "check", str(tmp_path), "--format", fmt)
+    assert code == 2
+    assert "without output" in out
+
+
+def test_fix_leaves_a_local_namesake_of_an_imported_transform_alone(tmp_path, capsys):
+    """The imported `doubled` needs a bound; a local function of the same name
+    is another transform, and `--fix` must not edit it (#6002)."""
+    (tmp_path / "helpers_6002.py").write_text(HEAD + textwrap.dedent(NEEDS))
+    path = tmp_path / "pipeline.py"
+    path.write_text(
+        HEAD
+        + "from helpers_6002 import doubled as remote\n\n"
+        + textwrap.dedent(
+            """
+            @sv.transform()
+            def doubled(orders):
+                return orders
+
+
+            r = orders.pipe(remote)
+            """
+        )
+    )
+    before = path.read_text()
+    run(capsys, "check", str(path), "--fix")
+    assert path.read_text() == before

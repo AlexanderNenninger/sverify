@@ -10,6 +10,9 @@ accepts an engine's rows when they are one of them."""
 from __future__ import annotations
 
 import json
+import math
+import struct
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -20,11 +23,13 @@ import sverify as sv
 from sverify import routes
 from sverify._lean_eval import allows_rows, inline_tables, lean_choices
 from sverify.engine import connect, run_plan
+from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify.ibis_substrait import to_substrait_json
 from sverify.observation import PLAN_BOUND
 from sverify.routes import RouteError
 
 T = ibis.table({"k": "int64", "x": "int64", "s": "string", "o": "int64"}, name="t")
+_ON_ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("spark"))]
 #: Two rows of group 1 tie at o = 2, the largest.
 ROWS = [(1, 10, "a", 1), (1, 20, "b", 2), (1, 30, "c", 2), (2, 40, "d", 5)]
 
@@ -464,6 +469,24 @@ def test_a_double_sum_is_open_at_the_exact_level_only(expr):
     assert "isnan(c)" in report._tie_places[0].what and report._class_places == []
 
 
+@pytest.mark.parametrize("fn", ["sum", "mean"])
+def test_a_double_sum_is_not_exact_on_polars_under_exact_zeros(fn):
+    """Polars returns `-0.0` for a group whose only value is `-0.0`, where its table allows
+    `0.0` (polars-sum-negative-zero). `docs/trusted-base.md` names the place, and no route
+    claims the sign: exact doubles refuse the sum, the plan's bound carries it as
+    observed, and a rerun that reads the sign is refused (#5115)."""
+    query = _T.group_by("k").aggregate(m=getattr(_T.x, fn)())
+    requires = [_T.x.between(-1e6, 1e6), sv.max_rows(1000)]
+    reads_sign = sv.equivalent(zeros="exact")
+    exact = routes.choose(sv.verify(query, requires=requires, ensures=[reads_sign]), "polars")
+    assert exact.refused and "sum_order" in exact.why
+    lenses = sv.equivalent(floats="plan", zeros="exact")
+    bound = sv.verify(query, requires=requires, ensures=[lenses])
+    assert bound.verdict == "proved" and routes.choose(bound, "polars").cls == "observed"
+    problems, _ = routes.reproducibility(bound, "polars", reads_sign)
+    assert any("gives -0.0 or 0.0" in p for p in problems), problems
+
+
 @pytest.mark.parametrize("inner", [_SUMMED, _WINDOWED], ids=["sum", "window sum"])
 def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
     """Ruling 411 Z5, Z6, C2 (#3029): the report's tie-down, written over the
@@ -546,3 +569,295 @@ def test_keys_are_groups_up_to_canonical_codes() -> None:
     distinct = listed(t.select("k").distinct())
     assert distinct is not None and len(distinct) == 1
     assert allows_rows([(0.0,)], distinct)
+
+
+# -- A route under lenses that read the members (#5394, ruling 517 J3 and K) ---
+
+
+_ADDED = "(SELECT k, x + 0.0 AS m FROM t) AS s"
+_EXACT = sv.equivalent(zeros="exact")
+
+
+def _tied(frm: str) -> str:
+    return f"SELECT k, {routes.TIE_DOWN.replace('c ', 'm ').replace('(c)', '(m)')} AS m FROM {frm}"
+
+
+def _route(query: Any, engine: str, *ensures: Any, **kwargs: Any) -> routes.Route:
+    report = sv.verify(query, ensures=list(ensures), **kwargs)
+    assert report.verdict == "proved"
+    return routes.choose(report, engine)
+
+
+def test_an_added_zero_is_not_exact_on_polars() -> None:
+    """Polars keeps `-0.0` in `x + 0.0` (polars-zero-sign-streaming), so no route carries it
+    under a postcondition that reads the sign; a bare `sv.equivalent()` does."""
+    added = _T.select("k", m=_T.x + 0.0)
+    for lenses in (_EXACT, sv.equivalent()):
+        r = _route(added, "polars", lenses)
+        assert r.refused and "fp.arith's zero_sign" in r.why
+        assert routes.TIE_DOWN in r.why and 'zeros="canon"' in r.why
+        assert [_route(added, e, lenses).cls for e in ("duckdb", "spark")] == ["exact"] * 2
+    # Nothing moves where the postcondition reads one zero, or none is stated.
+    assert _route(added, "polars", sv.equivalent(zeros="canon")).cls == "exact"
+    assert _route(added, "polars").cls == "exact"
+    # Verified under Polars's own profile, the engine is the same.
+    assert _route(added, "polars", _EXACT, semantics="polars").refused
+
+
+def test_a_tie_down_carries_an_added_zero_to_polars() -> None:
+    """The message's `CASE`, in an outer query in SQL and in Ibis, makes the route exact, and
+    each engine then returns the portable profile's zero."""
+    import math
+
+    m = _T.select("k", m=_T.x + 0.0)
+    in_ibis = m.select("k", m=ibis.cases((m.m == 0.0, 0.0), (m.m.isnan(), math.nan), else_=m.m))
+    data = pa.table({"k": range(500), "x": [-0.0] * 500, "n": range(500)})
+    for query, tables in ((_tied(_ADDED), {"t": _T}), (in_ibis, None)):
+        kwargs: dict[str, Any] = {"tables": tables} if tables else {}
+        report = sv.verify(query, ensures=[_EXACT], **kwargs)
+        for engine in ("duckdb", "polars", "spark"):
+            assert routes.choose(report, engine).cls == "exact", engine
+        con = sv.connect()
+        con.put("t", data)
+        for engine in ("duckdb", "polars"):
+            got = report.run(con, engine)["m"].to_pylist()
+            assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
+
+
+@pytest.mark.parametrize("expr", ["x + 0.0", "x - 0.0", "0.0 - x"])
+def test_every_zero_the_check_drops_is_the_portable_one(expr) -> None:
+    """The shapes `Epsilon.memberRead` drops, run on DuckDB and Polars over both zeros: a
+    sum or a difference under a tie-down, and one that only a comparison with a literal reads."""
+    import math
+
+    rows = [0.0, -0.0] * 250
+    con = sv.connect()
+    con.put("t", pa.table({"k": range(500), "x": rows, "n": range(500)}))
+    inner = f"(SELECT k, {expr} AS m FROM t) AS s"
+    tied = sv.verify(_tied(inner), tables={"t": _T}, ensures=[_EXACT])
+    kept = sv.verify(f"SELECT k FROM {inner} WHERE m > -1", tables={"t": _T}, ensures=[_EXACT])
+    for engine in ("duckdb", "polars"):
+        got = tied.run(con, engine)["m"].to_pylist()
+        assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
+        assert kept.run(con, engine).num_rows == 500, engine
+
+
+def test_a_tie_down_in_the_same_select_leaves_the_zero_open() -> None:
+    """The analysis knows a tested column, not a tested expression, so the message says to
+    write the `CASE` in an outer query."""
+    query = "SELECT k, CASE WHEN x + 0.0 = 0 THEN 0.0 ELSE x + 0.0 END AS m FROM t"
+    assert _route(query, "polars", _EXACT, tables={"t": _T}).refused
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_picked_double_is_not_exact_under_exact_zeros(engine) -> None:
+    """`MIN` and a double key keep any member of a class. A tie-down fixes the first. At a
+    key and at a product the engine's choice stays, so the message offers the `CASE` only
+    where it works."""
+    least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
+    r = _route(f"SELECT k, m FROM {least}", engine, _EXACT, tables={"t": _T})
+    assert r.refused and "agg.order's zero_sign" in r.why and routes.TIE_DOWN in r.why
+    assert not _route(_tied(least), engine, _EXACT, tables={"t": _T}).refused
+    product = _T.select("k", m=_T.x * 2.0)
+    for bare, names in ((_T.select(m=_T.x).distinct(), ["m"]), (product, ["k", "m"])):
+        requires = [_T.x.between(-1e6, 1e6)]
+        r = _route(bare, engine, _EXACT, requires=requires)
+        m = bare.m
+        tied = bare.mutate(m=ibis.cases((m == 0.0, 0.0), (m.isnan(), float("nan")), else_=m))
+        works = not _route(tied.select(names), engine, _EXACT, requires=requires).refused
+        assert not r.refused or (routes.TIE_DOWN in r.why) == works, r.why
+        canon = sv.equivalent(zeros="canon")
+        assert not _route(bare, engine, canon, requires=requires).refused
+
+
+def test_a_limit_keeps_a_tied_down_pick_open() -> None:
+    """The analysis doesn't carry a pick's fixed member through a `LIMIT`, so the message
+    offers `zeros="canon"` and no `CASE` there. An addition's zero is closed beside one."""
+    least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
+    query = f"{_tied(least)} ORDER BY k LIMIT 3"
+    r = _route(query, "duckdb", _EXACT, tables={"t": _T})
+    assert r.refused and "CASE" not in r.why and 'zeros="canon"' in r.why
+    canon = sv.equivalent(zeros="canon")
+    assert not _route(query, "duckdb", canon, tables={"t": _T}).refused
+    limit = " ORDER BY k LIMIT 3"
+    r = _route(f"SELECT k, m FROM {_ADDED}{limit}", "polars", _EXACT, tables={"t": _T})
+    assert r.refused and routes.TIE_DOWN in r.why
+    assert _route(_tied(_ADDED) + limit, "polars", _EXACT, tables={"t": _T}).cls == "exact"
+
+
+def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch, install_plugins) -> None:
+    """Silence is no statement (ruling 517, L): an engine without a profile states nothing about
+    the zero it returns, so no route carries a plan that reads the sign (#5558)."""
+    install_plugins(("outside", EnginePlugin(engine="outside", built_for=PLUGIN_API)))
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    added = _T.select("k", m=_T.x + 0.0)
+    r = _route(added, "outside", sv.equivalent())
+    assert r.refused and "Nothing says which one outside returns" in r.why
+    assert "fp.arith's zero_sign" in r.why and routes.TIE_DOWN in r.why
+    assert _route(added, "outside", sv.equivalent(zeros="canon")).cls == "exact"
+    assert _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).cls == "exact"
+    assert _route(_T.select("k", "n"), "outside", sv.equivalent()).cls == "exact"
+    # A comparison returns no double, `GREATEST` does.
+    assert _route(_T.filter(_T.x > 1).select("k"), "outside", sv.equivalent()).cls == "exact"
+    greatest = _T.select("k", m=ibis.greatest(_T.x, 0.0))
+    assert "cmp's zero_sign" in _route(greatest, "outside", sv.equivalent()).why
+
+
+def test_greatest_and_least_return_the_same_zero_on_every_engine() -> None:
+    """Of two zeros, `GREATEST` and `LEAST` keep the first, as each engine's rerun statement at
+    `cmp` (exact) lets `zeros="exact"` carry them."""
+    import math
+
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1] * 200, "x": [0.0, -0.0] * 200, "n": [0] * 400}))
+    flipped = _T.select("k", x=_T.x, y=-_T.x)
+    for fn in (ibis.greatest, ibis.least):
+        report = sv.verify(flipped.select("k", m=fn(flipped.x, flipped.y)), ensures=[_EXACT])
+        for engine in ("duckdb", "polars"):
+            got = report.run(con, engine).to_pydict()
+            assert {(k, math.copysign(1, m)) for k, m in zip(got["k"], got["m"], strict=True)} == {
+                (0, 1.0),
+                (1, -1.0),
+            }, engine
+
+
+def test_the_tie_down_is_the_checkers() -> None:
+    (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
+    assert routes.TIE_DOWN in place.what
+
+
+# -- What a plan depends on inside a list's lambda (#5604) --------------------
+
+
+def _comparing(t: ibis.Table, u: ibis.Table) -> dict[str, ibis.Table]:
+    """A plan for each place that compares the values of a column `x`."""
+    over_x = ibis.window(group_by=t.x)
+    return {
+        "=": t.select("k", v=t.x == t.y),
+        "not distinct": t.select("k", v=t.x.identical_to(t.y)),
+        "filter": t.filter(t.x == t.y).select("k"),
+        "case": t.select("k", v=ibis.cases((t.x == t.y, 1), else_=0)),
+        "measure's filter": t.group_by("k").aggregate(n=t.count(where=t.x == t.y)),
+        "distinct": t.select("x").distinct(),
+        "group": t.group_by("x").aggregate(n=t.count()),
+        "count distinct": t.aggregate(n=t.x.nunique()),
+        "window": t.select("k", n=t.k.count().over(over_x)),
+        "join": t.join(u, t.x == u.x).select(t.k),
+        "left join": t.left_join(u, t.x == u.x).select(t.k),
+        "semi join": t.semi_join(u, t.x == u.x).select("k"),
+        "anti join": t.anti_join(u, t.x == u.x).select("k"),
+        "union": t.select("x").union(u.select("x"), distinct=True),
+        "intersect": t.select("x").intersect(u.select("x")),
+        "difference": t.select("x").difference(u.select("x")),
+    }
+
+
+@pytest.mark.parametrize("nested", ["array<{}>", "array<array<{}>>", "struct<i: int64, f: {}>"])
+def test_values_within_a_value_are_compared_too(nested: str) -> None:
+    """A list or a struct of doubles depends on what a double does, wherever it is compared, and
+    one of integers on neither NaN nor the zeros (#5621)."""
+
+    def options(ty: str) -> dict[str, set[tuple[str, str]]]:
+        schema = {"k": "int64", "x": ty, "y": ty}
+        plans = _comparing(ibis.table(schema, name="t"), ibis.table(schema, name="u"))
+        return {
+            place: {
+                (d["group"], d["option"])
+                for d in sv.verify(plan, on_inferred="ignore")._depends or ()
+                if d["group"] in ("cmp", "rel.keys")
+            }
+            for place, plan in plans.items()
+        }
+
+    plain = options("float64")
+    assert [place for place, read in plain.items() if not read] == []
+    assert options(nested.format("float64")) == plain
+    assert not any(options(nested.format("int64")).values())
+
+
+#: Both zeros and two NaNs of different bits, then groups with one of the two pairs.
+_ZEROS_AND_NANS = [
+    *((1, x) for x in (0.0, -0.0, math.nan, -math.nan, 1.0, None)),
+    *((2, x) for x in (0.0, -0.0, 1.0)),
+    *((3, x) for x in (math.nan, -math.nan, 1.0)),
+]
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_a_measure_compares_values_as_a_grouping_key_does(
+    request: pytest.FixtureRequest, engine: str
+) -> None:
+    """The two zeros are one value and so are all NaNs, for `DISTINCT` in a measure and for `MODE`.
+    `Measure.reads` rests on it (ruling 550). No front end reads either over a window."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    x = pa.array([x for _, x in _ZEROS_AND_NANS], pa.float64(), from_pandas=False)
+    values = [v for v in x.to_pylist() if v is not None]
+    assert len({struct.pack("<d", v) for v in values if math.isnan(v)}) == 2
+    con.put("t", pa.table({"k": [k for k, _ in _ZEROS_AND_NANS], "x": x}))
+
+    def by_key(expr: Any) -> dict[int, Any]:
+        # A sum of doubles without bounds isn't proved, and runs unverified.
+        report = sv.verify(expr, on_inferred="ignore")
+        rows = report.run(con, target, unverified=True).to_pydict()
+        return dict(zip(rows["k"], rows["v"], strict=True))
+
+    two = t.filter(t.k == 2)
+    # Ungrouped: Polars runs a grouped `SUM(DISTINCT x)` in memory (#5627).
+    summed = sv.sql("SELECT sum(DISTINCT x) AS v FROM t WHERE k = 2", tables={"t": t}).mutate(
+        k=ibis.literal(2)
+    )
+    assert by_key(t.group_by("k").aggregate(v=t.x.nunique())) == {1: 3, 2: 2, 3: 2}
+    assert by_key(two.aggregate(v=two.x.nunique()).mutate(k=ibis.literal(2))) == {2: 2}
+    assert by_key(summed) == {2: 1.0}
+    tied = t.filter(t.k > 1)
+    modes = by_key(tied.group_by("k").aggregate(v=tied.x.mode()))
+    assert modes[2] == 0.0 and math.isnan(modes[3])
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_is_null_reads_no_value(request: pytest.FixtureRequest, engine: str) -> None:
+    """NaN and the zeros are values, so `IS NULL` depends on no option of theirs, where `=` does
+    (ruling 550, amendment A)."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    xs = [math.nan, -math.nan, -0.0, 0.0, None]
+    x = pa.array(xs, pa.float64(), from_pandas=False)
+    con.put("t", pa.table({"k": list(range(5)), "x": x}))
+
+    def compared(expr: ibis.Table) -> set[str]:
+        report = sv.verify(expr, on_inferred="ignore")
+        return {d["option"] for d in report._depends or () if d["group"] == "cmp"}
+
+    null = t.select("k", v=t.x.isnull())
+    rows = sv.verify(null).run(con, target).to_pydict()
+    assert dict(zip(rows["k"], rows["v"], strict=True)) == {i: i == 4 for i in range(5)}
+    kept = sv.verify(t.filter(t.x.notnull()).select("k")).run(con, target).to_pydict()
+    assert sorted(kept["k"]) == [0, 1, 2, 3]
+    assert compared(null) == compared(t.filter(t.x.notnull())) == set()
+    assert "nan_equality" in compared(t.filter(t.x == t.x))
+
+
+def test_a_lambda_depends_on_what_its_body_reads() -> None:
+    """A comparison of doubles, and a remainder, read the same options in a list's lambda as
+    outside one. A lambda over integers reads none of a double's."""
+    t = ibis.table({"k": "int64", "x": "float64", "i": "int64", "l": "array<float64>"}, name="t")
+
+    def options(value: Any) -> set[tuple[str, str]]:
+        report = sv.verify(t.select("k", m=value), on_inferred="ignore")
+        return {(d["group"], d["option"]) for d in report._depends or ()}
+
+    def listed(column: Any, body: Any) -> Any:
+        return ibis.array([column]).map(body)
+
+    for body in (lambda v: ibis.greatest(v, 0.0), lambda v: v < 0.5, lambda v: v == 1.0):
+        plain = options(body(t.x))
+        assert ("cmp", "zero_sign") in plain
+        assert plain <= options(listed(t.x, body)) and plain <= options(t.l.map(body))
+    remainder = options(t.i % -1)
+    assert "min_mod_neg_one" in {o for _, o in remainder}
+    assert remainder <= options(listed(t.i, lambda v: v % -1))
+    assert not {g for g, _ in options(listed(t.i, lambda v: v > 1))} & {"cmp"}

@@ -522,12 +522,10 @@ def _same(a: object, b: object) -> bool:
     return _normalized([(a,)]) == _normalized([(b,)])
 
 
-def _allowed(rows: list[tuple] | None, choices: list[list[tuple]]) -> bool:
+def _allowed(rows: list[tuple], choices: list[list[tuple]]) -> bool:
     """Whether the rows are a result every-order evaluation allows."""
     from sverify._lean_eval import allows_rows
 
-    if rows is None:
-        return False
     return allows_rows([tuple(_code(v) for v in r) for r in rows], choices, _same)
 
 
@@ -535,9 +533,9 @@ def probe_engines(
     con: Connection,
     plan: str,
     reference: list[tuple] | None,
-    lean: Callable[[], list[tuple]] | None = None,
-    why: str = "",
-    choices: Callable[[], list[list[tuple]] | None] | None = None,
+    lean: Callable[[], list[tuple]] | None,
+    why: str,
+    choices: Callable[[], list[list[tuple]] | None],
 ) -> dict[str, str]:
     """Run Lean's written plan on each engine and compare with DuckDB's own
     rows of the query (`reference`, None if DuckDB failed).
@@ -593,7 +591,7 @@ def probe_engines(
             )
         else:
             ok = _canonical(got) == _canonical(reference)
-            open_ = choices() if not ok and choices is not None else None
+            open_ = choices() if not ok else None
             if open_ is not None and any(c[0] != "v" for row in open_ for c in row):
                 # Ties left open: any order's result is allowed (D24).
                 if _allowed(got, open_) and _allowed(reference, open_):

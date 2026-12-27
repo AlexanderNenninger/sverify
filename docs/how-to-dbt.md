@@ -1,6 +1,6 @@
 # Checking a dbt project's tests and contracts
 
-Sverify-dbt proves a dbt project's data tests and model contracts before the models run. It also lists the tests `dbt build` may skip. Follow these steps if you have a DuckDB project (dbt-duckdb) or a Spark project (dbt-spark) and want to see which of its tests hold on every run. You need a compiled project, a Python 3.12 environment and a few minutes. The examples use DuckDB. You check a Spark project the same way ([adapters](dbt-reference.md#adapters)).
+Sverify-dbt proves a dbt project's data tests and model contracts before the models run. It also lists the tests `dbt build` may skip. Follow these steps if you have a DuckDB project (dbt-duckdb), a Spark project (dbt-spark) or a Snowflake project (dbt-snowflake) and want to see which of its tests hold on every run. You need a compiled project, a Python 3.12 environment and a few minutes. The examples use DuckDB. You check a Spark project the same way ([adapters](dbt-reference.md#adapters)), and a Snowflake project once its YAML has the scale of each number ([Snowflake projects](dbt-reference.md#snowflake-projects)).
 
 Sverify-dbt is a prototype, as sverify is. Its proofs and code still need a human audit before anyone relies on their results.
 
@@ -42,7 +42,7 @@ customer_revenue_by_category (models/marts/customer_revenue_by_category.sql)
     dbt_utils.accepted_range(books): it holds in sverify's portable semantics, and DuckDB sets nan_creation, float_overflow differently, which the proof does not cover yet, and may compute other values at sum_order
   contract: columns and types match
     primary_key(customer_id): proved
-  note: rows may tie in an ORDER BY of a window or ordered aggregate, so DuckDB picks the order: a test that depends on it is not proved
+  note: two runs may give different results: rows may tie where the query picks among them, or DuckDB picks a value the semantics leaves open. A test that depends on it is not proved
 
 orders_with_city (models/marts/orders_with_city.sql)
   proved before the model runs (dbt build may skip them):
@@ -73,7 +73,7 @@ sverify-dbt check . --selectors
 dbt build --exclude selector:sverify_proved
 ```
 
-A proved test holds on every run whose inputs pass their tests, as long as DuckDB computes as its profile states ([what is trusted](trusted-base.md)).
+A proved test holds on every run whose inputs pass their tests, as long as the project's engine (DuckDB here) computes as its profile states ([what is trusted](trusted-base.md)). Under Spark's profile a test the portable route proves can stay unproved where Spark's profile leaves an option of the model open, with the reason `profile_open` ([adapters](dbt-reference.md#adapters)).
 
 The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
 
@@ -86,7 +86,7 @@ The selector holds for the SQL it was checked against, and only in a build that 
 
 ## Add the tests that let it prove more
 
-Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write the file, pass `--output FILE`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
+Run `sverify-dbt suggest` to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write it to a file, use the shell: `sverify-dbt suggest . > suggested.yml`. Merge the YAML into the project by hand. Tighten any bound where your data allows ([what sverify proves of the shop project](../dbt/examples/shop/PROOF-STATUS.md) shows one).
 
 ```bash
 # skip: needs a dbt project
@@ -108,7 +108,7 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 | `--fail-on` | When to exit 1: `contract` (the default), `unproved`, `refused` or `never`; see below |
 | `--target-path` | The target directory, if not `target` |
 
-`suggest` takes `--select`, `--target-path` and `--output`.
+`suggest` takes `--select` and `--target-path`.
 
 ### Exit codes
 

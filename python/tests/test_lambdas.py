@@ -15,10 +15,12 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify import routes
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 from sverify.ibis_substrait import Unsupported
 from sverify.incremental import arrow_rows
+from sverify.io import Changes, StaticSource
 
 pytestmark = pytest.mark.backend("polars")
 
@@ -89,15 +91,35 @@ def test_in_a_filter(con):
     assert both(con, t.filter(t.l.contains(1)).select(t.id)) == [(0,), (3,)]
 
 
-def test_an_error_in_the_body_is_an_error_of_the_row(con):
+def test_an_error_in_the_body_is_an_error_of_the_row():
     c = connect()
     put_table(c, "b", pa.table({"l": pa.array([[1, 2], [2**62, 1]], pa.list_(pa.int64()))}))
     b = c.table("b")
     expr = b.select(x=b.l.map(lambda v: v * 2))
-    # A lambda's `$0` is its element, not a column: Lean's notation stays.
-    assert "may fail: overflow: ($0 * 2)" in str(sv.verify(expr))
+    assert "may fail: overflow: element * 2" in str(sv.verify(expr))
     with pytest.raises(Exception, match="multiply leaves 64 bits"):
         run_plan(c, written_plan(plan_json(c, expr)), "polars")
+
+
+def test_a_refresh_names_the_broken_precondition_of_an_element():
+    """The report shows `element`, and the refresh still finds the issue's check, which
+    has the checker's text (#5664)."""
+    schema = pa.schema([("k", pa.int64()), ("y", pa.list_(pa.float64()))])
+
+    def rows(k, y):
+        return pa.table({"k": [k], "y": [[y]]}, schema=schema)
+
+    source = StaticSource(rows(1, 1.0), name="t")
+    node = source.pipe(sv.transform()(lambda t: t.select("k", r=t.y.map(lambda x: x * 2.0))))
+    node.refresh(engine="polars")
+    report = node.report
+    assert report is not None
+    (issue,) = report.assumed
+    assert issue.expr.startswith("($0 *. 2.0") and issue.shown == "element * 2.0"
+    source.apply(Changes(inserts=rows(2, 1.7e308)))
+    done = str(node.refresh(engine="polars"))
+    assert "held" in done
+    assert "breaks an assumed precondition, element * 2.0 stays finite" in done
 
 
 @pytest.mark.parametrize(
@@ -186,3 +208,15 @@ def test_polars_refuses_a_lambda_that_reads_the_row(con):
     )
     with pytest.raises(Exception, match="reads only its own parameter"):
         run_plan(con, written_plan(json.dumps(CAPTURING)), "polars")
+
+
+@pytest.mark.parametrize("fn", ["map", "filter"])
+def test_the_sql_engines_routes_refuse_a_lambda(fn):
+    """A route that isn't refused claims the plan can be written (ruling 456, W1). The SQL
+    writer can't read a lambda, and the route says so before a run does (#5607)."""
+    t = ibis.table({"id": "int64", "l": "array<int64>"}, name="t")
+    report = sv.verify(t.select("id", m=getattr(t.l, fn)(lambda v: v > 1)))
+    for engine in ("duckdb", "spark"):
+        route = routes.choose(report, engine)
+        assert route.refused and "lambdas have no SQL form yet" in route.why, engine
+    assert not routes.choose(report, "polars").refused

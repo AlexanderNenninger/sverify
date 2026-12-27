@@ -92,12 +92,12 @@ def _scope(storage: Storage, location: str | None, access: Access) -> bool | Non
     return _inside(location, (*(reads or ()), *(writes or ())))
 
 
-def use(obj: Any, credential: str, access: Access, in_scope: bool | None = None) -> CredentialUse:
+def use(obj: Any, credential: str, access: Access) -> CredentialUse:
     """One use of `credential` by the source or sink `obj`, at its location."""
     given = _given(obj)
     location = None if given is None else public_uri(given)
     name = getattr(obj, "name", type(obj).__name__)
-    return CredentialUse(name, credential, access, location, in_scope)
+    return CredentialUse(name, credential, access, location)
 
 
 def store_uses(obj: Any, options: Any, access: Access) -> list[CredentialUse]:

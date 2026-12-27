@@ -682,12 +682,12 @@
     },
     "test_table_describe[duckdb-all_cols]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: avg of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: mean() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "issue": 417
     },
     "test_table_describe[duckdb-numeric_col]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: avg of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: mean() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "issue": 417
     },
     "test_table_describe[duckdb-string_col]": {

@@ -685,17 +685,10 @@ class Replay:
         rows[ONE] = [(0,)]
         return rows
 
-    def _offsets(self, name: str, col: str) -> bool:
-        """Does the `TIMETZ` column `col` of `name` hold an offset but 0?"""
-        q = '"' + col.replace('"', '""') + '"'
-        sql = f"SELECT count(*) FROM \"{name}\" WHERE date_part('timezone', {q}) <> 0"
-        return bool(self.db.sql(sql).fetchall()[0][0])
-
     def check_types(self, name: str) -> None:
         """Refuse a table with a column of a type sverify does not model
         (`sverify_duckdb.declared`: a `UUID` or `ENUM`, which Arrow exports as
-        text, a `BIT`, a `BIGNUM`), a
-        `TIMETZ` with an offset but 0, which Arrow drops, or whose `HUGEINT`
+        text, a `TIMETZ`, whose offset Arrow drops, a `BIT`, a `BIGNUM`), or whose `HUGEINT`
         or `UHUGEINT` values Arrow cannot hold (#618). DuckDB exports both
         as `decimal128(38, 0)` without a range check (DD-5): a value of 10^38
         or more is an invalid decimal, and a `UHUGEINT` of 2^127 or more
@@ -707,13 +700,6 @@ class Replay:
         limit = 10**38
         for col, t in zip(rel.columns, rel.types, strict=True):
             kind = str(t).upper()
-            if "TIME WITH TIME ZONE" in kind and self._offsets(name, col):
-                # Arrow exports a TIMETZ as a TIME without its offset: the
-                # lift would order and compare wall clocks, which are the
-                # instants only at offset 0.
-                raise ValueError(
-                    f"column {col} of {name} is {t} with offsets, which Arrow exports as TIME"
-                )
             if not _HUGE.search(kind):
                 continue
             q = '"' + col.replace('"', '""') + '"'
@@ -894,7 +880,6 @@ class Replay:
         plan = json.dumps(lifted.plan)
         schema = lifted.schema.to_pyarrow()
         return self.judge(
-            rec,
             res,
             plan,
             schema,
@@ -907,7 +892,6 @@ class Replay:
 
     def judge(
         self,
-        rec: Record,
         res: Result,
         plan: str,
         schema: pa.Schema,
@@ -915,7 +899,7 @@ class Replay:
         ordered: bool,
         outcome: Any,
         issues: Any,
-        listed: Any = None,
+        listed: Any,
     ) -> Result:
         """Check `plan` and compare Lean's and the engine's results with the
         expected ones."""
@@ -934,7 +918,7 @@ class Replay:
         raised = False  # the evaluator's own error, not a failure of this tool
         lean_rows: list[list[str]] = []
         try:
-            inlined = _typed_inline(json.loads(plan), rows, self.con)
+            inlined = _typed_inline(json.loads(plan), rows)
         except TypeError as e:
             # A struct, decimal, blob, …: `sverify._lean_eval.literal` has none.
             res.cls, res.reason = (
@@ -1038,10 +1022,10 @@ class Replay:
             else:
                 res.engine = _error(e)
                 engine_ok = outcome(None, res.engine, ordered)
-                if (lean_ok or flagged) and engine_ok is False and listed is not None:
+                if (lean_ok or flagged) and engine_ok is False:
                     # The written plan's own check of a reported assumption
                     # (ruling 230): the report lists it and Lean finds it.
-                    data = json.dumps(_typed_inline(json.loads(written_plan(plan)), rows, self.con))
+                    data = json.dumps(_typed_inline(json.loads(written_plan(plan)), rows))
                     issues = listed()
                     if why := checked(str(e), issues, data):
                         res.cls, res.reason = "agree", why
@@ -1115,7 +1099,7 @@ def _inline_rows(table: pa.Table) -> list[tuple]:
     return arrow_rows(pa.table(cols, names=table.column_names))
 
 
-def _typed_inline(plan: dict, rows: dict[str, list[tuple]], con: Any) -> dict:
+def _typed_inline(plan: dict, rows: dict[str, list[tuple]]) -> dict:
     """`inline_tables`, with each NULL typed as its column (not `i64`)."""
     from sverify._lean_eval import inline_tables
 
@@ -1214,9 +1198,9 @@ def replay_file(path: Path, rel: str) -> tuple[list[Result], str | None]:
     # A new process database for each file: a DuckDB `FATAL` error
     # invalidates a database for good, and every file a worker replayed
     # after it would fail, which ones depending on scheduling (#407).
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
-    _duckdb.reset()
+    database.reset()
     with tempfile.TemporaryDirectory(prefix="sverify-slt-") as tmp:
         return _replay(tf, rel, tmp), None
 
@@ -1361,8 +1345,6 @@ KNOWN: tuple[Known, ...] = (
             "function/numeric/test_modulo_min_by_minus_one.test",
         ),
     ),
-    # UNPIVOT names a row by the IN list's spelling, DuckDB by the column's declaration (#4076).
-    Known("#4076", ("pivot/test_unpivot.test",), r"UNPIVOT"),
     # A double that overflows is ±inf in DuckDB; the reference raises.
     Known(
         "duckdb-double-overflow",
@@ -1373,8 +1355,6 @@ KNOWN: tuple[Known, ...] = (
     # plan's guard.
     Known("duckdb-ascii", ("function/string/test_ascii.test",), r"\bascii\("),
     Known("duckdb-case-mapping", ("function/string/test_caseconvert.test",), r"\b(upper|lower)\("),
-    # The written plan does not raise on a length past 32 bits.
-    Known("duckdb-substring-range", ("function/string/test_substring.test",), r"4294967296"),
     # Trigonometry of ±inf: NaN in DuckDB, a domain error in the reference.
     Known("duckdb-R15-math-domain", ("types/float/nan_functions.test",), r"\b(a?sin|a?cos|tan)\("),
     # A NULL element in a list comparison: DuckDB orders it last, the reference

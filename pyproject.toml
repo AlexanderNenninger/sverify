@@ -14,6 +14,7 @@ sverify-polars = { workspace = true }
 sverify-spark = { workspace = true }
 sverify-fabric = { workspace = true }
 sverify-snowflake = { workspace = true }
+sverify-dbt = { workspace = true }
 
 # The tasks: `poe` lists them, `poe <task>` runs one, from anywhere in the
 # repository. They run in .venv and never through `uv run`: after a pyproject
@@ -92,6 +93,15 @@ lake build substrait-check \\
      uv run --locked --project python python -m sverify_dev.lean_tables --write
 """
 
+[tool.poe.groups.lean.tasks.regen-snowflake-table]
+help = "Build Snowflake's checker and write its entry to engines/snowflake/src/sverify_snowflake/_lean_table.json; CI's `test (snowflake)` job fails while it is stale"
+shell = """
+(cd engines/snowflake && lake build) \\
+  && export SVERIFY_CHECKER="$PWD/engines/snowflake/.lake/build/bin/substrait-check-snowflake" \\
+  && SVERIFY_PREBUILT_CHECKER="$SVERIFY_CHECKER" SVERIFY_SNOWFLAKE_PREBUILT_CHECKER="$SVERIFY_CHECKER" \\
+     uv run --locked --project python python -m sverify_dev.generated --write lean-snowflake
+"""
+
 [tool.poe.groups.lean.tasks.regen-trusted-base]
 help = "docs/trusted-base.md's axioms column from #print axioms; after `lake -R -Kcheck_generated=true build`"
 cmd = "python -m sverify_dev.trusted_base --write"
@@ -104,6 +114,10 @@ cmd = "python3 python/scripts/lean/lean_timings.py"
 [tool.poe.groups.lean.tasks.bench-checker]
 help = "The checker's speed, a base build against a head build: `poe bench-checker BASE_BIN HEAD_BIN` (docs/build-performance.md)"
 cmd = "python3 python/scripts/lean/checker_speed.py"
+
+[tool.poe.groups.lean.tasks.check-source-hashes]
+help = "Check that the built checker's source hashes follow a comment-only edit (needs a built checker; takes a rebuild)"
+cmd = "python/scripts/lean/check_source_hashes.sh"
 
 [tool.poe.groups.lean.tasks.lean-packages]
 help = "The Lean packages the root lakefile requires, one directory a line; `--lake-dirs` lists their build directories (python/scripts/lean/packages.py)"
@@ -257,6 +271,10 @@ cwd = "python"
 help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
 cmd = "python python/scripts/ci/dbt_replay_crashed.py"
 
+[tool.poe.groups.python.tasks.check-engine-free]
+help = "Write or compare `verify`'s reports with and without an engine package, as CI's no-duckdb job does: `poe check-engine-free compare free.json full.json`"
+cmd = "python python/scripts/ci/engine_free_reports.py"
+
 [tool.poe.groups.python.tasks.ci-base-checker]
 help = "Main's checker for CI's speed comparison, found as the checker job finds it (REPO and GH_TOKEN set): `poe ci-base-checker`"
 cmd = "bash python/scripts/ci/base_checker.sh"
@@ -390,6 +408,11 @@ cwd = "python"
 [tool.poe.groups.release.tasks.release-wheel-notebooks]
 help = "Rewrite the tour notebooks to install local wheels, as the Wheels workflow runs them: `poe release-wheel-notebooks --wheels DIR ... NOTEBOOK ...`"
 cmd = "python scripts/release/notebooks_from_wheels.py"
+cwd = "python"
+
+[tool.poe.groups.release.tasks.release-notebooks-guard]
+help = "Whether `published` holds the notebooks of a newer release: `poe release-notebooks-guard 0.12.1 0.12.2` prints newer or older"
+cmd = "python scripts/release/notebooks_guard.py"
 cwd = "python"
 
 [tool.poe.groups.release.tasks.release-check-packages]

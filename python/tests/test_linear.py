@@ -14,7 +14,9 @@ import pytest
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import recomputed, rows
+from sverify import _linear
 from sverify._state import arrow_of
+from sverify.errors import UnsupportedError
 from sverify.io import Changes, StaticSource
 
 SCHEMA = pa.schema([("host", pa.string()), ("minute", pa.int64()), ("cpu", pa.int64())])
@@ -287,9 +289,6 @@ def test_count_of_a_string_column():
 
 
 def test_a_state_the_checker_refuses_falls_back(monkeypatch):
-    from sverify import _linear
-    from sverify.errors import UnsupportedError
-
     def refuse(name, query):
         raise UnsupportedError("substrait-check rejects the plan")
 
@@ -343,10 +342,10 @@ def test_inserts_merge_and_deletes_recompute_only_their_groups(monkeypatch):
     keys = []
     real = incremental.run_plan_on
 
-    def spy(con, plan, *a, **k):
+    def spy(pipeline, plan, *a, **k):
         if plan == regroup:
-            keys.append(sorted(con.get(f"{view(node).name}$keys").to_pylist(), key=str))
-        return real(con, plan, *a, **k)
+            keys.append(sorted(pipeline.con.get(f"{view(node).name}$keys").to_pylist(), key=str))
+        return real(pipeline, plan, *a, **k)
 
     monkeypatch.setattr(incremental, "run_plan_on", spy)
     # Only inserts: every group merges, the input is not read.
@@ -545,14 +544,93 @@ def test_a_view_computed_above_a_decimal_sum_equals_a_full_recompute(engine, p, 
         assert rows(node) == recomputed(node, src)
 
 
+FEES = pa.schema(
+    {
+        "g": pa.int64(),
+        "n": pa.int64(),
+        "a": pa.decimal128(9, 3),
+        "r": pa.decimal128(4, 2),
+        "w": pa.decimal128(4, 0),
+    }.items()
+)
+
+
+def fees(*rows) -> pa.Table:
+    return table_of([(g, n, *map(Decimal, amounts)) for g, n, *amounts in rows], FEES)
+
+
+#: Remainders of a decimal product, which Ibis types as the product's first factor.
+REMAINDERS = {
+    "a branch's sum": lambda t: t.group_by("g").aggregate(
+        v=(t.n > 1).ifelse(t.a, (t.a * t.r) % 5).sum()
+    ),
+    "a union's sum": lambda t: (
+        t.select("g", v=t.a)
+        .union(t.select("g", v=(t.a * t.r) % 5))
+        .group_by("g")
+        .aggregate(v=ibis._.v.sum())
+    ),
+    "whole digits": lambda t: (
+        t.group_by("g").aggregate(v=((t.w * t.r) % 900).max()).mutate(next=ibis._.v + 1)
+    ),
+}
+
+
+@pytest.mark.polars_uninspectable  # "an expression too long"
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", REMAINDERS)
+def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
+    """Its places and its whole digits, in a second refresh too (#5672). The view keeps a state
+    only where `exact` knows the remainder's type."""
+    src = StaticSource(
+        fees((1, 1, "2.345", "1.23", "100"), (1, 2, "1.001", "9.99", "80")), name="fees"
+    )
+    node = src.pipe(REMAINDERS[name])
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, src)
+    src.apply(Changes(inserts=fees((1, 1, "7.777", "2.51", "90"), (2, 1, "0.007", "0.03", "9"))))
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, src)
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        (lambda t: (t.a * t.r).sum(), True),
+        (lambda t: (t.a % 5).sum(), True),
+        (lambda t: (t.a * t.r).abs().max(), True),
+        (lambda t: ((t.a * t.r) % 5).cast("decimal(13,5)").sum(), True),
+        (lambda t: ((t.a * t.r) % 5).sum(), True),
+        (lambda t: (t.a * t.r).sign().sum(), False),
+    ],
+    ids=["product", "remainder of a column", "abs", "cast", "remainder of a product", "sign"],
+)
+def test_a_decimal_of_unknown_type_has_no_state(value, kept):
+    """Ibis's type for it may have too few places, and the state would round it (#5678)."""
+    query = ibis.table(FEES, name="fees").group_by("g").aggregate(v=value(ibis._))
+    if kept:
+        assert isinstance(_linear.plan("v", query), _linear.Linear)
+    else:
+        with pytest.raises(UnsupportedError, match="doesn't know the decimal places of"):
+            _linear.plan("v", query)
+
+
+def test_the_type_of_a_column_used_twice_at_each_step_is_found_once():
+    """Outside a plan too, where `exact` followed the column again for each use."""
+    from sverify.ibis_substrait._base import exact
+
+    t = ibis.table({"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)"}, name="t")
+    for i in range(30):  # 2**30 paths
+        t = t.mutate(p=ibis.ifelse(t.k > i, t.p, t.p + t.r))
+    assert exact(t.p.op()) == ibis.dtype("decimal(38,2)")
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("s", [0, 1])
-def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
-    """Today's ending, kept until `finish` types the query above a decimal
-    aggregate as the model does: `finish` casts a decimal SUM to Ibis's
-    DECIMAL(38, max(s, 2)), so at a scale below 2 a group's sum of 10^36 or
-    more stops the refresh there, and nothing is committed (ruling 489 C;
-    #4759)."""
+def test_a_sum_past_36_digits_at_a_scale_below_2_is_kept(engine, s):
+    """`finish` cast a decimal SUM to Ibis's DECIMAL(38, max(s, 2)), so at a scale below 2 a
+    group's sum of 10^36 or more stopped the refresh (ruling 489 C). It has the state's type
+    now (#5678)."""
     from ibis import _
 
     big = 6 * Decimal(10) ** 35
@@ -569,19 +647,10 @@ def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
     node = src.pipe(sums)
     node.refresh(engine=engine)
     v = view(node)
-    before, versions = v.rows(), dict(v.versions)
-    assert before == [("a", big)]
+    assert v.rows() == [("a", big)]
     src.apply(Changes(inserts=of([big])))
-    if engine == "polars":
-        # Polars's checked cast fails where the others raise: the refresh holds.
-        r = node.refresh(engine=engine)
-        assert r.outcome == "held", str(r)
-        held = r.nodes[0].held
-        assert held is not None and held.startswith("a run-time check fired"), held
-    else:
-        with pytest.raises(Exception, match=r"(?i)range"):
-            node.refresh(engine=engine)
-    assert v.rows() == before and v.versions == versions
+    assert node.refresh(engine=engine).outcome == "ok"
+    assert v.rows() == [("a", 2 * big)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -622,3 +691,95 @@ def test_an_integer_avg_is_left_to_touched_groups():
     node = src.pipe(lambda t: t.group_by("host").aggregate(m=t.cpu.mean()))
     node.refresh()
     assert view(node).strategy == "touched groups"
+
+
+# -- Integers times a constant like 0.1, a decimal that Ibis types float64 (#5616) --
+
+
+KEPT = {
+    "sum": lambda t: t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()),
+    "sum, where": lambda t: t.group_by("host").aggregate(
+        v=(t.cpu * 0.1).sum(where=t.cpu * 0.1 >= 0.3)
+    ),
+    "sum, compared": lambda t: (
+        t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()).mutate(level=ibis._.v == 0.3)
+    ),
+    "min and max": lambda t: t.group_by("host").aggregate(
+        low=(t.cpu * 0.1).min(), high=(t.cpu * 0.1).max()
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", KEPT)
+def test_measures_of_a_decimal_ibis_types_float64_match_a_full_recompute(name, engine):
+    first, batches = random_batches(0, steps=15)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(KEPT[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "state per group"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_condition_on_a_kept_sum_compares_the_decimal():
+    # 0.1 + 0.2 is 0.3 as decimals, and not as doubles.
+    src = StaticSource(samples([("a", 1, 1)]), name="samples")
+    node = src.pipe(KEPT["sum, compared"])
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 1, 2)])))
+    node.refresh()
+    (row,) = node.to_arrow().to_pylist()
+    assert (row["v"], row["level"]) == (0.3, True)
+
+
+TOUCHED = {
+    "a key of tenths": lambda t: t.group_by(x=t.cpu * 0.1).aggregate(n=t.count()),
+    "distinct tenths": lambda t: t.group_by("host").aggregate(n=(t.cpu * 0.1).nunique()),
+    "a window over tenths": lambda t: t.mutate(
+        v=(t.cpu * 0.1).sum().over(ibis.window(group_by=t.host))
+    ),
+    "distinct decimals": lambda t: t.group_by("host").aggregate(
+        n=(t.cpu.cast("decimal(9, 2)") * t.minute.cast("decimal(9, 0)")).nunique()
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "engine"),
+    # Polars computes the key too, but panics where the suite asks it to
+    # describe the streaming plan ("an expression too long").
+    [(n, e) for n in TOUCHED for e in DUCKDB_POLARS if (n, e) != ("a key of tenths", "polars")],
+)
+def test_touched_groups_beside_decimal_arithmetic(name, engine):
+    """The keys' join is written back beside decimal arithmetic (#2508), and a
+    NULL key is one group."""
+    first, batches = random_batches(0, steps=6)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(TOUCHED[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "touched groups"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_view_that_touched_groups_cannot_be_written_for_is_recomputed(monkeypatch):
+    from sverify import _touched
+    from sverify._unsupported import UnsupportedError
+
+    def refuse(name, query):
+        raise UnsupportedError("not written")
+
+    monkeypatch.setattr(_touched, "plan", refuse)
+    src = StaticSource(samples([("a", 1, 3), ("b", 1, 4)]), name="samples")
+    node = src.pipe(TOUCHED["distinct tenths"])
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "they could not be planned (UnsupportedError: not written)" in view(node).cause
+    src.apply(Changes(inserts=samples([("a", 1, 5)])))
+    node.refresh()
+    assert rows(node) == [("a", 2), ("b", 1)]

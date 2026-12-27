@@ -52,6 +52,7 @@ from sverify._weighted import (
     negative,
     positive,
     rows_of,
+    total,
     weighted,
 )
 
@@ -76,10 +77,12 @@ FORMAT = 1
 """The version of the quarantine table's format (`docs/stability.md`)."""
 
 
-def check_policy(policy: object, what: str = "on_violation") -> Policy | None:
+def check_policy(policy: object) -> Policy | None:
     """`policy` if it is one of `POLICIES` or None, else `ValueError`."""
     if policy is not None and policy not in POLICIES:
-        raise ValueError(f"{what} must be one of {', '.join(map(repr, POLICIES))}, not {policy!r}")
+        raise ValueError(
+            f"on_violation must be one of {', '.join(map(repr, POLICIES))}, not {policy!r}"
+        )
     return policy  # type: ignore[return-value]
 
 
@@ -188,7 +191,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     as the checks do."""
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
-    from sverify.engine import put_table
+    from sverify.engine import put_table, read_raw
     from sverify.ibis_substrait.numbers import exact_decimals
 
     n = rows.num_rows
@@ -198,7 +201,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     name = "__sverify_quarantine"
     # A name no column of `rows` has, case aside: DuckDB reads names
     # case-insensitively (#4354, T13).
-    idx = fresh(_IDX, (c.lower() for c in rows.column_names))
+    idx = fresh(_IDX, rows.column_names)
     put_table(con, name, rows.append_column(idx, _indices(n)))
     try:
         table: Any = con.table(name)
@@ -208,7 +211,8 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
 
                 backend: Any = ibis.get_backend(table)
                 query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
-                hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
+                found = read_raw(backend, query, lambda cur: cur.to_arrow_table())
+                hit = found.column(0).combine_chunks()
             else:
                 pred: Any = exact_decimals(resolve_cond(c, table))
                 bad = table.filter(~pred.fill_null(False)).select(idx)
@@ -360,9 +364,29 @@ class Moves:
     """Copies that left the quarantine for the base table."""
     deleted: int
     """Copies set aside that the batch deletes upstream."""
-    retracted: int = 0
-    """Of `set_aside`, the copies the base table held before: published rows
-    a new duplicate key took out."""
+    out: pa.Table | None = None
+    """Of `set_aside`, the copies the base table held before, a weighted table:
+    published rows a new duplicate key took out."""
+    back: pa.Table | None = None
+    """The copies that left the quarantine for the base table, a weighted table."""
+    gone: pa.Table | None = None
+    """The copies set aside that the batch deletes upstream, a weighted table."""
+    out_final: int = 0
+    """Of `out`, the copies in a final time bucket, which keeps them."""
+    back_final: int = 0
+    """Of `back`, the copies in a final time bucket, which stays as it is."""
+
+    @property
+    def changes(self) -> bool:
+        """Whether the batch moved a row out of the quarantine or into it."""
+        return any(z is not None and z.num_rows for z in (self.out, self.back, self.gone))
+
+    def own(self, store: Store) -> pa.Table:
+        """The part of `kept` that the source changed: without the rows that the
+        split moved between the base table and the quarantine."""
+        if self.out is None or self.back is None:
+            return self.kept
+        return store.consolidated(self.kept, self.out, negated(self.back))
 
 
 def _entries(
@@ -400,13 +424,12 @@ def split_snapshot(
     version: int,
     *,
     old: Quarantined | None = None,
-    at: datetime | None = None,
     store: Store,
     check: RowCheck | None = None,
 ) -> tuple[pa.Table, Quarantined]:
     """`kept(S)` of the plain table `rows`, and `Q(S)`; rows set aside
     before (`old`) keep when and at which version they were."""
-    at = at or datetime.now(UTC)
+    at = datetime.now(UTC)
     pool = store.consolidated(weighted(rows, 1))
     first = split_rows(con, pool, row_conds, check)
     second = apply_keys(first.ok, keys, store=store)
@@ -425,7 +448,6 @@ def split_batch(
     keys: Sequence[Any],
     version: int,
     *,
-    at: datetime | None = None,
     store: Store,
     check: RowCheck | None = None,
 ) -> Moves:
@@ -433,14 +455,14 @@ def split_batch(
     `kept ⊎ quarantined`) into the base table's change and the new rows set
     aside, so that afterwards the base table is `kept(S')` and the rows set
     aside `Q(S')`."""
-    at = at or datetime.now(UTC)
+    at = datetime.now(UTC)
     change = store.consolidated(change)
     q = quarantined.copy()
     deletes, inserts = negative(change), positive(change)
     all_deletes = rows_of(deletes)
     # Deletes of rows set aside leave the quarantine; the rest, the base table.
     deleted = 0
-    retracted = 0
+    out = back = gone = None
     removed: dict[str, int] = {}
     if deletes.num_rows and q.entries:
         in_q = store.weights_in(q.weighted(), rows_of(deletes)).to_pylist()
@@ -460,9 +482,9 @@ def split_batch(
                 deleted += take
                 removed[k] = take
             rest.append(w + take)
-        deletes = deletes.set_column(
-            deletes.num_columns - 1, WEIGHT, pa.array(rest, pa.int64())
-        ).filter(_call("not_equal", pa.array(rest, pa.int64()), 0))
+        left = pa.array(rest, pa.int64())
+        gone = _moved(deletes, _call("subtract", left, deletes.column(WEIGHT)))
+        deletes = _moved(deletes, left)
     first = split_rows(con, inserts, row_conds, check)
     if keys:
         key_labels = {k._label for k in keys}
@@ -496,15 +518,9 @@ def split_batch(
         delta = store.consolidated(second.ok, negated(old))
         # Copies that left the base table: held before, no longer kept (a
         # redelivered copy set aside beside the kept row took nothing out).
-        bad_rows = rows_of(second.bad)
-        held_before = store.weights_in(old, bad_rows).to_pylist()
-        kept_now = store.weights_in(second.ok, bad_rows).to_pylist()
-        retracted = sum(
-            min(w, max(0, was - now))
-            for w, was, now in zip(
-                second.bad.column(WEIGHT).to_pylist(), held_before, kept_now, strict=True
-            )
-        )
+        # And those that came back to it.
+        out = _moved_between(store, second.bad, old, second.ok)
+        back = _moved_between(store, held, second.ok, old)
         for k, e in _entries(second, version, at, quarantined):
             q.entries[k] = e
     else:
@@ -527,7 +543,21 @@ def split_batch(
             added.append(Entry(e.row, after - before, e.conditions, e.reason, e.version, e.at))
         else:
             released += before - after
-    return Moves(delta, q, added, released, deleted, retracted)
+    return Moves(delta, q, added, released, deleted, out, back, gone)
+
+
+def _moved(z: pa.Table, copies: Any) -> pa.Table:
+    """The rows of the weighted table `z` with `copies` as their weights, where not 0."""
+    return _with_weight(z, copies).filter(_call("not_equal", copies, 0))
+
+
+def _moved_between(store: Store, rows: pa.Table, src: pa.Table, dst: pa.Table) -> pa.Table:
+    """Of the weighted table `rows`, the copies that `src` has beyond those of `dst`."""
+    rows = store.consolidated(rows)
+    plain = rows_of(rows)
+    more = _call("subtract", store.weights_in(src, plain), store.weights_in(dst, plain))
+    more = _call("max_element_wise", more, pa.scalar(0, pa.int64()))
+    return _moved(rows, _call("min_element_wise", more, rows.column(WEIGHT)))
 
 
 # -- reports -------------------------------------------------------------------
@@ -547,8 +577,12 @@ class QuarantineReport:
         retracted: Of the rows quarantined, how many the node had published:
             a new row repeated their key with other values, so the copies
             left the node (the sink deletes them).
+        retracted_final: Of `retracted`, how many were in a final time bucket
+            (`arrives_within`). The sink keeps that bucket as it was.
         released: Rows set aside before that went to the node: the key they
             repeated is now on one row.
+        released_final: Of `released`, how many belong to a final time bucket.
+            The sink keeps that bucket as it was, with or without them.
         deleted: Rows set aside before that the source deleted.
         total: Rows quarantined after the refresh, in all.
         examples: Up to 10 of the rows set aside, with `_conditions`,
@@ -567,6 +601,8 @@ class QuarantineReport:
     examples: pa.Table | None = None
     table: str | None = None
     retracted: int = 0
+    retracted_final: int = 0
+    released_final: int = 0
 
     def __str__(self) -> str:
         what = ", ".join(f"{n} × {c}" for c, n in self.by_condition.items())
@@ -574,13 +610,17 @@ class QuarantineReport:
         if self.quarantined:
             detail = [what] if what else []
             if self.retracted:
-                detail.append(f"{self.retracted} already published")
+                kept = self.retracted_final
+                final = f", {kept} of them kept in final time buckets" if kept else ""
+                detail.append(f"{self.retracted} already published{final}")
             parts.append(
                 f"{self.quarantined} row(s) quarantined"
                 + (f" ({', '.join(detail)})" if detail else "")
             )
         if self.released:
-            parts.append(f"{self.released} released")
+            kept = self.released_final
+            final = f" ({kept} into final time buckets, which stay as they are)" if kept else ""
+            parts.append(f"{self.released} released{final}")
         if self.deleted:
             parts.append(f"{self.deleted} deleted upstream")
         where = f" at {self.table}" if self.table else ""
@@ -599,8 +639,10 @@ class QuarantineReport:
             "source": self.source,
             "quarantined": self.quarantined,
             "retracted": self.retracted,
+            "retracted_final": self.retracted_final,
             "by_condition": dict(self.by_condition),
             "released": self.released,
+            "released_final": self.released_final,
             "deleted": self.deleted,
             "total": self.total,
             "table": self.table,
@@ -616,13 +658,10 @@ def report(
     source: str, moves_or_q: Moves | Quarantined, table: str | None = None
 ) -> QuarantineReport:
     """The report of a batch's `Moves`, or of a first load's rows set aside."""
-    if isinstance(moves_or_q, Moves):
-        new, q = moves_or_q.set_aside, moves_or_q.quarantined
-        released, deleted = moves_or_q.released, moves_or_q.deleted
-        retracted = moves_or_q.retracted
-    else:
-        q = moves_or_q
-        new, released, deleted, retracted = list(q.entries.values()), 0, 0, 0
+    if isinstance(moves_or_q, Quarantined):
+        new = list(moves_or_q.entries.values())
+        moves_or_q = Moves(pa.table({}), moves_or_q, new, 0, 0)
+    m, new, q = moves_or_q, moves_or_q.set_aside, moves_or_q.quarantined
     by: dict[str, int] = {}
     for e in new:
         for c in e.conditions:
@@ -635,12 +674,14 @@ def report(
         source,
         sum(e.copies for e in new),
         by,
-        released,
-        deleted,
+        m.released,
+        m.deleted,
         q.total,
         examples,
         table,
-        retracted,
+        0 if m.out is None else total(m.out),
+        m.out_final,
+        m.back_final,
     )
 
 
@@ -715,6 +756,16 @@ def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=TABLE_SCHEMA)
 
 
+def same_rows(a: pa.Table, b: pa.Table) -> bool:
+    """Whether two quarantine tables hold the same rows, in any order. Their
+    values are compared, since each table format reads its own Arrow types back."""
+
+    def rows(t: pa.Table) -> list[dict[str, Any]]:
+        return sorted(t.to_pylist(), key=lambda r: (str(r.get("source")), str(r.get("row"))))
+
+    return a.num_rows == b.num_rows and rows(a) == rows(b)
+
+
 SCHEMA = "https://alexandernenninger.github.io/substrait-lean/schemas/quarantine/1.json"
 """The `$schema` of a quarantine table's record: its schema's `$id`."""
 
@@ -745,3 +796,33 @@ def read_record(data: Mapping[str, Any]) -> dict[str, Any]:
 RECORD_KEY = "sverify.quarantine"
 """Where a quarantine table's write records `record`: a Delta commit's
 `commitInfo` key, an Iceberg snapshot's summary key."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """The table where a quarantine table goes, as it is before a write."""
+
+    columns: list[str]
+    empty: bool
+    """Whether it holds no rows."""
+    record: str | None
+    """The last `RECORD_KEY` in its history, as text."""
+    whole: bool
+    """Whether that history goes back to the table's first commit."""
+
+
+def not_ours(found: Found, node: str, beside: bool) -> str | None:
+    """Why `node` must not replace the rows of `found`, or None if it is a
+    quarantine table of its own (#5779). Its record says so, as sverify writes
+    one with every commit. A table `beside` the node's sink is this node's
+    under any name the node had; one that the user named may be another node's.
+    A history that was cut may have lost the record: then the columns decide."""
+    if found.record is None:
+        ours = found.columns == TABLE_SCHEMA.names and (found.empty or not found.whole)
+        return None if ours else "sverify did not write it"
+    if not set(TABLE_SCHEMA.names) <= set(found.columns):
+        return "another writer has replaced its columns"
+    other = read_record(json.loads(found.record)).get("node")
+    if not beside and other != node:
+        return f"it holds the rows that the node {other} set aside"
+    return None

@@ -758,7 +758,7 @@ theorem canon_neg {c : Int} (h : IsRef c) : canon (neg c) = if c = nan then nan 
 theorem neg_canon {c : Int} (h : IsRef c) : neg (canon c) = neg c := by rw [canon_of_isRef h]
 
 /-- `CAST(x AS DECIMAL(_, s))` of a double with native floats (the model's is
-`toDecimal?`, `core/Sverify/Core/Conversions.lean`), as the decimal's unscaled integer:
+`toDecimalExact`, `core/Sverify/Core/Conversions.lean`), as the decimal's unscaled integer:
 `round(x · 10ˢ)` computed in doubles, halves away from zero (#27). NaN and ±∞ have none. -/
 def toDecimalNative? (c : Int) (s : Nat) : Option Int :=
   let (negative, m) := finiteParts (ofFloat (toFloat c * Float.ofNat (10 ^ s)).round)

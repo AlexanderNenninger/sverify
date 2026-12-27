@@ -8,6 +8,7 @@ tell them apart: halves, a product's scale, an `AVG`'s rounding.
 """
 
 import json
+import math
 from decimal import Decimal as D
 
 import ibis
@@ -210,7 +211,7 @@ def test_division_rounds_half_away_from_zero(x, n, k):
         # 12.35 needs four digits.
         ("SELECT CAST(a AS DECIMAL(3,2)) AS r FROM t", polars_engine.IntegerOverflow),
         ("SELECT CAST(i AS DECIMAL(2,2)) AS r FROM t", polars_engine.IntegerOverflow),
-        ("SELECT CAST(f * 1e30 AS DECIMAL(38,10)) AS r FROM t", polars_engine.IntegerOverflow),
+        ("SELECT CAST(f * 1e30 AS DECIMAL(38,10)) AS r FROM t", polars_engine.RuntimeIssue),
         ("SELECT CAST(f / 0.0 AS DECIMAL(10,2)) AS r FROM t", polars_engine.RuntimeIssue),
     ],
 )
@@ -286,12 +287,42 @@ def test_the_double_to_decimal_rendering_refuses_past_scale_22():
         (float("-inf"), "DECIMAL(10, 2)", "NaN or infinity"),
         (1e9, "DECIMAL(5, 2)", "DECIMAL"),  # a product of more than p digits
         (1e30, "DECIMAL(38, 10)", "DECIMAL"),  # a product past 2¹²⁷
+        # The product is the double nearest 10ᵖ, which is below it (ruling 546).
+        (1e28, "DECIMAL(38, 10)", "DECIMAL"),
+        (-1e22, "DECIMAL(23, 1)", "DECIMAL"),
     ],
 )
 def test_the_double_to_decimal_rendering_raises_where_the_reference_does(x, target, message):
     con = connect()
     with pytest.raises(Exception, match=message):
         run_plan(con, _double_cast_plan(con, [x], target), "polars")
+
+
+def test_the_double_to_decimal_rendering_ends_at_the_double_nearest_the_power():
+    """Ruling 546, amendment A: at each precision the rendering stops at `float(10**p)` and gives
+    the last whole double below it."""
+    con = connect()
+    for p in range(1, 39):
+        end = float(10**p)
+        below = end - 1 if p < 16 else math.nextafter(end, 0)
+        plan = _double_cast_plan(con, [below, -below], f"DECIMAL({p}, 0)")
+        assert run_plan(con, plan, "polars").column("o").to_pylist() == [D(below), D(-below)], p
+        with pytest.raises(polars_engine.RuntimeIssue):
+            run_plan(con, _double_cast_plan(con, [end], f"DECIMAL({p}, 0)"), "polars")
+
+
+@pytest.mark.parametrize("executor", ["in-memory", "streaming"])
+def test_polars_own_double_cast_ends_elsewhere(executor):
+    """polars-decimal-casts: Polars's own cast gives a value at 1e28 to `Decimal(38, 10)` and
+    raises at 1e38 to `Decimal(38, 0)`; the reference raises at both (ruling 546)."""
+
+    def cast(x: float, scale: int) -> D:
+        frame = pl.LazyFrame({"x": [x]}).select(pl.col("x").cast(pl.Decimal(38, scale)))
+        return frame.collect(engine=executor).item()
+
+    assert cast(1e28, 10) == D("9999999999999999774880982345.6034029568")
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        cast(1e38, 0)
 
 
 def test_a_decimal_rescale_runs_as_the_reference_on_polars():

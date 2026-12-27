@@ -10,6 +10,7 @@ import Sverify.Analysis.Semantic
 import Sverify.Frontend.Write
 import Sverify.Core.WriteSorts
 import Sverify.Frontend.Bind
+import Sverify.Frontend.NullColumns
 import Sverify.Analysis.Infer
 import Sverify.Analysis.Rows
 import Sverify.Analysis.Bytes
@@ -179,10 +180,7 @@ def typeEnv : Nat → Json → AVal
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
 
-def schemaEnv (schema : Json) : List AVal :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (typeEnv 8)
-  | none => []
+def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
 /-- A type without its `typeVariationReference`s, which sverify doesn't read
 and producers may leave out or spell `0`. -/
@@ -193,10 +191,7 @@ partial def dropVariations : Json → Json
   | j => j
 
 /-- A `baseSchema`'s column types, each with its nullability. -/
-def schemaTypes (schema : Json) : List Json :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map dropVariations
-  | none => []
+def schemaTypes (schema : Json) : List Json := (columnTypes schema).map dropVariations
 
 /-- A `baseSchema`'s column types, each with its nullability, and its column
 names: what two reads of one table must agree on (#3604). The names too
@@ -330,7 +325,7 @@ def _root_.Substrait.Infer.Bounds.json (b : Infer.Bounds) : Json :=
   Json.mkObj [("needs",
       Json.arr (b.needs.map need ++ b.nes.map needNe ++ b.notNull.map needNotNull ++
         b.text.map needText).toArray),
-    ("split", Lean.toJson b.split),
+    ("split", Lean.toJson b.split), ("lambdas", Lean.toJson b.lambdas),
     ("why", match b.why with | some w => Lean.toJson w | none => .null)]
 
 structure Report where
@@ -418,6 +413,11 @@ structure Report where
   out: an integer `SUM` the row caps or the bounds on rows per key keep
   within 64 bits is left out. -/
   issues : List (Issue × Expr) := []
+  /-- Of `issues`, those not assumed that happen only where an assumed `SUM`
+  of the list leaves its type (`Request.restsOnSumsIn`, #5642): a cast of a
+  `SUM` that its type's every value fits. The check of the `SUM` covers them
+  (`check_unmarked_issues_sound`). -/
+  restsOnSums : List (Issue × Expr) := []
   /-- The plan's constant errors (`Rel.constIssues`, #609, D21), also in
   `issues`: they raise on any data, so no precondition rules them out. -/
   constant : List (Issue × Expr) := []
@@ -443,7 +443,7 @@ structure Report where
   optimized : Json := .null
   /-- The rewrites `Rel.optimize` applied. -/
   rewrites : List String := []
-  /-- The precondition check plans, in the writer's JSON
+  /-- The precondition check plans, in the written form
   (`Request.inputChecksJson`). -/
   inputChecks : Json := .arr #[]
   /-- The transformation's left joins that a foreign key would give every left
@@ -490,14 +490,97 @@ partial def _root_.Substrait.Rel.marksJson (r : Rel) (m : Marks) : Json :=
   Json.mkObj [("node", Lean.toJson r.nodeName), ("slots", Lean.toJson m.slots),
     ("inputs", Json.arr (r.inputs.zipIdx.map fun (x, i) => x.marksJson (m.input i)).toArray)]
 
-/-- **The root the checker writes for a plan** (`--write`): the plan with the
-arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
-writers' guards read a column where they would copy a call, where that parses
-back as itself; decimal arithmetic stays as the parser read it (#27). -/
-def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
-  let bound := plan.root.bindArgs plan.catalog
-  if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
+/-- The plan with its arguments bound (`Rel.bindArgs`) at the catalog `cat`. A filtered measure
+of a strict timestamp (`Kind.isStrictTime`) keeps its argument: under the filter's mask it would
+stand beside a NULL, which the parser refuses, so no argument of the plan would be bound
+(#5493). -/
+def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (cat : Catalog) : Rel :=
+  let ps := Write.planSchemas plan
+  plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
+    fun kinds e => !(e.kind kinds).isStrictTime
+
+/-- Is a `NULL` one of the values that `e` may give? -/
+def _root_.Substrait.Expr.mayBeNullLit : Expr → Bool
+  | .lit v => v == .null
+  | .ifThen _ t e => t.mayBeNullLit || e.mayBeNullLit
+  | _ => false
+
+/-- The projections of a plan, each with its input, the lowest first. -/
+def _root_.Substrait.Rel.projections : Rel → List (Rel × List Expr)
+  | .read _ | .values _ _ => []
+  | .project r es => r.projections ++ [(r, es)]
+  | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.projections
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.projections ++ b.projections
+
+/-- `plan` with the root `r`, each reference to a column of `NULL`s that has no type of its
+own replaced by the `NULL` (`Rel.fillNulls`, #5630, ruling 556). A projection keeps the kinds
+the source plan declares for it (`Write.declaredKinds`): they hang on the text of its
+expressions, which the rewrite changes. -/
+def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : Rel) : Parse.Plan :=
+  let ps := Write.planSchemas plan
+  let cat := plan.catalog
+  let kinds := fun r => (Write.relKinds ps cat r).map Write.WKind.toKind
+  let filled := r.fillNulls cat kinds
+  if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
+  { plan with
+    root := filled
+    -- The rewrite keeps the plan's form, so the two plans' projections pair up.
+    tables := (r.projections.zip filled.projections).foldl (init := plan.tables)
+        fun tables ((below, es), (below', es')) =>
+      let ks := Write.declaredKinds ps cat 64 below es
+      let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64 below' es'
+      if ks.isEmpty || now == ks then tables
+      else match (Parse.recordKinds es' ks).run tables with
+        | .ok (_, t) => t
+        | .error _ => tables }
+
+/-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
+(`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so
+the writers' guards read a column where they would copy a call, where that parses back as
+itself; decimal arithmetic stays as the parser read it (#27). A plan with a call that
+has to say its width (`Write.wideArgs`) keeps its arguments where they stand: it was written so
+before the text could say it, and a stored table's record holds that text (#5552). -/
+def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
+  let bound := plan.filled (plan.boundRoot plan.catalog)
+  if plan.root.decimalOps || !Write.roundtrips bound (statesWidths := false) then
+    let own := plan.filled plan.root
+    -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
+    -- doesn't parse back either (`max` of a `NULL`).
+    if own.root == plan.root || Write.roundtrips own || !Write.roundtrips plan then own else plan
   else bound
+
+/-- The root of `writtenPlan`. -/
+def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
+  plan.writtenPlan.root
+
+/-- **The written form of a plan**, as `--write` gives it: `writtenPlan` with every sort
+key's placement stated (`Rel.writeSorts`, ruling 289 O1). The error says what the writer
+can't state: decimal arithmetic that doesn't parse back as itself (#27), or the filter of a
+window measure (ruling 353), or a column that stands beside a value of another type
+(`Write.mixedRefusal?`). -/
+def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) :
+    Except String Parse.Plan :=
+  if plan.root.decimalOps && !Write.roundtrips plan then
+    .error "this decimal arithmetic cannot be written for the engines yet (#27)"
+  else
+    let w := plan.writtenPlan
+    let r := w.root.writeSorts
+    if !r.windowFiltersWritable then
+      .error "a window measure's filter cannot be written (ruling 353)"
+    else match Write.mixedRefusal? (Write.planSchemas w) w.catalog r with
+      | some why => .error why
+      | none => .ok { w with root := r }
+
+/-- A plan the checker made, for an engine to run as it is: `"plan"` in the written form
+(`Plan.written`), and where it has none `"refused"` with the reason beside the plan as the
+checker holds it, which a run then refuses. -/
+def _root_.Substrait.Parse.Plan.writtenJson [Boxes.Ambient] (plan : Parse.Plan) :
+    List (String × Json) :=
+  let write (p : Parse.Plan) := Write.writePlan (Write.planSchemas p) p.catalog p.root p.names
+  match plan.written with
+  | .ok p => [("plan", write p)]
+  | .error e => [("plan", write plan), ("refused", Lean.toJson e)]
 
 /-- Does `e` occur in `t`? -/
 partial def _root_.Substrait.Expr.hasSub (e : Expr) (t : Expr) : Bool :=
@@ -585,11 +668,15 @@ def Report.json (r : Report) : Json :=
     ("issues", Json.arr (r.issues.map fun (i, e) =>
       Json.mkObj [("kind", Lean.toJson (Issue.name i)), ("error", Lean.toJson i.isError),
         ("assumed", Lean.toJson i.assumed),
+        ("rests_on", if r.restsOnSums.contains (i, e) then Lean.toJson Issue.sumWraps.name else .null),
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
-        ("bound", match r.bounds.find? (fun (i', e', _) => i' == i && e' == e) with
-          | some (_, _, b) => b.json
+        -- A column's bound before an element's, which reads the same in a list (#5664).
+        ("bound",
+          let bs := r.bounds.filterMap fun (i', e', b) => if i' == i && e' == e then some b else none
+          match (bs.find? (·.lambdas == 0)).or bs.head? with
+          | some b => b.json
           | none => .null)]).toArray),
     ("inferred", Json.arr (r.inferred.map need ++ r.inferredNes.map needNe ++
       r.inferredNotNull.map needNotNull ++ r.inferredText.map needText).toArray),
@@ -607,10 +694,11 @@ def Report.json (r : Report) : Json :=
 
 /-- Every postcondition and key proved, and every issue ruled out but the
 assumed ones (`Issue.assumed`), which the data is checked against while the
-job runs (`Report.assumed` in Python, #575). -/
+job runs (`Report.assumed` in Python, #575), and those that rest on one
+(`Report.restsOnSums`). -/
 def Report.allProved (r : Report) : Bool :=
   r.ensures.flatten.all (·.2.1) && r.keys.all (·.2) &&
-    !r.issues.any fun (i, _) => i.isError && !i.assumed
+    !r.issues.any fun p => p.1.isError && !p.1.assumed && !r.restsOnSums.contains p
 
 /-- Is every entry of `j` a list of column positions? `natLists` reads only
 such a list: a name in place of a position would drop out of it and leave a
@@ -1306,6 +1394,16 @@ structure Request where
   transform : Option Plan
   tables : Tables
 
+/-- The first table that `reads` reads under another schema than `tables` has
+for it. Every read of a table declares the same column types, nullability and
+names, since the entry in `tables` is the table's environment for every
+analysis. The parser's own entries (`isInternalKey`; it refuses a plan's table
+named so) are keyed by their contents, and it merges their schemas where reads
+differ. -/
+def schemaConflict (tables reads : Tables) : Option String :=
+  (reads.find? fun (t, n, s) => !isInternalKey t &&
+    (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s).map (·.1)
+
 /-- Read a request: its plans, their tables (one schema per table), and the
 preconditions, each plan a selection of conditions from one table. -/
 def parse (input : Json) : Except String Request := do
@@ -1324,15 +1422,8 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  -- Every read of a table declares the same column types and nullability:
-  -- the first read's schema is the table's environment for every analysis.
-  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
-  -- named so) are keyed by their contents, and it merges their schemas where
-  -- reads differ.
-  for (t, n, s) in reads do
-    if isInternalKey t then continue
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
-      throw s!"table {t} has different schemas in different plans"
+  if let some t := schemaConflict tables reads then
+    throw s!"table {t} has different schemas in different plans"
   -- Keys name columns by position (`natListsOk`).
   let keys := match (input.getObjVal? "keys").toOption with
     | some (.obj kvs) => kvs.toList
@@ -1430,17 +1521,14 @@ run with every value TRUE meets the preconditions (`checked_requires_rows`). -/
 def inputChecks : List (String × Rel × List Nat) :=
   R.preTables.map fun t => (t, R.tableCheck t, R.preIndicesOf t)
 
-/-- `inputChecks` in the writer's JSON: each table, its plan as Substrait, its
+/-- `inputChecks` in JSON: each table, its plan in the written form (`Plan.writtenJson`), its
 columns named `c0`, `c1`, …, and their positions in `requires`. -/
 def inputChecksJson : Json :=
-  let schemas : Write.Schemas := {
-    lookup := fun t n => match R.tables.lookup t with
-      | some (_, s) => s
-      | none => Write.placeholderSchema n
-    declaresProjects := R.tables.any (·.1.startsWith "$project ") }
-  Json.arr (R.inputChecks.map fun (t, q, ix) => Json.mkObj [("table", Lean.toJson t),
-    ("plan", Write.writePlan schemas R.cat q ((List.range ix.length).map (s!"c{·}"))),
-    ("indices", Lean.toJson ix)]).toArray
+  Json.arr (R.inputChecks.map fun (t, q, ix) =>
+    let plan : Parse.Plan :=
+      { root := q, names := (List.range ix.length).map (s!"c{·}"), tables := R.tables }
+    Json.mkObj ([("table", Lean.toJson t), ("indices", Lean.toJson ix)] ++
+      plan.writtenJson)).toArray
 
 def keysOf (t : String) : List (List Nat) :=
   natLists (((R.input.getObjVal? "keys").toOption.bind (·.getObjVal? t |>.toOption)).getD
@@ -1629,18 +1717,32 @@ def issuesIn (K : KnowledgeEnv) : List (Issue × Expr) := match R.transform with
     else []
   | none => []
 
-/-- Does the reference's verdict rest on assumed issues the job checks (ruling
-341)? Every error the report lists is assumed (PROVED_WITH_CHECKS), and each
-issue the issue analysis may find (`Rel.mayIssues`, which the engine's report
-absorbs on) is an assumed one among those listed, whose sites the job checks
-on the data before it uses the result (`assumedCheckJson`). The engine's report
-reads this list, the one the job checks, never a second one. -/
-def assumedChecked (K : KnowledgeEnv) : Bool := match R.transform with
+/-- Of the report's issues `is`, those that rest on an assumed `SUM` (#5642):
+not assumed, and none of the plan's whose `SUM`s are kept within their types
+(`Rel.cutSums`). So one happens only where a `SUM` of the report leaves its
+type, which the job checks on the data (`check_unmarked_issues_sound`). -/
+def restsOnSumsIn (K : KnowledgeEnv) (is : List (Issue × Expr)) : List (Issue × Expr) :=
+  match R.transform with
   | some p =>
-    let is := R.issuesIn K
-    let m := p.root.mayIssues R.cat K.cols K.facts (K.windows R.cat) false
-    is.all (fun (i, _) => i.assumed || !i.isError) && !m.isEmpty &&
-      m.all fun q => q.1.assumed && is.contains q
+    -- A `SUM`'s own overflow is assumed, so `fitIssues` keeps it: the reads' caps are enough,
+    -- without `Rel.issuesCapped`'s second analysis for the `SUM`s.
+    let fit := fitIssues is fun _ => ((p.root.cutSums R.cat).capReads R.caps).mayIssues R.cat
+      K.cols K.facts (K.windows R.cat) false ++ p.root.constIssues
+    is.filter fun q => decide (q ∉ fit)
+  | none => []
+
+/-- Does the reference's verdict rest on assumed issues the job checks (ruling
+341)? Every error the report `rep` of this request lists is assumed or rests on
+an assumed `SUM` (PROVED_WITH_CHECKS), and each issue that may happen while the
+`SUM`s fit (`Rel.mayIssuesFit`, which the engine's report absorbs on) is an
+assumed one among those listed, whose sites the job checks on the data before it
+uses the result (`assumedCheckJson`). The engine's report reads this list, the
+one the job checks, never a second one. -/
+def assumedChecked (K : KnowledgeEnv) (rep : Report) : Bool := match R.transform with
+  | some p =>
+    rep.issues.all (fun q => q.1.assumed || !q.1.isError || rep.restsOnSums.contains q) &&
+      let m := p.root.mayIssuesFit R.cat K.cols K.facts (K.windows R.cat)
+      !m.isEmpty && m.all fun q => q.1.assumed && rep.issues.contains q
   | none => false
 
 /-- Does the transformation run as written with unchecked functions under `K`:
@@ -1704,8 +1806,8 @@ its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
-  | some p, some (q, cols) => Json.mkObj [
-      ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
+  | some p, some (q, cols) => let w := p.filled q; Json.mkObj [
+      ("plan", Write.writePlan (Write.planSchemas w) R.cat w.root.writeSorts
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
       ("standalone", Lean.toJson (R.assumedStandaloneIn K)),
@@ -2087,7 +2189,7 @@ def Request.analyses (R : Request) (envs : List (List AVal))
     | some p =>
       if p.root.checkWF cat then
         let w := p.writtenRoot
-        if w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
+        if w.looseSub && (w == p.root || w == p.boundRoot cat) then
           w.marksJson (w.marks cat A F T caps false)
         else .null
       else .null
@@ -2175,6 +2277,7 @@ def Request.check (R : Request) : Except String Report :=
         | none => []
       let raises := raises.flatten
       let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
+      let rep := { rep with restsOnSums := R.restsOnSumsIn K issues }
       .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecksJson }
 
 /-- Check a `--contract` request. -/
@@ -2231,6 +2334,7 @@ structure Request.CheckOk (R : Request) (rep : Report) : Prop where
   sequenceDetermined : rep.sequenceDetermined = R.sequenceDeterminedIn R.kenv
   keys : rep.keys = R.keysIn R.kenv
   issues : rep.issues = R.issuesIn R.kenv
+  restsOnSums : rep.restsOnSums = R.restsOnSumsIn R.kenv (R.issuesIn R.kenv)
   guardFree : rep.guardFree = R.guardFreeIn R.kenv
   optimized : (rep.optimized, rep.rewrites) = R.optimizedJson R.kenv
   inputChecks : rep.inputChecks = R.inputChecksJson
@@ -2253,7 +2357,7 @@ theorem Request.check_ok {R : Request} {rep : Report} (hc : R.check = .ok rep) :
         rw [Request.postAnalyses_fst, Request.postEnvs_eq]
         exact ⟨by simpa using hwf, by simpa using htw, R.zip_results R.ensures,
           (R.deterministicIn_eq _).symm, rfl, rfl, (R.classDeterminedIn_eq _).symm, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl⟩
 
 theorem check_parse {input : Json} {R : Request} {rep : Report}
     (hR : parse input = .ok R) (hc : check input = .ok rep) : R.check = .ok rep := by
@@ -2846,6 +2950,38 @@ theorem check_issues_sound {input : Json} {R : Request} {rep : Report}
         · exact absurd ⟨rfl, hr, he⟩ hinf
       · simp [hi]
     · simp
+
+/-- **An issue that rests on an assumed `SUM` happens only where that check
+fails** (#5642): on data `check_issues_sound` speaks of, and where no assumed
+issue happens (`Rel.AssumedHold`), as the job checks, each issue of the
+transformation is in the report and is not one of `restsOnSums`. -/
+theorem check_unmarked_issues_sound {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data) {T : Plan} (hT : R.transform = some T)
+    (hP : ∀ t, ∀ kn ∈ R.perKeyOf t, RowsPer kn.1 kn.2 (data t).rows)
+    (hsm : T.root.Small data) (hok : T.root.AssumedHold data) :
+    ∀ p, T.root.HasIssue data false p → p ∈ rep.issues ∧ p ∉ rep.restsOnSums := by
+  intro p hp
+  have hin : p ∈ rep.issues := by
+    rcases check_issues_sound hR hc hD hT hP hsm p hp with h | ⟨h, -⟩
+    · exact h
+    · have := hok p hp
+      rw [h] at this
+      cases this
+  refine ⟨hin, ?_⟩
+  have hrep := Request.check_ok (check_parse hR hc)
+  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have hwf := check_transform_wf hR hc hD hT
+  have hcut := Rel.mayIssues_sound hD.wf hK.cols hK.facts (hK.windows hD.wf)
+    (Rel.capReads_wf (Rel.cutSums_wf hwf))
+    (Rel.capReads_small hD.caps (Rel.cutSums_small hD.wf hwf hok.sumsFit hsm)) p
+    (Rel.hasIssue_capReads hD.caps (Rel.hasIssue_cutSums hD.wf hwf hok.sumsFit hp))
+  rw [Rel.mayIssues_congr hD.arity, Rel.cutSums_congr hD.arity] at hcut
+  rw [hrep.restsOnSums, ← hrep.issues]
+  simp only [Request.restsOnSumsIn, hT, List.mem_filter, decide_eq_true_eq, not_and,
+    Classical.not_not, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
+  exact fun _ => mem_fitIssues hin
+    (List.mem_append_left _ (by simpa [KnowledgeEnv.windows] using hcut))
 
 /-- **A guard-free transformation needs no checks** (`Rel.guardFree_sound`):
 when the report says `guard_free`, the transformation computes the same rows

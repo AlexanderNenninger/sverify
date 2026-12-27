@@ -19,12 +19,17 @@ engine gives for the SQL as the front-end reads it.
 from __future__ import annotations
 
 import os
+import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import duckdb
 import ibis
+import sqlglot as sg
 import sverify as sv
+from sqlglot.dialects.dialect import Dialect, NormalizationStrategy
 from sverify.engines import EnginePlugin, dialect_tables, plugins
+from sverify.errors import UnsupportedError
 
 from sverify_dbt.manifest import ProjectError
 
@@ -42,8 +47,8 @@ def plugin(adapter: str) -> EnginePlugin:
     """The installed engine plugin whose SQL front-end reads `adapter`'s SQL.
 
     Raises:
-        ProjectError: No installed plugin reads it; the message names those
-            that do.
+        ProjectError: No installed plugin reads it; the message names the
+            adapters one reads.
     """
     found = {p.sql.read: p for p in plugins().values() if p.sql is not None}
     if adapter not in found:
@@ -53,6 +58,28 @@ def plugin(adapter: str) -> EnginePlugin:
             "plugin adds others (#2450)"
         )
     return found[adapter]
+
+
+#: A setting in `SQLFrontEnd.assumes`, with its assumed value: `spark.sql.ansi.enabled=true`,
+#: `DEFAULT_DDL_COLLATION`.
+_SETTING = re.compile(r"\b([A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)+)(?:=([^\s,)]+))?")
+
+_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+#: `RESET` without a name: every setting is back at the session's default.
+_RESET = re.compile(r"(?:^|;)\s*RESET\s*(?:;|$)", re.IGNORECASE)
+#: The SQL standard's statement for the session's time zone, with the zone if it is a text.
+_TIME_ZONE = re.compile(r"\bSET\s+TIME\s+ZONE\b(?:\s+['\"]([^'\"]*)['\"])?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ContractType:
+    """A contract's type beside the type of the model's column."""
+
+    met: bool | None
+    """The column meets the declared type; None where sverify can't tell."""
+    changes: bool = False
+    """dbt builds the table all the same, and its column may hold other values than the
+    SELECT's: the engine converts them to the declared type."""
 
 
 class Unplannable(Exception):
@@ -69,6 +96,78 @@ class Engine:
         self.dialect = plugin.sql.read
         self.semantics = plugin.engine
         self.types = plugin.sql.types
+        self.assumes = plugin.sql.assumes
+        strategy = Dialect.get_or_raise(self.dialect).normalization_strategy
+        self.upper = strategy is NormalizationStrategy.UPPERCASE
+        """The engine keeps an unquoted name in upper case, as Snowflake does."""
+
+    def name(self, name: str, *, quoted: bool = False) -> str:
+        """The name the engine gives a table or column the project calls `name`."""
+        return name.upper() if self.upper and not quoted else name
+
+    def _reads(self, t: str) -> Any:
+        """`t` as the front-end reads the type of a column; None for a name it
+        doesn't have, or a type whose values it doesn't read."""
+        try:
+            got = self.types.from_string(t)
+        except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
+            return None
+        return None if got.is_binary() or got.is_unknown() else got
+
+    def ddl_type(self, t: str) -> Any:
+        """The type of the column a table declared with `t` gets, where a number
+        without precision and scale has the engine's default ones; None as for
+        `_reads`."""
+        try:
+            full = sg.exp.DataType.build(t, dialect=self.dialect).sql(self.dialect)
+        except (sg.errors.SqlglotError, ValueError):
+            return self._reads(t)
+        return self._reads(t) or self._reads(full)
+
+    def incomplete(self, t: str) -> bool:
+        """Whether `t`, a type a catalog or a YAML gives, leaves out what sverify needs:
+        `NUMBER` alone, which Snowflake's catalog shows for a number of any precision
+        and scale."""
+        return self._reads(t) is None and self.ddl_type(t) is not None
+
+    def complete(self, t: str, declared: str | None) -> str:
+        """The catalog's type `t`, or `declared`, the YAML's, where `t` is `incomplete` and
+        `declared` is a complete type of its kind."""
+        if declared is None or not self.incomplete(t):
+            return t
+        full, default = self._reads(declared), self.ddl_type(t)
+        return declared if full is not None and type(full) is type(default) else t
+
+    def changed_settings(self, sql: str) -> list[str]:
+        """The settings the front-end assumes (`SQLFrontEnd.assumes`) that `sql`, a
+        hook, names, but for one it sets to the assumed value. `SET TIME ZONE` names
+        the session's time zone, and `RESET` alone every setting."""
+        text = _COMMENT.sub(" ", sql)
+        everything = _RESET.search(text) is not None
+        zones = [m[1] for m in _TIME_ZONE.finditer(text)]
+        out = []
+        for name, value in _SETTING.findall(self.assumes):
+            sets = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w.])(?:\s*=\s*'?([\w.]+))?", re.I)
+            values = [m[1] for m in sets.finditer(sql)]
+            if name.lower().endswith("timezone"):
+                values += zones
+            if everything or any(
+                not value or v is None or v.lower() != value.lower() for v in values
+            ):
+                out.append(name)
+        return out
+
+    def contract_type(self, declared: str, sql: str, column: str, t: str) -> ContractType:
+        """How `declared`, a contract's type, stands to `t`, the type of `column` in the
+        result of the model's `sql`, as `plan` gave it: dbt builds no table where the two
+        differ."""
+        return ContractType(self.type_name(declared) == self.type_name(t))
+
+    def refuses(self, condition: Any, columns: dict[str, str]) -> str | None:
+        """Why the engine may read `condition`, on a row of a table with `columns`, in
+        another way than sverify does; None where it reads it alike. sverify reads a
+        condition as DuckDB."""
+        return None
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         """Make `name` an input table of these column types; None when
@@ -88,9 +187,12 @@ class Engine:
         """
         raise NotImplementedError
 
-    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
+    def built(
+        self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None
+    ) -> dict[str, Any]:
         """The column types of the table a model's `sql` builds, for the models
-        that read it (`create`): `types`, the ones `plan` gave, in its order."""
+        that read it (`create`): `types`, the ones `plan` gave, in its order.
+        `declared` has the types of an enforced contract dbt creates the table with."""
         return types
 
     def columns(self, name: str) -> dict[str, str]:
@@ -212,8 +314,14 @@ class LiftedEngine(Engine):
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
         self.tables: dict[str, ibis.Table] = {}
+        assert plugin.sql is not None
+        self.lift = plugin.sql.lift
         self.lifted: dict[str, Any] = {}
         """Each model's SQL, lifted, by its text."""
+        self.casts_contract = getattr(self.types, "_casts_contract", False)
+        """dbt compares a contract's column with the model's by the kind of its type alone,
+        and the engine converts the values to the declared type, as the engine's package
+        states of its column types (`_casts_contract`)."""
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
@@ -230,10 +338,58 @@ class LiftedEngine(Engine):
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
 
-    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
-        """The lift's own types, not their names read back."""
+    def built(
+        self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None
+    ) -> dict[str, Any]:
+        """The lift's own types, not their names read back; or the contract's, where the
+        engine converts the values to them (`casts_contract`)."""
         lifted = self.lifted[sql].schema()
-        return {c: lifted[c].copy(nullable=True) for c in types}
+        out = {c: lifted[c].copy(nullable=True) for c in types}
+        for c, t in (declared or {}).items() if self.casts_contract else ():
+            if c in out and t is not None:
+                out[c] = self.ddl_type(t) or t
+        return out
+
+    def contract_type(self, declared: str, sql: str, column: str, t: str) -> ContractType:
+        if not self.casts_contract:
+            return super().contract_type(declared, sql, column, t)
+        want, got = self.ddl_type(declared), self.lifted[sql].schema()[column]
+        if want is None or got.is_binary():
+            return ContractType(None, changes=True)
+        want, got = want.copy(nullable=True), got.copy(nullable=True)
+        numbers = _is_number(want) and _is_number(got)
+        kind = numbers or type(want) is type(got)
+        return ContractType(want == got or (None if kind else False), changes=want != got)
+
+    def refuses(self, condition: Any, columns: dict[str, str]) -> str | None:
+        """The front-end's own refusal of `condition`, written in the engine's SQL: a text
+        beside a number, for one, which engines convert differently. None for a text that
+        does not parse: sverify says so where it reads the condition (`_Checker._verify`)."""
+        if not isinstance(condition, str):
+            return None
+        try:
+            tree = sg.parse_one(condition, read=CONDITIONS)
+        except sg.errors.SqlglotError:
+            return None
+        is_ = tree.this if isinstance(tree, sg.exp.Not) else None
+        if (
+            isinstance(is_, sg.exp.Is)
+            and isinstance(is_.this, sg.exp.Column)
+            and isinstance(is_.expression, sg.exp.Null)
+        ):
+            return None  # `IS NOT NULL` reads no value
+        names = {c.lower(): c for c in columns}
+        for col in tree.find_all(sg.exp.Column):
+            name = names.get(col.name.lower(), col.name)
+            col.set("this", sg.exp.to_identifier(name, quoted=True))
+        table = self.name("sverify_rows")
+        sql = f"SELECT {tree.sql(self.dialect)} AS {self.name('holds')} FROM {table}"
+        [rows] = dialect_tables(self.dialect, {table: columns}).values()
+        try:
+            self.lift(sql, {table: rows.schema()}, self.semantics)
+        except UnsupportedError as e:
+            return " ".join(e.why.split())
+        return None
 
     def columns(self, name: str) -> dict[str, str]:
         return {c: self.types.to_string(t) for c, t in self.tables[name].schema().items()}
@@ -250,6 +406,10 @@ class LiftedEngine(Engine):
 
     def proved_name(self, t: Any) -> str:
         return self.types.to_string(t)
+
+
+def _is_number(t: Any) -> bool:
+    return t.is_decimal() or t.is_integer()
 
 
 def engine(adapter: str) -> Engine:

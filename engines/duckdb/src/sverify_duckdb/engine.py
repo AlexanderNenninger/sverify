@@ -11,34 +11,37 @@ used.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import string
+import uuid
+import weakref
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
-from sverify import _duckdb, _plan_read  # slice 5 moves it here (ruling 403, H-D)
-from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Finite, Native
-from sverify.engines.plan import widen_tables
+from sverify.engines.plan import objects, widen_tables
 from sverify.errors import UnsupportedError
 from sverify.sql.core import to_sql
+from sverify_duckdb import database
+from sverify_duckdb.database import Resident
 from sverify_duckdb.dialect import DUCKDB
-from sverify_duckdb.scan import _q, attach
+from sverify_duckdb.scan import _q, attach, duckdb_types
 
 if TYPE_CHECKING:
     import duckdb
 else:
-    from sverify._duckdb import lazy as duckdb
+    from sverify_duckdb.database import lazy as duckdb
 
 
 def setting(name: str) -> object:
     """The value of DuckDB setting `name` on the engine's cursor, which
     every `run` uses: a session's `SET GLOBAL` shows here, a `SET` on
     another cursor does not."""
-    with _duckdb.shared_cursor("sverify_duckdb.engine") as db:
+    with database.shared_cursor("sverify_duckdb.engine") as db:
         rows = db.execute("SELECT current_setting(?)", [name]).fetchall()
     return rows[0][0] if rows else None
 
@@ -48,7 +51,7 @@ def settings(names: Sequence[str]) -> dict[str, object]:
     `setting` reads each, in one query."""
     if not names:
         return {}
-    with _duckdb.shared_cursor("sverify_duckdb.engine") as db:
+    with database.shared_cursor("sverify_duckdb.engine") as db:
         sql = "SELECT " + ", ".join(["current_setting(?)"] * len(names))
         (row,) = db.execute(sql, list(names)).fetchall()
     return dict(zip(names, row, strict=True))
@@ -112,7 +115,7 @@ def run(
     files, or tables it holds). With `keep`, the result stays in DuckDB, as
     a `Resident` table.
 
-    The process's database serves every call (`sverify._duckdb`; opening
+    The process's database serves every call (`sverify_duckdb.database`; opening
     one costs ~10 ms), through a cursor of the engine's own; the tables are
     created for the call, as temporary tables, and dropped after it.
     `guards=False`, `finite=False`, `unchecked`, `rows` and
@@ -130,7 +133,11 @@ def run(
         rows=rows,
     )
     _check_names(plan, tables)
+    plan = json.loads(plan) if isinstance(plan, str) else plan
     tables = widen_tables(plan, tables)
+    # A table DuckDB reads itself has no rows here: an empty one gives the widths.
+    empty = {n: t.schema.empty_table() for n, t in tables.items() if isinstance(t, Native)}
+    widths = widen_tables(plan, empty) if empty else {}
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
     # (`Read`); a column named `rowid` is quoted. The check reads the table's
@@ -147,7 +154,7 @@ def run(
                     f"table {name} has a column named rowid, which DuckDB numbers its rows "
                     "by, so the plan cannot follow its row order: rename the column"
                 )
-    with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
+    with database.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
         if ordered and not _keeps_insertion_order(db):
             # The copies below number their rows with `rowid` in the order
             # they are inserted, which DuckDB keeps only with the setting on:
@@ -162,7 +169,8 @@ def run(
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
-                    drops.append(attach(table, db, name, table=ordered))
+                    schema = widths[name].schema
+                    drops.append(_attach_widened(table, db, name, schema, table=ordered))
                     continue
                 if not ordered:
                     # A view of the Arrow data, without copying it.
@@ -188,6 +196,42 @@ def run(
                 drop()
 
 
+def _attach_widened(
+    native: Native,
+    db: duckdb.DuckDBPyConnection,
+    name: str,
+    schema: pa.Schema,
+    *,
+    table: bool,
+) -> Callable[[], None]:
+    """`attach`, with each column cast to its type in `schema`, the plan's
+    widths (`widen_tables`): a FLOAT column of a file is read as DOUBLE where the
+    plan was verified for one (#4877)."""
+    if schema == native.schema:
+        return attach(native, db, name, table=table)
+    casts = ", ".join(
+        f"CAST({_q(f.name)} AS {t}) AS {_q(f.name)}"
+        for f, was, t in zip(schema, native.schema, duckdb_types(schema), strict=True)
+        if f.type != was.type
+    )
+    source, kind = f"__sverify_narrow_{uuid.uuid4().hex}", "TABLE" if table else "VIEW"
+    drop_source = attach(native, db, source)
+    try:
+        db.execute(
+            f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS "
+            f"SELECT * REPLACE ({casts}) FROM {_q(source)}"
+        )
+    except BaseException:
+        drop_source()
+        raise
+
+    def drop() -> None:
+        db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+        drop_source()
+
+    return drop
+
+
 def _keeps_insertion_order(db: Any) -> bool:
     """Is `preserve_insertion_order` on in `db`'s session?"""
     rows = db.execute("SELECT current_setting('preserve_insertion_order')").fetchall()
@@ -210,7 +254,7 @@ def _check_names(plan: str | dict, tables: Mapping[str, pa.Table | Native]) -> N
 
     if any("." in name for name in tables):
         parsed = json.loads(plan) if isinstance(plan, str) else plan
-        for o in _plan_read.objects(parsed):
+        for o in objects(parsed):
             names = o.get("namedTable", {}).get("names", ())
             if len(names) > 1 and ".".join(names) in tables:
                 raise UnsupportedError(
@@ -251,10 +295,11 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
         q = _q(column)
         bad = f"{q} < {lo} OR {q} > {hi}"
-        count, example = db.execute(
+        ((count, example),) = database.fetched(
+            db,
             f"SELECT count(*), CAST(min({q}) FILTER (WHERE {bad}) AS VARCHAR) "
-            f"FROM {_q(name)} WHERE {bad}"
-        ).fetchall()[0]
+            f"FROM {_q(name)} WHERE {bad}",
+        )
         if count:
             raise UnsupportedError(
                 f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
@@ -266,7 +311,7 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
 class IbisTables:
     """A connection's tables in an Ibis DuckDB backend (`Store.ibis`): the
     backend its own Ibis queries and the pipelines' state tables run on, on a
-    cursor of its own to the process's database (`sverify._duckdb`), where
+    cursor of its own to the process's database (`sverify_duckdb.database`), where
     the tables DuckDB holds live too. The backend is made on first need, with
     the tables put so far; a table DuckDB reads where it is (`Native`) makes
     it at once, since its rows are checked over a view."""
@@ -278,16 +323,23 @@ class IbisTables:
         self._tables: dict[str, pa.Table | Native] = {}
         self._calendar: dict[str, Sequence[tuple[str, str]]] = {}
         self._views: dict[str, Callable[[], None]] = {}
+        # A connection that goes away without a `drop` still drops its views, which
+        # release their secrets (#6238). The finalizer holds the dict, not `self`.
+        weakref.finalize(self, _drop_views, self._views)
 
     @property
     def backend(self) -> Any:
-        """The Ibis DuckDB backend, made with the tables put so far."""
+        """The Ibis DuckDB backend, made with the tables put so far. It is
+        held once all of them are attached: stopped before, the next use makes
+        another."""
         if self._backend is None:
             import ibis
 
-            self._backend = ibis.duckdb.from_connection(_duckdb.cursor())
+            backend: Any = ibis.duckdb.from_connection(database.cursor())
+            self._views.clear()
             for name, table in self._tables.items():
-                self._attach(name, table)
+                self._attach(backend.con, name, table)
+            self._backend = backend
         return self._backend
 
     def put(
@@ -301,28 +353,39 @@ class IbisTables:
         self._tables[name] = table
         self._calendar[name] = calendar
         if self._backend is not None:
-            self._attach(name, table)
+            self._attach(self._backend.con, name, table)
         elif isinstance(table, Native):
             self.backend  # noqa: B018 - made with this table, its rows checked over the view
 
     def drop(self, name: str) -> None:
-        """Remove table `name`; nothing happens if there is none."""
-        table = self._tables.pop(name, None)
-        self._calendar.pop(name, None)
-        if (drop := self._views.pop(name, None)) is not None:
+        """Remove table `name`; nothing happens if there is none. It is
+        forgotten last, so that a drop an interrupt stopped can run again."""
+        if (drop := self._views.get(name)) is not None:
             drop()
-        elif isinstance(table, pa.Table) and self._backend is not None:
+        elif isinstance(self._tables.get(name), pa.Table) and self._backend is not None:
             self._backend.con.unregister(name)
+        for held in (self._views, self._calendar, self._tables):
+            held.pop(name, None)
 
-    def _attach(self, name: str, table: pa.Table | Native) -> None:
-        db = self._backend.con
+    def _attach(self, db: Any, name: str, table: pa.Table | Native) -> None:
         if isinstance(table, Native):
             # A scan whose files were removed is held, but cannot be read.
             if table.readable():
+                # Noted before the view is there: left behind, it would refuse
+                # an Arrow table of this name (#6151).
+                self._views[name] = lambda: db.execute(f"DROP VIEW IF EXISTS {_q(name)}")
                 self._views[name] = attach(table, db, name)
                 _check_calendar(db, name, self._calendar.get(name, ()))
         else:
             db.register(name, table)
+
+
+def _drop_views(views: dict[str, Callable[[], None]]) -> None:
+    """Drop each view of a connection that is gone, as far as the database lets it."""
+    for drop in list(views.values()):
+        with contextlib.suppress(Exception):
+            drop()
+    views.clear()
 
 
 def ibis_tables() -> IbisTables | None:

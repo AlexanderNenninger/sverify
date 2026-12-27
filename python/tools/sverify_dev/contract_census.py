@@ -140,9 +140,9 @@ def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def census(cases: list[Case] | None = None) -> dict[str, dict[str, Any]]:
+def census() -> dict[str, dict[str, Any]]:
     schemas = cat.load_schemas()
-    return {c.id: census_case(c, schemas) for c in cases or load_cases()}
+    return {c.id: census_case(c, schemas) for c in load_cases()}
 
 
 #: A tested route's main cause, the first of its causes in this order: the
@@ -175,6 +175,7 @@ REFUSED = [
         "of the portable profile's value: write it as sv.approx",
         "refused: exact bound, the engine adds in another order",
     ),
+    ("leaves open which zero or NaN", "refused: the engine's zero or NaN is open (#5394)"),
     ("not verified: ensures", "refused: postcondition not proved"),
     (
         "and the postcondition asks exact doubles",

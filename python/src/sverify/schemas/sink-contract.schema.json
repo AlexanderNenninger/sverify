@@ -58,12 +58,12 @@
       "type": "object"
     },
     "table_ids": {
-      "description": "The id of each source table that has one (a Delta table's metaData.id), at its version in `sources`; for a source read with a `where`, the id, then \" where \" and the condition.",
+      "description": "The id of each source table that has one (a Delta table's metaData.id; an Iceberg table's UUID, then \" fields \" and the field ids of the columns whose names stood for other fields before), at its version in `sources`; for a source read with a `where`, the id, then \" where \" and the condition.",
       "type": "object",
       "additionalProperties": {"type": "string"}
     },
     "fingerprints": {
-      "description": "What identifies each source that names its place and has no table id (a Flight server and table, as `flight:<location>/<table>`), by source name. Absent in records written before it.",
+      "description": "What identifies each source that names its place and has no table id (a server and table), by source name. Absent in records written before it.",
       "type": "object",
       "additionalProperties": {"type": "string"}
     },

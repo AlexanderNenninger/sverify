@@ -1,5 +1,6 @@
-"""sverify computes a stored node again for a reason of its own, and the node's
-source no longer returns what the stored rows came from (#5412, ruling 535)."""
+"""sverify can't resume a stored node on its job's read, and the node's source no
+longer returns what the stored rows came from (#5412, ruling 535). Where the node
+can catch up from its own record it does (#5358, ruling 538, test_catch_up.py)."""
 
 from __future__ import annotations
 
@@ -96,11 +97,13 @@ class Job:
             out[n] = read.pipe(step).write(DeltaSink(str(self.tmp / n)))
         return out
 
-    def restart(self, own: bool = False) -> Any:
-        """`node` in a new process, once the projection has read a new row."""
+    def restart(self, own: bool = False, purge: int = 0) -> Any:
+        """`node` in a new process, once the projection has read a new row, and
+        with `purge`, the source has then dropped the rows up to that one."""
         self.events.rows[12] = 12
         nodes = self.start(own)
         nodes[self.first].refresh()
+        self.events.purge(purge)
         return nodes[self.other]
 
 
@@ -112,9 +115,12 @@ SOURCES = pytest.mark.parametrize("source", [query, Own])
 @NODES
 @pytest.mark.parametrize("first", ["a", "b"])
 def test_purged_rows_stop_the_recompute(tmp_path: Path, source: Any, node: Any, first: str) -> None:
+    """A total lost rows, or a projection would write rows a second time: those
+    that the job had read and that left the source before this node's turn."""
     job = Job(tmp_path, node, source, first)
-    job.events.purge(5)
-    again = job.restart()
+    if node is totals:
+        job.events.purge(5)
+    again = job.restart(purge=5)
     for _ in range(2):
         with pytest.raises(SinkKept, match="no longer returns rows that they came from") as e:
             again.refresh()
@@ -124,32 +130,40 @@ def test_purged_rows_stop_the_recompute(tmp_path: Path, source: Any, node: Any, 
 
 @SOURCES
 @NODES
-def test_without_a_purge_it_is_computed_again(tmp_path: Path, source: Any, node: Any) -> None:
+def test_without_a_purge_it_catches_up(tmp_path: Path, source: Any, node: Any) -> None:
     """New data changes a total, and stops nothing."""
     job = Job(tmp_path, node, source)
     again = job.restart()
     with warnings.catch_warnings():
         warnings.simplefilter("error", SverifyWarning)
         started = str(again.refresh().nodes[0].started)
-    assert started.startswith("computed: it was stored from another read of events"), started
-    assert "not in the result" not in started
+    assert started.startswith("resumed"), started
+    assert "caught up from its own record" in started
     want = [(k, k) for k in range(1, 13)] if node is keep else [(0, 42, 6), (1, 36, 6)]
     assert held(job.out) == want
 
 
 def test_a_row_changed_in_place_stops_it(tmp_path: Path) -> None:
-    job = Job(tmp_path, keep)
-    job.events.rows[3] = 33
+    job = Job(tmp_path, totals)
+    job.events.rows[4] = 44  # in the group that row 12 changes
     with pytest.raises(SinkKept, match="or rows below the cursor, or the sink, were changed"):
         job.restart().refresh()
+
+
+def test_a_projection_does_not_see_a_row_changed_in_place(tmp_path: Path) -> None:
+    """As in any resume: the source says that its rows only grow, and no new row
+    touches this one, so the sink keeps it as it was."""
+    job = Job(tmp_path, keep)
+    job.events.rows[3] = 33
+    job.restart().refresh()
+    assert held(job.out) == [(k, k) for k in range(1, 13)]
 
 
 def test_a_source_of_its_own_resumes_after_the_fact(tmp_path: Path) -> None:
     """The way on that the message names."""
     job = Job(tmp_path, keep)
-    job.events.purge(5)
     with pytest.raises(SinkKept, match="source object of its own"):
-        job.restart().refresh()
+        job.restart(purge=5).refresh()
     again = job.restart(own=True)
     assert str(again.refresh().nodes[0].started).startswith("resumed")
     assert [r[0] for r in held(job.out)] == list(range(1, 13))
@@ -166,7 +180,7 @@ def test_an_average_can_hide_the_purge(tmp_path: Path) -> None:
 
 
 def test_a_table_in_memory_beside_it_cannot_be_compared(tmp_path: Path) -> None:
-    """It is another one now, so the rows are counted against the result."""
+    """It is another one now, so every stored row differs (ruling 573)."""
     events, held_now = Events(), [pa.table({"w": pa.array([1], pa.int64())})]
 
     @sv.transform()
@@ -192,9 +206,10 @@ def test_a_table_in_memory_beside_it_cannot_be_compared(tmp_path: Path) -> None:
     held_now[0] = pa.table({"w": pa.array([2], pa.int64())})
     first, second = start()
     first.refresh()
-    with pytest.warns(SverifyWarning, match="not in the result"):
-        started = str(second.refresh().nodes[0].started)
-    assert "11 of them not in the result" in started
+    before = held(tmp_path / "b")
+    with pytest.raises(SinkKept, match=r"holds 11 row\(s\) .*rows of names may have changed"):
+        second.refresh()
+    assert held(tmp_path / "b") == before
 
 
 def test_a_table_beside_it_without_the_version_cannot_be_compared(tmp_path: Path) -> None:
@@ -224,8 +239,10 @@ def test_a_table_beside_it_without_the_version_cannot_be_compared(tmp_path: Path
     DeltaTable(names).vacuum(0, dry_run=False, enforce_retention_duration=False)
     first, second = start()
     first.refresh()
-    with pytest.warns(SverifyWarning, match="11 of them not in the result"):
+    before = held(tmp_path / "b")
+    with pytest.raises(SinkKept, match=r"holds 11 row\(s\)"):
         second.refresh()
+    assert held(tmp_path / "b") == before
 
 
 def test_a_comparison_that_fails_writes_nothing(
@@ -233,8 +250,7 @@ def test_a_comparison_that_fails_writes_nothing(
 ) -> None:
     """Such as the engine out of memory: the next refresh may compare."""
     job = Job(tmp_path, keep)
-    job.events.purge(5)
-    again = job.restart()
+    again = job.restart(purge=5)
     load = stages._Stage._load
 
     def fails(node: Any, leaves: Any, versions: Any, engine: Any, resume: Any, *a: Any, **kw: Any):
@@ -263,10 +279,9 @@ def test_a_source_that_lost_its_cursor_cannot_be_compared(tmp_path: Path) -> Non
     job = Job(tmp_path, keep, Truncated)
     job.events.purge(5)
     Truncated.gone = True
-    with pytest.warns(SverifyWarning, match="5 of them not in the result"):
-        started = str(job.restart().refresh().nodes[0].started)
-    assert "could not resume" in started
-    assert "5 of them not in the result" in started
+    with pytest.raises(SinkKept, match=r"holds 5 row\(s\) .*could not resume"):
+        job.restart().refresh()
+    assert held(job.out) == job.stored
 
 
 def test_a_source_read_whole_is_not_concerned(tmp_path: Path) -> None:

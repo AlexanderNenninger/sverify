@@ -14,6 +14,7 @@ import pyarrow as pa
 import pytest
 import sverify as sv
 from sverify import engines
+from sverify.engines.plan import settings_of
 from sverify.errors import SecretError, UnsupportedError
 from sverify_toysql import CHECKER
 from sverify_toysql.dialect import lift_toysql
@@ -55,6 +56,7 @@ def test_toysql_is_proved_under_the_portable_semantics() -> None:
     ]
 
 
+@needs_checker
 def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     con = sv.connect("toysql")  # type: ignore[arg-type]
     con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
@@ -67,20 +69,26 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 
 
-@needs_checker
-def test_the_checker_is_the_one_the_profile_names() -> None:
+def test_the_profile_names_its_checker_once_it_is_built() -> None:
+    """Until then sverify's own checker answers for the portable semantics, and a
+    call that asks what Toy SQL runs or assumes raises."""
     from sverify._plugins import checker
+    from sverify.errors import EngineMissingError
 
-    assert checker() == (CHECKER, "toysql")
+    assert checker() == ((CHECKER, "toysql") if CHECKER.exists() else None)
+    if not CHECKER.exists():
+        with pytest.raises(EngineMissingError, match="no profile of the engine 'toysql'"):
+            settings_of("toysql")
 
 
+@needs_checker
 def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     """Toy SQL runs on DuckDB, so DuckDB's assumed settings and its refusal
     of a plan it can't state hold under `"toysql"` too (#4277)."""
     toysql = engines.plugins()["toysql"].profile
     duckdb = engines.plugins()["duckdb"].profile
     assert toysql is not None and duckdb is not None
-    assert toysql.settings == duckdb.settings and toysql.settings
+    assert settings_of("toysql") == settings_of("duckdb") != ()
     assert toysql.refuse_plan is duckdb.refuse_plan is not None
 
 

@@ -30,7 +30,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 When = Literal["before", "after"]
-Action = Literal["raise", "kill", "pause", "call"]
+Action = Literal["raise", "kill", "pause", "call", "interrupt"]
+
+
+class Interrupt(KeyboardInterrupt):
+    """An injected Ctrl-C."""
 
 
 class Crash(Exception):
@@ -84,6 +88,13 @@ POINTS: dict[str, tuple[str, str]] = {
         "the native path's commit",
     ),
     "delta.version": ("deltalake.DeltaTable.version", "reading a Delta table's version"),
+    "delta.compact": (
+        "deltalake.table.TableOptimizer.compact",
+        "compacting a Delta table",
+    ),
+    "delta.vacuum": ("deltalake.DeltaTable.vacuum", "removing a Delta table's old files"),
+    # A callback sink's function (`_events.save`).
+    "callback.save": ("_events.save", "the function that stores a callback sink's table"),
     # The quarantine table (#184), written before the node's sink.
     "quarantine.write": (
         "sverify.nodes._write_quarantine",
@@ -189,14 +200,14 @@ class Fault:
                     raise TimeoutError(f"barrier {self.barrier}: the other party never came")
                 time.sleep(0.01)
             return
-        raise Crash(f"injected fault at {self.describe()}")
+        fault = Interrupt if self.action == "interrupt" else Crash
+        raise fault(f"injected fault at {self.describe()}")
 
 
 @dataclass
 class Faults:
     """The armed faults of this process. `undo` restores every patch."""
 
-    faults: list[Fault] = field(default_factory=list)
     _undo: list[Callable[[], None]] = field(default_factory=list)
 
     def arm(
@@ -243,7 +254,6 @@ class Faults:
         self._undo.append(
             (lambda: setattr(owner, name, real)) if own else (lambda: delattr(owner, name))
         )
-        self.faults.append(fault)
         return fault
 
     def undo(self) -> None:
@@ -257,13 +267,13 @@ class Faults:
         self.undo()
 
 
-def caused_by_crash(e: BaseException) -> Crash | None:
-    """The injected `Crash` behind `e` (it, or what it was raised from)."""
+def caused_by_crash(e: BaseException) -> Crash | Interrupt | None:
+    """The injected `Crash` or `Interrupt` behind `e` (it, or what it was raised from)."""
     seen: set[int] = set()
     cur: BaseException | None = e
     while cur is not None and id(cur) not in seen:
         seen.add(id(cur))
-        if isinstance(cur, Crash):
+        if isinstance(cur, Crash | Interrupt):
             return cur
         cur = cur.__cause__ or cur.__context__
     return None

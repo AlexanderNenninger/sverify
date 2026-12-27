@@ -1,3 +1,7 @@
-### SQL lift: a misspelt column in `* EXCLUDE` is refused
+### SQL lift: a `RENAME` of a name that is no column is refused
 
-A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no column of the star was ignored: `SELECT * EXCLUDE (sssn) FROM t` was proved and kept the column `ssn`, in DuckDB SQL and Spark SQL. The query is refused now, with the closest column's name. DuckDB and Spark reject it too, but for a `RENAME` in DuckDB, which changes nothing ([#5408](https://github.com/AlexanderNenninger/sverify/issues/5408)). A name that such lists give twice is refused too. If a pipeline uses these forms, check that its output has the columns you meant: `report.output` lists them.
+A name in a star's `RENAME` that is no column of the star is refused, with the
+closest column's name, as in `EXCLUDE`, `EXCEPT` and `REPLACE`. DuckDB runs
+`SELECT * RENAME (zz AS y) FROM t` and changes nothing, and 0.12.1 reads it as
+DuckDB does ([#5408](https://github.com/AlexanderNenninger/sverify/issues/5408)).
+If a pipeline uses this form, delete the `RENAME`.

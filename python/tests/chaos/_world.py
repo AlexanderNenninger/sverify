@@ -249,12 +249,12 @@ class Job:
     def group(self) -> Any:
         return sv.group(self.doubled, self.totals)
 
-    def refresh(self, how: Literal["group", "node"] | None = None, **kw: Any) -> Any:
-        if (how or self.world.how) == "node":
+    def refresh(self) -> Any:
+        if self.world.how == "node":
             # Node.refresh, on each top node: `paid` is written once, by the first.
-            self.doubled.refresh(**kw)
-            return self.totals.refresh(**kw)
-        return self.group().refresh(**kw)
+            self.doubled.refresh()
+            return self.totals.refresh()
+        return self.group().refresh()
 
 
 # -- the oracle ------------------------------------------------------------------

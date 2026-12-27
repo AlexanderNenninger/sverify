@@ -288,7 +288,7 @@ def test_corr_of_one_pair_is_nan_with_duckdbs_semantics_and_null_with_the_refere
 
     def lean(semantics):
         plan = lift(query, SCHEMAS, semantics).plan
-        return lean_values(json.dumps(slt._typed_inline(plan, rows, None)))
+        return lean_values(json.dumps(slt._typed_inline(plan, rows)))
 
     ((r,),) = lean("duckdb")
     assert math.isnan(r)

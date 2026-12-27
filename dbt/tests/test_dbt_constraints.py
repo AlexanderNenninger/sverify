@@ -135,8 +135,10 @@ def test_the_mappings(keys: Path) -> None:
     by_label = {t.short: t for t in load(keys).tests.values()}
     table_of = {"model.tiny.parents": "parents"}.get
 
-    def conds(label: str, side: str = "requires") -> list:
-        return mapping.test_conditions(by_label[label], side=side, table_of=table_of).conditions
+    def conds(label: str) -> list:
+        return mapping.test_conditions(
+            by_label[label], side="requires", table_of=table_of
+        ).conditions
 
     assert conds("dbt_constraints.primary_key(a)") == ["a IS NOT NULL", sv.unique("a")]
     assert conds("dbt_constraints.primary_key(a, b)") == [

@@ -47,14 +47,31 @@ theorem Engine.dummy_sorry : Engine.dummy.Sound Engine.SparkSide := sorry
 
 end
 
+/-- Its registry entry. It is lowered as Spark is (`EngineEntry.runsOn`), since its `lower` is Spark's. An
+engine with a lowering of its own states it in `lowered`, with the proof in `lowers`. -/
 def dummy : EngineEntry :=
-  { (engine_entry% Engine.dummy_sound) with
+  EngineEntry.runsOn { (engine_entry% Engine.dummy_sound) with
     executes := "batch",
     shims := Profile.spark.shimCosts,
+    -- What the engine runs and assumes, which sverify reads from here alone.
+    context := sparkRows.context, functions := sparkRows.functions, settings := sparkRows.settings,
     -- Spark's doubles: Java's functions, not the reference's `libm` (`sparkRows`).
-    sameLibm := false, exactRuns := none, ownVerdict := false, elemUlps := sparkRows.elemUlps }
+    sameLibm := [], exactRuns := none, ownVerdict := false, elemUlps := sparkRows.elemUlps }
+    sparkEntry fun _ => rfl
 
 #check_engine_profiles [dummy]
+
+/-- What `substrait-check --manifest dummy` prints. It states the lowering that `dummy`'s entry proves to be
+its engine's. -/
+def dummyManifests (b : Manifest.Build) : List Manifest := [Manifest.ofEntry b dummy]
+
+-- The manifest is dummy's, over Spark's lowering, and reads back as it was printed.
+#guard (dummyManifests .unknown).map (·.header.engine) == ["dummy"]
+#guard (dummyManifests .unknown).all fun m => m.lowering.isSome && m.roundTrips
+
+-- DuckDB's lowering is not dummy's: no proof says that the two lower alike.
+#guard_msgs (drop info) in
+#check_failure (dummy.runsOn duckdbEntry fun _ => rfl : EngineEntry)
 
 -- An entry whose theorem does not state its engine's soundness does not
 -- elaborate: here Spark's table within the core's. Nor does one whose side
@@ -79,7 +96,7 @@ run_cmd do
     throwError "a generated module's record disagrees with generated_checked%"
 
 -- A shim without a cost fails the build.
-/-- error: dummy: a shim or row without evidence or cost -/
+/-- error: dummy: rows: a shim or row without evidence or cost -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with shims := [] }]
 
@@ -89,7 +106,7 @@ run_cmd do
 #guard_msgs in
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "NoSuchTheorem" [])] }]
-/-- error: dummy: a tested or probed row names no issue tracking its proof -/
+/-- error: dummy: rows: a tested or probed row names no issue tracking its proof -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .tested ["fact-1"] none)] }]

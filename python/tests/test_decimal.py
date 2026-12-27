@@ -188,10 +188,13 @@ def test_lean_values_raises_where_the_reference_raises(con):
         # digits as DECIMAL(18, s), and raises past 18 digits.
         ("SELECT a * b * a AS r FROM t", ["overflow"]),
         ("SELECT CAST(a AS DECIMAL(4,2)) AS r FROM t", ["overflow"]),
-        ("SELECT CAST(f AS DECIMAL(10,2)) AS r FROM t", ["cast out of range", "overflow"]),
+        ("SELECT CAST(f AS DECIMAL(10,2)) AS r FROM t", ["cast out of range"]),
         # Within bounds whose casts fit, the cast of a double is safe (#223).
         ("SELECT CAST(f AS DECIMAL(10,2)) AS r FROM t WHERE f BETWEEN 0 AND 100", []),
-        ("SELECT CAST(f AS DECIMAL(4,2)) AS r FROM t WHERE f BETWEEN 0 AND 100", ["overflow"]),
+        (
+            "SELECT CAST(f AS DECIMAL(4,2)) AS r FROM t WHERE f BETWEEN 0 AND 100",
+            ["cast out of range"],
+        ),
     ],
 )
 def test_verify_reports_overflow_where_it_can_happen(sql, errors):
@@ -602,3 +605,83 @@ def test_comparing_and_averaging_decimals_of_a_wide_scale_runs_on_duckdb(s):
     ):
         result = check(query, {"t": t})
         assert result.ok, f"{query}: {result.stage}: {result.detail}"
+
+
+#: The edge of a double's cast, the double below it, and the type (#5502): the double nearest
+#: 10^38 and 10^23 is smaller than the power, that nearest 10^25 larger, and 100 is one.
+ENDS = [
+    (1e28, 9.999999999999997e27, 38, 10),
+    (1e38, 9.999999999999998e37, 38, 0),
+    (1e22, 9.999999999999998e21, 23, 1),
+    (1e25, 9.999999999999999e24, 25, 0),
+    (99.5, 99.49999999999999, 2, 0),
+]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(("edge", "below", "p", "s"), ENDS)
+def test_a_double_cast_ends_where_duckdbs_does(edge, below, p, s, engine):
+    """Ruling 546: a bound that names the edge proves nothing, and DuckDB stops there, as does
+    the cast sverify writes for Polars. One double lower the cast is proved and runs."""
+    schema = pa.schema([pa.field("x", pa.float64(), False)])
+
+    def verify(end: float) -> sv.Report:
+        return sv.verify(
+            f"SELECT CAST(x AS DECIMAL({p}, {s})) AS r FROM t",
+            tables={"t": schema},
+            requires={"t": [f"x BETWEEN {-end!r} AND {end!r}"]},
+            counterexamples=0,
+        )
+
+    con = connect()
+    con.put("t", pa.table({"x": [edge, -edge]}, schema=schema))
+    loose = verify(edge)
+    assert [e.kind for e in loose.errors] == ["cast out of range"], loose.errors
+    stops = "(?i)could not cast|out of range|leaves DECIMAL"
+    with pytest.warns(UserWarning), pytest.raises(Exception, match=stops):
+        loose.run(con, engine, unverified=True)
+    con.put("t", pa.table({"x": [below, -below]}, schema=schema))
+    kept = verify(below)
+    assert kept.verdict == sv.Verdict.PROVED, kept.errors
+    got = kept.run(con, engine).column("r").to_pylist()
+    # `-` and `abs` of a `Decimal` round to 28 digits.
+    assert got[0] == got[1].copy_negate() and 0 < got[0] < 10 ** (p - s)
+
+
+@pytest.mark.parametrize("p", [4, 10])
+def test_the_hint_of_a_decimal_cast_names_a_bound_that_fits(p):
+    sql = f"SELECT CAST(f AS DECIMAL({p}, 2)) AS r FROM t"
+    report = sv.verify(sql, tables=SCHEMAS, counterexamples=0)
+    assert [e.kind for e in report.errors] == ["cast out of range"]
+    again = sv.verify(sql, tables=SCHEMAS, requires=report.suggested_requires, counterexamples=0)
+    assert report.suggested_requires and again.verdict == sv.Verdict.PROVED, again.errors
+
+
+@pytest.mark.parametrize("sql", [True, False], ids=["SQL", "Ibis"])
+@pytest.mark.parametrize(
+    ("x", "p", "s"), [("1e23", 23, 0), ("-1e23", 23, 0), ("1e38", 38, 0), ("1e28", 38, 10)]
+)
+def test_a_constant_at_the_end_is_no_decimal(x, p, s, sql):
+    """Reviewer A's case on #5502: the lift folded `1e23` to a literal of the type, so nothing
+    judged the cast. DuckDB stops on each."""
+    con = connect()
+    with pytest.raises(duckdb.ConversionException):
+        duckdb.connect().execute(f"SELECT CAST({x}::DOUBLE AS DECIMAL({p}, {s}))").fetchall()
+    con.put("t", pa.table({"i": pa.array([1], pa.int64())}))
+    t = ibis.table({"i": "int64"}, name="t")
+    query = (
+        f"SELECT CAST({x}::DOUBLE AS DECIMAL({p}, {s})) AS r FROM t"
+        if sql
+        else t.select(r=ibis.literal(float(x), type="float64").cast(f"decimal({p}, {s})"))
+    )
+    try:
+        report = sv.verify(query, tables={"t": t} if sql else None, counterexamples=0)
+    except sv.errors.UnsupportedError:
+        return  # refused before a verdict
+    assert report.verdict == sv.Verdict.UNPROVED, report
+
+
+def test_a_constant_below_the_end_is_still_a_literal():
+    sql = "SELECT CAST(5e22::DOUBLE AS DECIMAL(23, 0)) AS r"
+    lifted = substrait_json(connect(), sql, "portable")
+    assert '"decimal"' in lifted and '"cast"' not in lifted

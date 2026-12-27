@@ -189,7 +189,6 @@ class Case:
     """A `Lit`, a `Call`, a `Column` (a window's), `ERROR` or `UNDEFINED`."""
     table: tuple[tuple[Type, ...], tuple[tuple[Any, ...], ...]] | None = None
     """An aggregate's or a window's table: its columns' types and rows."""
-    include: str = ""
 
     @property
     def area(self) -> str:
@@ -373,16 +372,12 @@ def parse_file(path: Path, root: Path) -> list[Case]:
     """The cases of one `.test` file."""
     rel = path.relative_to(root).as_posix()
     kind = ""
-    include = ""
     frames: dict[str, tuple] = {}
     cases: list[Case] = []
     for n, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw_line.strip()
         if m := re.match(r"### SUBSTRAIT_(SCALAR|AGGREGATE|WINDOW)_TEST", line):
             kind = m.group(1).lower()
-            continue
-        if m := re.match(r"### SUBSTRAIT_INCLUDE:\s*(\S+)", line):
-            include = m.group(1)
             continue
         if not line or line.startswith("#"):
             continue
@@ -415,9 +410,7 @@ def parse_file(path: Path, root: Path) -> list[Case]:
             # A compact table: its columns are typed by the call's arguments.
             refs = {a.index: a.type for a in call.args if isinstance(a, Ref) and a.type}
             table = (tuple(refs[i] for i in sorted(refs)), table[1])
-        cases.append(
-            Case(rel, n, line.split(" #")[0].strip(), kind, call, opts, expected, table, include)
-        )
+        cases.append(Case(rel, n, line.split(" #")[0].strip(), kind, call, opts, expected, table))
     return cases
 
 
@@ -959,7 +952,7 @@ def _panics(case: Case, opts: dict[str, str]) -> str:
     return ""
 
 
-def _rows(case: Case, plan: str, opts: dict[str, str]) -> tuple[Outcome | None, list[tuple]]:
+def _rows(plan: str, opts: dict[str, str]) -> tuple[Outcome | None, list[tuple]]:
     code, out, err = run_checker((), plan)
     if code != 0 or "well-formed: yes" not in out:
         return Outcome("refused", "checker: " + _why(out, err), options=opts), []
@@ -972,7 +965,7 @@ def _rows(case: Case, plan: str, opts: dict[str, str]) -> tuple[Outcome | None, 
 
 
 def _aggregate(case: Case, opts: dict[str, str]) -> Outcome:
-    early, rows = _rows(case, aggregate_plan(case, opts), opts)
+    early, rows = _rows(aggregate_plan(case, opts), opts)
     if early is not None:
         return early
     ((got, *rest),) = rows
@@ -1000,7 +993,7 @@ def _aggregate_error(case: Case, opts: dict[str, str], got: Any) -> Outcome:
 
 
 def _window(case: Case, opts: dict[str, str]) -> Outcome:
-    early, rows = _rows(case, window_plan(case, opts), opts)
+    early, rows = _rows(window_plan(case, opts), opts)
     if early is not None:
         return early
     rows.sort(key=lambda r: r[0])

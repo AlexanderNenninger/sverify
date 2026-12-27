@@ -48,9 +48,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import struct
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from typing import Any, Literal, overload
@@ -62,6 +62,7 @@ from sverify._keys import canonical_key
 from sverify._plan_read import column_names, objects
 from sverify._run_schema import table_problems
 from sverify._scan import _is_binary, _is_text
+from sverify._threads import in_threads
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
 from sverify.engine import checker_failed, run_checker, sorts_stated, writer_plan
@@ -170,7 +171,11 @@ def split(
     data (`sverify.engines.run_sharded` does).
 
     Args:
-        plan: A Substrait JSON plan, as a string or parsed.
+        plan: A front end's Substrait JSON plan, as a string or parsed: a report's
+            `internal_plan` or `substrait_json`'s output. The checker's written form
+            (`written_plan`, a node's `internal_plan`) is read as a front end's too: the
+            shards keep their row checks, so they stop where its 64-bit arithmetic over
+            narrow columns passes the columns' width.
         sharded: The names of the tables split across shards; every other
             table the plan reads is broadcast.
         keys: Split keys, as a mapping from sharded table name to columns:
@@ -413,9 +418,10 @@ def tolerances(s: Split, partials: pa.Table, result: pa.Table) -> Sharded:
 def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list[pa.Array]]:
     """The key columns `names` of `table` as Lean's `keyOf` compares them: doubles
     canonical (`-0.0` is `0.0` and every NaN one NaN, `canonV`), then by their
-    bits, integers as one width, text, binary and decimals of one scale each
-    as one type (the types `widens` takes for one column, #4309), each with a
-    tag of its kind so that kinds never meet."""
+    bits, integers as one type, signed or not, text, binary, decimals of one
+    scale and UTC timestamps of one unit each as one type (the types the schema
+    check takes for one column, #4309, #5688), each with a tag of its kind so
+    that kinds never meet."""
     kinds: list[str] = []
     arrays: list[pa.Array] = []
     for n in names:
@@ -423,18 +429,22 @@ def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list
         if pa.types.is_floating(col.type):
             kinds.append("f")
             col = canonical_key(col.cast(pa.float64())).view(pa.int64())
-        elif pa.types.is_signed_integer(col.type):
+        elif pa.types.is_integer(col.type):
             kinds.append("i")
             col = col.cast(pa.int64())
         elif _is_text(col.type):
             kinds.append("s")
             col = col.cast(pa.large_string())
-        elif _is_binary(col.type):
+        elif _is_binary(col.type) or pa.types.is_fixed_size_binary(col.type):
             kinds.append("b")
             col = col.cast(pa.large_binary())
         elif pa.types.is_decimal(col.type):
             kinds.append(f"d{col.type.scale}")
             col = col.cast(pa.decimal256(76, col.type.scale))
+        elif pa.types.is_timestamp(col.type) and col.type.tz is not None:
+            # An instant, whatever the spelling of its zone.
+            kinds.append(f"t{col.type.unit}")
+            col = col.cast(pa.timestamp(col.type.unit, "UTC"))
         else:
             kinds.append(str(col.type))
         arrays.append(col)
@@ -567,7 +577,11 @@ def run_sharded(
     the data.
 
     Args:
-        plan: A Substrait JSON plan, as a string or parsed.
+        plan: A front end's Substrait JSON plan, as a string or parsed: a report's
+            `internal_plan` or `substrait_json`'s output. The checker's written form
+            (`written_plan`, a node's `internal_plan`) is read as a front end's too: the
+            shards keep their row checks, so they stop where its 64-bit arithmetic over
+            narrow columns passes the columns' width.
         shards: One mapping per shard, from each split table to its rows on
             that shard. The tables are the mappings' keys, the same on every
             shard.
@@ -588,7 +602,7 @@ def run_sharded(
             their defaults, so a lens that asks for more (`rows="sequence"`,
             say) is refused. Default None: exact.
         max_workers: The number of threads running shards in parallel.
-            Default: `ThreadPoolExecutor`'s default.
+            Default: four more than the machine's processors, at most 32.
         tolerance: Return a `Sharded`: the result, with the tolerance τ of
             each split double per row (see the module docstring). Default:
             False.
@@ -610,7 +624,7 @@ def run_sharded(
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(SHARD_ENGINE)
+    plugin = _plugins.need(SHARD_ENGINE)
     run_tables = plugin.runner.run_tables if plugin is not None and plugin.runner else None
     if run_tables is None:
         raise ImportError(f"run_sharded runs on {SHARD_ENGINE}: install sverify[{SHARD_ENGINE}]")
@@ -625,6 +639,8 @@ def run_sharded(
 
     if not shards:
         raise ValueError("run_sharded needs at least one shard")
+    if max_workers is not None and max_workers < 1:
+        raise ValueError(f"max_workers={max_workers}: run_sharded needs at least one thread")
     from sverify._context import CONTEXT
 
     sharded = list(shards[0])
@@ -670,8 +686,8 @@ def run_sharded(
     def run(shard: Mapping[str, pa.Table]) -> pa.Table:
         return run_tables(partial, {**common, **shard})
 
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        parts = list(pool.map(run, shards))
+    workers = min(32, (os.cpu_count() or 1) + 4) if max_workers is None else max_workers
+    parts = list(in_threads(run, shards, workers))
     partials = pa.concat_tables(parts)
     result = run_tables(combine, {PARTIALS: partials})
     if not tolerance and not isinstance(floats, Within):

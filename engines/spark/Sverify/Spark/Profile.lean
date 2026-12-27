@@ -168,7 +168,7 @@ def sparkUn : UnFn → Value → Option Outcome
     then some (.error .overflow) else none
   -- A double to a decimal: Spark's own, which the profile states nothing of
   -- (`decimal_rescale`); where it gives none, `badCast`.
-  | .ftod s, .float x => some (match Spark.doubleToDecimal (FloatCode.canon x) s with
+  | .ftod _ s, .float x => some (match Spark.doubleToDecimal (FloatCode.canon x) s with
     | some m => .ok (.int m)
     | none => .error .badCast)
   | _, _ => none

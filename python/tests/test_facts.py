@@ -217,6 +217,8 @@ def test_rows_follow_the_groups_of_functions_lean():
     assert ("fp.arith", "zero_sign", "fp32") in rows
     assert ("agg.order", "list_null_order", "list") in rows
     assert ("agg.order", "list_null_order", "fp64") not in rows
+    assert ("rel.sort", "nan_order", "fp32") in rows
+    assert ("rel.sort", "list_null_order", "list") in rows
 
 
 def test_evidence_is_the_strongest_method():
@@ -258,7 +260,7 @@ def test_a_fact_needs_a_verdict():
     assert any("verdict" in p for p in facts.validate({path: fact}))
 
 
-def test_strict_lists_the_gaps(tmp_path):
+def test_strict_lists_the_gaps():
     docs = {p: f for p, f in facts.load().items() if f.get("engine") != "polars"}
     found = facts.gaps(docs, "polars")
     assert found and all(line.startswith("polars: ") for line in found)

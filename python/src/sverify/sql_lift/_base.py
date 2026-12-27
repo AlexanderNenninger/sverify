@@ -19,8 +19,9 @@ import sqlglot.expressions as sge
 
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
+from sverify._enums import holds_enum, marked
 from sverify._plugins import Lifted
-from sverify._unsupported import QUANTILE_OF_DECIMAL, RANGE_GUARD
+from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.plan_json import (
     Json,
     SqlUnsupported,
@@ -34,11 +35,12 @@ from sverify.plan_json import (
     emit_rel,
     field_ref,
     float_common,
-    if_then,
+    join_condition,
     literal,
     numbered_rel,
     plan,
     project_rel,
+    range_guarded,
     read_rel,
     select,
     type_json,
@@ -58,6 +60,7 @@ from sverify.sql_lift.surface import (
     _keywords,
     _normalized,
     _shown,
+    _zone_exit,
     context_schema,
     reading,
 )
@@ -97,6 +100,7 @@ from sverify.sql_lift.toolkit import (
     _partial_sums,
     _resolved,
     _scales_exactly,
+    _subqueries_below,
     _with_shared,
     fn,
     null_as,
@@ -124,6 +128,13 @@ if TYPE_CHECKING:
 def _is_all(node: sge.Expression) -> bool:
     """DuckDB's `ALL` as a sort key: `ORDER BY ALL`."""
     return isinstance(node, sge.Var) and node.name.upper() == "ALL"
+
+
+#: The nodes whose rules say themselves whether their value is an ENUM: a cast's
+#: type is written, and a choice of values takes its `common` type. The value of
+#: any other node of an ENUM counts as one, also where the engine makes text of
+#: it (`upper(s)`): a cast to VARCHAR says so (`_Lift.read`).
+_TYPES_AN_ENUM = (sge.Cast, sge.Case, sge.If, sge.Coalesce, sge.Array)
 
 
 class _Lift:
@@ -281,7 +292,7 @@ class _Lift:
                         e = self.expr(o.this, scope, aliased)
                     extra_keys.append(e)
                     i = len(outs) + len(extra_keys) - 1
-                self.ordered_by((outs + extra_keys)[i].type, o)
+                self.ordered_by(o, (outs + extra_keys)[i].type)
                 desc = bool(o.args.get("desc"))
                 nulls = "FIRST" if o.args.get("nulls_first") else "LAST"
                 direction = f"SORT_DIRECTION_{'DESC' if desc else 'ASC'}_NULLS_{nulls}"
@@ -438,7 +449,7 @@ class _Lift:
                 if i is None:
                     extra.append(self.expr(o.this, cols, Bound()))
                     i = n + len(extra) - 1
-                self.ordered_by(cols[i].type if i < n else extra[i - n].type, o)
+                self.ordered_by(o, cols[i].type if i < n else extra[i - n].type)
                 desc = bool(o.args.get("desc"))
                 nulls = "FIRST" if o.args.get("nulls_first") else "LAST"
                 direction = f"SORT_DIRECTION_{'DESC' if desc else 'ASC'}_NULLS_{nulls}"
@@ -600,7 +611,7 @@ class _Lift:
                 raise SqlUnsupported(
                     f"{what} JOIN is not supported yet", construct=" ".join([what.upper(), "JOIN"])
                 )
-            cond = self.condition(on, scope + cols)
+            cond = join_condition(self.condition(on, scope + cols))
             rel = {"join": {"left": rel, "right": right, "expression": cond, "type": how}}
             # A semi or anti join keeps the left side's columns only.
             if kind not in ("SEMI", "ANTI"):
@@ -706,17 +717,7 @@ class _Lift:
                 cols.append(Column(None, "", t))
             v = value(refs)
             if (guard := self.guards.get(id(w))) is not None:
-                # DuckDB raises where a frame bound leaves the key's type.
-                # The value in THEN, whose kind the CASE has (`Expr.kind`);
-                # a NULL key computes no bound.
-                msg = literal(RANGE_GUARD, dt.string)
-                fail = fn("sverify_raise", [guard, msg], v.type)
-                ok = fn(
-                    "or",
-                    [fn("not", [guard], dt.boolean), fn("is_null", [guard], dt.boolean)],
-                    dt.boolean,
-                )
-                v = E(if_then([(ok, v.json)], fail), v.type)
+                v = E(range_guarded(guard, v.json, v.type), v.type)
             bound[w] = v
         return rel, cols, bound
 
@@ -895,6 +896,7 @@ class _Lift:
             desc = bool(o.args.get("desc"))
             nulls = "FIRST" if o.args.get("nulls_first") else "LAST"
             k = self.expr(o.this, scope, bound)
+            self.enum_order(o, k.type)
             key_types.append(k.type)
             sorts.append(
                 {
@@ -1033,7 +1035,7 @@ class _Lift:
                         this=match, expression=sge.Is(this=side.copy(), expression=sge.Null())
                     )
             corr = [match, *corr]
-        return right, self.condition(_and(corr), both), negated
+        return right, join_condition(self.condition(_and(corr), both)), negated
 
     @staticmethod
     def reads_outer(conj: sge.Expression, inner: list[Column], scope: list[Column]) -> bool:
@@ -1111,6 +1113,12 @@ class _Lift:
                 self.keyed(g.type, group)
         measures = [self.measure(a, scope) for a in aggs]
         parts = [p for ms, _ in measures for p in ms]
+        rel, over = _subqueries_below(
+            rel, len(scope), [*(g.json for g in groups), *(m for m, _ in parts)]
+        )
+        n = len(groups)
+        groups = [dataclasses.replace(g, json=j) for g, j in zip(groups, over[:n], strict=True)]
+        parts = [(j, t) for j, (_, t) in zip(over[n:], parts, strict=True)]
         if not keys and not parts:
             # The model's aggregate without keys needs a measure (#4351, L55).
             raise SqlUnsupported(
@@ -1253,7 +1261,7 @@ class _Lift:
             elif name == "count":
                 out = dt.int64
             elif name in ("min", "max"):
-                self.ordered_by(t, node)
+                self.ordered_by(node, t)
                 if isinstance(node, sge.LogicalAnd | sge.LogicalOr) and not t.is_boolean():
                     raise SqlUnsupported(
                         f"{_shown(node)} of {t} is not supported",
@@ -1390,7 +1398,9 @@ class _Lift:
         t = a.type
         sorts: list[Json] = []
         for o in order.expressions if order is not None else []:
-            key = self.expr(o.this, scope, bound).json
+            by = self.expr(o.this, scope, bound)
+            self.enum_order(o, by.type)
+            key = by.json
             if "selection" not in key or "expression" in key["selection"]:
                 raise SqlUnsupported(
                     f"{_shown(node)}: ORDER BY a column only",
@@ -1556,6 +1566,8 @@ class _Lift:
                     construct=_function(node),
                 )
             args.append(decimal_literal(q.this, dt.Decimal()))
+        if name == "quantile_disc":
+            self.enum_order(node, t)
         if name in ("median", "quantile_cont"):
             if t.is_decimal():
                 raise Unsupported(
@@ -1578,7 +1590,9 @@ class _Lift:
                     construct=_function(node),
                 )
             for o in order.expressions:
-                key = self.expr(o.this, scope, bound).json
+                by = self.expr(o.this, scope, bound)
+                self.enum_order(o, by.type)
+                key = by.json
                 if "selection" not in key:
                     raise SqlUnsupported(
                         f"{_shown(node)}: ORDER BY a column only",
@@ -1610,14 +1624,15 @@ class _Lift:
                     f"{_shown(node)}: DISTINCT is not supported",
                     construct=_function(node),
                 )
-            by = self.expr(node.expression, scope, bound).json
-            if "selection" not in by:
+            by = self.expr(node.expression, scope, bound)
+            self.enum_order(node, by.type)
+            if "selection" not in by.json:
                 raise SqlUnsupported(
                     f"{_shown(node)} orders by a column only",
                     "order by a column: compute the expression in an earlier select",
                     construct=_function(node),
                 )
-            args.append(by)
+            args.append(by.json)
         measure: Json = {
             "functionReference": anchor(name),
             "arguments": [{"value": j} for j in args],
@@ -1738,6 +1753,8 @@ class _Lift:
     def read(self, e: E, node: sge.Expression, operands: Sequence[Any]) -> E:
         """`e`, the value of `node` of operands of the types `operands`, where
         the dialect reads the construct at that signature (`Surface.values`)."""
+        if not isinstance(node, _TYPES_AN_ENUM) and any(map(holds_enum, operands)):
+            e = dataclasses.replace(e, type=marked(e.type))
         values = self.surface.values
         if values is not None and not values(type(node).__name__, operands, e.type):
             raise SqlUnsupported(
@@ -1775,19 +1792,37 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(node)} compares {t} values, which {self.surface.title} SQL is not "
                 "read with yet",
+                hint="give the column a type: CAST(NULL AS …)" if t.is_null() else None,
                 issue=self.surface.issue,
                 construct=_category(node),
             )
 
-    def ordered_by(self, t: Any, node: sge.Expression) -> None:
-        """Refuse an order of `t`, `node`'s, that the dialect's facts do not
-        state (`Surface.orders`)."""
-        if self.surface.orders is not None and not self.surface.orders(t):
+    def ordered_by(self, node: sge.Expression, *types: Any) -> None:
+        """Refuse an order of values of `types`, `node`'s, that the dialect's
+        facts do not state (`Surface.orders`), and one of ENUMs."""
+        for t in types:
+            if self.surface.orders is not None and not self.surface.orders(t):
+                raise SqlUnsupported(
+                    f"{_shown(node)} orders {t} values, an order {self.surface.title} SQL is not "
+                    "read with yet",
+                    issue=self.surface.issue,
+                    construct=_category(node),
+                )
+        self.enum_order(node, *types)
+
+    def enum_order(self, node: sge.Expression, *types: Any) -> None:
+        """Refuse an order of values of `types`, `node`'s, that are all ENUMs or
+        NULL: the engine takes the ENUM's own (#5377). Beside text, it compares
+        the text."""
+        typed = [t for t in types if not t.is_null()]
+        if typed and all(map(holds_enum, typed)):
             raise SqlUnsupported(
-                f"{_shown(node)} orders {t} values, an order {self.surface.title} SQL is not "
-                "read with yet",
-                issue=self.surface.issue,
-                construct=_category(node),
+                f"{_shown(node)} orders an ENUM, which {self.surface.title} does by its values' "
+                "positions and the plan by their text; this is not supported",
+                hint="cast it to VARCHAR for the text's order, or write its own as a number: "
+                "CASE s WHEN …",
+                issue=5377,
+                construct="ENUM",
             )
 
     def column(self, node: sge.Column, scope: list[Column]) -> E:
@@ -1816,6 +1851,8 @@ class _Lift:
         `Surface.coerces` doesn't read it; `Surface.values` reads its
         signature."""
         if _same(e.type, t):
+            if holds_enum(e.type):
+                return dataclasses.replace(e, type=t)  # an ENUM as text, or as it is
             return dataclasses.replace(e, literal=False) if e.literal else e
         coerces = self.surface.coerces
         if not written and coerces is not None and not e.type.is_null() and not coerces(e.type, t):
@@ -1842,8 +1879,8 @@ class _Lift:
                     # where the decimal holds it exactly (10.0, 2.5, not 0.1).
                     # DuckDB casts `x` as `x * 10^s` in doubles, so only where
                     # that product is exact too: 0.5 as a DECIMAL(38, 37) is
-                    # 0.49999999999999997… (#4351).
-                    exact = not e.type.is_floating() or _scales_exactly(v, t.scale)
+                    # 0.49999999999999997… (#4351), and 1e23 has no DECIMAL(23, 0) (#5502).
+                    exact = not e.type.is_floating() or _scales_exactly(v, t)
                     v = Decimal(v) if exact else None
                 elif t.is_integer() and isinstance(v, Decimal):
                     v = None if v != v.to_integral_value() else int(v)
@@ -1903,12 +1940,15 @@ class _Lift:
             return self._integer_common(es, what)
         first = ts[0]
         if all(_same(t, first) for t in ts):
-            return first.copy(nullable=True)
+            # An ENUM beside text is text (#5377).
+            text = next((t for t in ts if not holds_enum(t)), first)
+            return text.copy(nullable=True)
         if any(t.is_timestamp() and t.timezone is not None for t in ts):
             # DuckDB brings the other side to a TIMESTAMPTZ in the session's zone (D53).
             raise SqlUnsupported(
                 f"{what} of a timestamp with a time zone and another type follows the session "
-                "time zone in DuckDB; convert with x AT TIME ZONE 'UTC' (#1725)",
+                f"time zone in {self.surface.title}; "
+                + _zone_exit("convert with x AT TIME ZONE 'UTC'"),
                 issue=1725,
                 construct="TIMESTAMP WITH TIME ZONE",
             )

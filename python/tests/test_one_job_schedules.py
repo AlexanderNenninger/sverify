@@ -284,10 +284,9 @@ def test_a_node_that_fails_still_resumes_later(
 
 
 @KINDS
-def test_a_later_read_at_the_same_cursor_is_computed_again(
-    tmp_path: pathlib.Path, kind: str
-) -> None:
-    """Only the read the source was restored with counts (ruling 534, R2)."""
+def test_a_later_read_at_the_same_cursor_catches_up(tmp_path: pathlib.Path, kind: str) -> None:
+    """Only the read the source was restored with counts (ruling 534, R2), so the
+    node goes on from its own record (ruling 538)."""
     job = Job(tmp_path, kind, ["keep", "evens", "totals"])
     job.add(1, 2)
     job.start()
@@ -298,7 +297,7 @@ def test_a_later_read_at_the_same_cursor_is_computed_again(
     job.refresh("evens")  # v3, at 4
     job.start()
     assert job.refresh("keep")[0].startswith("resumed")  # from v1; 3 and 4 are its v2
-    assert job.refresh("evens")[0].startswith("computed")
+    assert job.refresh("evens")[0].endswith("caught up from its own record")
     job.right("keep", "evens")
 
 
@@ -307,9 +306,9 @@ class Down(Exception):
 
 
 def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
-    """A random run of one job. Its nodes end with every row, and a node isn't
-    computed again if its record is of the read the source is restored at: the
-    newest among the first nodes refreshed after the restart."""
+    """A random run of one job. Its nodes end with every row, and none is computed
+    again or stops after a restart, whichever node is refreshed first: it goes on
+    from its own record (ruling 538)."""
     r = random.Random(seed)
     kind = r.choice(["query", "files"])
     names = r.sample(list(NODES), r.choice([2, 3, 3, 4]))
@@ -319,7 +318,6 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
     job.refresh()
     at = dict.fromkeys(names, 2)
     fresh: set[str] = set()
-    base: int | None = None
     build = stages._Stage.build
     for _ in range(r.randint(6, 16)):
         a = r.random()
@@ -329,13 +327,11 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
             continue
         if a < 0.6:
             job.start()
-            fresh, base = set(names), None
+            fresh = set(names)
             continue
         every = r.random() < 0.5
         some = names if every else r.sample(names, r.randint(1, len(names)))
         some = [n for n in names if n in some] if r.random() < 0.5 else list(some)
-        if fresh and base is None:
-            base = max(at[n] for n in some)
         bad = r.choice(some) if r.random() < 0.2 else None
 
         def down(node: Any, *args: Any, bad: str | None = bad, **kw: Any) -> Any:
@@ -350,12 +346,8 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
         except Down:
             assert bad is not None
             done = some[: some.index(bad)]
-        except stages.SinkKept:
-            assert "hourly" in fresh and at["hourly"] != base
-            return
         for n, how in zip(some, started, strict=False):
-            if n in fresh and how != "None" and not how.startswith("resumed"):
-                assert at[n] != base, f"seed {seed}: {n} {how}"
+            assert n not in fresh or how == "None" or how.startswith("resumed"), (seed, n, how)
         for n in done:
             at[n] = len(job.ks)
             fresh.discard(n)

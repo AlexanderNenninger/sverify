@@ -19,6 +19,7 @@ from pyiceberg.table.snapshots import Operation
 from pyiceberg.typedef import Record
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 from sverify._scan import Scan
 from sverify.engines import UnsupportedError
 from sverify.incremental import Pipeline
@@ -283,3 +284,37 @@ def test_a_held_scan_takes_the_credentials_of_the_latest_load(tmp_path, lake, mo
     token[0] = "new"
     src.changes(src.latest())
     assert scan.storage.options()["AWS_SESSION_TOKEN"] == "new"
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("audit", [False, True])
+def test_a_running_job_goes_on_where_old_files_of_a_source_are_gone(tmp_path, lake, engine, audit):
+    """#5739, for an Iceberg table whose old snapshot was expired and its files deleted."""
+    cat = catalog(tmp_path, lake)
+    tables = {
+        name: cat.create_table(f"db.{name}", schema=pa.schema([("k", pa.int64()), (v, pa.int64())]))
+        for name, v in (("o", "v"), ("c", "w"))
+    }
+    tables["o"].append(pa.table({"k": [1, 2], "v": [1, 2]}))
+    c = tables["c"]
+    c.append(pa.table({"k": [1, 2], "w": [1, 2]}))
+    old = c.current_snapshot()
+    assert old is not None
+    files = c.inspect.files().column("file_path").to_pylist()
+
+    @sv.transform()
+    def both(o, c):
+        return o.join(c, "k").select("k", "v", "w")
+
+    out = tmp_path / "both"
+    sources = (IcebergSource(cat, f"db.{n}", name=n) for n in tables)
+    node = both(*sources).write(DeltaSink(str(out)))
+    node.refresh(engine=engine)
+    c.overwrite(pa.table({"k": [1, 2], "w": [11, 12]}))
+    c.maintenance.expire_snapshots().by_id(old.snapshot_id).commit()
+    for f in files:
+        c.io.delete(f)
+    c.append(pa.table({"k": [2], "w": [7]}))
+    node.refresh(engine=engine, audit=audit)
+    stored = DeltaSink(str(out)).source().snapshot().table.to_pylist()
+    assert sorted((r["k"], r["v"], r["w"]) for r in stored) == [(1, 1, 11), (2, 2, 7), (2, 2, 12)]

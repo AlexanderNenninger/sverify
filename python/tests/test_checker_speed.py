@@ -22,14 +22,14 @@ def speed():
     return module
 
 
-def _row(name, base_ms, head_ms, same=True):
+def _row(name, base_ms, head_ms):
     return {
         "id": name,
         "flags": ["--contract"],
         "base": base_ms / 1000,
         "head": head_ms / 1000,
         "base_answer": "0:a",
-        "head_answer": "0:a" if same else "0:b",
+        "head_answer": "0:a",
     }
 
 

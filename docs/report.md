@@ -29,7 +29,9 @@ is applied. The error is a `VerificationError`, with the report as
   It is `proved` when all of these hold:
   - every postcondition holds, under the observation where `ensures` states
     one;
-  - no runtime error is possible;
+  - no runtime error is possible in the portable semantics. A run may still
+    stop at a limit of its engine, on a check that the route to the engine
+    lists, such as an `AVG` whose sum passes the largest double;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
   - under `semantics="substrait"`, Substrait allows nothing more than the
@@ -39,7 +41,9 @@ is applied. The error is a `VerificationError`, with the report as
 
   `proved_with_checks` is the same with `report.assumed` non-empty. Every
   run that finishes satisfies the postconditions, and a run stops where a
-  check fails on the data. Anything else is `unproved`.
+  check fails on the data. A check also covers an error that is possible only
+  where the check fails, such as the product in `SUM(i) * 0.1`
+  ([SUM overflow](portable-semantics.md#sum-overflow)). Anything else is `unproved`.
   `bool(report.verdict)` raises `TypeError`, so compare the value you
   expect. `str(report)` starts with the verdict in words: `proved`,
   `proved with checks:` and the number of assumptions a run checks, or

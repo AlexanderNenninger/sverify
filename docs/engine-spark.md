@@ -42,7 +42,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Spark gives the portable profile's value natively for 34 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -74,7 +74,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false), and `spark.sql.optimizer.excludedRules`, whose list has to hold `org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints` beside any rules of your own. Without it Spark copies a filter on a join key to the other table, where it can overflow on rows that the join drops ([exec-evaluation-order](../engines/spark/facts/spark-exec-evaluation-order.json)). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false), and `spark.sql.optimizer.excludedRules`, whose list has to hold `org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints` beside any rules of your own. Without it Spark copies a filter on a join key to the other table, where it can overflow on rows that the join drops ([exec-evaluation-order](../engines/spark/facts/spark-exec-evaluation-order.json)). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
 ## Reading tables in object stores
 

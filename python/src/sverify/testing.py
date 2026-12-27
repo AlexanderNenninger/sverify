@@ -22,9 +22,6 @@
   preconditions, for property tests of the code around it
   (`pip install 'sverify[testing]'`).
 * `source` makes an in-memory source (`sverify.io.StaticSource`) from rows.
-* `FlightLog` is a small Arrow Flight server that keeps a numbered batch log
-  in memory, for a `sverify.io.flight.FlightSource` to read in tests and
-  examples (`pip install 'sverify[flight]'`).
 
 Installing sverify registers a pytest plugin (`sverify.pytest_plugin`) with
 the fixtures `sv_engine`, which runs a test once per installed engine, and
@@ -54,7 +51,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _engines, _store, counterexample, observation
+from sverify import _engines, _store, counterexample, observation, routes
 from sverify._keys import value_key
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
@@ -65,23 +62,22 @@ from sverify.engine import (
     plain_schema,
     plan_json_over,
     quote,
+    raw_rows,
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
 from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.incremental import StaticSource, arrow_rows
 from sverify.nodes import Node, _Derived
-from sverify.report import Condition, condition_query
+from sverify.report import Condition, Report, condition_query
 
 if TYPE_CHECKING:
     from hypothesis.strategies import SearchStrategy
 
     from sverify._lean_eval import LeanRaised
     from sverify.engines import Store
-    from sverify.io.flight import FlightLog
 
 __all__ = [
-    "FlightLog",
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
@@ -93,12 +89,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    # `FlightLog` needs `pyarrow.flight`, so it loads on first use, and so
-    # does `LeanRaised`, with the Lean evaluator it comes from.
-    if name == "FlightLog":
-        from sverify.io.flight import FlightLog
-
-        return FlightLog
+    # `LeanRaised` loads on first use, with the Lean evaluator it comes from.
     if name == "LeanRaised":
         from sverify._lean_eval import LeanRaised
 
@@ -263,14 +254,30 @@ class _Target:
     None where the contract states none (#4939)."""
     sequence_determined: bool = False
     """The plan fixes the order of its rows (`Report._sequence_determined`)."""
+    report: Report | None = None
+    """The contract's report, where it states an observation."""
+
+    def lenses_on(self, engine: str) -> observation.Lenses | None:
+        """`lenses` for a run on `engine`: where the doubles are the plan's,
+        with that engine's own bound on them (`routes.epsilon_on`). The report's
+        speaks for sverify's own engines (ruling 547)."""
+        if self.lenses is None or self.report is None or self.lenses.floats != "plan":
+            return self.lenses
+        eps = routes.epsilon_on(self.report, engine)
+        bound = routes.plan_bound(eps)
+        if bound is None and eps and not any(e["unbounded"] for e in eps.values()):
+            # `plan_bound` gives None for an exact engine as for an unbounded one,
+            # and a loaded engine beside an exact one still has its bound.
+            bound = observation.Within(abs=0.0)
+        return replace(self.lenses, bound=bound)
 
 
-def _stated(prov: Provenance | None) -> tuple[observation.Lenses | None, bool]:
+def _stated(prov: Provenance | None) -> tuple[observation.Lenses | None, bool, Report | None]:
     """The observation a contracted transform states, with the plan's bound,
-    and whether its plan fixes the order of its rows."""
+    whether its plan fixes the order of its rows, and its report."""
     if prov is None or observation.split(prov.transform.ensures)[0] is None:
-        return None, False
-    return prov.report.lenses, prov.report._sequence_determined
+        return None, False, None
+    return prov.report.lenses, prov.report._sequence_determined, prov.report
 
 
 def _target(subject: Any) -> _Target:
@@ -289,7 +296,7 @@ def _target(subject: Any) -> _Target:
             tables,
             {t: list(prov.external.get(t, [])) for t in tables},
             written_plan(to_substrait_json(subject)),
-            _conditions(prov.transform.ensures),
+            _frozen(prov),
             # The transforms it is built from, each once, its own among them.
             [
                 (p.transform.name, p)
@@ -319,17 +326,22 @@ def _target(subject: Any) -> _Target:
         {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves},
         _requirements(node, leaves),
         node.internal_plan,
-        _conditions(query.transform.ensures) if isinstance(query, _Derived) else [],
+        _frozen(_lookup(query._expr.op())) if isinstance(query, _Derived) else [],
         provs,
         *_stated(_lookup(query._expr.op()) if isinstance(query, _Derived) else None),
     )
 
 
-def _conditions(ensures: Sequence[Any]) -> list[Condition]:
-    """The row and table conditions among `ensures`, without the observation
-    (`sv.equivalent`), which says how the output is compared, not what each
-    row meets (#4272)."""
-    return observation.split(ensures)[1]
+def _frozen(prov: Provenance | None) -> list[Condition]:
+    """The postconditions of the call as its proof froze them, and those it
+    checks on the data. A callable in `ensures` that reads a variable would
+    mean something else by now (#5978)."""
+    if prov is None:
+        return []
+    out: dict[str, Condition] = {}
+    for c in [*prov.guarantees, *prov.checked]:
+        out.setdefault(label(c), c)
+    return list(out.values())
 
 
 def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Condition]]:
@@ -373,9 +385,7 @@ def _violations(
             bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
-            cur = con._ibis.raw_sql(sql)
-            cols = [d[0] for d in cur.description]
-            bad = [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
+            bad = raw_rows(con._ibis, sql)
         else:
             bad = [
                 {k: v for k, v in r.items() if k not in flags}
@@ -430,14 +440,21 @@ def _output(con: Connection, target: _Target, engine: str) -> tuple[pa.Table, li
     return out, problems
 
 
-def _between_runs(lenses: observation.Lenses) -> observation.Lenses:
-    """`lenses` between two engines' results: where the doubles are the
-    plan's, each run is within the plan's bound of the reference, so two are
-    within twice its absolute part (F281); a stated tolerance stays itself."""
-    b = lenses.bound
-    if lenses.floats != "plan" or b is None or b.abs is None:
-        return lenses
-    return replace(lenses, bound=replace(b, abs=2 * b.abs))
+def _between_runs(one: observation.Lenses, other: observation.Lenses) -> observation.Lenses:
+    """The observation between two engines' results, from each engine's own
+    (`_Target.lenses_on`): where the doubles are the plan's, each run is within
+    its engine's bound of the reference, so two are within the sum of the
+    absolute parts (F281); a stated tolerance stays itself. Without a bound on
+    one engine there is none between them."""
+    a, b = one.bound, other.bound
+    if one.floats != "plan" or a is None or b is None:
+        return replace(one, bound=None) if one.floats == "plan" else one
+    both = {
+        k: (x + y if k == "abs" else max(x, y))
+        for k in ("abs", "rel", "ulps")
+        if (x := getattr(a, k)) is not None and (y := getattr(b, k)) is not None
+    }
+    return replace(one, bound=observation.Within(**both) if both else None)
 
 
 def _floating(f: pa.Field) -> bool:
@@ -689,7 +706,7 @@ def assert_contract(
             f"the output of {target.name} on {engine} violates its proved postconditions "
             "(please report this as a sverify bug):\n" + "\n".join(problems)
         )
-    if expected is not None and (diff := _diff(out, expected, target.lenses)):
+    if expected is not None and (diff := _diff(out, expected, target.lenses_on(engine))):
         raise AssertionError(
             f"{target.name} on {engine} does not give the expected rows:\n" + "\n".join(diff)
         )
@@ -703,13 +720,15 @@ def assert_engines_agree(
 
     The outputs must have the same columns. Their rows are compared under
     the observation the contract states, where it states one: doubles the
-    plan's are within twice the plan's bound of each other, since each run
-    is within it of the portable value (F281), and a stated tolerance is
-    itself. Where the report has no such bound, doubles are compared exactly.
+    plan's are within the sum of the two engines' bounds of each other, since
+    each run is within its engine's bound of the portable value (F281), and a
+    stated tolerance is itself. Without such a bound, doubles are compared
+    exactly.
     Where the contract states no observation, the fallback compares the rows
     as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
-    is also checked against the node's postconditions.
+    is also checked against the node's postconditions that are proved or
+    checked at run time.
 
     Args:
         node: A node, or an Ibis table a contracted transform returned (see
@@ -759,8 +778,10 @@ def assert_engines_agree(
             problems += [f"  {engine} violates a proved postcondition:", *violated]
     if outputs:
         first, *others = outputs
+        own = target.lenses_on(first)
         for engine in others:
-            between = None if target.lenses is None else _between_runs(target.lenses)
+            its = target.lenses_on(engine)
+            between = None if own is None or its is None else _between_runs(own, its)
             if diff := _diff(outputs[engine], outputs[first], between):
                 problems += [f"  {engine} differs from {first}:", *diff]
     if problems:
@@ -779,7 +800,8 @@ def assert_store(store: type[Store[Any]]) -> None:
     structs compare by element. This runs the store's operations on small tables
     of such rows: the nine a store must implement beside `merge`, `with_keys`,
     `without_keys`, and `read` where the store has one, on Parquet files with
-    deleted rows, renamed columns and partition values. It doesn't run `merge`,
+    deleted rows, renamed columns and partition values. `content_digest` and
+    `filter_rows` are checked where they give an answer. It doesn't run `merge`,
     which a refresh on the engine tests.
 
     Args:
