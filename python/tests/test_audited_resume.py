@@ -273,8 +273,11 @@ def test_an_audit_goes_on_where_the_files_of_the_stored_version_are_gone(
         node.refresh(engine=target)
     if how == "vacuumed":
         table = DeltaTable(str(tmp_path / "c"))
+        files = list((tmp_path / "c").glob("*.parquet"))
         table.update({"w": "w + 1"})
         table.vacuum(retention_hours=0, dry_run=False, enforce_retention_duration=False)
+        for file in files:  # a vacuum goes by the clock, and once left them there
+            file.unlink(missing_ok=True)
     else:
         shutil.rmtree(tmp_path / "c")
         write_deltalake(tmp_path / "c", old)
