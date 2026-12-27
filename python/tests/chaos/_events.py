@@ -233,6 +233,8 @@ class Timeline:
     as a restarted one does."""
     last: str = "the start"
     """The last event before a refresh."""
+    unsaid: bool = False
+    """Whether the source dropped rows and no record of `hourly`'s table counts them yet."""
     crashed: set[int] = field(default_factory=set)
     """The jobs that a fault stopped since they were built."""
     wrong: list[Violation] = field(default_factory=list)
@@ -313,6 +315,7 @@ class Timeline:
         final = max(s.ts for s in read) - LATENESS
         gone = [r for r in self.rows if r.hour + timedelta(hours=1) <= final and r in read]
         self.expired += gone
+        self.unsaid = self.unsaid or bool(gone)
         self._delete(gone)
 
     def spoil(self) -> None:
@@ -480,6 +483,10 @@ class Timeline:
         lost = (before or Counter()) - result(node, self.rows)
         if self.source_kind == "query" and wrote and node in self.touched and not lost:
             right.append(self.rows)
+        # Nothing can read an `OwnSink`, so only its record can stop a job that
+        # computes it again (ruling 573, amendment A).
+        if self.sink_kind == "own" and node == "hourly" and wrote and self.unsaid:
+            right.append(self.rows)
         aside = self.aside() if node == "kept" else None
         over = next(
             (
@@ -496,6 +503,8 @@ class Timeline:
                 r.k: r for r in over if r.cpu >= 0 or not unseen or r.k in (aside or ())
             }
             self.touched.discard(node)
+            if over is self.rows and self.sink_kind == "own":
+                self.expired.clear()
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -744,6 +753,7 @@ def count(world: Timeline) -> None:
     due = 0 if world.source_kind == "query" else len(world.expired)
     if said is not None and said != due:
         raise Violation("wrong-result", "the record counts the expired rows", f"{said}, not {due}")
+    world.unsaid = False
 
 
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
@@ -888,6 +898,13 @@ OPEN = {
             isinstance(e, PreconditionError)
             and "arrives_within" in str(e)
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
+        ),
+    ),
+    6275: Known(
+        "own",
+        (Change("create_again"), Refresh()),
+        lambda script, e: (
+            "the sink must be rewritten" in str(e) and Change("create_again") in script
         ),
     ),
     6264: Known(

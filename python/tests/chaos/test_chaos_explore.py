@@ -216,6 +216,15 @@ def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuume
 
 
 @pytest.mark.in_ci
+def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
+    """Its record doesn't count rows that expired since the last refresh, so they go
+    (ruling 573, amendment A). #5865 is the same with a refresh in between."""
+    play_in(
+        "own", [Change("arrive", 6), Refresh(), Change("expire"), Restart(), Change("arrive", 1)]
+    )
+
+
+@pytest.mark.in_ci
 @pytest.mark.parametrize("restarted", [False, True])
 def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
     """One node's refresh reads the rows for all of the job's nodes: another
