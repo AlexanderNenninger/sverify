@@ -57,7 +57,7 @@ A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It
 
 In a public repository, code scanning shows the results on the pull request's lines. A private repository needs GitHub Code Security for it, and `actions: read` as well ([the template's check workflow](templates/pipelines/.github/workflows/check.yml) says so). Without code scanning, set `upload: "false"` and run `sverify check --format github` in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.
 
-For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists the proved tests in the job summary, so `dbt build --exclude selector:sverify_proved` skips them. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](../dbt/README.md)). [Checking a dbt project](how-to-dbt.md) has the rest.
+For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists its tests in the job summary: the proved ones that `dbt build --exclude selector:sverify_proved` skips. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](../dbt/README.md)). [Checking a dbt project](how-to-dbt.md) has the rest.
 
 ## Versions and pinning
 

@@ -38,7 +38,7 @@ inputs:
     description: For a dbt project, dbt's --profiles-dir (default the project's directory when it holds profiles.yml, else dbt's own).
     default: ""
   selectors:
-    description: For a dbt project, write the selector sverify_proved (the proved tests) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary.
+    description: For a dbt project, write the selector sverify_proved (the proved tests that dbt may skip) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary.
     default: "true"
 outputs:
   exit-code:
@@ -51,7 +51,7 @@ outputs:
     description: The selectors.yml of each dbt project checked with selectors, separated by spaces.
     value: ${{ steps.check.outputs.selectors-file }}
   proved-tests:
-    description: The dbt tests proved in the dbt projects, which `dbt build --exclude selector:sverify_proved` skips.
+    description: The number of proved dbt tests that `dbt build --exclude selector:sverify_proved` skips.
     value: ${{ steps.check.outputs.proved-tests }}
 runs:
   using: composite

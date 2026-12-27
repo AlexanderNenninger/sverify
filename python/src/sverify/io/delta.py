@@ -30,6 +30,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -90,6 +91,8 @@ DELETE = ("delete", "update_preimage")
 METADATA_KEY = "sverify.contract"
 #: The key of the records written before 1.0, which `_last_contract` reads too.
 LEGACY_METADATA_KEY = "sverify"
+COMMIT_KEY = "sverify.commit_id"
+"""The key of a commit's id (`Sink._drawn`), beside the record."""
 # Delta keeps timestamp statistics in milliseconds, truncated.
 TIMESTAMP_SLACK = timedelta(microseconds=999)
 
@@ -273,6 +276,12 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
     return None
 
 
+def _marked(contract: Contract, commit_id: str | None) -> dict[str, str]:
+    """What a commit's metadata says: the contract and the id of the write."""
+    mark = {} if commit_id is None else {COMMIT_KEY: commit_id}
+    return {METADATA_KEY: contract.to_json(), **mark}
+
+
 def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
     """The transaction `(app_id, epoch)` of a commit that wrote a sink's rows, or
     None."""
@@ -308,18 +317,18 @@ def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> 
 
 def _last_state(
     dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
-) -> tuple[Contract | None, str | None]:
-    """The contract the last sverify commit recorded, and why the table may no
-    longer hold the state it names; None: it does, since every later commit
-    changes no rows. `at` opens the table at a version, and `epoch` is its last
-    transaction's, where the sink is known."""
+) -> tuple[Contract | None, str | None, str | None]:
+    """The contract the last sverify commit recorded, why the table may no longer
+    hold the state it names (None: it does, since every later commit changes no
+    rows), and that commit's id. `at` opens the table at a version, and `epoch` is
+    its last transaction's, where the sink is known."""
     last = _last_commit(dt)
     if last.record is None:
-        return None, None
+        return None, None, None
     if _outdated(last, epoch):
-        return last.record, _OUTDATED
+        return last.record, _OUTDATED, None
     *later, own = last.walked
-    return last.record, _changed_since(dt, own["version"], later, at)
+    return last.record, _changed_since(dt, own["version"], later, at), own.get(COMMIT_KEY)
 
 
 def _changed_since(
@@ -442,17 +451,21 @@ def _file_uris(root: str, paths: Iterable[str]) -> dict[str, str] | None:
     object store (`root` is the table's URI there); None if one is somewhere
     else: outside the table's directory, for a local table, or outside its
     bucket, for a remote one. A log can name any path, and a reader would
-    read another table's or the machine's own files (#3706)."""
+    read another table's or the machine's own files (#3706).
+
+    The log and the table's URI are percent-encoded. A file is named as it is
+    stored, so an object's URI holds its key, with any `%`, `?` or `#` (#6300)."""
     out: dict[str, str] = {}
     local_root = local_path(root)
     under = None if local_root is None else os.path.join(os.path.abspath(local_root), "")
     store = urlparse(root)
     for p in paths:
         if under is None:
-            uri = p if urlparse(p).scheme else root.rstrip("/") + "/" + p
-            at = urlparse(uri)
-            if (at.scheme, at.netloc) != (store.scheme, store.netloc) or ".." in at.path.split("/"):
+            at = urlparse(p)
+            key = unquote(at.path if at.scheme else f"{store.path.rstrip('/')}/{p}")
+            if (at.scheme and at[:2] != store[:2]) or ".." in key.split("/"):
                 return None
+            uri = f"{store.scheme}://{store.netloc}{key}"
         else:
             uri = local_path(p) if urlparse(p).scheme else os.path.join(under, unquote(p))
             if uri is None or not os.path.abspath(uri).startswith(under):
@@ -842,12 +855,12 @@ class DeltaSource(_TableSource):
     def _stored(self, dt: DeltaTable, epoch: int | None = None) -> Stored | None:
         """`stored`, of the table `dt`. With the `epoch` of its last transaction,
         a record from before it is none."""
-        c, changed = _last_state(dt, self.table, epoch)
+        c, changed, commit_id = _last_state(dt, self.table, epoch)
         if c is None or changed is not None:
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return Stored.of(where, where_key, c, _read(dt))
+        return replace(Stored.of(where, where_key, c, _read(dt)), _commit_id=commit_id)
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         last = _last_commit(self.table())
@@ -1378,10 +1391,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 "(https://github.com/AlexanderNenninger/sverify/issues/5503)"
             ) from e
 
-    def _version(self) -> int | None:
-        dt = self._table()
-        return None if dt is None else dt.version()
-
     def _quarantine_default(self) -> DeltaSink | None:
         if _is_catalog(self.uri):
             return None
@@ -1438,19 +1447,33 @@ class DeltaSink(_TableSink[DeltaTable]):
         table.update_incremental()
         return table.version()
 
+    def _version_of(self, table: DeltaTable) -> int:
+        return table.version()
+
+    def _since(self, reader: DeltaSource, latest: int, own: str | int) -> tuple[int | None, bool]:
+        dt, foreign = reader._at(latest), []
+        for commit in _history(dt):
+            wrote = _recorded(commit) is not None and _transaction(commit) is not None
+            if own == commit["version"] or (wrote and own == commit.get(COMMIT_KEY)):
+                version = commit["version"]
+                return version, _changed_since(dt, version, foreign, reader.table) is not None
+            if not wrote:
+                foreign.append(commit)
+        return None, True
+
     def _epoch_of(self, table: DeltaTable) -> int | None:
         return table.transaction_version(self.app_id)
 
     def _contract_of(self, table: DeltaTable) -> Contract | None:
         return _last_commit(table).record
 
-    def _head_of(self, table: DeltaTable) -> tuple[int | None, Contract | None, bool]:
+    def _head_of(self, table: DeltaTable) -> tuple[int | None, Contract | None, bool, str | None]:
         done = self._epoch_of(table)
         if done is None:
-            return None, None, True
-        record, changed = _last_state(table, self.source().table, done)
+            return None, None, True, None
+        record, changed, commit_id = _last_state(table, self.source().table, done)
         self._changed = changed or ROWS_CHANGED
-        return done, record, changed is None
+        return done, record, changed is None, commit_id
 
     def maintain(
         self,
@@ -1518,7 +1541,7 @@ class DeltaSink(_TableSink[DeltaTable]):
                 mode="append",
                 schema=dt.schema(),
                 commit_properties=CommitProperties(
-                    custom_metadata={METADATA_KEY: last.record.to_json()},
+                    custom_metadata=_marked(last.record, own.get(COMMIT_KEY)),
                     app_transactions=None if txn is None else [txn],
                     max_commit_retries=0,
                 ),
@@ -1572,7 +1595,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         `(app_id, epoch)`; delta-rs's conflict check covers the latter
         (#517). Like every commit of a write, it is never retried (`_ONCE`)."""
         return CommitProperties(
-            custom_metadata={METADATA_KEY: contract.to_json()},
+            custom_metadata=_marked(contract, self._drawn),
             app_transactions=[Transaction(self.app_id, contract.epoch)],
             max_commit_retries=0,
         )

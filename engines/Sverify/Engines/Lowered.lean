@@ -30,6 +30,10 @@ structure LoweredEntry where
   families : List Family
   /-- The cases are the lowering's own entries. -/
   familiesOf : ∀ [Boxes.Ambient], Family.Of families lowering
+  /-- The writer's own data on a family's template (`Family.json`). -/
+  mark : Family → Json → Json := fun _ => id
+  /-- How each construct is lowered, as the generated table lists it (`--lowering-coverage-<engine>`). -/
+  coverage : List (String × String × Nat) := []
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
   /-- What the engine's rendering of a function asks for, by the option: a call with a mode argument
@@ -99,9 +103,9 @@ def Profile.MarksUnchecked (w : Profile) : Prop :=
       ((r.bindArgs cat kinds mask).marks cat A F T caps u ok) = r.eval cat
 
 omit [Boxes.Ambient] in
-/-- The engine's named exceptions (ruling 369, K1): the function's name and the facts behind the
-writer's translation of it. The report says a plan that calls one rests on it (K3). -/
-def LoweredEntry.exceptions (l : LoweredEntry) : List (String × List String) :=
-  (l.renderings.filter (·.exception)).map fun r => (r.construct, r.facts)
+/-- The engine's named exceptions (ruling 369, K1), from its renderings: the function's name and the
+facts behind the writer's translation of it. The report says a plan that calls one rests on it (K3). -/
+def Rendering.exceptions (rs : List Rendering) : List (String × List String) :=
+  (rs.filter (·.exception)).map fun r => (r.construct, r.facts)
 
 end Substrait

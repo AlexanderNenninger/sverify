@@ -80,8 +80,9 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
 
 
 def sql_mentions(sql: str) -> frozenset[str] | None:
-    """The column names a SQL query mentions, or None where it has a `*`
-    (other than a `count(*)`) or does not parse."""
+    """The column names a SQL query mentions, or None where it does not parse or
+    may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a column
+    list of a table or join (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
     import sqlglot
     from sqlglot import exp
 
@@ -89,9 +90,34 @@ def sql_mentions(sql: str) -> frozenset[str] | None:
         tree = sqlglot.parse_one(sql, read=SQL_DIALECT)
     except sqlglot.errors.SqlglotError:
         return None
-    if any(not isinstance(s.parent, exp.Count) for s in tree.find_all(exp.Star)):
-        return None
-    return frozenset(i.name for i in tree.find_all(exp.Identifier))
+    names = set()
+    for node in tree.find_all(exp.Identifier, exp.Star, exp.TableAlias, exp.Join):
+        if isinstance(node, exp.Identifier):
+            names.add(node.name)
+        elif isinstance(node, exp.Star):
+            if not isinstance(node.parent, exp.Count):
+                return None
+        elif isinstance(node, exp.TableAlias):
+            if node.columns and _over_a_table(node.parent):
+                return None
+        elif node.method == "NATURAL":
+            return None
+    return frozenset(names)
+
+
+def _over_a_table(aliased: Any) -> bool:
+    """Whether what a column list names holds a table, whose columns the query needn't
+    write: a table, or a join in parentheses, but no query or table function."""
+    from sqlglot import exp
+
+    if isinstance(aliased, exp.Table):
+        return isinstance(aliased.this, exp.Identifier)
+    if not isinstance(aliased, exp.Subquery):
+        return False
+    inner = aliased.this
+    while isinstance(inner, exp.Subquery) and not inner.args.get("joins"):
+        inner = inner.this
+    return isinstance(inner, exp.Subquery) or not isinstance(inner, exp.Query)
 
 
 @contextlib.contextmanager
@@ -110,6 +136,14 @@ def mentioned() -> frozenset[str] | None:
     return _MENTIONED.get()
 
 
+def _kept(schema: ibis.Schema, names: Collection[str]) -> dict[str, Any]:
+    """The columns of `schema` that block nothing or are called one of `names`.
+    SQL reads a name in any case, so `U` keeps `u`: without it, a subquery's
+    `U` would read a column `u` of the query around it (#6382)."""
+    folded = {n.casefold() for n in names}
+    return {c: d for c, d in schema.items() if c.casefold() in folded or not blocks(d)}
+
+
 def drop_unmentioned(
     schemas: Mapping[str, ibis.Schema], names: Collection[str] | None
 ) -> dict[str, ibis.Schema]:
@@ -117,10 +151,7 @@ def drop_unmentioned(
     None or `EVERYTHING`)."""
     if names is None or EVERYTHING in names:
         return dict(schemas)
-    return {
-        t: ibis.schema({c: d for c, d in s.items() if c in names or not blocks(d)})
-        for t, s in schemas.items()
-    }
+    return {t: ibis.schema(_kept(s, names)) for t, s in schemas.items()}
 
 
 def narrowed(expr: ir.Table) -> ir.Table:
@@ -131,7 +162,7 @@ def narrowed(expr: ir.Table) -> ir.Table:
     names = _MENTIONED.get()
     if names is None or EVERYTHING in names:
         return expr
-    kept = [c for c, d in expr.schema().items() if c in names or not blocks(d)]
+    kept = _kept(expr.schema(), names)
     return expr.select(*kept) if len(kept) < len(expr.columns) else expr
 
 

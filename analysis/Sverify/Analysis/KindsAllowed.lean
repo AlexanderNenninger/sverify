@@ -12,10 +12,10 @@ The reference's open choices change no kind:
 * an order of rows, a sort's ties, a `DISTINCT` or `GROUP BY` key's member of
   its class: the rows are the input's, and a class's canonical value
   (`Value.canonV`) has the member's kind (`Value.hasKind_canonV`);
-* an aggregate's or a window function's value: a function that picks from a
-  class (`MIN`, `MAX`, `QUANTILE_DISC`) has no kind of its own
-  (`Measure.kindOut` is `other`), and every other one gives its value over
-  some order of its rows (`Measure.allowed_kindOut`, `WinFn.allowed_kindOut`).
+* an aggregate's or a window function's value: one that picks from a class
+  (`MIN`, `MAX`, `QUANTILE_DISC`) gives a value of its argument's kind
+  (`AggFn.Picks.kindOut`), and every other one gives its value over some
+  order of its rows (`Measure.allowed_kindOut`, `WinFn.allowed_kindOut`).
 
 An as-of join with a tolerance needs it (`AsofSite.toleranceKinded`): its
 order argument holds for values of one kind, and the site's inputs are any
@@ -78,50 +78,42 @@ theorem Row.HasKinds.canon {ks : List Kind} {row : Row} (h : Row.HasKinds ks row
 
 /-! ## Aggregates and window functions -/
 
-/-- An aggregate gives a value of its measure's kind on any values. -/
-theorem Measure.apply_kindOut (m : Measure) (vs : List Value) :
-    (m.fn.apply vs).hasKind m.kindOut = true := by
-  rcases m with ⟨fn, arg, distinct, filter, sort⟩
-  unfold Measure.kindOut
-  cases fn <;> simp only
-  all_goals first
-    | exact Value.hasKind_other _
-    | (cases vs <;> simp [AggFn.apply, Value.hasKind])
+/-- A value an aggregate may pick has its measure's kind on values of its argument's. -/
+theorem AggFn.Picks.kindOut {env : List Kind} {m : Measure} {vs : List Value} {v : Value}
+    (hvs : ∀ v ∈ vs, v.hasKind (m.arg.columnKind env) = true) (h : m.fn.Picks vs v) :
+    v.hasKind (m.kindOut env) = true := by
+  have ha := Measure.apply_kindOut hvs
+  rcases h with rfl | ⟨hc, -, hv | rfl⟩
+  · exact ha
+  · have : m.kindOut env = m.arg.columnKind env := by
+      have hs := AggFn.selects_of_classPick hc
+      unfold Measure.kindOut; split <;> simp_all [AggFn.selects]
+    rw [this]; exact hvs v hv
+  · exact Value.hasKind_canonV ha
 
 /-- **Every value a measure allows has its kind.** -/
-theorem Measure.allowed_kindOut {m : Measure} {rows : Relation} {v : Value}
-    (h : m.Allowed rows v) : v.hasKind m.kindOut = true := by
-  obtain ⟨s, -, -, hv⟩ := h
-  have := Measure.apply_kindOut m (m.inputs s)
-  rcases m with ⟨fn, arg, distinct, filter, sort⟩
-  cases fn <;> simp only [Measure.kindOut] at this ⊢
-  all_goals first
-    | exact Value.hasKind_other _
-    | (simp only [AggFn.Allowed, AggFn.Picks, AggFn.classPick, Bool.false_eq_true,
-        false_and, or_false] at hv
-       rw [hv]; exact this)
-
-theorem WinFn.valueIn_kindOut (pb : List Row) (x : Row) (pa : List Row) (f : WinFn) :
-    (f.valueIn pb x pa).hasKind f.kindOut = true := by
-  cases f <;> simp only [WinFn.valueIn, WinFn.kindOut, floatRatio] <;>
-    first | exact Value.hasKind_other _ | exact Measure.eval_kindOut _ _ | (try split) <;> rfl
+theorem Measure.allowed_kindOut {env : List Kind} {m : Measure} {rows : Relation} {v : Value}
+    (hr : ∀ row ∈ rows, Row.HasKinds env row) (h : m.Allowed rows v) :
+    v.hasKind (m.kindOut env) = true := by
+  obtain ⟨s, hs, -, hv⟩ := h
+  have hvs := Measure.inputs_columnKind (fun row h => hr row (hs.mem_iff.mp h)) m
+  unfold AggFn.Allowed at hv
+  split at hv
+  · rename_i hf
+    simp [Measure.kindOut, hf, AggFn.selects]
+  · exact AggFn.Picks.kindOut hvs hv
 
 /-- **Every value the reference allows a window function has its kind.** -/
-theorem WinFn.allowed_kindOut {pb : List Row} {x : Row} {pa : List Row} {f : WinFn} {v : Value}
-    (h : f.Allowed pb x pa v) : v.hasKind f.kindOut = true := by
-  cases f with
-  | agg m sort fr =>
-    simp only [WinFn.Allowed] at h
-    split at h
-    · rename_i hc
-      have : m.kindOut = .other := by
-        rcases m with ⟨fn, arg, distinct, filter, sort⟩
-        cases fn <;> simp_all [AggFn.classPick, Measure.kindOut]
-      simp [WinFn.kindOut, this]
-    · rw [h]; exact Measure.eval_kindOut m _
-  | _ =>
-    simp only [WinFn.Allowed] at h
-    rw [h]; exact WinFn.valueIn_kindOut _ _ _ _
+theorem WinFn.allowed_kindOut {env : List Kind} {pb : List Row} {x : Row} {pa : List Row}
+    {f : WinFn} {v : Value} (hr : ∀ row ∈ pb ++ x :: pa, Row.HasKinds env row)
+    (h : f.Allowed pb x pa v) : v.hasKind (f.kindOut env) = true := by
+  unfold WinFn.Allowed at h
+  split at h
+  · split at h
+    · exact AggFn.Picks.kindOut
+        (Measure.inputs_columnKind (fun row h => hr row (Frame.mem_rows h)) _) h
+    · rw [h]; exact Measure.eval_kindOut (fun row h => hr row (Frame.mem_rows h)) _
+  · rw [h]; exact WinFn.valueIn_kindOut hr f
 
 /-! ## Plans -/
 
@@ -223,22 +215,29 @@ theorem Rel.allowed_kinds {cat : Catalog} {tk : String → List Kind} (hcat : ca
     rcases List.mem_append.mp (ho.mem_iff.mp hr) with hr | hr
     · exact Row.HasKinds.zipJoin (.inl (allowed_kinds hcat hk hwf.1 ha hx row hr))
     · exact Row.HasKinds.zipJoin (.inr (allowed_kinds hcat hk hwf.2.1 hb hy row hr))
-  | .window r _ _ fns, ks, hwf, h, _, ⟨i, hi, s, hs, _, o, ho, hw⟩, row, hr => by
+  | .window r part _ fns, ks, hwf, h, _, ⟨i, hi, s, hs, _, o, ho, hw⟩, row, hr => by
     simp only [inferKinds, Option.bind_eq_some_iff] at h
     obtain ⟨ks', h', hc⟩ := h
     split at hc <;> simp only [Option.some.injEq, reduceCtorEq] at hc; subst hc
     obtain ⟨b, x, a, vs, he, rfl, hv⟩ := mem_windowRowsWith hw (ho.mem_iff.mp hr)
     have hx : x ∈ i := hs.mem_iff.mp (by simp only [List.nil_append] at he; rw [he]; simp)
+    have hp : ∀ y ∈ b.filter (samePart part x) ++ x :: a.filter (samePart part x),
+        Row.HasKinds ks' y := fun y hy =>
+      allowed_kinds hcat hk hwf.1 h' hi y (hs.mem_iff.mp (by
+        simp only [List.nil_append] at he
+        simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy
+        rw [he]; rcases hy with ⟨h, -⟩ | h | ⟨h, -⟩ <;> simp [h]))
     exact (allowed_kinds hcat hk hwf.1 h' hi x hx).append
-      (hv.hasKinds fun _ _ h => WinFn.allowed_kindOut h)
+      (hv.hasKinds fun _ _ h => WinFn.allowed_kindOut hp h)
       ((inferKinds_length hwf.1 h').trans (allowed_arity hcat hwf.1 hi x hx).symm)
   | .aggregate r gs ms, ks, hwf, h, _, ⟨i, hi, o, ho, ha⟩, row, hr => by
     simp only [inferKinds, Option.bind_eq_some_iff] at h
     obtain ⟨ks', h', ts, hts, hc⟩ := h
     split at hc <;> simp only [Option.some.injEq, reduceCtorEq] at hc; subst hc
-    have hm : ∀ {rows : Relation} {vs : List Value},
-        Forall2 (fun m v => m.Allowed rows v) ms vs → Row.HasKinds (ms.map Measure.kindOut) vs :=
-      fun hv => hv.hasKinds fun _ _ h => Measure.allowed_kindOut h
+    have hm : ∀ {rows : Relation} {vs : List Value}, (∀ y ∈ rows, y ∈ i) →
+        Forall2 (fun m v => m.Allowed rows v) ms vs → Row.HasKinds (ms.map (·.kindOut ks')) vs :=
+      fun hs hv => hv.hasKinds fun _ _ h => Measure.allowed_kindOut
+        (fun y hy => allowed_kinds hcat hk hwf.1 h' hi y (hs y hy)) h
     have hr' := ho.mem_iff.mp hr
     unfold aggAllowed at ha
     split at ha
@@ -248,7 +247,7 @@ theorem Rel.allowed_kinds {cat : Catalog} {tk : String → List Kind} (hcat : ca
         have := List.isEmpty_iff.mp hg; subst this; simpa [Expr.kindsT] using hts.symm
       subst this
       rw [List.mem_singleton.mp hr']
-      simpa using hm hv
+      simpa using hm (fun _ h => h) hv
     · obtain ⟨kk, hkk, hf⟩ := ha
       obtain ⟨k, hkm, vs, rfl, hv⟩ := Forall2.mem_right hf hr'
       obtain ⟨y, hy, -, he⟩ := hkk.2.1 k hkm
@@ -259,7 +258,7 @@ theorem Rel.allowed_kinds {cat : Catalog} {tk : String → List Kind} (hcat : ca
         rcases he with rfl | rfl
         · exact hgk
         · exact hgk.canon
-      exact hkk'.append (hm hv) (by
+      exact hkk'.append (hm (fun _ h => (List.mem_filter.mp h).1) hv) (by
         rcases he with rfl | rfl <;> simp [groupKey, Row.canon, Expr.kindsT_length hts])
   | .unnest r c, ks, hwf, h, _, ⟨i, hi, ho⟩, row, hr => by
     simp only [inferKinds, Option.map_eq_some_iff] at h

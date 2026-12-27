@@ -41,7 +41,9 @@ class TestResult:
     incremental model, or another materialization than a table or view),
     for every test of a project with a pre-hook or post-hook, for a test
     proved from tests that dbt may not run before it (an unordered
-    upstream), and for a test that stores its failures (`store_failures`),
+    upstream), for a test of a model whose proof assumes something that dbt
+    does not check (`ModelResult.assumed`), and for a test that stores its
+    failures (`store_failures`),
     which a skip would leave as the last run wrote them."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
@@ -118,9 +120,10 @@ class ModelResult:
     """Runtime errors sverify could not rule out."""
     assumed: list[str] = field(default_factory=list)
     """The `SUM`s assumed to fit their type and the double operations
-    assumed to stay finite. DuckDB checks neither: its integer `SUM` returns
-    a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM`
-    within 64 bits."""
+    assumed to stay finite. dbt checks neither, and the engine may give a value
+    there: DuckDB's integer `SUM` returns a `HUGEINT` (`duckdb-R6`). So the model's
+    proved tests run (`TestResult.must_run`), with a note that names the
+    assumption."""
     deterministic: bool = False
     """Two runs on dbt's engine give the same result up to row order, as far as
     sverify proves it: no rows tie in an `ORDER BY` that picks among them, and
@@ -492,7 +495,7 @@ def _model_lines(m: ModelResult) -> list[str]:
         out += [f"    {t.label}" for t in proved]
     kept = [t for t in m.tests if t.status == "proved" and not t.skippable]
     if kept:
-        out.append("  proved of its SELECT, not of the built table (dbt build still runs them):")
+        out.append("  proved of its SELECT, and dbt build still runs them:")
         out += [f"    {t.label}" for t in kept]
     unproved = [t for t in m.tests if t.status == "not_proved"]
     if unproved:

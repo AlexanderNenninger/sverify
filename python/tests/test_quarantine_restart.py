@@ -1,0 +1,648 @@
+"""A restart keeps the rows that only the quarantine table has: its source no
+longer returns them, and nobody deleted them."""
+
+from __future__ import annotations
+
+import contextlib
+import shutil
+from collections import Counter
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from ibis import _
+
+import sverify as sv
+from _engines import PROFILED
+from sverify import _quarantine
+from sverify.errors import PreconditionError
+from sverify.io import (
+    Batch,
+    DeltaSink,
+    DeltaSource,
+    IcebergSink,
+    Source,
+    from_files,
+    from_query,
+)
+
+SCHEMA = pa.schema([("n", pa.int64()), ("id", pa.int64()), ("v", pa.int64())])
+Row = tuple[int, int, int | None]
+
+
+class Lake:
+    """`t`, a source that forgets rows, and a node over it that sets rows aside."""
+
+    def __init__(self, path: Any, kind: str = "query", catalog: Any = None) -> None:
+        self.path, self.kind, self.catalog = path, kind, catalog
+        self.held: list[Row] = []
+        (path / "in").mkdir()
+
+    def add(self, *rows: Row) -> None:
+        self.held += rows
+        pq.write_table(self.table(list(rows)), self.path / "in" / f"{rows[0][0]}.parquet")
+
+    def forget(self, n: int) -> None:
+        self.held = [r for r in self.held if r[0] != n]
+        (self.path / "in" / f"{n}.parquet").unlink()
+
+    @staticmethod
+    def table(rows: Sequence[Row]) -> pa.Table:
+        names = SCHEMA.names
+        return pa.Table.from_pylist([dict(zip(names, r, strict=True)) for r in rows], SCHEMA)
+
+    def source(self) -> Any:
+        if self.kind == "files":
+            return from_files(str(self.path / "in"), name="t")
+
+        def query(since: Any) -> pa.Table:
+            return self.table([r for r in self.held if since is None or r[0] > since])
+
+        return from_query(query, cursor_on="n", name="t", schema=SCHEMA)
+
+    def job(self, *requires: Any) -> Any:
+        """The node, as a process that starts makes it."""
+
+        @sv.transform(
+            requires={"t": list(requires) or [_.v > 0, sv.unique("id")]}, on_violation="quarantine"
+        )
+        def good(t: Any) -> Any:
+            return t
+
+        sink = (
+            DeltaSink(str(self.path / "out"))
+            if self.catalog is None
+            else IcebergSink(self.catalog, "db.out")
+        )
+        return good(self.source()).write(sink)
+
+    def _stored(self, name: str) -> pa.Table:
+        if self.catalog is None:
+            return DeltaSource(str(self.path / name)).snapshot().table
+        return self.catalog.load_table(f"db.{name}").scan().to_arrow()
+
+    def out(self) -> list[int]:
+        return sorted(self._stored("out")["n"].to_pylist())
+
+    def aside_rows(self) -> dict[Row, int]:
+        """The copies set aside of each row."""
+        out: Counter[Row] = Counter()  # copies that are let go are a row of their own
+        for r in self._stored("out_quarantine").to_pylist():
+            n, id_, v = _quarantine.decode_row(r["row"]).values()
+            out[n, id_, v] += r["copies"]
+        return dict(out)
+
+    def aside(self) -> dict[int, int]:
+        """The copies set aside of each row, by its `n`."""
+        out: Counter[int] = Counter()
+        for (n, _id, _v), copies in self.aside_rows().items():
+            out[n] += copies
+        return dict(out)
+
+
+@pytest.fixture(params=["delta", "iceberg"])
+def catalog(tmp_path, request) -> Any:
+    if request.param == "delta":
+        return None
+    sql = pytest.importorskip("pyiceberg.catalog.sql")
+    place = {"uri": f"sqlite:///{tmp_path}/c.db", "warehouse": f"file://{tmp_path}/warehouse"}
+    (tmp_path / "warehouse").mkdir()
+    out = sql.SqlCatalog("c", **place)
+    out.create_namespace("db")
+    return out
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["query", "files"])
+def test_rows_that_the_source_forgot_stay_in_quarantine(tmp_path, catalog, kind, engine) -> None:
+    lake = Lake(tmp_path, kind, catalog)
+    lake.add((1, 1, 1))
+    lake.add((2, 2, -1))
+    lake.add((3, 3, None))
+    lake.job().refresh(engine=engine)
+    before = lake._stored("out_quarantine").to_pylist()
+    lake.forget(2)
+    lake.forget(3)
+    for _again in range(2):
+        job = lake.job()
+        done = job.refresh(engine=engine)
+        assert done.nodes[0].started.startswith("resumed from")
+        assert lake.aside() == {2: 1, 3: 1}
+    # With the time and the version at which they were set aside.
+    assert sorted(map(str, lake._stored("out_quarantine").to_pylist())) == sorted(map(str, before))
+    lake.add((4, 4, -4))
+    job.refresh(engine=engine)
+    assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1, 4: 1})
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_row_stays_aside_whose_partner_the_source_forgot(tmp_path, engine) -> None:
+    """Alone, its key is on one row, and it went to the base table but not to the sink."""
+    lake = Lake(tmp_path)
+    lake.add((1, 7, 1), (2, 8, 1))
+    lake.add((3, 7, 2))
+    lake.job().refresh(engine=engine)
+    assert (lake.out(), lake.aside()) == ([2], {1: 1, 3: 1})
+    lake.held = lake.held[1:]
+    job = lake.job()
+    job.refresh(engine=engine)
+    assert (lake.out(), lake.aside()) == ([2], {1: 1, 3: 1})
+    lake.add((4, 9, 1))
+    job.refresh(engine=engine, audit=True)
+    lake.add((5, 7, 3))
+    job.refresh(engine=engine, audit=True)
+    assert (lake.out(), lake.aside()) == ([2, 4], {1: 1, 3: 1, 5: 1})
+
+
+def test_a_repeated_copy_stays_aside_whose_kept_row_the_source_forgot(tmp_path) -> None:
+    lake = Lake(tmp_path)
+    lake.add((1, 7, 1), (1, 7, 1), (1, 7, 1), (2, 8, 1))
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2], {1: 2})
+    for left in (lake.held[2:], lake.held[3:]):  # one copy, then none
+        lake.held = left
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {1: 2})
+    job = lake.job()
+    job.refresh()
+    lake.add((3, 7, 5))  # the kept copy is there, so both are out
+    job.refresh()
+    assert (lake.out(), lake.aside()) == ([2], {1: 3, 3: 1})
+
+
+def test_a_row_that_the_source_returns_again_counts_once(tmp_path) -> None:
+    lake = Lake(tmp_path)
+    lake.add((1, 1, 1), (2, 2, -1))
+    lake.job().refresh()
+    lake.held = lake.held[:1]
+    lake.job().refresh()
+    lake.held = [(1, 1, 1), (2, 2, -1)]
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1})
+
+
+def test_a_source_that_keeps_its_rows_decides_alone(tmp_path) -> None:
+    """A row deleted from a Delta table while the job was down is deleted."""
+    from deltalake import DeltaTable, write_deltalake
+
+    uri = str(tmp_path / "t")
+    feed = {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(uri, Lake.table([(1, 1, 1), (2, 2, -1), (3, 3, -3)]), configuration=feed)
+    lake = Lake(tmp_path)
+    lake.source = lambda: DeltaSource(uri, name="t")  # type: ignore[method-assign]
+    lake.job().refresh()
+    DeltaTable(uri).delete("n = 2")
+    lake.job().refresh()
+    assert lake.aside() == {3: 1}
+
+
+def test_a_row_deleted_from_the_quarantine_table_stays_deleted(tmp_path) -> None:
+    from deltalake import DeltaTable
+
+    lake = Lake(tmp_path)
+    lake.add((1, 1, 1), (2, 2, -1), (3, 3, -1))
+    lake.job().refresh()
+    lake.held = lake.held[:1]
+    DeltaTable(str(tmp_path / "out_quarantine")).delete("row like '%\"n\": 2,%'")
+    assert lake.aside() == {3: 1}
+    lake.job().refresh()
+    assert lake.aside() == {3: 1}
+
+
+def aside_then_forgotten(tmp_path: Any, *rows: Row) -> Lake:
+    """A lake whose node set the rows with a `v` below 1 aside, which are gone since."""
+    lake = Lake(tmp_path)
+    lake.add((1, 1, 1), *rows)
+    lake.job().refresh()
+    lake.held = lake.held[:1]
+    return lake
+
+
+@pytest.mark.parametrize("forgotten", [True, False])
+def test_the_new_rules_judge_a_forgotten_row_like_any_other(tmp_path, forgotten) -> None:
+    lake = aside_then_forgotten(tmp_path, (2, 2, -1), (3, 3, -9))
+    if not forgotten:
+        lake.held += [(2, 2, -1), (3, 3, -9)]
+    for _again in range(2):
+        lake.job(_.v > -5, sv.unique("id")).refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {3: 1})
+
+
+@pytest.mark.parametrize("forgotten", [True, False])
+def test_without_a_rule_every_row_goes_to_the_node(tmp_path, forgotten) -> None:
+    """#5940: the table kept the rows, and the sink had them too."""
+
+    @sv.transform()
+    def every(t: Any) -> Any:
+        return t
+
+    lake = aside_then_forgotten(tmp_path, (2, 2, -1))
+    if not forgotten:
+        lake.held.append((2, 2, -1))
+    node = every(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2], {})
+    written = DeltaSource(str(tmp_path / "out_quarantine")).latest()
+    lake.add((4, 4, -4))
+    node.refresh()
+    node = every(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2, 4], {})
+    assert DeltaSource(str(tmp_path / "out_quarantine")).latest() == written
+
+
+@pytest.mark.parametrize("policy", ["error", "hold"])
+def test_a_forgotten_row_breaks_a_rule_that_no_longer_sets_aside(tmp_path, policy) -> None:
+    lake = aside_then_forgotten(tmp_path, (2, 2, -1))
+
+    @sv.transform(requires={"t": [_.v > 0, sv.unique("id")]}, on_violation=policy)
+    def good(t: Any) -> Any:
+        return t
+
+    node = good(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+    if policy == "hold":
+        assert node.refresh().nodes[0].held
+    else:
+        with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+            node.refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1})
+
+
+STEP = st.tuples(
+    st.lists(st.tuples(st.integers(1, 4), st.sampled_from([1, 2, -1, None])), max_size=3),
+    st.booleans(),
+    st.integers(0, 2),
+    st.booleans(),
+)
+
+
+def stop_between(monkeypatch: pytest.MonkeyPatch, job: Any) -> None:
+    """Refresh `job`, which stops after the quarantine's write and before the sink's."""
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write", stop)
+        with pytest.raises(OSError, match="stopped"):
+            job.refresh()
+
+
+@settings(
+    max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(steps=st.lists(STEP, min_size=2, max_size=5))
+def test_a_job_that_restarts_ends_like_one_that_runs_on(tmp_path_factory, steps) -> None:
+    """Each step adds rows, some of them twice: those of id 3 share their key with later
+    ones, those of id 4 don't. The source may forget what was set aside before, with the
+    kept copy of a row unless it has id 3. One of the two jobs may stop between its two
+    writes, again and again, or restart."""
+    root = tmp_path_factory.mktemp("lakes")
+    lakes = []
+    for name in ("runs", "restarts"):
+        (root / name).mkdir()
+        lakes.append(Lake(root / name))
+    runs, restarts = lakes
+    running, job = runs.job(), restarts.job()
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    old: set[Row] = set()
+    for i, (rows, forget, stops, restart) in enumerate(steps, 1):
+        for lake in lakes:
+            for m, (id_, v) in enumerate(rows):
+                n = 10 * i + m
+                lake.held += [(n, n if id_ == 4 else id_, v)] * (1 + (id_ > 2))
+        running.refresh()
+        for _stop in range(stops):
+            with pytest.MonkeyPatch.context() as m, contextlib.suppress(OSError):
+                m.setattr(DeltaSink, "_write", stop)
+                job.refresh()
+            job = restarts.job()
+        if forget:
+            for lake in lakes:
+                lake.held = [r for r in lake.held if r not in old]
+        if restart:
+            job = restarts.job()
+        for _again in range(1 + restart):
+            job.refresh()
+        assert (restarts.out(), restarts.aside_rows()) == (runs.out(), runs.aside_rows())
+        kept = runs.out()
+        old = {r for r in runs.aside_rows() if r[1] != 3 or r[0] not in kept}
+
+
+def test_a_stop_counts_a_repeated_copy_once(stopped) -> None:
+    """One copy is in the sink and one is set aside. The source forgets both, and
+    the job stops on a batch that has nothing to do with them."""
+    lake = stopped([(1, 1, 1), (1, 1, 1)], [(2, 2, 2)])
+    lake.held = lake.held[2:]
+    for _again in range(2):
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {1: 1})
+
+
+@pytest.mark.parametrize("clash", [(6, 1, 9), (6, 9, 1), (6, None, 1)])
+def test_a_stop_counts_a_repeated_row_with_a_clash_once(tmp_path, monkeypatch, clash) -> None:
+    """The batch set aside the copy that the sink has, beside the one set aside before,
+    for either of two keys."""
+    rules = sv.unique("id"), sv.unique("v")
+    lake = Lake(tmp_path)
+    lake.add((3, 1, 1), (3, 1, 1))
+    lake.job(*rules).refresh()
+    lake.add(clash)
+    stop_between(monkeypatch, lake.job(*rules))
+    for _again in range(2):
+        lake.job(*rules).refresh()
+        assert (lake.out(), lake.aside()) == ([], {3: 2, 6: 1})
+
+
+@pytest.mark.parametrize(
+    ("first", "out", "aside"),
+    [
+        ([(1, 1, 7), (2, 2, 7)], [1], {2: 1, 3: 1}),
+        ([(1, 1, 7), (1, 1, 7), (2, 2, 7)], [1], {1: 1, 2: 1, 3: 1}),
+    ],
+)
+def test_a_row_that_a_batch_lets_go_stays_until_the_sink_has_it(
+    tmp_path, monkeypatch, first, out, aside
+) -> None:
+    """Row 3 has the first key of row 2, so row 1 is alone with the second key. The job
+    stops before the sink has row 1, and the source forgets both."""
+    lake, rules = Lake(tmp_path), (sv.unique("id"), sv.unique("v"))
+    lake.held = list(first)
+    lake.job(*rules).refresh()
+    before = lake.aside()
+    lake.held.append((3, 2, 8))
+    stop_between(monkeypatch, lake.job(*rules))
+    assert lake.aside() == {**before, 3: 1}
+    lake.held = lake.held[-1:]
+    for _again in range(2):
+        job = lake.job(*rules)
+        job.refresh()
+        job.refresh()
+        assert (lake.out(), lake.aside()) == (out, aside)
+
+
+@pytest.mark.parametrize("forgets", [False, True])
+@pytest.mark.parametrize("restarts", [False, True])
+@pytest.mark.parametrize(("copies", "aside"), [(1, {2: 1, 3: 1}), (2, {1: 1, 2: 1, 3: 1})])
+def test_a_failed_second_write_is_made_up_for(
+    tmp_path, monkeypatch, copies, aside, restarts, forgets
+) -> None:
+    """The sink has row 1, and the write that takes it out of the quarantine table fails."""
+    lake, rules = Lake(tmp_path), (sv.unique("id"), sv.unique("v"))
+    lake.held = [(1, 1, 7)] * copies + [(2, 2, 7)]
+    job = lake.job(*rules)
+    job.refresh()
+    lake.held.append((3, 2, 8))
+    write, calls = DeltaSink._write_quarantine, []
+
+    def second(self: DeltaSink, *args: Any) -> None:
+        calls.append(args)
+        if len(calls) == 2:
+            raise OSError("stopped")
+        write(self, *args)
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write_quarantine", second)
+        with pytest.raises(OSError, match="stopped"):
+            job.refresh()
+    assert (lake.out(), lake.aside()) == ([1], {1: copies, 2: 1, 3: 1})
+    if forgets:
+        lake.held = lake.held[-1:]
+    for _again in range(3):
+        if restarts:
+            job = lake.job(*rules)
+        job.refresh()
+        assert (lake.out(), lake.aside()) == ([1], aside)
+
+
+def test_an_older_table_may_name_a_version_beyond_its_record(tmp_path) -> None:
+    """A release up to 0.12.1 kept the version of a job that stopped, which had counted
+    further than the one that wrote the table and the sink."""
+    lake = Lake(tmp_path, "files")
+    lake.add((1, 1, 1))
+    lake.add((10, 10, 1), (10, 10, 1))
+    lake.job().refresh()
+    table = DeltaSink(str(tmp_path / "out_quarantine"))
+    rows, record = table._read_quarantine() or pytest.fail("no table")
+    later = pa.array([v + 1 for v in rows["source_version"].to_pylist()], pa.int64())
+    at = rows.schema.get_field_index("source_version")
+    table._write_quarantine(rows.set_column(at, rows.schema.field(at), later), record)
+    lake.forget(10)
+    job = lake.job()
+    job.refresh()
+    lake.add((20, 20, 1))
+    job.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 10, 20], {10: 1})
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_job_that_stopped_may_have_counted_further(tmp_path, monkeypatch, again) -> None:
+    """It read two files one by one, and the next job reads them at once: the row set
+    aside is of the state that the sink has, also for a job that stops `again`."""
+    lake = Lake(tmp_path, "files")
+    lake.add((1, 1, 1))
+    job = lake.job()
+    lake.add((10, 10, 1), (10, 10, 1))
+    stop_between(monkeypatch, job)
+    job = lake.job()
+    job.refresh()
+    if again:
+        lake.add((20, 20, 1))
+        stop_between(monkeypatch, job)
+    lake.forget(10)
+    job = lake.job()
+    job.refresh()
+    if not again:
+        lake.add((20, 20, 1))
+    job.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 10, 20], {10: 1})
+
+
+@pytest.fixture
+def stopped(tmp_path, monkeypatch) -> Callable[..., Lake]:
+    """A lake whose job stopped after it wrote the quarantine for `more`, and before
+    the sink."""
+
+    def run(first: list[Row], more: list[Row]) -> Lake:
+        lake = Lake(tmp_path)
+        lake.add(*first)
+        job = lake.job()
+        job.refresh()
+        lake.add(*more)
+        stop_between(monkeypatch, job)
+        return lake
+
+    return run
+
+
+def test_a_failed_write_loses_no_row_that_the_new_rules_let_pass(tmp_path, monkeypatch) -> None:
+    """The quarantine table lets the only copy go once the sink has it."""
+    lake = aside_then_forgotten(tmp_path, (2, 2, -1), (3, 3, -9))
+    rules = _.v > -5, sv.unique("id")
+    with monkeypatch.context() as m:
+
+        def stop(*_args: Any, **_kw: Any) -> None:
+            raise OSError("stopped")
+
+        m.setattr(DeltaSink, "_write", stop)
+        with pytest.raises(OSError, match="stopped"):
+            lake.job(*rules).refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1})
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write_quarantine", stop)
+        with pytest.raises(OSError, match="stopped"):
+            lake.job(*rules).refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2], {2: 1, 3: 1})
+    for _again in range(2):
+        lake.job(*rules).refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {3: 1})
+
+
+BATCHES = {
+    "a bad row": [(2, 2, -1)],
+    "a second row of a key": [(2, 1, 5)],
+    "both, and a good row": [(2, 1, 5), (3, 3, -3), (4, 4, 4)],
+    "more copies of a row set aside": [(2, 9, -9), (2, 9, -9)],
+}
+
+
+@pytest.mark.parametrize("forgets", ["all", "none", "only the first"])
+@pytest.mark.parametrize("batch", BATCHES)
+def test_a_stop_between_the_two_writes(tmp_path, stopped, batch, forgets) -> None:
+    """The table is ahead of the sink. The batch comes again, or part of it, and the
+    restarted job ends where a job without the stop does; a row that the source has
+    forgotten since stays in the table."""
+    more = BATCHES[batch]
+    lake = stopped([(0, 8, -8), (1, 1, 1)], more)
+    ahead = lake.aside()
+    left = {"all": [], "none": more, "only the first": more[1:]}[forgets]
+    lake.held = lake.held[:2] + left
+    for _again in range(2):
+        job = lake.job()
+        job.refresh()
+        # A row of the sink waits there for the batch that takes it out.
+        assert lake.aside() | dict.fromkeys(set(lake.out()) & set(ahead), 1) == ahead
+    lake.add((7, 7, 7))
+    job.refresh()
+    lake.job().refresh()
+    assert lake.aside() == ahead
+    want = {1, 7} | ({4} if (4, 4, 4) in left else set())
+    assert lake.out() == sorted(want - set(ahead))
+
+
+class Log(Source):
+    """`t` from a log of rows added and deleted, whose old rows may be purged."""
+
+    def __init__(self, log: list[tuple[bool, Row]], purged: set[Row]) -> None:
+        super().__init__("t", schema=SCHEMA, assumes="the log keeps its deletes")
+        self.log, self.purged = log, purged
+
+    def read(self, since: Any) -> Batch | None:
+        new = self.log[since or 0 :]
+        if not new:
+            return None
+        added, deleted = ([r for up, r in new if up is add] for add in (True, False))
+        table, deletes = Lake.table(added), Lake.table(deleted)
+        return Batch(kind="changes", table=table, deletes=deletes, cursor=len(self.log))
+
+    def restore(self, cursor: Any) -> pa.Table:
+        rows = Counter(r for up, r in self.log[:cursor] if up and r not in self.purged)
+        rows.subtract(r for up, r in self.log[:cursor] if not up and r not in self.purged)
+        return Lake.table(list(rows.elements()))
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_a_deleted_row_is_not_taken_for_a_forgotten_one(tmp_path, down) -> None:
+    """Rows 2 and 3 are set aside. The source deletes 2, while the job is `down` or
+    before it stops, and purges 3."""
+    lake, purged = Lake(tmp_path), set[Row]()
+    log: list[tuple[bool, Row]] = [(True, r) for r in [(1, 1, 1), (2, 2, -1), (3, 3, -1)]]
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    job = lake.job()
+    job.refresh()
+    assert lake.aside() == {2: 1, 3: 1}
+    log.append((False, (2, 2, -1)))
+    if not down:
+        job.refresh()
+    purged.add((3, 3, -1))
+    for _again in range(2):
+        assert lake.job().refresh().nodes[0].started.startswith("resumed from")
+        assert (lake.out(), lake.aside()) == ([1], {3: 1})
+
+
+@pytest.mark.parametrize("version", ["0.8.0", "0.11.0", "0.12.0"])
+def test_the_table_of_an_older_release_is_read_as_it_is(tmp_path, version) -> None:
+    """The rows it has stay, also if this job's source never returned them."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    stored = Path(__file__).parent / "formats" / version / "quarantine" / "doubled_quarantine"
+    shutil.copytree(stored, tmp_path / "doubled_quarantine")
+    table = DeltaSource(str(tmp_path / "doubled_quarantine"))
+    before = sorted(map(str, table.snapshot().table.to_pylist()))
+    assert before
+
+    def query(since: Any) -> pa.Table:
+        return formats.ORDERS.slice(0, 0 if since is not None else None)
+
+    source = from_query(query, cursor_on="id", name="orders")
+    source.on_violation = "quarantine"
+    node = formats.doubled(source).write(DeltaSink(str(tmp_path / "doubled")))
+    node.refresh()
+    assert sorted(map(str, table.snapshot().table.to_pylist())) == before
+
+
+VALUES = [
+    (pa.duration("us"), 5_000_001),
+    (pa.duration("us"), -1),
+    (pa.duration("ns"), 5_000),
+    (pa.list_(pa.duration("us")), [5, None]),
+    (pa.struct([("$cursor", pa.int64())]), {"$cursor": 5}),
+    (pa.map_(pa.string(), pa.float64()), [("a", float("nan")), ("b", float("inf"))]),
+]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("dtype", "value"), VALUES, ids=[f"{t}-{v}" for t, v in VALUES])
+def test_a_value_json_has_no_form_for_is_set_aside_and_read_back(tmp_path, engine, dtype, value):
+    """#6286: the refresh stopped with a `TypeError`, or the restart couldn't read the row."""
+    if engine == "spark" and not pa.types.is_map(dtype):
+        pytest.skip("Spark takes no table with a duration or a struct (`spark_type`)")
+    schema = pa.schema([("n", pa.int64()), ("v", pa.int64()), ("x", dtype)])
+    bad = pa.table([[1, 2], [0, 0], pa.array([value, None], dtype)], schema=schema)
+    good = pa.table([[3], [1], pa.nulls(1, dtype)], schema=schema)
+    held = [pa.concat_tables([bad, good])]
+    for row in bad.to_pylist():  # the identity by which a restart knows the row again
+        back = _quarantine.decode_row(_quarantine.encode_row(row))
+        assert _quarantine._key(back) == _quarantine._key(row)
+
+    def job(limit: int) -> Any:
+        @sv.transform(requires={"t": [_.v > limit]}, on_violation="quarantine")
+        def node(t: Any) -> Any:
+            return t.select("n", "v")  # sverify has no type for a duration that is read
+
+        def query(since: Any) -> pa.Table:
+            return held[0] if since is None else held[0].slice(0, 0)
+
+        source = from_query(query, cursor_on="n", name="t", schema=schema)
+        return node(source).write(DeltaSink(str(tmp_path / "out")))
+
+    def aside(node: Any) -> list[Any]:
+        rows = node.quarantined()
+        return sorted(map(repr, rows.select(schema.names).cast(schema).to_pylist()))
+
+    first = job(0)
+    first.refresh(engine=engine)
+    want = sorted(map(repr, bad.to_pylist()))
+    assert aside(first) == want
+
+    held[0] = good  # the only copies are in the quarantine table now
+    again = job(0)
+    again.refresh(engine=engine)
+    assert aside(again) == want
