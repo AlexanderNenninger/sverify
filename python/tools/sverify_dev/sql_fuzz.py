@@ -65,8 +65,8 @@ Col = tuple[str, str, Type]
 Out = tuple[str, Type]
 
 
-def _tidy(columns: dict[str, str], *rows: tuple[str, ...]) -> untidy.Table:
-    return untidy.Table(tuple(columns.items()), rows)
+def _tidy(name: str, columns: dict[str, str], *rows: tuple[str, ...]) -> untidy.Table:
+    return untidy.Table(tuple(columns.items()), rows, name)
 
 
 _T = {"a": "INTEGER", "b": "VARCHAR", "c": "BIGINT"}
@@ -76,29 +76,31 @@ _U = {"a": "INTEGER", "d": "BIGINT", "e": "VARCHAR"}
 DATA: list[dict[str, untidy.Table]] = [
     {
         "t": _tidy(
+            "t",
             _T,
             *(("1", "'x'", "10"), ("2", "'y'", "20"), ("2", "'x'", "30")),
             *(("3", "NULL", "40"), ("NULL", "'z'", "50"), ("5", "'y'", "NULL")),
         ),
         "u": _tidy(
+            "u",
             _U,
             *(("2", "5", "'y'"), ("3", "1", "'x'"), ("3", "4", "'q'")),
             *(("7", "2", "NULL"), ("NULL", "9", "'z'")),
         ),
     },
     {
-        "t": _tidy(_T, ("1", "'x'", "1"), ("1", "'y'", "2"), ("NULL", "NULL", "3")),
-        "u": _tidy(_U),
+        "t": _tidy("t", _T, ("1", "'x'", "1"), ("1", "'y'", "2"), ("NULL", "NULL", "3")),
+        "u": _tidy("u", _U),
     },
-    {"t": _tidy(_T, ("2", "'y'", "2")), "u": _tidy(_U, ("2", "3", "'y'"))},
+    {"t": _tidy("t", _T, ("2", "'y'", "2")), "u": _tidy("u", _U, ("2", "3", "'y'"))},
 ]
 #: The columns of the two, by the part they play in a query.
 TABLES: dict[str, list[Out]] = {
     name: [(c, "s" if sql == "VARCHAR" else "i") for c, sql in table.columns]
     for name, table in DATA[0].items()
 }
-#: The untidy table, and the queries drawn over each.
-UNTIDY, QUERIES = "z", 8
+#: The queries drawn over each untidy table.
+QUERIES = 8
 #: Bounds under which the arithmetic drawn here mostly stays in its types, so that
 #: most queries are proved.
 REQUIRES = {
@@ -151,7 +153,8 @@ class Grammar:
 
     def __init__(self, rng: random.Random, table: untidy.Table) -> None:
         self.rng = rng
-        self.tables = TABLES | {UNTIDY: roles(table)}
+        self.untidy_table = untidy.quoted(table.name)
+        self.tables = TABLES | {self.untidy_table: roles(table)}
         self.names = 0
         self.helpers: set[str] = set()
         self.odd = rng.random() < 0.1
@@ -178,7 +181,7 @@ class Grammar:
 
     def table(self) -> str:
         """A table to read: every second time the untidy one."""
-        return UNTIDY if self.p(0.5) else self.pick(sorted(TABLES))
+        return self.untidy_table if self.p(0.5) else self.pick(sorted(TABLES))
 
     # Expressions
 
@@ -806,9 +809,15 @@ SET_OPERATIONS = (
 )
 
 
+def reads(query: str, name: str) -> bool:
+    """Whether the query may name the table or column."""
+    return re.search(rf"(?<!\w){re.escape(untidy.quoted(name))}(?!\w)", query) is not None
+
+
 def same(a: str, b: str) -> bool:
     """Whether DuckDB takes the two for one name."""
-    return a.strip('"').lower() == b.strip('"').lower()
+    a, b = (x[1:-1] if x.startswith('"') else x for x in (a, b))
+    return a.lower() == b.lower()
 
 
 def draw(rng: random.Random, table: untidy.Table) -> str:
@@ -882,32 +891,32 @@ class Databases:
         self.duckdb = [[duckdb.connect(config=utc) for order in range(3)] for data in DATA]
         self.sverify = [sv.connect("duckdb") for data in DATA]
         for i, data in enumerate(DATA):
-            for name, tidy in data.items():
-                self.store(i, name, tidy)
+            for tidy in data.values():
+                self.store(i, tidy)
         self.use(table)
 
-    def store(self, data: int, name: str, table: untidy.Table) -> None:
+    def store(self, data: int, table: untidy.Table) -> None:
         """Store `table` in the data set, its rows in another order in each DuckDB, and give
         sverify the same as Arrow holds it: an ENUM as text. One with a
         type of its own is only read where it is stored (`to_sql`)."""
         for order, con in enumerate(self.duckdb[data]):
-            table.create(con, name, random.Random(order).sample(table.rows, len(table.rows)))
+            table.create(con, random.Random(order).sample(table.rows, len(table.rows)))
         if table.foreign:
             return
-        arrow = self.duckdb[data][0].execute(f"FROM {name}").to_arrow_table()
+        arrow = self.duckdb[data][0].execute(f"FROM {untidy.quoted(table.name)}").to_arrow_table()
         for i, field in enumerate(arrow.schema):
             if pa.types.is_dictionary(field.type):
                 arrow = arrow.set_column(i, field.name, arrow.column(i).cast(pa.string()))
-        self.sverify[data].put(name, arrow)
+        self.sverify[data].put(table.name, arrow)
 
     def use(self, table: untidy.Table) -> None:
         """Take another untidy table; the second data set has it empty."""
         self.table = table
         for data in range(len(DATA)):
             rows = table.rows if data != 1 else ()
-            self.store(data, UNTIDY, dataclasses.replace(table, rows=rows))
-        self.schemas = {n: dict(t.columns) for n, t in (DATA[0] | {UNTIDY: table}).items()}
-        self.requires = REQUIRES | {UNTIDY: table.requires()}
+            self.store(data, dataclasses.replace(table, rows=rows))
+        self.schemas = {n: dict(t.columns) for n, t in (DATA[0] | {table.name: table}).items()}
+        self.requires = REQUIRES | {table.name: table.requires()}
 
     def outcome(self, query: str, data: int) -> tuple[str, str]:
         """How the query fares on the data set: `right`, `refused` with sverify's
@@ -934,7 +943,7 @@ class Databases:
         except Exception as e:
             return self.stop(e, "verify")
         runs = {}
-        if not (self.table.foreign and re.search(rf"\b{UNTIDY}\b", query)):
+        if not (self.table.foreign and reads(query, self.table.name)):
             runs["run"] = lambda: report.run(self.sverify[data], "duckdb", unverified=True)
         if sql is not None:
             runs["to_sql"] = lambda: self.duckdb[data][0].execute(sql).to_arrow_table()
@@ -980,7 +989,7 @@ FINE = ("right", "refused", "invalid", "open")
 
 # --- shortening -----------------------------------------------------------------------
 
-_NAME = r'(?:\w+|"[^"]*")'
+_NAME = r'(?:\w+|"(?:[^"]|"")*")'
 _TOKEN = re.compile(rf"/\*.*?\*/|'[^']*'|{_NAME}(?:\.{_NAME}|\.\*)?|::|<>|<=|>=|!=|==|\|\||\S")
 _ENDS = {"LIMIT", "OFFSET", "FETCH", "ROWS", "RANGE", "UNION", "INTERSECT", "EXCEPT"}
 

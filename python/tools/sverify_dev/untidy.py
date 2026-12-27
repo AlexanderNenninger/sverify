@@ -130,7 +130,10 @@ PLAIN_NAMES = ("x", "y", "h", "price", "day")
 ODD_NAMES = (
     *("rowid", "order", "select", "end", "value", "count", "offset", "row_number", "all"),
     *("two words", "1st", "ä", "Price", "a", "b", "A", "B"),
+    # What a parser of names may read as another one, `k` or `a` (#6359).
+    *("$k", "@k", ":k", '"k"', "'k'", "k;", "k--", "t.a", "$a"),
 )
+TABLE_NAMES = ("$o", "@z", '"z"', "main.z", "two words", "order", "Z", "__k")
 
 
 def column_name(rng: random.Random) -> str:
@@ -143,15 +146,18 @@ def column_name(rng: random.Random) -> str:
 
 def quoted(name: str) -> str:
     """The name as a query writes it."""
-    return name if name in PLAIN_NAMES or name == "k" else f'"{name}"'
+    if name in PLAIN_NAMES or name in ("k", "z"):
+        return name
+    return '"' + name.replace('"', '""') + '"'
 
 
 @dataclasses.dataclass(frozen=True)
 class Table:
-    """A table: its columns, by name and type, and its rows as literals."""
+    """A table: its columns, by name and type, its rows as literals, and its name."""
 
     columns: tuple[tuple[str, str], ...]
     rows: tuple[tuple[str, ...], ...]
+    name: str = "z"
 
     def kinds(self) -> list[tuple[str, Kind]]:
         return [(name, BY_SQL[sql]) for name, sql in self.columns]
@@ -161,9 +167,10 @@ class Table:
         """Has it a column of a type no plan holds?"""
         return any(kind.foreign for _, kind in self.kinds())
 
-    def create(self, con: duckdb.DuckDBPyConnection, name: str, rows: Sequence[Any]) -> None:
-        """Store it in `con` under `name`, with `rows` of its own."""
-        columns = ", ".join(f'"{c}" {sql}' for c, sql in self.columns)
+    def create(self, con: duckdb.DuckDBPyConnection, rows: Sequence[Any]) -> None:
+        """Store it in `con`, with `rows` of its own."""
+        name = quoted(self.name)
+        columns = ", ".join(f"{quoted(c)} {sql}" for c, sql in self.columns)
         con.execute(f"CREATE OR REPLACE TABLE {name} ({columns})")
         if rows:
             values = ", ".join(f"({', '.join(row)})" for row in rows)
@@ -196,7 +203,8 @@ class Table:
     @classmethod
     def read(cls, record: dict[str, Any]) -> Table:
         """The table of a `record`."""
-        return cls(tuple(map(tuple, record["columns"])), tuple(map(tuple, record["rows"])))
+        columns, rows = (tuple(map(tuple, record[key])) for key in ("columns", "rows"))
+        return cls(columns, rows, record["name"])
 
 
 def draw(rng: random.Random) -> Table:
@@ -217,4 +225,5 @@ def draw(rng: random.Random) -> Table:
         for i in range(rng.randint(3, 7))
     ]
     types = ["INTEGER", *(kind.sql for kind in kinds)]
-    return Table(tuple(zip(names, types, strict=True)), tuple(rows))
+    name = rng.choice(TABLE_NAMES) if rng.random() < 0.2 else "z"
+    return Table(tuple(zip(names, types, strict=True)), tuple(rows), name)

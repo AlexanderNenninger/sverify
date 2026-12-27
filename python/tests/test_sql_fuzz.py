@@ -23,7 +23,7 @@ DEDUPLICATED = (
 
 @pytest.fixture(scope="module")
 def databases():
-    return fuzz.Databases(untidy.draw(random.Random(0)))
+    return fuzz.Databases(untidy.Table((("k", "INTEGER"),), (("1",),)))
 
 
 @pytest.fixture

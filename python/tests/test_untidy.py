@@ -14,10 +14,11 @@ def test_every_table_drawn_is_stored():
     con, types = duckdb.connect(), set()
     for seed in range(400):
         table = untidy.draw(random.Random(seed))
-        table.create(con, "z", table.rows)
-        assert con.execute("SELECT count(*) FROM z").fetchall() == [(len(table.rows),)]
+        name = untidy.quoted(table.name)
+        table.create(con, table.rows)
+        assert con.execute(f"SELECT count(*) FROM {name}").fetchall() == [(len(table.rows),)]
         for condition in table.requires():
-            assert con.execute(f"SELECT * FROM z WHERE NOT ({condition})").fetchall() == []
+            assert con.execute(f"SELECT * FROM {name} WHERE NOT ({condition})").fetchall() == []
         assert untidy.Table.read(json.loads(json.dumps(table.record()))) == table
         types.update(sql for _, sql in table.columns)
     assert types == {kind.sql for kind in untidy.KINDS}
