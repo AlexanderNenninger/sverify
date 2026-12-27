@@ -29,8 +29,15 @@ from typing import Any
 import ibis.expr.datatypes as dt
 from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 
-from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
-from sverify.engines.plan import RANGE_GUARD
+from sverify.engines import (
+    EnginePlugin,
+    Profile,
+    Runner,
+    Setting,
+    SQLFrontEnd,
+    UnsupportedError,
+)
+from sverify.engines.plan import RANGE_GUARD, function_names
 
 __all__ = ["ASSUMES", "PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
@@ -336,6 +343,22 @@ RUNNER = Runner(
 )
 
 
+def _refuse_string_agg(plan: Any) -> None:
+    """Refuse `string_agg`, grouped or over a window, under Snowflake's
+    semantics: LISTAGG over no values is an empty string, where the reference
+    gives NULL (#6273). `string_agg` reads no option for that value, so the
+    choice table can't open it. Any frontend's plan: Snowflake's `Profile.refuse_plan`."""
+    names = function_names(plan, UnsupportedError).values()
+    if any(name.partition(":")[0] == "string_agg" for name in names):
+        raise UnsupportedError(
+            "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
+            "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
+            "portable semantics gives NULL "
+            "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
+            "verify under semantics='portable' (#6273)"
+        )
+
+
 #: Where a refusal points that no issue of its own tracks.
 COVERAGE = (
     "see the open coverage issues, "
@@ -362,6 +385,7 @@ PROFILE = EnginePlugin(
         # plans verified under this profile read `now` and `today` from the
         # context source (D80).
         context_fact="sf-ev-009",
+        refuse_plan=_refuse_string_agg,
     ),
     dialect=_dialect,
     sql=FRONT_END,

@@ -1,0 +1,13 @@
+{
+  "id": "F626",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6273: under `semantics=\"snowflake\"` a plan with `string_agg`, grouped or over a window, is not proved, since Snowflake's value over no values is an empty string and the reference's is NULL. The core gets no option value and no read for it: `agg.seq` keeps `tie_order` alone.",
+  "issues": [
+    6273
+  ],
+  "source": "fable-ruling-626-6273-string-agg-over-no-values-is-not-proved-under-the-services-semantics-and-the-core-does-not-change-for-it.md",
+  "note": "Applies F554 and F579. The core takes a behaviour only where a first-tier engine needs it. As built, the package's `Profile.refuse_plan` refuses the plan and names the function. The choice table can't say it: `agg.seq` reads `tie_order` alone, whose one value is the reference's, and a table that refuses a read fails `EngineProfile.answersAll`. So the refusal holds in every plan, also where a group can't be empty of values. Whether DuckDB, Polars and Spark give NULL there is a question of its own. If one gives another value, the core reads `empty_group_aggregates` at `string_agg`, whose `ZERO` is the empty string."
+}

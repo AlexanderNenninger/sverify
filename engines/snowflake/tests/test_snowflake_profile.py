@@ -18,6 +18,7 @@ from ibis import _
 import sverify as sv
 import sverify_snowflake
 from sverify import _engine_settings, contracts, routes
+from sverify.engines import UnsupportedError
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -165,6 +166,35 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     t = _table()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+
+
+STRING_AGGS = {
+    "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
+    "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
+    "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
+    "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
+    # The issue's plan (#6273): whether it is NULL is what differs.
+    "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
+}
+
+
+@pytest.mark.parametrize("name", STRING_AGGS)
+def test_string_agg_is_not_proved_under_snowflake(name: str) -> None:
+    """Snowflake's `LISTAGG` over no values is an empty string, the reference's
+    NULL. No row of the table states it, so the profile refuses the plan, and
+    the refusal names the function."""
+    expr = STRING_AGGS[name](_table())
+    with pytest.raises(UnsupportedError) as e:
+        sv.verify(expr, semantics="snowflake")
+    for words in ("string_agg", "over no values", "an empty string", "gives NULL", "'portable'"):
+        assert words in str(e.value), e.value
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
+    """Snowflake's refusal moves no other verdict."""
+    r = sv.verify(STRING_AGGS["is null"](_table()), semantics=semantics)
+    assert r.verdict == sv.Verdict.PROVED, r
 
 
 def test_a_sort_by_a_double_is_open() -> None:
