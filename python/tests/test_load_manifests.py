@@ -283,8 +283,9 @@ def test_a_loaded_engine_runs_the_plan_its_kind_divides(
     assert report._guard_free, report
     exact = report._exact_lowering or {}
     assert (exact["polars"], exact["lazy"]) == (True, proofs)
-    plan = report._run_plan or report.internal_plan
-    assert plan is not None and engine_plan(plan, "lazy") == engine_plan(plan, "polars")
+    assert report._run_plan is None and report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert engine_plan(plan, "lazy") == engine_plan(plan, "polars")
     assert "sverify_decimal_avg" in engine_plan(plan, "lazy")
     assert report.run(con, "lazy").to_pylist() == [{"m": Decimal("6.150000")}]
     assert bool(ran[-1].get("guard_free")) is proofs
