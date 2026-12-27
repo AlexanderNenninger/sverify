@@ -2,6 +2,7 @@
 every batch, and a view over time buckets of it that drops the final buckets
 from its state (`sverify._retention`, `analysis/Sverify/Analysis/Retention.lean`)."""
 
+import itertools
 import math
 import random
 import shutil
@@ -20,7 +21,7 @@ from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import recomputed
 from sverify import incremental
 from sverify._meta import WEIGHT
@@ -122,10 +123,19 @@ def test_a_long_stream_keeps_its_state_bounded(engine):
     node.refresh(engine=engine)
     bound = math.ceil(2 / 1) + 1
     sizes = []
-    # Twelve hours of samples: the state reaches its bound after three, and
-    # each later hour retires a bucket per host.
-    for minute in range(60, 60 * 12, 10):
-        src.apply(Changes(inserts=samples([("a", minute, 1), ("b", minute, 2)])))
+    # Twelve hours of samples, every ten minutes: the state reaches its bound
+    # after three, and each later hour retires a bucket per host. Spark, some
+    # 20 times slower per refresh, refreshes once an hour, on the hour, where
+    # the watermark meets a bucket's end;
+    # `test_retention_matches_a_full_recompute` refreshes its open buckets again.
+    minutes = range(60, 60 * 12, 10)
+    batch = []
+    for minute in minutes:
+        batch += [("a", minute, 1), ("b", minute, 2)]
+        if engine == "spark" and minute % 60 and minute != minutes[-1]:
+            continue
+        src.apply(Changes(inserts=samples(batch)))
+        batch = []
         entry = node.refresh(engine=engine)["hourly"]
         (report,) = entry.retention
         assert report.open <= report.bound == bound
@@ -363,10 +373,16 @@ def random_stream(seed, batches=40, expire=False):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("seed", range(4))
-@pytest.mark.parametrize("expire", [False, True])
-def test_retention_matches_a_full_recompute(seed, engine, expire):
+@pytest.mark.parametrize(
+    ("engine", "seed", "expire"),
+    [
+        *itertools.product(DUCKDB_POLARS, range(4), [False, True]),
+        # Some 20 times slower: one stream without the source's expiries, one with.
+        ("spark", 2, False),
+        ("spark", 3, True),
+    ],
+)
+def test_retention_matches_a_full_recompute(engine, seed, expire):
     first, stream = random_stream(seed, expire=expire)
     src = StaticSource(samples(first), name="samples")
     # Every row inserted, less the deletes after the watermark: what the
