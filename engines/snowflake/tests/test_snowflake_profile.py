@@ -266,9 +266,11 @@ def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.Mo
     ensures = [_.n >= 0, (_.s > 0).ifelse(1, 0) >= 0]
     m = _own(monkeypatch, per_key(_ints()), ensures)
     assert bases(m) == {"no double"}, m
+    # The sum names the average's option too: an integer `SUM` shares the group `agg.isum` with
+    # the average, and the taint ignores an option's scope (ruling 384, S4).
     assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [
         (True, None),
-        (False, ["overflow"]),
+        (False, ["overflow", "avg_int_result"]),
     ], m
 
     # As a key, the average is a double on Snowflake, whose zeros the engine may keep apart.
