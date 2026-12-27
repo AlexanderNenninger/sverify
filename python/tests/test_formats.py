@@ -742,7 +742,7 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(
     for _i in range(2):
         with pytest.raises(SinkKept, match="may hold rows that the source no longer has") as e:
             node.refresh()
-        assert "Write this node to a new sink" in str(e.value)
+        assert "Write the node to a new sink" in str(e.value)
         assert e.value.rows is not None and e.value.rows.num_rows
         assert stored() == before
     # The way on at the same place: the old table is moved, and stays readable.
@@ -779,7 +779,7 @@ def test_a_source_of_the_same_name_does_not_replace_them_either(version, change,
             write_deltalake(str(path), rows.slice(0, 0), mode="append")
     node = formats.by_hour_bare(DeltaSource(str(path))).write(DeltaSink(str(folder / "stored")))
     why = "is at v0" if change == "moved" else "dropped and created again"
-    said = f"{why}. Nothing was written: the old table may hold"
+    said = rf"{why}\). Nothing was written. Either the old table may hold"
     if version in RECORDED:
         said = f"holds final buckets of bucket, .* cannot resume from it .*{why}"
     with pytest.raises(ValueError, match=said):
@@ -978,9 +978,11 @@ def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
     before = stored()
     assert len(before[0]) == 6 and before[1].retention is None
     for _again in range(2):
-        with pytest.raises(SinkKept, match=r"holds 2 row\(s\) that the view computed") as e:
+        with pytest.raises(SinkKept, match=r"holds 2 row\(s\) that the node's result") as e:
             job(formats.by_hour_bare).refresh()
-        assert "had an `arrives_within`" in str(e.value) and "or a fix since" in str(e.value)
+        assert "had an `arrives_within`" in str(e.value) and "computes them differently" in str(
+            e.value
+        )
         assert "new sink" in str(e.value) and e.value.rows is not None
         assert sorted(t.hour for t in e.value.rows["bucket"].to_pylist()) == [0, 1]
         assert stored() == before
@@ -1116,9 +1118,9 @@ def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> N
     job, rows = _queried(version, "ids", tmp_path)
     assert rows() == [(1,), (2,), (3,), (4,)]
     for held in ([3, 4], [3, 4, 5]):  # new rows are none of the missing ones
-        with pytest.raises(ValueError, match=r"holds 2 row\(s\) that the view computed") as e:
+        with pytest.raises(ValueError, match=r"holds 2 row\(s\) that the node's result") as e:
             job(held).refresh()
-        assert "events no longer returns the rows" in str(e.value)
+        assert "events no longer returns rows" in str(e.value)
         assert "new sink" in str(e.value) and "leaves a value open" not in str(e.value)
         assert isinstance(e.value, SinkKept) and e.value.rows is not None
         assert sorted(e.value.rows["id"].to_pylist()) == [1, 2]
@@ -1156,7 +1158,9 @@ def test_a_changed_value_over_a_query_is_refused(version, tmp_path) -> None:
     formats = pytest.importorskip("sverify_dev.formats")
     job, rows = _queried(version, "ids", tmp_path)
     moved = formats.sv.transform()(lambda events: events.select(id=events.id.clip(lower=100)))
-    with pytest.raises(ValueError, match=r"holds 4 row\(s\).* or a fix since"):
+    with pytest.raises(
+        ValueError, match=r"holds 4 row\(s\).* or the node leaves them out, or computes them"
+    ):
         job([1, 2, 3, 4], moved).refresh()
     assert rows() == [(1,), (2,), (3,), (4,)]
 
@@ -1189,8 +1193,8 @@ def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name
     for form in ("text", "json"):
         assert main(["refresh", f"{file}:node", "--format", form]) != 0
         out = "".join(capsys.readouterr())
-        assert "new sink and keep this one as the record" in out, out
-        assert "earlier version" in out and "its message is not shown" not in out
+        assert "keep this one as the record" in out, out
+        assert "new sink" in out and "its message is not shown" not in out
         assert "'id': " not in out
 
 
@@ -1218,30 +1222,30 @@ def test_the_command_line_says_that_rows_are_kept_unchecked(version, tmp_path, c
 
 
 def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path) -> None:
-    """Under one release the user asked for the recompute: the sink is written
-    from what the query returns now, and the report says so."""
+    """The sink is written from what the query returns now, and the report says
+    so. Once the query has lost a stored row, it stops (ruling 573)."""
     formats = pytest.importorskip("sverify_dev.formats")
     from deltalake import DeltaTable
 
     from sverify.io import DeltaSink
 
     out = str(tmp_path / "stored")
-    for held in ([1, 2, 3], [3, 4]):
-        formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
+    formats.ids(formats.query([1, 2, 3])).write(DeltaSink(out)).refresh()
     some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
-    with pytest.warns(SverifyWarning, match=r"computed again \(the plan changed.*to a new sink"):
-        report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
+    with pytest.raises(SinkKept, match=r"holds 2 row\(s\).*the plan changed.*to a new sink"):
+        some(formats.query([3])).write(DeltaSink(out)).refresh()
+    assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [1, 2, 3]
+    report = some(formats.query([1, 2, 3])).write(DeltaSink(out)).refresh()
     says = (
-        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result (no "
-        "longer returned, or computed differently now), 2 after"
+        "rebuilt from what events returns now: 3 row(s) before, 0 of them not in the result (no "
+        "longer returned, or computed differently now), 3 after"
     )
     assert says in str(report) and says in report.to_json()
-    assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
 
 
-def test_the_warning_of_a_rebuilt_sink_says_why(tmp_path) -> None:
-    """Nobody changed this node: a condition without a stable text computes it
-    again at each restart."""
+def test_a_condition_without_a_stable_text_stops_and_says_why(tmp_path) -> None:
+    """Nobody changed this node: such a condition computes it again at each
+    restart, so rows that the source has purged stop it (ruling 566)."""
     formats = pytest.importorskip("sverify_dev.formats")
     from sverify.io import DeltaSink
 
@@ -1251,7 +1255,9 @@ def test_the_warning_of_a_rebuilt_sink_says_why(tmp_path) -> None:
         lambda events: events.select("id")
     )
     some(formats.query([1, 2, 3])).write(DeltaSink(out)).refresh()
-    with pytest.warns(SverifyWarning, match=r"computed again \(a condition that sets rows aside"):
+    with pytest.raises(
+        SinkKept, match=r"\(a condition that sets rows aside .* as an Ibis deferred"
+    ):
         some(formats.query([3])).write(DeltaSink(out)).refresh()
 
 
@@ -1293,6 +1299,10 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     drops = name in formats.RESTART and name != "totals"
     assert (before[1].retention is not None) == drops
     entry = _entry(job(nodes[name]))
+    if name == "by_day":  # it divides, and the entry counts on every engine
+        assert "sverify changed what this plan computes (#5996)" in str(entry.started)
+        assert len(stored()[0]) == len(before[0])
+        before, entry = stored(), _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
     assert stored() == before
     later = formats.samples([1000], name in formats.LOADED)

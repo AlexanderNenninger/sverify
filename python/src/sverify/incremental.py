@@ -755,6 +755,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5504",
     "#5678",
     "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
+    "#5996",
     "#5801",
     "#5807",
     "#5870",
@@ -1202,6 +1203,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5678": _keeps_a_product,
     # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
     "#6056": _sums_a_constant,
+    # Polars divided a double by one value through its reciprocal, in the last digits another
+    # quotient. A plan doesn't show which divisors are held as one value, so any division counts,
+    # and a sink that another engine wrote last may still hold Polars's quotients. A division of
+    # integers casts them to DOUBLE, and one of decimals alone names no such type. These two
+    # window functions divide by the size of a partition, one value where there is one (#6039).
+    "#5996": lambda plan: (
+        (_calls("divide")(plan) and _reads_type(plan, "fp64"))
+        or _calls("percent_rank", "cume_dist")(plan)
+    ),
     # DuckDB found a sink's rows to delete by columns of these names beside the sink's own. The
     # root names those; no other column was read with a position.
     "#5801": lambda plan: any(
@@ -2124,6 +2134,9 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
+        self.computed_for: str | None = None
+        """Why it was computed again over the state a sink stored; None where
+        it resumed or a sink stored none."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2141,6 +2154,9 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self._by_row_from: str | None = None
+        """The same for a view that only a recompute can lose rows of: each row
+        comes from one input row, and a batch replaces none (`_refuse_recomputed`)."""
         self.by_row = False
         """Each row that a batch adds or removes is compared too, not only the
         groups, partitions and join keys it touches: the batch may bring back a
@@ -2200,6 +2216,7 @@ class IncrementalView:
             result, first = self._first_run()
             result = self._retyped(result)
         if resume is not None and reason is not None:
+            self.computed_for = reason
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
@@ -2316,8 +2333,8 @@ class IncrementalView:
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
             try:
                 found = _touched.plan(self.name, query)
-            except UnsupportedError as refused:  # the whole view
-                found = first_line(refused)
+            except UnsupportedError as refused:  # recomputed and diffed
+                found = f"they could not be planned ({first_line(refused)})"
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):
@@ -2515,7 +2532,9 @@ class IncrementalView:
         for t in self.tables:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
-            return f"static tables changed ({', '.join(sorted(digests))})"
+            # "may": a record of 0.12 has no digest of a stored node's rows (#6086).
+            names = {t for t, _digest in stored.digests.items() ^ digests.items()}
+            return f"the rows of {', '.join(sorted(names))} may have changed"
         # The state holds the rows the conditions kept (#3688).
         if stored.conditions is None:
             return "the record predates the conditions that set rows aside"
@@ -2774,7 +2793,8 @@ class IncrementalView:
             return None
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
-            return None  # each row comes from one input row, and none is replaced
+            self._by_row_from = location
+            return None
         if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
@@ -2871,6 +2891,20 @@ class IncrementalView:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
         self._refuse_rows(rows)
+
+    def _refuse_recomputed(self) -> None:
+        """`_refuse_lost` before a batch computes the whole view again, which
+        replaces every stored row, also where each comes from one input row (#6197)."""
+        if self._by_row_from is None:
+            self._refuse_lost()
+        elif (why := self._incomparable()) is not None:
+            self.differs = f"computed again; stored rows not compared, {why}"
+        else:
+            self._lost_from = self._by_row_from
+            try:
+                self._refuse_lost()
+            finally:
+                self._lost_from = None  # other batches replace no row
 
     def _refuse_rows(self, rows: pa.Table) -> None:
         """Refuse a change that touches the stored rows `rows`, which differ
@@ -5832,7 +5866,7 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                v._refuse_lost()
+                v._refuse_recomputed()
                 result, g = v._recomputed(new_tables)
                 if v._build_only:
                     # A recompute checked what only a build checks too

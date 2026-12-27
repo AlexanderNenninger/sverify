@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import json
 import logging
 import re
@@ -357,7 +358,7 @@ class Node:
                 twice (as the chained node and by keyword) or unknown; the
                 message names the step's parameters. For a SQL step, a table
                 of the query has no input, the chained node is left unused,
-                or `as_` is not the table left over.
+                or `name` (the step's `as_`) is not the table left over.
             sverify.errors.CompositionError: A precondition on another
                 node's result does not follow from what that node guarantees.
             sverify.errors.VerificationError: A postcondition could not be
@@ -794,31 +795,25 @@ class Node:
         out.credentials = self._stage_credentials()
         first = self._stage is None
         before = {} if self._stage is None else dict(self._stage.view.versions)
+        start = functools.partial(self._start, out, leaves, versions, engine, sink, target, audit)
         try:
             if self._stage is None:
-                with audited(audit):
-                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
-                self._stage.restarts = _restarts(leaves)
-                for src in self._stage.pipe.sources.values():
-                    if hasattr(src, "_resumed"):
-                        src._resumed(self)
-                out.started = self._stage.view.resumed or "computed"
-                if self._again is not None:
-                    out.started += f"; started over, as {self._again}"
-                    self._again = None
-                out.record_changes = {
-                    f: list(v) for f, v in self._stage.view.record_changes.items()
-                }
-                out.preconditions = list(self._stage.pipe.preconditions)
-                out.postconditions = list(self._stage.view.postconditions)
-                out.quarantine = list(self._stage.pipe.quarantine)
-                if self._stage.first is not None:
-                    out.report, self._stage.first = self._stage.first, None
-                elif self._stage.view.versions != versions:
-                    out.report = self._stage.refresh(versions, audit)
+                start()
+                assert self._stage is not None
             else:
                 self._stage.use(engine)
-                out.report = self._stage.refresh(versions, audit)
+            if self._stage.first is not None:
+                out.report, self._stage.first = self._stage.first, None
+            elif not first or self._stage.view.versions != versions:
+                view = self._stage.view
+                compares = bool(view._lost_from or view._by_row_from)
+                try:
+                    out.report = self._stage.refresh(versions, audit)
+                except Exception as e:
+                    # It resumed, and only now reads the recorded version.
+                    if not (compares and sink is not None and _lost_version(e, leaves, sink)):
+                        raise
+                    start(gone=e)
             view = self._stage.view
             self._follow(self._stage, leaves)
             lines = [out.started]
@@ -866,6 +861,34 @@ class Node:
         # After the write: a sink keeps the buckets the state drops.
         out.retention = self._stage.pipe.retire()
         return out
+
+    def _start(
+        self,
+        out: StageRefresh,
+        leaves: Sequence[Node],
+        versions: dict[str, int],
+        engine: Any,
+        sink: Sink | None,
+        target: Sink | None,
+        audit: bool,
+        gone: Exception | None = None,
+    ) -> None:
+        """Build the node's stage (`_Stage.build`), and say in `out` how."""
+        with audited(audit):
+            stage = _Stage.build(self, leaves, versions, engine, sink, target, audit, gone)
+        self._stage = stage
+        stage.restarts = _restarts(leaves)
+        for src in stage.pipe.sources.values():
+            if hasattr(src, "_resumed"):
+                src._resumed(self)
+        out.started = stage.view.resumed or "computed"
+        if self._again is not None:
+            out.started += f"; started over, as {self._again}"
+            self._again = None
+        out.record_changes = {f: list(v) for f, v in stage.view.record_changes.items()}
+        out.preconditions = list(stage.pipe.preconditions)
+        out.postconditions = list(stage.view.postconditions)
+        out.quarantine = list(stage.pipe.quarantine)
 
 
 class _Source(Node):
@@ -962,16 +985,15 @@ class _Stored(Node):
 def _set_aside(
     sink: Sink, leaves: Sequence[Node], record: Stored | Contract, versions: Mapping[str, int]
 ) -> str | None:
-    """Why the state `sink` recorded is none of the node's sources as they are
-    now, so that nothing resumes from it; None where it may be."""
+    """Why the state `sink` recorded is of other tables than the node's sources
+    are now, so that nothing resumes from it or is compared at its versions;
+    None where it may be."""
     if set(record.sources) != set(versions):
         return f"it was stored from {', '.join(sorted(record.sources))}"
     for t, n in versions.items():
         if (was := record.sources[t]) > n:
             return f"it was stored from {t}@v{was}, and {t} is at v{n}"
-    if (moved := _recreated(sink, leaves, record)) is not None:
-        return moved
-    return _set_apart(sink, leaves, record)
+    return _recreated(sink, leaves, record)
 
 
 def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
@@ -990,14 +1012,6 @@ def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
     return replace(stored, sources=numbers)
 
 
-def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) -> str | None:
-    """`_set_aside` for a reason that is sverify's own numbering of reads, and
-    no change by the user (ruling 535, R3)."""
-    if (t := _read_apart(sink, leaves, record)) is not None:
-        return f"it was stored from another read of {t}, by another job or an earlier run"
-    return None
-
-
 def _at_record(
     node: Node,
     leaves: Sequence[Node],
@@ -1009,8 +1023,8 @@ def _at_record(
     """The stage of `node` resumed from what `sink` recorded, with each source at
     the record's state, as if the node had a source object of its own, and the
     leaves it reads. None where it can't: a source can't be restored there, a
-    table no longer has the version, or the plan leaves a value open. Where
-    sverify itself changed what the node computes, it is computed there."""
+    table no longer has the version, or the plan leaves a value open. Where what
+    the node computes changed, it is computed there."""
     from sverify.io._source import Source
 
     if (record := sink.contract()) is None:
@@ -1031,16 +1045,11 @@ def _at_record(
     with _reading_the_record(node, own, stored):
         stage = _Stage._load(node, own, stored.sources, engine, stored, target=target)
         view = stage.view
-        if _changed_by_sverify(view):
+        if view.computed_for is not None:
             return stage, own
         if (view.resumed or "").startswith("resumed") and view._incomparable() is None:
             return stage, own
     return None
-
-
-def _changed_by_sverify(view: IncrementalView) -> bool:
-    """Whether `view` was computed again for a change of meaning (`MEANING_CHANGES`)."""
-    return (view.resumed or "").startswith("computed: sverify changed")
 
 
 class _VersionGone(Exception):
@@ -1061,7 +1070,7 @@ def _reading_the_record(node: Node, own: Sequence[Node], stored: Stored) -> Iter
     except (SinkKept, Held, AuditError, PreconditionError, PostconditionError):
         raise
     except Exception as e:
-        if _versions_gone(own, stored):
+        if _version_gone(own, stored):
             raise _VersionGone from e
         if fired_check(e) is not None:
             raise  # the data breaks a condition, whichever way it is read
@@ -1078,11 +1087,11 @@ class _AtRecord(NamedTuple):
     """How a sink's stored rows compare with the view at the sink's own record."""
 
     rows: pa.Table
-    """The rows by which they differ (`IncrementalView._difference`). Where sverify
-    changed what the node computes, only the stored ones that the view lacks, as
-    the change may add others."""
-    changed: bool
-    """Whether sverify changed what the node computes since."""
+    """The rows by which they differ (`IncrementalView._difference`). Where what the
+    node computes changed, only the stored ones that the view lacks, as the change
+    may add others."""
+    changed: str | None
+    """What changed of what the node computes, if anything did."""
     put_back: str
     """What the message adds where files that a source read are gone."""
     lacks: str
@@ -1108,7 +1117,7 @@ def _differing_at_record(
             return None
         stage, own = at
         with _reading_the_record(node, own, stored):
-            if changed := _changed_by_sverify(stage.view):
+            if stage.view.computed_for is not None:
                 if (missing := stage.view._missing(stored.table)) is None:
                     return None
                 rows = negated(weighted(missing, 1))
@@ -1119,6 +1128,7 @@ def _differing_at_record(
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
+            changed = stage.view.computed_for
             put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
     except _VersionGone:
         return None
@@ -1159,11 +1169,11 @@ def _caught_up(
         return ""
     try:
         at = _at_record(node, leaves, engine, sink, stored, target)
-        if at is None or _changed_by_sverify(at[0].view):
+        if at is None or at[0].view.computed_for is not None:
             return ""
         stage, own = at
         stage.view._lost_from, stage.view.by_row = stored.location, True
-        _expired_on_load(stage.view, sink, stored)
+        _carry_expired(stage.view, sink, stored)
         sink._attach(stage.view, stored)
         for name, src in shared.items():
             if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
@@ -1197,8 +1207,8 @@ _PASSING = re.compile(
 )
 
 
-def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
-    """Whether a table among `leaves` no longer gives the version `stored`
+def _version_gone(leaves: Sequence[Node], stored: Stored) -> str | None:
+    """The first table among `leaves` that no longer gives the version `stored`
     names, such as one that was vacuumed: each is read. A read that fails for
     want of memory or a connection says nothing of that, and raises."""
     for leaf in leaves:
@@ -1209,114 +1219,8 @@ def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
             lost = isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
             if lost or isinstance(e, MemoryError) or _PASSING.search(str(e)):
                 raise
-            return True  # each table format and engine has errors of its own
-    return False
-
-
-def _refuse_forgotten(
-    node: Node,
-    leaves: Sequence[Node],
-    engine: Any,
-    sink: Sink,
-    stored: Stored,
-    target: Sink | None,
-    view: IncrementalView,
-    why: str,
-) -> bool:
-    """Refuse to compute `node` again for a reason of sverify's own where a
-    source no longer returns what the stored rows came from, or gives other
-    rows for it (#5412, ruling 535): they are compared with the view at the
-    record's own cursors, before any newer row. Whether they could be compared,
-    and agree."""
-    names = view._forgetful()
-    if not names or _before_retention(stored):
-        return False
-    if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
-        return False
-    rows, changed, put, lacks = found
-    if not rows.num_rows and lacks:
-        raise SinkKept(
-            f"{view.name}: the job can't resume from the sink {stored.location} "
-            f"({why.removeprefix('computed: ')}), and {lacks}, so the node would lose what the "
-            "sink has of them. Nothing was written. Such a row was away when the job read the "
-            "source for another node, and is back. Run the job again: a restart reads the source "
-            "again. Give this node a source object of its own, and it reads by itself; refreshing "
-            "a job's nodes together keeps them at one read"
-        )
-    if not rows.num_rows:
-        return True
-    lost = rows_of(positive(negated(rows)))
-    n = max(lost.num_rows, rows_of(positive(rows)).num_rows)
-    raise SinkKept(
-        f"{view.name}: the sink {stored.location} holds {n} row(s) that the view doesn't give "
-        "on its sources up to the recorded cursor (`rows` of this error has some), and the job "
-        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written.{put} "
-        f"Either {', '.join(names)} no longer returns rows that they came from, and the sink has "
-        "the only copy; or rows below the cursor, or the sink, were changed"
-        + (
-            f"; or a fix since sverify {stored.sverify} corrects them, which the upgrading page "
-            "lists. "
-            if changed
-            else ". Give this node a source object of its own, and it resumes from its own record; "
-            "refreshing a job's nodes together keeps them at one read. "
-        )
-        + "Write the node to a new sink to compute it "
-        "from what is left, and keep this one as the record. Or, to do that at the same place, "
-        "move the old table away and refresh again; delete it only once you have compared the "
-        f"two, as its history goes with it.{view.rounded_apart(rows)} {READERS}",
-        lost.slice(0, ROWS_SHOWN),
-    )
-
-
-def _refuse_foreign(
-    node: Node,
-    leaves: Sequence[Node],
-    engine: Any,
-    sink: Sink,
-    last: Stored,
-    target: Sink | None,
-    view: IncrementalView,
-) -> None:
-    """Refuse to compute `node` again where another writer changed its sink's
-    rows since sverify's last record, `last`, and a source may no longer return
-    all that the record held (#5516, ruling 541): the table may have the only
-    copy, and nobody on the job's side asked for the recompute. The table as it
-    was at that record is compared with the view at the record's own cursors
-    (`_differing_at_record`). Where the two agree, the source still gives every
-    row, and newer data stops nothing. Where they can't be compared, a row of
-    the table that isn't in the result decides."""
-    names = view._forgetful()
-    if not names or view.context is not None:  # computed again on every run
-        return
-    source: Any = sink.source()
-    held = source.snapshot().table
-    try:
-        recorded = source._recorded_rows()
-    except Exception:  # noqa: BLE001 - its files were vacuumed: what is there now decides
-        recorded = None
-    rows = None
-    if recorded is not None:
-        stored = replace(last, table=recorded)
-        if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is not None:
-            rows = found.rows
-            if not rows.num_rows and not found.lacks:
-                return
-    missing = view._missing(held)
-    missing = held if missing is None else missing  # its columns were changed
-    if not missing.num_rows:
-        return
-    raise SinkKept(
-        f"{view.name}: {sink._changed} in the sink {sink.location} after sverify's last commit "
-        f"(the newest: {source._last_change()}), and {missing.num_rows} row(s) of the table are "
-        "not in the node's result (`rows` of this error has some). Nothing was written, and the "
-        f"table is as that writer left it. Either {', '.join(names)} no longer returns rows that "
-        "they came from, and the table has the only copy; or that writer added or changed them; "
-        "or newer data changed a group. Write the node to a new sink, and keep this table as the "
-        "record. Or, to compute it at the same place from what the source has now, move the table "
-        "away and refresh again; delete it only once you have compared the two, as its history "
-        f"goes with it.{'' if rows is None else view.rounded_apart(rows)} {READERS}",
-        missing.slice(0, ROWS_SHOWN),
-    )
+            return leaf.name  # each table format and engine has errors of its own
+    return None
 
 
 def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
@@ -1448,27 +1352,49 @@ def _last_record(sink: Sink) -> Stored | None:
     return Stored.of(sink.location, sink.location, record, pa.table({}))
 
 
-def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
-    """`view` was built at the versions `stored` records. Resumed, it carries
-    on the record's count of expired rows. Computed again (`_mismatch`), it
-    is refused where the sources expired rows of its final buckets (ruling
-    464, amendment B): the recompute can't bring them back, and it would
-    replace those buckets in the sink with what is left. With no expiry the
-    recompute is complete and goes ahead."""
+def _unrecorded(sink: Sink) -> bool:
+    """Whether `sink` is a table with rows and no record of sverify's."""
+    from sverify.io._sink import _TableSink
+
+    if not isinstance(sink, _TableSink) or sink._open() is None:
+        return False
+    source: Any = sink.source()
+    return source.contract() is None and source.snapshot().table.num_rows > 0
+
+
+def _first_line(e: Exception) -> str:
+    """The type of `e` and the first line it says, with each URI as sverify
+    records one: no userinfo or query."""
+    from sverify.io._common import public_uri
+
+    line = (str(e).strip().splitlines() or [""])[0]
+    line = re.sub(r"\S+://\S+", lambda m: public_uri(m.group()), line)
+    return type(e).__name__ + (f": {line}" if line else "")
+
+
+def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
+    """`view` resumed from `stored`, and carries on the record's count of
+    expired rows."""
+    view._refuse_other_buckets(stored)
     record = stored.retention
-    if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
-        view.expired_rows = None if record is None else record.get("expired")
-        view.past_retention = record
-        spec = view.retention
-        if record is None and spec is not None and sink.keeps_retired:
-            # A record of 0.11 or earlier: its rows show some final buckets.
-            certain = _certainly_final(view, stored)
-            if certain is not None:
-                final = spec.start(certain).isoformat()
-                record = {"column": spec.column, "final_through": final}
-        view._floor_watermark(record)
-        return
+    view.expired_rows = None if record is None else record.get("expired")
+    view.past_retention = record
+    spec = view.retention
+    if record is None and spec is not None and sink.keeps_retired:
+        # A record of 0.11 or earlier: its rows show some final buckets.
+        certain = _certainly_final(view, stored)
+        if certain is not None:
+            final = spec.start(certain).isoformat()
+            record = {"column": spec.column, "final_through": final}
+    view._floor_watermark(record)
+
+
+def _refuse_expired(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """Refuse `view`, computed again at the versions `stored` records, where
+    the sources expired rows of its final buckets (ruling 464, amendment B):
+    the recompute can't bring them back, and it would replace those buckets in
+    the sink with what is left. With no expiry the recompute is complete."""
+    record = stored.retention
     if record is None:
         if not _dropped(view, sink):
             return
@@ -1487,7 +1413,6 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             + ("" if through is None else f" through {through}")
             + f", and the sources {count} of their rows"
         )
-    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     upgrade = why.startswith(("sverify changed", "the engine changed"))
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
@@ -1535,11 +1460,16 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
-def _named_anew(record: Contract | None) -> bool:
+def _named_anew(view: IncrementalView, record: Contract | None) -> bool:
     """Whether every source `record` names starts over with each process, such
     as a table in memory: its digest is in the record. Each restart may find
-    other rows there, so a node over those alone is replaced without a word."""
-    return record is not None and set(record.sources) <= set(record.digests)
+    other rows there, so a node over those alone is replaced without a word.
+    Not so where `view` reads a stored node: its sources may last."""
+    from sverify.io._sink import _Kept
+
+    if record is None or any(isinstance(s, _Kept) for s in view.pipeline.sources.values()):
+        return False
+    return set(record.sources) <= set(record.digests)
 
 
 def _compared(view: IncrementalView, stored: Stored, missing: pa.Table | None) -> str:
@@ -1553,152 +1483,306 @@ def _compared(view: IncrementalView, stored: Stored, missing: pa.Table | None) -
     )
 
 
-def _check_set_aside(
-    view: IncrementalView, sink: Sink, stored: Stored, why: str, leaves: Sequence[Node]
-) -> None:
-    """The record of `stored` was set aside (`why`): the node reads other
-    sources, as its last step does once its user splits it over the old sink,
-    or a source at a lower version than recorded, or one created again. The
-    stored rows are compared with the result, and the report says how many
-    aren't in it (#5249, ruling 525). One that isn't refuses the refresh where
-    it may have no other copy:
+def _hidden_loss(
+    view: IncrementalView, sink: Sink, stored: Stored, leaves: Sequence[Node], moved: bool
+) -> str | None:
+    """How stored rows can be the only copy although no source of this node
+    forgets any, in the words of a message; None where nothing says so:
 
-    * a stored node upstream may have lost what it came from
-      (`_upstream_may_hold_more`), as one does that moved to a new sink;
-    * 0.11 or an earlier release wrote the record, which tells nothing of rows
-      it kept in the sink alone (#5247, ruling 518, amendment H);
-    * the table's columns moved, which nobody meant as a new start, and
-      another source may no longer return its old rows (#5732).
-
-    The result is of the sources as they are now, so a row that new data
-    changed since stops it too."""
-    record = sink.contract()
-    if _named_anew(record):
-        return
-    missing = view._missing(stored.table)
-    reads = sorted(view.versions)
-    now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
-    old = _before_retention(stored) and (
-        sink.keeps_retired or (record is not None and bool(record.cursors))
-    )
-    kept = old or (why == FIELDS_MOVED and view._forgetful()) or _upstream_may_hold_more(leaves)
-    if missing is not None and missing.num_rows and kept:
-        raise SinkKept(
-            f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
-            f"node's result doesn't have (`rows` of this error has some), and {why}{now}. Nothing "
-            "was written: the old table may hold rows that the source no longer has, such as "
-            "final time buckets. (Data that arrived since changes rows too.) Write this node to a "
-            "new sink and keep the old one as the record. Or, to go on at the same place, move "
-            "the old table away and refresh again; delete it only once you have compared the two, "
-            f"as its history goes with it. {READERS}",
-            missing.slice(0, ROWS_SHOWN),
+    * the record is of other tables than the sources now (`moved`), and a
+      stored node upstream may have lost what it came from
+      (`_upstream_may_hold_more`), as one does that moved to a new sink, or
+      0.11 or an earlier release wrote it (ruling 518, amendment H);
+    * an earlier version of the node dropped final buckets into the sink, and
+      the source expired their rows since (`_hides_dropped`, or a query
+      rewritten since, `_regrouped`, #5250)."""
+    if moved:
+        record = sink.contract()
+        cursors = record is not None and bool(record.cursors)
+        old = _before_retention(stored) and (sink.keeps_retired or cursors)
+        if old or _upstream_may_hold_more(leaves):
+            return (
+                "the old table may hold rows that the source no longer has, such as final "
+                "time buckets"
+            )
+    elif _hides_dropped(view, sink, stored) or _regrouped(view, sink, stored):
+        return (
+            "an earlier version of the node may have had an `arrives_within` and dropped final "
+            "time buckets, whose rows the source has deleted since, and the sink has the only copy"
         )
+    return None
+
+
+def _regrouped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
+    """Whether the query was rewritten over a record of 0.11 or earlier, which
+    doesn't say which final buckets it holds."""
+    return _may_hold_final(sink, stored) and _rewritten(view, stored)
+
+
+def _why_only_copy(
+    view: IncrementalView, sink: Sink, stored: Stored | None, leaves: Sequence[Node], moved: bool
+) -> list[str]:
+    """Why the sink may have the only copy of rows that a recompute lacks, in
+    the words of a message; empty where every source still has what it gave.
+    `stored` is None for a table without a record."""
+    ways = []
+    if names := ", ".join(view._forgetful()):
+        ways.append(
+            f"{names} no longer returns rows that they came from, and the sink has the only copy"
+        )
+    if stored is None:
+        # Nothing says which buckets of the table are final. A record does, and counts their
+        # expired rows: `_refuse_expired` has read it.
+        if sink.keeps_retired and view.lateness_on is not None:
+            ways.append(
+                "they are in final time buckets, whose rows the source has deleted since, and the "
+                "sink has the only copy"
+            )
+    elif hidden := _hidden_loss(view, sink, stored, leaves, moved):
+        ways.append(hidden)
+    return ways
+
+
+def _may_replace(
+    node: Node,
+    leaves: Sequence[Node],
+    engine: Any,
+    sink: Sink,
+    stored: Stored | None,
+    target: Sink | None,
+    view: IncrementalView,
+    why: str,
+    *,
+    moved: bool = False,
+    foreign: bool = False,
+    unread: str | None = None,
+) -> None:
+    """Whether `view`, computed again (`why`), may replace the rows of `sink`:
+    raise `SinkKept` where it may not. Every recompute over a sink asks here,
+    and one rule decides, whoever caused it (rulings 566 and 573):
+
+    * Where the sink may have the only copy of some rows (`_why_only_copy`), each
+      stored row has to be in the result. One that isn't, or rows that can't be
+      compared, stop the refresh. After a change of the query sverify can't
+      tell a row that the source lost from one that the change leaves out.
+    * Elsewhere the rows are replaced.
+
+    The rows are compared with the view on the sources as of the record, where
+    they can be, so that newer data stops nothing (rulings 535 and 541): a view
+    computed again for a change of the plan is there already
+    (`IncrementalView.computed_for`), and for `moved` there is no such state, as
+    the record is of other tables (`_set_aside`). Final buckets that the record
+    names are refused before that (ruling 464).
+
+    With `foreign`, another writer changed the sink's rows since the record, or
+    the record is gone, and `stored` is None. It is None too for a sink that
+    can't be read back, which is rebuilt at each restart, with a warning (ruling
+    566, amendment A3). `unread` is a table that no longer gives the version the
+    record names, so that its changes since can't be read."""
+    names = ", ".join(view._forgetful())
+    if not sink._reads_back():
+        _warn_unread(view, sink, why, names, moved)
+        return
+    at_record = view.computed_for is not None
+    if stored is not None and at_record:
+        _refuse_expired(view, sink, stored, why)
+    elif stored is not None:
+        _refuse_over_final(view, sink, stored, why, foreign=foreign)
+    if view.context is not None:  # computed again on every run
+        return
+    if stored is not None and not at_record and not foreign and _named_anew(view, sink.contract()):
+        return
+    ways = _why_only_copy(view, sink, stored, leaves, moved)
+    if foreign and not ways:
+        return
+    source: Any = sink.source() if foreign else None
+    before = source.snapshot().table if stored is None or foreign else stored.table
+
+    apart: pa.Table | None = None  # by how much the two differ at the record
+    if stored is not None and names and not at_record and not moved:
+        found = None
+        with contextlib.suppress(_VersionGone):
+            recorded = _as_recorded(source, stored) if foreign else stored
+            if foreign or not _before_retention(stored):
+                found = _differing_at_record(node, leaves, engine, sink, recorded, target)
+        if found is not None:
+            apart = found.rows
+            if found.changed:
+                why = f"{why}; {found.changed}"
+            if not apart.num_rows and not found.lacks:
+                if foreign:
+                    return
+                if not _upstream_may_hold_more(leaves):
+                    view.resumed = f"computed: {why} (stored at {stored.location})"
+                    return
+            elif not foreign:
+                _refuse_at_record(view, sink, stored, why, found, names)
+
+    missing = view._missing(before)
+    lost = before if missing is None else missing
+    if ways and lost.num_rows:
+        raise _kept(
+            view, sink, stored, why, lost, ways, apart, moved=moved, foreign=foreign, unread=unread
+        )
+    view._refuse_recompute()  # nothing is missing yet, but a later batch may need removed files
+    if foreign or not (names or moved):
+        return
+    assert stored is not None
     says = _compared(view, stored, missing)
+    if names:
+        says = f"rebuilt from what {names} returns now: {says}"
+    if at_record:
+        view.resumed = f"{view.resumed}; {says}"
+        return
+    other = set(view.versions) != set(stored.sources)
+    now = f", where it now reads {', '.join(sorted(view.versions))}" if other else ""
     view.resumed = f"computed: {why}{now}; {says}"
-    if missing is None or missing.num_rows:
+    if lost.num_rows:
         warnings.warn(
-            f"{view.name}: the sink {stored.location} is computed again ({why}{now}): {says}. To "
-            f"keep the old rows, write the node to a new sink. {READERS}",
+            f"{view.name}: the sink {stored.location} is computed again ({why}{now}): {says}. "
+            f"To keep the old rows, write the node to a new sink. {READERS}",
             SverifyWarning,
             stacklevel=2,
         )
 
 
-def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
-    """The record of `sink` was set aside (`why`), and its rows can't be read
-    back to compare them (ruling 525, R3)."""
-    if _named_anew(sink.contract()):
+def _lost_version(e: Exception, leaves: Sequence[Node], sink: Sink) -> bool:
+    """Whether `e` came of a source that no longer has the version `sink`
+    recorded, and not of the data or of a read that may work the next time."""
+    from sverify.report import PostconditionError
+
+    data = (SinkKept, Held, AuditError, PreconditionError, PostconditionError)
+    if isinstance(e, data) or fired_check(e) is not None:
+        return False
+    try:
+        stored = sink._stored()
+        return stored is not None and _version_gone(leaves, stored) is not None
+    except Exception:  # noqa: BLE001 - it tells nothing, and `e` is the error to show
+        return False
+
+
+def _as_recorded(source: Any, last: Stored) -> Stored:
+    """`last` with the rows the table had at that commit."""
+    try:
+        return replace(last, table=source._recorded_rows())
+    except Exception as e:  # its files were vacuumed: what is there now decides
+        raise _VersionGone from e
+
+
+def _warn_unread(view: IncrementalView, sink: Sink, why: str, names: str, moved: bool) -> None:
+    """Say that `sink`, which can't be read back, is computed again."""
+    if _named_anew(view, sink.contract()) or not (names or moved):
         return
     says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {says}" if why != says else f"computed: {says}"
+    lost = f" Rows that {names} no longer returns are lost from it." if names else ""
     warnings.warn(
-        f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{view.name}: the sink {sink.location} is computed again from what its sources hold "
+        f"now, and a write replaces all its rows, as {
+            why if why != says else 'it is at each restart'
+        }; {says}.{lost} To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
 
 
-def _ours(view: IncrementalView, stored: Stored) -> bool:
-    """Whether this release of sverify wrote the record."""
-    from sverify import _plugins
+def _refuse_at_record(
+    view: IncrementalView, sink: Sink, stored: Stored, why: str, found: _AtRecord, names: str
+) -> None:
+    """Refuse the recompute where the stored rows differ from the view on the
+    record's own sources, or agree with it on rows that the job's read lacks."""
+    if not found.rows.num_rows:
+        raise SinkKept(
+            f"{view.name}: the job can't resume from the sink {stored.location} "
+            f"({why}), and {found.lacks}, so the node would lose what the "
+            "sink has of them. Nothing was written. Such a row was away when the job read the "
+            "source for another node, and is back. Run the job again: a restart reads the source "
+            "again. Give this node a source object of its own, and it reads by itself; refreshing "
+            "a job's nodes together keeps them at one read"
+        )
+    lost = rows_of(positive(negated(found.rows)))
+    lost = lost if lost.num_rows else rows_of(positive(found.rows))
+    raise _kept(
+        view,
+        sink,
+        stored,
+        why,
+        lost,
+        [f"{names} no longer returns rows that they came from, and the sink has the only copy"],
+        found.rows,
+        files=found.put_back,
+        changed=found.changed is not None,
+    )
 
-    return stored.sverify == _plugins.runtime(view.engine)["sverify"]
 
-
-def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
-    """`view` was computed again over `stored`, and the sources may no longer
-    have what some stored rows came from: one forgot it (#5137, ruling 518,
-    amendment D), or expired it after an earlier version of the node dropped
-    the final bucket into the sink (`_hides_dropped`, or a query rewritten
-    since, `_rewritten`, #5250). A resume would have kept the rows, and the
-    recompute reads only what is left. Where another release wrote the record,
-    sverify may be the cause, so a stored row that isn't in the result refuses
-    the refresh; a row that a fix corrects looks
-    the same, and stops here too. So it does where a change of meaning is the
-    reason, whichever release wrote the record. Otherwise, under one release,
-    the user asked for it, where a change of theirs caused the recompute: the
-    report says what a source that forgets has it rebuilt from. Where sverify
-    caused it, nobody asked: `_refuse_forgotten` compares first, and this is
-    what is left where it can't (ruling 535)."""
-    if view.resumed is None or not view.resumed.startswith("computed: "):
-        return
-    if view.context is not None:  # computed again on every run
-        return
-
-    forgetful = view._forgetful()
-    names = ", ".join(forgetful)
-    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
-    # A build of one release can have an entry of `MEANING_CHANGES` that its last one hadn't.
-    ours = _ours(view, stored) and not why.startswith("sverify changed")
-    rewritten = not ours and _may_hold_final(sink, stored) and _rewritten(view, stored)
-    if not forgetful and not rewritten and (ours or not _hides_dropped(view, sink, stored)):
-        return
-    missing = view._missing(stored.table)
-    if missing is None or ours:
-        # The user's own change of the plan or the columns, or another engine.
-        if not forgetful:
-            return
-        says = f"rebuilt from what {names} returns now: {_compared(view, stored, missing)}"
-        view.resumed += f"; {says}"
-        if missing is None or missing.num_rows:
-            warnings.warn(
-                f"{view.name}: the sink {stored.location} is computed again ({why}) and {says}. "
-                f"Rows that {names} no longer returns are lost from it; to keep the old rows, "
-                "write the node to a new sink",
-                SverifyWarning,
-                stacklevel=2,
+def _kept(
+    view: IncrementalView,
+    sink: Sink,
+    stored: Stored | None,
+    why: str,
+    missing: pa.Table,
+    gone: Sequence[str],
+    apart: pa.Table | None,
+    *,
+    files: str = "",
+    changed: bool = False,
+    moved: bool = False,
+    foreign: bool = False,
+    unread: str | None = None,
+) -> SinkKept:
+    """The refusal to replace a sink whose rows `missing` the recompute lacks:
+    what may have happened to them, and the two ways on. `changed` says
+    that what the node computes did, where the job is at another read too. `unread`
+    is as for `_may_replace`: no change of the user's, so it is said first (#6197)."""
+    where = sink.location if stored is None else stored.location
+    ways = list(gone)
+    advice = ""
+    if foreign:
+        source: Any = sink.source()
+        because = (
+            "the table has no record of sverify's"
+            if stored is None
+            else f"{sink._changed} in the sink {where} after sverify's last commit (the newest: "
+            f"{source._last_change()})"
+        )
+        ways += ["another writer added or changed them", "newer data changed a group"]
+    else:
+        because = f"the job can't resume from it ({why})"
+        if changed or view.computed_for is not None:
+            ways.append("the node leaves them out, or computes them differently, since that change")
+        elif moved:
+            ways.append("data that arrived since changed them")
+        elif stored is not None and unread is not None and unread not in view._forgetful():
+            because = (
+                f"the changes of {unread} since version {stored.sources[unread]} can't be read: "
+                "the files of that version, which the job had read, are gone, as after a vacuum"
             )
-        return
-    if not missing.num_rows:
-        view._refuse_recompute()
-        return
-    gone = (
-        f"{names} no longer returns the rows they came from"
-        if forgetful
-        else "an earlier version of the node may have had an `arrives_within` and dropped final "
-        "time buckets, whose rows the source has deleted since"
-    )
-    open_value = (
-        ""
-        if view.deterministic
-        else "; or the plan leaves a value open, such as a sum of doubles or a tie, and the "
-        "result has another of its values"
-    )
-    raise SinkKept(
-        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
-        f"view computed again doesn't have (`rows` of this error has some). This version of "
-        f"sverify computes it again ({why}), and nothing was written. Either {gone}, and the "
-        f"sink has the only copy; or a fix since sverify {stored.sverify or '0.10 or earlier'} "
-        f"corrects them, which the upgrading page lists{open_value}. Write the node to a new "
-        "sink and keep this one as the record, or stay on the earlier version. To go on at the "
-        "same place, move the old table away and refresh again."
-        + (
-            " If you changed the node in the step of the upgrade, refresh it once as it was, and "
-            "change it afterwards."
-            if rewritten
-            else ""
-        ),
+            ways.append(f"rows of {unread} changed since, and the result has only the new ones")
+            advice = (
+                f"To avoid this, keep the old versions of {unread} for longer than the job ever "
+                "goes without a refresh. "
+            )
+        else:
+            ways.append("rows below the cursor, or the sink, were changed")
+            advice = (
+                "Give this node a source object of its own, and it resumes from its own record; "
+                "refreshing a job's nodes together keeps them at one read. "
+            )
+    if not view.deterministic:
+        ways.append(
+            "the plan leaves a value open, such as a sum of doubles or a tie, and the result has "
+            "another of its values"
+        )
+    files = files or put_back(view.pipeline.sources.values())
+    rounded = "" if apart is None else view.rounded_apart(apart)
+    said = f"either {'; or '.join(ways)}" if len(ways) > 1 else ways[0]
+    return SinkKept(
+        f"{view.name}: the sink {where} holds {missing.num_rows} row(s) that the node's result "
+        f"doesn't have (`rows` of this error has some), and {because}. Nothing was written."
+        f"{files} {said[0].upper()}{said[1:]}. {advice}Write the node to a new sink to compute it "
+        "from what is left, and keep this one as the record. Or, to do that at the same place, "
+        "move the old table away and refresh again; delete it only once you have compared the two, "
+        f"as its history goes with it.{rounded} {READERS}",
         missing.slice(0, ROWS_SHOWN),
     )
 
@@ -1740,87 +1824,79 @@ class _Stage:
         sink: Sink | None,
         target: Sink | None = None,
         audit: bool = False,
+        gone: Exception | None = None,
     ) -> _Stage:
         """The stage at `versions`, or resumed from what `sink` stored (at
         its versions; the caller refreshes it to `versions`). `target` holds
         the rows an earlier run set aside. With `audit`, a resumed state is
-        compared with its recomputation (`AuditError`) before anything else."""
+        compared with its recomputation (`AuditError`) before anything else.
+        `gone` is why an earlier attempt could not go on from the record.
+        Where the node is computed again, `_may_replace` decides."""
         found = sink._stored() if sink is not None else None
         if found is not None and sink is not None:
             found = replace(found, keeps_retired=sink.keeps_retired)
         stored = None if found is None or sink is None else _renumbered(sink, leaves, found)
         why: str | None = None
-        apart = same = False
-        unread: Contract | None = None
-        if stored is None and sink is not None and not sink._reads_back():
-            unread = sink.contract()
+        moved = foreign = False
+        unread = sink.contract() if sink is not None and not sink._reads_back() else None
         if sink is not None and (record := stored or unread) is not None:
             why = _set_aside(sink, leaves, record, versions)
-            if why is not None:
-                stored = None
-                apart = why == _set_apart(sink, leaves, record)
-        failed: str | None = None
-        if stored is not None:
+            moved = why is not None
+            if not moved and (t := _read_apart(sink, leaves, record)) is not None:
+                why = f"it was stored from another read of {t}, by another job or an earlier run"
+        if stored is not None and why is None and gone is None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
             except (Held, ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
-                # Computed again, and the report says why (#3750).
-                from sverify.io._common import public_uri
-
-                # A URI in the error goes as sverify records one: no userinfo or query.
-                first = re.sub(
-                    r"\S+://\S+",
-                    lambda m: public_uri(m.group()),
-                    (str(e).strip().splitlines() or [""])[0],
-                )
-                failed = (
-                    f"computed: could not resume from {stored.location}: {type(e).__name__}"
-                    + (f": {first}" if first else "")
-                )
+                gone = e
             else:
-                if sink is not None:
-                    _expired_on_load(stage.view, sink, stored)
-                    _check_forgotten(stage.view, sink, stored)
-                    sink._attach(stage.view, found)
+                assert sink is not None
+                if (again := stage.view.computed_for) is None:
+                    _carry_expired(stage.view, sink, stored)
+                else:
+                    _may_replace(node, leaves, engine, sink, stored, target, stage.view, again)
+                sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
-        behind = ""
-        if found is not None and sink is not None and (apart or failed is not None):
+        lost = None
+        if stored is not None and why is None and gone is not None:
+            # Computed again, and the report says why (#3750).
+            with contextlib.suppress(Exception):  # a read that failed names no table
+                lost = _version_gone(leaves, stored)
+            why = f"could not resume from {stored.location}: {_first_line(gone)}"
+        if found is not None and sink is not None and why is not None and not moved:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
             if isinstance(caught, _Stage):
                 caught.view.resumed = f"{caught.view.resumed}, and caught up from its own record"
                 return caught
-            behind = f"; {caught}" if caught else ""
-            why = None if why is None else why + behind
-            failed = None if failed is None else failed + behind
+            why = f"{why}; {caught}" if caught else why
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
-        if found is None and sink is not None and (last := _last_record(sink)) is not None:
-            _refuse_over_final(stage.view, sink, last, foreign=True)
-            _refuse_foreign(node, leaves, engine, sink, last, target, stage.view)
-        if found is not None and sink is not None:
-            _refuse_over_final(stage.view, sink, found, why or failed or "")
-            # sverify computes the node again, and nobody asked for it.
-            same = (apart or failed is not None) and _refuse_forgotten(
-                node, leaves, engine, sink, found, target, stage.view, why or failed or ""
+        if sink is None:
+            return stage
+        if found is None:
+            if unread is not None:
+                why = why or "its rows can't be read back, so they weren't compared"
+            elif (found := _last_record(sink)) is not None or _unrecorded(sink):
+                why, moved, foreign = "another writer changed the table", False, True
+        if why is not None:
+            stage.view.resumed = f"computed: {why}"
+            _may_replace(
+                node,
+                leaves,
+                engine,
+                sink,
+                found,
+                target,
+                stage.view,
+                why,
+                moved=moved,
+                foreign=foreign,
+                unread=lost,
             )
-            if (apart or failed is not None) and not same:  # they couldn't be compared
-                stage.view._refuse_recompute()
-            same = same and not _upstream_may_hold_more(leaves)
-            if same and apart:
-                stage.view.resumed = f"computed: {why} (stored at {found.location})"
-            elif why is not None:
-                _check_set_aside(stage.view, sink, found, why, leaves)
-        if unread is not None and why is not None and sink is not None:
-            _unread(stage.view, sink, why)
-        if failed is not None and found is not None:
-            stage.view.resumed = failed
-            if sink is not None and not (same and _ours(stage.view, found)):
-                _check_forgotten(stage.view, sink, found)
-        if sink is not None:
-            sink._attach(stage.view)
+        sink._attach(stage.view, base=found or unread)
         return stage
 
     @staticmethod
@@ -2756,12 +2832,14 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
     """Follow a source that a node's commit numbered anew (`_align`: another
     job recorded the same contents at a higher version, or others at this one).
-    The rows are the same, and it serves its latest number alone."""
+    The rows are the same, and it serves its latest number alone. A stored node
+    may be one that others read from memory (`_Kept`)."""
     for n in order:
         for leaf in n._leaves():
-            if isinstance(leaf, _Source) and id(leaf) in pins:
-                state = getattr(leaf.source, "_state", None)
-                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
+            src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
+            number = getattr(src, "_number", None)
+            if id(leaf) in pins and number is not None:
+                pins[id(leaf)] = number() or pins[id(leaf)]
 
 
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
@@ -2818,6 +2896,9 @@ def _start_over(order: Sequence[Node]) -> bool:
     resumes from its own sink, whose record has the cursor to read on from, so
     no row that either job read is lost.
 
+    A node also starts over where another job's commit is in its sink and final
+    buckets keep it from replacing the rows (`Sink._final_elsewhere`, #5864).
+
     Raises:
         ConcurrentWriteError: The sink keeps retired rows and can't be read
             back, so nothing can start from it, and a replacement would drop
@@ -2826,32 +2907,41 @@ def _start_over(order: Sequence[Node]) -> bool:
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._source import Source
 
+    again: set[int] = set()
     for n in order:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
+        final = sink.keeps_retired and sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
             if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
         ]
-        if not sources or not sink._other_job(view):
+        if not final and not (sources and sink._other_job(view)):
             continue
         if _only_copy(n):
+            names = ", ".join(sorted(s.name for s in sources))
             raise ConcurrentWriteError(
-                f"{n.name}: another job wrote the sink {sink.location}, from another read of "
-                f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
+                f"{n.name}: another job wrote the sink {sink.location}"
+                + ("" if final else f", from another read of {names}")
+                + ". Nothing was written: the sink "
                 "keeps retired rows that the sources may no longer have, and can't be read back, "
                 "so this job can't go on from it. Let one job alone write such a sink, or "
                 "implement source() and set writes_atomically = True on its class"
             )
+        if final:
+            again.add(id(n))
         for src in sources:
             src._start_over()
     dropped = False
     for n in order:
         # A run of other nodes may have started a source over, too.
-        if n._stage is not None and n._stage.restarts != _restarts(n._leaves()):
-            _drop(n, "another job wrote a sink of its source")
+        if n._stage is None:
+            continue
+        if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
+            written = "its sink" if id(n) in again else "a sink of its source"
+            _drop(n, f"another job wrote {written}")
             dropped = True
     return dropped
 

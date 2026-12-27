@@ -13,6 +13,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
@@ -20,15 +21,17 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
+from sverify._retention import SinkKept
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, after, expanded, split, weighted
+from sverify._weighted import ChangeLog, after, expanded, split, through, weighted
 from sverify.incremental import (
     Snapshot,
     SourceBatch,
     Stored,
     VersionedSource,
+    content_digest,
     first_line,
     remarked,
 )
@@ -261,7 +264,9 @@ class Sink:
     kept in memory; override `contract` to read it back from the sink, so
     a restarted job does not write a state again. The nodes reading the stored node read what this
     process wrote, with its exact changes, unless `source` returns a source
-    that reads the sink. A restarted job writes its first state in full.
+    that reads the sink. A restarted job writes its first state in full, from
+    what its sources return then: rows that a source has purged since go from
+    the sink with it, and a warning says so.
 
     When two processes refresh the same sink, `write` must fail for the one
     that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -366,10 +371,10 @@ class Sink:
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
-    _synced: tuple | None = None
-    """The record (`_state_key`) of the commit `_written` is: the one this
-    process wrote, skipped to or resumed from. A change is written only on
-    top of it; another commit there means another writer's state (#963)."""
+    _base: Contract | Stored | None = None
+    """The record that this process's state goes on from: the one it wrote,
+    skipped to, resumed from or was computed to replace. A change is written
+    only on top of it; another one there is another job's commit (#963)."""
     _seen: Mapping[str, Any] | None = None
     """The cursors (`Contract.cursors`) of the record this process knows: the
     one it wrote last, skipped to or started from; `{}` where it started from
@@ -458,14 +463,21 @@ class Sink:
 
     # -- what `Node.write` and `refresh` call --------------------------------
 
-    def _attach(self, view: IncrementalView, stored: Stored | None = None) -> None:
-        """Write `view` from now on; `stored` is what the view resumed from."""
+    def _attach(
+        self,
+        view: IncrementalView,
+        stored: Stored | None = None,
+        base: Contract | Stored | None = None,
+    ) -> None:
+        """Write `view` from now on; `stored` is what the view resumed from, or
+        `base` the record whose rows it replaces."""
         self._view = view
+        record: Any = stored or base
+        self._base = None if record is None else view._as_now(record, self.keeps_retired)
         view._sinks.append(self)
-        self._written, self._pending, self._synced = None, None, None
+        self._written, self._pending = None, None
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
-            self._synced = _state_key(view._as_now(stored, self.keeps_retired))
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -557,16 +569,10 @@ class Sink:
         ):
             # The last write raised after its commit landed: the sink holds
             # that state, as a restarted job finds it. Write on from there.
-            # Where two computations of it can differ, or two engines made them,
-            # the commit may be another job's, with other rows (#5896). A sink
-            # that alone holds retired rows and can't be read back can't be
-            # replaced, so there it counts as this one's, as in `_takes`.
-            engines = [(c.engine, c.engine_version) for c in (done, pending[1])]
-            varies = view.reruns_vary or engines[0] != engines[1]
-            if varies and not (self.keeps_retired and not self._reads_back()):
-                self._written, self._synced, self._seen = None, None, done.cursors
-            else:
+            if self._surely_own(view, done, pending[1]):
                 self._wrote(*pending, done.cursors)
+            else:
+                self._written, self._seen = None, done.cursors
         self._pending = None
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
@@ -623,11 +629,11 @@ class Sink:
             )
             # Where this process neither wrote the commit nor resumed from it,
             # another job did, and its rows for the same state may differ.
-            own = self._written is not None and self._synced == _state_key(done)
+            own = self._written is not None and self._on_base(done)
             knows = same and (own or self._takes(view, done))
             seen = None if self._seen is None else done.cursors
-            written, synced = (view.serial, _state_key(done)) if knows else (None, None)
-            self._written, self._synced, self._seen = written, synced, seen
+            written, base = (view.serial, done) if knows else (None, self._base)
+            self._written, self._base, self._seen = written, base, seen
             if same:
                 self._keep(view)
             elif self._kept is not None:
@@ -635,7 +641,7 @@ class Sink:
                 # own would be older ones (#4322).
                 self._kept.ahead(self.location)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
-        elif self._written is not None and (done is None or _state_key(done) != self._synced):
+        elif self._written is not None and not self._on_base(done):
             # Another commit than the one this process wrote, skipped to or
             # resumed from, or none (the table was dropped and created
             # again, #3751): a change since `_written` would land on a state
@@ -643,8 +649,21 @@ class Sink:
             # of a crashed one). Replace the rows (#963).
             self._written = None
         since = None if self._written is None else view.changes_since(self._written)
+        if since is None and self._final_elsewhere(view, done):
+            raise ConcurrentWriteError(
+                f"{self.location}: another job wrote the sink during this refresh, and {view.name} "
+                "can't write the final buckets there again. Nothing was written; call refresh() "
+                "again: the next refresh starts over from the sink"
+            )
         if since is None and view.retired_through is not None:
-            since = self._onto_retired(view)
+            if other and done is not None:
+                # The final buckets are of the table that the source was (#5917).
+                # A restarted job asks the same.
+                from sverify.nodes import _refuse_over_final
+
+                record = Stored.of(self.location, self.location, done, pa.table({}))
+                _refuse_over_final(view, self, record, cause or "")
+            since = self._onto_retired(view, foreign)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -685,7 +704,7 @@ class Sink:
             # write, and this refresh reports what the next one would.
             if self._takes(view, now):
                 seen = None if self._seen is None else now.cursors
-                self._written, self._synced, self._seen = view.serial, _state_key(now), seen
+                self._written, self._base, self._seen = view.serial, now, seen
             self._keep(view)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         if out is None:
@@ -704,8 +723,8 @@ class Sink:
     def _wrote(self, serial: int, contract: Contract, seen: dict[str, Any] | None) -> None:
         """The sink holds the view's state `serial`, under `contract`. In one
         statement, since a `KeyboardInterrupt` can come between two (#6089)."""
-        written = serial, contract, _state_key(contract), seen
-        self._written, self._last, self._synced, self._seen = written
+        written = serial, contract, contract, seen
+        self._written, self._last, self._base, self._seen = written
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
@@ -735,6 +754,56 @@ class Sink:
             if t in done.cursors and isinstance(src, Source) and src._state is not None
         }
         return self._read_apart(done, view.digest, now)
+
+    def _on_base(self, done: Contract | None) -> bool:
+        """Whether `done` names the state this process's goes on from."""
+        base = self._base
+        return done is not None and base is not None and _state_key(done) == _state_key(base)
+
+    def _newest(self, view: IncrementalView) -> Contract | None:
+        """The record in the sink now, or None if there is none or it is of
+        this process's last write, which raised after its commit landed."""
+        done = self.contract()
+        if done is None:
+            return None
+        done = view._as_now(done, self.keeps_retired)
+        if self._pending is None or _state_key(done) != _state_key(self._pending[1]):
+            return done
+        return None if self._surely_own(view, done, self._pending[1]) else done
+
+    def _surely_own(self, view: IncrementalView, done: Contract, wrote: Contract) -> bool:
+        """Whether `done`, the state of the write `wrote` that raised, is that
+        write's commit. Where two computations of the state can differ, or two
+        engines made them, it may be another job's, with other rows (#5896). A
+        sink that alone holds retired rows and can't be read back can't be
+        replaced, so there it counts as this one's, as in `_takes`."""
+        if self.keeps_retired and not self._reads_back():
+            return True
+        engines = [(c.engine, c.engine_version) for c in (done, wrote)]
+        return not view.reruns_vary and engines[0] == engines[1]
+
+    def _final_elsewhere(self, view: IncrementalView, done: Contract | None) -> bool:
+        """Whether `done` is another job's commit since this process's, and
+        final buckets are in the way of replacing its rows by the view's state
+        (#5864). Under the same plan, conditions and tables, those that `done`
+        names and this process doesn't know: it may read the expiry of their
+        rows as an ordinary delete. Otherwise any: this process no longer has
+        its own, and `done`'s may be the only copy."""
+        base = self._base
+        if not self.keeps_retired or done is None:
+            return False
+        if base is not None and self._on_base(done) and done.conditions == base.conditions:
+            return False
+        last, known = _last_final(done), None if base is None else _last_final(base)
+        ids = None if base is None else base.table_ids
+        mine = view_contract_record(view)
+        if (
+            done.plan == mine.plan
+            and done.conditions == mine.conditions
+            and (ids is None or done.table_ids is None or ids == done.table_ids)
+        ):
+            return last is not None and (known is None or last > known)
+        return last is not None or known is not None
 
     def _reads_back(self) -> bool:
         """Whether a restarted job can read the sink's rows: `DeltaSink` and
@@ -773,10 +842,12 @@ class Sink:
         state = expanded(arrow_of(view.state)).cast(view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
-    def _onto_retired(self, view: IncrementalView) -> pa.Table:
+    def _onto_retired(self, view: IncrementalView, foreign: bool = False) -> pa.Table:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
-        the state no longer holds them, and the sink keeps them (#4302)."""
+        the state no longer holds them, and the sink keeps them (#4302). Where
+        another writer changed them (`foreign`), nobody can: the refresh stops,
+        rather than record that writer's rows as the node's (#5759)."""
         source = self.source()
         if source is None:
             raise ValueError(
@@ -784,7 +855,35 @@ class Sink:
                 f"buckets through {view.retired_through}, which only the sink holds and it "
                 "cannot be read"
             )
-        return self._change_onto(view, source.snapshot(source.latest()).table)
+        rows = source.snapshot(source.latest()).table
+        if foreign:
+            self._check_retired(view, source, rows)
+        return self._change_onto(view, rows)
+
+    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> None:
+        """Raise `SinkKept` unless the retired buckets in `rows`, the table's as
+        another writer left it, are those of sverify's last commit."""
+        assert view.retention is not None
+        column, last = view.retention.column, view.retired_through
+        why = "changed"
+        try:
+            own = source._recorded_rows()
+            old, new = (
+                through(t.select(view.schema.names).cast(view.schema), column, last)
+                for t in (own, rows)
+            )
+        except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
+            why = "may have changed"
+        else:
+            if not arrow_of(view._merge(weighted(old, 1), weighted(new, -1))).num_rows:
+                return
+        raise SinkKept(
+            f"{view.name}: another writer {why} final buckets of {column} in the sink "
+            f"{self.location} after sverify's last commit (the newest: {source._last_change()}). "
+            "Nothing was written: the node no longer holds those buckets, and the source may no "
+            "longer have their rows. Restore the table to sverify's last commit and refresh again, "
+            "or write the node to a new sink and keep this one as the record"
+        )
 
     def _keep(self, view: IncrementalView) -> None:
         """Hand the written state to the nodes reading the stored node, when
@@ -1058,6 +1157,18 @@ def _state_key(record: Contract | Stored) -> tuple:
     return record.plan, sorted(record.sources.items()), sorted(record.digests.items())
 
 
+def _last_final(record: Contract | Stored) -> datetime | None:
+    """The start of the last final bucket that `record` names, the latest there
+    is where it may hold some and can't say which; None if it holds none."""
+    kept = record.retention
+    if kept is None or (kept["final_through"] is None and kept["expired"] == 0):
+        return None
+    if kept["final_through"] is None:
+        return datetime.max.replace(tzinfo=UTC)
+    last = datetime.fromisoformat(kept["final_through"])
+    return last.replace(tzinfo=UTC) if last.tzinfo is None else last
+
+
 def _cause(
     done: Contract,
     contract: Contract,
@@ -1102,11 +1213,12 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     """The sources of `view` whose versions count this process's reads, and
     whose digest names what they read: those that can't restore (`Source`
-    without `restore`), or whose cursor can't be recorded."""
+    without `restore`), or whose cursor can't be recorded, and a stored node's
+    table in memory (`_Kept`)."""
     from sverify.io._source import Source
 
     sources = view.pipeline.sources.items()
-    return {t: s for t, s in sources if isinstance(s, Source) and not s._by_cursor()}
+    return {t: s for t, s in sources if isinstance(s, (Source, _Kept)) and not s._by_cursor()}
 
 
 def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract) -> set[str]:
@@ -1191,7 +1303,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
     at_cursor = _at_cursor(view, done, contract)
     versions = view.pipeline.versions
     for t, src in view.pipeline.sources.items():
-        if not isinstance(src, Source):
+        if not isinstance(src, (Source, _Kept)):
             continue
         theirs, ours = done.sources.get(t), contract.sources.get(t)
         if theirs is None or ours is None or theirs < ours:
@@ -1204,11 +1316,9 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
                 continue
         if same and (theirs == ours or not kept):
             continue
-        st = src._state
-        if st is None or st.version != ours or versions.get(t) != ours:
+        if src._number() != ours or versions.get(t) != ours:
             continue
-        src._above(theirs - 1 if same else theirs, keeps=True)
-        versions[t] = src._st().version
+        versions[t] = src._above(theirs - 1 if same else theirs, keeps=True)
         moved = True
     return view_contract_record(view) if moved else contract
 
@@ -1221,7 +1331,8 @@ class _Write:
 
 class _Kept:
     """A stored node's table as this process wrote it: the source of the
-    nodes reading it when the sink has none. Each write is a version."""
+    nodes reading it when the sink has none. Each write is a version. Another
+    job counts its own, so a sink downstream records `digest` as well (#6086)."""
 
     _forgets = False
 
@@ -1235,6 +1346,21 @@ class _Kept:
         self.other: str | None = None
         """Where another writer's rows are, ahead of this process's: read
         from nowhere until this process writes again."""
+        self._digest: str | None = None
+
+    @property
+    def digest(self) -> str | None:
+        """The content digest of the table, computed once a node reads it."""
+        if self._digest is None and self.table is not None:
+            self._digest = content_digest(self.table)
+        return self._digest
+
+    def _by_cursor(self) -> bool:
+        return False
+
+    def _number(self) -> int:
+        """The version it holds now (`Source._number`)."""
+        return self.version
 
     def put(
         self,
@@ -1249,19 +1375,24 @@ class _Kept:
         log = (
             self.log.emptied(version) if change is None else self.log.plus(version, _Write(*change))
         )
+        self._digest = None  # first, so that no new rows ever have an old digest
         self.version, self.log, self.table, self.at, self.other = version, log, table, at, None
 
     def _resume_after(self, version: int, cursor: object = None, digest: object = None) -> None:
         """Number the versions above `version`, which a sink downstream
         recorded in an earlier process (`sverify.io.Source._resume_after`;
         a stored node records no cursor)."""
-        if self.version > version:
-            return
         if self.table is None:
-            self.version = version
+            self.version = max(self.version, version)
         else:
+            self._above(version)
+
+    def _above(self, version: int, *, keeps: bool = True) -> int:
+        """Number the table `version + 1`, if it is not above (`Source._above`)."""
+        if self.version <= version:
             log = self.log.plus(version + 1, _Write(None, None))
             self.version, self.log = version + 1, log
+        return self.version
 
     def ahead(self, location: str) -> None:
         """Another writer committed newer rows to `location` than this
