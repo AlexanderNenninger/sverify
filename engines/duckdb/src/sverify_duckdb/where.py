@@ -8,7 +8,8 @@ its value is a function of its arguments: a name in no catalogue (the user's
 own function or macro), a volatile one, a macro, a window, an aggregate or a
 subquery is refused. DuckDB also counts as stable within a query the functions
 that read the clock or the connection, which are named here, and the calendar
-functions of a zoned timestamp (`_ZONE`), which read the `TimeZone` setting.
+functions of a zoned timestamp (`_ZONE`), which read the `TimeZone` setting;
+the session pins that zone to UTC (#5677), so they are stable too.
 A test holds both lists against DuckDB's catalogue.
 """
 
