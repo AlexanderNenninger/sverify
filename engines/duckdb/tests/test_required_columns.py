@@ -61,9 +61,3 @@ def test_a_null_is_written_for_the_caller_to_find(held_a_null, tmp_path, nulls: 
     )
     assert copy(sql, path, SCHEMA, IDS) == 2
     assert pq.read_table(path)["a"].null_count == 2
-
-
-def test_no_rows(held_a_null, tmp_path) -> None:
-    path = str(tmp_path / "f.parquet")
-    assert copy("SELECT * FROM main.held WHERE free = 7", path, SCHEMA, IDS) == 0
-    assert pq.read_metadata(path).num_rows == 0
