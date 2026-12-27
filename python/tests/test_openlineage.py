@@ -19,6 +19,7 @@ from pathlib import Path
 import ibis
 import pyarrow as pa
 import pytest
+from deltalake import write_deltalake
 from ibis import _
 
 import sverify as sv
@@ -27,7 +28,7 @@ from sverify import openlineage as ol
 from sverify.cli import main
 from sverify.conditions import MaxRows, Unique
 from sverify.errors import PreconditionError, UnsupportedError
-from sverify.io import Changes, DeltaSink, StaticSource
+from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource
 
 # The wheel's tests install only what the Wheels workflow lists.
 jsonschema = pytest.importorskip("jsonschema")
@@ -301,6 +302,46 @@ def test_the_plan_parts_are_built_once_per_node(tmp_path, monkeypatch):
     first, second = (e for e in events(log) if e["eventType"] == "COMPLETE")
     c1, c2 = (e["outputs"][0]["facets"]["sverify_contract"] for e in (first, second))
     assert c1["substrait"] == c2["substrait"] and c1["ensures"] == c2["ensures"]
+
+
+@pytest.mark.parametrize("when", ["between refreshes", "before the first", "then computed again"])
+def test_a_schema_change_reaches_the_node_and_its_lineage(tmp_path, when):
+    """#5932: a node kept the columns and the plan it was built with after its
+    source's schema changed, and its lineage events gave them."""
+    path, log = str(tmp_path / "t"), tmp_path / "events.jsonl"
+    write_deltalake(path, pa.table({"g": [1], "note": ["x"], "n": pa.array([2], pa.int32())}))
+    node = DeltaSource(path, name="t").pipe(lambda t: t.filter(t.g > 0))
+    read = node.write(DeltaSink(str(tmp_path / "out")))
+    after = read.pipe(lambda out: out.select("n")).write(DeltaSink(str(tmp_path / "after")))
+    old = ibis.schema({"g": "int64", "note": "string", "n": "int32"})
+    lineage = ol.Lineage(log)
+    if when != "before the first":
+        after.refresh(lineage=lineage)
+    assert read.schema == old and after.schema == ibis.schema({"n": "int32"})
+    plans = read.internal_plan, after.internal_plan
+    wide = pa.table({"g": [1, 2], "n": [2, 2**40]})
+    write_deltalake(path, wide, mode="overwrite", schema_mode="overwrite")
+    after.refresh(lineage=lineage)
+    assert read.to_arrow().schema.names == ["g", "n"]
+    if when == "then computed again":  # as after a check that fired
+        read._stage = after._stage = None
+    assert read.schema.to_pyarrow().equals(wide.schema)
+    assert after.schema.to_pyarrow().equals(wide.select(["n"]).schema)
+    assert read.internal_plan != plans[0] and after.internal_plan != plans[1]
+
+    def columns(dataset: dict) -> list[tuple[str, str]]:
+        return [(f["name"], f["type"]) for f in dataset["facets"]["schema"]["fields"]]
+
+    done = [e for e in events(log) if e["eventType"] == "COMPLETE"]
+    was = [("g", "BIGINT"), ("note", "TEXT"), ("n", "INT")]
+    now = [("g", "BIGINT"), ("n", "BIGINT")]
+    for k, cols in enumerate([now] if when == "before the first" else [was, now]):
+        first, second = done[2 * k : 2 * k + 2]
+        assert columns(first["inputs"][0]) == columns(first["outputs"][0]) == cols
+        assert columns(second["inputs"][0]) == cols
+        assert columns(second["outputs"][0]) == cols[-1:]
+        fields = first["outputs"][0]["facets"]["columnLineage"]["fields"]
+        assert set(fields) == {name for name, _type in cols}
 
 
 def test_a_dead_target_warns_and_the_refresh_goes_on(tmp_path):
@@ -1190,6 +1231,20 @@ def test_a_success_that_is_not_true_is_no_pass(tmp_path):
     path.write_text(text, encoding="utf-8")
     got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
     assert got == {"a\u2028b": False, "c": True}
+
+
+def test_two_inputs_of_one_name_in_two_namespaces_are_refused():
+    """The query names a table by its name alone, so two datasets of that name
+    would overwrite each other's schema (#5975)."""
+    from sverify._unsupported import UnsupportedError
+
+    a = ol.Upstream("duckdb://a", "orders", [{"name": "id", "type": "BIGINT"}])
+    b = ol.Upstream("duckdb://b", "orders", [{"name": "id", "type": "INTEGER"}])
+    sql = "SELECT id FROM orders"
+    for inputs in ([a, b], [b, a]):
+        query = ol.Query("job", "run", sql, sql, "duckdb", inputs, None)
+        with pytest.raises(UnsupportedError, match="duckdb://a.*duckdb://b|duckdb://b.*duckdb://a"):
+            query._for_verify()
 
 
 @pytest.mark.parametrize("fmt", [ol.FACET_FORMAT + 1, "3", None])

@@ -1065,9 +1065,9 @@ class Dialect:
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
-        measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the portable profile's value
-        (`momentNum_shift`)."""
+        measure's argument over the group `partition` (its keys as `canon_key`
+        writes them), or None for `x` itself. A shift by a constant per group keeps the
+        portable profile's value (`momentNum_shift`)."""
         return None
 
     def keeps_nulls(self, fn: str) -> bool:
@@ -1226,6 +1226,23 @@ class Dialect:
         if isinstance(kind, Lst) and not self.list_sort_keys:
             raise self.not_written("sort keys with lists", "#3004")
         return f"{expr} {'DESC' if desc else 'ASC'} NULLS {'FIRST' if nulls_first else 'LAST'}"
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        """The key `expr`, a value of `kind`, in the form in which values the reference
+        holds equal are one, for an engine that tells some apart where it sorts or
+        partitions rows (Snowflake: `-0.0` and `0.0`).
+
+        The writer calls it on each column a window, a deduplication, the first row
+        per value of a DISTINCT measure or a shift by the group's mean (`stat_input`)
+        partitions by, and on the value key of a sort; the NaN rank reads `expr`.
+        Group keys, join keys and comparisons don't pass through it, and only the key
+        is rewritten: the column a query returns stays raw.
+
+        An override's result is equal to `expr` wherever the reference holds two
+        values apart, keeps their order, and is NULL exactly when `expr` is. An engine
+        package outside this repository that relies on it needs a sverify that calls it
+        (0.13 on)."""
+        return expr
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         parts = []
@@ -6059,7 +6076,8 @@ class _Writer:
                     column_of[x] = c
                     items.append(f"{x} AS {c}")
                 if ms.fn in VAR_FNS and not ms.distinct:
-                    shifted = d.stat_input(x, g_sql)
+                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                    shifted = d.stat_input(x, part)
                     if shifted is not None:
                         t_cols[j] = d.quote(f"t{j}")
                         items.append(f"{shifted} AS {t_cols[j]}")
@@ -6125,8 +6143,10 @@ class _Writer:
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
                 if not ms.distinct or native(ms):
                     continue
-                part = [*keys, col(c)]
-                order = [self.asc(self.ordinal(b))] if needs else part
+                raw = [*keys, col(c)]
+                part_kinds = [*g_kinds, expr_kind(ms.arg, ks)]
+                part = [d.canon_key(x, k) for x, k in zip(raw, part_kinds, strict=True)]
+                order = [self.asc(self.ordinal(b))] if needs else raw
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
                 value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
                 items.append(f"{value} AS {dc}")
@@ -6505,7 +6525,8 @@ class _Writer:
                 "GROUP BY " + ", ".join(keys),
             )
         first = d.quote("first")
-        over = d.over(keys, [self.asc(self.ordinal(a))])
+        part = [d.canon_key(x, k) for x, k in zip(keys, ks, strict=True)]
+        over = d.over(part, [self.asc(self.ordinal(a))])
         items = self.passthrough(a, n, True) + [f"{d.row_number(over)} AS {first}"]
         b = self.alias()
         return self.select(
@@ -6540,7 +6561,7 @@ class _Writer:
 
         def order() -> tuple[list[str], list[str], list[str]]:
             """The partition, the sort keys (the peers) and the keys the node orders by."""
-            partition = [col(p) for p in part]
+            partition = [d.canon_key(col(p), ks[p]) for p in part]
             peers: list[str] = []
             for k in sort:
                 for x, kind in self.sort_exprs(col(k.col), ks[k.col]):
@@ -6844,9 +6865,10 @@ class _Writer:
     def sort_exprs(self, x: str, kind: Kind | None) -> list[tuple[str, Kind | None]]:
         """Expressions (and their kinds) that sort like `Value.le` on a column,
         NULL exactly when the value is NULL."""
+        key = self.d.canon_key(x, kind)
         if kind != "float" or self.d.nan_orders:
-            return [(x, kind)]
-        return [(self.d.float_rank(x), "int"), (x, "float")]
+            return [(key, kind)]
+        return [(self.d.float_rank(x), "int"), (key, "float")]
 
     def check_refs(self, e: Expr, n: int) -> None:
         match e:

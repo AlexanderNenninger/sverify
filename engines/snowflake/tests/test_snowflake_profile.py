@@ -97,9 +97,13 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "canon_key",
         "null_order",
         "sort on the keys",
     }
+    sort, keys = rows[("rel.sort", "zero_sign")], rows[("rel.keys", "zero_sign")]
+    assert sort["shim"] == keys["shim"] == "canon_key"
+    assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
         assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
     # No theorem covers the SQL the package's writer writes (ruling 554).
@@ -158,6 +162,27 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     t = _table()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+
+
+def test_a_sort_by_a_double_is_open() -> None:
+    """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
+    t = _table()
+    for key in ("x", ibis.desc("x")):
+        m = _meaning(t.order_by([key, "i"]).limit(1))
+        assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
+    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
+    assert "zero_sign" not in m.open, m
+
+
+@pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
+def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str]) -> None:
+    """The key has one zero (`canon_key`), so the route is taken even where the
+    postcondition tells `-0.0` from `0.0`, and it names the shim."""
+    expr = _table().select("i", "x").order_by(keys).limit(1)
+    for ensures in ([], [sv.equivalent()]):
+        route = routes.choose(sv.verify(expr, ensures=ensures), "snowflake")
+        assert not route.refused, route
+        assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
 
 
 def test_every_grouping_is_open_at_its_keys() -> None:
