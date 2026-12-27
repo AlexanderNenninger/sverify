@@ -380,7 +380,7 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
   `--serve` too, over the loaded engines. As commands they speak of sverify's own.
 - An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
-  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  tables use for a key of their own (`floor`, `group`, `polars_families`, any name ending in
   `_families`, `_renderings` or `_asks`) is refused.
 - A report's answers speak for sverify's engines, and for a loaded engine as well where the
   request's profile is that engine. No loaded engine changes what is said of the others (ruling
@@ -449,9 +449,3 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
 - Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
   file came from such a build (#5025).
-
-## Amendment, 2026-12-27: the lowering table's keys (#5020)
-
-- `--lowering-table` gives DuckDB's templates under `duckdb`, as every other engine's under its name. `on` is no
-  longer a key, so an engine may have that name. `floor`, the templates of a flooring division on every engine, is
-  one, so no engine may have it.
