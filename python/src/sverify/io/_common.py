@@ -426,6 +426,29 @@ def prune(
     return keep
 
 
+_WHERE_ADVICE = (
+    "a source tests each row once, as it arrives. Put the condition in the node's query, "
+    "which is computed on every refresh. A table built under this where lacks the rows it held "
+    "back: moving the condition computes the node again, and the refresh stops where the source "
+    "no longer has every stored row, then write the node to a new sink and keep the old table"
+)
+
+
+def refuse_row_dependent(where: str, source: str) -> None:
+    """Raise `ValueError` unless `where` is a fact about the row alone. A
+    source tests each change by itself, once, when it arrives: a condition
+    that reads the clock, a random value, a window, an aggregate or another
+    query gives another answer later, and a row filtered then is never
+    tested again, though the node is proved (#5740, ruling 565). The store of
+    the engine that reads the SQL decides (`Store.where_refusal`).
+
+    Raises:
+        EngineMissingError: That engine is not installed.
+    """
+    if (reason := sql_store().where_refusal(where)) is not None:
+        raise ValueError(f"the where of source {source!r} {reason}: {_WHERE_ADVICE}")
+
+
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (`Store.filter_rows`, of the
     engine whose SQL it is).
@@ -507,7 +530,7 @@ class Contract:
         table_ids: The id of every source table that has one (a Delta
             table's `metaData.id`), at its version in `sources`.
         fingerprints: What identifies every source that names its place
-            where it has no table id (a Flight server and table), by name.
+            where it has no table id (a server and table), by name.
     """
 
     node: str
@@ -523,9 +546,10 @@ class Contract:
     unique: list[list[str]]
     digests: dict[str, str] = field(default_factory=dict)
     """Content digest of each static table (`StaticSource`) the node read,
-    and of each source that cannot restore (`Source` without `restore`), at
-    its version in `sources`: their versions do not tell contents apart
-    across processes (#889, #965)."""
+    of each source that cannot restore (`Source` without `restore`), and of
+    each stored node whose sink cannot be read back, at its version in
+    `sources`: their versions do not tell contents apart across processes
+    (#889, #965, #6086)."""
     cursors: dict[str, Any] = field(default_factory=dict)
     """The cursor of each source the node read whose cursors last across
     processes (`sverify.io.Source.restore`), at its version in `sources`, as
@@ -537,7 +561,7 @@ class Contract:
     a state recorded from the old table is not one of the new table's."""
     fingerprints: dict[str, str] = field(default_factory=dict)
     """What identifies each source that names its place and has no table id
-    (`Source._fingerprint`: a Flight server and table). Two writers of one
+    (`Source._fingerprint`: a server and table). Two writers of one
     sink that read different sources under one name show it here; a record
     without it (written before it) names none."""
     conditions: dict[str, dict[str, str]] | None = None
@@ -659,7 +683,10 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
     read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
-    committed, and the sink keeps the other writer's state. A refresh tries
+    committed, and the sink keeps the other writer's state. Or another job
+    brought a stored node to other versions of its sources than the refresh
+    reads: no node that reads it was written. Nodes refreshed before either
+    are written, each at the refresh's versions. A refresh tries
     twice, reading the sink and the sources again, before it raises this, but
     once where the other state is another plan's. The next refresh writes this
     process's state, or skips if the sink already holds it."""
@@ -1033,6 +1060,27 @@ def rolled_back(source: object, version: int) -> bool:
     return isinstance(source, _TableSource) and source._gone(version)
 
 
+_FLIGHT = "flight:"
+"""What the fingerprint of a `FlightSource`, which 0.13 removed (#6062), began with."""
+
+
+def refuse_removed_flight(uri: str, committed: Contract, name: str, now: str | None) -> None:
+    """Refuse a source that isn't the Flight server which `committed` read under `name`
+    (`FlightSource`, removed in 0.13, #6062): its cursor holds the server's batch numbers,
+    which no other source reads. Run before a source restores from that cursor."""
+    if committed.fingerprints.get(name, "").startswith(_FLIGHT) and not (now or "").startswith(
+        _FLIGHT
+    ):
+        raise ValueError(
+            f"{uri} holds a state of `{committed.node}` computed from the source `{name}`, "
+            "a table of an Arrow Flight server that sverify 0.12 read with `FlightSource`, "
+            "and sverify no longer has it. Its cursor holds the server's batch numbers, "
+            f"which no other source reads. Write the node to a new sink to read `{name}` "
+            "with a source of your own (a subclass of `sverify.io.Source`), or copy "
+            "`sverify/io/flight.py` of 0.12 into your project to go on with this one."
+        )
+
+
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
     """Refuse a commit over a state computed from another source. Under one
     source name, the two records read different sources where
@@ -1053,6 +1101,7 @@ def check_same_sources(uri: str, committed: Contract, contract: Contract) -> Non
 
     for t in sorted(contract.sources.keys() & committed.sources.keys()):
         was, now = named(committed, t), named(contract, t)
+        refuse_removed_flight(uri, committed, t, contract.fingerprints.get(t))
         was_id, now_id = committed.table_ids.get(t), contract.table_ids.get(t)
         fingerprints = committed.fingerprints.get(t), contract.fingerprints.get(t)
         by_fingerprint = None not in fingerprints and fingerprints[0] != fingerprints[1]
@@ -1123,6 +1172,8 @@ class _TableSource(Pipeable, ABC):
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
+        if where is not None:
+            refuse_row_dependent(where, name)
         self.name, self.where = name, where
         self._given = where
         """The caller's `where`, without a view's implied predicate

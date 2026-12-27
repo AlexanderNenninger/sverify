@@ -603,9 +603,8 @@ class Source(Pipeable, ABC):
         """`table` after a batch of kind `"changes"`: `deletes` removed (one
         copy each) and `inserts` added. A delete that finds no row raises, so
         the deletes a pipeline gets are rows of the table the source holds
-        (`_vouches`). A source that knows the result without the work, such
-        as `FlightSource`, overrides it, and its docstring says how its
-        deletes are vouched for."""
+        (`_vouches`). A source that knows the result without the work
+        overrides it, and its docstring says how its deletes are vouched for."""
         change = pa.concat_tables([weighted(inserts, 1), weighted(deletes, -1)])
         return _apply_change(table, change, self.name)
 
@@ -839,12 +838,17 @@ class Source(Pipeable, ABC):
         )
         return True
 
-    def _above(self, version: int, *, keeps: bool = False) -> None:
+    def _number(self) -> int | None:
+        """The version read last, without a look for new rows (`latest`)."""
+        return None if self._state is None else self._state.version
+
+    def _above(self, version: int, *, keeps: bool = False) -> int:
         """Number the table read so far `version + 1`, if it is not above. The
         versions before it are then an earlier process's, unless it `keeps`
         them: this process read them, and only the number moves on (`_align`)."""
         assert self._state is not None
         self._state = _numbered(self._state, version, keeps=keeps)
+        return self._state.version
 
     def _restored(self, version: int, cursor: Any) -> _State | None:
         """The state at `version` from `restore(cursor)`, or None."""

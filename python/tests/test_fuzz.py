@@ -12,14 +12,17 @@ import math
 from types import SimpleNamespace
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify import routes, verify
 from sverify._stops import INFINITE, route_line
+from sverify.errors import PreconditionError, UnsupportedError
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
+from sverify_polars import expr as polars_expr
 
 # The same examples on every run, so that CI is not flaky; `poe fuzz-queries` explores.
 CHEAP = settings(
@@ -103,6 +106,112 @@ def test_the_cases_reach_chained_joins_and_wide_tables():
 
     draw()
     assert {"chain", "wide"} <= seen
+
+
+def test_the_cases_reach_a_sum_of_an_earlier_steps_constant():
+    """#6053: nothing read a column that an earlier step had computed."""
+    seen = set()
+
+    @settings(max_examples=1000, derandomize=True, database=None, deadline=None)
+    @given(q=fuzz.queries())
+    def draw(q):
+        first = q.sql.partition(" FROM ")
+        seen.update(k for k in ("SUM(z", "UNION ALL SELECT q.", "CROSS JOIN") if k in q.sql)
+        seen.add("two" if "z1" in q.sql and first[2].count("AS q) AS q") else "")
+
+    draw()
+    assert {"SUM(z", "UNION ALL SELECT q.", "CROSS JOIN", "two"} <= seen
+
+
+STEPPED = Query(
+    "SELECT SUM(z0) AS c0 FROM (SELECT q.k, 1.5::DOUBLE AS z0 FROM u AS q) AS q",
+    {"c0": fuzz.DOUBLE},
+)
+
+
+def test_a_wrong_run_under_the_default_semantics_is_a_finding(monkeypatch):
+    """#6056: a proved plan gave 4 for 4.5. The other oracles verify with DuckDB's semantics,
+    which writes the sum otherwise."""
+    rows = {"u": [(1, "a"), (2, "b"), (3, None)]}
+    rounded = SimpleNamespace(run=lambda *a, **k: pa.table({"c0": [4]}))
+    monkeypatch.setattr(fuzz, "portable_report", lambda sql: rounded)
+    findings = check(STEPPED, rows)
+    assert {f.oracle for f in findings} == {f"portable:{e}" for e in fuzz.ENGINES}
+
+
+@pytest.mark.parametrize(
+    ("sql", "error"),
+    [
+        ("SUM(d)", RuntimeError("Invalid Input Error: sverify: domain error: -inf")),
+        ("0.0::DOUBLE % 0.0::DOUBLE", RuntimeError("sverify: division by zero: 0.0")),
+        ("SUM(i)", RuntimeError("sverify: integer overflow in SUM: 1")),
+        ("d + d", polars_expr.InfiniteResult("add")),
+        ("i + 1", PreconditionError("1 row(s) of t violate it", source="t")),
+        ("SUM(i)", PreconditionError("the batch breaks an assumed precondition")),
+    ],
+)
+def test_a_raise_that_the_report_lists_is_not_a_finding(sql, error):
+    s = fuzz.Session({"t": [(2**63 - 1, None, None, None, None, None)], "u": []})
+    report = verify(f"SELECT {sql} AS c0 FROM t AS q", tables=fuzz.SCHEMAS)
+    assert fuzz.report_explains(s, report, error)
+
+
+def test_a_raise_that_the_report_does_not_list_is_a_finding(monkeypatch):
+    """A check that fires for no reason, by DuckDB's tag, Polars's class or a precondition."""
+    s = fuzz.Session({"t": [(1, None, None, None, None, None)], "u": []})
+    typed = polars_expr.IntegerOverflow("sum")
+    tag = RuntimeError("sverify: overflow in integer arithmetic")
+    source = PreconditionError("1 row(s) of t violate it", source="t")
+    raises = [tag, typed, source, PreconditionError("breaks an assumed precondition")]
+
+    def explained(sql):
+        return [fuzz.report_explains(s, verify(sql, tables=fuzz.SCHEMAS), e) for e in raises]
+
+    assert explained("SELECT i AS c0 FROM t AS q") == [False] * 4
+    # The rows meet the bound that the second report infers on `t`.
+    assert explained("SELECT i + 1 AS c0 FROM t AS q") == [False] * 4
+
+    def run(*args, **kwargs):
+        raise tag
+
+    alarm = SimpleNamespace(run=run, issues=[], assumed=[], needs=[])
+    monkeypatch.setattr(fuzz, "portable_report", lambda sql: alarm)
+    q = Query("SELECT i AS c0 FROM t AS q", {"c0": fuzz.INT})
+    assert {f.oracle for f in check(q, s.tables)} == {f"portable:{e}" for e in fuzz.ENGINES}
+
+
+@pytest.mark.parametrize(
+    ("column", "source", "slack"),
+    [
+        ("i", "t AS q", {}),
+        ("z0", "(SELECT q.*, (q.i * q.j) AS z0 FROM t AS q) AS q", {0: 5 * 2.0**9}),
+        ("z0", "(SELECT 9223372036854775807 AS z0 FROM t AS q) AS q", {0: 5 * 2.0**10}),
+        ("z", "(SELECT i * j AS z FROM t UNION ALL SELECT 0 FROM t) AS q", {0: 9 * 2.0**9}),
+        ("z0", "(SELECT 1e300 AS z0 FROM t AS q) AS q", {}),
+    ],
+)
+def test_a_portable_mean_is_rounded_only_beyond_the_doubles_integers(column, source, slack):
+    """It adds the integers as doubles, exactly while the sum stays below 2**53 (D35, #1608).
+    A step computes larger ones than the tables hold."""
+    top, low = 2**31 - 1, -(2**31)
+    pairs = [(top, low), (top, low), (top, top), (low, low)]
+    rows = {"t": [(i, j, None, None, None, None) for i, j in pairs]}
+    query = Query(f"SELECT AVG({column}) AS c0 FROM {source}", {"c0": fuzz.DOUBLE})
+    assert fuzz.average_slack(fuzz.Session(rows).con, query.sql) == slack
+    assert check(query, rows) == []
+
+
+def test_a_listed_overflow_is_no_finding_where_the_writer_refuses_the_plan():
+    """The report lists the sum's check, but `EXCEPT` beside a decimal isn't written (#2508)."""
+    query = Query(
+        "SELECT SUM(x) AS c0 FROM (SELECT q.x, 1.25 AS z FROM"
+        " (SELECT i AS x FROM t EXCEPT SELECT k AS x FROM u) AS q) AS q",
+        {"c0": fuzz.INT},
+    )
+    rows = {"t": [(x, None, None, None, None, None) for x in (2**63 - 1, 2**62)]}
+    with pytest.raises(UnsupportedError, match="#27"):
+        fuzz.written_plan(fuzz.Session(rows).plan(query.sql))
+    assert check(query, rows) == []
 
 
 def test_proved_postconditions_are_checked_on_the_output():

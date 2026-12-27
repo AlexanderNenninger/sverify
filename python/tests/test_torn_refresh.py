@@ -8,18 +8,28 @@ import shutil
 import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
+from pathlib import Path
+from types import CodeType
 from typing import Any
 
+import ibis
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import incremental
+from _interrupts import interrupted
+from sverify import engine, incremental
+from sverify._quarantine import row_failures
+from sverify._scan import Scan
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
+from sverify.incremental import content_digest
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, _sink, from_query
 from sverify.nodes import SinkKept
+from sverify.report import violating_rows, violations
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -416,6 +426,21 @@ def test_a_sink_stopped_in_its_commit_hands_on_every_row(monkeypatch, engine, la
     assert nth > 30
 
 
+def test_rows_kept_in_memory_never_have_the_digest_of_others():
+    """An interrupt in `put` left the new rows with the old ones' digest, so a
+    job took them for the rows its sink has (#6086)."""
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        kept = _sink._Kept("m")
+        kept.put(kv([(1, 10)]), None, at=None)  # type: ignore[arg-type]
+        assert kept.digest is not None
+        put = partial(kept.put, kv([(1, 11)]), None, at=None)  # type: ignore[arg-type]
+        stopped = lines_of({"put"}, nth, put, module=_sink)
+        assert kept.digest == content_digest(kept._table()), nth
+    assert nth > 3
+
+
 def _queried(db: list[tuple[int, int]]) -> Any:
     def fetch(since: int | None) -> pa.Table:
         return kv([r for r in db if since is None or r[1] > since])
@@ -454,3 +479,154 @@ def test_a_step_on_a_change_log_leaves_the_one_before():
     assert (three.entries, three.floor) == ([(2, "b"), (3, "c")], 1)
     assert (three.emptied(4).entries, three.emptied(4).floor) == ([], 4)
     assert three.emptied(4).readers is log.readers
+
+
+def _held(con: sv.Connection, name: str) -> list[int]:
+    """The column `v` of table `name`, read through Ibis from the engine."""
+    return sorted(con.table(name).execute()["v"])
+
+
+@pytest.mark.parametrize("old, new", [("rows", "files"), ("files", "rows"), ("files", "files")])
+def test_an_interrupted_put_leaves_one_of_the_two_tables(tmp_path, old, new):
+    """The connection dropped the table before it held the new one, so an
+    interrupt between the two lost it and every retry failed (#6151)."""
+    duckdb_engine = pytest.importorskip("sverify_duckdb.engine")
+    duckdb_scan = pytest.importorskip("sverify_duckdb.scan")
+
+    def table(kind: str, v: int) -> Any:
+        if kind == "rows":
+            return kv([(1, v)])
+        path = tmp_path / f"{v}.parquet"
+        pq.write_table(kv([(1, v)]), path)
+        return Scan(files=(str(path),), schema=kv([]).schema)
+
+    names = {"put", "_replace", "drop", "_attach", "attach_scan"}
+    for module in (engine, duckdb_engine, *([duckdb_scan] if "files" in (old, new) else [])):
+        nth, stopped = 0, True
+        while stopped:
+            nth += 1
+            con = sv.connect("duckdb")
+            con.put("t", table(old, 1))
+            assert _held(con, "t") == [1]
+            stopped = lines_of(names, nth, partial(con.put, "t", table(new, 2)), module=module)
+            assert _held(con, "t") in ([1], [2]), (module, nth)
+            for again in (table(new, 3), table(old, 4)):
+                con.put("t", again)
+            assert _held(con, "t") == [4], (module, nth)
+        assert nth > 2
+
+
+class _Stops:
+    """A DuckDB connection whose queries are interrupted before `fetchall`."""
+
+    def __init__(self, db: Any):
+        self.db, self.results = db, []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.db, name)
+
+    def _query(self, run: Callable[..., Any], *args: Any) -> Any:
+        self.results.append(run(*args))
+        return self
+
+    def sql(self, *args: Any) -> Any:
+        return self._query(self.db.sql, *args)
+
+    def execute(self, *args: Any) -> Any:
+        return self._query(self.db.execute, *args)
+
+    def fetchall(self) -> None:
+        raise KeyboardInterrupt
+
+
+def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
+    """Its open result made DuckDB refuse every later `register` (#6151)."""
+    duckdb = pytest.importorskip("duckdb")
+    from sverify_duckdb.engine import _check_calendar
+    from sverify_duckdb.scan import scan_sql
+
+    path = tmp_path / "t.parquet"
+    pq.write_table(kv([(1, 1)]), path)
+    db = duckdb.connect()
+    db.execute("CREATE TABLE days AS SELECT DATE '2026-01-01' AS d")
+    scan = Scan(files=(str(path),), schema=kv([]).schema)
+    for query in (
+        lambda c: scan_sql(scan, c, "", ""),
+        lambda c: _check_calendar(c, "days", [("d", "dates")]),
+    ):
+        with pytest.raises(KeyboardInterrupt):
+            query(_Stops(db))
+        db.register("next", kv([(1, 1)]))
+        db.unregister("next")
+
+
+def in_sverify(*names: str) -> Callable[[CodeType], bool]:
+    """Whether a code object is one of sverify's functions `names`."""
+    # The package's folder: the checkout can lie in a folder named sverify too.
+    return lambda code: (
+        code.co_name in names and Path(code.co_filename).parent.name.startswith("sverify")
+    )
+
+
+@pytest.mark.parametrize("check", ["row_failures", "violations", "violating_rows"])
+def test_an_interrupted_text_condition_leaves_the_connection_free(check):
+    """Its query runs on the job's own connection, or for `violations` on that
+    of a table's own Ibis backend. The user saw DuckDB's error in place of
+    their Ctrl-C, and every later `register` failed (#6151)."""
+    pytest.importorskip("duckdb")
+    rows = kv([(1, 1), (2, -1)])
+    con = sv.connect("duckdb")
+    con.put("t", rows)
+    own = ibis.duckdb.connect()
+    own.con.register("t", rows)
+    backend, run = {
+        "row_failures": (con._ibis, lambda: row_failures(con, rows, ["v > 0"])),
+        "violations": (own, lambda: violations(own.table("t"), "v > 0")),
+        "violating_rows": (con._ibis, lambda: violating_rows(con.table("t"), "v > 0")),
+    }[check]
+    ours = in_sverify(check, "read_raw", "raw_rows", "read", "<lambda>")
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        stopped = interrupted(nth, run, ours)
+        backend.con.register("next", rows)
+        backend.con.unregister("next")
+        assert run(), nth
+    assert nth > 10
+
+
+def test_a_failed_text_condition_shows_the_error_of_a_backend_without_a_con():
+    """Ibis's BigQuery and PySpark backends have none."""
+
+    class Backend:
+        def raw_sql(self, sql: str) -> Any:
+            raise ValueError(f"no such column: {sql}")
+
+    with pytest.raises(ValueError, match="no such column: v > 0"):
+        engine.read_raw(Backend(), "v > 0", list)
+
+
+def test_an_interrupted_first_ibis_query_leaves_no_table_out(tmp_path):
+    """A connection for another engine makes its Ibis backend on first need.
+    Stopped among the tables, it left the others out until each was put again."""
+    pytest.importorskip("duckdb")
+    from sverify_duckdb.engine import IbisTables
+
+    path = str(tmp_path / "t.parquet")
+    rows = kv([(1, 1), (2, -1)])
+    pq.write_table(rows, path)
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        tables = IbisTables()
+        # As a table of files put before the backend was needed.
+        tables._tables = {"a": rows, "files": Scan((path,), rows.schema), "b": rows}
+        stopped = interrupted(
+            nth, partial(getattr, tables, "backend"), in_sverify("backend", "_attach")
+        )
+        for name in ("a", "files", "b"):
+            assert tables.backend.raw_sql(f"SELECT count(*) FROM {name}").fetchall() == [(2,)], nth
+            tables.drop(name)
+            tables.put(name, rows)
+        assert tables.backend.table("files").count().to_pyarrow().as_py() == 2
+    assert nth > 5

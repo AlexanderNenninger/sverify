@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import json
 import math
+import operator
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Context, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -1668,6 +1669,48 @@ class Inferred(str):
         m = re.fullmatch(re.escape(col) + r" (>=|<=|<>|<|>) (.+)", rest)
         return (m[1], m[2]) if m else (None, None)
 
+    def over(self, table: ir.Table) -> ir.BooleanValue | None:
+        """The bound as an Ibis expression over `table`, so that `verify` reads
+        its own bounds without a SQL reader (#3396). It holds of the
+        rows the SQL holds of, and gives its plan but for a constant's declared
+        type (decimals, `float32`), the cast to microseconds that SQL adds to a
+        coarser timestamp, and `decimal(38, 38)`, which SQL compares as doubles
+        and Ibis exactly. None where it is not of `parts`' form."""
+        op, value = self.parts()
+        if op is None or self.column is None:
+            return None
+        col: Any = table[self.column]
+        if value is None:
+            return col.notnull()
+        holds = _COMPARE[op](col, _constant(value, col.type()))
+        return col.isnull() | holds if " IS NULL OR " in self else holds
+
+
+_COMPARE = {
+    ">=": operator.ge,
+    "<=": operator.le,
+    "<>": operator.ne,
+    "<": operator.lt,
+    ">": operator.gt,
+}
+
+
+def _constant(text: str, dtype: dt.DataType) -> Any:
+    """The SQL constant of an inferred bound on a column of `dtype`
+    (`Inferred.parts`) as Ibis takes it."""
+    own = dtype.copy(nullable=False)
+    if m := re.fullmatch(r"(TIMESTAMP|DATE) '(.+)'", text):
+        if isinstance(own, dt.Timestamp) and own.scale == 9:
+            own = own.copy(scale=6)  # no literal has nanoseconds (#2318)
+        read = datetime if m[1] == "TIMESTAMP" else date
+        return ibis.literal(read.fromisoformat(m[2]), type=own)
+    if dtype.is_integer():
+        return ibis.literal(int(text), type=own)
+    if dtype.is_floating():
+        return float(text)
+    m = re.fullmatch(r"CAST\('(.+)' AS DECIMAL\(38, 0\)\)", text)
+    return Decimal(m[1] if m else text)
+
 
 def range_conditions(ranges: Mapping[str, tuple[int, int]]) -> list[Condition]:
     """That each column lies in its range or is NULL."""
@@ -1734,8 +1777,10 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
-        if isinstance(cond, Frozen):  # what the function stated when it was read
-            key: Hashable = ("frozen", cond.expr.op())
+        if isinstance(cond, Frozen) and cond.fn is cond.expr:  # it states what it did unfrozen
+            key: Hashable = ("expr", cond.expr.op())
+        elif isinstance(cond, Frozen):  # what the function stated when it was read
+            key = ("frozen", cond.expr.op())
         elif isinstance(cond, Deferred):
             # A resolver's literals compare by Python's equality, where 2**53
             # equals 2.0**53 and True equals 1; its text keeps their types, which
@@ -1818,15 +1863,15 @@ def show_duration(d: timedelta) -> str:
 
 @dataclass(frozen=True, eq=False)
 class Frozen:
-    """A function or positional condition as `verify` read it (#4325,
-    #4641): its value over the table's full declared schema. A later check of
+    """A condition that a table is needed to read, as `verify` read it (#4325,
+    #4641, #6214): its value over the table's full declared schema. A later check of
     a report states the condition that was proved, whatever the function
     would read by then (state it captured, a module it reads), and names
     columns, never positions, so no pruning moves what it reads. Its label is
     the condition's."""
 
-    fn: Callable[[ir.Table], Any]
-    """The function as `requires` gave it."""
+    fn: Condition
+    """The condition as `requires` gave it."""
     expr: ir.BooleanValue
     """Its value over `rel`."""
     rel: ops.Relation
@@ -1839,20 +1884,29 @@ class Frozen:
         return self.expr.op().replace({self.rel: table.op()}).to_expr()  # pyrefly: ignore[missing-attribute]
 
 
-def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
+def freeze(cond: Condition, schema: ibis.Schema | None, name: str | None) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function of the user's (`_reads_state`) or reads a column by its position
-    (`_by_position`), and an `sv.approx` of one with the function frozen, so
-    a later check reads what `verify` proved; any other condition as it is.
+    function of the user's (`_reads_state`), reads a column by its position
+    (`_by_position`) or is written on the table itself (`t.b > 0`), and an
+    `sv.approx` of one with the function frozen, so a later check reads what
+    `verify` proved; any other condition as it is. The proof's table is
+    another than the declared one: without the columns no plan reads, and with
+    the types Arrow gives back (#6214). `name` is None for a result: a
+    postcondition written on a table states nothing of the result.
     `schema` is the table's full declared one: bound before pruning, `_[2]`
     names the column it means (#4641, F1). A function that raises over the
     schema stays as it is: verify reports it."""
     if isinstance(cond, Approx):
         inner = freeze(cond.cond, schema, name)
         return cond if inner is cond.cond else replace(cond, cond=inner)
-    if schema is None or not (_reads_state(cond) or _by_position(cond, schema)):
+    if schema is None:
         return cond
-    rel = ibis.table(schema, name=name)
+    if isinstance(cond, ir.BooleanValue):
+        own = None if name is None else _own_table(cond, schema, name)
+        return cond if own is None else Frozen(cond, cond, own)
+    if not (_reads_state(cond) or _by_position(cond, schema)):
+        return cond
+    rel = ibis.table(schema, name=name or "t")
     try:
         expr = resolve(cond, rel)
     except Exception:  # noqa: BLE001 - verify reports the condition's own error
@@ -1860,6 +1914,24 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _own_table(cond: ir.Value, schema: ibis.Schema, name: str) -> ops.Relation | None:
+    """The one table `cond` reads, unbound or of a connection, where it is the table `name` of
+    `schema`; None where `cond` reads another, or several."""
+    match list(set(cond.op().find(ops.Relation))):  # pyrefly: ignore[missing-attribute]
+        case [ops.UnboundTable() | ops.DatabaseTable() as rel]:
+            same = rel.name == name and _micros(rel.schema) == _micros(schema)
+            return rel if same else None
+    return None
+
+
+def _micros(schema: ibis.Schema) -> dict[str, dt.DataType]:
+    """The columns of `schema`, a `timestamp` as the `timestamp(6)` it means."""
+    return {
+        c: t.copy(scale=6) if isinstance(t, dt.Timestamp) and t.scale is None else t
+        for c, t in schema.items()
+    }
 
 
 def _by_position(cond: Any, schema: ibis.Schema) -> bool:

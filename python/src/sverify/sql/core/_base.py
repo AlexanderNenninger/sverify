@@ -1073,9 +1073,9 @@ class Dialect:
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
-        measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the portable profile's value
-        (`momentNum_shift`)."""
+        measure's argument over the group `partition` (its keys as `canon_key`
+        writes them), or None for `x` itself. A shift by a constant per group keeps the
+        portable profile's value (`momentNum_shift`)."""
         return None
 
     def keeps_nulls(self, fn: str) -> bool:
@@ -1234,6 +1234,23 @@ class Dialect:
         if isinstance(kind, Lst) and not self.list_sort_keys:
             raise self.not_written("sort keys with lists", "#3004")
         return f"{expr} {'DESC' if desc else 'ASC'} NULLS {'FIRST' if nulls_first else 'LAST'}"
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        """The key `expr`, a value of `kind`, in the form in which values the reference
+        holds equal are one, for an engine that tells some apart where it sorts or
+        partitions rows (Snowflake: `-0.0` and `0.0`).
+
+        The writer calls it on each column a window, a deduplication, the first row
+        per value of a DISTINCT measure or a shift by the group's mean (`stat_input`)
+        partitions by, and on the value key of a sort; the NaN rank reads `expr`.
+        Group keys, join keys and comparisons don't pass through it, and only the key
+        is rewritten: the column a query returns stays raw.
+
+        An override's result is equal to `expr` wherever the reference holds two
+        values apart, keeps their order, and is NULL exactly when `expr` is. An engine
+        package outside this repository that relies on it needs a sverify that calls it
+        (0.13 on)."""
+        return expr
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         parts = []
@@ -1862,7 +1879,11 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            return lean_kinds(xs[0])
+            # The first input that knows the column's kind: a `NULL` has none (#6190).
+            return [
+                next((k for k in ks if k != "other"), "other")
+                for ks in zip(*map(lean_kinds, xs), strict=True)
+            ]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
@@ -2113,8 +2134,6 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
                 return "interval"
             return ka if ka in ("time", "interval") or kb is None else kb
         case Bin(op="mul" | "greatest" | "least", left=a, right=b):
-            if e.op != "mul" and _only_null(a):
-                a, b = b, a
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
@@ -2125,32 +2144,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
-            if _only_null(t):
-                t, o = o, t
             kt = expr_kind(t, cols)
-            if _only_null(o):
-                return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
-
-
-def _nulls_at(e: Expr, k: Kind) -> Expr:
-    """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
-    if isinstance(e, If):
-        return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
-    if isinstance(e, Bin):
-        return replace(e, left=_nulls_at(e.left, k), right=_nulls_at(e.right, k))
-    return Lit(None, k)
-
-
-def _only_null(e: Expr) -> bool:
-    """A `NULL` constant, or a `CASE`, `greatest` or `least` of nothing else. Its kind says little:
-    the checker writes a `NULL` without a type as an integer, so beside another operand it has that
-    one's (#5504)."""
-    if isinstance(e, If):
-        return _only_null(e.then) and _only_null(e.orelse)
-    if isinstance(e, Bin) and e.op in ("greatest", "least"):
-        return _only_null(e.left) and _only_null(e.right)
-    return isinstance(e, Lit) and e.value is None
 
 
 # --------------------------------------------------------------------------
@@ -6067,7 +6062,8 @@ class _Writer:
                     column_of[x] = c
                     items.append(f"{x} AS {c}")
                 if ms.fn in VAR_FNS and not ms.distinct:
-                    shifted = d.stat_input(x, g_sql)
+                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                    shifted = d.stat_input(x, part)
                     if shifted is not None:
                         t_cols[j] = d.quote(f"t{j}")
                         items.append(f"{shifted} AS {t_cols[j]}")
@@ -6133,8 +6129,10 @@ class _Writer:
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
                 if not ms.distinct or native(ms):
                     continue
-                part = [*keys, col(c)]
-                order = [self.asc(self.ordinal(b))] if needs else part
+                raw = [*keys, col(c)]
+                part_kinds = [*g_kinds, expr_kind(ms.arg, ks)]
+                part = [d.canon_key(x, k) for x, k in zip(raw, part_kinds, strict=True)]
+                order = [self.asc(self.ordinal(b))] if needs else raw
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
                 value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
                 items.append(f"{value} AS {dc}")
@@ -6520,7 +6518,8 @@ class _Writer:
                 "GROUP BY " + ", ".join(keys),
             )
         first = d.quote("first")
-        over = d.over(keys, [self.asc(self.ordinal(a))])
+        part = [d.canon_key(x, k) for x, k in zip(keys, ks, strict=True)]
+        over = d.over(part, [self.asc(self.ordinal(a))])
         items = self.passthrough(a, n, True) + [f"{d.row_number(over)} AS {first}"]
         b = self.alias()
         return self.select(
@@ -6555,7 +6554,7 @@ class _Writer:
 
         def order() -> tuple[list[str], list[str], list[str]]:
             """The partition, the sort keys (the peers) and the keys the node orders by."""
-            partition = [col(p) for p in part]
+            partition = [d.canon_key(col(p), ks[p]) for p in part]
             peers: list[str] = []
             for k in sort:
                 for x, kind in self.sort_exprs(col(k.col), ks[k.col]):
@@ -6860,9 +6859,10 @@ class _Writer:
     def sort_exprs(self, x: str, kind: Kind | None) -> list[tuple[str, Kind | None]]:
         """Expressions (and their kinds) that sort like `Value.le` on a column,
         NULL exactly when the value is NULL."""
+        key = self.d.canon_key(x, kind)
         if kind != "float" or self.d.nan_orders:
-            return [(x, kind)]
-        return [(self.d.float_rank(x), "int"), (x, "float")]
+            return [(key, kind)]
+        return [(self.d.float_rank(x), "int"), (key, "float")]
 
     def check_refs(self, e: Expr, n: int) -> None:
         match e:
@@ -7140,8 +7140,6 @@ class _Writer:
             case Bin(op="greatest" | "least" as op, left=a, right=b):
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
-                if k := kind(e):
-                    a, b = (_nulls_at(x, k) if _only_null(x) else x for x in (a, b))
                 ka, kb = kind(a), kind(b)
                 k = ka or kb
                 d.require_ordered(k)
@@ -7177,7 +7175,6 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
-                t, o = (_nulls_at(x, k) if k and _only_null(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:

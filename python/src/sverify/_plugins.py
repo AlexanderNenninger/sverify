@@ -455,6 +455,27 @@ class Store[S](ABC):
         Default: None."""
         return None
 
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        """Raises `sverify.errors.UnsupportedError` for a plan that this engine
+        can run and can't maintain: the engine may compute a row with other bits
+        in a refresh of a few rows than in a run over all of them, and the
+        refresh then can't take the stored row back. The message names the
+        engine fact and the ways on.
+
+        `plan` (Substrait JSON, parsed) is the one the view is maintained from, as
+        sverify holds it, or the check of a precondition that sets rows
+        aside. Sverify asks wherever a view's state is about to be kept on the
+        engine, before the view writes anything: when the view is made if the
+        engine is known then, else at its first refresh, also for a view that an
+        earlier release stored.
+
+        The answer depends on the plan alone, never on the installed engine's
+        version, a session or data. A plan the engine can't run at all is
+        `Runner.refuse_plan`'s or `EnginePlugin.refuses`'s to refuse. Default:
+        no plan is refused."""
+        return None
+
     def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
         """`error` as a `sverify.errors.MemoryLimitError` where it is this
         store's own engine running out of its memory limit, else None. `stage`
@@ -467,7 +488,8 @@ class Store[S](ABC):
         each as often as it occurs, in no order. A source whose cursors don't
         last is recognised by it after a restart, so equal digests of different
         contents would keep a wrong result: only a hash collision may give
-        them. The same contents may give another digest under another version of
+        them. A NULL list differs from an empty one, and a NULL struct from
+        one of NULLs. The same contents may give another digest under another version of
         the engine, and the source then reads as changed. None where the engine
         can't hash the table, and sverify computes a slower digest itself.
         Sverify asks only the store of the engine that reads its SQL, DuckDB's:
@@ -481,6 +503,21 @@ class Store[S](ABC):
         reads that SQL, DuckDB's. A store that can't give that meaning returns
         None and never reads the text as its own SQL. Default: None."""
         return None
+
+    def where_refusal(self, where: str) -> str | None:
+        """Why a source's `where` is not a fact about the row alone, as the
+        rest of a sentence ("reads now, the clock or the connection"), or None
+        where `where` is. A source tests each row once, as it arrives, so a
+        condition that reads the clock, a random value, a window, an aggregate
+        or another query would lose rows under a proved node (#5740). The text
+        is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store
+        of the engine that reads that SQL, DuckDB's. None only where the text is
+        one expression, every part of which depends on the row alone; the answer
+        depends on the text and the engine's built-in catalogue, never on a
+        table, a session's own macros or data, and a `where` it accepts is one
+        `filter_rows` answers. Default: a reason, since a store that doesn't
+        read the text knows nothing about it."""
+        return "is read by no installed engine, which cannot say it depends on the row alone"
 
     def in_place(self, state: object) -> bool:
         """Whether `apply` may change `state` in place: a table this store holds
@@ -739,7 +776,9 @@ class EnginePlugin:
     plan's rows depend on one, since nothing bounds the engine's doubles."""
     dialect: Callable[[], Any] | None = None
     """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
-    `Report.to_sql` write for the engine, on first use. The dialect also
+    `Report.to_sql` write for the engine, on first use, with the engine's name:
+    an engine that writes another's SQL gives
+    `dataclasses.replace(dialect, name=...)`. The dialect also
     says whether the engine keeps a result's row order (`Dialect.rows`),
     which context functions it writes natively (`Dialect.context_native`),
     and which plans its writer refuses (`Dialect.refuse_plan`), where a
@@ -950,6 +989,7 @@ def _changed() -> None:
     plugins.cache_clear()
     for refresh in _ON_CHANGE:
         refresh()
+    plugins()  # a record it can't use is reported here, where it is registered
 
 
 def _builtin(ep: Any) -> bool:
@@ -1503,6 +1543,47 @@ def find(engine: Any) -> EnginePlugin | None:
     return found[0]
 
 
+def need(engine: Any) -> EnginePlugin | None:
+    """`find` for a call whose result depends on what the package of the
+    engine it names says (ruling 583, P1). None for the portable semantics,
+    which are no engine's, and for a session no installed engine recognises.
+
+    Raises:
+        EngineMissingError: No installed package registers the engine: the
+            call would otherwise go on with a default for what the package
+            says, such as a refusal, a setting or how `//` rounds.
+        PluginConflictError: As `find`.
+    """
+    if engine == "portable":
+        return None
+    plugin = find(engine)
+    if plugin is None and isinstance(engine, str):
+        raise not_installed(engine) or EngineMissingError(
+            f"no installed package registers the engine {engine!r}: install the one that does"
+        )
+    return plugin
+
+
+def writes(plugin: EnginePlugin) -> Any:
+    """The `Dialect` `plugin`'s SQL is written in (`EnginePlugin.dialect`), or
+    None where it writes none.
+
+    Raises:
+        PluginConflictError: The dialect is named as another engine. Its name
+            says whose settings, versions and lowering a plan written in it
+            takes, so they would be that engine's (#6025).
+    """
+    if plugin.dialect is None:
+        return None
+    dialect = plugin.dialect()
+    if dialect.name != plugin.engine:
+        raise PluginConflictError(
+            f"the engine {plugin.engine!r} writes SQL in a dialect named {dialect.name!r}: name "
+            f"it as the engine, with dataclasses.replace(dialect, name={plugin.engine!r})"
+        )
+    return dialect
+
+
 #: What a sink records about the engine and the release that wrote a state
 #: (`Contract.engine` …); a record without them reads as unknown.
 RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
@@ -1605,14 +1686,23 @@ def checker() -> tuple[Path, str] | None:
 def check_declared_types(expr: Any) -> None:
     """Refuse the base tables of Ibis expression `expr` whose backend's
     engine declares a type sverify does not model (`refuse_declared_types`).
-    Tables of sverify's own connection are Arrow and are not asked."""
+    Tables of sverify's own connection are Arrow and are not asked.
+
+    Raises:
+        EngineMissingError: The backend is one of sverify's engines whose
+            package is not installed, so nothing says which types it declares.
+        UnsupportedError: The engine declares such a type.
+    """
     import ibis.expr.operations as ops
 
     for op in expr.op().find(ops.DatabaseTable):
         backend = getattr(op, "source", None)
         if backend is None or hasattr(backend, "_sverify_connection"):
             continue
-        plugin = plugins().get(str(getattr(backend, "name", "")).lower())
+        name = str(getattr(backend, "name", "")).lower()
+        plugin = find(name)
+        if plugin is None and (missing := not_installed(name)) is not None:
+            raise missing
         runner = plugin.runner if plugin is not None else None
         if runner is not None and runner.refuse_declared_types is not None:
             runner.refuse_declared_types(backend, op)

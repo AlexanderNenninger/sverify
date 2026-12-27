@@ -131,7 +131,7 @@ def test_dialect_and_semantics_are_svs(tmp_path, capsys) -> None:
     q, s = _files(tmp_path, "SELECT id FROM orders")
     assert _run(capsys, "check", q, "--schema", s, "--dialect", "duckdb")[0] == 0
     assert _run(capsys, "check", q, "--schema", s, "--semantics", "duckdb")[0] == 0
-    assert _run(capsys, "check", q, "--schema", s, "--dialect", "snowflake")[0] == 2
+    assert _run(capsys, "check", q, "--schema", s, "--dialect", "bigquery")[0] == 2
 
 
 def test_the_sql_flags_are_refused_for_a_python_file(tmp_path, capsys) -> None:
@@ -167,12 +167,15 @@ def test_each_dialect_verifies_the_query_as_its_own(tmp_path, capsys, dialect: s
     # A double-quoted name is a column in DuckDB's SQL and a string in Spark's
     # (#3129): Spark's lift reads the string, and refuses its cast by name.
     # T-SQL's lift reads no CAST yet (#3016), and refuses it by name.
+    # In Snowflake's an unquoted name is upper case, so `"amount"` is another name (#3262).
     q, s = _files(tmp_path, 'SELECT id, CAST("amount" AS BIGINT) AS n FROM orders')
     code, out = _run(capsys, "check", q, "--schema", s, "--dialect", dialect)
     if dialect == "spark":
         assert code == 3 and "CAST('amount' AS BIGINT)" in out
     elif dialect == "tsql":
         assert code == 3 and "CAST([amount] AS BIGINT)" in out and "3016" in out
+    elif dialect == "snowflake":
+        assert code == 3 and "differ only in case" in out
     else:
         assert code == 0 and "proved" in out
 

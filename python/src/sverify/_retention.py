@@ -35,14 +35,14 @@ import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 from ibis.common.graph import Node
 
-from sverify._unsupported import SverifyError
+from sverify._unsupported import SverifyError, SverifyWarning
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets` are called from here by incremental)
     WEIGHT,
     _call,
@@ -56,6 +56,11 @@ from sverify._weighted import (  # noqa: F401  (`after`, `buckets` are called fr
 from sverify.conditions import ArrivesWithin, TableCondition, label, show_duration
 from sverify.plan_json import INSTANT_NOTE, is_utc
 from sverify.report import Condition
+
+if TYPE_CHECKING:
+    from sverify.incremental import IncrementalView
+    from sverify.io._common import Contract
+    from sverify.io._sink import Sink
 
 # `date_trunc` to these units is a bucket from 1970-01-01 (`Retention.trunc_eq_bucket`).
 _UNITS = {
@@ -356,7 +361,10 @@ warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kep
 class SinkKept(SverifyError, ValueError):
     """A refresh would replace a sink that may hold the only copy of its rows,
     and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
+    so that `sverify refresh` shows it; `rows` has some of them,
+    where sverify has read them."""
+
+    code = "sink_kept"
 
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
@@ -388,6 +396,50 @@ def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
     else:
         last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
     return rows.filter(_call("less_equal", column, pa.scalar(last)))
+
+
+UNCOMPARED = "its rows can't be read back, so they weren't compared"
+READ_BACK = "implement source() and set writes_atomically = True on the sink's class"
+
+
+def may_have_dropped(view: IncrementalView, sink: Sink) -> bool:
+    """Whether an earlier release may have dropped final buckets of `view`
+    into `sink`, whose record doesn't say: by what the user declared, since
+    0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None
+
+
+def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
+    """Refuse to replace the rows of `sink`, which keeps retired rows and can't
+    be read back, where its `record` says that rows of its final buckets had
+    left the sources at the last commit, or can't say: the sink has the only
+    copy of those buckets (ruling 573, amendment A). Where none had, `view` had
+    them all then, and a warning says what may be missing since."""
+    kept = record.retention
+    if kept is None and not may_have_dropped(view, sink):
+        return
+    if kept is not None and kept["expired"] == 0:
+        if kept["final_through"] is not None and UNCOMPARED not in (view.resumed or ""):
+            warnings.warn(
+                f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
+                f"buckets of {kept['column']} too, as {UNCOMPARED}. Rows of those buckets that "
+                "the sources expired since the last commit are lost from it. To let a restarted "
+                f"job go on from the sink, {READ_BACK}",
+                SverifyWarning,
+                stacklevel=2,
+            )
+        return
+    holds = "may hold final buckets"
+    if kept is not None and kept["final_through"] is not None:
+        holds = f"holds final buckets of {kept['column']} through {kept['final_through']}"
+    expired = None if kept is None else kept["expired"]
+    count = "doesn't say how many" if expired is None else f"counts {expired}"
+    raise SinkKept(
+        f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
+        "that the sources had expired. The job would replace those buckets with what is left, as "
+        f"{UNCOMPARED}. Nothing was written. Write the node to a new sink and keep this one as "
+        f"the record. To let a restarted job go on from its sink, {READ_BACK}"
+    )
 
 
 def declared(requires: Iterable[Condition]) -> str | None:

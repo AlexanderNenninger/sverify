@@ -95,6 +95,14 @@ adds them by the kinds of a plan's keys (`Epsilon.sortKeyReads`, ruling 561). -/
 def sortKeyOptions : List Read :=
   [("rel.sort", "nan_order", []), ("rel.sort", "zero_sign", []), ("rel.sort", "list_null_order", [])]
 
+/-- How an engine orders two lists where a NULL element decides it, in `<`, `GREATEST` and `LEAST`.
+Their group (`cmp`) doesn't have the option, since a read knows no kind and every `<` would meet
+it. The checker adds it where the arguments may be lists (`Epsilon.kindReads`, #5628). -/
+def listOrderOptions : List Read := [("list.order", "list_null_order", [])]
+
+/-- The options the checker adds by the kinds of what a plan orders: no statement reads them. -/
+def kindOptions : List Read := sortKeyOptions ++ listOrderOptions
+
 /-- A measure's sort's options, where its function sorts its rows (`STRING_AGG`, `FIRST`, …). -/
 def Measure.sortReads (m : Measure) : List Read := if m.fn.sorts then _root_.Substrait.sortReads m.sort else []
 
@@ -182,17 +190,22 @@ def Compared.options : Compared → List String
 
 /-- Comparisons whose option no read names yet, each with its issue. -/
 def unreadComparisons : List (Ctor × String × Nat) :=
-  [(.bin .lt, "list_null_order", 5628), (.bin .greatest, "list_null_order", 5628),
-    (.bin .least, "list_null_order", 5628),
-    -- The parser refuses a search that may compare doubles (ruling 561).
-    (.bin (.listFn .contains), "nan_equality", 348),
-    (.bin (.listFn .position), "nan_equality", 348)]
+  -- The parser refuses a search that may compare doubles (ruling 561).
+  [(.bin (.listFn .contains), "nan_equality", 348), (.bin (.listFn .position), "nan_equality", 348)]
+
+/-- Does a scalar call order its arguments (`<`, `GREATEST`, `LEAST`)? Of two lists, it meets
+`listOrderOptions`. -/
+def Functions.Ctor.ordersScalars : Ctor → Bool
+  | .un f => f.compared == .order
+  | .bin f => f.compared == .order
+  | .hof _ | .agg _ => false
 
 -- **Every scalar or aggregate function that compares reads its options, or is named above with an
 -- issue**, and nothing is named that reads them. A measure's keys are `Measure.reads`' own.
 #guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
   c.compared == .keys || c.compared.options.all fun o =>
-    (ctorReads c).any (·.2.1 == o) != unreadComparisons.any fun u => u.1 == c && u.2.1 == o
+    ((ctorReads c).any (·.2.1 == o) || c.ordersScalars && listOrderOptions.any (·.2.1 == o)) !=
+      unreadComparisons.any fun u => u.1 == c && u.2.1 == o
 -- **The group `cmp` holds what compares and the calls that read no value, exactly**: the report
 -- drops a call of the group where `Ctor.valueBlind` holds, which is where the theorems on such calls
 -- (`CallExtra.false_of_valueBlind`) do.

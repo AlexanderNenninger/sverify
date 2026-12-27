@@ -755,9 +755,11 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5504",
     "#5678",
     "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
+    "#5996",
     "#5801",
     "#5807",
     "#5870",
+    "#5677",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1202,6 +1204,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5678": _keeps_a_product,
     # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
     "#6056": _sums_a_constant,
+    # Polars divided a double by one value through its reciprocal, in the last digits another
+    # quotient. A plan doesn't show which divisors are held as one value, so any division counts,
+    # and a sink that another engine wrote last may still hold Polars's quotients. A division of
+    # integers casts them to DOUBLE, and one of decimals alone names no such type. These two
+    # window functions divide by the size of a partition, one value where there is one (#6039).
+    "#5996": lambda plan: (
+        (_calls("divide")(plan) and _reads_type(plan, "fp64"))
+        or _calls("percent_rank", "cume_dist")(plan)
+    ),
     # DuckDB found a sink's rows to delete by columns of these names beside the sink's own. The
     # root names those; no other column was read with a position.
     "#5801": lambda plan: any(
@@ -1210,6 +1221,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The query knows (`known_changes`): a name from a middle step isn't in the plan.
     "#5807": lambda plan: False,
     "#5870": lambda plan: False,  # the same
+    # The sources know (`known_changes`): a source's `where` is no part of the plan.
+    "#5677": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1218,12 +1231,20 @@ writer computes through the changed one, with one line of reason. An entry
 without a test moves every plan, the safe default. A test is fixed once
 released: a yes that became a no would give a stored node a digest that no
 prefix of its changes has. A correction is a new entry with its own test
-(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). The engine that wrote a
-sink is no part of a test: a record names the last one, and a determined view
-resumes across engines (`IncrementalView._engine_change`)."""
+(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). No engine is
+part of a test, since it is hashed into the plan's digest: the engines whose
+results a fix changed are in `MEANING_ENGINES`."""
+
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",)}
+"""For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
+one that isn't listed changed every engine's. A view that runs on another
+engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
+amendment C). The engine that wrote a sink isn't asked: a record names only
+the last one, and a determined view resumes across engines
+(`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1233,15 +1254,31 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807). The names that this
+    the query has a column with the name of a range's bound (#5807); or a source has a
+    `where`, which is read in UTC on every path since #5677. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
-    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
+    where = any(_has_where(s) for s in sources)
+    found = {
+        "#5801": file,
+        "#5807": _touched.names_a_bound(query),
+        "#5870": weight,
+        "#5677": where,
+    }
     return tuple(c for c in KNOWABLE if found[c])
+
+
+def _has_where(source: Any) -> bool:
+    """Whether a source has a `where` of its own. A `where` is read in UTC on every path now
+    (ruling 581, #5677) and was read in the host's zone on some before: it means something
+    else, and a source's `where` is no part of the plan. A plain test on the source's
+    definition: it looks at no earlier session's zone, record or stored rows."""
+    return getattr(source, "_given", None) is not None
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
@@ -1334,11 +1371,11 @@ def marked(text: str, plans: Iterable[str]) -> str:
     return json.dumps([*json.loads(text), *moved]) if moved else text
 
 
-def remarked(
+def marks_between(
     stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
-) -> str | None:
-    """Why the conditions that a record `stored` differ from those of `now`, if
-    only by the entries that `marked` adds; None if a condition changed."""
+) -> set[str] | None:
+    """The entries that `marked` adds by which the conditions that a record
+    `stored` differ from those of `now`; None if a condition changed."""
     entries: set[str] = set()
 
     def plain(conds: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
@@ -1353,10 +1390,20 @@ def remarked(
                 out.setdefault(table, {})[json.dumps(rest)] = policy
         return out
 
-    if plain(stored) != plain(now) or not entries:
+    if plain(stored) != plain(now):
         return None
-    what = sorted({e.rsplit(" ", 1)[1] for e in entries})
-    return f"sverify changed what a condition that sets rows aside computes ({', '.join(what)})"
+    return {e.rsplit(" ", 1)[1] for e in entries}
+
+
+def remarked(
+    stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> str | None:
+    """Why the conditions that a record `stored` differ from those of `now`, if
+    only by entries (`marks_between`); None if a condition changed."""
+    if not (entries := marks_between(stored, now)):
+        return None
+    what = ", ".join(sorted(entries))
+    return f"sverify changed what a condition that sets rows aside computes ({what})"
 
 
 def plan_digest(
@@ -2172,7 +2219,9 @@ class IncrementalView:
         DuckDB, else in Arrow."""
         if self.context is not None:
             self.pipeline._bind_context(self, fresh=False)
-        refuse_schema(json.loads(self.plan), con, self.engine)
+        plan = json.loads(self.plan)
+        self._refuse_unmaintained(plan)
+        refuse_schema(plan, con, self.engine)
         reason = None if resume is None else self._mismatch(resume)
         note = None
         if resume is not None and reason is None:
@@ -2316,8 +2365,8 @@ class IncrementalView:
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
             try:
                 found = _touched.plan(self.name, query)
-            except UnsupportedError as refused:  # the whole view
-                found = first_line(refused)
+            except UnsupportedError as refused:  # recomputed and diffed
+                found = f"they could not be planned ({first_line(refused)})"
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):
@@ -2417,7 +2466,16 @@ class IncrementalView:
             # (#4465, #4475).
             return False
         unseen, known = self._unseen(record), self._known_at(record)
-        return bool(unseen) and not any(c in known or can_move(c, self.plan) for c in unseen)
+        here = self._changed_here(unseen or ())
+        return bool(unseen) and not any(c in known or can_move(c, self.plan) for c in here)
+
+    def _changed_here(self, entries: Iterable[str]) -> list[str]:
+        """Those of `entries` whose fix changed what the engine that this view
+        runs on gives (`MEANING_ENGINES`)."""
+        from sverify.routes import engine_name
+
+        engine = engine_name(self.engine)
+        return [c for c in entries if engine in MEANING_ENGINES.get(c, (engine,))]
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2434,15 +2492,24 @@ class IncrementalView:
         )
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it: across
-        changes of meaning (`_resumes_unchecked`), with columns added to its
-        tables that it doesn't read, or where only what the view knows differs
-        (`unseen_changes`). A sink compares digests to tell whether it holds
-        this view's state."""
-        if record.plan == self.digest:
-            return record
-        if self._unseen(record) == () or self._resumes_unchecked(record, keeps_retired):
-            return replace(record, plan=self.digest)
+        """`record` as this release would have written it, where this view
+        resumes on it: across changes of meaning that changed another engine's
+        results (`_changed_here`) or that nothing says moved the rows
+        (`_resumes_unchecked`), with columns added to its tables that it
+        doesn't read, or where only what the view knows differs
+        (`unseen_changes`). A sink compares the plan's digest and the
+        conditions to tell whether it holds this view's state."""
+        if record.plan != self.digest:
+            unseen = self._unseen(record)
+            if unseen is not None and (
+                not self._changed_here(unseen) or self._resumes_unchecked(record, keeps_retired)
+            ):
+                record = replace(record, plan=self.digest)
+        if record.conditions:
+            now = self.set_aside()[0]
+            marks = marks_between(record.conditions, now)
+            if marks and not self._changed_here(marks):
+                record = replace(record, conditions=now)
         return record
 
     @functools.cached_property
@@ -2488,14 +2555,16 @@ class IncrementalView:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
         unseen = self._unseen(stored)
-        if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
+        moved = self._changed_here(unseen or ())
+        if unseen is None or (moved and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
                     f"the plan was verified under semantics={stored.semantics!r}, "
                     f"and is now under semantics={self.semantics!r}"
                 )
-            if unseen:
-                return f"sverify changed what this plan computes ({', '.join(unseen)})"
+            if moved:
+                what = ", ".join(moved)
+                return f"sverify changed what this plan computes ({what})"
             now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
                 return "the plan changed: the query, or the columns of a table it reads"
@@ -2515,8 +2584,11 @@ class IncrementalView:
         for t in self.tables:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
-            return f"static tables changed ({', '.join(sorted(digests))})"
+            # "may": a record of 0.12 has no digest of a stored node's rows (#6086).
+            names = {t for t, _digest in stored.digests.items() ^ digests.items()}
+            return f"the rows of {', '.join(sorted(names))} may have changed"
         # The state holds the rows the conditions kept (#3688).
+        stored = self._as_now(stored, stored.keeps_retired)
         if stored.conditions is None:
             return "the record predates the conditions that set rows aside"
         now, opaque = self.set_aside()
@@ -2539,21 +2611,43 @@ class IncrementalView:
         row, and a restart establishes them again (ruling 412)."""
         out: dict[str, dict[str, str]] = {}
         opaque: list[str] = []
+        for base, c in self._setting_aside():
+            if (text := condition_text(c)) is None:
+                opaque.append(label(c))
+                # Recorded under a token of this view alone: another process's
+                # record never matches it, so its sink replaces rows another
+                # callable kept (#3688).
+                text = json.dumps(["opaque", label(c), self._token])
+            out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = "quarantine"
+        return out, sorted(set(opaque))
+
+    def _setting_aside(self) -> Iterator[tuple[str, Condition]]:
+        """Each condition that sets rows aside on a source table the view is
+        computed from, with that table."""
         for t in self.tables:
             for base in self.pipeline.lineage(t):
                 policies = self.pipeline.policies.get(base, {})
-                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
-                for c in conds:
-                    if (p := policies.get(label(c))) != "quarantine":
-                        continue
-                    if (text := condition_text(c)) is None:
-                        opaque.append(label(c))
-                        # Recorded under a token of this view alone: another
-                        # process's record never matches it, so its sink
-                        # replaces rows another callable kept (#3688).
-                        text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
-        return out, sorted(set(opaque))
+                for c in [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]:
+                    if policies.get(label(c)) == "quarantine":
+                        yield base, c
+
+    def _refuse_unmaintained(self, plan: dict) -> None:
+        """Refuse a view whose engine can't maintain its `plan`, or the check of
+        a condition that sets rows aside (`Store.refuse_plan`, #6045)."""
+        refuse = type(self.store).refuse_plan
+        try:
+            refuse(plan)
+        except UnsupportedError as e:
+            raise Unsupported(f"{self.name} can't be maintained: {e}") from e
+        for base, c in self._setting_aside():
+            for check in self._plans_of(base, c):
+                try:
+                    refuse(json.loads(check))
+                except UnsupportedError as e:
+                    raise Unsupported(
+                        f"{self.name} can't be maintained: {label(c)}, which sets rows of "
+                        f"{base} aside: {e}"
+                    ) from e
 
     def _plans_of(self, base: str, c: Condition) -> list[str]:
         """The plans that check `c` on the source table `base`. One without a
@@ -3057,11 +3151,24 @@ class IncrementalView:
         finally:
             self.con.drop(name)
 
-    def _check_near(self, deltas: Mapping[str, pa.Table]) -> list[Discharged]:
+    @property
+    def _refers(self) -> set[str]:
+        """The tables that a checked condition names (`references()`), which the
+        query need not read."""
+        return {c.table for c in self.checked if isinstance(c, References)}
+
+    def _check_near(
+        self,
+        deltas: Mapping[str, pa.Table],
+        new_tables: Mapping[str, pa.Table | Native],
+        gone: Collection[str],
+    ) -> list[Discharged]:
         """Check the conditions that stored rows can break together with the rows a batch
         inserts, a key for one, once every table has its change in `deltas`: on the new state's
         rows near the change alone (`TableCondition._reads`), as the state before it met them
-        (`self.postconditions`). The connection's tables are the old ones."""
+        (`self.postconditions`). The connection's tables are the old ones. For a table in
+        `gone` they can't be read, and its change names no deleted row, so a reference to it is
+        checked on every row."""
         out: list[Discharged] = []
         for c in self.checked:
             if not _on_state(c) or _on_every_row(c):
@@ -3069,6 +3176,17 @@ class IncrementalView:
             assert isinstance(c, TableCondition)
             other = c.table if isinstance(c, References) else None
             if self.name not in deltas and other not in deltas:
+                continue
+            if isinstance(c, References) and c.table in gone:
+                change = deltas.get(self.name)
+                state = self.state if change is None else self._merge(self.state, change)
+                parents = new_tables[c.table]
+                with (
+                    self._put(self.store.expanded(state)) as table,
+                    self._put(parents, "referenced") as to,
+                ):
+                    found = replace(c, table=to.get_name())
+                    out += self._check(table, [found], "row(s)", named=c)
                 continue
             change = self._projected(self.name, c._reads, deltas)
             inserted = rows_of(positive(change))
@@ -3495,19 +3613,20 @@ class IncrementalView:
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
 
-    def _refuse_other_buckets(self, stored: Stored) -> None:
-        """Refuse to go on from `stored` where its final buckets are of another column
-        than the one this view drops buckets by (#5866). The watermark of the one says
+    def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Refuse to go on from the sink at `location` where the final buckets of its
+        `record` (`Contract.retention`) are of another column than the one this view
+        drops buckets by (#5866). The watermark of the one says
         nothing of the other, so a late row would replace a final row of the sink with
         what the sources still hold, and the next record would name only the new column."""
-        spec, record = self.retention, stored.retention
+        spec = self.retention
         if spec is None or record is None or record["column"] == spec.column:
             return
         through = record["final_through"]
         if through is None and record["expired"] == 0:
             return  # no bucket was final
         raise _retention.SinkKept(
-            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            f"{self.name}: the sink {location} holds final buckets of {record['column']}"
             + ("" if through is None else f", through {through}")
             + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
             "is on another time column than before. A late row could replace a final bucket "
@@ -3515,6 +3634,15 @@ class IncrementalView:
             "back on the earlier column, or write the node to a new sink and keep this one as "
             "the record."
         )
+
+    def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Go on from the final buckets and the count of expired rows that
+        `record`, of the sink at `location`, names."""
+        self._refuse_other_buckets(record, location)
+        if record is not None:
+            self.past_retention = dict(record)
+            self.expired_rows = record.get("expired")
+            self._floor_watermark(record)
 
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
@@ -3524,7 +3652,6 @@ class IncrementalView:
         checks again. The record's final buckets and its count of expired rows
         hold for this view too, once it has the rows: the sink may have their
         only copy."""
-        self._refuse_other_buckets(stored)
         pipe, theirs = self.pipeline, negated(change)
         before = self.state, self.serial, self._log
         final = self.past_retention, self.expired_rows, dict(pipe.latest)
@@ -3536,10 +3663,7 @@ class IncrementalView:
                 self._publish()
 
         with _Changing(pipe, back):
-            if (record := stored.retention) is not None:
-                self.past_retention = dict(record)
-                self.expired_rows = record.get("expired")
-                self._floor_watermark(record)
+            self._take_retention(stored.retention, stored.location)
             if not change.num_rows:
                 return
             self.state = self._merge(self.state, theirs, keep=self.store.keep)
@@ -5169,10 +5293,11 @@ class Pipeline:
         new_tables: Mapping[str, pa.Table | Native],
         facts: Mapping[str, Sequence[Fact]],
     ) -> list[Discharged]:
-        """Establish the base-table preconditions on a batch alone: row
-        conditions on the inserted rows (from `facts` about them where
-        possible), keys of the inserted rows against the new table, and row
-        caps on the new table."""
+        """Establish the base-table preconditions for a batch: row conditions
+        on the inserted rows alone (from `facts` about them where possible),
+        but keys of the inserted rows against the whole new table (a key an
+        older file holds fails the batch), and row caps on the whole new
+        table."""
         found: list[Discharged] = []
         for t, ch in changes.items():
             conds = self.requires.get(t, [])
@@ -5253,6 +5378,8 @@ class Pipeline:
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
+        vacuumed: set[str] = set()
+        """The tables whose files of the version the pipeline holds are gone."""
         facts: dict[str, list[Fact]] = {}
         versions: dict[str, int] = {}
         snapshot_facts: dict[str, list[Fact]] = {}
@@ -5344,6 +5471,7 @@ class Pipeline:
                     # removed (vacuumed): the views reading it are recomputed
                     # on the new snapshot, all of whose rows are inserts.
                     ch = weighted(new, 1)
+                    vacuumed.add(t)
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
                     # unseen as deletes: how many the source expired is lost.
@@ -5441,6 +5569,7 @@ class Pipeline:
                 whole=whole,
                 audit=audit,
                 summed=summed,
+                gone=vacuumed,
                 moved=moved,
             )
         except PreconditionError as e:
@@ -5568,11 +5697,11 @@ class Pipeline:
 
     def _reading(self, tables: set[str]) -> list[IncrementalView]:
         """The views that read any of `tables`, directly or through other
-        views, in pipeline order."""
+        views, or name one in a checked condition, in pipeline order."""
         out: list[IncrementalView] = []
         seen = set(tables)
         for v in self._views:
-            if seen & set(v.tables):
+            if seen & {*v.tables, *v._refers}:
                 out.append(v)
                 seen.add(v.name)
         return out
@@ -5641,11 +5770,13 @@ class Pipeline:
                 )
 
     def _check_changed(self, changes: Mapping[str, object]) -> None:
-        """Raise unless every table in `changes` is a base table a view reads."""
+        """Raise unless every table in `changes` is a source, or a base table that a view
+        reads or a condition of one names. A node's sources are all it takes, also one that
+        its query doesn't read (#6105)."""
         bad = set(changes) & set(self.views)
         if bad:
             raise ValueError(f"views change only through their inputs: {sorted(bad)}")
-        read = {t for v in self._views for t in v.tables}
+        read = {*self.sources, *(t for v in self._views for t in (*v.tables, *v._refers))}
         unknown = set(changes) - read
         if unknown:
             raise ValueError(f"no view reads {sorted(unknown)}")
@@ -5672,6 +5803,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
+        gone: Collection[str] = (),
         moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
@@ -5680,9 +5812,10 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again. `moved`
-        has what a quarantine did to the change of a table. A view with open
-        ties over a table of `changes` is computed as a whole, also where no
+        in `summed` is consolidated already, and is not added up again. Of a table
+        in `gone` the old rows can't be read, and every new one is an insert.
+        `moved` has what a quarantine did to the change of a table. A view with
+        open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
 
@@ -5859,7 +5992,7 @@ class Pipeline:
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged
         for v in self._views:
-            checked += v._check_near(deltas)
+            checked += v._check_near(deltas, new_tables, gone)
         changed = {name: deltas[name] for name in [*states, *in_place]}
         return _Commit(
             changes,

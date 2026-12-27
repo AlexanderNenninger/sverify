@@ -494,6 +494,15 @@ Sverify's words claim no more than these theorems give
   (`engines/spark/tests/test_sql_lift_spark.py`). The replay of Spark's
   golden files ([#2615](https://github.com/AlexanderNenninger/sverify/issues/2615))
   is their outside evidence, as the DuckDB replay is DuckDB's.
+- Snowflake's SQL (`sverify_snowflake.sql`,
+  [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)) is read by the
+  same rules, with SQLGlot's `snowflake` dialect. It is tested Python too. Each construct
+  the lift reads has an entry that states what Snowflake computes (`RULES`), and the
+  report names the versions and parameters the reading assumes. The tests compute the
+  rows with Lean's evaluator (`engines/snowflake/tests/test_sql_lift_snowflake.py`).
+  This repository's tests never run the text on Snowflake. A run on a session checks
+  the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
+  whether a column has a collation.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
@@ -540,8 +549,9 @@ Sverify's words claim no more than these theorems give
     around the call; `--write-engine` and `--write-sorts` read it. The plans the checker
     returns (the precondition, margin and assumed checks, a rewritten plan) are in it, so an
     engine runs them as they are. Every other command reads a front end's plan. `--shard`
-    does too, and returns the plans the shards run in the written form. A division is read
-    alike in both (`python/tests/test_widened_arithmetic.py`);
+    does too, and returns the plans the shards run in the written form. A division is as
+    wide as its arguments in both, so the written form casts the dividend of a 64-bit
+    division to `i64` where both operands are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser
@@ -603,6 +613,17 @@ Sverify's words claim no more than these theorems give
   checker proves nothing of the plan. That is so for lists under
   `semantics="polars"` and `"spark"`, and for doubles and lists under
   `"substrait"`.
+
+- How an engine orders two lists. `<`, `GREATEST` and `LEAST` give the core's one
+  answer under every table, NULL where a NULL element decides the order, and no
+  theorem has a hypothesis on it. The checker adds the condition by the kinds of
+  the arguments (`Epsilon.kindReads`): `list_null_order`, in the group
+  `list.order`, where both may be lists or structs
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)). It
+  withholds verdicts as a sort key's does. No engine's own `<` is the portable
+  one, so under `"duckdb"`, `"polars"`, `"spark"` and `"substrait"` the checker
+  proves nothing of a plan that compares lists. Under the portable semantics
+  DuckDB's writer spells the comparison out (`list_lt`).
 
 - The size hypothesis. It bounds three sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's
@@ -873,7 +894,7 @@ Sverify's words claim no more than these theorems give
   (`content_digest`). A restarted job whose first read has an equal digest
   resumes from the sink, and sverify trusts that the contents are the same. The
   digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
-  hashes of the rows. Different contents can share that sum, which is unlikely
+  hashes of the rows, each with the text of its lists and structs. Different contents can share that sum, which is unlikely
   by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
   against someone who builds rows to collide. A different digest only costs a
   recompute.
@@ -935,6 +956,17 @@ Sverify's words claim no more than these theorems give
      renderings this page names. Its evidence is the engine facts and
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
+
+     At an option the model doesn't read the engine's table at
+     (`ProfileTable.unmodelled`, none on DuckDB, Polars and Spark), the claim
+     covers only plans with no value in the option's scope. An engine that
+     tells `-0.0` from `0.0` in its keys is claimed to run its model where
+     the plan has no double. There the report gives the option the basis
+     `no double`; on any other plan that reads it, it stays open. The engine
+     may still get a double where the plan has none, from another option that
+     is open, such as an integer average it returns as a double. A value an
+     open option moves is covered by the taint: where it is a key, the
+     conditions the key can reach are not proved.
 
      Polars returns `-0.0` in two places where its table allows only `0.0`,
      so there the claim holds up to the class of zeros

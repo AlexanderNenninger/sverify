@@ -1180,3 +1180,57 @@ def test_a_placeholder_inside_a_string_value_stays_as_written():
     prop = {"name": "s", "logicalType": "string", "physicalType": "VARCHAR", "quality": [rule]}
     c = odcs.read(_object_doc({"name": "t", "properties": [prop]}), strict=True)
     assert c.conditions() == ["""NOT COALESCE(("s" = 'x{object}{property}'), FALSE)"""]
+
+
+def test_a_composite_key_member_keeps_its_own_uniqueness():
+    """`unique` on a column of a composite primary key is its own condition; on
+    the only primary key column it is the key's (#5973)."""
+    props = [
+        {"name": "a", "primaryKey": True, "unique": True},
+        {"name": "b", "primaryKey": True},
+    ]
+    doc = {"apiVersion": "v3.2.0", "schema": [{"name": "t", "properties": props}]}
+    got = odcs.read(doc, strict=True).conditions()
+    assert Key(cols=("a", "b")) in got and Unique(cols=("a",)) in got
+    doc["schema"][0]["properties"] = props[:1]
+    assert odcs.read(doc, strict=True).conditions() == [Key(cols=("a",))]
+
+
+@pytest.mark.parametrize(
+    "extra", [{"mustBeGreaterThan": 0}, {"mustBeGreaterOrEqualTo": 1}, {"mustNotBe": 3}]
+)
+def test_a_row_count_rule_with_two_comparisons_is_not_half_read(extra):
+    """A lower bound beside the upper one makes the rule unread, not
+    `max_rows` alone (#5974); a bound every table meets is no loss."""
+    rule = {"metric": "rowCount", "mustBeLessOrEqualTo": 10, **extra}
+    doc = {"apiVersion": "v3.2.0", "schema": [{"name": "t", "quality": [rule]}]}
+    with pytest.raises(ValueError, match="row count"):
+        odcs.read(doc, strict=True)
+    rule = {"metric": "rowCount", "mustBeLessOrEqualTo": 10, "mustBeGreaterOrEqualTo": 0}
+    doc["schema"][0]["quality"] = [rule]
+    assert [x.n for x in odcs.read(doc, strict=True).conditions() if isinstance(x, MaxRows)] == [10]
+
+
+def test_round_trip_keeps_a_member_of_a_composite_key_unique():
+    """`key(tenant, ord)` with `unique(ord)` exports and reads back with both
+    conditions, so rows (1, 10) and (2, 10) stay refused (#5973)."""
+    both = [sv.key("tenant", "ord"), sv.unique("ord")]
+    src = StaticSource(
+        pa.table(
+            {"tenant": [1, 2], "ord": [10, 11]},
+            schema=pa.schema(
+                [
+                    pa.field("tenant", pa.int64(), nullable=False),
+                    pa.field("ord", pa.int64(), nullable=False),
+                ]
+            ),
+        ),
+        name="t",
+    )
+
+    @sv.transform(requires={"t": both}, ensures=both)
+    def keep(t):
+        return t
+
+    back = odcs.read(odcs.export(src.pipe(keep)), strict=True).conditions()
+    assert {label(c) for c in both} <= {label(c) for c in back}

@@ -26,6 +26,7 @@ from pathlib import Path
 #: The optional packages of the extras (and of extras to come); none may be
 #: installed for this check to mean anything.
 OPTIONAL = (
+    "sverify_duckdb",
     "duckdb",
     "polars",
     "pyspark",
@@ -106,7 +107,7 @@ def main() -> int:
     node = big(t)
     try:
         node.refresh()
-    except ValueError as e:
+    except sv.errors.EngineMissingError as e:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a refresh with no engine installed did not refuse")

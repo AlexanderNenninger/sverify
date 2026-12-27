@@ -87,7 +87,7 @@ def polarsFunctions : EngineFunctions :=
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
       "sverify_pair", "regexp_extract", "regexp_replace"]
     window := ["variance", "std_dev", "string_agg"]
-    guards := ["integer overflow: MIN % -1"]
+    guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
     refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
       30 KB of nested CASEs, every copy computed: #2210)")] }
 
@@ -242,7 +242,8 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
+are in a function's group. -/
 def planOptions : List (String × String) :=
   relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
 
@@ -274,14 +275,23 @@ def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List S
 def elemNames : List String :=
   (FMath.all.filter fun f => f != .sqrt && f != .exp).map (·.name) ++ ["logb", "pow", "atan2"]
 
-/-- Every elementary function has a bound on the engine: `sqrt` is correctly rounded and `exp`
-has `rule_exp` (one ulp on each side), so each other one is the reference's (`sameLibm`) or has
-an `elemUlps` entry (`Epsilon.opExtra` gives a function with neither no bound, ruling 409). -/
-def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
-  !e.sameLibm.isEmpty || FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome
+/-- The elementary functions without a bound on the engine: neither the reference's (`sameLibm`)
+nor in `elemUlps`. A plan that calls one gets no bound there (`Epsilon.opExtra`, ruling 409). -/
+def EngineProfile.elemNoBound (e : EngineProfile) : List String :=
+  if e.sameLibm.isEmpty then elemNames.filter fun f => (e.elemUlps.lookup f).isNone else []
 
-/-- Every elementary function has a bound on every engine (`EngineProfile.elemBounded`). -/
+/-- The elementary functions an engine may leave without a bound: those of two arguments. -/
+def elemOptional : List String := ["logb", "pow", "atan2"]
+
+/-- Is the engine's `elemUlps` complete and possible: does every elementary function of one
+argument have a bound, and is none negative? `sqrt` is correctly rounded and `exp` has `rule_exp`
+(one ulp on each side), so neither is among them. -/
+def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
+  e.elemUlps.all (fun (_, ulps) => decide (0 ≤ ulps)) && e.elemNoBound.all (elemOptional.contains ·)
+
 example : builtinEngines.all (·.elemBounded) := by decide +kernel
+-- Only Spark leaves some out: no fact bounds Java's `pow` and `atan2` yet (`spark-ulp-libm`).
+#guard builtinEngines.map (·.elemNoBound) == [[], [], ["pow", "atan2"]]
 
 variable [Boxes.Ambient]
 example : builtinEngines.all (·.rowsWf) := by decide +kernel

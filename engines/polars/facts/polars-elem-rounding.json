@@ -33,7 +33,8 @@
   },
   "description": [
     "`sqrt`, `exp`, `sin`, `cos`, `tan`, `arcsin`, `arccos`, `arctan`, `arctan2` and `**` are generic over the float type and call Rust's `f32` or `f64` method: `Float32` computes in single precision and returns `Float32`, `Float64` in double. `sqrt` is IEEE's correctly rounded square root; the others go to the platform's libm (`sinf`, `exp`, `pow`, …), which promises no correct rounding, so their last bits can differ between macOS and Linux. Integer inputs are cast to `Float64` first.",
-    "`x ** y` with a literal exponent takes shortcuts: 1 returns `x`, 0.5 is `sqrt(x)`, and an integer from 2 to 9 multiplies `x` by itself that many times, rounding after each product, where `powf` rounds once (PL-17). With a column exponent it is `powf`, except that a one-row exponent of 2 is `x * x`.",
+    "`x ** y` with a literal exponent takes shortcuts: 1 returns `x`, 0.5 is `sqrt(x)`, and an integer from 2 to 9 multiplies `x` by itself that many times, rounding after each product, where `powf` rounds once (PL-17). With a column exponent it is `powf` where many rows are computed together, and the shortcuts where one row is computed alone, so a column exponent of 0.5 or of 2 to 9 gives a row other last digits alone than in its table. A literal exponent gives the same bits in both. sverify refuses to maintain a node by such an exponent on Polars (`PolarsStore.refuse_plan`, #6045).",
+    "Of the other floating functions of two arguments that sverify writes, `+`, `-`, `*`, `arctan2`, `log` with a base, `max_horizontal`, `min_horizontal` and `nullif` give a row alone the bits it has among many, with either argument a column or a literal, in memory and streaming. Plain `/` doesn't, and the division as sverify writes it does (polars-exact-division). `x ** y` is at most 3.35 ulp from the exact value in every form tried.",
     "The docs are silent on the rounding of these functions and on `Float32` staying single precision: a docs gap.",
     "No upstream test pins their last bits or `Float32`'s precision; they may change between versions."
   ],
@@ -139,6 +140,18 @@
         }
       ],
       "notes": "The same on both versions. Not covered by the fact, on both versions: `x ** pl.col('n')` with a column exponent is `powf` in memory (`1.7975193975534105 ** 7` gives 60.63384367862501) and the repeated product on the streaming engine (60.63384367862499); on a 4-row frame the in-memory engine gave the product too when the exponent column was the constant 7.0."
+    },
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "Claude session lean-codex-fixes-b32ddc (#6045, ruling 574 amendment E)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/two_arguments.py",
+          "note": "11 functions over 4,000 rows against 800 of them alone, each argument held constant as a column and as a literal, in memory and streaming; `power`'s distance from the exact value for whole exponents up to 1,000"
+        }
+      ],
+      "notes": "Polars 2.2.0, macOS arm64. With a column exponent 202 of 800 rows differ alone for 3.0, 277 for 4.0, 464 for 9.0 and 1 each for 2.0 and 0.5; none for 10, 100, 1.7, -1 and -2. Linux x86-64 with 2 threads: the same functions differ and no other, by the same script before it was tidied up; with a column exponent 202 of 800 for 3.0, 278 for 4.0, 464 for 9.0, 1 for 2.0 and none for 0.5, where the literal differs from the column for 5 of 4,000 rows. The largest error is 3.348 ulp on both."
     }
   ]
 }

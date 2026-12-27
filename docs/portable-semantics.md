@@ -272,7 +272,7 @@ tables below use. The other columns are:
 | `date_range` (sverify's: date arithmetic past 0001-01-01 … 9999-12-31) | raise, compute | no limit | raise | wider dates, to 5881580 AD; the written plan guards ([date-range](../engines/duckdb/facts/duckdb-date-range.json)) |
 | `time_interval_months` (sverify's: `TIME ± INTERVAL` with months) | drop the months, raise | not specified | refused | drops them ([time-plus-interval](../engines/duckdb/facts/duckdb-time-plus-interval.json)) |
 | `string_positions` (sverify's: what a string position counts) | characters from 1, characters from 0 | characters from 1 | characters from 1 | characters from 1 (no fact); Polars's `substring` and `strpos` count characters from 0 ([polars-substring](../engines/polars/facts/polars-substring.json), [polars-strpos-2](../engines/polars/facts/polars-strpos-2.json)) |
-| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; shimmed ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
+| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; `<` shimmed under the portable semantics, unproved under DuckDB's ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
 
 ### Aggregates, windows and relations
 
@@ -776,7 +776,13 @@ refuses the construct or lists it:
   against a value makes it NULL here; DuckDB orders the NULL last.
   `[1,2] < [1,NULL,3]` is NULL here and TRUE on DuckDB (R11, #2163). The
   report lists each such comparison, under every semantics, unless every
-  operand is a constant list without a NULL element.
+  operand is a constant list without a NULL element. Under the portable
+  semantics the comparison is proved, and a run on DuckDB gives the NULL.
+  Under `semantics="duckdb"` a plan with one isn't proved, since the plan's
+  NULL isn't DuckDB's value: the report names `list_null_order` as open. Nor is
+  it proved under `"substrait"`. Under `"polars"` and `"spark"` the verdict is the
+  portable one and stays proved, and `Report.meaning`, the engine's own, isn't
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)).
 - `decimal_compare_cast`: a comparison (`=`, `<`, `BETWEEN`, `IS DISTINCT FROM`,
   `NULLIF`, a `CASE` value) of two decimals, or of a decimal and an integer,
   compares the exact values here. DuckDB casts both sides to one
@@ -787,7 +793,7 @@ refuses the construct or lists it:
   sverify compares the exact values and doesn't raise; the query as written,
   run in DuckDB, can.
 
-`Report.dialect_differences` leaves the verdict unchanged. It is empty for
+An entry of `Report.dialect_differences` doesn't change the verdict by itself. It is empty for
 an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
 `list_null_order` and `decimal_compare_cast`.
 
@@ -908,6 +914,37 @@ reads is backed by a Spark fact (`RULES` in
 The Spark frontend refuses the rest, naming
 [#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
 
+With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
+`engines/snowflake/src/sverify_snowflake/sql.py`):
+
+- `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
+  joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
+  `QUALIFY` over `ROW_NUMBER`;
+- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a
+  number to text and between dates and timestamps without a time zone;
+- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers.
+
+A number is the decimal it is, so `INT` is `NUMBER(38,0)`. Where Snowflake reads a text
+differently from the SQL standard, sverify follows Snowflake or refuses the text. For
+example, a name that is both an input column and an alias is the column, except in
+`ORDER BY`. A CTE inside a query that already has a CTE of that name is refused, and so
+is a `COALESCE` with a later argument that may raise. A sort key or a window's partition
+key can't be a double.
+
+Output columns have Snowflake's names: an unquoted alias is in upper case (`count(*) c`
+gives `C`), and a quoted one stays as written. A column without an alias keeps the name its
+table is listed with, so list tables with the names Snowflake shows. An expression without
+an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
+
+A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
+listed without its precision and scale. A query that uses such a column is refused, and
+the message names the column. The report names the versions and parameters the reading
+assumes.
+
+The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming
+[#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
+
 ### The Ibis frontend
 
 An Ibis expression means to `verify` what the plan its producer writes
@@ -948,6 +985,8 @@ meaning.
 | `a + 1`, `a - 1`, `a * 2` with `a` an `int8`, `int16` or `int32` | the exact value at the wider type Ibis infers: `127 + 1` is `128` | error past the operands' width ([IB-18](upstream/bugs/IB-18.json)); cast an operand to the result type to get the value | wraps: `-128` |
 | `ts.epoch_seconds()` inside an expression | whole seconds, truncated toward zero: `00:00:00.5` is `0` | keeps the fraction ([IB-19](upstream/bugs/IB-19.json)); truncate first, `ts.truncate("s").epoch_seconds()` | same |
 | `d.mean()` of a `decimal(10, 2)` | the mean at four more places, `decimal(14, 6)`: `0.333333` | a double inside an expression, `0.33` at the result ([IB-20](upstream/bugs/IB-20.json)); cast the mean to `decimal(14, 6)` | a double inside an expression, `0.33` at the result |
+| `n * 0.1`, also `+`, `-` and `%`, with an integer `n` | the exact decimal, given as the double nearest it: `4 + 0.1` is `4.1`. A later step of the same query computes with the decimal; one that reads a stored node starts from the double. | the same decimal ([IB-27](upstream/bugs/IB-27.json)); `to_pyarrow` gives a double that can differ in the last digit, `4.1000000000000005` | computed as a double: `3 * 0.1` is `0.30000000000000004` |
+| `(n * 0.1).mean()` | averages the doubles nearest the decimals: of 0, 1 and 2 it is `0.1`, up to the engine's [summation order](decisions.md#d35-engine-summation-orders-are-bounded-sets) (`0.10000000000000002` on DuckDB) | averages the decimals, and can differ in the last digit: `0.09999999999999999` | averages doubles |
 | `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same ([IB-27](upstream/bugs/IB-27.json)) | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |

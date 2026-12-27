@@ -76,9 +76,10 @@ TOOLKIT_USE = {
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
     # Three since #5004: `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38`,
-    # which `sverify.profiles` held.
+    # which `sverify.profiles` held. `objects` since #6045: DuckDB and Polars
+    # both walk a plan's JSON (amendment J).
     # `stop_message` since #6141: the error of a check at an engine's own limit.
-    "sverify.engines.plan": 14,
+    "sverify.engines.plan": 15,
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
@@ -108,7 +109,6 @@ PRIVATE = {
         "interval_micros",
         "literal",
         "nested_names",
-        "objects",
         "regex_groups",
         "rel_at",
         "type_kind",
@@ -174,6 +174,7 @@ NAMES = ("duckdb", "polars", "spark", "snowflake", "fabric")
 #: what an engine needs, its record or the checker states. A ratchet, as `PRIVATE` is.
 NAMED = {
     ("_plugins.py", "duckdb"): "`SQL_DIALECT`, the dialect of a SQL string",
+    ("incremental.py", "polars"): "whose results a past fix changed (`MEANING_ENGINES`, F574 C)",
     ("io/_source.py", "polars"): "the library that made a data frame",
     ("openlineage.py", "snowflake"): "a warehouse of OpenLineage's naming conventions",
     ("partition.py", "polars"): "the engine `run_sharded` runs the shards on",

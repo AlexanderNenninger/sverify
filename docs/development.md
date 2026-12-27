@@ -33,7 +33,7 @@ Names are verb-object, grouped by their first word:
 
 | Group | Tasks | Cost | Where |
 |---|---|---|---|
-| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it), `check-source-hashes` (whether the built checker's source hashes follow a comment-only edit) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); `check-source-hashes`: a rebuild of the checker, about 90 seconds; the others: seconds | `check-source-hashes` in CI's Lean job or on homelab; `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
+| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it), `check-engine-free` (writes or compares `verify`'s reports with and without an engine package, as CI's `no-duckdb` job does), `check-source-hashes` (whether the built checker's source hashes follow a comment-only edit) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); `check-source-hashes`: a rebuild of the checker, about 90 seconds; the others: seconds | `check-source-hashes` in CI's Lean job or on homelab; `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
 | `build-*` | `build-checker` | An incremental `lake build substrait-check` | Laptop, two slots |
 | `test*` | `test`, `test-all`, `test-cov`, `test-core`, `test-duckdb`, `test-polars`, `test-snowflake`, `test-spark`, `test-golden`, `test-notebooks`, `test-wheel`, `test-chaos` | `test`: the fast set on 2 workers, without the `slow` tests and with a tenth of the Hypothesis examples (the `dev` profile, `python/tests/conftest.py`); `test-all` takes every core with full Hypothesis counts, as CI runs them, `core` in three shards | `test` and `test-golden` on the laptop; the rest in CI, `test-chaos` on homelab |
 | `lint`, `fmt`, `typecheck` | ruff and pyrefly over python/, the notebooks and the engine packages | Seconds | Laptop, before every push |
@@ -292,6 +292,10 @@ every other node resumes. An entry without a test has every node computed
 again. A node that can't be computed again, since it dropped final time buckets
 or its source no longer has the old rows, stops with a message instead, so keep
 the test as narrow as its reason allows.
+
+If the fix changed one engine's results alone, `MEANING_ENGINES` names that
+engine, and a node that runs on another resumes. The engine stays out of the
+digest, so moving a node between engines doesn't change its plan.
 
 The test may err only towards yes. Count every function whose result the change
 can move, also one that the model or a writer computes through the changed one,

@@ -46,11 +46,13 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
-expression reads (#5664). 21: a loaded engine's exact lowering, exact route and branch, and
-`exact_lowering` names DuckDB (#5020).
-23: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
+expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
+which unproves the whole report, a comparison of lists included (#5628, ruling 575). 22: a loaded
+engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
+division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
+24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). -/
-def protocol : Nat := 23
+def protocol : Nat := 24
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -420,7 +422,7 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
 runs, as Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 :=
   match plan.written with
-  | .ok r => printWritten plan r
+  | .ok p => printWritten p p.root
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
@@ -448,21 +450,51 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
 
-/-- The options at which `u` may order the values of a sort key of `p` otherwise than the reference
-(`Epsilon.sortKeyReads`). The core sorts by one order under every table, so no statement sees them:
-where there is one, nothing is proved of `p` under `u` (#3004, ruling 561). -/
-def sortKeysOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
-  (Epsilon.sortKeyReads (Write.planSchemas p) p.catalog p.root).filter
+/-- The options at which `u` may order the values of a sort key of `p`, or two lists it compares,
+otherwise than the reference (`Epsilon.kindReads`). The core has one order under every table, so no
+statement sees them: where there is one, nothing is proved of `p` under `u` (#3004, #5628, ruling
+561). -/
+def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
+  (Epsilon.kindReads (Write.planSchemas p) p.catalog p.root).filter
     (!u.withinB Profile.reference.table ·)
 
 -- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as
--- it does; DuckDB orders all three as it does, and Substrait leaves each open.
+-- it does; DuckDB orders all three as it does, and Substrait leaves each open. No engine's own `<` of
+-- two lists is the reference's.
 #guard letI := Boxes.Ambient.none
-  let open_ (u : ProfileTable) : List String :=
-    (sortKeyOptions.filter (!u.withinB Profile.reference.table ·)).map (·.2.1)
+  let openOf (os : List Read) (u : ProfileTable) : List String :=
+    (os.filter (!u.withinB Profile.reference.table ·)).map (·.2.1)
+  let open_ := openOf sortKeyOptions
   builtinEngines.map (fun e => (e.name, open_ e.table)) ==
       [("duckdb", []), ("polars", ["list_null_order"]), ("spark", ["list_null_order"])] &&
-    open_ Profile.substrait.table == ["nan_order", "zero_sign", "list_null_order"]
+    open_ Profile.substrait.table == ["nan_order", "zero_sign", "list_null_order"] &&
+    (Profile.substrait.table :: builtinEngines.map (·.table)).all fun u =>
+      openOf listOrderOptions u == ["list_null_order"]
+
+-- What the reset of `profileMeaning` rests on where an unmodelled read has the basis
+-- "no double" (ruling 579, amendment B): each place that compares keys taints what they decide,
+-- given one tainted column (`x`, column 1 of 3) and nothing else. No theorem says so, since the
+-- model has no behaviour at an unmodelled option. A finer `Rel.taint` that breaks one of these
+-- goes to the theory advisor before the guard changes.
+#guard
+  let S : TaintSources := ⟨fun _ => false, fun m => m.fn = .mode, fun _ => false, false⟩
+  let cat : Catalog := fun _ => ⟨0, []⟩
+  let count (i : Nat) (distinct : Bool) : Measure := { fn := .count, arg := .field i, distinct }
+  let r : Rel :=
+    .aggregate (.values 2 []) [.field 0] [{ fn := .mode, arg := .field 1 }, count 0 false]
+  r.taint S cat = ⟨[false, true, false], false, false⟩ &&
+  -- A group key taints the rows, and a clean one doesn't.
+  (Rel.aggregate r [.field 1] [count 0 false]).taint S cat = ⟨[true, false], true, false⟩ &&
+  (Rel.aggregate r [.field 0] [count 2 false]).taint S cat = ⟨[false, false], false, false⟩ &&
+  -- A join's condition, and a semi join's.
+  ((Rel.join r (.values 1 []) .inner (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  ((Rel.semi r (.values 1 []) false (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  -- A `DISTINCT`.
+  ((Rel.distinct r).taint S cat).rows &&
+  -- A `COUNT(DISTINCT)` of the column taints the measure.
+  (Rel.aggregate r [] [count 1 true]).taint S cat = ⟨[true], false, false⟩ &&
+  -- A window partitioned by it taints a function that reads only clean columns.
+  (Rel.window r [1] [] [.lag 0 1 .null]).taint S cat = ⟨[false, true, false, true], false, false⟩
 
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
@@ -473,10 +505,11 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 `no double`, `non-empty`, `no list`, or `null` where none applies. An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
-proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
-(`ProfileTable.unmodelled`). A sort leaves them unproved
-too, where the table leaves the reference's order of what its keys may hold
-(`sortKeysOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
+proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
+occurs (`Absorbers.unmodelledBasis`). A sort, or a comparison
+of lists, leaves them unproved too, where the table leaves the reference's order of what is ordered
+(`ordersOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
 def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : ContractCheck.Report)
     (u : ProfileTable) (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
@@ -486,8 +519,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let os := T.untransferred u
   let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
-  -- An option `AllowedI` does not read the table at says nothing of the engine, so it
-  -- is never absorbed (ruling 289 N2): it fails closed.
+  -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
+  -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).
   let ok0 := reads.all fun (g, o, _) => (a.readBasis u g o).isSome
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
@@ -495,8 +528,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let assumed := !ok0 && R.assumedChecked K ref &&
     T.assumedAbsorbs R.cat K.cols K.facts (K.windows R.cat) K.keys os
   let basis (g : String) (o : String) : Option String := a.readBasisAssumed u assumed g o
-  let sorts := sortKeysOpen u p
-  let ok := sorts.isEmpty && reads.all fun (g, o, _) => (basis g o).isSome
+  let orders := ordersOpen u p
+  let ok := orders.isEmpty && reads.all fun (g, o, _) => (basis g o).isSome
   -- An option whose scope is every call, which the table opens (ruling 295 W), is any
   -- value at the group's every call: never absorbed, and labelled (ruling 315 P3).
   let anyValue := u.anyValueReads
@@ -505,16 +538,28 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
       ("reference", toJson (Profile.reference.table.allows g o ps)),
       ("basis", match basis g o with | some b => toJson b | none => Json.null)] ++
       if anyValue.contains (g, o) then [("open_scope", toJson openScopeLabel)] else [])
-  let rows := rows ++ sorts.map fun (g, o, ps) => Json.mkObj [("group", toJson g),
+  let rows := rows ++ orders.map fun (g, o, ps) => Json.mkObj [("group", toJson g),
     ("option", toJson o), ("preferences", toJson ps), (name, toJson (u.allows g o ps)),
-    ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null)]
+    ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null),
+    -- The plan's own values aren't this profile's, whatever is asked of them (ruling 575).
+    ("orders", true)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
-  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
-  -- a sort's order stay plan-wide (C1), as does a reset that is not total (C3).
+  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read
+  -- without a basis and a sort's order stay plan-wide (C1), as does a reset that is not
+  -- total (C3).
+  -- An unmodelled read's basis, "no double" (`Absorbers.unmodelledBasis`), is about the
+  -- results the reference allows. An option of `X` may give the engine another value, a double
+  -- for an integer average say, and where that value is a key the engine compares doubles
+  -- after all. `Rel.taint` covers it: a tainted key of a group, a `DISTINCT` or a join taints
+  -- the rows, so no condition is clean, and a tainted column under a window taints each of the
+  -- window's values. A condition that stays clean reads nothing such a key decides. The
+  -- `#guard`s on `Rel.taint` above pin those rules: a change that breaks one is a question for
+  -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && sorts.isEmpty && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
+  let reset := !ok && orders.isEmpty &&
+    !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
@@ -552,7 +597,7 @@ reference's proof carries over when the transfer check passes on the
 transformation: Substrait allows only behaviours the reference allows at every
 option it meets (`Rel.transfer_of_transferB`). Where it does not, no
 postcondition or key is proved under Substrait, and `"transfer"` names the
-options, those a sort orders its keys by among them (`sortKeysOpen`). Under an engine of `es` (DuckDB, Polars, Spark, or one from outside)
+options, those a sort or a comparison of lists orders by among them (`ordersOpen`). Under an engine of `es` (DuckDB, Polars, Spark, or one from outside)
 the report keeps the reference's verdict, which the runs rest on until an
 engine runs its own semantics natively (ruling 308, V1), and adds `"meaning"`:
 the verdict under the engine's own profile (`profileMeaning`). Under a lifted
@@ -574,7 +619,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := (plan.root.reads.eraseDups.filter fun p => !S.withinB P p) ++ sortKeysOpen S plan
+  let failures := (plan.root.reads.eraseDups.filter fun p => !S.withinB P p) ++ ordersOpen S plan
   let report := report.setObjVal! "profile" "substrait"
   if failures.isEmpty then
     return (report.setObjVal! "transfer" (Json.mkObj [("from", "reference"), ("ok", true),

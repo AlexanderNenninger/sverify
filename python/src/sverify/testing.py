@@ -22,9 +22,6 @@
   preconditions, for property tests of the code around it
   (`pip install 'sverify[testing]'`).
 * `source` makes an in-memory source (`sverify.io.StaticSource`) from rows.
-* `FlightLog` is a small Arrow Flight server that keeps a numbered batch log
-  in memory, for a `sverify.io.flight.FlightSource` to read in tests and
-  examples (`pip install 'sverify[flight]'`).
 
 Installing sverify registers a pytest plugin (`sverify.pytest_plugin`) with
 the fixtures `sv_engine`, which runs a test once per installed engine, and
@@ -65,6 +62,7 @@ from sverify.engine import (
     plain_schema,
     plan_json_over,
     quote,
+    raw_rows,
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
@@ -78,10 +76,8 @@ if TYPE_CHECKING:
 
     from sverify._lean_eval import LeanRaised
     from sverify.engines import Store
-    from sverify.io.flight import FlightLog
 
 __all__ = [
-    "FlightLog",
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
@@ -93,12 +89,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    # `FlightLog` needs `pyarrow.flight`, so it loads on first use, and so
-    # does `LeanRaised`, with the Lean evaluator it comes from.
-    if name == "FlightLog":
-        from sverify.io.flight import FlightLog
-
-        return FlightLog
+    # `LeanRaised` loads on first use, with the Lean evaluator it comes from.
     if name == "LeanRaised":
         from sverify._lean_eval import LeanRaised
 
@@ -305,7 +296,7 @@ def _target(subject: Any) -> _Target:
             tables,
             {t: list(prov.external.get(t, [])) for t in tables},
             written_plan(to_substrait_json(subject)),
-            _conditions(prov.transform.ensures),
+            _frozen(prov),
             # The transforms it is built from, each once, its own among them.
             [
                 (p.transform.name, p)
@@ -335,17 +326,22 @@ def _target(subject: Any) -> _Target:
         {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves},
         _requirements(node, leaves),
         node.internal_plan,
-        _conditions(query.transform.ensures) if isinstance(query, _Derived) else [],
+        _frozen(_lookup(query._expr.op())) if isinstance(query, _Derived) else [],
         provs,
         *_stated(_lookup(query._expr.op()) if isinstance(query, _Derived) else None),
     )
 
 
-def _conditions(ensures: Sequence[Any]) -> list[Condition]:
-    """The row and table conditions among `ensures`, without the observation
-    (`sv.equivalent`), which says how the output is compared, not what each
-    row meets (#4272)."""
-    return observation.split(ensures)[1]
+def _frozen(prov: Provenance | None) -> list[Condition]:
+    """The postconditions of the call as its proof froze them, and those it
+    checks on the data. A callable in `ensures` that reads a variable would
+    mean something else by now (#5978)."""
+    if prov is None:
+        return []
+    out: dict[str, Condition] = {}
+    for c in [*prov.guarantees, *prov.checked]:
+        out.setdefault(label(c), c)
+    return list(out.values())
 
 
 def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Condition]]:
@@ -389,9 +385,7 @@ def _violations(
             bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
-            cur = con._ibis.raw_sql(sql)
-            cols = [d[0] for d in cur.description]
-            bad = [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
+            bad = raw_rows(con._ibis, sql)
         else:
             bad = [
                 {k: v for k, v in r.items() if k not in flags}
@@ -733,7 +727,8 @@ def assert_engines_agree(
     Where the contract states no observation, the fallback compares the rows
     as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
-    is also checked against the node's postconditions.
+    is also checked against the node's postconditions that are proved or
+    checked at run time.
 
     Args:
         node: A node, or an Ibis table a contracted transform returned (see

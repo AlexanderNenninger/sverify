@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import json
 import logging
 import re
@@ -56,10 +57,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -187,7 +190,11 @@ class Node:
         self._stage: _Stage | None = None
         self._again: str | None = None
         """Why the stage was dropped, to start over (`_drop`)."""
-        self._plan: str | None = None
+        self._plan: tuple[ir.Table, str] | None = None
+        """The plan of an expression (`_computes`)."""
+        self._now: tuple[ir.Table, dict[str, ibis.Schema]] | None = None
+        """What the last refresh computed, and the schema of each table it read, once one
+        isn't the schema that the node was built over; None before that."""
 
     def __repr__(self) -> str:
         cols = ", ".join(f"{n}: {t}" for n, t in self.schema.items())
@@ -195,8 +202,9 @@ class Node:
 
     @property
     def schema(self) -> ibis.Schema:
-        """The node's columns and their types, known when the node is built."""
-        return self._expr.schema()
+        """The node's columns and their types, known when the node is built.
+        A refresh updates them after a source's schema changed."""
+        return (self._expr if self._now is None else self._now[0]).schema()
 
     @property
     def internal_plan(self) -> str:
@@ -212,10 +220,11 @@ class Node:
 
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
-        if self._plan is None:
+        expr = self._computes()
+        if self._plan is None or self._plan[0] is not expr:
             # The clock as a read of the context, as the verifier reads it (#4502 Z27).
-            self._plan = written_plan(plan_json_over({}, self._query()._expr))
-        return self._plan
+            self._plan = expr, written_plan(plan_json_over({}, expr))
+        return self._plan[1]
 
     def _digest(self, semantics: str) -> str:
         """The digest of `internal_plan` for a document about the node, made without opening
@@ -351,7 +360,7 @@ class Node:
                 twice (as the chained node and by keyword) or unknown; the
                 message names the step's parameters. For a SQL step, a table
                 of the query has no input, the chained node is left unused,
-                or `as_` is not the table left over.
+                or `name` (the step's `as_`) is not the table left over.
             sverify.errors.CompositionError: A precondition on another
                 node's result does not follow from what that node guarantees.
             sverify.errors.VerificationError: A postcondition could not be
@@ -525,6 +534,9 @@ class Node:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -661,6 +673,31 @@ class Node:
         """The node whose expression this node's stage computes."""
         return self
 
+    def _computes(self) -> ir.Table:
+        """The expression this node's stage computes: over the schemas that the
+        node was built over, or that the last refresh read (#5932)."""
+        return self._query()._expr if self._now is None else self._now[0]
+
+    def _reads(self, leaf: Node) -> ibis.Schema:
+        """The schema this node's stage reads `leaf` with."""
+        return leaf._expr.schema() if self._now is None else self._now[1][leaf.name]
+
+    def _follow(self, stage: _Stage, leaves: Sequence[Node]) -> None:
+        """Take over the schemas that `stage` read, once one has other columns or
+        types than the node was built over."""
+
+        def types(schema: ibis.Schema) -> dict[str, Any]:
+            return {c: t.copy(nullable=True) for c, t in schema.items()}
+
+        read = {n.name: ibis.Schema.from_pyarrow(stage.pipe.con.schema(n.name)) for n in leaves}
+        if self._now is None and all(
+            types(read[n.name]) == types(n._expr.schema()) for n in leaves
+        ):
+            return
+        query = stage.view.query
+        assert not isinstance(query, str)
+        self._now = query, read
+
     def _leaves(self) -> list[Node]:
         """The sources and stored nodes this node's stage reads."""
         out: list[Node] = []
@@ -789,6 +826,7 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
+            self._follow(self._stage, leaves)
             lines = [out.started]
             if not first or (out.started or "").startswith("resumed"):
                 for name, src in self._stage.pipe.sources.items():
@@ -946,7 +984,7 @@ def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
     """`stored` under the numbers its sources have now: two nodes of one job,
     refreshed apart, can record one read of a source under two versions
     (#5384, ruling 534)."""
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return stored
     numbers = dict(stored.sources)
     for leaf in leaves:
@@ -981,7 +1019,7 @@ def _at_record(
     sverify itself changed what the node computes, it is computed there."""
     from sverify.io._source import Source
 
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return None
     own: list[Node] = []
     for leaf in leaves:
@@ -1293,7 +1331,7 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     or another node of this one, refreshed apart. So the stored state is none
     of this source's (#4315, #5368). None without one, and for a version that
     the source no longer keeps, whose read fails by itself."""
-    committed = sink.contract()
+    committed = sink._record()
     if committed is None:
         return None
     for leaf in leaves:
@@ -1328,7 +1366,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
 
     ids = stored.table_ids
     if ids is None:
-        committed = sink.contract()
+        committed = sink._record()
         ids = committed.table_ids if committed is not None else None
     why = None
     for leaf in leaves:
@@ -1343,13 +1381,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         else:  # the version is read as the state's process read it (#5732)
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
-
-
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
 
 
 def _refuse_over_final(
@@ -1367,7 +1398,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1425,7 +1456,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1438,7 +1469,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1503,11 +1534,16 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
-def _named_anew(record: Contract | None) -> bool:
+def _named_anew(view: IncrementalView, record: Contract | None) -> bool:
     """Whether every source `record` names starts over with each process, such
     as a table in memory: its digest is in the record. Each restart may find
-    other rows there, so a node over those alone is replaced without a word."""
-    return record is not None and set(record.sources) <= set(record.digests)
+    other rows there, so a node over those alone is replaced without a word.
+    Not so where `view` reads a stored node: its sources may last."""
+    from sverify.io._sink import _Kept
+
+    if record is None or any(isinstance(s, _Kept) for s in view.pipeline.sources.values()):
+        return False
+    return set(record.sources) <= set(record.digests)
 
 
 def _compared(view: IncrementalView, stored: Stored, missing: pa.Table | None) -> str:
@@ -1540,8 +1576,8 @@ def _check_set_aside(
 
     The result is of the sources as they are now, so a row that new data
     changed since stops it too."""
-    record = sink.contract()
-    if _named_anew(record):
+    record = sink._record()
+    if _named_anew(view, record):
         return
     missing = view._missing(stored.table)
     reads = sorted(view.versions)
@@ -1575,13 +1611,12 @@ def _check_set_aside(
 def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     """The record of `sink` was set aside (`why`), and its rows can't be read
     back to compare them (ruling 525, R3)."""
-    if _named_anew(sink.contract()):
+    if _named_anew(view, sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
@@ -1765,6 +1800,7 @@ class _Stage:
             why = None if why is None else why + behind
             failed = None if failed is None else failed + behind
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        last = None
         if found is None and sink is not None and (last := _last_record(sink)) is not None:
             _refuse_over_final(stage.view, sink, last, foreign=True)
             _refuse_foreign(node, leaves, engine, sink, last, target, stage.view)
@@ -1788,7 +1824,7 @@ class _Stage:
             if sink is not None and not (same and _ours(stage.view, found)):
                 _check_forgotten(stage.view, sink, found)
         if sink is not None:
-            sink._attach(stage.view)
+            sink._attach(stage.view, base=found or last or unread)
         return stage
 
     @staticmethod
@@ -2450,6 +2486,9 @@ class Group:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -2569,6 +2608,8 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
+            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
+                pins[id(n)] = n.sink._own_version(entry.write.contract)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2721,15 +2762,38 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
     return pins
 
 
+def _read_beside_its_sources(stored: Node, order: Sequence[Node]) -> bool:
+    """Whether a node of `order` reads `stored`, and one that `stored` isn't
+    computed from reads a source of it by another way: the two need one state."""
+
+    @functools.cache
+    def reads(n: Node) -> tuple[set[int], set[int]]:
+        """The sources that `n` is computed from but through `stored`, and the nodes."""
+        sources, nodes = set[int](), {id(n)}
+        for leaf in n._leaves():
+            if isinstance(leaf, _Source):
+                sources.add(id(leaf.source))
+            elif leaf is not stored:
+                more = reads(leaf)
+                sources, nodes = sources | more[0], nodes | more[1]
+        return sources, nodes
+
+    own, above = reads(stored)
+    others = [n for n in order if id(n) not in above]
+    return any(stored in n._leaves() for n in others) and any(own & reads(n)[0] for n in others)
+
+
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
     """Follow a source that a node's commit numbered anew (`_align`: another
     job recorded the same contents at a higher version, or others at this one).
-    The rows are the same, and it serves its latest number alone."""
+    The rows are the same, and it serves its latest number alone. A stored node
+    may be one that others read from memory (`_Kept`)."""
     for n in order:
         for leaf in n._leaves():
-            if isinstance(leaf, _Source) and id(leaf) in pins:
-                state = getattr(leaf.source, "_state", None)
-                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
+            src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
+            number = getattr(src, "_number", None)
+            if id(leaf) in pins and number is not None:
+                pins[id(leaf)] = number() or pins[id(leaf)]
 
 
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
@@ -2761,7 +2825,7 @@ def _upstream_may_hold_more(leaves: Sequence[Node]) -> bool:
     buckets, or `_may_hold_more`. A table of another job is a source."""
     for leaf in leaves:
         if isinstance(leaf, _Stored):
-            record = leaf.sink.contract()
+            record = leaf.sink._record()
             if (record is not None and record.retention is not None) or _may_hold_more(leaf):
                 return True
     return False
@@ -2786,6 +2850,9 @@ def _start_over(order: Sequence[Node]) -> bool:
     resumes from its own sink, whose record has the cursor to read on from, so
     no row that either job read is lost.
 
+    A node also starts over where another job's commit is in its sink and final
+    buckets keep it from replacing the rows (`Sink._final_elsewhere`, #5864).
+
     Raises:
         ConcurrentWriteError: The sink keeps retired rows and can't be read
             back, so nothing can start from it, and a replacement would drop
@@ -2794,32 +2861,41 @@ def _start_over(order: Sequence[Node]) -> bool:
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._source import Source
 
+    again: set[int] = set()
     for n in order:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
+        final = sink.keeps_retired and sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
             if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
         ]
-        if not sources or not sink._other_job(view):
+        if not final and not (sources and sink._other_job(view)):
             continue
         if _only_copy(n):
+            names = ", ".join(sorted(s.name for s in sources))
             raise ConcurrentWriteError(
-                f"{n.name}: another job wrote the sink {sink.location}, from another read of "
-                f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
+                f"{n.name}: another job wrote the sink {sink.location}"
+                + ("" if final else f", from another read of {names}")
+                + ". Nothing was written: the sink "
                 "keeps retired rows that the sources may no longer have, and can't be read back, "
                 "so this job can't go on from it. Let one job alone write such a sink, or "
                 "implement source() and set writes_atomically = True on its class"
             )
+        if final:
+            again.add(id(n))
         for src in sources:
             src._start_over()
     dropped = False
     for n in order:
         # A run of other nodes may have started a source over, too.
-        if n._stage is not None and n._stage.restarts != _restarts(n._leaves()):
-            _drop(n, "another job wrote a sink of its source")
+        if n._stage is None:
+            continue
+        if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
+            written = "its sink" if id(n) in again else "a sink of its source"
+            _drop(n, f"another job wrote {written}")
             dropped = True
     return dropped
 
@@ -2859,17 +2935,18 @@ def _continue_versions(node: _Stored) -> None:
     exactly once. A source that cannot restore restores by the content
     digest the sink recorded (#889). Each keeps what came after that version
     until the node has resumed, whatever other nodes commit first (#5356)."""
-    from sverify.io._common import UNRECORDED
+    from sverify.io._common import UNRECORDED, refuse_removed_flight
 
     resumes: dict[str, Any] = {}
     for leaf in node._leaves():
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         if hasattr(src, "_resume_after"):
             resumes[leaf.name] = src
-    committed = getattr(node.sink, "contract", None)
-    contract = committed() if resumes and committed is not None else None
+    contract = None
     if resumes:
-        node.sink._seen = {} if contract is None else contract.cursors
+        own = node.sink.contract()
+        node.sink._seen = {} if own is None else own.cursors
+        contract = node.sink._record(own)
     if contract is None:
         return
     cursors = getattr(contract, "cursors", {})
@@ -2877,6 +2954,10 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
+        fingerprint = getattr(src, "_fingerprint", None)
+        refuse_removed_flight(
+            node.sink.location, contract, name, fingerprint() if fingerprint else None
+        )
         cursor = cursors.get(name, UNRECORDED)
         src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
@@ -3298,7 +3379,9 @@ def _display(n: Node) -> str:
 def group(*nodes: Node) -> Group:
     """Several nodes to refresh together, against the same source versions:
     `sv.group(a, b).refresh()`. A stored node they share is refreshed and
-    written once; `.status()` reports on each.
+    written once; `.status()` reports on each. If another job brings such a
+    node to other versions in the meantime, the refresh reads the sources
+    again and tries once more, then raises `ConcurrentWriteError`.
 
     Args:
         *nodes: The nodes to refresh together: results of transforms, stored

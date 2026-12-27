@@ -66,7 +66,7 @@ Sverify refuses a postcondition that does not follow before anything runs. The r
 ```bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'      # or: uv add 'sverify[duckdb]'; verifies and runs plans on DuckDB
-pip install sverify                # verifies only, runs nothing
+pip install sverify                # verifies Ibis expressions, without SQL or runs
 pip install 'sverify[all]'         # with every engine in the 1.x promise and both table formats
 ```
 
