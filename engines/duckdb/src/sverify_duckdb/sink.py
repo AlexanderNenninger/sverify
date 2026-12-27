@@ -116,7 +116,7 @@ def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | Non
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
     file `path`, in `schema`'s types. Returns the number of rows."""
     with _cursor() as db:
-        types = duckdb_types(db, schema)
+        types = duckdb_types(schema)
         cast = ", ".join(
             f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
         )
