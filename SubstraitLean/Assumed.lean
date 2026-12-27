@@ -54,7 +54,7 @@ omit [Boxes.Ambient] in
 /-- The sites of an issue read the catalog only through the tables' arities. -/
 theorem Rel.assumedSites_congr {c cat : Catalog} (h : ∀ t, (c t).arity = (cat t).arity)
     (p : Issue × Expr) (r : Rel) (u : Bool) : r.assumedSites c p u = r.assumedSites cat p u := by
-  induction r generalizing u <;> simp [Rel.assumedSites, Rel.arity_congr h, *]
+  induction r generalizing u <;> simp [Rel.assumedSites, Rel.arity_congr h, Rel.loose_congr h, *]
 
 omit [Boxes.Ambient] in
 /-- The check of the issues reads the catalog only through the tables' arities. -/

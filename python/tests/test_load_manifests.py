@@ -8,6 +8,7 @@ stand-in for `substrait-check --serve` answers them in the same format."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -16,10 +17,13 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 
 import sverify as sv
@@ -27,7 +31,9 @@ import sverify.engines
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
+from sverify.engine import written_plan
 from sverify.errors import PluginConflictError, UnsupportedError
+from sverify.sql.core import to_sql
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 
@@ -145,6 +151,157 @@ def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*sv.verify"):
         routes.epsilon_on(before, "mydb")
     assert routes.epsilon_on(before, "polars")
+
+
+def _checked(manifest: dict[str, Any], proofs: bool = True) -> dict[str, Any]:
+    """`manifest` as a build prints it that checked the generated proofs, or didn't. A plain
+    `lake build` of the checker lists the proofs it left out as `sorryAx`."""
+    header = manifest["header"]
+    axioms = [a for a in header["axioms"] if a != "sorryAx"]
+    return _sealed(manifest | {"header": header | {"generated_proofs": proofs, "axioms": axioms}})
+
+
+X = ibis.table({"k": "int64", "x": "float64", "y": "float64"}, name="t")
+BOUNDED = {"t": [ibis._.x.between(-1e6, 1e6), ibis._.y.between(1.0, 1e6)]}
+
+
+def test_a_loaded_engine_has_the_theorems_its_manifest_names(engines) -> None:
+    """Ruling 584: what a run on it may leave out is what the compiled entry's may, and
+    nothing where the build that printed the manifest didn't check its proofs."""
+    engines(
+        mydb=_checked(_copy("duckdb", "mydb")),
+        capped=_checked(_copy("duckdb", "capped"), proofs=False),
+        lazy=_checked(_copy("polars", "lazy")),
+        lazy_capped=_checked(_copy("polars", "lazy_capped"), proofs=False),
+    )
+    report = sv.verify(X.select(v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    answers = report._engines or {}
+    names = ("guard_free_theorem", "marks_theorem")
+    # An engine whose checker isn't this one may answer from its package's record.
+    stated = {e: tuple(answers[e].get(n) for n in names) for e in answers}
+    assert stated["mydb"] == stated["duckdb"] == (None, "Rel.duckdb_marks_written")
+    assert stated["lazy"] == stated["polars"] == ("Rel.polars_sound_divided", None)
+    assert stated["capped"] == stated["lazy_capped"] == (None, None)
+    for marks in (report._unchecked_on or {}).values():
+        assert (marks or {}).get("mydb") == (marks or {}).get("duckdb")
+        assert "capped" not in (marks or {})
+
+
+def _run_as(engine: str, own: str, path: Path, **profile: str) -> tuple[EnginePlugin, list[Any]]:
+    """A record of `engine` that runs as sverify's `own`, and the keywords of its runs."""
+    ran: list[Any] = []
+    runner = _plugins.plugins()[own].runner
+    assert runner is not None and runner.run_tables is not None
+    run, run_tables = runner.run, runner.run_tables
+
+    @functools.wraps(run)
+    def spy(*args: Any, **kw: Any) -> Any:
+        ran.append(kw)
+        return run(*args, **kw)
+
+    def tables(*args: Any, **kw: Any) -> Any:
+        ran.append(kw)
+        return run_tables(*args, **kw)
+
+    record = EnginePlugin(
+        engine=engine,
+        profile=Profile(manifest=path, translation=f"{own}'s", **profile),  # type: ignore[arg-type]
+        runner=replace(runner, run=spy, run_tables=tables, session=None),
+        built_for=PLUGIN_API,
+    )
+    return record, ran
+
+
+def test_a_loaded_engine_runs_marked_expressions_without_their_checks(
+    install_plugins, tmp_path: Path
+) -> None:
+    """Ruling 584 R5: DuckDB's runner under another name gets DuckDB's marks, and gives its
+    rows, the rows of a run with every check."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("duckdb", "mydb")))
+    record, ran = _run_as("mydb", "duckdb", path)
+    install_plugins(("mydb", record))
+    report = sv.verify(X.select(X.k, v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1, 2], "x": [1.0, -2.5, 0.0], "y": [1.0, 2.0, 1e6]}))
+    rows = report.run(con, "mydb").to_pylist()
+    marks = ran[-1]["unchecked"]
+    assert report._run_plan is None and report.internal_plan is not None
+    assert marks is not None
+    assert marks == report._marks_of(written_plan(report.internal_plan), "duckdb")
+    plan = report._plan_to_run("translated", checked=True, engine="mydb")
+    assert "overflow to infinity" in to_sql(plan, "duckdb")
+    assert "overflow to infinity" not in to_sql(plan, "duckdb", unchecked=marks)
+    assert rows == report.run(con, "duckdb").to_pylist()
+    assert rows == report.run(con, "mydb", check_requires=False).to_pylist()
+    assert ran[-1].get("unchecked") is None
+
+
+def test_a_runner_that_takes_no_marks_runs_with_every_check(
+    install_plugins, tmp_path: Path
+) -> None:
+    """The manifest names a marks theorem, and the package's runner declares no `unchecked`."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("duckdb", "mydb")))
+    record, _ = _run_as("mydb", "duckdb", path)
+    ran: list[Any] = []
+    own = _plugins.plugins()["duckdb"].runner
+    assert own is not None and record.runner is not None
+
+    def run(
+        con: Any,
+        plan: str,
+        session: Any,
+        *,
+        keep: Any,
+        finite: Any,
+        tie_free: Any,
+        rows: Any = "sequence",
+    ) -> Any:
+        ran.append(plan)
+        return own.run(con, plan, session, keep=keep, finite=finite, tie_free=tie_free, rows=rows)
+
+    install_plugins(("mydb", replace(record, runner=replace(record.runner, run=run))))
+    report = sv.verify(X.select(X.k, v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    assert (report._engines or {})["mydb"]["marks_theorem"]
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1], "x": [1.0, -2.5], "y": [1.0, 2.0]}))
+    assert report.run(con, "mydb").to_pylist() == [{"k": 0, "v": 2.0}, {"k": 1, "v": -6.25}]
+    assert ran
+
+
+def test_a_plan_that_only_a_kind_accepts_keeps_its_guards(install_plugins, tmp_path: Path) -> None:
+    """Ruling 584, amendment A: the guard-free theorem's name is passed on, and a loaded
+    engine lowers a decimal `AVG` exactly by no exact entry, so the run keeps its checks."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy")))
+    record, ran = _run_as("lazy", "polars", path, guard_free_theorem="Rel.polars_sound_divided")
+    install_plugins(("lazy", record))
+    con = sv.connect()
+    values = pa.array([Decimal("12.35"), Decimal("-0.05"), None], pa.decimal128(10, 2))
+    con.put("t", pa.table({"a": values}))
+    t = con.table("t")
+    report = sv.verify(t.aggregate(m=t.a.mean()))
+    assert report._guard_free, report
+    assert (report._engines or {})["lazy"]["guard_free_theorem"] == "Rel.polars_sound_divided"
+    exact = report._exact_lowering or {}
+    assert (exact["polars"], exact["lazy"]) == (True, False)
+    assert report.run(con, "lazy").to_pylist() == [{"m": Decimal("6.150000")}]
+    assert ran and not any(kw.get("guard_free") for kw in ran)
+
+
+@pytest.mark.parametrize("named", ["Rel.polars_sound_divided", ""])
+def test_a_guard_free_run_needs_the_theorem_of_manifest_and_record(
+    install_plugins, tmp_path: Path, named: str
+) -> None:
+    """A record that names no theorem has no writer without guards, so its runs keep them."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy")))
+    record, ran = _run_as("lazy", "polars", path, guard_free_theorem=named)
+    install_plugins(("lazy", record))
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    bounded = {"t": [ibis._.a.between(0, 1000), ibis._.b.between(1, 1000)]}
+    report = sv.verify(t.select(q=t.a // t.b), requires=bounded)
+    con = sv.connect()
+    con.put("t", pa.table({"a": [6, 9, 1000], "b": [3, 1, 100]}))
+    assert report.run(con, "lazy").to_pylist() == [{"q": 2}, {"q": 9}, {"q": 10}]
+    assert ran[-1].get("guard_free", False) is bool(named)
 
 
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with

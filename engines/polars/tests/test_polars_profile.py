@@ -102,7 +102,7 @@ def test_a_polars_request_reports_its_meaning_under_polars() -> None:
     )
     assert r.verdict == sv.Verdict.PROVED and r.semantics == "portable"
     assert r.meaning is not None and r.meaning.semantics == "polars"
-    assert r.meaning.line(True).startswith("under polars's own profile")
+    assert r.meaning.line().startswith("under polars's own profile")
 
 
 def test_written_plan_states_floor(report: sv.Report) -> None:

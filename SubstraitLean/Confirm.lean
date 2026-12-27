@@ -99,14 +99,21 @@ def confirmRewrite (K : KnowledgeEnv) (T : Plan) (sc : List ScriptStep) : Except
 
 end Request
 
+/-- The widths a type declares, a list's and a struct's elements' among them: `typeKind` keeps
+none, so `list<i32>` and `list<i64>` are one kind (#6128). -/
+partial def typeBits (ty : Json) : List Nat :=
+  if let some l := field? ty "list" then typeBits ((field? l "type").getD .null)
+  else if let some s := field? ty "struct" then
+    (((field? s "types").bind (·.getArr? |>.toOption)).getD #[]).toList.flatMap typeBits
+  else [intBits ty]
+
 /-- Where the plan `P` declares another type than `T`, in words. `Rel.values`
 has no schema and `Value.null` no type, so equal relations may differ in what
 their plans declare (#6088). Compared are the parser's own entries
 (`isInternalKey`) that both plans have, and the types of the result's columns,
-as a run gives them (`Rel.kinds`, `Rel.outBits`). An integer `NULL` has no width
-here, since the parser keeps none (`declaredIntBits?`, #5403). -/
+as a run gives them (`Rel.kinds`, `Rel.outBits`). -/
 def typeConflict (T P : Plan) : Option String :=
-  let types := fun (s : Json) => (schemaKinds s, schemaBits false s)
+  let types := fun (s : Json) => (schemaKinds s, (columnTypes s).map typeBits)
   let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
   if P.tables.any fun (t, _, _) => isInternalKey t &&
       match T.tables.lookup t, P.tables.lookup t with

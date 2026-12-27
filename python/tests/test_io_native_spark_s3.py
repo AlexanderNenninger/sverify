@@ -112,11 +112,12 @@ def read_in_client(kind: str, scan: Scan, endpoint: str, tmp_path) -> list[dict]
 
 
 @pytest.mark.parametrize("kind", ["classic", "connect"])
-def test_a_delta_table_in_s3(kind, lake, s3a, tmp_path):
-    """Partitioned and column-mapped by name: physical names and partition
-    values, all from the log."""
+@pytest.mark.parametrize("mapped", [True, False], ids=["mapped", "encoded paths"])
+def test_a_delta_table_in_s3(kind, mapped, lake, s3a, tmp_path):
+    """Partitioned, and column-mapped by name: physical names and partition
+    values, all from the log. Or with the partition values in the paths."""
     root, store = lake
-    src = s3_orders(root, store)
+    src = s3_orders(root, store, mapped=mapped)
     scan = native(src)
     assert all(f.startswith("s3://") for f in scan.files)
     want = src.snapshot().table.to_pylist()

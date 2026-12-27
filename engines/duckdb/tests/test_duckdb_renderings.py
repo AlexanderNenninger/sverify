@@ -11,17 +11,22 @@ import json
 import math
 import random
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import ROUND_FLOOR, Decimal, localcontext
+from pathlib import Path
 from typing import Any
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
 
 from _pipelines import CHECKS, assert_reference_raises, check_plan, integer_powers, match_counts
+from sverify._fired import fired_check
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
+from sverify_duckdb import dialect
 
 
 def _both(sql: str, schema: dict[str, pa.DataType], rows: list[tuple]) -> tuple[list, list]:
@@ -239,6 +244,37 @@ def test_a_decimal_casts_to_the_nearest_double() -> None:
         got = run_plan(con, written_plan(plan_json(con, sql)), "duckdb").to_pylist()
         have = [r["o"] for r in sorted(got, key=lambda r: r["i"])]
         assert have == [float(v) for v in values], (p, s)
+
+
+def test_a_position_past_32_bits_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DuckDB gives a position past 2^31 - 1 as a negative number, without an error
+    (duckdb-list-position-32-bits), so sverify raises where a list is longer, also without
+    guards. The limit is lowered here: such a list doesn't fit a test."""
+    # Every place that writes the call: the function and the order of two lists, both below,
+    # and the order of a scan's files, whose list is the scan's own.
+    source = Path(dialect.__file__).parent
+    calls = {p.name: p.read_text("utf-8").count("list_position(") for p in source.rglob("*.py")}
+    assert {n: c for n, c in calls.items() if c} == {"dialect.py": 2, "scan.py": 1}
+
+    monkeypatch.setattr(dialect, "POSITIONS", 2)
+    con = duckdb.connect()
+
+    def value(sql: str, a: list[int], b: list[int]) -> Any:
+        return con.execute(f"SELECT {sql} FROM (SELECT ? AS a, ? AS b)", [a, b]).fetchall()[0][0]
+
+    for writer in (dialect.DUCKDB, replace(dialect.DUCKDB, guards=False)):
+        position = writer.list_fn("list_position", ["a", "b[1]"])
+        assert [value(position, [5, 6], b) for b in ([6], [7])] == [2, None]
+        assert con.execute(
+            f"SELECT typeof({position}) FROM (SELECT [1] AS a, [1] AS b)"
+        ).fetchone() == ("INTEGER",)
+        # The shorter list bounds the position of the first difference.
+        ordered = writer.list_lt("a", "b")
+        assert value(ordered, [5, 6, 7], [5, 7]) is True
+        for sql in (position, ordered):
+            with pytest.raises(duckdb.Error, match="sverify: list position beyond") as fired:
+                value(sql, [5, 6, 7], [5, 6, 7])
+            assert fired_check(fired.value) == "list position beyond 2^31 - 1"
 
 
 # Functions the writer composes, or checks beside the engine's own call.

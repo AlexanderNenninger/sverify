@@ -798,9 +798,9 @@ class Node:
     ) -> StageRefresh:
         leaves = self._leaves()
         for leaf in leaves:
-            if isinstance(leaf, _Stored):
+            if isinstance(leaf, _Stored) and id(leaf) not in pins:
                 # Its stage was refreshed earlier in this call.
-                pins.setdefault(id(leaf), leaf._reader.latest())
+                pins[id(leaf)] = leaf._version_to_read(beside_sources=False)
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
@@ -976,6 +976,8 @@ class _Stored(Node):
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
         self._reader: VersionedSource = sink._source()
+        self._wrote: SinkWrite | None = None
+        """What its last refresh wrote or found; None where it was held."""
         if quarantine is True:
             raise TypeError(
                 "quarantine= takes a sink, None (a table next to the sink's) or False "
@@ -999,6 +1001,12 @@ class _Stored(Node):
 
     def _query(self) -> Node:
         return self.upstream
+
+    def _version_to_read(self, *, beside_sources: bool) -> int:
+        """The version of the table that a node reads after this one's refresh."""
+        if self._wrote is None:
+            return self._reader.latest()
+        return self.sink._version_to_read(self._reader, self._wrote.contract, beside_sources)
 
 
 def _set_aside(
@@ -1284,18 +1292,14 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     return None
 
 
-FIELDS_MOVED = "a column name of a source table stands for another field"
-"""Why a state is set aside whose source is the table it was, with a column
-dropped and added again, or renamed onto another (#5732)."""
-
-
 def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
     """Why a source of the state `sink` stored is another table now: at
     the stored version, its table id is not the one the sink recorded (it
     was dropped and created again, #516, or its column names moved). Then the
     stored state is not a state of the sources, and the node is computed
     again. None where every source is the table it was."""
-    from sverify.io._common import _TableSource, same_table
+    from sverify._lineage import RECREATED, table_changed
+    from sverify.io._common import _TableSource
 
     ids = stored.table_ids
     if ids is None:
@@ -1307,11 +1311,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
         was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
-        if now is None or not same_table(was, now):
-            return "a source table was dropped and created again"
-        if now != was:
-            why = FIELDS_MOVED
+        change = table_changed(was, now)
+        if change == RECREATED:
+            return change
+        if change is not None:
+            why = change
         else:  # the version is read as the state's process read it (#5732)
+            assert now is not None
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
 
@@ -2669,8 +2675,10 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
-            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
-                pins[id(n)] = n.sink._own_version(entry.write.contract)
+            if isinstance(n, _Stored):
+                n._wrote = entry.write
+                if entry.write and _read_beside_its_sources(n, order):
+                    pins[id(n)] = n._version_to_read(beside_sources=True)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).

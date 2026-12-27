@@ -682,16 +682,7 @@ def _root_.Substrait.Expr.isFloorMod : Expr → Bool
       Expr.floorModOf a b
   | _ => false
 
-/-- Does the aggregate return one of its argument's values? With `BinFn.returnsOperand`, the
-one list of the functions that do (#5576, ruling 551): of a `FLOAT` each gives a `FLOAT`
-(duckdb-pick-float-type). The window functions that do (`LAG`, `LEAD`, `FIRST_VALUE`,
-`LAST_VALUE`, `NTH_VALUE`) read a column, whose width `WinFn.bits` looks up. -/
-def _root_.Substrait.AggFn.returnsArg : AggFn → Bool
-  | .min | .max | .pick _ | .mode | .quantile false _ _ => true
-  | .count | .sum | .fsum | .avg | .iavg | .collect | .bit _ | .var _ _ | .cov _ | .corr
-  | .concat _ | .bbox _ | .quantile true _ _ => false
-
-/-- Does the operation return one of its operands (`AggFn.returnsArg`)? -/
+/-- Does the operation return one of its operands (`AggFn.selects`)? -/
 def _root_.Substrait.BinFn.returnsOperand : BinFn → Bool
   | .greatest | .least => true
   | _ => false
@@ -782,10 +773,10 @@ def _root_.Substrait.Measure.bits (eb : ColBits) (floats : Bool) (ks : Thunk (Li
   | .min, e | .max, e => eb ks cols e
   | .quantile true _ _, _ | .bbox _, _ => if floats then untracked else 64
   -- A double constant has an integer's kind here (`Expr.kind`): its width isn't known.
-  | f, .lit _ => if floats && f.returnsArg then untracked else 64
+  | f, .lit _ => if floats && f.selects then untracked else 64
   | .collect, e => if floats && e.kind ks.get == .float then listOf (eb ks cols e) else 64
   | f, e =>
-    if floats && f.returnsArg && [.float, .list .float].contains (e.kind ks.get) then
+    if floats && f.selects && [.float, .list .float].contains (e.kind ks.get) then
       eb ks cols e
     else 64
 
@@ -3842,9 +3833,16 @@ def kindSchemaType : Kind → Json
   | .bool => Json.mkObj [("bool", Json.mkObj [])]
   | .int => Json.mkObj [("i64", Json.mkObj [])]
   | .dec p s => Json.mkObj [("decimal", Json.mkObj [("precision", p), ("scale", s)])]
-  | _ => Json.mkObj []
+  | .timeNs => Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])]
+  | .timeTz => Json.mkObj [("precisionTimestampTz", Json.mkObj [("precision", 6)])]
+  | .timeTzNs => Json.mkObj [("precisionTimestampTz", Json.mkObj [("precision", 9)])]
+  | .list k => Json.mkObj [("list", Json.mkObj [("type", kindSchemaType k)])]
+  | .struct ks => Json.mkObj [("struct", Json.mkObj [
+      ("types", Json.arr (ks.attach.map fun ⟨k, _⟩ => kindSchemaType k).toArray)])]
+  | .other | .opaque => Json.mkObj []
 
-#guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0].all fun k =>
+#guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0, .timeNs, .timeTz,
+    .timeTzNs, .list .str, .list (.list (.dec 9 2)), .struct [.int, .list .date]].all fun k =>
   typeKind (kindSchemaType k) == k
 
 /-- A `DECIMAL(9, 2)` column `m` in a union with a column of `NULL`s, which says nothing of the
@@ -3877,6 +3875,15 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
+/-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
+(ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
+partial def nullBits? (j : Json) : Option Nat :=
+  if let some i := field? j "ifThen" then do
+    let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
+    let bs ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM nullBits?
+    return bs.foldl max 0
+  else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
@@ -3896,11 +3903,8 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let prev := ((← get).lookup key).map fun (_, s) => columnTypes s
   let floats := Thunk.pure (bits.map fun _ => Kind.float)
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
-    -- A `NULL` alone in its column has the width its type states (ruling 556).
     (e, statesFloat fns j && !e.isDouble bits && e.colBits floats bits != 32,
-      match (field? j "literal").bind (field? · "null") with
-      | some ty => intTagBits? ty
-      | none => declaredIntBits? j,
+      (nullBits? j).or ((declaredIntBits? j).filter (· != 0)),
       min 64 (e.colBits (.pure []) bits))
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
@@ -4020,21 +4024,18 @@ def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
 
 /-- Record the kinds a projection's source plan declares (`recordKinds`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
-or typed `NULL` (#96), a decimal one included (#1904). -/
+or typed `NULL` (#96). A `NULL` keeps any type: engines otherwise read it as
+untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`, a list #6370), and the writer
+pads a set's input with a decimal one (a full outer join's branch, #1904). -/
 def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : List Json)
     (es : List Expr) : P Unit := do
   recordKinds es <| (ejs.zip es).map fun (j, e) =>
     let k := declaredKind fns j
     if e.columnBranch cols then Kind.other
-    else if [Kind.int, .other].contains (e.kind cols) &&
-        [Kind.float, .time, .date, .tod, .str, .bool].contains k then k
-    -- A typed `NULL` of a decimal type, which the writer pads a set's input with
-    -- (a full outer join's branch, #1904): a cast of the column reads back.
-    else if e.kind cols == .other && (match k with | .dec .. => true | _ => false) then k
-    -- A typed `NULL` of an integer type, which engines otherwise read as
-    -- untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`).
-    else if e.kind cols == .other && k == .int then k
-    else Kind.other
+    else match e.kind cols with
+      | .other => k
+      | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
+      | _ => .other
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 

@@ -438,6 +438,8 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
+`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
+
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
 value the portable semantics chose.
@@ -910,8 +912,8 @@ sound. It writes its entry with `engine_entry%` from that theorem and checks
 the entry with `#check_engine_profiles`.
 
 `#check_engine_profiles` fails the build unless every theorem the entry's
-rows name exists and the rows are well-formed, within the core, consistent,
-evidenced and tracked. The package then builds
+rows name exists and the rows are well-formed, within the core, consistent
+and evidenced. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which its `Profile` names. An engine with a profile,

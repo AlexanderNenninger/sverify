@@ -25,6 +25,7 @@ import pyarrow.parquet as pq
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import fresh
+from sverify_duckdb.scan import without_ids
 
 if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
@@ -63,8 +64,7 @@ class _Store:
         """The Parquet schema of `file`, its field ids included."""
         if Scan.local_path(file) is not None:
             return pq.read_schema(file)
-        at = urlparse(file)
-        return pq.read_schema(at.netloc + at.path, filesystem=self._s3)
+        return pq.read_schema(file.split("://", 1)[1], filesystem=self._s3)
 
 
 def lazy_scan(scan: Scan) -> pl.LazyFrame:
@@ -106,6 +106,8 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
         else {i: n for i, n in zip(scan.field_ids, scan.schema.names, strict=True)}
     )
     by_name = dict(zip(scan.physical or scan.schema.names, scan.schema.names, strict=True))
+    if by_id is not None and not any(_FIELD_ID in (f.metadata or {}) for f in schema):
+        raise without_ids(scan, file)
     constant = set(scan.partition_columns())
     out = {}
     for f in schema:
@@ -142,6 +144,7 @@ def _read(
         files,
         row_index_name=pos if positions is not None else None,
         storage_options=store.options,
+        glob=False,
     )
     if positions is not None:
         lf = lf.filter(~pl.col(pos).is_in(positions)).drop(pos)
@@ -179,7 +182,7 @@ def _equality(
     the delete file on `e.columns` (NULLs equal) leave; the order of the rows stays."""
     hit = fresh("__sverify_hit", dtypes)
     delete = (
-        pl.scan_parquet(e.file, storage_options=store.options)
+        pl.scan_parquet(e.file, storage_options=store.options, glob=False)
         .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
         .select([cs.by_name(c).cast(dtypes[c]) for c in e.columns])
         .unique()
