@@ -12,6 +12,7 @@ write the formats afresh check that this version only adds keys."""
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import shutil
@@ -962,6 +963,29 @@ def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
     with pytest.raises(SinkKept, match="the plan changed: the query, .* or how sverify reads it"):
         job(doubled).refresh()
     assert stored()[0] == before
+
+
+@pytest.mark.parametrize("version", UNRECORDED)
+def test_no_node_without_arrives_within_resumes_on_an_earlier_release(version, tmp_path) -> None:
+    """Its record misses changes of meaning that are in every digest since, and only a node that
+    drops its buckets resumes across them (`_resumes_unchecked`). So the rows are compared at the
+    first refresh, and never pass into a record that says no bucket was dropped (ruling 518,
+    amendment I)."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    for name, node in formats.RESTART.items():
+        needs = node.requires["samples"]
+        rest = [c for c in needs if not isinstance(c, sv.conditions.ArrivesWithin)]
+        bare = copy.copy(node)
+        bare.requires = {"samples": rest}
+        _, job, stored = _restart(version, name, tmp_path)
+        before = stored()
+        if len(rest) < len(needs):
+            with pytest.raises(SinkKept, match="sverify changed what this plan computes"):
+                job(bare).refresh()
+            assert stored() == before, name
+        else:
+            started = _entry(job(bare)).started
+            assert started.startswith("computed: sverify changed"), (name, started)
 
 
 @pytest.mark.parametrize("version", UNRECORDED)

@@ -159,8 +159,9 @@ def test_a_restart_never_replaces_final_buckets_the_source_lost(tmp_path, record
     kept = job.held["record"].retention
     assert kept is not None and kept["expired"] == 1
     if record != "counted":
-        none = None if record == "0.11's" else {**kept, "expired": None}
-        job.held["record"] = replace(job.held["record"], retention=none)
+        old = {"retention": None, "sverify": "0.11.0"}
+        new = {"retention": {**kept, "expired": None}}
+        job.held["record"] = replace(job.held["record"], **(old if record == "0.11's" else new))
     want = job.stored()
     job.put(6)
     for _again in range(2):
@@ -238,7 +239,7 @@ def test_a_restarted_reader_keeps_the_final_buckets(tmp_path, record):
     want = [(0, 1), (1, 1), (5, 1)]
     assert job.copied() == job.stored() == want
     if record != "counted":
-        job.held["record"] = replace(job.held["record"], retention=None)
+        job.held["record"] = replace(job.held["record"], retention=None, sverify="0.11.0")
     node, reads, _sink = job.start()
     for _retry in range(2):
         with pytest.raises(RuntimeError, match="final buckets that this process doesn't have"):
