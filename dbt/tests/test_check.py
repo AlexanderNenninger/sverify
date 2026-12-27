@@ -624,7 +624,7 @@ def test_an_incremental_models_tests_are_never_skippable(make_project, config: s
     assert [t.skippable for t in res["p"].tests] == [False, False]
     assert not res.skippable
     assert "dbt build may skip them" not in str(res)
-    assert "proved of its SELECT, not of the built table (dbt build still runs them)" in str(res)
+    assert "proved of its SELECT, and dbt build still runs them" in str(res)
 
 
 def test_a_warn_test_of_an_incremental_model_is_not_assumed_downstream(make_project) -> None:
