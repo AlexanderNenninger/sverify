@@ -455,8 +455,9 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A loaded engine's `guard_free_theorem` and `marks_theorem` are its manifest's `theorems.guardFree` and
   `theorems.marks`, so its runs may leave out the checks that a compiled engine's may. `unchecked_on` lists it
   where its manifest names a marks theorem. A manifest whose proofs don't count (`Manifest.capped`) names neither.
-- `guard_free_theorem` is passed on also where `lowering.decisions` selects a kind. A run leaves out its guards only
-  where `exact_lowering` is a yes. For a loaded engine that yes is by exact entries alone, and the kind's rewrite
+- `guard_free_theorem` will be passed on also where `lowering.decisions` selects a kind. Such a manifest from outside is
+  still refused at load ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)), so this holds once that
+  refusal goes. A run leaves out its guards only where `exact_lowering` is a yes. For a loaded engine that yes is by exact entries alone, and the kind's rewrite
   leaves such a plan as it is (`ExactKind.fixed`), so the theorem speaks of the plan that runs.
 - A manifest that names `theorems.guardFree` and has no `lowering` is refused: the theorem is about the lowering.
 - The package says that its code can leave the checks out: `Profile.guard_free_theorem` names the theorem of the

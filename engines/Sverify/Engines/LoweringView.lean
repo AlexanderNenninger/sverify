@@ -327,8 +327,9 @@ def EngineEntry.claims (e : EngineEntry) : EngineClaims where
 
 /-- A manifest's claims, once it is `Manifest.capped`. The guard-free theorem speaks of the engine's
 lowering, so a manifest without one has none. It covers a run only of a plan that `exact_lowering` says yes
-to, by exact entries alone for a loaded engine: a kind in `lowering.decisions` leaves such a plan as it is
-(`ExactKind.fixed`), so the theorem speaks of the plan that runs. -/
+to, by exact entries alone for a loaded engine. A kind in `lowering.decisions` would leave such a plan as it is
+(`ExactKind.fixed`), so a kind is no reason to withhold the name. A manifest from outside that selects one is
+refused at load until #5482 (`Manifest.decisionProblem?`). -/
 def Manifest.claims (m : Manifest) : EngineClaims where
   guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
   marks := m.theorems.bind (·.marks)

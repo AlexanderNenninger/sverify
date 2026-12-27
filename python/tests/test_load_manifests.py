@@ -18,6 +18,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -152,8 +153,11 @@ def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
 
 
 def _checked(manifest: dict[str, Any], proofs: bool = True) -> dict[str, Any]:
-    """`manifest` as a build prints it that checked the generated proofs, or didn't."""
-    return _sealed(manifest | {"header": manifest["header"] | {"generated_proofs": proofs}})
+    """`manifest` as a build prints it that checked the generated proofs, or didn't. A plain
+    `lake build` of the checker lists the proofs it left out as `sorryAx`."""
+    header = manifest["header"]
+    axioms = [a for a in header["axioms"] if a != "sorryAx"]
+    return _sealed(manifest | {"header": header | {"generated_proofs": proofs, "axioms": axioms}})
 
 
 X = ibis.table({"k": "int64", "x": "float64", "y": "float64"}, name="t")
@@ -226,6 +230,57 @@ def test_a_loaded_engine_runs_marked_expressions_without_their_checks(
     assert rows == report.run(con, "duckdb").to_pylist()
     assert rows == report.run(con, "mydb", check_requires=False).to_pylist()
     assert ran[-1].get("unchecked") is None
+
+
+def test_a_runner_that_takes_no_marks_runs_with_every_check(
+    install_plugins, tmp_path: Path
+) -> None:
+    """The manifest names a marks theorem, and the package's runner declares no `unchecked`."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("duckdb", "mydb")))
+    record, _ = _run_as("mydb", "duckdb", path)
+    ran: list[Any] = []
+    own = _plugins.plugins()["duckdb"].runner
+    assert own is not None and record.runner is not None
+
+    def run(
+        con: Any,
+        plan: str,
+        session: Any,
+        *,
+        keep: Any,
+        finite: Any,
+        tie_free: Any,
+        rows: Any = "sequence",
+    ) -> Any:
+        ran.append(plan)
+        return own.run(con, plan, session, keep=keep, finite=finite, tie_free=tie_free, rows=rows)
+
+    install_plugins(("mydb", replace(record, runner=replace(record.runner, run=run))))
+    report = sv.verify(X.select(X.k, v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    assert (report._engines or {})["mydb"]["marks_theorem"]
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1], "x": [1.0, None], "y": [1.0, 2.0]}))
+    assert report.run(con, "mydb").to_pylist() == [{"k": 0, "v": 2.0}, {"k": 1, "v": None}]
+    assert len(ran) == 1
+
+
+def test_a_plan_that_only_a_kind_accepts_keeps_its_guards(install_plugins, tmp_path: Path) -> None:
+    """Ruling 584, amendment A: the guard-free theorem's name is passed on, and a loaded
+    engine lowers a decimal `AVG` exactly by no exact entry, so the run keeps its checks."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy")))
+    record, ran = _run_as("lazy", "polars", path, guard_free_theorem="Rel.polars_sound_divided")
+    install_plugins(("lazy", record))
+    con = sv.connect()
+    values = pa.array([Decimal("12.35"), Decimal("-0.05"), None], pa.decimal128(10, 2))
+    con.put("t", pa.table({"a": values}))
+    t = con.table("t")
+    report = sv.verify(t.aggregate(m=t.a.mean()))
+    assert report._guard_free, report
+    assert (report._engines or {})["lazy"]["guard_free_theorem"] == "Rel.polars_sound_divided"
+    exact = report._exact_lowering or {}
+    assert (exact["polars"], exact["lazy"]) == (True, False)
+    assert report.run(con, "lazy").to_pylist() == [{"m": Decimal("6.150000")}]
+    assert ran and not any(kw.get("guard_free") for kw in ran)
 
 
 @pytest.mark.parametrize("named", ["Rel.polars_sound_divided", ""])
