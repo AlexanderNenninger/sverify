@@ -930,6 +930,11 @@ example, a name that is both an input column and an alias is the column, except 
 is a `COALESCE` with a later argument that may raise. A sort key or a window's partition
 key can't be a double.
 
+Output columns have Snowflake's names: an unquoted alias is in upper case (`count(*) c`
+gives `C`), and a quoted one stays as written. A column without an alias keeps the name its
+table is listed with, so list tables with the names Snowflake shows. An expression without
+an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
+
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A query that uses such a column is refused, and
 the message names the column. The report names the versions and parameters the reading

@@ -409,6 +409,39 @@ def test_a_plan_keeps_the_names_of_its_tables() -> None:
     assert "'names': ['Sales.Orders']" in str(lifted.plan)
 
 
+UPPER = {
+    "T": ibis.schema({"ID": "decimal(38, 0)", "G": "string"}),
+    "L": ibis.schema({"id": "decimal(38, 0)", "g": "string"}),
+}
+
+
+@pytest.mark.parametrize(
+    ("query", "names"),
+    [
+        ("select g, count(*) c, sum(id) Total from t group by g", ["G", "C", "TOTAL"]),
+        ('select id as "n", max(id) as m, id "Id_2" from t group by id', ["n", "M", "Id_2"]),
+        ('select * from (select id a, g "q" from t)', ["A", "q"]),
+        ('with c(a, "b") as (select id, g from t) select a, "b" from c', ["A", "b"]),
+        ("select * rename id as k from t", ["K", "G"]),
+        ("select id a from t union all select id b from t", ["A"]),
+        ("select id k from t qualify row_number() over (partition by k order by id) = 1", ["K"]),
+        # A column without an alias keeps the name its table is listed with.
+        ("select id, g as x from l", ["id", "X"]),
+    ],
+)
+def test_an_unquoted_alias_names_its_column_in_upper_case(query: str, names: list[str]) -> None:
+    lifted = lift_snowflake(query, UPPER)
+    assert list(lifted.schema.names) == names
+
+
+def test_the_written_sql_has_snowflakes_output_names() -> None:
+    r = sv.verify(
+        'select g, max(id) m, min(id) "low" from t group by g', dialect="snowflake", tables=UPPER
+    )
+    text = r.to_sql("snowflake")
+    assert '"M"' in text and '"low"' in text and '"m"' not in text
+
+
 def test_two_tables_that_differ_in_case_are_refused() -> None:
     schema = ibis.schema({"id": "int64"})
     with pytest.raises(Unsupported, match="differ only in case"):

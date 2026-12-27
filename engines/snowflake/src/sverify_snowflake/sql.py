@@ -169,6 +169,16 @@ def _check_case(tree: Any) -> Any:
     return tree
 
 
+def _fold_aliases(tree: Any) -> Any:
+    """Write each unquoted alias in upper case, the name Snowflake gives the column: the
+    lift names an output column as its alias is written."""
+    for node in tree.find_all(sge.Alias, sge.TableAlias):
+        for i in [node.args.get("alias")] if isinstance(node, sge.Alias) else node.columns:
+            if isinstance(i, sge.Identifier):
+                i.set("this", _name(i))
+    return tree
+
+
 def _check_ctes(tree: Any) -> Any:
     """Refuse a CTE inside a query whose WITH, or one around it, defines the same name:
     Snowflake reads the outer one there, where the standard and SQLGlot read the inner
@@ -949,6 +959,7 @@ def snowflake_sql() -> Surface:
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
+            _fold_aliases,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
