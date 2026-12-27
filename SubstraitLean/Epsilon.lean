@@ -819,9 +819,10 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
         | .min | .max => return (ea, pa && pf)
         -- D30: an engine's statistic is within the plan's bound of the
         -- reference's exact moments rounded once, by the theorem that `epsilon` names.
-        | .var _ _ => if ea == 0 && pf then
-            return (← statEps .chan env m r.maxRows, pa && (statsProvedOn (statGroup m) es).contains engine)
-          else none
+        | .var _ _ =>
+          guard (ea == 0 && pf)
+          let bounded := (statsProvedOn (statGroup m) es).contains engine
+          return (← statEps .chan env m r.maxRows, pa && bounded)
         | .cov _ | .corr => none
         | _ => if ea == 0 then some (0, false) else none
   | _ => none
