@@ -51,7 +51,7 @@ from sverify._scan import Native, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
-from sverify.sql_lift.surface import CONTEXT
+from sverify.sql_lift.surface import CONTEXT, keyed_table
 
 Engine = str
 """An engine's name, as its plugin registers it (`sverify.engines`):
@@ -487,7 +487,7 @@ def _name(key: str, dialect: str) -> str:
     """The table name of an input's key (`shop.main.orders` gives `orders`), lower-cased."""
     if not any(q in key for q in "\"`'["):
         return key.rpartition(".")[2].lower()  # what SQLGlot gives, without a parse
-    return sge.to_table(key, dialect=dialect).name.lower()
+    return keyed_table(key, dialect).name.lower()
 
 
 def quote(name: str) -> str:

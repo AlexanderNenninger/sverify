@@ -15,8 +15,11 @@ from collections.abc import Callable, Iterator, Mapping, MutableSet, Sequence
 from typing import Any
 
 import ibis
+import sqlglot as sg
 import sqlglot.expressions as sge
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
+from sqlglot.schema import MappingSchema
+from sqlglot.tokens import TokenType
 
 from sverify import _functions
 from sverify.plan_json import SqlUnsupported
@@ -383,6 +386,10 @@ def _keywords(node: Any) -> str:
     return _KEYWORDS.get(name) or " ".join(words).upper()
 
 
+#: The single tokens `to_table` reads as a table though they are no name.
+_NO_NAME = {TokenType.STRING, TokenType.NUMBER, TokenType.PARAMETER, TokenType.PLACEHOLDER}
+
+
 def full_name(table: sge.Table | str) -> tuple[str, str, str]:
     """A table's (catalog, schema, name) as the dialect being read resolves
     it: the defaults are its `catalog` and `db` (DuckDB's `memory` and
@@ -399,7 +406,28 @@ def full_name(table: sge.Table | str) -> tuple[str, str, str]:
 def _full_name_of(table: str, s: Surface) -> tuple[str, str, str]:
     """`full_name` of a table named by text, an input's key, while `s` is
     read: parsed once per key and surface, where it was parsed in every lift."""
-    return full_name(sge.to_table(table, dialect=s.read))
+    return full_name(keyed_table(table, s.read))
+
+
+def keyed_table(key: str, dialect: str) -> sge.Table:
+    """The table an input's key names: a path of names as SQL writes it
+    (`shop."my orders"`), or the names between the dots of any other text, such as
+    `$t` or `shop.my orders`. SQLGlot reads `$t` as the table `t` (SG-20, #6359)."""
+    try:
+        tokens = sg.tokenize(key, read=dialect)
+    except sg.errors.TokenError:
+        tokens = []
+    if (
+        len(tokens) % 2 == 1
+        and tokens[-1].end == len(key) - 1
+        and all((t.token_type == TokenType.DOT) == (i % 2 == 1) for i, t in enumerate(tokens))
+        and not any(t.token_type in _NO_NAME for t in tokens)
+    ):
+        return sge.to_table(key, dialect=dialect)
+    names = key.split(".")
+    if len(names) > 3 or not all(names):
+        names = [key]
+    return sge.table_(*reversed(names), quoted=True)
 
 
 #: The one-row input that holds the run's environment values (D80). Its name
@@ -497,6 +525,36 @@ def _normalized(name: str) -> str:
 def _normalized_in(name: str, dialect: str) -> str:
     """`_normalized`, once per name and dialect: a scan reads every column's."""
     return normalize_identifiers(sge.to_identifier(name), dialect=dialect).name
+
+
+def named_schema(tables: Mapping[str, Mapping[str, str]], dialect: str) -> MappingSchema:
+    """The SQL types of the columns of `tables`, as SQLGlot resolves a query's names
+    with. SQLGlot parses each name of a schema given as a dict, and reads `$id`, `@id`
+    and `"id"` as `id` (SG-20, #6359), so the names are normalized here, unparsed."""
+    return MappingSchema(
+        {
+            _normalized_in(table, dialect): {
+                _normalized_in(column, dialect): t for column, t in columns.items()
+            }
+            for table, columns in tables.items()
+        },
+        dialect=dialect,
+        normalize=False,
+    )
+
+
+def traced(column: str, query: Any, types: Mapping[str, Mapping[str, str]], dialect: str) -> Any:
+    """SQLGlot's lineage of the output `column` of `query`, over tables with columns of
+    these `types`, each name unparsed as in `named_schema`."""
+    from sqlglot.lineage import lineage
+
+    name: Any = sge.to_identifier(column)
+    return lineage(name, query, schema=named_schema(types, dialect), dialect=dialect)
+
+
+def leaf_column(node: Any) -> str:
+    """The table's column that a leaf of `traced` reads, whose name is SQL: `z."$id"`."""
+    return sge.to_column(node.name).name
 
 
 #: An interval unit as (months, microseconds) per unit.

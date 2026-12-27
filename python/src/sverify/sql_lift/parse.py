@@ -39,6 +39,7 @@ from sverify.sql_lift.surface import (
     _sql,
     context_column,
     full_name,
+    named_schema,
 )
 from sverify.sql_lift.toolkit import (
     _AGGREGATES,
@@ -51,6 +52,8 @@ from sverify.sql_lift.toolkit import (
 from sverify.sql_lift.windows import WRITTEN_KEYS, grouping_keys
 
 if TYPE_CHECKING:
+    from sqlglot.schema import MappingSchema
+
     from sverify.sql_lift.surface import Surface
     from sverify.sql_lift.toolkit import Column
 
@@ -496,10 +499,10 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree, query)
     _check_rejected(s, tree, schemas)
-    catalog: dict[str, object] = {
-        name: {col: _sql_type(s, t) for col, t in schema.items()}
-        for name, schema in schemas.items()
-    }
+    catalog = named_schema(
+        {n: {col: _sql_type(s, t) for col, t in schema.items()} for n, schema in schemas.items()},
+        s.read,
+    )
     _keep_case(tree)
     _name_unnest_columns(tree)
     for c in tree.find_all(sge.Coalesce):
@@ -534,7 +537,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     return tree
 
 
-def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> None:
+def _check_star_lists(tree: sge.Expr, catalog: MappingSchema, read: str) -> None:
     """Refuse a name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is
     no column of the star: `qualify` passes over it, so a misspelt name left the column in
     the output (#5408). The star's columns are those `qualify` expands it to,
@@ -680,7 +683,7 @@ def _sides(node: sge.Expr, table: str) -> dict[str, str]:
     return {}
 
 
-def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
+def _decorrelate(tree: sge.Expression, catalog: MappingSchema, read: str) -> None:
     """Rewrite each correlated scalar subquery as a left join with its
     aggregates grouped by the correlated keys (#3119):
 
@@ -732,11 +735,12 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
         run at most once: it was a quarter of each such lift's time."""
         nonlocal annotated
         src = sources.get(c.table)
-        cols = catalog.get(src.name) if isinstance(src, sge.Table) else None
-        if isinstance(cols, Mapping) and isinstance(t := cols.get(c.name), str):
-            return sge.DataType.build(t, dialect=read)
+        if isinstance(src, sge.Table):
+            t = catalog.get_column_type(src, c)
+            if not t.is_type(sge.DType.UNKNOWN):
+                return t
         if not annotated:
-            annotate_types(tree, schema=dict(catalog), dialect=read)
+            annotate_types(tree, schema=catalog, dialect=read)
             annotated = True
         return c.type
 
@@ -1007,7 +1011,8 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
         if key is None:
             return
         node.meta[INPUT] = True
-        if not qualified and key == node.name:
+        # `qualify` parses the name of a table without an alias (SG-20).
+        if not qualified and key == node.name and sge.SAFE_IDENTIFIER_RE.match(key):
             return
         alias = node.args.get("alias") or sge.TableAlias(this=sge.to_identifier(node.name))
         node.set("catalog", None)
