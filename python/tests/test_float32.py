@@ -199,7 +199,6 @@ BESIDE_A_CONSTANT = {
     "coalesce with a float32 exponent": lambda t: (
         ibis.coalesce(t.f, ibis.literal(1e-05, "float32")) == 0.1
     ),
-    "greatest with an exponent": lambda t: ibis.greatest(t.f, ibis.literal(1e-05, "float32")),
     "ifelse with an exponent": lambda t: (
         (t.i > 0).ifelse(t.f, ibis.literal(1e-05, "float32")) == 0.7
     ),
@@ -231,6 +230,16 @@ def test_a_float32_beside_a_constant_is_ibis_on_duckdb(name, own):
     con.put("t", SINGLES)
     engine = "polars" if name == "contains" else "duckdb"  # a lambda has no SQL form (#348)
     assert report.run(con, engine).to_pylist() == own(build).to_pylist()
+
+
+def test_a_column_of_a_double_that_ibis_types_float32_is_refused():
+    """DuckDB reads `1e-05` as a DOUBLE, so the column is one until the result."""
+    t = ibis.table(SINGLES.schema, name="t")
+    column = t.select("i", x=ibis.greatest(t.f, ibis.literal(1e-05, "float32")))
+    to_substrait_json(column)
+    with pytest.raises(Unsupported, match="write the constant as a Python float"):
+        to_substrait_json(column.order_by("i"))
+    to_substrait_json(t.select("i", x=ibis.greatest(t.f, 1e-05)).order_by("i"))
 
 
 def halves(t, first, second):
