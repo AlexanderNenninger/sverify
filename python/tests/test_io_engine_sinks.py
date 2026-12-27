@@ -14,6 +14,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -21,9 +22,10 @@ from pyiceberg.catalog.sql import SqlCatalog
 
 import sverify as sv
 import sverify.errors
+from _engines import DUCKDB_POLARS
 from _zero import zero
 from sverify.incremental import snapshot_diff
-from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, _sink, delta
 from sverify.io.delta import file_stats
 
 pytest.importorskip("polars")
@@ -191,6 +193,78 @@ def test_a_delta_sink_commits_no_row_that_breaks_its_constraints(tmp_path, monke
         with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break amount >= 0"):
             node.refresh(engine=engine)
     assert DeltaTable(str(sink)).to_pyarrow_table().num_rows == 0
+
+
+def add_file_unchecked(path, rows):
+    """Append `rows` in a commit without the CHECK constraints, as
+    `add_check_unchecked` adds one."""
+    log = path / "_delta_log"
+    pq.write_table(rows, path / "bad.parquet")
+    add = {
+        "path": "bad.parquet",
+        "partitionValues": {},
+        "size": (path / "bad.parquet").stat().st_size,
+        "modificationTime": 0,
+        "dataChange": True,
+    }
+    commit = log / f"{len(list(log.glob('*.json'))):020d}.json"
+    commit.write_text(json.dumps({"add": add}) + "\n")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("when", ["first", "replaced", "changed", "changed through Arrow"])
+def test_an_iceberg_sink_commits_no_row_that_breaks_a_promise(tmp_path, monkeypatch, when, engine):
+    """#5768: the source's CHECK constraint proves `x > 0`, and its files break it.
+    The sink promised it of every row and stored them."""
+    catalog = SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}/warehouse"
+    )
+    catalog.create_namespace("db")
+    path = tmp_path / "t"
+    write_deltalake(path, pa.table({"x": pa.array([1, 2], pa.int64())}))
+    add_check_unchecked(path, "positive", "x > 0")
+
+    def job():
+        node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
+        return node(DeltaSource(str(path), name="t")).write(IcebergSink(catalog, "db.out"))
+
+    node = job()
+    if when != "first":
+        node.refresh(engine=engine)
+    if when == "replaced":
+        table = catalog.load_table("db.out")
+        table.overwrite(pa.table({"x": [5]}, table.schema().as_arrow()))
+        node = job()
+    if when == "changed through Arrow":
+        monkeypatch.setattr(IcebergSink, "_write_native", lambda *_a: None)
+    before = [] if when == "first" else _held(catalog)
+    add_file_unchecked(path, pa.table({"x": pa.array([-1], pa.int64())}))
+    for _again in range(2):
+        with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break x > 0"):
+            node.refresh(engine=engine)
+    assert _held(catalog) == before
+
+
+def _held(catalog):
+    if not catalog.table_exists("db.out"):
+        return []
+    return sorted(catalog.load_table("db.out").scan().to_arrow()["x"].to_pylist())
+
+
+def test_a_promise_no_engine_reads_as_sql_is_checked_by_its_plan(tmp_path, monkeypatch):
+    """#5768: `breaking_rows` gave None, and the Arrow path took it for no broken row."""
+    path = tmp_path / "t"
+    write_deltalake(path, pa.table({"x": pa.array([1, -1], pa.int64())}))
+    add_check_unchecked(path, "positive", "x > 0")
+    for module in (_sink, delta):
+        monkeypatch.setattr(module, "breaking_rows", lambda *_a: None, raising=False)
+    monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
+    node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
+    out = tmp_path / "out"
+    kept = node(DeltaSource(str(path), name="t")).write(DeltaSink(str(out)))
+    with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break x > 0"):
+        kept.refresh()
+    assert DeltaTable(str(out)).to_pyarrow_table().num_rows == 0
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

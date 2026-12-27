@@ -61,7 +61,6 @@ except ImportError as e:
 from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
-from sverify._plugins import SQL_DIALECT
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._threads import in_threads
@@ -79,7 +78,13 @@ from sverify.io._common import (
     q,
 )
 from sverify.io._credentials import Access, CredentialUse, store_uses
-from sverify.io._sink import ROWS_CHANGED, SinkChange, _TableSink, breaking_rows
+from sverify.io._sink import (
+    ROWS_CHANGED,
+    SinkChange,
+    _TableSink,
+    breaks_constraints,
+    row_checks,
+)
 from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
 
@@ -969,28 +974,6 @@ class DeltaSource(_TableSource):
         )
 
 
-def _row_checks(contract: Contract) -> dict[str, str]:
-    """What a sink's table promises of every row it holds, by constraint
-    name: the contract's CHECK constraints and its NOT NULL columns."""
-    out = dict(contract.checks)
-    for col in contract.not_null:
-        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql(SQL_DIALECT)} IS NOT NULL"
-    return out
-
-
-def _breaks_constraints(location: str, contract: Contract, broken: dict[str, int]) -> Exception:
-    """The error for rows that break the constraints the sink would commit."""
-    from sverify.report import PostconditionError
-
-    checks = _row_checks(contract)
-    what = "; ".join(f"{n} row(s) break {checks[k]}" for k, n in broken.items())
-    return PostconditionError(
-        f"{location}: {what}, which the table would promise of every row; nothing "
-        "was committed. The proof rests on what the sources say of their rows: "
-        "check that each source's files meet its constraints and statistics"
-    )
-
-
 def _refuse_misread(
     location: str, schema: pa.Schema, checks: dict[str, str], not_null: Sequence[str]
 ) -> None:
@@ -1691,7 +1674,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         metas = [pq.ParquetFile(f).metadata for f in files]
         broken = change._checks_broken() | change._nulls_broken(metas, self.location)
         if broken:
-            raise _breaks_constraints(self.location, contract, broken)
+            raise breaks_constraints(self.location, contract, broken)
         rows = sum(m.num_rows for m in metas)
         now = int(time.time() * 1000)
         actions: list[AddAction | RemoveAction] = [
@@ -1752,13 +1735,11 @@ class DeltaSink(_TableSink[DeltaTable]):
             # The rows may come from another plan, with other columns: the
             # schema becomes the rows'.
             rows = change.table
-            # delta-rs checks the constraints only as it adds them, after
-            # the rows are in: check them first, as the native path does.
-            # Where DuckDB cannot read one (None), delta-rs's check is the
-            # only one.
-            broken = breaking_rows(rows, _row_checks(contract), self._view.store)
+            # delta-rs checks the constraints only as it adds them, after the
+            # rows are in: check them first, as the native path does.
+            broken = change._broken(rows)
             if broken:
-                raise _breaks_constraints(self.location, contract, broken)
+                raise breaks_constraints(self.location, contract, broken)
             self._check(dt, contract, read)
             before = dt.version()
             write_deltalake(
@@ -1825,11 +1806,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         # the commit: a proof can rest on a source fact the files contradict
         # (#3122). DuckDB checks them in one scan; where it cannot read one,
         # the Arrow path writes, and delta-rs checks them.
-        broken = writer.breaking(writer.inserts_sql(delta, schema), _row_checks(change.contract))
+        broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(change.contract))
         if broken is None:
             return None
         if broken:
-            raise _breaks_constraints(self.location, change.contract, broken)
+            raise breaks_constraints(self.location, change.contract, broken)
         # No change still commits the record: the table then holds this
         # state's epoch, and the next refresh need not replace it (#3756).
         inserted, deleted = writer.counts(delta)
