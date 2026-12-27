@@ -1381,11 +1381,12 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
+def _dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether an earlier release may have dropped final buckets of `view`
     into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
+    0.11 dropped some that this release keeps (#5136). A record of 0.12 or
+    later without the field says that none were (#6223)."""
+    return _may_hold_final(sink, stored) and view.lateness_on is not None
 
 
 def _refuse_over_final(
@@ -1403,7 +1404,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not _dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1462,7 +1463,8 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view._refuse_other_buckets(stored)
-        view.expired_rows = None if record is None else record.get("expired")
+        unknown = None if _may_hold_final(sink, stored) else 0
+        view.expired_rows = unknown if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
         if record is None and spec is not None and sink.keeps_retired:
@@ -1474,7 +1476,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not _dropped(view, sink, stored):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
