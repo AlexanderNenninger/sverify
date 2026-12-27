@@ -928,24 +928,6 @@ OPEN = {
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
     ),
-    5972: Known(
-        "delta",
-        (
-            Change("arrive", 5),
-            Maintain(1, between="vacuum"),
-            Meddle("totals"),
-            Maintain(between="compact"),
-            Change("arrive", 5),
-        ),
-        # delta-rs refuses a delete that finds no row, where a column can't be NULL.
-        lambda script, e: (
-            isinstance(e, DeltaError)
-            and "rows failed validation" in str(e)
-            and Meddle("totals") in script
-            and _two_jobs(script)
-        ),
-        tries=20,  # two of five fail: the engine adds doubles up in an order of its own
-    ),
     6275: Known(
         "own",
         (Change("create_again"), Refresh()),
@@ -993,6 +975,17 @@ FIXED = {
         "columns",
         (Append(((4, 0),)), Run("filtered"), Alter("onto"), Run("filtered")),
         others=((Append(((4, 0),)), Run("where"), Alter("onto"), Run("where")),),
+    ),
+    5972: Known(
+        "delta",
+        (
+            Change("arrive", 5),
+            Maintain(1, between="vacuum"),
+            Meddle("totals"),
+            Maintain(between="compact"),
+            Change("arrive", 5),
+        ),
+        tries=20,  # two of five failed: the engine adds doubles up in an order of its own
     ),
     6050: Known(
         "iceberg",
