@@ -40,7 +40,6 @@ from sverify.sql_lift import (
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify.sql_lift.surface import CONTEXT
 from sverify_snowflake import SnowflakeType, opaque, reads
 
 __all__ = ["RULES", "lift_snowflake", "snowflake_sql"]
@@ -118,8 +117,8 @@ SYNTAX = frozenset(
 #: which the front-end doesn't read: an opaque column that a SELECT may only give as an
 #: output (ruling 632). `SYSDATE()` is a clock of another type and is refused.
 CONTEXT_TYPES: Mapping[str, Any] = {"now": dt.Binary(), "today": dt.date}
-#: The table that holds them, in the upper case of an unquoted name.
-CLOCK_TABLE = CONTEXT.upper()
+#: The input that holds them, `sverify_context`, in the upper case of an unquoted name.
+CLOCK_TABLE = "SVERIFY_CONTEXT"
 
 #: The predicates that bind looser than a comparison, which SQLGlot binds tighter:
 #: written beside one without parentheses, they are refused.

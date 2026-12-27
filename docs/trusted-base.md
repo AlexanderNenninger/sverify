@@ -507,7 +507,7 @@ Sverify's words claim no more than these theorems give
   whether a column has a collation.
   `CURRENT_TIMESTAMP` and `CURRENT_DATE` are columns of the context source, as in the other
   dialects. That Snowflake gives each one value per statement, never NULL, is trusted
-  (`sf-ev-009`). The timestamp is an opaque column ([F632](ledger.md#f632)): a proof reads
+  (`sf-ev-009`). The timestamp is an opaque column (ruling 632): a proof reads
   only that it isn't NULL.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
