@@ -1317,10 +1317,10 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--profile-diff" .tables "where Substrait's choices and the portable profile's differ (#444)"
      fun _ => substraitDiffJson.compress ++ "\n"] ++
   -- How each engine's constructs are lowered, where its entry says.
-  entries.filterMap fun e => e.lowered.bind fun l => if l.coverage.isEmpty then none else some <|
+  entries.filterMap fun e => e.lowered.bind fun (l : LoweredEntry) => if l.coverage.isEmpty then none else some <|
     prints s!"--lowering-coverage-{e.name}" .tables
       s!"how each construct is lowered to {e.name} (#241, #271), one per line" fun _ =>
-      String.join ((l.coverage.map fun (c, how, _) => s!"{c}\t{Rendering.label l.renderings c how}") ++
+      String.join ((l.coverage.map fun ((c, how, _) : String × String × Nat) => s!"{c}\t{Rendering.label l.renderings c how}") ++
         Rendering.exceptionLines l.renderings |>.map (· ++ "\n"))
 
 /-- `--help`'s page, from the flags' own lines. -/
