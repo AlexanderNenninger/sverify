@@ -16,7 +16,7 @@ jobs that refresh them. `play` runs a list of events:
 After every refresh, each table it was asked for is right, with the types it
 should have, and so is the table of the rows that `kept` sets aside; if the
 refresh raised, each is right or as it was. Right is what the rows give in plain
-Python (`Timeline.want`), not in sverify. That is a fresh build, except where
+Python (`result`), not in sverify. That is a fresh build, except where
 the source no longer has a row that a table was built from: a query source
 that drops old rows, or final time buckets (`sv.arrives_within`) in a
 `DeltaSink`, which keeps them. There the table keeps what it had.
@@ -471,9 +471,6 @@ class Timeline:
         gone = {r.k: r for r in self.expired}
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
-    def want(self, node: str, job: int) -> Counter:
-        return result(node, self.due(node, job))
-
     def has_final(self) -> bool:
         """Whether a bucket of `hourly`'s table is final."""
         read = self.built_from.get("hourly", {}).values()
@@ -731,7 +728,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     for n in asked:
         if n in world.touched and modes.get(n, "skipped") == "skipped":
             continue  # nobody has written it since the other writer did
-        want = world.want(n, event.job)
+        due = world.due(n, event.job)
         wrote = modes.get(n, "skipped") != "skipped"
         if world.settle(n, event.job, wrote, done=failed is None):
             if wrote:
@@ -740,13 +737,15 @@ def refresh(world: Timeline, event: Refresh) -> bool:
                 count(world)
         elif failed is None or (world.seen[n] or Counter()) != (before.get(n) or Counter()):
             how = "succeeded" if failed is None else f"raised {failed!r}"
-            raise wrong(world, n, want, f"{event}, which {how}")
+            raise wrong(world, n, due, f"{event}, which {how}")
     return failed is None
 
 
-def wrong(world: Timeline, node: str, want: Counter, after: str) -> Violation:
-    now = world.seen[node] or Counter()
-    aside = f"\n  quarantined: {dict(world.aside() or {})}" if node == "kept" else ""
+def wrong(world: Timeline, node: str, due: list[Sample], after: str) -> Violation:
+    want, now, aside = result(node, due), world.seen[node] or Counter(), ""
+    if node == "kept":
+        bad = {r.k: 1 for r in due if r.cpu < 0}
+        aside = f"\n  quarantined: {dict(world.aside() or {})}, not {bad}"
     return Violation(
         bag_outcome(now, want) if now != want else "wrong-quarantine",
         "stored table = fresh build",
@@ -782,9 +781,9 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
         wrote = any(w.mode != "skipped" for w in done.writes)
         if n in world.touched and not wrote:
             continue  # nobody has written it since the other writer did
-        want = world.want(n, 1 - job)
+        due = world.due(n, 1 - job)
         if not world.settle(n, 1 - job, wrote):
-            world.wrong.append(wrong(world, n, want, f"job {1 - job} within a step of {job}"))
+            world.wrong.append(wrong(world, n, due, f"job {1 - job} within a step of {job}"))
 
 
 def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], raced: bool) -> bool:
