@@ -10,5 +10,5 @@
     6245
   ],
   "source": "fable-ruling-623-5484-lists-have-fewer-than-2-62-elements-a-bound-of-d27s-kind-position-and-cardinality-are-capped-there.md",
-  "note": "Applies D27. Declined: 2^31 and 2^32, which some engines pass. The bound rests on each engine's own limit: DuckDB raises past 2^37 elements of any type, Spark's arrays hold fewer than 2^31, and Polars's default runtime stops below 2^32 where it builds a list. Amendments A and B (#6245) settle where an engine's own function gives a wrong length, position or element without an error: its lowering raises first or reads it another way, and the core doesn't change for it."
+  "note": "Applies D27. Declined: 2^31 and 2^32, which some engines pass. The bound rests on each engine's own limit: DuckDB raises past 2^37 elements of any type, Spark's arrays hold fewer than 2^31, and Polars's default runtime stops below 2^32 where it builds a list. Amendments A and B (#6245) settle where an engine's own function gives a wrong length or position without an error, and C and D (#6251) a wrong element: sverify raises first or reads it another way, and the core doesn't change for it."
 }

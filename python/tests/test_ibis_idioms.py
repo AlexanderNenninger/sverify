@@ -576,6 +576,17 @@ def test_the_length_of_a_list_is_bounded(build):
     assert sv.verify(t.select(r=build(t))).verdict == sv.Verdict.PROVED
 
 
+def test_a_condition_on_a_lists_length_narrows_it():
+    """An upper bound below 2^62 on a list's length bounds what is computed from it (#5484)."""
+    t = ibis.table({"a": "array<int64>"}, name="t")
+    product = t.select(r=t.a.length() * 2**40)
+    bounded = sv.verify(product, requires={"t": [_.a.length() <= 1000]})
+    assert bounded.verdict == sv.Verdict.PROVED, bounded
+    free = sv.verify(product, on_inferred="ignore")
+    assert free.verdict == sv.Verdict.UNPROVED
+    assert "overflow" in str(free.errors)
+
+
 def test_buckets_are_counted_like_ibis():
     def build(t):
         return t.group_by(b=t.x.bucket([0, 5, 10])).aggregate(n=_.count())
