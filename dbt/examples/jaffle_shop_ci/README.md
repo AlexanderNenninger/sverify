@@ -12,7 +12,7 @@ pins. Its tests come from
 [`jaffle_shop_no_range.yml`](../../scripts/measure_overlays/jaffle_shop_no_range.yml),
 the source assumptions of the
 [measurement](../../../docs/dbt-measurements.md#jaffle_shop-with-source-assumptions)
-without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_shop's own 20. dbt skips 10 of them and runs the other 26. The 6 proved tests of `customers` and `orders` are among those 26: their models sum amounts that no test bounds, and dbt doesn't check that the sums stay finite.
+without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_shop's own 20. dbt skips those 16 and runs the other 20. `customers` and `orders` sum amounts that no test bounds, and dbt doesn't check that the sums stay finite. Their 6 proved tests read no sum, so they hold whatever the sums give.
 
 The directory holds what the demo's repository adds to jaffle_shop:
 

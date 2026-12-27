@@ -15,7 +15,9 @@ class ExitCode(IntEnum):
     Attributes:
         PROVED: 0, every node proved, or its unproved postconditions
             checked on the data (`on_unproved="check"`, unless
-            `--require-proved`); a refresh committed every row.
+            `--require-proved`); a refresh committed every row; `explain`
+            explained the code; a dbt project passed `--fail-on`. The JSON's
+            `status` says what was proved.
         NOT_PROVED: 1, a node is not proved.
         USAGE: 2, a flag, a missing file or a node the file lacks.
         UNSUPPORTED: 3, a construct outside sverify's model.
@@ -38,7 +40,9 @@ class ExitCode(IntEnum):
 
     @property
     def status(self) -> str:
-        """The code in words, the JSON's `status`, such as `"not_proved"`."""
+        """The code in words, such as `"not_proved"`: the JSON's `status`. 0 is
+        `"ok"`, since the code alone doesn't say that anything was proved
+        (#6325): a command that proved something says so itself."""
         return _STATUS[self]
 
     @property
@@ -48,7 +52,7 @@ class ExitCode(IntEnum):
 
 
 _STATUS = {
-    ExitCode.PROVED: "proved",
+    ExitCode.PROVED: "ok",
     ExitCode.NOT_PROVED: "not_proved",
     ExitCode.USAGE: "usage",
     ExitCode.UNSUPPORTED: "unsupported",
@@ -59,7 +63,7 @@ _STATUS = {
     ExitCode.ERROR: "error",
 }
 _MEANING = {
-    ExitCode.PROVED: "proved; a refresh committed every row",
+    ExitCode.PROVED: "passed: proved, or checked on the data; a refresh committed every row",
     ExitCode.NOT_PROVED: "not proved",
     ExitCode.USAGE: "usage error: a flag, a missing file, a node the file lacks",
     ExitCode.UNSUPPORTED: "unsupported: a construct outside sverify's model",

@@ -1732,7 +1732,7 @@ def _(ibis, sv):
 def _(mo):
     mo.md(r"""
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
-    (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
+    (`abs=0.0067, rel=2.3e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
     average above was. The portable profile's total may sit at the limit where an
     engine's lands a hair beyond it.

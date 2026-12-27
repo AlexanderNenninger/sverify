@@ -36,6 +36,7 @@ import struct
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import ROUND_CEILING, Context, Decimal
 from fractions import Fraction
 from typing import Any, Literal
 
@@ -553,13 +554,21 @@ def _holds_floats(t: pa.DataType) -> bool:
     return any(_holds_floats(t.field(i).type) for i in range(t.num_fields))
 
 
+def rounded_up(x: float, digits: int) -> float:
+    """The least number of `digits` significant digits at or above `x`: what a
+    text prints for an upper bound, which rounding to nearest may print below
+    the bound that is proved (#6328). A number `x` writes with fewer digits
+    stays as it is, `2e-07` for `2e-07`."""
+    return float(Context(prec=digits, rounding=ROUND_CEILING).plus(Decimal(repr(float(x)))))
+
+
 def _bound_text(w: Within) -> str:
-    """A plan's bound as `lenses:` prints it: `2.0e-07` where it has only
-    an absolute bound, the kinds otherwise."""
+    """A plan's bound as `lenses:` prints it, rounded up: `2.0e-07` where it has
+    only an absolute bound, the kinds otherwise."""
     kinds = [(n, getattr(w, n)) for n in ("abs", "rel", "ulps") if getattr(w, n) is not None]
-    if [n for n, _ in kinds] == ["abs"]:
-        return f"{w.abs:.1e}"
-    return ", ".join(f"{n}={v:.1e}" if n != "ulps" else f"{n}={v}" for n, v in kinds)
+    if len(kinds) == 1 and w.abs is not None:
+        return f"{rounded_up(w.abs, 2):.1e}"
+    return ", ".join(f"{n}={rounded_up(v, 2):.1e}" if n != "ulps" else f"{n}={v}" for n, v in kinds)
 
 
 def _order_key(v: Any) -> tuple:

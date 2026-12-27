@@ -826,3 +826,69 @@ def test_a_native_run_refuses_a_sum_past_64_bits(sql: str) -> None:
     con.put("t", pa.table({"g": [1, 1, 1], "x": [2**62] * 3}))
     with pytest.raises(PreconditionError, match="breaks an assumed precondition"):
         report.run(con)
+
+
+@pytest.mark.parametrize(
+    ("sql", "kind", "without_assumed"),
+    [
+        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DOUBLE", True),
+        ("SELECT g FROM t GROUP BY g HAVING SUM(x) > 0", "BIGINT", False),
+        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "BIGINT", False),
+        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DECIMAL(18, 2)", False),
+    ],
+    ids=["double", "having", "integer", "decimal"],
+)
+def test_what_holds_whatever_an_assumed_sum_gives(
+    sql: str, kind: str, without_assumed: bool
+) -> None:
+    """A double past its range is an infinity, as DuckDB's table says; an integer or a decimal
+    past its type is a wider one, which the table doesn't say (ruling 631, #6353)."""
+    tables = {"t": {"g": "BIGINT NOT NULL", "x": f"{kind} NOT NULL"}}
+    ensures = ["g IS NOT NULL", sv.unique("g")]
+    report = sv.verify(sql, tables=tables, ensures=ensures, semantics="duckdb", counterexamples=0)
+    assert report.assumed
+    assert [(c.proved, c.without_assumed) for c in report.ensures] == [(True, without_assumed)] * 2
+    # The portable semantics raises there, and says nothing of what the engine gives.
+    portable = sv.verify(sql, tables=tables, ensures=ensures, counterexamples=0)
+    assert not any(c.without_assumed for c in portable.ensures)
+
+
+@needs_repo
+def test_the_tests_of_jaffle_shop_hold_whatever_its_sums_give() -> None:
+    """The five tests sverify-dbt proves of the project as published (#6353)."""
+    files = ROOT / "python" / "tests" / "sql_files" / "jaffle_shop"
+    customers = {"customer_id": "INTEGER", "first_name": "VARCHAR", "last_name": "VARCHAR"}
+    orders = {
+        "order_id": "INTEGER",
+        "customer_id": "INTEGER",
+        "order_date": "DATE",
+        "status": "VARCHAR",
+    }
+    payments = {
+        "payment_id": "INTEGER",
+        "order_id": "INTEGER",
+        "payment_method": "VARCHAR",
+        "amount": "DOUBLE",
+    }
+    tables = {"stg_customers": customers, "stg_orders": orders, "stg_payments": payments}
+    status = "status IN ('placed', 'shipped', 'completed', 'return_pending', 'returned')"
+    requires = {
+        "stg_customers": ["customer_id IS NOT NULL", sv.unique("customer_id")],
+        "stg_orders": ["order_id IS NOT NULL", sv.unique("order_id"), status],
+        "stg_payments": ["payment_id IS NOT NULL", sv.unique("payment_id")],
+    }
+    asked = {
+        "customers": ["customer_id IS NOT NULL", sv.unique("customer_id")],
+        "orders": ["order_id IS NOT NULL", sv.unique("order_id"), status],
+    }
+    for model, ensures in asked.items():
+        report = sv.verify(
+            (files / f"{model}.sql").read_text(encoding="utf-8"),
+            tables=tables,
+            requires=requires,
+            ensures=ensures,
+            semantics="duckdb",
+            counterexamples=0,
+        )
+        assert {i.kind for i in report.assumed} == {"overflow to infinity"}
+        assert all(c.portable and c.without_assumed for c in report.ensures), str(report)

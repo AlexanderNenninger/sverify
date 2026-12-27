@@ -157,7 +157,7 @@ and nullability, and the JSON plumbing.
 runtime errors, or reports what may go wrong. `sverify` reports these as
 `may fail: …` (a `VerificationError` from `@sv.transform`). A `SUM` that may
 overflow is assumed to fit, and the report says so:
-`assumes: SUM of … fits 64 bits in every group (checked at run time: the job raises if it does not …)`,
+`assumes: sum(…) fits 64 bits in every group (checked at run time: the job raises if it does not …)`,
 or `fits DECIMAL(38, 2)` for a decimal `SUM`. With `on_inferred="off"` it is
 an error.
 

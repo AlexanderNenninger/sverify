@@ -151,6 +151,8 @@ def _date_plus_days(name: str, a: E, b: E) -> E:
             f"DATE {'+' if name == 'add' else '-'} {b.value} days leaves DuckDB's date range",
             construct=name.upper(),
         )
+    if a.constant and a.value is None:  # a DATE still: with an interval it is a TIMESTAMP (#6370)
+        return a
     micros = int(b.value) * 86_400_000_000
     day = E(interval_json(0, micros), dt.Interval(unit=IntervalUnit.MICROSECOND), (0, micros))
     try:

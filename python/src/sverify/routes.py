@@ -72,7 +72,7 @@ from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._meta import release as _release
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
-from sverify.observation import Lenses, Within
+from sverify.observation import Lenses, Within, rounded_up
 
 if TYPE_CHECKING:
     from sverify.report import Report
@@ -141,11 +141,6 @@ _IGNORES: Mapping[str, str] = {
 }
 
 
-def _short(x: float) -> str:
-    """A bound to two significant digits: `2e-07` for 1.998e-07."""
-    return f"{float(f'{x:.2g}'):g}"
-
-
 def observed_text(obs: Lenses) -> str:
     """What an observed route's results agree with the portable semantics up to, in
     words: "doubles within abs=2e-07, rows in any order"."""
@@ -157,7 +152,7 @@ def observed_text(obs: Lenses) -> str:
         if name == "floats":
             if isinstance(v, Within):
                 bounds = ", ".join(
-                    f"{k}={_short(b) if k != 'ulps' else b}"
+                    f"{k}={b if k == 'ulps' else f'{rounded_up(b, 2):g}'}"
                     for k in ("abs", "rel", "ulps")
                     if (b := getattr(v, k)) is not None
                 )
@@ -444,7 +439,10 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
     """The evidence of a route's class (or a realization's) in words: the
     theorems for a proof, and where they prove the engine's model, the facts
     that say the engine is that model; the engine version, the facts
-    and the issues that track them for a test."""
+    and the issues that track them for a test. The numbers are of sverify's own tracker, so
+    they are printed for its own engines only (ruling 586)."""
+    from sverify._engines import _engine_extras
+
     if x.evidence == "proved":
         # An exact run's theorems have their own words (`exact_run_text`).
         names = [t for t in x.theorems if t not in getattr(x, "exact_run", ())]
@@ -456,7 +454,8 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
         if x.probed_version:
             out += f" at {x.probed_version}"
         cited = [f"facts {', '.join(x.engine_facts)}"] if x.engine_facts else []
-        cited += [f"#{i}" for i in x.issues]
+        if x.issues and engine in _engine_extras():
+            cited += [f"#{i}" for i in x.issues]
         if cited:
             out += f" ({'; '.join(cited)})"
     if unprobed := getattr(x, "unprobed_version", None):
@@ -721,15 +720,18 @@ def _bounds(eps: Mapping[str, Any]) -> dict[str, tuple[float, bool]]:
     return {k: (_up(b["value"]), bool(b["proved"])) for k, b in eps["bounds"].items()}
 
 
+def _shown_bounds(bounds: Mapping[str, tuple[float, bool]]) -> str:
+    """A column's `ε` in words, rounded up to six digits, with what is not proved
+    marked."""
+    return ", ".join(
+        f"{k}={rounded_up(v, 6):g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items()
+    )
+
+
 def _smallest(bounds: Mapping[str, tuple[float, bool]]) -> str:
     """The smallest round tolerance a column's `ε` meets, as code."""
     kind = "rel" if "rel" in bounds else next(iter(bounds))
-    v = bounds[kind][0]
-    # One significant digit, rounded up, so that the bound stays met.
-    smallest = float(f"{v:.0e}")
-    if smallest < v:
-        smallest = float(f"{v * 1.5:.0e}")
-    return f"sv.within({kind}={smallest:g})"
+    return f"sv.within({kind}={rounded_up(bounds[kind][0], 1):g})"
 
 
 #: Why #568's threshold rule refuses a plan, as `realization` words it; ruling 275
@@ -1073,14 +1075,14 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     bounds = {b["kind"]: (_up(b["value"]), bool(b["proved"])) for b in p["bounds"]}
     if code == "held":
         label = report.ensures[p["condition"]].label
-        shown = ", ".join(f"{k}={v:g}" for k, (v, _) in bounds.items())
+        shown = _shown_bounds({k: (v, True) for k, (v, _) in bounds.items()})
         text = (
             f"the postcondition {label} reads {col}, which is within {shown} of the "
             f"portable profile's value: write it as sv.approx({label}), or state "
             f"sv.equivalent(floats={_smallest(bounds)}) in ensures"
         )
         return f"{where}: {text}{cited}"
-    shown = ", ".join(f"{k}={v:g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items())
+    shown = _shown_bounds(bounds)
     want = str(stated.floats) if isinstance(stated.floats, Within) else "exact doubles"
     text = (
         f"{col} is within {shown} of the portable profile's value, and the postcondition "
@@ -1556,9 +1558,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
         )
     if code == "not_met":
         bounds = {b["kind"]: (_up(b["value"]), bool(b["proved"])) for b in p["bounds"]}
-        shown = ", ".join(
-            f"{k}={v:g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items()
-        )
+        shown = _shown_bounds(bounds)
         return (
             f"{where}: two runs on {engine} are within {shown} of each other on "
             f"{p['column']}, and a rerun must reproduce {want}: pass "
