@@ -22,7 +22,8 @@ classifiers = [
 dependencies = [
     # sverify-dbt is released with sverify, at its version
     # (.claude/skills/release-sverify/SKILL.md bumps both).
-    "sverify==0.13.0.dev0",
+    # The extra reads the SQL of a project's models and tests (#3396).
+    "sverify[duckdb]==0.13.0.dev0",
     # sverify-dbt reads each model's inputs from DuckDB and checks on it.
     "duckdb>=2.0.0,<2.1",
     # Capped with sverify's Ibis (python/pyproject.toml, #3582).

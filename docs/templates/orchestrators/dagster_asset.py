@@ -5,7 +5,7 @@ preconditions on the data. The asset check proves the contract before the
 run, from the schema alone, and fails when it is not proved. CI runs the same
 proof with `sverify check docs/templates/orchestrators/orders.py`.
 
-Needs `pip install dagster sverify`.
+Needs `pip install dagster 'sverify[duckdb]'`.
 """
 
 from __future__ import annotations

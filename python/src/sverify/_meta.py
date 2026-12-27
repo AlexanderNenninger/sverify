@@ -47,6 +47,9 @@ PROTOCOL = 22
 #: releases that hold a probed version, as before (#2051).
 #: `Dialect.canon_key` is additive: a dialect without it writes its sort and
 #: partition keys as before (#6160).
+#: `Store.refuse_plan` is additive: a store without it refuses no plan, as
+#: before, and a view it should have refused stops at a refresh and stores
+#: nothing wrong (#6045).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

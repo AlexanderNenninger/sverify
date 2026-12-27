@@ -454,6 +454,11 @@ class Sink:
             raise ValueError(f"{type(self).__name__} keeps no history: contract(version=None)")
         return self._last
 
+    def _record(self, own: Contract | None = None) -> Contract | None:
+        """The contract of the state that `_stored` reads, whoever wrote it.
+        `own` is what `contract()` just gave, if it was asked."""
+        return own or self.contract()
+
     def source(self) -> VersionedSource | None:
         """The stored table as a versioned source, for the nodes reading the
         stored node.
@@ -1061,6 +1066,16 @@ class _TableSink[T](Sink, ABC):
         if done is None or contract is None:
             return None
         return replace(contract, epoch=done)
+
+    def _record(self, own: Contract | None = None) -> Contract | None:
+        """`contract`, or where another `app_id` wrote the table last, as before
+        the sink was moved or given another name, its record: `_stored` resumes
+        from any sverify commit, and the sources go on from the same (#6207)."""
+        own = own or self.contract()
+        table = self._read_table
+        if table is None or (self._read is not None and (own is None or self._read_kept)):
+            return own
+        return self._contract_of(table) or own
 
     def _foreign(self) -> bool:
         return not self._read_kept

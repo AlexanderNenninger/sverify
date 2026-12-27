@@ -59,16 +59,18 @@ def test_set_version_moves_every_place_at_once(tmp_path, version):
 
 
 @needs_repo
-@pytest.mark.parametrize("engine", ["polars", "spark"])
-def test_set_version_moves_the_duckdb_pin_of_an_engine(tmp_path, engine):
-    """Polars's and Spark's `run` extras pin `sverify-duckdb[run]` (ruling 403,
-    C-3): the bump moves it with their `sverify` pin."""
+@pytest.mark.parametrize("package", ["polars", "spark", "snowflake", "fabric"])
+def test_set_version_moves_the_duckdb_pin_of_an_engine(tmp_path, package):
+    """Each engine package pins `sverify-duckdb`, which reads SQL (#3396), and
+    Polars's and Spark's `run` extras `sverify-duckdb[run]` (ruling 403, C-3):
+    the bump moves them with their `sverify` pin."""
     mod = _script()
-    name = f"engines/{engine}/pyproject.toml"
+    name = f"engines/{package}/pyproject.toml"
     (tmp_path / name).parent.mkdir(parents=True)
     shutil.copy(REPO / name, tmp_path / name)
     text = mod.rewrite((tmp_path / name).read_text(), "9.9.9", mod.PINS[name])
-    assert '"sverify-duckdb[run]==9.9.9"' in text
+    assert '"sverify-duckdb==9.9.9"' in text
+    assert ('"sverify-duckdb[run]==9.9.9"' in text) == (package in ("polars", "spark"))
     assert '"sverify==9.9.9"' in text
 
 
@@ -120,16 +122,16 @@ def test_check_names_a_single_quoted_version_it_cannot_read(tmp_path):
 
 @needs_repo
 def test_a_pin_in_single_quotes_is_set_and_checked(tmp_path):
-    """TOML allows `'sverify==0.9.0'` as well: it is rewritten and checked (#5281)."""
+    """TOML allows `'sverify[duckdb]==0.9.0'` as well: it is rewritten and checked (#5281)."""
     mod = _script()
     _copy(mod, tmp_path)
     mod.set_version("1.0.0", tmp_path)
     dbt = tmp_path / "dbt" / "pyproject.toml"
-    dbt.write_text(dbt.read_text().replace('"sverify==1.0.0"', "'sverify==0.9.0'"))
+    dbt.write_text(dbt.read_text().replace('"sverify[duckdb]==1.0.0"', "'sverify[duckdb]==0.9.0'"))
     assert mod.check(root=tmp_path) == ["dbt/pyproject.toml: 0.9.0 where 1.0.0 was expected"]
     mod.set_version("1.0.1", tmp_path)
     assert mod.check("1.0.1", tmp_path) == []
-    assert "'sverify==1.0.1'" in dbt.read_text()
+    assert "'sverify[duckdb]==1.0.1'" in dbt.read_text()
 
 
 @needs_repo
@@ -150,7 +152,7 @@ def test_check_names_a_pin_left_behind(tmp_path):
     _copy(mod, tmp_path)
     mod.set_version("1.0.0", tmp_path)
     dbt = tmp_path / "dbt" / "pyproject.toml"
-    dbt.write_text(dbt.read_text().replace('"sverify==1.0.0"', '"sverify==0.9.0"'))
+    dbt.write_text(dbt.read_text().replace('"sverify[duckdb]==1.0.0"', '"sverify[duckdb]==0.9.0"'))
     assert mod.check(root=tmp_path) == ["dbt/pyproject.toml: 0.9.0 where 1.0.0 was expected"]
 
 
