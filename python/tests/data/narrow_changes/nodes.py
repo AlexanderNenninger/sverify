@@ -7,7 +7,8 @@ float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
 Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504), also
 beside a column of NULLs (#5630). On every engine, a refresh by either rounded the sum of
 a decimal product (#5678). On DuckDB and Spark, both rounded the sum of a double
-constant's column to an integer (#6056). `python -I nodes.py 0.12.1 filled width` writes
+constant's column to an integer (#6056). `ratio` has a division that a cast widens, whose
+written plan reads otherwise since #5552. `python -I nodes.py 0.12.1 filled width` writes
 only these nodes, over the tables that are there."""
 
 import shutil
@@ -66,6 +67,11 @@ def sums(t: Any) -> Any:
     return t.select("i", s=total(t))
 
 
+def ratio(t: Any) -> Any:
+    n = t.i.cast("int32")
+    return t.select("i", q=(t.i * 3).cast("int32").cast("int64") // n)
+
+
 def text(t: Any) -> Any:
     form = "CASE WHEN i = 1 THEN NULL ELSE '007' END"
     return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
@@ -110,6 +116,7 @@ def aside(t: Any) -> Any:
     return t.select("i")
 
 
+RATIOS = range(1, 10)  # no division by zero
 #: The nodes of #5678, by the table that each reads.
 OF_SALES = {"fees": "sales", "large": "fees"}
 
@@ -121,8 +128,8 @@ def query(held: Any) -> Any:
 
 
 def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> Any:
-    """`held` are the rows that the source of `query` returns, unless it is given."""
-    if name == "query":
+    """`held` are the rows that the source of `query` and `ratio` returns, unless it is given."""
+    if name in ("query", "ratio"):
         source = source or query(held)
     elif name in OF_SALES:
         source = DeltaSource(str(root / OF_SALES[name]), name="t")
@@ -141,6 +148,7 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
         "constant_sql": sv.transform()(constant_sql),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
+        "ratio": sv.transform(requires={"t": [_.i.between(1, 100)]})(ratio),
         "fees": sv.transform()(fees),
         "large": sv.transform()(large),
         "hourly": hourly,
@@ -149,7 +157,7 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("plain", "where", "text", "constant", "sums", "query", "hourly", "aside")
+NAMES = ("plain", "where", "text", "constant", "sums", "query", "ratio", "hourly", "aside")
 NULLS = ("filled", "width")
 
 if __name__ == "__main__":
@@ -173,7 +181,7 @@ if __name__ == "__main__":
         write_deltalake(root / name, rows(range(10)), configuration=feed)
     write_deltalake(root / "sales", sales(range(3)), configuration=feed)
     for name in (*NAMES, *NULLS, *OF_SALES):
-        node(name, root).refresh(engine="duckdb")
+        node(name, root, RATIOS if name == "ratio" else range(10)).refresh(engine="duckdb")
     DeltaTable(root / "expired").delete("i < 2")  # hour 0, which is final
     node("hourly", root).refresh(engine="duckdb")
     write_deltalake(root / "sales", sales(range(3, 6)), mode="append")

@@ -776,36 +776,38 @@ def _root_.Substrait.WinFn.bits (eb : ColBits) (floats : Bool) (ks : Thunk (List
   | _ => 64
 
 /-- The widths of a relation's columns, `floats` as in `Measure.bits`. The kinds are computed
-only where a function that returns an argument's value asks for them. -/
-def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
+only where a function that returns an argument's value asks for them. `schema` gives a table's
+schema by its name, and that of `VALUES` by its key and column count (0 for a table). -/
+def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
+    (schema : String → Nat → Option Json) (kinds : Rel → List Kind)
     (proj : Thunk (List Kind) → List Nat → List Expr → List Nat) : Rel → List Nat
-  | .read t => match tables.lookup t with
-    | some (_, s) => schemaBits floats s
+  | .read t => match schema t 0 with
+    | some s => schemaBits floats s
     | none => []
-  | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaBits floats s
+  | .values n rows => match schema (valuesKey n rows) n with
+    | some s => schemaBits floats s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats tables proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema kinds proj
   | .project r es =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ proj (.mk fun _ => r.kinds tables) bs es
+      let bs := r.bitsBy eb floats schema kinds proj
+      bs ++ proj (.mk fun _ => kinds r) bs es
   | .emit r m =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
       m.map (bs.getD · 64)
   | .cross a b | .join a b _ _ =>
-      a.bitsBy eb floats tables proj ++ b.bitsBy eb floats tables proj
-  | .unionAll a _ => a.bitsBy eb floats tables proj
+      a.bitsBy eb floats schema kinds proj ++ b.bitsBy eb floats schema kinds proj
+  | .unionAll a _ => a.bitsBy eb floats schema kinds proj
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => r.kinds tables) bs)
-  | .semi a _ _ _ => a.bitsBy eb floats tables proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
+      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => kinds r) bs)
+  | .semi a _ _ _ => a.bitsBy eb floats schema kinds proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb floats schema kinds proj
   | .unnest r c =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
       bs.set c (if floats then elementOf (bs.getD c 64) else 64)
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb floats tables proj
-      let ks : Thunk (List Kind) := .mk fun _ => r.kinds tables
+      let bs := r.bitsBy eb floats schema kinds proj
+      let ks : Thunk (List Kind) := .mk fun _ => kinds r
       gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
@@ -833,9 +835,14 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
     | some n => if holdsDouble ks.get e then eb ks bs e else n
     | none => eb ks bs e
 
+/-- A table's schema, for `Rel.bitsBy`. -/
+def Tables.schema? (tables : Tables) (t : String) (_ : Nat) : Option Json :=
+  (tables.lookup t).map (·.2)
+
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits true tables (declaredProjectBits tables Expr.colBits)
+  r.bitsBy Expr.colBits true tables.schema? (·.kinds tables)
+    (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
@@ -852,7 +859,7 @@ plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, 
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
 551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables
+  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (·.kinds tables)
     (declaredProjectBits tables fun _ => Expr.outBits)
 
 /-- Does the expression read a column of the row, past `k` lambda
