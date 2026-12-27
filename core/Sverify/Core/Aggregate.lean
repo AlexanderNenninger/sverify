@@ -1091,13 +1091,13 @@ def AggFn.selects : AggFn → Bool
 
 omit [Boxes.Ambient] in
 theorem AggFn.selects_of_classPick {f : AggFn} (hf : f.classPick = true) : f.selects = true := by
-  cases f <;> simp_all [selects, classPick]
+  unfold classPick at hf; split at hf <;> simp_all [selects]
 
 /-- An aggregate that selects gives one of its values, or NULL. -/
 theorem AggFn.apply_mem_of_selects {f : AggFn} (hf : f.selects = true) (vs : List Value) :
     f.apply vs ∈ vs ∨ f.apply vs = .null := by
   cases vs with
-  | nil => cases f <;> simp_all [selects, classPick, apply]
+  | nil => cases f <;> simp_all [selects, apply]
   | cons w ws =>
     cases f with
     | min | max => exact .inl (pickFold_mem _ _ _)
@@ -1117,8 +1117,8 @@ theorem AggFn.apply_mem_of_selects {f : AggFn} (hf : f.selects = true) (vs : Lis
         | none => exact .inr rfl
         | some v =>
           exact .inl ((List.mergeSort_perm _ _).subset (List.mem_of_getElem? h))
-      · simp [selects, classPick] at hf
-    | _ => simp [selects, classPick] at hf
+      · simp [selects] at hf
+    | _ => simp [selects] at hf
 
 /-- What the reference allows an aggregate to give on `vs`: its value, or for
 a function that selects by comparison (`AggFn.classPick`: `MIN`, `MAX`,

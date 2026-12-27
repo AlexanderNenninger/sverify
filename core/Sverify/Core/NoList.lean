@@ -205,8 +205,8 @@ theorem AggFn.apply_mayList {f : AggFn} (hf : f.makesList = false) {vs : List Va
       | var => exact varOf_mayList ..
       | cov => exact covOf_mayList ..
       | corr => exact corrOf_mayList ..
-      | quantile cont _ _ => cases cont <;> simp_all [AggFn.selects, AggFn.classPick, AggFn.apply, contValue_mayList]
-      | _ => simp_all [AggFn.apply, AggFn.makesList, AggFn.selects, AggFn.classPick, Value.mayList]
+      | quantile cont _ _ => cases cont <;> simp_all [AggFn.selects, AggFn.apply, contValue_mayList]
+      | _ => simp_all [AggFn.apply, AggFn.makesList, AggFn.selects, Value.mayList]
 
 /-- A pick of an aggregate without lists is none. -/
 theorem AggFn.Picks.mayList {f : AggFn} (hf : f.makesList = false) {vs : List Value}

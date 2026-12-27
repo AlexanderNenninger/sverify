@@ -86,8 +86,8 @@ theorem AggFn.Picks.kindOut {env : List Kind} {m : Measure} {vs : List Value} {v
   rcases h with rfl | ⟨hc, -, hv | rfl⟩
   · exact ha
   · have : m.kindOut env = m.arg.columnKind env := by
-      rcases m with ⟨fn, arg, distinct, filter, sort⟩
-      cases fn <;> simp_all [Measure.kindOut, AggFn.classPick, AggFn.selects]
+      have hs := AggFn.selects_of_classPick hc
+      unfold Measure.kindOut; split <;> simp_all [AggFn.selects]
     rw [this]; exact hvs v hv
   · exact Value.hasKind_canonV ha
 
@@ -100,7 +100,7 @@ theorem Measure.allowed_kindOut {env : List Kind} {m : Measure} {rows : Relation
   unfold AggFn.Allowed at hv
   split at hv
   · rename_i hf
-    simp [Measure.kindOut, hf, AggFn.selects, AggFn.classPick]
+    simp [Measure.kindOut, hf, AggFn.selects]
   · exact AggFn.Picks.kindOut hvs hv
 
 /-- **Every value the reference allows a window function has its kind.** -/

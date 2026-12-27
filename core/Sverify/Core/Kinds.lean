@@ -709,7 +709,7 @@ theorem Measure.apply_kindOut {env : List Kind} {m : Measure} {vs : List Value}
     (m.fn.apply vs).hasKind (m.kindOut env) = true := by
   by_cases hs : m.fn.selects = true
   · have : m.kindOut env = m.arg.columnKind env := by
-      unfold kindOut; split <;> simp_all [AggFn.selects, AggFn.classPick]
+      unfold kindOut; split <;> simp_all [AggFn.selects]
     rw [this]
     rcases AggFn.apply_mem_of_selects hs vs with h | h
     · exact hvs _ h
