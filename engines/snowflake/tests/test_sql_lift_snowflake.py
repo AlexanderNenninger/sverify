@@ -147,6 +147,10 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id::NUMBER(38, 8) * cust AS p FROM orders WHERE id = 1",
         [(D("10.00000000"),)],
     ),
+    "a NULL as a timestamp": (
+        "SELECT NULL::TIMESTAMP AS a, CAST(NULL AS TIMESTAMP_NTZ(3)) AS b FROM cust WHERE id = 10",
+        [(None, None)],
+    ),
     "a cast rounds half away from zero": (
         "SELECT amount::NUMBER(10, 1) AS a, amount::INT AS b FROM orders WHERE id <> 3",
         [(D("-2.5"), -3), (D("0.1"), 0), (D("1.5"), 2)],

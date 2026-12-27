@@ -926,7 +926,7 @@ def _compared(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`CAST(x AS T)` and `x::T`. A cast to text of a stated length raises on a longer
     one, which the plan's type doesn't say: refused. A cast to a timestamp keeps every
-    digit of the value, so it is the value itself, a date's its midnight."""
+    digit of the value, so it is the value itself, a date's its midnight, NULL's NULL."""
     sub = read_once(sub)
     a = sub(node.this)
     target = node.to
@@ -946,6 +946,8 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         _check_date_text(node, [a, dataclasses.replace(a, type=dt.date)])
     if target.is_type("timestamp", "timestampntz"):
         wanted = int(target.expressions[0].name) if target.expressions else 9
+        if a.type.is_null():
+            return lf.to(a, dt.Timestamp(scale=wanted, nullable=True), written=True)
         if a.type.is_date():
             return lf.to(a, dt.Timestamp(scale=6, nullable=True), written=True)
         had = a.type.scale if a.type.is_timestamp() and a.type.scale is not None else 9
