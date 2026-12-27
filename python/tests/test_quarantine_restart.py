@@ -3,6 +3,7 @@ longer returns them, and nobody deleted them."""
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -271,6 +272,7 @@ def test_a_forgotten_row_breaks_a_rule_that_no_longer_sets_aside(tmp_path, polic
 STEP = st.tuples(
     st.lists(st.tuples(st.integers(1, 4), st.sampled_from([1, 2, -1, None])), max_size=3),
     st.booleans(),
+    st.integers(0, 2),
     st.booleans(),
 )
 
@@ -280,27 +282,51 @@ STEP = st.tuples(
 )
 @given(steps=st.lists(STEP, min_size=2, max_size=5))
 def test_a_job_that_restarts_ends_like_one_that_runs_on(tmp_path_factory, steps) -> None:
-    """Each step adds rows, some of them twice, may forget what is set aside, and
-    may restart one of the two jobs."""
+    """Each step adds rows, some of them twice. The source may forget what was set
+    aside before, with the kept copies of such a row. One of the two jobs may stop
+    between its two writes, again and again, or restart."""
     root = tmp_path_factory.mktemp("lakes")
     lakes = []
     for name in ("runs", "restarts"):
         (root / name).mkdir()
         lakes.append(Lake(root / name))
-    jobs = [lake.job() for lake in lakes]
-    for i, (rows, forget, restart) in enumerate(steps, 1):
-        for j, lake in enumerate(lakes):
+    runs, restarts = lakes
+    running, job = runs.job(), restarts.job()
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    old: set[Row] = set()
+    for i, (rows, forget, stops, restart) in enumerate(steps, 1):
+        for lake in lakes:
             for m, (id_, v) in enumerate(rows):
-                lake.held += [(10 * i + m, id_, v)] * (1 + (id_ == 4))
-            if j and restart:
-                jobs[j] = lake.job()
-            jobs[j].refresh()
-        runs, restarts = lakes
-        assert (restarts.out(), restarts.aside_rows()) == (runs.out(), runs.aside_rows())
+                n = 10 * i + m
+                lake.held += [(n, n, v)] * 2 if id_ == 4 else [(n, id_, v)]
+        running.refresh()
+        for _stop in range(stops):
+            with pytest.MonkeyPatch.context() as m, contextlib.suppress(OSError):
+                m.setattr(DeltaSink, "_write", stop)
+                job.refresh()
+            job = restarts.job()
         if forget:
-            gone = {r for r in runs.aside_rows() if r[0] not in runs.out()}
             for lake in lakes:
-                lake.held = [r for r in lake.held if r not in gone]
+                lake.held = [r for r in lake.held if r not in old]
+        if restart:
+            job = restarts.job()
+        for _again in range(1 + restart):
+            job.refresh()
+        assert (restarts.out(), restarts.aside_rows()) == (runs.out(), runs.aside_rows())
+        old = set(runs.aside_rows())
+
+
+def test_a_stop_counts_a_repeated_copy_once(stopped) -> None:
+    """One copy is in the sink and one is set aside. The source forgets both, and
+    the job stops on a batch that has nothing to do with them."""
+    lake = stopped([(1, 1, 1), (1, 1, 1)], [(2, 2, 2)])
+    lake.held = lake.held[2:]
+    for _again in range(2):
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {1: 1})
 
 
 @pytest.fixture
