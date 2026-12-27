@@ -549,7 +549,8 @@ def _margin_label(check: Mapping[str, Any]) -> str:
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
-        return f"SUM of {issue.what} {_sum_assumed(issue)}"
+        of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
+        return f"{of} {_sum_assumed(issue)}"
     return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
 
 

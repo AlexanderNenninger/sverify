@@ -2300,9 +2300,20 @@ def _prove_once(
         c for sch in [*schemas.values(), result] for c, t in sch.items() if t.is_timestamp()
     }
 
-    def shown(e: str, measure: bool = False) -> str | None:
-        n = _user_text.named(e, transform_plan, measure, seen)
-        return None if n is None else _user_text.pretty(n, dialect, temporal, doubles)
+    def text(n: str) -> str:
+        return _user_text.pretty(n, dialect, temporal, doubles)
+
+    def shown(e: str, kind: str | None = None) -> str | None:
+        # What may leave its type is an aggregate's result, so it is named by the aggregate.
+        nan = kind == "domain error" and re.fullmatch(r"\$\d+", e)
+        if nan or kind in (SUM_OVERFLOW, INFINITE):
+            found = _user_text.aggregate(e, seen, kind != SUM_OVERFLOW, dialect, text)
+            if found is not None:
+                return found
+        n = _user_text.named(e, transform_plan, seen)
+        if n is not None and kind == SUM_OVERFLOW and not re.fullmatch(r"\$\d+", e):
+            return f"an aggregate of {text(n)}"
+        return None if n is None else text(n)
 
     def show(e: str) -> str:
         return shown(e) or e
@@ -2604,7 +2615,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind)
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
