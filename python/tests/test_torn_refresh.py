@@ -8,6 +8,7 @@ import shutil
 import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 import pyarrow as pa
@@ -18,6 +19,7 @@ import sverify as sv
 from sverify import incremental
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
+from sverify.incremental import content_digest
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, _sink, from_query
 from sverify.nodes import SinkKept
 
@@ -414,6 +416,21 @@ def test_a_sink_stopped_in_its_commit_hands_on_every_row(monkeypatch, engine, la
         if not stopped:
             break
     assert nth > 30
+
+
+def test_rows_kept_in_memory_never_have_the_digest_of_others():
+    """An interrupt in `put` left the new rows with the old ones' digest, so a
+    job took them for the rows its sink has (#6086)."""
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        kept = _sink._Kept("m")
+        kept.put(kv([(1, 10)]), None, at=None)  # type: ignore[arg-type]
+        assert kept.digest is not None
+        put = partial(kept.put, kv([(1, 11)]), None, at=None)  # type: ignore[arg-type]
+        stopped = lines_of({"put"}, nth, put, module=_sink)
+        assert kept.digest == content_digest(kept._table()), nth
+    assert nth > 3
 
 
 def _queried(db: list[tuple[int, int]]) -> Any:

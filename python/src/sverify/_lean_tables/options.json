@@ -2248,6 +2248,70 @@
    {
     "choice": {
      "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-nan-order"
+    ],
+    "rerun_issue": 1985,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-R14"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-R11"
+    ],
+    "group": "rel.sort",
+    "issue": 1985,
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "TIE_TO_EVEN"
      ],
      "default": [
@@ -2910,6 +2974,7 @@
      "polars-scalar-divisor",
      "polars-double-scalar-divisor",
      "polars-materialized-divisor",
+     "polars-exact-division",
      "polars-fp-ieee",
      "polars-ieee-arith-linux-x86-64",
      "polars-ieee-arith-macos-arm64",
@@ -2917,7 +2982,7 @@
     ],
     "group": "fp.div",
     "issue": 2544,
-    "note": "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`).",
+    "note": "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. The writer gives every divisor the dividend's length, so its divisions are IEEE's (polars-exact-division, ruling 574); the bound and the precondition stay as overestimates. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`).",
     "open_scope": {
      "groups": [
       "fp.div"
@@ -2937,6 +3002,7 @@
      "polars-scalar-divisor",
      "polars-double-scalar-divisor",
      "polars-materialized-divisor",
+     "polars-exact-division",
      "polars-fp-ieee",
      "polars-ieee-arith-linux-x86-64",
      "polars-ieee-arith-macos-arm64",
@@ -3026,6 +3092,7 @@
     "facts": [
      "polars-double-arith",
      "polars-double-divide",
+     "polars-exact-division",
      "polars-nonfinite-aggregates"
     ],
     "group": null,
@@ -3036,6 +3103,7 @@
     "rerun_facts": [
      "polars-double-arith",
      "polars-double-divide",
+     "polars-exact-division",
      "polars-nonfinite-aggregates"
     ],
     "rerun_issue": 3638,
@@ -3341,6 +3409,26 @@
     "group": "agg.order",
     "issue": 2544,
     "note": "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the portable semantics orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332).",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "LEAST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refused",
+    "evidence": "tested",
+    "facts": [
+     "polars-list-order-2"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "note": "Polars sorts a NULL element of a list or a struct least (polars-list-order-2), where the portable semantics sorts it greatest: sort keys with lists or structs are not supported on Polars (#3004, #3098).",
     "option": "list_null_order",
     "q": {},
     "shim": null,
@@ -4216,6 +4304,51 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_polars",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "polars-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-nan-order"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-zero-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
     "version": "2.2.0"
    },
    {
@@ -5224,6 +5357,24 @@
     "evidence": "proved",
     "facts": [],
     "group": "agg.order",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "choose",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "rel.sort",
     "option": "list_null_order",
     "q": {},
     "shim": null,
@@ -6279,6 +6430,26 @@
    {
     "choice": {
      "behaviours": [
+      "LEAST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refused",
+    "evidence": "tested",
+    "facts": [
+     "spark-list-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "note": "Spark sorts a NULL element of a list least (spark-list-order), where the portable semantics sorts it greatest: the spark writer does not write sort keys with lists yet (#3004).",
+    "option": "list_null_order",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "ANY"
      ],
      "kind": "oneOf"
@@ -7270,6 +7441,51 @@
      "spark-zero-order"
     ],
     "group": "rel.keys",
+    "issue": 2544,
+    "option": "zero_sign",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "GREATEST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-nan-order"
+    ],
+    "group": "rel.sort",
+    "issue": 2544,
+    "option": "nan_order",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-nan-order"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ONE_ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-zero-order"
+    ],
+    "group": "rel.sort",
     "issue": 2544,
     "option": "zero_sign",
     "q": {},
@@ -8504,6 +8720,7 @@
     "regexp_replace"
    ],
    "guards": [
+    "Overflow in a RANGE frame bound",
     "integer overflow: MIN % -1"
    ],
    "refused": [
@@ -9649,6 +9866,78 @@
    },
    {
     "group": "agg.order",
+    "option": "list_null_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-R11"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-R14"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
     "option": "list_null_order",
     "row": {
      "class": "refines",
@@ -11046,6 +11335,78 @@
     }
    },
    {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-zero-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "list_null_order",
+    "row": {
+     "class": "refused",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-list-order-2"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "agg.order",
     "option": "zero_sign",
     "row": {
@@ -11355,6 +11716,7 @@
        "polars-scalar-divisor",
        "polars-double-scalar-divisor",
        "polars-materialized-divisor",
+       "polars-exact-division",
        "polars-fp-ieee",
        "polars-ieee-arith-linux-x86-64",
        "polars-ieee-arith-macos-arm64",
@@ -11492,6 +11854,7 @@
       "facts": [
        "polars-double-arith",
        "polars-double-divide",
+       "polars-exact-division",
        "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
@@ -13312,6 +13675,78 @@
       "tested": [
        "spark-float-keys",
        "spark-zero-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "nan_order",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-nan-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "zero_sign",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-zero-order"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "rel.sort",
+    "option": "list_null_order",
+    "row": {
+     "class": "refused",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-list-order"
       ]
      },
      "q": {
@@ -15343,7 +15778,10 @@
   ],
   "rel.sort": [
    "null_order",
-   "clustered"
+   "clustered",
+   "nan_order",
+   "zero_sign",
+   "list_null_order"
   ],
   "win.agg": [
    "window_sum_algo"

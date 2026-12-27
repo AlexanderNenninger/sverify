@@ -114,7 +114,9 @@ CODES: dict[str, str] = {
     ),
     "transfer": (
         'Under `semantics="substrait"`, the proof holds for the portable semantics but Substrait '
-        "allows more at some option; the report names the options."
+        "allows more at some option; the report names the options. Under an engine's own semantics "
+        '(`semantics="duckdb"`), the engine orders values, such as lists with a NULL inside, '
+        'otherwise than the plan: verify with `semantics="portable"`.'
     ),
     "floats": (
         "No engine's doubles meet the lenses' tolerance. Widen the tolerance in "
@@ -230,6 +232,13 @@ CODES: dict[str, str] = {
         "Another process committed to the sink while this refresh wrote it "
         "(`ConcurrentWriteError`). Nothing was committed; the next refresh recovers."
     ),
+    "sink_kept": (
+        "A refresh would replace rows that the sink may hold the only copy of "
+        "(`SinkKept`), and it wrote nothing; `rows` on the exception has some of them, "
+        "where sverify has read them. "
+        "Have the source return every row of a group that can still change, or write the "
+        "node to a new sink and keep this one as the record."
+    ),
     "condition_unreadable": (
         "A condition of `requires` or `ensures` cannot be read (`ConditionError`): an "
         "unknown column, SQL the lift does not read, or a type error. The message names it."
@@ -248,7 +257,7 @@ CODES: dict[str, str] = {
         "(`CheckerVersionError`). Reinstall sverify, or rebuild the checker."
     ),
     "engine_missing": (
-        "An engine the call names is an extra that is not installed (`EngineMissingError`). "
+        "The engine the call needs is an extra that is not installed (`EngineMissingError`). "
         "Install the extra the message names."
     ),
     "engine_version": (
@@ -277,7 +286,6 @@ CODES: dict[str, str] = {
 
 #: Each code's level, as SARIF names them; "error" where it is not listed.
 LEVELS: dict[str, str] = {
-    "lenses": "note",
     "unchecked": "warning",
     "plan_changed": "note",
     "sum_overflow": "warning",

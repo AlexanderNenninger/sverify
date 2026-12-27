@@ -20,7 +20,8 @@ documentation they rest on:
   no `IS TRUE`, so it is `COALESCE(x, FALSE)`.
 * **Floats** are IEEE doubles; all NaNs are equal and NaN is above `'inf'`
   (documented), as in the model, which has one NaN. Values stay raw (D31,
-  #1461); Snowflake's treatment of the sign of a zero is its profile's.
+  #1461). Snowflake's sorts and partitions tell -0.0 from 0.0, so a double is
+  written there with one zero (`canon_key`); its groups and joins don't.
 * **Timestamps** are `TIMESTAMP_NTZ(6)`: wall-clock microseconds like Lean.
   Plain `TIMESTAMP` follows `TIMESTAMP_TYPE_MAPPING` and defaults to
   nanoseconds; `LTZ` would depend on the session time zone. There is no
@@ -143,6 +144,13 @@ class SnowflakeDialect(Dialect):
                 "NTILE of more than 2147483647 buckets on Snowflake; use fewer buckets"
             )
         return super().ntile(n, over)
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """A list column is read as an ARRAY, though `type_name` writes none."""
+        if isinstance(kind, Lst):
+            self.read_kind(kind.elem)
+        else:
+            super().read_kind(kind)
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):
@@ -500,6 +508,19 @@ class SnowflakeDialect(Dialect):
         return a
 
     # Windows
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        # Snowflake sorts -0.0 before 0.0 and may partition them apart, where the
+        # portable profile has one zero (#6160).
+        elem = kind
+        while isinstance(elem, Lst):
+            elem = elem.elem
+        # `None` and `"other"` are elements of a kind the model doesn't know.
+        if isinstance(kind, Lst) and elem in ("float", None, "other"):
+            raise self.not_written("sort and partition keys that are lists of doubles", "#6160")
+        if kind != "float":
+            return expr
+        return self.case_when(f"{expr} = 0", self.float_lit(0.0), expr)
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         if not order:

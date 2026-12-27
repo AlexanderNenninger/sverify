@@ -63,6 +63,7 @@ class JsonLinesSink(Sink):
 
     def write(self, change):
         rows = "".join(json.dumps(r) + "\n" for r in change.table.to_pylist())
+        self.record.unlink(missing_ok=True)  # after a crash, the next refresh writes it all
         self.path.write_text(rows, encoding="utf-8")
         self.record.write_text(change.contract.to_json(), encoding="utf-8")
 
@@ -129,7 +130,7 @@ except AuditError as e:
 
 Nothing was applied, so the node and its sinks keep the last state that passed.
 
-An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row missing from a final bucket is not found, and the refresh report says which it left out (`audit: matches recomputation; final buckets through 2026-11-03T01:00:00 not compared`). To check those, write the node to a new sink and compare the two tables. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
+An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. With a sink that sets `writes_atomically` and implements `source()`, the first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. A sink that lacks either one, such as `JsonLinesSink` above, has no stored rows to compare, so an edited output file is not found. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row missing from a final bucket is not found, and the refresh report says which it left out (`audit: matches recomputation; final buckets through 2026-11-03T01:00:00 not compared`). To check those, write the node to a new sink and compare the two tables. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
 
 A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
 
@@ -193,7 +194,7 @@ A sink that can apply a change writes `inserts` and `deletes` unless `replace` i
 
 The default `contract()` remembers what this process wrote, so a restarted job would write again. Read the contract back from the sink, as `JsonLinesSink` does, to hold across restarts.
 
-If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the error reaches the caller, and the next refresh writes the whole table.
+If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the refresh reads the sink and the sources again and tries a second time. If that write fails too, or the sink holds another plan's state, the error reaches the caller.
 
 ### Keeping retired rows
 
@@ -217,9 +218,9 @@ Two jobs that read the same source each number their own reads, so version 2 of 
 
 Sverify records the cursor as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. For any other cursor, such as a duration, it compares the table's contents instead, which reads the whole table at each write.
 
-If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
+If the other job writes while a refresh is running, the refresh writes nothing, reads the sink and the sources again and tries once more. If the other job writes again in that time, the refresh raises `ConcurrentWriteError`; refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
 
-A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
+A recompute reads only what the sources still return. Where a `from_query` query or a source of your own may have dropped rows since, sverify first compares: if the sink holds a row that the result lacks, the refresh raises `SinkKept` and writes nothing, whether you changed the node, sverify did, or another tool changed the table ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)).
 
 A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
 
@@ -239,7 +240,11 @@ A node can't catch up where a row that the job had read has left the source befo
 
 The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
 
-If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed. After another tool's change, the refresh raises `SinkKept` instead if a row of the table isn't in the result.
+Sometimes that comparison can't be made: `restore` no longer has the recorded cursor, the recorded version of a table beside the source was vacuumed, or that table was dropped and created again. The stored rows are then compared with the node's new result, and the refresh raises `SinkKept` if one is missing, whichever of these it was. New data can change a group too, and an update a row of that table, so this can stop a refresh that would have lost nothing. To avoid that after a vacuum, keep the table's old versions for longer than the job ever goes without a refresh.
+
+A change of the node itself follows the same rule, whether you change its query, its conditions, its `semantics` or the rows of a `StaticSource` or `from_frame` table beside the source. The node is computed again if every stored row is in the new result. If one is missing, sverify can't tell whether the source lost it or your change leaves it out, so the refresh raises `SinkKept`. A changed measure or a new column therefore always stops. Write the changed node to a new sink. To keep the same place, move the old table away and refresh again.
+
+A sink of your own that can't be read back is written again from what its sources return now, after each restart that brings new rows. Beside a source that purges rows it holds only what is left, and a warning says so at each restart.
 
 The comparison doesn't see each purge:
 
@@ -325,7 +330,7 @@ for use in stored.credentials():
 - `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
-- `ConcurrentWriteError`: another process committed to the sink first. The next refresh writes the whole table.
+- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. Nothing was written. Refresh again.
 - A node that reads the source when you build it: pass `schema=` to the source.
 
 ## Next

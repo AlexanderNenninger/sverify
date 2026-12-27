@@ -434,3 +434,144 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
     assert ok.verdict == sv.Verdict.PROVED and inferred(ok) == [], ok
     big = verify("SELECT CAST(v AS SMALLINT) * CAST(1000 AS SMALLINT) AS y FROM t", tables=tables)
     assert big.verdict == sv.Verdict.UNPROVED and any("WRAP16" in str(i) for i in big.errors), big
+
+
+# -- read without a SQL reader (#3396) -------------------------------------------
+
+
+def _expression(plan: str, uncast: bool = False) -> object:
+    """The plan's one expression, with functions by name and no output types; a
+    decimal constant by its value. `uncast` drops a cast to a timestamp, and the
+    `sverify_or` that keeps such a cast from raising beside a NULL is `or`."""
+    import base64
+    import json
+    from decimal import Decimal
+
+    p = json.loads(plan)
+    names = {
+        e["extensionFunction"].get("functionAnchor", 0): e["extensionFunction"]["name"]
+        for e in p["extensions"]
+    }
+
+    if uncast:
+        names = {k: "or" if v == "sverify_or" else v for k, v in names.items()}
+
+    def go(x: object) -> object:
+        if isinstance(x, list):
+            return [go(y) for y in x]
+        if not isinstance(x, dict):
+            return x
+        if x.keys() == {"decimal"} and "value" in x["decimal"]:
+            raw = int.from_bytes(base64.b64decode(x["decimal"]["value"]), "little", signed=True)
+            return Decimal(raw).scaleb(-x["decimal"].get("scale", 0)).normalize()
+        if uncast and "precisionTimestamp" in x.get("cast", {}).get("type", {}):
+            return go(x["cast"]["input"])
+        if x.keys() in ({"i32"}, {"i64"}) and not isinstance(v := next(iter(x.values())), dict):
+            return Decimal(v).normalize()
+        return {
+            k: names[v] if k == "functionReference" else go(v)
+            for k, v in x.items()
+            if k != "outputType"
+        }
+
+    return go(p["relations"][0]["root"]["input"]["project"]["expressions"])
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("null", ["", "!"])
+@pytest.mark.parametrize(
+    "dtype",
+    ["int8", "int16", "int32", "int64", "float64", "float32"]
+    + ["decimal(18, 2)", "decimal(38, 0)", "decimal(38, 10)", "date"]
+    + ["timestamp", "timestamp(0)", "timestamp(3)", "timestamp(6)", "timestamp(9)"],
+)
+def test_an_inferred_bound_is_one_plan_as_sql_and_as_ibis(dtype, null, semantics):
+    """`verify` reads its own bounds as Ibis, so that it needs no engine's SQL
+    reader; a check on the data may read their SQL. Both are one plan, but for
+    the differences `Inferred.over` names."""
+    from sverify._checker import MAX_MAG
+    from sverify.contracts import plan_and_differences
+    from sverify.report import condition_query
+
+    schema = ibis.schema({"a b": null + dtype})
+    column = schema["a b"]
+    table = ibis.table(schema, name="t")
+    codes = [-(2**62) - 5, -1000, 0, 1, 7, 10**9 + 3, 2**61 + 9, 2**63 - 2]
+    if column.is_floating():
+        codes = [-MAX_MAG, -5, 0, 1, 2, MAX_MAG // 2, MAX_MAG, 2 * MAX_MAG - 3]
+    conds = [proposers._not_null_condition("a b")]
+    for k in codes:
+        conds += proposers._bound_conditions("a b", column, k, None)
+        conds += proposers._bound_conditions("a b", column, None, k)
+    if (ne := proposers._ne_condition("a b", column, 0)) is not None:
+        conds.append(ne)
+    assert len(conds) > 4
+    for cond in conds:
+        cond.column = "a b"
+        assert cond.over(table) is not None, cond
+        asked = (condition_query(table, c, semantics) for c in (cond, str(cond)))
+        ibis_form, sql_form = (
+            _expression(plan_and_differences({"t": schema}, q, semantics)[0], column.is_timestamp())
+            for q in asked
+        )
+        assert ibis_form == sql_form, cond
+
+
+@pytest.mark.parametrize(
+    ("ty", "to", "shown"),
+    [
+        ("BIGINT[]", "DECIMAL(10)", "CAST(element AS DECIMAL(10, 0))"),
+        ("DECIMAL(10,2)[]", "DECIMAL(5)", "DECIMAL_5_0(DROUND_2(element))"),
+        ("BIGINT[]", "INTEGER", "INT32(element)"),
+    ],
+)
+@pytest.mark.parametrize("first", ["i", "y"])
+def test_a_cast_inside_a_list_asks_for_no_bound_on_a_column(ty, to, shown, first):
+    """#5664: under a lambda, the checker's first column is the list's element,
+    not the table's first column."""
+    types = {"i": "BIGINT", "y": ty}
+    tables = {"t": types if first == "i" else dict(reversed(types.items()))}
+    report = sv.verify(f"SELECT i, CAST(y AS {to}[]) AS r FROM t", tables=tables)
+    assert report.verdict == "unproved" and not report.needs
+    (issue,) = report.errors
+    assert shown in str(report)
+    why = "not the elements of a list" if to == "INTEGER" else "it reads an element of a list"
+    assert why in str(issue.hint)
+
+
+def test_a_column_beside_a_list_keeps_its_bound():
+    """The same cast outside the list still infers its column's bound."""
+    sql = "SELECT CAST(i AS DECIMAL(10)) AS c, CAST(y AS DECIMAL(5)[]) AS r FROM t"
+    report = sv.verify(sql, tables={"t": {"i": "BIGINT", "y": "BIGINT[]"}})
+    assert report.needs and all("i" in str(n) for n in report.needs)
+    assert "CAST(element AS DECIMAL(5, 0))" in str(report)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT CAST(i AS DECIMAL(10)) AS c, CAST(y AS DECIMAL(10)[]) AS r FROM t",
+        "SELECT CAST(y AS DECIMAL(10)[]) AS r, CAST(i AS DECIMAL(10)) AS c FROM t",
+        "SELECT CASE WHEN CAST(i AS DECIMAL(10)) > 5 THEN CAST(y AS DECIMAL(10)[]) END AS r FROM t",
+    ],
+)
+def test_a_cast_inside_and_outside_a_list_names_the_column_then_the_element(sql):
+    """The checker numbers `i` and the element alike. The column's bound comes first, and
+    once it is stated the report names the element."""
+    tables = {"t": {"i": "BIGINT", "y": "BIGINT[]"}}
+    first = sv.verify(sql, tables=tables)
+    assert first.verdict == "unproved" and first.needs
+    assert all("i" in str(n) for n in first.needs)
+    bounded = sv.verify(sql, tables=tables, requires={"t": [_.i >= 0, _.i < 1000]})
+    assert bounded.verdict == "unproved" and not bounded.needs
+    (issue,) = bounded.errors
+    assert "CAST(element AS DECIMAL(10, 0))" in str(bounded)
+    assert "it reads an element of a list" in str(issue.hint)
+
+
+def test_names_past_lambdas():
+    from sverify._user_text import past_lambdas
+
+    assert past_lambdas("($0 + $1)", 0) == "($0 + $1)"
+    assert past_lambdas("($0 + $2)", 1) == "(element + $1)"
+    assert past_lambdas("(($0 + $1) * $2)", 2) == "((x1 + x0) * $0)"
