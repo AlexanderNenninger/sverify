@@ -319,13 +319,16 @@ def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_doe
         run_plan(con, written_plan(plan), "duckdb")
 
 
-def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
+def test_range_frame_bound_guard_is_written_for_spark_and_snowflake(state_engine):
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
     written wherever the dialect raises (`EngineEntry.guards`): DuckDB, Spark and
     Snowflake. The date guards stay DuckDB's."""
+    from sverify._unsupported import RANGE_GUARD
     from sverify.engine import written_plan
     from sverify.sql import dialect_of, to_sql
 
+    # Its package's checker states it (`test_snowflake_profile.py`).
+    state_engine("snowflake", guards=(RANGE_GUARD,))
     sql = "SELECT x, sum(x) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS s FROM t"
     plan = json.loads(written_plan(json.dumps(lift(sql, {"t": ibis.schema({"x": "int32"})}).plan)))
     for name, fails in (("duckdb", "error("), ("spark", "raise_error("), ("snowflake", "CAST(")):

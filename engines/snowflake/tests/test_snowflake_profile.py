@@ -15,7 +15,8 @@ from ibis import _
 
 import sverify as sv
 import sverify_snowflake
-from sverify import _engine_settings, routes
+from sverify import _checker, _engine_settings, routes
+from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -226,7 +227,6 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
 
 
 def test_the_checker_is_snowflakes() -> None:
-    from sverify import _checker
 
     assert _checker.checker_path().name == "substrait-check-snowflake"
 
@@ -244,6 +244,15 @@ def test_a_session_parameter_refuses_the_run(report: sv.Report) -> None:
         routes.check_settings("snowflake", values, report._depends)
 
 
+def test_the_checker_states_what_snowflake_runs() -> None:
+    """The functions, guard and clock fact stand in the Lean entry alone (#5011). The
+    core's tests take these two lists without the checker (`test_support.py`,
+    `test_sql_lift_windows.py`)."""
+    entry = _checker.engine_entry(sverify_snowflake.PROFILE)
+    assert (entry.functions, entry.window_functions) == (frozenset(), frozenset())
+    assert (entry.guards, entry.context_fact) == ((RANGE_GUARD,), "sf-ev-009")
+
+
 def test_the_null_ordering_only_warns(report: sv.Report) -> None:
     values = {**DEFAULTS, "DEFAULT_NULL_ORDERING": "FIRST"}
     with pytest.warns(routes.EngineSettingsWarning, match="DEFAULT_NULL_ORDERING"):
@@ -258,7 +267,7 @@ def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: st
 
 
 def test_no_bundle_or_a_known_one_is_silent() -> None:
-    for enabled in ("none", *sverify_snowflake.BUNDLES):
+    for enabled in ("none", "2026_07"):
         values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
         assert _engine_settings.differences("snowflake", values) == []
 

@@ -77,3 +77,13 @@ jobs:
           # The profile tests skip without a checker: a skipped file must not read as a pass.
           .venv-snowflake/bin/python -c "import sverify_snowflake as s; assert s.checker() is not None, 'no Snowflake checker'"
           .venv-snowflake/bin/python -m pytest -q -p no:cacheprovider engines/snowflake/tests
+      # `test (polars snowflake)` of ci.yml has no Snowflake checker, which states what
+      # Snowflake runs (#5011), so the tests that write its SQL skip there and run here.
+      - name: Test the SQL that sverify's own tests write for Snowflake
+        run: |
+          export SVERIFY_PREBUILT_CHECKER="$PWD/engines/snowflake/.lake/build/bin/substrait-check-snowflake"
+          export SVERIFY_SNOWFLAKE_PREBUILT_CHECKER=$SVERIFY_PREBUILT_CHECKER
+          uv sync --locked
+          cd python
+          uv run --no-sync python -c "import sys; sys.path.insert(0, 'tests'); from _snowflake import SNOWFLAKE as s; assert s, 'no Snowflake checker'"
+          uv run --no-sync pytest -q -n auto $(grep -l "from _snowflake import" tests/test_*.py)

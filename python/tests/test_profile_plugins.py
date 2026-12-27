@@ -1231,7 +1231,7 @@ def test_an_engine_whose_checker_is_missing_answers_nothing(
     assert "dummy" not in _support.refusal("flatten", "polars")
     # An engine without a profile has no settings and only the functions every engine runs.
     assert _engine_settings.settings_of("bare") == ()
-    assert _support.supported("sum", "bare") and not _support.supported("median", "bare")
+    assert _support.supported("sum", "bare") and not _support.supported("mode", "bare")
 
 
 def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[..., None]) -> None:

@@ -485,15 +485,13 @@ def _clock(expr: ir.Table, found: Sequence[Any], semantics: str) -> dict[str, An
         EngineMissingError: As `_checker.engine_entry`.
     """
     backend = _backend(expr)
-    # The portable semantics reads it too; an engine only with its fact.
-    engines = [] if semantics == "portable" else [semantics]
-    if backend is not None:
-        engines.append(_engines.BACKENDS.get(backend, backend))
-    plugins = [_plugins.find(e) for e in engines]
+    # The portable semantics (no plugin) reads it too; an engine only with its fact.
+    named = [semantics] if backend is None else [semantics, _engines.BACKENDS.get(backend)]
+    plugins = [_plugins.need(e) for e in named if e is not None]
     entries = [_checker.engine_entry(p) for p in plugins if p is not None]
     if fact := next((e.context_refused for e in entries if e.context_refused), None):
         _refuse_per_call(found[0], fact)
-    if None in plugins or not all(e.context_fact for e in entries):
+    if None in named or not all(e.context_fact for e in entries):
         return {}
     return {"now": ops.TimestampNow().dtype, "today": ops.DateNow().dtype}
 
