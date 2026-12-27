@@ -165,6 +165,7 @@ from sverify.report import (
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
+    OWN_RAISE,
     SOURCE_THRESHOLD,
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
@@ -223,10 +224,6 @@ _RAISES = frozenset({"ERROR", "THROW_EXCEPTION"})
 #: already (D54), which a bound or a literal operand discharges: `MIN % -1`
 #: (`MIN_MOD_GUARD`, #2058). Every other option keeps its issue there too.
 _LIFT_GUARDED = frozenset({"min_mod_neg_one"})
-
-#: The kind of an issue where an engine's own profile raises and the reference's
-#: does not (ruling 378 R1).
-OWN_RAISE = "own_raise"
 
 
 def _literal_divisors(plan: Mapping[str, Any]) -> bool:
@@ -1317,6 +1314,7 @@ def infer_bounds(
         out._rows_exact = dict.fromkeys(out._rows_exact or {}, False)
     if not out.deterministic and not isinstance(transform, str):
         out.ties = _confirmed_ties(transform, requires, out, tables, params, inputs, semantics)
+    out._settle_meaning()
     if on_inferred == "warn" and out._inferred:
         warnings.warn(
             _InferredWarning(
@@ -2313,9 +2311,20 @@ def _prove_once(
         c for sch in [*schemas.values(), result] for c, t in sch.items() if t.is_timestamp()
     }
 
-    def shown(e: str, measure: bool = False) -> str | None:
-        n = _user_text.named(e, transform_plan, measure, seen)
-        return None if n is None else _user_text.pretty(n, dialect, temporal, doubles)
+    def text(n: str) -> str:
+        return _user_text.pretty(n, dialect, temporal, doubles)
+
+    def shown(e: str, kind: str | None = None) -> str | None:
+        # What may leave its type is an aggregate's result, so it is named by the aggregate.
+        nan = kind == "domain error" and re.fullmatch(r"\$\d+", e)
+        if nan or kind in (SUM_OVERFLOW, INFINITE):
+            found = _user_text.aggregate(e, seen, kind != SUM_OVERFLOW, dialect, text)
+            if found is not None:
+                return found
+        n = _user_text.named(e, transform_plan, seen)
+        if n is not None and kind == SUM_OVERFLOW and not re.fullmatch(r"\$\d+", e):
+            return f"an aggregate of {text(n)}"
+        return None if n is None else text(n)
 
     def show(e: str) -> str:
         return shown(e) or e
@@ -2617,7 +2626,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind)
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
@@ -2725,8 +2734,10 @@ def rounding_hints(
 ) -> list[str]:
     """For each unproved comparison of a double column with a number that the
     column's proved bounds miss only by rounding (by at most `1e-6` of the
-    number): how much, and the `approx` that proves it."""
+    number): how far the bound passes it, and the `approx` that proves it."""
     import ibis.expr.operations as ops
+
+    from sverify.observation import rounded_up
 
     bounds = {}
     for f in facts:
@@ -2759,8 +2770,9 @@ def rounding_hints(
         excess = edge - k if above else k - edge
         if 0 < excess <= 1e-6 * max(1.0, abs(k)):
             hints.append(
-                f"{c.label} holds up to rounding: {col.name} is proved within {excess:.3g} of "
-                f"{k:g} (#85); state it as sv.approx({c.label})"
+                f"{c.label} holds up to rounding: {col.name} is proved to "
+                f"{'exceed' if above else 'fall below'} {repr(k).removesuffix('.0')} by at most "
+                f"{rounded_up(excess, 3):g} (#85); state it as sv.approx({c.label})"
             )
     return hints
 

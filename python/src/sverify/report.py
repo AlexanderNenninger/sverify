@@ -197,7 +197,8 @@ class Meaning:
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
     """The verdict under that profile: PROVED where no option is `open` and
-    every postcondition holds on every result the profile allows;
+    the report is proved, every postcondition and runtime error counted (the
+    profile's proof rests on the portable one);
     PROVED_WITH_CHECKS where that rests on the issues the report assumes
     (`Report.assumed`), which the job checks on the data before it uses the
     result; UNPROVED otherwise (#4949)."""
@@ -244,19 +245,13 @@ class Meaning:
             _portable=j.get("portable"),
         )
 
-    def line(self, portable: bool) -> str:
-        """The verdict in one line, beside the portable route's (`portable`)."""
+    def line(self) -> str:
+        """The verdict in one line."""
         if self._portable is not None:
             return self._own_line()
         if self.verdict == Verdict.UNPROVED:
             return f"under {self.semantics}'s own profile: not proved{self._why}"
-        checks = self._checks
-        if portable:
-            return f"under {self.semantics}'s own profile: proved{checks}"
-        return (
-            f"under {self.semantics}'s own profile: proved{checks}, though not on the portable "
-            "route, which runs rest on"
-        )
+        return f"under {self.semantics}'s own profile: proved{self._checks}"
 
     @property
     def _why(self) -> str:
@@ -550,7 +545,8 @@ def _margin_label(check: Mapping[str, Any]) -> str:
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
-        return f"SUM of {issue.what} {_sum_assumed(issue)}"
+        of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
+        return f"{of} {_sum_assumed(issue)}"
     return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
 
 
@@ -642,6 +638,11 @@ class Confirmation:
 
     def __getstate__(self) -> dict[str, Any]:
         raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
+#: The kind of an issue where an engine's own profile raises and the reference's
+#: does not (ruling 378 R1).
+OWN_RAISE = "own_raise"
 
 
 @dataclass(frozen=True)
@@ -3092,6 +3093,25 @@ class Report:
         (`_own_open`): what a run, a route and a refusal read."""
         return self.deterministic and not self._own_open
 
+    def _settle_meaning(self) -> None:
+        """Hold `meaning` to what the report proves. The checker's answer to it
+        covers the row conditions and the keys; what is decided beside them
+        (`max_rows`, `references`, a runtime error, a precondition the proof
+        needs) leaves the verdict unproved under every profile (#6326). The
+        portable verdict beside an engine's own still counts as proved a
+        postcondition that only the engine's options leave open, and passes over
+        a runtime error of the engine alone. An error only the portable profile
+        has is not listed (ruling 451)."""
+        if (m := self.meaning) is None:
+            return
+        own = m.verdict if self._proved else Verdict.UNPROVED
+        portable = m._portable and (
+            not self.needs
+            and all(i.kind == OWN_RAISE for i in self.errors)
+            and all(self._holds(c) or c._profile_open for c in self.ensures)
+        )
+        self.meaning = replace(m, verdict=own, _portable=portable)
+
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
         return [c for c in self.ensures if not (self._holds(c) or c.checked)]
@@ -3615,7 +3635,7 @@ class Report:
         lines += [f"note: {n}" for n in self.notes]
         lines.append(f"semantics: {self.semantics}")
         if self.meaning is not None:
-            lines.append(self.meaning.line(self._proved))
+            lines.append(self.meaning.line())
         lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()

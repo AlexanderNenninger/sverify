@@ -4,6 +4,7 @@ order (#2540)."""
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import Any
 
@@ -14,6 +15,7 @@ from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait
 from sverify.sql.core._base import to_sql
+from sverify_duckdb.sql import lift_duckdb
 from sverify_spark.dialect import SPARK
 from sverify_spark.engine import session
 
@@ -53,6 +55,32 @@ def test_spark_gives_the_references_rows(label: str) -> None:
     got = [tuple(r) for r in s.sql(to_sql(plan, SPARK)).collect()]
     want = lean_values(json.dumps(inline_tables(json.loads(plan), tables)))
     assert bag(got) == bag(want), label
+
+
+@pytest.mark.parametrize(
+    ("dtype", "literal", "value"),
+    [
+        ("DOUBLE", "1.5::DOUBLE", 1.5),
+        ("DATE", "DATE '2024-01-02'", datetime.date(2024, 1, 2)),
+        ("TIMESTAMP", "TIMESTAMP '2024-01-02 03:00:00'", datetime.datetime(2024, 1, 2, 3)),
+    ],
+)
+def test_a_list_of_nulls_has_the_type_of_what_it_stands_beside(
+    dtype: str, literal: str, value: Any
+) -> None:
+    """#6391: a nested literal took its first list's type, a `BIGINT`'s for NULLs. Spark casts
+    no list of `BIGINT`s to one of dates, so the NULLs are written with the right type."""
+    null = f"[CAST(NULL AS {dtype})]"
+    sql = (
+        f"SELECT id, [{null}, [{literal}]] AS n, CASE WHEN id > 1 THEN {null} ELSE [{literal}]"
+        f" END AS c, coalesce(CASE WHEN id > 1 THEN {null} END, [{literal}]) AS d FROM t"
+    )
+    s = session()
+    s.createDataFrame([(1,), (2,)], "id BIGINT").createOrReplaceTempView("t")
+    plan = written_plan(json.dumps(lift_duckdb(sql, {"t": ibis.schema({"id": "int64"})}).plan))
+    got = sorted(tuple(r) for r in s.sql(to_sql(plan, SPARK)).collect())
+    both = [[None], [value]]
+    assert got == [(1, both, [value], [value]), (2, both, [None], [None])]
 
 
 def test_an_ordered_collect_keeps_the_references_order() -> None:
