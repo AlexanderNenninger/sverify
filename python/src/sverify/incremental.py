@@ -6416,8 +6416,7 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
 
 
 def _kept_by(view: IncrementalView, pending: _Commit) -> str:
-    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
-    the delta rules, not about the plans and the Python that run them (F73)."""
+    """How the refresh maintained `view`, as an audit's error says it."""
     name = view.name
     if name not in pending.deltas:
         return f"This refresh didn't change it; its batches go by {view.strategy}."
@@ -6430,7 +6429,7 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
         return f"This refresh computed the {rows} again."
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
-    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+    return "This refresh ran its delta rules on the changes."
 
 
 def _files_gone(table: object) -> bool:

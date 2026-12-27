@@ -118,8 +118,8 @@ builds on a pull request only when the site's files change, so a docstring
 that breaks the API reference shows on main.
 
 When the packaging, the tests or a data file of the package change,
-`outside-repo` runs the fast set from a copy of the tests outside the
-repository, as the release's wheel test runs them
+`outside-repo` runs one case of each fast test from a copy of the tests
+outside the repository; the nightly Wheels run tests every case there
 (`python/scripts/release/wheel_tests.sh`). A test that reads repository
 files (docs, the catalogue, facts, Lean sources) carries `needs_repo`
 (`tests/_repo.py`); a test dependency the package doesn't bring goes into
