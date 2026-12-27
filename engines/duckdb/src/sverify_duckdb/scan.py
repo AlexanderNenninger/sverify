@@ -61,7 +61,9 @@ def attach_scan(
 ) -> Callable[[], None]:
     """Make `name` a temporary view of the scan's rows in `db`, or with `table`
     a temporary table holding them (whose `rowid` numbers the rows in file
-    order). `positions` names two more columns, none of the scan's: each row's
+    order: the files' order in `scan.files`, then each row's place in its file,
+    which a table made from a join or an anti join is ordered by, since DuckDB
+    inserts such rows in any order, #6109). `positions` names two more columns, none of the scan's: each row's
     file and its position there. Returns the function that drops it again."""
     tag = uuid.uuid4().hex
     deleted, parts = f"__sverify_deleted_{tag}", f"__sverify_partitions_{tag}"
@@ -82,7 +84,20 @@ def attach_scan(
             db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
 
     try:
-        sql = scan_sql(scan, db, deleted, parts, positions)
+        if (
+            table
+            and positions is None
+            and (scan.deleted is not None or scan.partitions is not None or scan.equality)
+        ):
+            sql = _in_file_order(
+                scan,
+                scan_sql(
+                    scan, db, deleted, parts, (f"__sverify_file_{tag}", f"__sverify_pos_{tag}")
+                ),
+                tag,
+            )
+        else:
+            sql = scan_sql(scan, db, deleted, parts, positions)
         db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS {sql}")
     except BaseException:
         unregister()
@@ -93,6 +108,17 @@ def attach_scan(
         unregister()
 
     return drop
+
+
+def _in_file_order(scan: Scan, sql: str, tag: str) -> str:
+    """`sql`, a scan numbered with its `positions` columns, without them and in the
+    order of `scan.files`, then of each file's rows."""
+    file, pos = f"__sverify_file_{tag}", f"__sverify_pos_{tag}"
+    files = "[" + ", ".join(map(lit, scan.files)) + "]"
+    return (
+        f"SELECT * EXCLUDE ({file}, {pos}) FROM ({sql}) "
+        f"ORDER BY list_position({files}, {file}), {pos}"
+    )
 
 
 def _store_scheme(uri: str) -> str:
