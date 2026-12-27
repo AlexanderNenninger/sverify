@@ -557,7 +557,6 @@ def _surfaces() -> dict[str, tuple[Any, Any]]:
     return found
 
 
-@needs_repo
 @pytest.mark.parametrize("order", [("lake", "abc", "spark"), ("spark", "abc", "lake")])
 def test_another_engine_on_sparks_module_decides_nothing_about_spark(order, monkeypatch):
     """Ruling 583: `ibis.now()` on a PySpark table is Spark's to answer, in any
@@ -592,6 +591,7 @@ def test_another_engine_on_sparks_module_decides_nothing_about_spark(order, monk
     assert asked == ["spark"]
 
 
+@needs_repo
 def test_each_context_fact_is_its_surface_s() -> None:
     """K4: an engine reads the context with a fact, named once in its
     profile (`_checker.EngineEntry.context_fact`). Its SQL surface reads the context
