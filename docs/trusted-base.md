@@ -661,11 +661,12 @@ Sverify's words claim no more than these theorems give
   `amount * 2` needs one, which sverify infers. The hypothesis overrides Substrait
   ([the size hypothesis](portable-semantics.md#overrides)).
 - Where DuckDB runs SQL text of your own under `semantics="duckdb"`, a position that
-  `list_position` or `array_position` gives past element 2³¹ − 1 of a list isn't the model's:
-  DuckDB gives a negative number
+  `list_position`, `array_position` or `array_indexof` gives past element 2³¹ − 1 of a list
+  isn't the model's: DuckDB gives a negative number
   ([fact](../engines/duckdb/facts/duckdb-list-position-32-bits.json),
-  [#6245](https://github.com/AlexanderNenninger/sverify/issues/6245)). The SQL that sverify
-  writes, the order of two lists included, raises for a list that long.
+  [#6245](https://github.com/AlexanderNenninger/sverify/issues/6245)). The route lists the
+  condition among its checks at run time (`Route.kept_checks`), but your text holds no check. The
+  SQL that sverify writes, the order of two lists included, raises for a list that long.
 - The frontends produce the plan the user meant. They are the Ibis producer
   (`python/src/sverify/ibis_substrait/`) and the SQLGlot lift for DuckDB's
   SQL (`python/src/sverify/sql_lift/`). The lift writes each function's

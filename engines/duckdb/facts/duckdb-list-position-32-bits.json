@@ -11,7 +11,8 @@
   "constructs": [
     "list_position",
     "array_position",
-    "list_indexof"
+    "list_indexof",
+    "array_indexof"
   ],
   "settings": {},
   "description": [
