@@ -19,7 +19,7 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify import _quarantine
-from sverify.errors import PreconditionError
+from sverify.errors import PostconditionError, PreconditionError, SinkKept
 from sverify.io import (
     Batch,
     DeltaSink,
@@ -525,6 +525,55 @@ def test_a_stored_key_keeps_a_row_aside(tmp_path, catalog, kind, engine) -> None
     lake.add((6, 7, 6))
     job.refresh(engine=engine)
     assert (lake.out(), lake.aside()) == ([1, 2, 4, 5], {3: 1, 6: 1})
+
+
+JOINS: dict[str, Callable[[Any, Any], Any]] = {
+    "the key is in no column": lambda s, t: s.join(t, s.id2 == t.id).select("k", "v"),
+    "the join's other column": lambda s, t: s.join(t, s.id2 == t.id).select("k", "id2", "v"),
+    "a left join": lambda s, t: s.left_join(t, s.id2 == t.id).select("k", "v"),
+}
+
+
+@pytest.mark.parametrize("policy", ["error", "quarantine"])
+@pytest.mark.parametrize("join", JOINS)
+def test_a_guarantee_that_rests_on_a_forgotten_key(tmp_path, join, policy) -> None:
+    """`unique("k")` is proved from the key of `t`. A batch that would break it
+    raises, whatever `on_violation` says (ruling 627, amendment A)."""
+    lake = Lake(tmp_path)
+    pairs = pa.table({"k": [100, 200], "id2": [7, 8]})
+
+    def job() -> Any:
+        @sv.transform(
+            requires={"t": [sv.unique("id")], "s": [sv.unique("k")]},
+            ensures=[sv.unique("k"), "k > 0 OR k <= 0 OR k IS NULL"],
+            on_violation=policy,
+        )
+        def paired(s: Any, t: Any) -> Any:
+            return JOINS[join](s, t)
+
+        left = StaticSource(pairs, version=1, name="s")
+        return paired(left, lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    def stored() -> list[tuple[Any, ...]]:
+        rows = lake._stored("out").select(["k", "v"]).to_pylist()
+        return sorted(tuple(r.values()) for r in rows)
+
+    lake.add((1, 7, 1))
+    lake.add((2, 8, 2))
+    first = job()
+    assert "ensures out" not in str(first.refresh())
+    lake.forget(1)
+    lake.add((3, 9, 3))  # in no pair
+    again = job()
+    if join != "a left join":  # it stops at any purge
+        again.refresh()
+    lake.add((4, 7, 5))
+    with pytest.raises((PostconditionError, SinkKept)) as e:
+        again.refresh()
+    if join == "the key is in no column":
+        assert "violate unique(k), such as {'k': 100}" in str(e.value)
+        assert "It was proved from unique(id) on t, which can't be checked" in str(e.value)
+    assert stored() == [(100, 1), (200, 2)]
 
 
 def test_a_null_of_an_outer_join_is_no_key(tmp_path) -> None:

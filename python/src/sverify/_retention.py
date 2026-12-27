@@ -569,25 +569,37 @@ def history_unproved(
         t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
         for t, cs in requires.items()
     }
-    if not wide or kept == requires:
-        return None
+    return next(iter(unproved_from(query, requires, kept, wide, semantics)), None)
+
+
+def unproved_from(
+    query: ir.Table | str,
+    requires: Mapping[str, Sequence[Condition]],
+    kept: Mapping[str, Sequence[Condition]],
+    guarantees: Sequence[Condition],
+    semantics: str,
+) -> list[Condition]:
+    """The `guarantees`, proved from `requires`, that aren't proved from `kept`, a part
+    of it. All of them where the second proof doesn't run."""
+    if not guarantees or kept == requires:
+        return []
     from sverify.contracts import verify
 
     try:
         report = verify(
             query,
             requires=kept,
-            ensures=wide,
+            ensures=guarantees,
             counterexamples=0,
             semantics=semantics,  # type: ignore[arg-type]
             on_inferred="off",
         )
-    except Exception:  # noqa: BLE001 - unproved: the view keeps every bucket
-        return wide[0]
+    except Exception:  # noqa: BLE001 - unproved
+        return list(guarantees)
     proved = [report._holds(e) for e in report.ensures]
-    if len(proved) != len(wide):
-        return wide[0]
-    return next((g for g, ok in zip(wide, proved, strict=True) if not ok), None)
+    if len(proved) != len(guarantees):
+        return list(guarantees)
+    return [g for g, ok in zip(guarantees, proved, strict=True) if not ok]
 
 
 # -- the lateness precondition on batches --------------------------------------

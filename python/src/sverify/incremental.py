@@ -2282,8 +2282,14 @@ class IncrementalView:
         # A resumed state too: the run that stored it may have checked other
         # postconditions, or none (#3688).
         self.postconditions = self._check(self.table, self.checked, "row(s)")
+        self.resting: list[Condition] = []
+        """The proved postconditions that rest on a key which the stored rows don't
+        have (`Pipeline.unanswered`): each batch checks them, as `checked` ones. The
+        rows stored before aren't searched (ruling 627, amendment A)."""
         if resume is not None and reason is None:
             self._check_resumed(resume)
+            self.resting = self._resting_on_keys()
+            self.checked = [*self.checked, *self.resting]
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
@@ -2738,6 +2744,16 @@ class IncrementalView:
                 "was written"
             )
 
+    def _resting_on_keys(self) -> list[Condition]:
+        silent = self.pipeline.unanswered
+        kept = {
+            t: [c for c in cs if not (isinstance(c, Unique) and label(c) in silent.get(t, ()))]
+            for t, cs in self.requires.items()
+        }
+        return _retention.unproved_from(
+            self.query, self.requires, kept, self.guarantees, self.semantics
+        )
+
     def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:
         """Whether `state` differs from the view's recomputation on `new_tables`,
         over the buckets the view maintains (`_kept`): a sink keeps the final
@@ -3149,10 +3165,23 @@ class IncrementalView:
         for c in conds:
             if n := violations(table, c, self.check_engine or self.pipeline.engine):
                 raise PostconditionError(
-                    f"{n} {what} of {self.name} violate {label(named or c)}; nothing was applied"
+                    f"{n} {what} of {self.name} violate {label(named or c)}"
+                    f"{self._why_resting(table, named or c)}; nothing was applied"
                 )
             out.append(Discharged(self.name, label(named or c), ON_DATA))
         return out
+
+    def _why_resting(self, table: ir.Table, c: Condition) -> str:
+        """What a message adds where `c`, one of `resting`, fails on `table`."""
+        if not any(c is r for r in self.resting):
+            return ""
+        rows = violating_rows(table, c, limit=1)
+        row = f", such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
+        keys = "; ".join(f"{k} on {t}" for t, ks in self.pipeline.unanswered.items() for k in ks)
+        return (
+            f"{row}. It was proved from {keys}, which can't be checked against rows that the "
+            "source no longer returns"
+        )
 
     def _check_change(self, delta: pa.Table, new: pa.Table | Native | None) -> list[Discharged]:
         """Check `checked` on a batch: row conditions on the rows `delta`
