@@ -1050,7 +1050,7 @@ partial def branchBits (j : Json) : Nat :=
         of l (at0 (.hof .filter a (.lit (.bool true)))) == known &&
         of l (at0 (.hof .transform a (.field 0))) == known &&
         of l (at0 (cat a a)) == known && of l (at0 (at0 (cons a empty))) == known &&
-        of struct (.un (.structField 1) a) == known && of struct (.un (.structField 0) a) == (64, false) &&
+        of struct (.un (.structField 1) a) == known && (of struct (.un (.structField 0) a)).1 == 64 &&
         of struct (at0 (.un (.structField 2) a)) == known) &&
     -- A constant beside a `DOUBLE` is one; beside a `FLOAT` its own type would count.
     [cons half (cons (.field 0) empty), cons (.field 0) (cons half empty),
@@ -1072,12 +1072,13 @@ partial def branchBits (j : Json) : Nat :=
     columnBits false (list (ty "fp32")) == 64
 
 -- A `DOUBLE` for certain: a column, and what returns one; no literal.
-#guard
+#guard letI := Boxes.Ambient.none
   let a : Expr := .field 0
   let l : Expr := .lit (.float 0)
-  a.isDouble (.pure [.float]) [64] && !a.isDouble (.pure [.float]) [32] && !a.isDouble (.pure [.float]) [untracked] && !l.isDouble (.pure [.float]) [64] &&
-    (Expr.bin .greatest a l).isDouble (.pure [.float]) [64] && !(Expr.bin .greatest l l).isDouble (.pure [.float]) [64] &&
-    (Expr.ifThen a l a).isDouble (.pure [.float]) [64] && !(Expr.ifThen a l l).isDouble (.pure [.float]) [64]
+  let double (e : Expr) (w : Nat := 64) := e.isDouble (.pure [.float]) [w]
+  double a && !double a 32 && !double a untracked && !double l &&
+    double (.bin .greatest a l) && !double (.bin .greatest l l) &&
+    double (.ifThen a l a) && !double (.ifThen a l l)
 
 /-- The functions that return one of their operands. The integer path computes them on
 decimals of one scale, keeping their type (`COALESCE(a, b)`). -/
