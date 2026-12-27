@@ -339,16 +339,6 @@ abbrev Substrait.snowflakeOn.dkind : (p s : Nat) → Substrait.UnEntry Substrait
   Substrait.UnEntry.native (Substrait.UnFn.dkind p s)
     (Substrait.Lowering.un_agree_of_eq (Substrait.snowflakeOn.dkind_native p s))
 
-theorem Substrait.snowflakeOn.dtrunc_native : ∀ (k : Nat) (x : Substrait.Value),
-  Substrait.Profile.un Substrait.Profile.snowflake (Substrait.UnFn.dtrunc k) x =
-    Substrait.Profile.un Substrait.Profile.reference (Substrait.UnFn.dtrunc k) x := by
-  native_tac
-
-abbrev Substrait.snowflakeOn.dtrunc : (k : Nat) → Substrait.UnEntry Substrait.Profile.snowflake (Substrait.UnFn.dtrunc k) :=
-  fun k =>
-  Substrait.UnEntry.native (Substrait.UnFn.dtrunc k)
-    (Substrait.Lowering.un_agree_of_eq (Substrait.snowflakeOn.dtrunc_native k))
-
 theorem Substrait.snowflakeOn.dtof_native : ∀ (s : Nat) (x : Substrait.Value),
   Substrait.Profile.un Substrait.Profile.snowflake (Substrait.UnFn.dtof s) x =
     Substrait.Profile.un Substrait.Profile.reference (Substrait.UnFn.dtof s) x := by
