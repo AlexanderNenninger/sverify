@@ -1165,22 +1165,18 @@ def test_arg_min_is_determined_by_a_key_and_mode_by_its_value():
     ],
     ids=["quantile_disc", "mode", "min", "max"],
 )
-def test_a_named_exception_shows_in_the_report_where_the_plan_calls_it(call, engines):
+def test_a_function_the_writer_translates_by_itself_lowers_no_label(call, engines):
     """A plan that calls `QUANTILE_DISC` (Polars, Spark) or `MODE` (Polars) is
-    realized there by the writer's own translation, outside every proof: the
-    engine's evidence is `tested`, and the shims name the function and its facts
-    (ruling 369, K3). `MIN` and `MAX` carry no such line (K4), and Spark's `MODE`
-    is native. `QUANTILE_DISC` is a quantile of strings: numbers give `QUANTILE_CONT`."""
+    realized there by the writer's own translation. A proof assumes sverify's
+    translation correct, so the route is as proved as that of `MIN`, and the report
+    doesn't name the translation (`docs/trusted-base.md` lists it). `QUANTILE_DISC` is a quantile of
+    strings: numbers give `QUANTILE_CONT`."""
     report = sv.verify(Q.group_by("k").aggregate(r=call()))
     assert report.verdict == sv.Verdict.PROVED, report.details()
     for engine, name in engines.items():
         route = routes.choose(report, engine)
-        lines = [x for x in route.shims if "outside every proof" in x]
-        if name is None:
-            assert not lines, (engine, route.shims)
-        else:
-            assert route.evidence == "tested", (engine, route)
-            assert [x.split(":")[0] for x in lines] == [name], (engine, route.shims)
+        assert (route.evidence, route.tested_because) == ("proved", ()), (engine, route)
+        assert name is None or not any(x.startswith(f"{name}:") for x in route.shims), route
 
 
 def test_the_median_of_doubles_is_open():

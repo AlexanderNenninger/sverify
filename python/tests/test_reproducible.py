@@ -43,8 +43,8 @@ def test_a_float_sum_on_polars_streaming(con) -> None:
     cases with made-up rows are `#guard`s there."""
     report = _float_sum(con)
     ok = routes.choose(report, "polars", reproducible=sv.equivalent(floats=sv.within(abs=1e3)))
-    # The other options' reruns rest on their facts' tests (#900).
-    assert ok.taken == "translated" and ok.rerun_evidence == "tested"
+    # The other options' reruns rest on recorded facts, which a proof takes as given.
+    assert ok.taken == "translated" and ok.rerun_evidence == "proved"
     assert (
         routes.choose(
             report, "polars", reproducible=sv.equivalent(floats=sv.within(rel=1e-9))

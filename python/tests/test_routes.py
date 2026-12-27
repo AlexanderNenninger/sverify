@@ -388,6 +388,37 @@ def test_the_route_carries_the_checker_s_evidence(con) -> None:
     assert report_json.route(report_json.route_json(r)) == r
 
 
+def test_a_tested_route_says_why(con) -> None:
+    """Every reason the checker gives is worded, and a row's own words are kept as they are."""
+    from sverify import report_json
+
+    t = con.table("t")
+    report = sv.verify(t.select("k"))
+    r = _on_polars(
+        report,
+        evidence="tested",
+        tested_because=["without_row", "domain_by_rule", "robust_by_facts", "the row's words"],
+        without_row=[{"group": "str.ascii", "option": "non_ascii_text"}],
+        realized={
+            "class": "exact",
+            "evidence": "tested",
+            "tested_because": ["bound"],
+            "shims": [],
+            "problems": [],
+            "observation": None,
+            "bound_proved": None,
+        },
+    )
+    assert r.evidence == "tested" and len(r.tested_because) == 5
+    assert "non_ascii_text" in r.tested_because[0]
+    assert r.tested_because[3:] == ("the row's words", "a column's error bound has no theorem")
+    assert str(r).endswith(": " + "; ".join(r.tested_because))
+    assert report_json.route(report_json.route_json(r)) == r
+    # A proved row's facts say what the engine does, with or without a theorem.
+    r = _on_polars(report, proved_facts=["polars-a"])
+    assert str(r).endswith("; evidence proved on polars's model (facts polars-a)")
+
+
 def test_a_proof_of_the_engine_s_model_names_its_facts(con) -> None:
     """A theorem about the engine's model reaches the engine only through the
     facts that say the engine is that model (#900): the evidence names them.

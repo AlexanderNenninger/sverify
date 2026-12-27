@@ -74,34 +74,6 @@ def report_of(c: Case, schemas: dict[str, Any]) -> Any:
     return sverify.verify(ns["q"], requires=requires, ensures=ensures)
 
 
-def _tested_causes(report: Any, route: Any, engine: str) -> list[str]:
-    """Why a route that is taken rests on a test: the options whose rows are
-    tested, a tolerance bound Lean does not prove, a postcondition robust only
-    by the engine's facts, one proved on the reference's orders only, or a
-    double column without a bound."""
-    from sverify import routes
-
-    causes: list[str] = []
-    for d in report._depends or []:
-        r = routes.row(engine, d.get("group"), d["option"])
-        if r is not None and r.get("evidence") == "tested":
-            causes.append(
-                f"row tested: {routes._where(d.get('group'), d['option'])} (#{r['issue']})"
-            )
-    if any(e["unbounded"] for e in (report._epsilon or {}).values()):
-        causes.append("no bound on the doubles (a SUM or AVG without sv.max_rows)")
-    issues = ", ".join(f"#{i}" for i in route.issues)
-    if route.bound_proved is False:
-        causes.append(f"tolerance bound not proved ({issues})")
-    because = (routes.verdict(report, engine) or {}).get("tested_because") or []
-    if "robust_by_facts" in because:
-        causes.append("robust only by the engine's facts (#1045)")
-    if not causes:
-        # No row to track it: the translation's own proof is #271's.
-        causes.append(f"translation tested (no row for the options; {issues or '#271'})")
-    return sorted(set(causes))
-
-
 #: A list of engine fact ids in a reason, "(duckdb-var-stddev, duckdb-covar)",
 #: each named after its engine: it changes with every characterization PR,
 #: and the outcome does not.
@@ -134,7 +106,7 @@ def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
             engines[e] = {
                 "outcome": "tested",
                 "class": r.cls,
-                "causes": _tested_causes(report, r, e),
+                "causes": sorted(r.tested_because),
             }
     out["engines"] = engines
     return out

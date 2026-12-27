@@ -98,15 +98,15 @@ search:
   and no problem with the plan, `report.details()` prints one `evidence:`
   line, after the `semantics:` line. `str(report)` is the contract in plain words, and
   leaves both out, so log `details()` where an audit needs them. The line
-  gives the plan's class on that engine and what it rests on: a proof
-  (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`).
-  It ends with the engine facts behind it, which the
+  gives the plan's class on that engine, and whether the engine's agreement
+  with the portable semantics is proved from the engine's profile (`proved`) or
+  `tested`, with the reason. It names the engine facts behind it, which the
   [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) list with
   their evidence.
 
 ```text
 semantics: portable
-evidence: duckdb exact, tested at 2.0.0 (facts duckdb-R6; ...)
+evidence: duckdb exact, proved on duckdb's model (facts duckdb-R6)
 evidence: polars exact, proved by ... on polars's model (facts polars-sum-int)
 evidence: spark shim, proved by ... on spark's model (facts spark-sum-int, spark-exec-parallel)
 ```

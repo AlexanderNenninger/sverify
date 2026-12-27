@@ -713,7 +713,7 @@ renamed them `exact`, `observed` and `observed`.
 
    Lean theorems prove `ε` for a double `SUM` and `AVG` under every
    summation order the engines use. They also prove its propagation
-   through `+`, `−`, `×` and `/`. Elementary functions stay tested
+   through `+`, `−`, `×` and `/`. Elementary functions take the accuracy the engine's profile records
    ([Float error bounds](float-bounds.md#the-engines-orders-and-epsilon)).
 4. Each of the three after a shim: a written flag, a rewrite or a guard,
    mostly for the reference's value choices.

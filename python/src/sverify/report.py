@@ -3130,15 +3130,18 @@ class Report:
 
     def _evidence_lines(self) -> list[str]:
         """An `evidence:` line per engine a run has not taken the plan to
-        yet: its class there, and whether a theorem proves it or a test of
-        the engine's facts stands for it (`routes.evidence_on`)."""
+        yet: its class there, and how well the engine is known to agree with the
+        portable semantics (`routes.evidence_on`)."""
         from sverify import routes as _routes
 
         lines = []
         for e, got in _routes.evidence_on(self).items():
             if e in self.routes or got.problems or got.evidence is None:
                 continue
-            lines.append(f"evidence: {e} {got.cls}, {_routes.evidence_text(got, e)}")
+            text = _routes.evidence_text(got, e)
+            # Beside an unproved plan the word speaks of the engine alone.
+            text = text if self._proved else f"agreement with the portable semantics {text}"
+            lines.append(f"evidence: {e} {got.cls}, {text}")
         return lines
 
     def _observes_lines(self) -> list[str]:

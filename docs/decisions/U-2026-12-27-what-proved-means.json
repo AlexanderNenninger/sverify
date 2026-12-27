@@ -1,0 +1,24 @@
+{
+  "id": "U-2026-12-27-what-proved-means",
+  "date": "2026-12-27",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "\"Proving a plan means we have applied the engine profile to the core and assuming a faithful lift and lowering, have proved its post conditions from its preconditions.\" Sverify's own code is assumed correct, an engine's measured behaviour is given, and a portable result is portable, including its proofs.",
+  "issues": [
+    6093
+  ],
+  "supersedes": [
+    "F554",
+    "F576"
+  ],
+  "amends": [
+    "F319",
+    "F358",
+    "F369",
+    "F509",
+    "F511"
+  ],
+  "source": "The maintainer's messages of 2026-12-27 to the Lean lane.",
+  "note": "Verbatim. First: \"We assume our own code to be correct. Proved only states what we believe about the plan the user created.\" Second: \"Proving a plan means we have applied the engine profile to the core and assuming a faithful lift and lowering, have proved its post conditions from its preconditions. This does not apply obliviate the goal for us to use formal methods for ensuring our code is correct, but this is an implementation detail and not exposed to the user\". Third, to the lane's questions whether measured engine behaviour counts as given, whether the lower label keeps its word, and whether a portable result holds on DuckDB, Polars and Spark whatever is installed (F409): \"1. Where else should we take the behavior from? 2. Stay as is. We don't need to go on a whole refactor of this. 3. A portable result should be portable, including its proofs.\""
+}

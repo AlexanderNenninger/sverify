@@ -9,7 +9,7 @@ profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
 With it, `semantics="snowflake"` is verifiable. The proof is
 `Engine.snowflake_sound` over the generated lowering `Lowering.snowflake`.
 sverify's Snowflake writer does not read that lowering until #2979, so the SQL
-a run executes is not yet proved (`TRANSLATION`).
+a run executes is checked by tests alone.
 
 `$SVERIFY_SNOWFLAKE_CHECKER` overrides the checker. In a checkout without a
 build of the package, the lake build next to it (`.lake/build/bin/`) serves.
