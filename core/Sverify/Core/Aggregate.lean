@@ -1081,11 +1081,13 @@ def AggFn.classPick : AggFn → Bool
   | .min | .max | .quantile false _ _ => true
   | _ => false
 
-/-- The aggregates that give one of their values: those that select it by comparison,
-`FIRST` and `LAST`, and `MODE`. -/
+/-- The aggregates that give one of their values, so a value of their argument's type: those that
+select it by comparison, `FIRST` and `LAST`, and `MODE`. The one list of them (#5576),
+without a default, so that a new aggregate is placed by hand. -/
 def AggFn.selects : AggFn → Bool
-  | .pick _ | .mode => true
-  | f => f.classPick
+  | .min | .max | .pick _ | .mode | .quantile false _ _ => true
+  | .count | .sum | .fsum | .avg | .iavg | .collect | .bit _ | .var _ _ | .cov _ | .corr
+  | .concat _ | .bbox _ | .quantile true _ _ => false
 
 omit [Boxes.Ambient] in
 theorem AggFn.selects_of_classPick {f : AggFn} (hf : f.classPick = true) : f.selects = true := by

@@ -679,16 +679,7 @@ def _root_.Substrait.Expr.isFloorMod : Expr → Bool
       Expr.floorModOf a b
   | _ => false
 
-/-- Does the aggregate return one of its argument's values? With `BinFn.returnsOperand`, the
-one list of the functions that do (#5576, ruling 551): of a `FLOAT` each gives a `FLOAT`
-(duckdb-pick-float-type). The window functions that do (`LAG`, `LEAD`, `FIRST_VALUE`,
-`LAST_VALUE`, `NTH_VALUE`) read a column, whose width `WinFn.bits` looks up. -/
-def _root_.Substrait.AggFn.returnsArg : AggFn → Bool
-  | .min | .max | .pick _ | .mode | .quantile false _ _ => true
-  | .count | .sum | .fsum | .avg | .iavg | .collect | .bit _ | .var _ _ | .cov _ | .corr
-  | .concat _ | .bbox _ | .quantile true _ _ => false
-
-/-- Does the operation return one of its operands (`AggFn.returnsArg`)? -/
+/-- Does the operation return one of its operands (`AggFn.selects`)? -/
 def _root_.Substrait.BinFn.returnsOperand : BinFn → Bool
   | .greatest | .least => true
   | _ => false
@@ -779,10 +770,10 @@ def _root_.Substrait.Measure.bits (eb : ColBits) (floats : Bool) (ks : Thunk (Li
   | .min, e | .max, e => eb ks cols e
   | .quantile true _ _, _ | .bbox _, _ => if floats then untracked else 64
   -- A double constant has an integer's kind here (`Expr.kind`): its width isn't known.
-  | f, .lit _ => if floats && f.returnsArg then untracked else 64
+  | f, .lit _ => if floats && f.selects then untracked else 64
   | .collect, e => if floats && e.kind ks.get == .float then listOf (eb ks cols e) else 64
   | f, e =>
-    if floats && f.returnsArg && [.float, .list .float].contains (e.kind ks.get) then
+    if floats && f.selects && [.float, .list .float].contains (e.kind ks.get) then
       eb ks cols e
     else 64
 
