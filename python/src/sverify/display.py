@@ -18,7 +18,7 @@ CELL = "text-align:left;padding:4px 16px 4px 0;white-space:nowrap"
 PLUS, MINUS = "#2e8b57", "#c0392b"
 
 
-def show(v: object) -> str:
+def _show(v: object) -> str:
     """A value as SQL would print it."""
     if v is None:
         return "NULL"
@@ -37,7 +37,7 @@ def show(v: object) -> str:
     return repr(v)
 
 
-def table(
+def _table(
     rows: Sequence[Sequence[object]],
     columns: Sequence[str],
     weights: Sequence[int] | None = None,
@@ -51,7 +51,7 @@ def table(
         cells = "".join(
             f"<td style='{CELL};opacity:.5'>NULL</td>"
             if v is None
-            else f"<td style='{CELL}'>{show(v)}</td>"
+            else f"<td style='{CELL}'>{_show(v)}</td>"
             for v in r
         )
         if weights is not None:
@@ -73,14 +73,14 @@ def zset(
     z: Sequence[tuple[Sequence[object], int]], columns: Sequence[str], title: str | None = None
 ):
     """A Z-set (rows with weights) as a table."""
-    return table([r for r, _ in z], columns, [w for _, w in z], title)
+    return _table([r for r, _ in z], columns, [w for _, w in z], title)
 
 
 def arrow(t, title: str | None = None) -> mo.Html:
     """A pyarrow table (or Ibis expression) as a compact table."""
     if hasattr(t, "to_pyarrow"):
         t = t.to_pyarrow()
-    return table([tuple(r.values()) for r in t.to_pylist()], t.column_names, title=title)
+    return _table([tuple(r.values()) for r in t.to_pylist()], t.column_names, title=title)
 
 
 def side_by_side(*items, gap: float = 2) -> mo.Html:

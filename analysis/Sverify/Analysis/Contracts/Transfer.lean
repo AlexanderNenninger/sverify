@@ -591,15 +591,20 @@ list may be `NULL` or another value, or too short. -/
 def AVal.elementAbs (off : Int) (a : AVal) : AVal :=
   if a.nonList || !a.card.hasElem off then a.elemsOf.nullable else a.elemsOf
 
+/-- A list's length or a position in it, capped as the core caps it (`Text.listCapped`), where the
+uncapped number is in `b`. -/
+def Bound.capLen (b : Bound) : Bound :=
+  (b.mapMono Text.listCapped).meet ⟨none, some Text.listCap⟩
+
 /-- `cardinality` of a list in `a`: its length, `NULL` where it may be `NULL`
 or another value. -/
 def AVal.cardAbs (a : AVal) : AVal :=
-  { null := a.nonList, int := some (a.card.meet (.ge 0)), nk := some .int }
+  { null := a.nonList, int := some (a.card.meet (.ge 0)).capLen, nk := some .int }
 
 /-- `list_position` in a list in `a`: from 1 to the list's length, or `NULL` where nothing is
 found (#5484). -/
 def AVal.positionAbs (a : AVal) : AVal :=
-  { null := true, int := if a.list then some ⟨some 1, a.card.hi⟩ else none, nk := some .int }
+  { null := true, int := if a.list then some (Bound.capLen ⟨some 1, a.card.hi⟩) else none, nk := some .int }
 
 /-- `flatten` of a list of lists in `a`: a list of the inner lists' elements. -/
 def AVal.flattenAbs (a : AVal) : AVal := { null := a.nonList, list := a.list,
@@ -1004,11 +1009,11 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
         { null := a.nonInt || b.nonInt || !sameNk a b, tt := canLt x y || t, ff := canGe x y || f }
       | _, _ => { null := true, tt := t, ff := f }
 
--- A position in a list of at most 9 elements is in [1, 9], and in a list of any length at least 1.
+-- A position in a list of at most 9 elements is in [1, 9], and in a list of any length in [1, 2⁶²].
 #guard letI := Boxes.Ambient.none
   let position (hi : Option Int) :=
     (BinFn.abs (.listFn .position) { list := true, card := ⟨some 0, hi⟩ } AVal.top).int
-  position (some 9) == some ⟨some 1, some 9⟩ && position none == some ⟨some 1, none⟩
+  position (some 9) == some ⟨some 1, some 9⟩ && position none == some ⟨some 1, some (2 ^ 62)⟩
 
 omit [Boxes.Ambient] in
 theorem strMayEq_of {a b : AVal} {s : String}

@@ -398,7 +398,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | temporal | `time.arith` | date and timestamp `±` intervals, `date_diff`, `date_bin` | `date_range`, `time_interval_months` |
 | temporal | `time.part` | `date_part`, `date_trunc`, `strftime` | none (their range is the reference's timestamps, D32) |
 | nested | `list.order` | `list_lt`: `<`, `GREATEST` and `LEAST` of lists, by the arguments' types | `list_null_order` |
-| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none |
+| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none (the size hypothesis bounds a length and a position) |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
 | aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |
 | aggregates | `agg.var` | `variance`, `std_dev` | `distribution` (Substrait's: the sample's or the population's), `rounding`, `stat_algo`, `nan_creation`, `stat_degenerate`, `float_overflow` |
@@ -769,6 +769,7 @@ codes raw, with one zero and one NaN at the identity boundaries through
 | Timestamp precisions | `precisionTimestamp` at 0, 3, 6 and 9, a count of units ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)) | No: the value is an `int` already; the precision is the type's. Refused in every profile until #323. |
 | Decimal division | `DECIMAL(p, s)` is its unscaled `int`; division needs the YAML's result type and a rounding ([#27](https://github.com/AlexanderNenninger/sverify/issues/27)) | No: refused in every profile until #27. |
 | Strings | code points, as now; the size hypothesis (fewer than 2³² characters) is a premise of every theorem, `Profile.substrait`'s included | No. Decided (#336). |
+| Lists | fewer than 2⁶² elements by the size hypothesis, in every profile | No. Decided (#5484). |
 | Unsigned integers | Substrait's `unsigned_integers.yaml` | No: outside the core until a profile needs them. |
 
 The extra codes go into the `FloatFormat` layer. There is one more code for

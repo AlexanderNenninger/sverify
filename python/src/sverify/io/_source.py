@@ -37,6 +37,7 @@ from sverify.incremental import (
     Snapshot,
     SourceBatch,
     _apply_change,
+    _check_fits,
     content_digest,
     snapshot_diff,
 )
@@ -408,7 +409,9 @@ class Source(Pipeable, ABC):
         if self._state is None:
             return self._st().version
         self._state.fresh = False
-        self._take(self.read(self._state.cursor))
+        # A copy: a reader that moves its cursor and then raises leaves the committed
+        # one as it was (#5748).
+        self._take(self.read(_copied(self._state.cursor)))
         return self._state.version
 
     def snapshot(self, version: int | None = None) -> Snapshot:
@@ -551,8 +554,13 @@ class Source(Pipeable, ABC):
         schema = schema or self._st().table.schema
         table = as_arrow(data)
         try:
-            return table.select(schema.names).cast(schema)
-        except (KeyError, pa.ArrowException) as e:
+            picked = table.select(schema.names)
+            fitted = picked.cast(schema)
+            for col, back, f in zip(picked.columns, fitted.columns, schema, strict=True):
+                if pa.types.is_floating(col.type):  # text and decimals are cast as before
+                    _check_fits(col, back, f)  # Arrow rounds a double to a float (#5747)
+            return fitted
+        except (KeyError, ValueError, pa.ArrowException) as e:
             raise ValueError(
                 f"{self.name}: a batch does not fit the source's schema "
                 f"({', '.join(f'{f.name}: {f.type}' for f in schema)}): {e}"
@@ -569,6 +577,7 @@ class Source(Pipeable, ABC):
         if batch is None:
             return st
         empty = st.table.schema.empty_table()
+        cursor = _copied(batch.cursor)  # the reader may go on moving its own (#5748)
         rows = self._fit(batch.table, st.table.schema)
         if batch.kind == "append":
             inserts, deletes = rows, empty
@@ -588,15 +597,15 @@ class Source(Pipeable, ABC):
             deletes = empty if batch.deletes is None else self._fit(batch.deletes, st.table.schema)
             table = self._changed(st.table, inserts, deletes)
         if not inserts.num_rows and not deletes.num_rows:
-            named = batch.cursor if st.named is UNRECORDED else st.named
-            return replace(st, cursor=batch.cursor, named=named)
+            named = cursor if st.named is UNRECORDED else st.named
+            return replace(st, cursor=cursor, named=named)
         return replace(
             st,
             version=st.version + 1,
             table=table,
-            cursor=batch.cursor,
-            named=batch.cursor,
-            log=st.log.plus(st.version + 1, _Entry(inserts, deletes, batch.kind, batch.cursor)),
+            cursor=cursor,
+            named=cursor,
+            log=st.log.plus(st.version + 1, _Entry(inserts, deletes, batch.kind, cursor)),
         )
 
     def _changed(self, table: pa.Table, inserts: pa.Table, deletes: pa.Table) -> pa.Table:
@@ -906,7 +915,15 @@ class Source(Pipeable, ABC):
         """For an audit: the whole table at `version`, read again."""
         st = self._st()
         assert version == st.version
-        return self._fit(self.reread(st.cursor))
+        return self._fit(self.reread(_copied(st.cursor)))
+
+
+def _copied(cursor: Any) -> Any:
+    """A copy of a cursor for a reader to move, or the cursor itself where it has no copy."""
+    try:
+        return copy.deepcopy(cursor)
+    except Exception:
+        return cursor
 
 
 class _Query(Source):
@@ -943,6 +960,15 @@ class _Query(Source):
                 f"{self.name}: {column.null_count} row(s) have a NULL {self.cursor_on}, "
                 "which no high-water mark reads: give every row one, or read the "
                 "table whole (`from_frame`)"
+            )
+        if pa.types.is_floating(column.type) and (
+            nans := pc.call_function("sum", [pc.call_function("is_nan", [column])]).as_py()
+        ):
+            # Greater than nothing, and no more than nothing: `max` skips it, and a restart
+            # reads only the rows `<=` the mark, so the row is lost or read again (#5754).
+            raise ValueError(
+                f"{self.name}: {nans} row(s) have a NaN {self.cursor_on}, which no high-water "
+                "mark reads: give every row a number, or read the table whole (`from_frame`)"
             )
         value = pc.call_function("max", [column]).as_py()
         return Batch(table=table, cursor={"on": self.cursor_on, "value": value})
@@ -1117,6 +1143,40 @@ FILES_SHOWN = 3
 STAYS = "and what was computed from them stays"
 
 
+#: The formats that store the type of a column.
+TYPED = frozenset({"parquet", "feather", "ipc", "arrow"})
+
+
+def _drift(
+    expected: pa.DataType, actual: pa.DataType, declared: pa.Schema | None, typed: bool
+) -> str:
+    """What differs between a column of the dataset (`expected`) and the file's (`actual`):
+    a double the dataset would read as a float, and, where no schema is declared, the
+    fields of a struct (also inside lists and maps). `typed` is whether the format stores
+    its types: of text, Arrow's `actual` is a guess (a double for every decimal number).
+    The empty string where nothing differs."""
+    if pa.types.is_floating(expected) and pa.types.is_floating(actual):
+        if not typed:
+            return ""
+        wider = actual.bit_width > expected.bit_width
+        return f"{actual} read as {expected}, which rounds it" if wider else ""
+    if pa.types.is_struct(expected) and pa.types.is_struct(actual):
+        have, want = {f.name: f.type for f in actual}, {f.name: f.type for f in expected}
+        if declared is None and set(have) != set(want):
+            missing = ", ".join(sorted(set(want) - set(have))) or "none"
+            extra = ", ".join(sorted(set(have) - set(want))) or "none"
+            return f"struct fields missing: {missing}; new: {extra}"
+        for name in have.keys() & want.keys():
+            if problem := _drift(want[name], have[name], declared, typed):
+                return f"field {name}: {problem}"
+        return ""
+    if pa.types.is_list(expected) and pa.types.is_list(actual):
+        return _drift(expected.value_type, actual.value_type, declared, typed)
+    if pa.types.is_map(expected) and pa.types.is_map(actual):
+        return _drift(expected.item_type, actual.item_type, declared, typed)
+    return ""
+
+
 class _Files(Source):
     _adds_only = True  # files are only added
 
@@ -1169,7 +1229,47 @@ class _Files(Source):
         schema = self._declared if self._state is None else self._state.table.schema
         if not paths and schema is not None:
             return schema.empty_table()
-        return ds.dataset(paths, format=self.format, filesystem=fs, schema=schema).to_table()
+        dataset = ds.dataset(paths, format=self.format, filesystem=fs, schema=schema)
+        self._same_columns(dataset)
+        return dataset.to_table()
+
+    def _same_columns(self, dataset: Any) -> None:
+        """Refuse a file that the dataset would read into other rows than it holds. Without
+        a declared `schema=`, its columns, and the fields of its structs, are those of the
+        files read before: a renamed column would be NULL and a new one dropped, and a
+        restart could take its schema from another file (#5746). Under any schema, a double
+        isn't cast to a float, which rounds it (#5747)."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        fragments = list(dataset.get_fragments())
+        with ThreadPoolExecutor(min(16, len(fragments)) or 1) as pool:
+            physical = list(pool.map(lambda f: f.physical_schema, fragments))
+        for fragment, schema in zip(fragments, physical, strict=True):
+            for column in schema:
+                if column.name not in dataset.schema.names:
+                    continue
+                kind = dataset.schema.field(column.name).type
+                if problem := _drift(kind, column.type, self._declared, self.format in TYPED):
+                    raise ValueError(self._drift_message(fragment.path, column.name, problem))
+            if self._declared is None and set(schema.names) != set(dataset.schema.names):
+                missing = ", ".join(sorted(set(dataset.schema.names) - set(schema.names))) or "none"
+                extra = ", ".join(sorted(set(schema.names) - set(dataset.schema.names))) or "none"
+                raise ValueError(
+                    self._drift_message(fragment.path, "", f"missing: {missing}; new: {extra}")
+                )
+
+    def _drift_message(self, path: str, column: str, problem: str) -> str:
+        where = f"column {column} of {path}" if column else path
+        if self._declared is not None:
+            return (
+                f"{self.name}: {where} can't be read into the declared schema ({problem}). "
+                "Declare the column double in schema=, or cast it in the reader"
+            )
+        return (
+            f"{self.name}: {where} differs from the files read before ({problem}). Give the "
+            "source schema= to read the files under a schema of your own, which also reads a JSON "
+            "file that leaves out an optional key"
+        )
 
     def read(self, since: Any) -> Batch | None:
         fs, paths = self._files()
@@ -1329,8 +1429,11 @@ def from_files(
         format: The files' format and suffix, as `pyarrow.dataset` names it:
             `"parquet"` (the default), `"csv"`, `"feather"`, `"json"`.
         name: The table's name in the plans that read it.
-        schema: The table's schema, if the directory may start empty.
-            Default: that of the first files.
+        schema: The table's schema, if the directory may start empty, or if the
+            files differ: without it a file with other columns than the first
+            files (also fields of a struct), such as a JSON file that leaves out
+            an optional key, raises `ValueError`, and so does a double in a file
+            where the first files had a float. Default: that of the first files.
         filesystem: A `pyarrow.fs.FileSystem` to read `path` with, such as
             one with credentials. Default: the one `path`'s URI names, with
             its default credentials (environment, profile, role).
