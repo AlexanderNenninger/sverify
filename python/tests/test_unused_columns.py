@@ -14,6 +14,7 @@ from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
 from sverify.io import DeltaSource
+from sverify.plan_json import Unsupported
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -171,3 +172,24 @@ def test_a_condition_on_a_column_named_with_a_space_keeps_that_column():
         t.select(y=t.a // t.c), requires={"t": [_["my s"].x > 0, _.c != 0]}, on_inferred="ignore"
     )
     assert report.verdict == sv.Verdict.PROVED
+
+
+@pytest.mark.parametrize("dtype", ["UUID", "UTINYINT", "INTERVAL"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT w FROM z r(x, y, w)",
+        "SELECT y FROM z r(x, y)",
+        "SELECT z.a, v.c FROM z NATURAL JOIN v",
+        "SELECT COUNT(*) AS n FROM z NATURAL LEFT JOIN v",
+    ],
+)
+def test_a_column_sql_reads_without_its_name_is_not_dropped(query, dtype):
+    """A table's column list and a NATURAL JOIN read a column the query never
+    writes: without it, the list named the next one and the join lost its key (#6382)."""
+    tables = {
+        "z": {"k": "INTEGER", "u": dtype, "a": "INTEGER", "b": "INTEGER"},
+        "v": {"k": "INTEGER", "u": dtype, "c": "INTEGER"},
+    }
+    with pytest.raises(Unsupported, match="column 'u' of 'z'"):
+        sv.verify(query, tables=tables)

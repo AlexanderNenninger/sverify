@@ -80,8 +80,9 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
 
 
 def sql_mentions(sql: str) -> frozenset[str] | None:
-    """The column names a SQL query mentions, or None where it has a `*`
-    (other than a `count(*)`) or does not parse."""
+    """The column names a SQL query mentions, or None where it does not parse or
+    may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a
+    table's column list (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
     import sqlglot
     from sqlglot import exp
 
@@ -90,6 +91,10 @@ def sql_mentions(sql: str) -> frozenset[str] | None:
     except sqlglot.errors.SqlglotError:
         return None
     if any(not isinstance(s.parent, exp.Count) for s in tree.find_all(exp.Star)):
+        return None
+    if any(a.columns and isinstance(a.parent, exp.Table) for a in tree.find_all(exp.TableAlias)):
+        return None
+    if any(j.method == "NATURAL" for j in tree.find_all(exp.Join)):
         return None
     return frozenset(i.name for i in tree.find_all(exp.Identifier))
 
