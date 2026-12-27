@@ -343,6 +343,15 @@ def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
 
 T_ = "SELECT i AS x, s AS y FROM t WHERE b"
 U_ = "SELECT k AS x, v AS y FROM u WHERE TRUE"
+CROSSED_UNION = (
+    "SELECT DISTINCT TRUE AS c0 FROM (SELECT q.k FROM "
+    "(SELECT k FROM u UNION ALL SELECT k FROM u) AS q CROSS JOIN (SELECT 0.25 AS z1) AS z) AS q"
+)
+SP_14 = (
+    "java.lang.ClassCastException: cannot assign instance of X to field "
+    "org.apache.spark.sql.execution.UnionExec.children of type Y"
+)
+SUM_STOP = "sverify: integer overflow in SUM: -9223372036854775809"
 
 
 @pytest.mark.parametrize(
@@ -350,6 +359,19 @@ U_ = "SELECT k AS x, v AS y FROM u WHERE TRUE"
     [
         ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
         ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
+        ("rows:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
+        ("portable:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
+        ("rows:spark", CROSSED_UNION, "spark raises Py4JJavaError: java.lang.E: x", False),
+        ("rows:spark", "SELECT k FROM u", f"spark raises Py4JJavaError: {SP_14}", False),
+        *(
+            (f"rows:{engine}", sql, f"{engine} raises E: {text}", why)
+            for engine in ("duckdb", "spark")
+            for sql, text, why in [
+                ("SELECT SUM(d) AS c0, AVG(j) AS c1 FROM t", SUM_STOP, True),
+                ("SELECT AVG(j) AS c1 FROM t", SUM_STOP, False),
+                ("SELECT SUM(d) AS c0, AVG(j) AS c1 FROM t", "sverify: division by zero", False),
+            ]
+        ),
         *(
             ("runtime", sql.replace("INPUTS", f"{T_} {op} {U_}"), "DuckDB raises E", why)
             for op, sql, why in [
@@ -524,3 +546,24 @@ def test_a_batch_stopped_at_its_limit_leaves_the_job_green(status):
 def test_every_search_writes_its_counts(tmp_path, suite):
     argv, _env = nightly.command(suite, 7, 60, tmp_path)
     assert argv[argv.index("--counts") + 1] == str(tmp_path / "counts.json")
+
+
+def test_a_findings_detail_says_what_the_engine_said():
+    fuzz = pytest.importorskip("sverify_dev.fuzz")
+
+    class Said(Exception):
+        def __init__(self, text: str):
+            self.text = text
+
+        def __str__(self) -> str:
+            return self.text
+
+        def __repr__(self) -> str:
+            return "Said()"
+
+    java = (
+        "An error occurred while calling o1.x.\n: E: aborted\n\tat a.b\nCaused by: J: why\n\tat c"
+    )
+    assert fuzz.said(Said(java)) == "Said: J: why"
+    assert fuzz.said(Said("[CODE] text\nmore")) == "Said: [CODE] text"
+    assert fuzz.said(ValueError("x")) == "ValueError('x')"
