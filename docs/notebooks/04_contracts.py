@@ -237,7 +237,7 @@ def _(display, ibis, sv):
     con = sv.connect()  # plans run on DuckDB
     _schema = ibis.schema({"id": "int64", "customer": "string", "amount": "int64"})
     con.create("orders", _schema, [(1, "ada", 30), (2, "bob", 5), (3, "cy", None)])
-    display.table(con.rows("orders"), ["id", "customer", "amount"], title="orders")
+    display.arrow(con.get("orders"), title="orders")
     return (con,)
 
 
@@ -1229,8 +1229,10 @@ def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
     the portable profile's rows. Where the spec leaves open a choice that the proof
-    needs, the export says so and refuses. Substrait doesn't say how
-    `upper` treats non-ASCII text (ST-10 on the
+    needs, the export rewrites the plan so that the choice doesn't matter, or
+    refuses. With `shims="annotate"` it can instead list the choice as an
+    assumption the consumer must meet. For some functions it always refuses.
+    Substrait doesn't say how `upper` treats non-ASCII text (ST-10 on the
     [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).
     The function below declares the customers ASCII, which the proof needs.
     The export still refuses, and the refusal names the way out:

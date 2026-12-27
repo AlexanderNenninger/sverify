@@ -52,8 +52,11 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). -/
-def protocol : Nat := 25
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26:
+`assumed_moved` also lists a `SUM` whose operand a rounded value moves (#5615, ruling 521 AB).
+27: `meaning`'s `without_assumed`, a condition or key that holds whatever the assumed issues do
+(#6353, ruling 631). -/
+def protocol : Nat := 27
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -317,20 +320,20 @@ evaluated, though the plan below a window is (#4441 W28). The test oracle of the
 (#2018). -/
 def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (Issue × Expr)
   | _, .read _ | _, .values _ _ => none
-  | _, .filter r c => relAssumed cat may true r <|> exprAssumed (r.loose.evalFast cat) [c]
+  | _, .filter r c => relAssumed cat may true r <|> exprAssumed ((r.loose cat).evalFast cat) [c]
   | u, .project r es =>
-    relAssumed cat may u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
+    relAssumed cat may u r <|> exprAssumed ((if u then r.loose cat else r).evalFast cat) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     relAssumed cat may u r
   | u, .window r _ _ _ => relAssumed cat may u r
   | u, .cross a b | u, .unionAll a b => relAssumed cat may u a <|> relAssumed cat may u b
   | _, .join a b _ on | _, .semi a b _ on =>
     relAssumed cat may true a <|> relAssumed cat may true b <|>
-      exprAssumed ((Rel.cross a.loose b.loose).evalFast cat) [on]
+      exprAssumed ((Rel.cross (a.loose cat) (b.loose cat)).evalFast cat) [on]
   | u, .aggregate r gs ms =>
     let rows := r.evalFast cat
     relAssumed cat may u r <|>
-      exprAssumed ((if u then r.loose else r).evalFast cat) (gs ++ ms.flatMap Measure.exprs) <|>
+      exprAssumed ((if u then r.loose cat else r).evalFast cat) (gs ++ ms.flatMap Measure.exprs) <|>
       ms.findSome? fun m => (aggGroups gs rows).findSome? fun grp =>
         if m.fn = .sum ∧ !m.sumOk (intSum (m.inputs grp)) then some (.sumWraps, m.arg)
         else if (if may then m.finiteMayOverflow grp else m.makesInf grp) then
@@ -559,15 +562,24 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && orders.isEmpty &&
+  let resets (basis : String → String → Option String) : Bool := orders.isEmpty &&
     !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
+  let reset := !ok && resets basis
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
   -- that reach it.
   let taints := X.map fun o => (o, T.taint (.ofReset u [o]) R.cat)
   let taintedBy (cols : List Nat) : List String :=
     (taints.filter fun (_, t) => !t.cleanFor cols).map (·.1)
+  -- Ruling 631, amendment D: does a condition hold without the assumed absorber, so whatever the
+  -- assumed issues do (`contract_sound_profile`, `keys_sound_profile` and their `_reset`
+  -- variants, none of which has `AssumedHold`)? The table must say what the engine's own SQL
+  -- gives at such an issue. It does for a double (`float_overflow`), and not for a `SUM` past
+  -- its type (`overflow`), where DuckDB gives a wider integer: a report that lists one
+  -- vouches for no condition.
+  let own0 := orders.isEmpty && !ref.issues.any (·.1 == .sumWraps)
+  let reset0 := own0 && !ok0 && resets (a.readBasis u)
   let n := T.arity R.cat
   let postCols := R.posts.flatMap fun q => q.mapping.map fun j => (postExpr n q.exprs j).cols
   let mark (k : String) (closed : Bool) (cols : Nat → Json → List Nat) : Json :=
@@ -579,12 +591,15 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
         -- `allowed` is `proved` (`check_proved_allowed`), under the profile too.
         let v := toJson (proved && (ok || here))
         let x := (x.setObjVal! "proved" v).setObjVal! "allowed" v
+        let x := x.setObjVal! "without_assumed" (toJson
+          (proved && own0 && (ok0 || (reset0 && taint.cleanFor c))))
         if proved && !ok && !here && reset then x.setObjVal! "tainted_by" (toJson (taintedBy c))
         else x)
     | .error _ => Json.arr #[]
   -- Postconditions: `contract_sound_profile`; keys: `keys_sound_profile`, which needs
   -- every allowed result to be one of an order (`Rel.closedB`). With the assumed
-  -- absorber, their siblings, on data that passes the assumed checks.
+  -- absorber, their siblings, on data that passes the assumed checks, which `without_assumed`
+  -- tells apart.
   return Json.mkObj [("profile", toJson name), ("ok", toJson ok),
     ("with_checks", toJson (ok && !ok0)),
     ("ensures", mark "ensures" true fun i _ => postCols.getD i []),
@@ -686,7 +701,7 @@ structure EnginePass where
 
 /-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
 def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
-    (report : ContractCheck.Report) (entryOf : String → Option EngineEntry) : EnginePass :=
+    (report : ContractCheck.Report) (claimsOf : String → EngineClaims) : EnginePass :=
   -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
   let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
   -- Per engine, whether filters, keys and sorts keep the same rows under ε.
@@ -699,7 +714,7 @@ def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.
     -- The margin checks of threshold filters on double sums (#929).
     margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    engines := (Realize.enginesJson es P rowsExact report robust epsilon entryOf).toOption.getD []
+    engines := (Realize.enginesJson es P rowsExact report robust epsilon claimsOf).toOption.getD []
     -- A decision on a marked value (D52, ruling 104): an error issue.
     source := (EngineRobust.sourceIssues es P name).toOption.getD [] }
 
@@ -767,9 +782,9 @@ sverify's own engines are judged without the loaded ones, so a manifest changes 
 that doesn't hold on it (`EnginePass.lost`). The report as a whole speaks for sverify's engines, and for
 the loaded one its request names as `"profile"`. -/
 def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
-    (report : ContractCheck.Report) (entryOf : String → Option EngineEntry) :
+    (report : ContractCheck.Report) (claimsOf : String → EngineClaims) :
     EnginePass × EnginePass :=
-  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report entryOf
+  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report claimsOf
   let base := pass none
   let passes := loaded.map fun e => (e.name, pass (some e.name))
   let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind (passes.lookup ·)).getD base
@@ -793,7 +808,7 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     IO UInt32 := do
   let own := entries.map (·.rows)
   let loadedRows := loaded.map (·.rows)
-  let entryOf (engine : String) : Option EngineEntry := entries.find? (·.name == engine)
+  let claims := entries.map (fun e => (e.name, e.engineClaims)) ++ loaded.map fun e => (e.rows.name, e.claims)
   match (do
       let j ← Lean.Json.parse input
       let R ← ContractCheck.parse j
@@ -813,26 +828,28 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- The profile it was checked under (`underProfile`), and the options
     -- the transformation meets (#444).
     let depends := (Epsilon.depends P).toOption.getD Lean.Json.null
-    let (wide, each) := enginePasses own loadedRows P report entryOf
+    let (wide, each) := enginePasses own loadedRows P report fun e => (claims.lookup e).getD {}
     let robust := wide.robust
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
-    -- The checks each engine may stop on at a limit of its own, and the marks of the two roots, as
-    -- each engine that reads them keeps them (#5230, #6141).
-    let engines := own.map (·.name)
-    let reads (n : String) : Bool := entries.any fun e => e.name == n && e.marks.isSome
+    -- The checks each engine may stop on at a limit of its own, judged beside the profiles it is
+    -- judged with everywhere, and the marks of the two roots, as each engine that reads them keeps
+    -- them (#5230, #6141).
+    let engines := claims.map fun (e, c) => (e, speaksFor own loadedRows (some e), c.marks.isSome)
+    let planSchemas := (R.transform.map Write.planSchemas).getD { lookup := fun _ _ => .null }
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot reads
+            Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+              R.caps p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps s reads
+          Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+            R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

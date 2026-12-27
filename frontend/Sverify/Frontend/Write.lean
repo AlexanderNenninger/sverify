@@ -326,7 +326,7 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
     obj [("precisionTimestamp", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
   | .instantNs, .ts ns =>
     obj [("precisionTimestampTz", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
-  | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
+  | .instant, .null | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
   | .date, .null => obj [("null", obj [("date", obj [])])]
   | .interval, .null => obj [("null", obj [("intervalDayToSecond", obj [("precision", toJson 6)])])]
   | .list _, .null => obj [("null", kindType k.toKind)]
@@ -339,6 +339,13 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
   | .dec p _, .dec s m => writeDecimal p s m
   | .dec _ _, .null => obj [("null", kindType k.toKind)]
   | _, v => writeValue v
+
+-- A `NULL` of every kind reads back as that kind (#6370).
+#guard [Kind.int, .float, .time, .timeTz, .timeNs, .timeTzNs, .date, .tod, .str, .bool, .dec 27 2,
+    .list .str, .list (.list .timeTz), .struct [.int, .list .date]].all fun k =>
+  match (writeLitBody (.ofKind k) .null).getObjVal? "null" with
+  | .ok ty => Parse.typeKind ty == k
+  | .error _ => false
 
 /-- A literal of kind `k`. An integer `NULL` is `CAST(NULL AS BIGINT)`: a bare
 `i64` null is what the writer gives a `NULL` of unknown kind, which readers

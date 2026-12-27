@@ -192,7 +192,11 @@ also reads through Arrow:
   columns, partition columns whose type the log's values do not give
   exactly, or deletion vectors on S3;
 - a store other than S3, or an Iceberg file under `s3a://` or `s3n://`;
-- an Iceberg table whose files are not Parquet or have no field ids.
+- an Iceberg table whose files are not Parquet, or that has a name mapping
+  (`schema.name-mapping.default`) for files without field ids.
+
+A refresh raises if an Iceberg file has no field ids and the table has no
+name mapping, since nothing tells which column is which.
 
 Polars reads S3 files with the same options. It finds an Iceberg file's
 columns by field id from the file's footer, which it reads in its own
@@ -266,6 +270,11 @@ A refresh also tries once more, and then raises the same error, if another job
 brings a stored node to other versions of a source than the refresh reads, and
 another node of the refresh reads that source. No node that reads the stored
 node is written then, so no result mixes two versions (#5927).
+
+If something other than sverify changes rows of a stored node's table during a
+refresh, the nodes that read it still read the version that the refresh wrote or
+found (#6272). The next refresh handles the change. A sink that keeps no
+versions, as a [custom sink](how-to-custom-io.md) may, is read as it is.
 
 Among processes that run one plan, none takes a Delta or Iceberg source back.
 If the sink's rows are from a later version of one than the process has read,
@@ -407,6 +416,8 @@ are checked on the data too, and a violation fails the audit
 ([the trusted base](trusted-base.md#the-trusted-parts-in-detail)).
 
 Iceberg tables with equality deletes are read by DuckDB, Polars and Spark,
-from local or S3 Parquet files, when the table has no partition fields, and
-otherwise can't be read ([test_io_iceberg_s3.py](../python/tests/test_io_iceberg_s3.py)).
+from local or S3 Parquet files, when the table has no default name mapping, never had
+partition fields (in any spec), keeps the names of its nested fields and still has
+the top-level column of every equality delete that applies to one of its data files. Otherwise the read raises and names the
+condition that fails ([test_io_iceberg_s3.py](../python/tests/test_io_iceberg_s3.py)).
 What is proved is listed under [Table formats](proved-theorems.md#table-formats).

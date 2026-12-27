@@ -95,6 +95,8 @@ POINTS: dict[str, tuple[str, str]] = {
     "delta.vacuum": ("deltalake.DeltaTable.vacuum", "removing a Delta table's old files"),
     # A callback sink's function (`_events.save`).
     "callback.save": ("_events.save", "the function that stores a callback sink's table"),
+    # A sink of one's own (`_events.OwnSink`).
+    "own.write": ("_events.OwnSink.write", "the write of a sink of one's own"),
     # The quarantine table (#184), written before the node's sink.
     "quarantine.write": (
         "sverify.nodes._write_quarantine",

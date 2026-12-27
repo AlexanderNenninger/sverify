@@ -12,11 +12,8 @@ stops with an `UnsupportedError`. Cast the value to `float64`
 
 `min` and `max` of a `float32` column were refused here before. Returning, comparing and
 grouping by such a value still works without the cast, and so does every `float64` column.
-In a query over a table with a `float32` column, or that names a `float32` elsewhere, some
-`float64` values stop too, since sverify doesn't know their type yet
-([#5859](https://github.com/AlexanderNenninger/sverify/issues/5859)): an element of a nested
-list, of a list that `filter`, `map`, `concat` or `flatten` returns, or of a list built with a
-constant, and a field of a struct. A cast to `float64` doesn't help there, since Ibis drops it.
+In a query over a table with a `float32` column, or that names a `float32` elsewhere, a
+`float64` field of a struct that has `float32` fields too stops as well, since sverify doesn't
+know its type. A cast to `float64` doesn't help there, since Ibis drops it.
 Write the value to a sink of its own as a column, and compute on it in the next node: a node
-without a sink stores nothing, and the next one is refused too. An element of a
-`float64` list column works as before.
+without a sink stores nothing, and the next one is refused too.

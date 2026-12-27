@@ -98,7 +98,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of
+from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -1528,6 +1528,9 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
+    _commit_id: str | None = field(default=None, repr=False, compare=False)
+    """The id of the commit that wrote the rows (`Sink._drawn`), or None where
+    it has none."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -2603,6 +2606,15 @@ class IncrementalView:
             have = ", ".join(f"{t}@v{n}" for t, n in lineage.items())
             want = ", ".join(f"{t}@v{n}" for t, n in stored.sources.items())
             return f"stored from {want}, the pipeline holds {have}"
+        if stored.table_ids:
+            # The tables it read are the ones the pipeline holds (#5798): a source dropped and
+            # created again at the same version has the same lineage and the rows of another.
+            ids = table_ids(self.pipeline.sources, self.pipeline.table_ids, lineage)
+            for t, now in ids.items():
+                if (was := stored.table_ids.get(t)) is not None and (
+                    why := table_changed(was, now)
+                ):
+                    return why
         # Over the tables: the pipeline does not hold this view yet.
         digests: dict[str, str] = {}
         for t in self.tables:
@@ -5425,20 +5437,25 @@ class Pipeline:
         self,
         changes: Mapping[str, pa.Table],
         moved: Mapping[str, _quarantine.Moves] | None = None,
+        gone: Mapping[str, pa.Table | None] | None = None,
     ) -> tuple[list[Discharged], dict, Counter[str]]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
         are neither late nor expired; a final bucket stays as it is (ruling 569).
         So a late row with a repeated key, set aside as it arrives, is never judged:
         released later, it is left out of a final bucket and counted in
-        `released_final`. Returns how, the largest times seen after it, and how many
-        rows of each view's final buckets expired: the commit adds them up, since a
-        held batch comes again."""
+        `released_final`. Of a table in `gone`, whose change has every row of the new
+        snapshot, the change that the source gives is judged (#5812); where it gives none,
+        a row before the watermark may be old or late, and is refused. Returns how, the
+        largest times seen after it, and how many rows of each view's final buckets
+        expired: the commit adds them up, since a held batch comes again."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
-        gone = Counter[str]()
+        dropped = Counter[str]()
         for t, kept in changes.items():
             moves = (moved or {}).get(t)
+            own = (gone or {}).get(t)
+            kept = kept if own is None else own
             ch = kept if moves is None else moves.own(self.store)
             for c in self.requires.get(t, []):
                 if not isinstance(c, ArrivesWithin):
@@ -5473,6 +5490,18 @@ class Pipeline:
                         source=t,
                         condition=c,
                     )
+                if bad is not None and own is None and t in (gone or {}):
+                    raise PreconditionError(
+                        f"{bad.late} row(s) of {t} have {c.col} before the watermark "
+                        f"{_retention.show_time(bad.watermark)}, and may be old rows or late "
+                        f"ones, which {label(c)} rules out: the files that this job last read "
+                        "are gone, and the source doesn't say what changed since. The batch was "
+                        "rejected, nothing was applied. A restarted job computes the node from "
+                        "the rows that the source has now; where its sink holds final buckets, "
+                        "write the node to a new sink and keep this one as the record",
+                        source=t,
+                        condition=c,
+                    )
                 if bad is not None:
                     raise PreconditionError(
                         f"{bad.late} inserted row(s) of {t} violate {label(c)}: {c.col} before "
@@ -5497,9 +5526,9 @@ class Pipeline:
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
-                    gone.update({v.name: expired for v in retiring})
+                    dropped.update({v.name: expired for v in retiring})
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
-        return found, latest, gone
+        return found, latest, dropped
 
     def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> int:
         """Count, for the report, the rows of final buckets that a quarantine set aside
@@ -5681,7 +5710,9 @@ class Pipeline:
             return self._refresh(audit, until, retire)
         except SverifyError:
             raise
-        except Exception:
+        except Exception as e:
+            if fired_check(e) is not None:
+                raise
             found = {t: _found_lost(self.con.get(t)) for t in self.sources}
             if self.torn or not any(found.values()):
                 raise
@@ -5699,8 +5730,9 @@ class Pipeline:
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
-        vacuumed: set[str] = set()
-        """The tables whose files of the version the pipeline holds are gone."""
+        vacuumed: dict[str, pa.Table | None] = {}
+        """The tables whose files of the version the pipeline holds are gone, each with
+        the change that its source gives (None: it can't say)."""
         facts: dict[str, list[Fact]] = {}
         versions: dict[str, int] = {}
         snapshot_facts: dict[str, list[Fact]] = {}
@@ -5792,7 +5824,13 @@ class Pipeline:
                     # removed (vacuumed): the views reading it are recomputed
                     # on the new snapshot, all of whose rows are inserts.
                     ch = weighted(new, 1)
-                    vacuumed.add(t)
+                    own = batch.changes
+                    if own is not None:
+                        vacuumed[t] = self.store.consolidated(
+                            change_table(own, schema, batch.schema)
+                        )
+                    else:
+                        vacuumed[t] = None
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
                     # unseen as deletes: how many the source expired is lost.
@@ -6145,7 +6183,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
-        gone: Collection[str] = (),
+        gone: Mapping[str, pa.Table | None] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
@@ -6155,8 +6193,9 @@ class Pipeline:
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
         in `summed` is consolidated already, and is not added up again. Of a table
-        in `gone` the old rows can't be read, and every new one is an insert.
-        `moved` has what a quarantine did to the change of a table. A view with
+        in `gone` the old rows can't be read, and every new one is an insert; its value is
+        the change that the source gives, or None. `moved` has what a quarantine did to
+        the change of a table. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
@@ -6246,7 +6285,7 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest, expired = self._arrivals(changes, moved)
+        arrived, latest, expired = self._arrivals(changes, moved, gone)
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -6334,7 +6373,7 @@ class Pipeline:
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged
         for v in self._views:
-            checked += v._check_near(deltas, new_tables, gone)
+            checked += v._check_near(deltas, new_tables, gone or ())
         changed = {name: deltas[name] for name in [*states, *in_place]}
         return _Commit(
             changes,
@@ -6579,8 +6618,7 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
 
 
 def _kept_by(view: IncrementalView, pending: _Commit) -> str:
-    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
-    the delta rules, not about the plans and the Python that run them (F73)."""
+    """How the refresh maintained `view`, as an audit's error says it."""
     name = view.name
     if name not in pending.deltas:
         return f"This refresh didn't change it; its batches go by {view.strategy}."
@@ -6593,7 +6631,7 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
         return f"This refresh computed the {rows} again."
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
-    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+    return "This refresh ran its delta rules on the changes."
 
 
 def _files_gone(table: object) -> bool:

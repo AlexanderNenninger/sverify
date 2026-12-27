@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 168 entries ([README](README.md)). 39 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 170 entries ([README](README.md)). 40 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -13,6 +13,7 @@ Sverify's upstream ledger holds 168 entries ([README](README.md)). 39 are bugs t
 | [DD-16](bugs/DD-16.json) | DuckDB | A cast of a date-only string with a trailing space to TIMESTAMP fails, though DATE and full timestamps accept it | duckdb 2.0.1, duckdb nightly 2.0.2.dev2611230823, duckdb main 06afe9150a (2026-11-30) |
 | [DD-26](bugs/DD-26.json) | DuckDB | A raising filter over INTERSECT or EXCEPT runs on both inputs, and raises on a row that isn't in the result | duckdb 2.0.1 (2026-12-23) |
 | [DD-28](bugs/DD-28.json) | DuckDB | A raising condition on a join key is copied to the other table, and raises on a row that the join drops | duckdb 2.0.1 (2026-12-24) |
+| [DD-29](bugs/DD-29.json) | DuckDB | `list_position` gives a negative number for an element past position 2^31 - 1 | duckdb 2.0.1 (2026-12-27) |
 | [PL-8](bugs/PL-8.json) | Polars | Docs: float division by a literal or one-row divisor does not follow IEEE 754 as documented | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-9](bugs/PL-9.json) | Polars | Docs: `round`'s `half_` modes do not round to the nearest value (2.675 gives 2.68) | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-10](bugs/PL-10.json) | Polars | Docs: `nan_max` and `nan_min` describe numpy's `nanmax` and `nanmin` backwards | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
@@ -62,6 +63,7 @@ An open upstream issue covers these; the case is worth a comment there.
 | [PL-16](bugs/PL-16.json) | Polars | [pola-rs/polars#25491](https://github.com/pola-rs/polars/issues/25491) |
 | [PL-18](bugs/PL-18.json) | Polars | [pola-rs/polars#22435](https://github.com/pola-rs/polars/issues/22435) |
 | [SP-12](bugs/SP-12.json) | Spark | https://issues.apache.org/jira/browse/SPARK-60026 |
+| [SG-20](bugs/SG-20.json) | SQLGlot | [tobymao/sqlglot#9685](https://github.com/tobymao/sqlglot/issues/9685) |
 | [IB-1](bugs/IB-1.json) | Ibis | [ibis-project/ibis#12219](https://github.com/ibis-project/ibis/issues/12219) |
 | [IB-7](bugs/IB-7.json) | Ibis | [ibis-project/ibis#12038](https://github.com/ibis-project/ibis/pull/12038) |
 | [IB-8](bugs/IB-8.json) | Ibis | [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) |
@@ -133,17 +135,17 @@ What was reported upstream and where it stands, with how sverify handles each.
 
 | Project | report | filed | fixed | duplicate | not-a-bug | spec-gap | unverified | total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| DuckDB | 5 | 6 | 10 | 2 | 2 | 0 | 3 | 28 |
+| DuckDB | 6 | 6 | 10 | 2 | 2 | 0 | 3 | 29 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
-| SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
+| SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
 | Ibis | 12 | 0 | 0 | 8 | 0 | 0 | 9 | 29 |
 | delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 39 | 21 | 31 | 24 | 12 | 15 | 26 | 168 |
+| total | 40 | 21 | 31 | 25 | 12 | 15 | 26 | 170 |
 
 The classes:
 

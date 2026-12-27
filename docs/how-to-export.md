@@ -113,7 +113,7 @@ The manifest has these keys:
 | `extension_urns` | the YAMLs the plan's calls come from |
 | `semantics` | the semantics the plan was proved under |
 | `class` | `exact`, `observed` (equal up to `lenses`) or `assumed` (with annotated choices) |
-| `evidence` | `proved`, or `tested` where IEEE 754's default rounding stands in for an option |
+| `evidence` | `proved`, or `tested` where IEEE 754's default rounding stands in for an option. It speaks of the plan under the listed `assumptions`, and claims nothing about a consumer |
 | `lenses`, `lenses_components` | what the postconditions tell apart (`Report.lenses`, `sv.equivalent`) |
 | `pinned` | each pinned option, its values and the calls that state it |
 | `shims_mode` | the `shims` value of the export |

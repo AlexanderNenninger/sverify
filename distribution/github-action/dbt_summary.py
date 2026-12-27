@@ -1,4 +1,4 @@
-"""The proved dbt tests, from the selector sverify-dbt writes: `dbt_summary.py SELECTORS...`
+"""The proved dbt tests that dbt may skip, from the selector sverify-dbt writes: `dbt_summary.py SELECTORS...`
 prints a Markdown list for the job summary, and `dbt_summary.py --count SELECTORS...` their
 number. A file that is missing (a check that stopped before writing it) counts none."""
 
@@ -36,7 +36,7 @@ def main(argv: list[str]) -> int:
     if count:
         print(total)
         return 0
-    print(f"### sverify-dbt: {total} dbt test(s) proved\n")
+    print(f"### sverify-dbt: {total} proved dbt test(s) that dbt may skip\n")
     print("`dbt build --exclude selector:sverify_proved` skips them.\n")
     for path, tests in names.items():
         print(f"- `{path}`: {len(tests)}")

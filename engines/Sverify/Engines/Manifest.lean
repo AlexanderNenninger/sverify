@@ -547,6 +547,8 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
   if m.profile.any (·.sameLibm == some []) then throw "profile.sameLibm: names no fact"
   if m.theorems.isSome && m.table.isNone then
     throw "table: missing: a manifest with theorems has it too"
+  if m.lowering.isNone && m.theorems.any (·.guardFree.isSome) then
+    throw "theorems.guardFree: the theorem is about the engine's lowering, and the manifest states none"
   if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
 
 /-- Read a manifest: `decode` and `sections`. `own` are the manifests the checker prints itself. The

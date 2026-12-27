@@ -155,8 +155,8 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
         return changes
 
     def _changes_table(ch, cols, title):
-        rows = [list(r) for r in [*ch.inserts, *ch.deletes]]
-        return display.table(rows, cols, [1] * len(ch.inserts) + [-1] * len(ch.deletes), title)
+        weighted = [(r, 1) for r in ch.inserts] + [(r, -1) for r in ch.deletes]
+        return display.zset(weighted, cols, title)
 
     _names = ["ada", "bob", "cy", None]
     _last, _report = None, None
@@ -176,8 +176,9 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
 
     _fresh = orders.pipe(orders_with_city, c=customers)
     _fresh.refresh()
-    _maintained, _recomputed = _rows(view.to_arrow()), _rows(_fresh.to_arrow())
-    _equal = _maintained == _recomputed
+    _order = [("id", "ascending"), ("city", "ascending")]
+    _maintained, _recomputed = (t.to_arrow().sort_by(_order) for t in (view, _fresh))
+    _equal = _maintained.to_pylist() == _recomputed.to_pylist()
     mo.vstack(
         [
             mo.md("*Press the button to change both tables at once.*")
@@ -196,8 +197,8 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
                 ]
             ),
             display.side_by_side(
-                display.table(_maintained, ["id", "city"], title="maintained view"),
-                display.table(_recomputed, ["id", "city"], title="recomputed from scratch"),
+                display.arrow(_maintained, title="maintained view"),
+                display.arrow(_recomputed, title="recomputed from scratch"),
             ),
             mo.callout(
                 mo.md(
@@ -667,17 +668,14 @@ def _(base, by_city, by_location, display, mo, presses, state):
             kind="danger",
         )
 
-    def _rows(node):
-        return sorted((tuple(r.values()) for r in node.to_arrow().to_pylist()), key=repr)
+    def _sorted(node):
+        return node.to_arrow().sort_by([(c, "ascending") for c in node.schema])
 
     mo.vstack(
         [
             _msg,
             display.side_by_side(
-                *[
-                    display.table(_rows(n), list(n.schema), title=n.name)
-                    for n in [base, by_city, by_location]
-                ]
+                *[display.arrow(_sorted(n), title=n.name) for n in [base, by_city, by_location]]
             ),
         ],
         gap=1,
@@ -1064,8 +1062,8 @@ def _(ibis, math, sv):
 @app.cell(hide_code=True)
 def _(con, display):
     display.side_by_side(
-        display.table(con.rows("t"), ["k", "qty", "v"], title="t"),
-        display.table(con.rows("u"), ["k", "label"], title="u"),
+        display.arrow(con.get("t"), title="t"),
+        display.arrow(con.get("u"), title="u"),
     )
     return
 
@@ -1734,7 +1732,7 @@ def _(ibis, sv):
 def _(mo):
     mo.md(r"""
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
-    (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
+    (`abs=0.0067, rel=2.3e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
     average above was. The portable profile's total may sit at the limit where an
     engine's lands a hair beyond it.
@@ -1769,7 +1767,7 @@ def _(mo):
 
 
 @app.cell
-def _(display, dt, end, ibis, mo, start, sv):
+def _(display, dt, end, ibis, mo, pa, start, sv):
     events = ibis.table({"ts": "timestamp"}, name="events")
     _lo = dt.datetime.combine(start.value, dt.time())
     _hi = dt.datetime.combine(end.value, dt.time())
@@ -1784,9 +1782,10 @@ def _(display, dt, end, ibis, mo, start, sv):
             a_minute_later=_in_window.ts + ibis.interval(minutes=1),
         )
     )
-    display.table(
-        [(c, str(f)) for c, f in _report.facts.items()], ["column", "what Lean knows"]
-    ) if _lo < _hi else mo.md("*Pick an end after the start.*")
+    _facts = [{"column": c, "what Lean knows": str(f)} for c, f in _report.facts.items()]
+    display.arrow(pa.Table.from_pylist(_facts)) if _lo < _hi else mo.md(
+        "*Pick an end after the start.*"
+    )
     return (events,)
 
 
