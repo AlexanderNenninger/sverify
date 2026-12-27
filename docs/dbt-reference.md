@@ -24,7 +24,7 @@ Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults 
 
 ## Snowflake projects
 
-Install Snowflake's front-end, compile the project and check it:
+Install Snowflake's front-end, then [compile the project and check it](how-to-dbt.md#check-a-snowflake-project):
 
 ```bash
 # skip: installs software on the reader's machine
