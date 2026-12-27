@@ -13,12 +13,15 @@ jobs that refresh them. `play` runs a list of events:
   before a call), restarts, or compacts and vacuums its tables;
 - another writer deletes a row of a stored table.
 
-After every refresh, each table it was asked for is right; if the refresh
-raised, each is right or as it was. Right is what the rows give in plain
+After every refresh, each table it was asked for is right, with the types it
+should have, and so is the table of the rows that `kept` sets aside; if the
+refresh raised, each is right or as it was. Right is what the rows give in plain
 Python (`Timeline.want`), not in sverify. That is a fresh build, except where
 the source no longer has a row that a table was built from: a query source
 that drops old rows, or final time buckets (`sv.arrives_within`) in a
 `DeltaSink`, which keeps them. There the table keeps what it had.
+
+`_columns` has another world, an Iceberg table whose columns change.
 """
 
 from __future__ import annotations
@@ -779,17 +782,21 @@ def may_stop(
     table of final buckets, or a new job can't read the source version that the
     table's record names (F464). Final buckets in a sink that can't be read back
     stop it too where their rows would be replaced: the source was created again
-    or dropped a row, or a refresh of this job stopped part-way (`crashed`)."""
+    or dropped a row, its record can't say whether it did, or a refresh of this
+    job stopped part-way (`crashed`)."""
     if isinstance(e, PreconditionError):
         return any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
         return raced
     if world.sink_kind == "own":
-        if "hourly" not in asked or not world.has_final():
+        if "hourly" not in asked:
             return False
-        if isinstance(e, ValueError):
-            return "the sink must be rewritten" in str(e) and world.tables > 1
-        return isinstance(e, SinkKept) and (crashed or bool(world.expired))
+        if isinstance(e, SinkKept):  # a `ValueError` too
+            record = world.sink("hourly").contract()
+            unknown = not record.retention or record.retention["expired"] is None
+            return unknown or (world.has_final() and (crashed or bool(world.expired)))
+        must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
+        return must and world.has_final() and world.tables > 1
     return isinstance(e, SinkKept) and any(
         world.keeps(n)
         and (
