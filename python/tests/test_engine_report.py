@@ -12,7 +12,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import routes
+from sverify import report_json, routes
 from sverify.engine import checker_path
 
 SCHEMA = ibis.schema({"k": "int64", "i": "int64", "x": "float64"})
@@ -259,3 +259,25 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert option in m.open and option in m._any_value, m
     assert "ruling 295 W" in m.line(True), m.line(True)
+
+
+def test_a_shim_beside_an_average_doesnt_hide_its_tolerance() -> None:
+    """`MAX` of a double takes a shim for `NaN` on Polars, and the average holds only within the
+    plan's bound: the route has both, in its text and saved (#6427)."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "x": "float64"}, name="t")
+    r = sv.verify(t.group_by("name").aggregate(m=t.x.max(), a=t.x.mean()))
+    route = routes.choose(r, "polars")
+    assert route.cls == "shim" and route.shims, route
+    assert route.lenses is not None and route.lenses.floats == "plan", route
+    assert "doubles within the plan's bound" in str(route) and "NaN" in str(route), str(route)
+    back = report_json.route(report_json.route_json(route))
+    assert back.lenses is not None and back.lenses.floats == "plan", back
+
+
+def test_a_shim_alone_has_no_tolerance() -> None:
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "x": "float64"}, name="t")
+    route = routes.choose(sv.verify(t.group_by("name").aggregate(m=t.x.max())), "polars")
+    assert route.cls == "shim" and route.lenses is None, route
+    assert "doubles within" not in str(route), str(route)
