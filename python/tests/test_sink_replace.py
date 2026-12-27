@@ -108,26 +108,36 @@ def test_a_writer_between_a_replace_and_its_check_is_a_foreign_commit(
     """#5889: another writer appends a row after the replace's rows and before the commit
     that adds the CHECKs. That commit must not land on top of it, where it would record
     the contract of the replace's rows for a table that holds the foreign row too: the
-    refresh raises `ConcurrentWriteError`, and the next one computes the sink again."""
+    refresh raises `ConcurrentWriteError`, and the next one computes the sink again.
+
+    The native path writes the rows, and `_commit_replace` returns, before the CHECK commit
+    reloads the table: the foreign row comes in right there. The Arrow path has no such
+    reload, so the row comes in as the commit starts."""
     from deltalake.table import TableAlterer
 
     path = tmp_path / "out"
     write_deltalake(path, pa.table({"other": ["a", "b"]}))
     node = positive(StaticSource(ROWS, name="t")).write(DeltaSink(str(path)))
-    add = TableAlterer.add_constraint
+    foreign = pa.table({"id": pa.array([99], pa.int64()), "x": [1.0]})
+    add, commit = TableAlterer.add_constraint, DeltaSink._commit_replace
 
-    def after_another_writer(self, *args, **kwargs):
+    def after_the_replace_commit(self, *args, **kwargs):
+        out = commit(self, *args, **kwargs)
+        write_deltalake(path, foreign, mode="append")
+        return out
+
+    def as_the_check_commit_starts(self, *args, **kwargs):
         if "commit_properties" in kwargs:  # the sink's, not the scratch table's
-            write_deltalake(
-                path, pa.table({"id": pa.array([99], pa.int64()), "x": [1.0]}), mode="append"
-            )
+            write_deltalake(path, foreign, mode="append")
         return add(self, *args, **kwargs)
 
     with monkeypatch.context() as m, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if native:
             no_arrow(m)
-        m.setattr(TableAlterer, "add_constraint", after_another_writer)
+            m.setattr(DeltaSink, "_commit_replace", after_the_replace_commit)
+        else:
+            m.setattr(TableAlterer, "add_constraint", as_the_check_commit_starts)
         with pytest.raises(sverify.errors.ConcurrentWriteError):
             node.refresh(engine="duckdb")
     held = DeltaTable(str(path))
