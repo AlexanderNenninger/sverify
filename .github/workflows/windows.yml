@@ -35,7 +35,7 @@ jobs:
       - name: Install elan
         shell: pwsh
         run: |
-          curl.exe -sSfL -o elan-init.ps1 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.ps1
+          curl.exe -sSfL --retry 5 --retry-all-errors -o elan-init.ps1 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.ps1
           ./elan-init.ps1 -NoPrompt 1 -DefaultToolchain (Get-Content lean-toolchain)
           Remove-Item elan-init.ps1
           "$env:USERPROFILE\.elan\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8

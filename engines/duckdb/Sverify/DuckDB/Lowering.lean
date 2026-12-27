@@ -26,7 +26,7 @@ Its correctness (`Lowering.duckdb_exact`, `Rel.duckdb_shim_sound`) follows
 from the generic theorems of `engines/Sverify/Engines/Lowering.lean`. `duckdbOn.coverage`
 lists how each construct is lowered; the golden test
 `tests/lowering/duckdb.expected` records them (`substrait-check
---lowering-coverage`), so a change to the generator's output shows in review.
+--lowering-coverage-duckdb`), so a change to the generator's output shows in review.
 -/
 
 namespace Substrait
@@ -80,11 +80,6 @@ def Lowering.duckdbRenderings : List Rendering :=
 #guard Rendering.onNative Lowering.duckdbRenderings duckdbOn.coverage
 
 variable [Boxes.Ambient]
-/-- The DuckDB table, exported. `"on"` names the setting of
-`error_on_division_by_zero` it is for (`sverify_duckdb.dialect.TABLE`). -/
-def Lowering.duckdbTableJson : Lean.Json :=
-  Lean.Json.mkObj [("on", LoweringExport.tableJson duckdbOn), ("floor", LoweringExport.floorJson)]
-
 /-- The generated lowering to DuckDB under its default settings. -/
 def Lowering.duckdb : Lowering (Profile.duckdb {}) := duckdbOn
 

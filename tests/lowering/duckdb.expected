@@ -1,125 +1,125 @@
-error_on_division_by_zero=on	UnFn.not	native
-error_on_division_by_zero=on	UnFn.isNull	native
-error_on_division_by_zero=on	UnFn.neg	native
-error_on_division_by_zero=on	UnFn.itof	native
-error_on_division_by_zero=on	UnFn.fneg	native
-error_on_division_by_zero=on	UnFn.ffloor	native
-error_on_division_by_zero=on	UnFn.fceil	native
-error_on_division_by_zero=on	UnFn.fround	native
-error_on_division_by_zero=on	UnFn.froundEven	native
-error_on_division_by_zero=on	UnFn.froundTo	rendered: float_round_to (duckdb-round-digits-3)
-error_on_division_by_zero=on	UnFn.ftoi	hand-written schema: CAST(x AS BIGINT) of x truncated first (DuckDB's cast rounds half to even)
-error_on_division_by_zero=on	UnFn.narrow	native
-error_on_division_by_zero=on	UnFn.ftoiOrNull	hand-written schema: TRY_CAST(x AS BIGINT) of x truncated first (DuckDB's cast rounds half to even)
-error_on_division_by_zero=on	UnFn.narrowOrNull	native
-error_on_division_by_zero=on	UnFn.wrap	native
-error_on_division_by_zero=on	UnFn.itos	native
-error_on_division_by_zero=on	UnFn.dtext	native
-error_on_division_by_zero=on	UnFn.dtextFull	hand-written schema: dtext of the decimal widened by one digit
-error_on_division_by_zero=on	UnFn.dwiden	native
-error_on_division_by_zero=on	UnFn.widen	native
-error_on_division_by_zero=on	UnFn.atUtc	native
-error_on_division_by_zero=on	UnFn.upper	native
-error_on_division_by_zero=on	UnFn.lower	native
-error_on_division_by_zero=on	UnFn.length	native
-error_on_division_by_zero=on	UnFn.reverse	native
-error_on_division_by_zero=on	UnFn.ascii	native
-error_on_division_by_zero=on	UnFn.replace	native
-error_on_division_by_zero=on	UnFn.regexMatch	native
-error_on_division_by_zero=on	UnFn.regexExtract	native
-error_on_division_by_zero=on	UnFn.regexReplace	native
-error_on_division_by_zero=on	UnFn.md5	native
-error_on_division_by_zero=on	UnFn.sha256	native
-error_on_division_by_zero=on	UnFn.datePart	native
-error_on_division_by_zero=on	UnFn.dateTrunc	native
-error_on_division_by_zero=on	UnFn.toDate	native
-error_on_division_by_zero=on	UnFn.dayPart	native
-error_on_division_by_zero=on	UnFn.dayTrunc	native
-error_on_division_by_zero=on	UnFn.addMonths	native
-error_on_division_by_zero=on	UnFn.timeOfDay	native
-error_on_division_by_zero=on	UnFn.asTime	native
-error_on_division_by_zero=on	UnFn.dateTime	native
-error_on_division_by_zero=on	UnFn.epochUs	native
-error_on_division_by_zero=on	UnFn.strftime	rendered: strftime (duckdb-temporal-renderings)
-error_on_division_by_zero=on	UnFn.bucket	rendered: date_bin (duckdb-temporal-renderings)
-error_on_division_by_zero=on	UnFn.fmath .sqrt	hand-written schema: CASE WHEN #0 < lo(sqrt) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .exp	fmath(#0)
-error_on_division_by_zero=on	UnFn.fmath .ln	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .log10	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .log2	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .sin	hand-written schema: CASE WHEN (#0 < lo(sin) OR (hi(sin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .cos	hand-written schema: CASE WHEN (#0 < lo(cos) OR (hi(cos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .tan	hand-written schema: CASE WHEN (#0 < lo(tan) OR (hi(tan) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .asin	hand-written schema: CASE WHEN (#0 < lo(asin) OR (hi(asin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .acos	hand-written schema: CASE WHEN (#0 < lo(acos) OR (hi(acos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
-error_on_division_by_zero=on	UnFn.fmath .atan	fmath(#0)
-error_on_division_by_zero=on	UnFn.decimal	native
-error_on_division_by_zero=on	UnFn.dkind	native
-error_on_division_by_zero=on	UnFn.dround	native
-error_on_division_by_zero=on	UnFn.dtrunc	hand-built entry: Substrait.Lowering.dtruncEntry
-error_on_division_by_zero=on	UnFn.ftod	native
-error_on_division_by_zero=on	UnFn.dtof	rendered: decimal_to_float (duckdb-decimal-to-double)
-error_on_division_by_zero=on	UnFn.structField	native
-error_on_division_by_zero=on	UnFn.listElement	native
-error_on_division_by_zero=on	UnFn.cardinality	native
-error_on_division_by_zero=on	UnFn.raise	native
-error_on_division_by_zero=on	UnFn.fit .silent .i8	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 128), 256), 256), 256), 128) ELSE #0 END
-error_on_division_by_zero=on	UnFn.fit .silent .i16	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 32768), 65536), 65536), 65536), 32768) ELSE #0 END
-error_on_division_by_zero=on	UnFn.fit .silent .i32	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 2147483648), 4294967296), 4294967296), 4294967296), 2147483648) ELSE #0 END
-error_on_division_by_zero=on	UnFn.fit .silent .i64	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 9223372036854775808), 18446744073709551616), 18446744073709551616), 18446744073709551616), 9223372036854775808) ELSE #0 END
-error_on_division_by_zero=on	UnFn.fit .saturate .i8	CASE WHEN #0 < -128 THEN -128 ELSE CASE WHEN 127 < #0 THEN 127 ELSE #0 END END
-error_on_division_by_zero=on	UnFn.fit .saturate .i16	CASE WHEN #0 < -32768 THEN -32768 ELSE CASE WHEN 32767 < #0 THEN 32767 ELSE #0 END END
-error_on_division_by_zero=on	UnFn.fit .saturate .i32	CASE WHEN #0 < -2147483648 THEN -2147483648 ELSE CASE WHEN 2147483647 < #0 THEN 2147483647 ELSE #0 END END
-error_on_division_by_zero=on	UnFn.fit .saturate .i64	CASE WHEN 9223372036854775807 < #0 THEN 9223372036854775807 ELSE CASE WHEN #0 < -9223372036854775808 THEN -9223372036854775808 ELSE #0 END END
-error_on_division_by_zero=on	UnFn.isNum	native
-error_on_division_by_zero=on	UnFn.bbox	native
-error_on_division_by_zero=on	UnFn.flatten	native
-error_on_division_by_zero=on	UnFn.approx	native
-error_on_division_by_zero=on	BinFn.add	native
-error_on_division_by_zero=on	BinFn.sub	native
-error_on_division_by_zero=on	BinFn.mul	native
-error_on_division_by_zero=on	BinFn.eq	rendered: decimal_compare (duckdb-decimal-compare-scale)
-error_on_division_by_zero=on	BinFn.lt	rendered: decimal_compare (duckdb-decimal-compare-scale)
-error_on_division_by_zero=on	BinFn.and	native
-error_on_division_by_zero=on	BinFn.or	native
-error_on_division_by_zero=on	BinFn.fadd	hand-written schema: CASE WHEN ((#0 = 'inf' AND #1 = '-inf') OR (#0 = '-inf' AND #1 = 'inf')) THEN error('domain error', #1) ELSE fadd(#0, #1) END
-error_on_division_by_zero=on	BinFn.fsub	hand-written schema: CASE WHEN ((#0 = 'inf' AND #1 = 'inf') OR (#0 = '-inf' AND #1 = '-inf')) THEN error('domain error', #1) ELSE fsub(#0, #1) END
-error_on_division_by_zero=on	BinFn.fmul	hand-written schema: CASE WHEN ((#0 = 0 AND (#1 = 'inf' OR #1 = '-inf')) OR ((#0 = 'inf' OR #0 = '-inf') AND #1 = 0)) THEN error('domain error', #1) ELSE fmul(#0, #1) END
-error_on_division_by_zero=on	BinFn.fdiv	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 = 'inf' OR #1 = '-inf')) THEN error('domain error', #1) ELSE fdiv(#0, #1) END END
-error_on_division_by_zero=on	BinFn.fdivIeee	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 = 'inf' OR #1 = '-inf')) THEN error('domain error', #1) ELSE fdivIeee(#0, #1) END END
-error_on_division_by_zero=on	BinFn.fmod	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND NOT (#1 = 'nan')) THEN error('domain error', #1) ELSE fmod(#0, #1) END END
-error_on_division_by_zero=on	BinFn.idiv	CASE WHEN (#0 IS NOT NULL AND #0 IS NULL) THEN error('division by zero', #1) ELSE idiv(#0, #1) END
-error_on_division_by_zero=on	BinFn.imod	hand-written schema: CASE WHEN ((#0 IS NOT NULL OR #0 IS NOT NULL) AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN (#1 = -1 AND #0 IS NOT NULL) THEN 0 ELSE imod(#0, #1) END END
-error_on_division_by_zero=on	BinFn.ipow	native
-error_on_division_by_zero=on	BinFn.fpow	hand-written schema: CASE WHEN ((('-inf' < #0 AND #0 < 0) AND (('-inf' < #1 AND #1 < 'inf') AND NOT (ffloor(#1) = #1))) OR (#0 = '-inf' AND (('-inf' < #1 AND #1 < 'inf') AND NOT (ffloor(#1) = #1)))) THEN error('domain error', #1) ELSE fpow(#0, #1) END
-error_on_division_by_zero=on	BinFn.concat	native
-error_on_division_by_zero=on	BinFn.strpos	native
-error_on_division_by_zero=on	BinFn.startsWith	native
-error_on_division_by_zero=on	BinFn.endsWith	native
-error_on_division_by_zero=on	BinFn.like	rendered: like_pattern (duckdb-string-match-case)
-error_on_division_by_zero=on	BinFn.substr	rendered: substring (duckdb-R13)
-error_on_division_by_zero=on	BinFn.trim	native
-error_on_division_by_zero=on	BinFn.strRepeat	native
-error_on_division_by_zero=on	BinFn.ilike	native
-error_on_division_by_zero=on	BinFn.levenshtein	native
-error_on_division_by_zero=on	BinFn.dateAdd	native
-error_on_division_by_zero=on	BinFn.dateDiff	native
-error_on_division_by_zero=on	BinFn.fatan2	hand-written schema: CASE WHEN (#0 = 0 AND NOT (0 < #1)) THEN error('domain error', #1) ELSE fatan2(#0, #1) END
-error_on_division_by_zero=on	BinFn.flogb	native
-error_on_division_by_zero=on	BinFn.bit .and	bit(#0, #1)
-error_on_division_by_zero=on	BinFn.bit .or	bit(#0, #1)
-error_on_division_by_zero=on	BinFn.bit .xor	bit(#0, #1)
-error_on_division_by_zero=on	BinFn.bit .shl	hand-written schema: shl: error outside 0-63, else wrap64(#0 * 2^#1)
-error_on_division_by_zero=on	BinFn.bit .shr	hand-written schema: CASE WHEN (#0 IS NOT NULL AND (#1 < 0 OR NOT (#1 < 64))) THEN error('domain error', #1) ELSE bit(#0, #1) END
-error_on_division_by_zero=on	BinFn.dadd	native
-error_on_division_by_zero=on	BinFn.dsub	native
-error_on_division_by_zero=on	BinFn.dmul	rendered: decimal_arith (duckdb-decimal-arith)
-error_on_division_by_zero=on	BinFn.ddiv	rendered: decimal_div (duckdb-decimal-div-rendering)
-error_on_division_by_zero=on	BinFn.dmod	native
-error_on_division_by_zero=on	BinFn.splitFirst	hand-written schema: split_first: #0 for an empty #1, else split_part(#0, #1, 1)
-error_on_division_by_zero=on	BinFn.pair	rendered: pair (duckdb-list-value-null)
-error_on_division_by_zero=on	BinFn.greatest	native
-error_on_division_by_zero=on	BinFn.least	native
-error_on_division_by_zero=on	BinFn.bbox2	native
-error_on_division_by_zero=on	BinFn.listFn	rendered: list_fn (duckdb-list-contains-null, duckdb-list-position-32-bits)
+UnFn.not	native
+UnFn.isNull	native
+UnFn.neg	native
+UnFn.itof	native
+UnFn.fneg	native
+UnFn.ffloor	native
+UnFn.fceil	native
+UnFn.fround	native
+UnFn.froundEven	native
+UnFn.froundTo	rendered: float_round_to (duckdb-round-digits-3)
+UnFn.ftoi	hand-written schema: CAST(x AS BIGINT) of x truncated first (DuckDB's cast rounds half to even)
+UnFn.narrow	native
+UnFn.ftoiOrNull	hand-written schema: TRY_CAST(x AS BIGINT) of x truncated first (DuckDB's cast rounds half to even)
+UnFn.narrowOrNull	native
+UnFn.wrap	native
+UnFn.itos	native
+UnFn.dtext	native
+UnFn.dtextFull	hand-written schema: dtext of the decimal widened by one digit
+UnFn.dwiden	native
+UnFn.widen	native
+UnFn.atUtc	native
+UnFn.upper	native
+UnFn.lower	native
+UnFn.length	native
+UnFn.reverse	native
+UnFn.ascii	native
+UnFn.replace	native
+UnFn.regexMatch	native
+UnFn.regexExtract	native
+UnFn.regexReplace	native
+UnFn.md5	native
+UnFn.sha256	native
+UnFn.datePart	native
+UnFn.dateTrunc	native
+UnFn.toDate	native
+UnFn.dayPart	native
+UnFn.dayTrunc	native
+UnFn.addMonths	native
+UnFn.timeOfDay	native
+UnFn.asTime	native
+UnFn.dateTime	native
+UnFn.epochUs	native
+UnFn.strftime	rendered: strftime (duckdb-temporal-renderings)
+UnFn.bucket	rendered: date_bin (duckdb-temporal-renderings)
+UnFn.fmath .sqrt	hand-written schema: CASE WHEN #0 < lo(sqrt) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .exp	fmath(#0)
+UnFn.fmath .ln	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .log10	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .log2	CASE WHEN (#0 = 0 OR #0 < 0) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .sin	hand-written schema: CASE WHEN (#0 < lo(sin) OR (hi(sin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .cos	hand-written schema: CASE WHEN (#0 < lo(cos) OR (hi(cos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .tan	hand-written schema: CASE WHEN (#0 < lo(tan) OR (hi(tan) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .asin	hand-written schema: CASE WHEN (#0 < lo(asin) OR (hi(asin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .acos	hand-written schema: CASE WHEN (#0 < lo(acos) OR (hi(acos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END
+UnFn.fmath .atan	fmath(#0)
+UnFn.decimal	native
+UnFn.dkind	native
+UnFn.dround	native
+UnFn.dtrunc	hand-built entry: Substrait.Lowering.dtruncEntry
+UnFn.ftod	native
+UnFn.dtof	rendered: decimal_to_float (duckdb-decimal-to-double)
+UnFn.structField	native
+UnFn.listElement	native
+UnFn.cardinality	native
+UnFn.raise	native
+UnFn.fit .silent .i8	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 128), 256), 256), 256), 128) ELSE #0 END
+UnFn.fit .silent .i16	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 32768), 65536), 65536), 65536), 32768) ELSE #0 END
+UnFn.fit .silent .i32	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 2147483648), 4294967296), 4294967296), 4294967296), 2147483648) ELSE #0 END
+UnFn.fit .silent .i64	hand-written schema: CASE WHEN #0 IS NOT NULL THEN dsub(imod(dadd(imod(dadd(#0, 9223372036854775808), 18446744073709551616), 18446744073709551616), 18446744073709551616), 9223372036854775808) ELSE #0 END
+UnFn.fit .saturate .i8	CASE WHEN #0 < -128 THEN -128 ELSE CASE WHEN 127 < #0 THEN 127 ELSE #0 END END
+UnFn.fit .saturate .i16	CASE WHEN #0 < -32768 THEN -32768 ELSE CASE WHEN 32767 < #0 THEN 32767 ELSE #0 END END
+UnFn.fit .saturate .i32	CASE WHEN #0 < -2147483648 THEN -2147483648 ELSE CASE WHEN 2147483647 < #0 THEN 2147483647 ELSE #0 END END
+UnFn.fit .saturate .i64	CASE WHEN 9223372036854775807 < #0 THEN 9223372036854775807 ELSE CASE WHEN #0 < -9223372036854775808 THEN -9223372036854775808 ELSE #0 END END
+UnFn.isNum	native
+UnFn.bbox	native
+UnFn.flatten	native
+UnFn.approx	native
+BinFn.add	native
+BinFn.sub	native
+BinFn.mul	native
+BinFn.eq	rendered: decimal_compare (duckdb-decimal-compare-scale)
+BinFn.lt	rendered: decimal_compare (duckdb-decimal-compare-scale)
+BinFn.and	native
+BinFn.or	native
+BinFn.fadd	hand-written schema: CASE WHEN ((#0 = 'inf' AND #1 = '-inf') OR (#0 = '-inf' AND #1 = 'inf')) THEN error('domain error', #1) ELSE fadd(#0, #1) END
+BinFn.fsub	hand-written schema: CASE WHEN ((#0 = 'inf' AND #1 = 'inf') OR (#0 = '-inf' AND #1 = '-inf')) THEN error('domain error', #1) ELSE fsub(#0, #1) END
+BinFn.fmul	hand-written schema: CASE WHEN ((#0 = 0 AND (#1 = 'inf' OR #1 = '-inf')) OR ((#0 = 'inf' OR #0 = '-inf') AND #1 = 0)) THEN error('domain error', #1) ELSE fmul(#0, #1) END
+BinFn.fdiv	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 = 'inf' OR #1 = '-inf')) THEN error('domain error', #1) ELSE fdiv(#0, #1) END END
+BinFn.fdivIeee	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 = 'inf' OR #1 = '-inf')) THEN error('domain error', #1) ELSE fdivIeee(#0, #1) END END
+BinFn.fmod	hand-written schema: CASE WHEN (#0 IS NOT NULL AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND NOT (#1 = 'nan')) THEN error('domain error', #1) ELSE fmod(#0, #1) END END
+BinFn.idiv	CASE WHEN (#0 IS NOT NULL AND #0 IS NULL) THEN error('division by zero', #1) ELSE idiv(#0, #1) END
+BinFn.imod	hand-written schema: CASE WHEN ((#0 IS NOT NULL OR #0 IS NOT NULL) AND #1 = 0) THEN error('division by zero', #1) ELSE CASE WHEN (#1 = -1 AND #0 IS NOT NULL) THEN 0 ELSE imod(#0, #1) END END
+BinFn.ipow	native
+BinFn.fpow	hand-written schema: CASE WHEN ((('-inf' < #0 AND #0 < 0) AND (('-inf' < #1 AND #1 < 'inf') AND NOT (ffloor(#1) = #1))) OR (#0 = '-inf' AND (('-inf' < #1 AND #1 < 'inf') AND NOT (ffloor(#1) = #1)))) THEN error('domain error', #1) ELSE fpow(#0, #1) END
+BinFn.concat	native
+BinFn.strpos	native
+BinFn.startsWith	native
+BinFn.endsWith	native
+BinFn.like	rendered: like_pattern (duckdb-string-match-case)
+BinFn.substr	rendered: substring (duckdb-R13)
+BinFn.trim	native
+BinFn.strRepeat	native
+BinFn.ilike	native
+BinFn.levenshtein	native
+BinFn.dateAdd	native
+BinFn.dateDiff	native
+BinFn.fatan2	hand-written schema: CASE WHEN (#0 = 0 AND NOT (0 < #1)) THEN error('domain error', #1) ELSE fatan2(#0, #1) END
+BinFn.flogb	native
+BinFn.bit .and	bit(#0, #1)
+BinFn.bit .or	bit(#0, #1)
+BinFn.bit .xor	bit(#0, #1)
+BinFn.bit .shl	hand-written schema: shl: error outside 0-63, else wrap64(#0 * 2^#1)
+BinFn.bit .shr	hand-written schema: CASE WHEN (#0 IS NOT NULL AND (#1 < 0 OR NOT (#1 < 64))) THEN error('domain error', #1) ELSE bit(#0, #1) END
+BinFn.dadd	native
+BinFn.dsub	native
+BinFn.dmul	rendered: decimal_arith (duckdb-decimal-arith)
+BinFn.ddiv	rendered: decimal_div (duckdb-decimal-div-rendering)
+BinFn.dmod	native
+BinFn.splitFirst	hand-written schema: split_first: #0 for an empty #1, else split_part(#0, #1, 1)
+BinFn.pair	rendered: pair (duckdb-list-value-null)
+BinFn.greatest	native
+BinFn.least	native
+BinFn.bbox2	native
+BinFn.listFn	rendered: list_fn (duckdb-list-contains-null)
 [exit 0]
