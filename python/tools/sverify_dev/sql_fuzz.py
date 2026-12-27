@@ -851,8 +851,20 @@ Result = tuple[list[tuple[str, str]], list[tuple[str, ...]]]
 def result(tab: pa.Table) -> Result:
     """The columns, by name and kind, and the rows as text."""
     cols = [(f.name.lower(), kind_of(f.type)) for f in tab.schema]
-    values = [tab.column(i).to_pylist() for i in range(tab.num_columns)]
+    values = [listed(tab.column(i)) for i in range(tab.num_columns)]
     return cols, [tuple(map(shown, row)) for row in zip(*values, strict=True)]
+
+
+def listed(column: pa.ChunkedArray) -> list[Any]:
+    """The values; a date or timestamp past Python's years as its number."""
+    try:
+        return column.to_pylist()
+    except (OverflowError, ValueError):
+        if pa.types.is_timestamp(column.type):
+            column = column.cast(pa.timestamp("us", column.type.tz), safe=False)
+        return column.cast(
+            pa.int32() if pa.types.is_date32(column.type) else pa.int64()
+        ).to_pylist()
 
 
 def shown(x: Any) -> str:
@@ -1104,15 +1116,21 @@ def search(
         if kind in FINE or (kind == "stops" and cause(detail) in causes):
             continue
         causes.add(cause(detail))
+        # DuckDB's fatal errors end every connection of the process, sverify's own too.
+        fatal = "FatalException" in detail or "InternalException" in detail
         began = time.monotonic()
-        least = shrink(
-            query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+        least = (
+            query
+            if fatal
+            else shrink(
+                query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+            )
         )
         spare -= time.monotonic() - began
         f = {
             "oracle": kind,
             "sql": renamed(least),
-            "detail": databases.outcome(least, data)[1] or detail,
+            "detail": (not fatal and databases.outcome(least, data)[1]) or detail,
             "query": query,
             "data": data,
             "table": table.record(),
@@ -1121,6 +1139,8 @@ def search(
         if (f["sql"], kind) not in found:
             print(json.dumps(f), flush=True)
         found.setdefault((f["sql"], kind), f)
+        if fatal:
+            break
     if sparse := too_few(counts):
         f = {"oracle": "sparse", "sql": "every query", "detail": sparse, "seed": seed}
         found[f["sql"], "sparse"] = f

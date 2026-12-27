@@ -63,7 +63,8 @@ KINDS: tuple[Kind, ...] = (
     _integer("SMALLINT", 16, weight=6),
     _integer("INTEGER", 32, weight=6),
     _integer("BIGINT", 64),
-    _integer("HUGEINT", 128, weight=2),
+    # DuckDB writes a HUGEINT to Arrow as a DECIMAL(38, 0) and crashes on reading one of 39 digits.
+    _integer("HUGEINT", 127, weight=2),
     Kind("FLOAT", "f", _REALS, (*_ODD_REALS, "3.4e38"), 10),
     Kind("DOUBLE", "r", _REALS, (*_ODD_REALS, "1.7e308"), 6),
     Kind("DECIMAL(4, 1)", "m", ("0.0", "0.5", "1.5", "-2.5"), ("999.9", "-999.9")),

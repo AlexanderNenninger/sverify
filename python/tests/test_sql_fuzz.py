@@ -6,6 +6,7 @@ import re
 from collections import Counter
 
 import duckdb
+import pyarrow as pa
 import pytest
 import sqlglot.expressions as sge
 
@@ -220,3 +221,8 @@ def test_a_difference_the_report_lists_is_no_finding():
     listed = fuzz.Databases(table)
     assert listed.outcome("SELECT k FROM z WHERE l > [1]", 0) == ("listed", "list_null_order")
     assert listed.outcome("SELECT k FROM z WHERE l < [1]", 0) == ("right", "")
+
+
+def test_a_date_past_pythons_years_is_compared_as_its_number():
+    table = pa.table({"d": pa.array([0, 2**30], pa.int32()).cast(pa.date32())})
+    assert fuzz.result(table)[1] == [("0",), (str(2**30),)]
