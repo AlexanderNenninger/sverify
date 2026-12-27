@@ -551,18 +551,27 @@ class Sink:
         return self._kept
 
     def _version(self) -> int | None:
-        """The sink's version, for the refresh report."""
+        """The version that a refresh made or found, for its report."""
         return None
 
-    def _own_version(self, contract: Contract) -> int:
-        """The version of the stored table to read beside the sources that
-        `contract` names, which this refresh has committed or found (#5927).
-        Another job may have brought the table to other versions of them since:
-        then a node that reads it and one that reads a source see two states."""
-        reader = self._source()
+    def _without_foreign(self, reader: Any, latest: int) -> int:
+        """`latest`, or the version this refresh made or found where a writer other than
+        sverify has changed rows since (#6272). Default: `latest`, as a sink that keeps no
+        versions has no other."""
+        return latest
+
+    def _version_to_read(self, reader: Any, contract: Contract, beside_sources: bool) -> int:
+        """The version of the stored table, which `reader` opens, for a node to read after
+        this refresh has committed or found the state `contract`. With `beside_sources`,
+        the node reads it beside the sources that `contract` names (#5927). Another job may
+        have brought the table to other versions of them since: then the two show two
+        states."""
         version = reader.latest()
         if self._view is None or isinstance(reader, _Kept):
             return version  # the rows this process wrote
+        version = self._without_foreign(reader, version)
+        if not beside_sources:
+            return version
         try:
             now = self.contract(version)
         except ValueError:  # a sink that keeps no history
@@ -859,8 +868,13 @@ class Sink:
         wrote or read. Where two computations of a state can differ, or two
         engines made them, only the same commit has the same rows (#5896,
         #5972). A sink that alone holds retired rows and can't be read back
-        can't be replaced, so there the state is enough, as in `_takes`."""
+        can't be replaced, so there the state is enough, as in `_takes`. A source
+        table dropped and created again has the same versions with other rows, so
+        its id is compared too (#5731)."""
         if done is None or known is None or _state_key(done) != _state_key(known):
+            return False
+        ids = known.table_ids or {}
+        if any(ids.get(t, i) != i for t, i in (done.table_ids or {}).items()):
             return False
         if self.keeps_retired and not self._reads_back():
             return True
@@ -1088,6 +1102,9 @@ class _TableSink[T](Sink, ABC):
         table format's own conflict check then covers every commit since the
         read. An epoch's value can come back (another plan's commit at the
         same epoch, #964), so comparing it alone lets a stale write through."""
+        self._made: tuple[int | None, str | None] = (None, None)
+        """The version that the last commit read (None: there was no table), and the
+        commit's id (None: it skipped)."""
 
     # -- what a table format implements --------------------------------------
 
@@ -1209,6 +1226,36 @@ class _TableSink[T](Sink, ABC):
             "refresh writes the whole table, or skips the state the other writer committed."
         )
 
+    @abstractmethod
+    def _version_of(self, table: T) -> int:
+        """The version `table` was opened at."""
+
+    @abstractmethod
+    def _since(self, reader: Any, latest: int, own: str | int) -> tuple[int | None, bool]:
+        """The version of the commit `own` (its id or its version), or None where the log up
+        to version `latest` doesn't have it, and whether a commit after it that isn't
+        sverify's may have changed rows."""
+
+    def _version(self) -> int | None:
+        # A skipped write found the table that `contract()` has just read.
+        table = self._open() if self._read_table is None else self._read_table
+        return None if table is None else self._version_of(table)
+
+    def _without_foreign(self, reader: Any, latest: int) -> int:
+        found, drawn = self._made
+        if found is not None and latest == found + (drawn is not None):
+            return latest  # a commit lands only on the version it read, so this is its own
+        own, changed = self._since(reader, latest, drawn or found or 0)
+        if own is not None and not changed:
+            return latest
+        if own is None or not _readable(reader, own):
+            raise ConcurrentWriteError(
+                f"{self.location}: another writer changed the stored node {self.name} during "
+                "this refresh, and the version that the refresh left can't be read any more. No "
+                f"node that reads {self.name} was written; call refresh() again"
+            )
+        return own
+
     def _version_after(self, table: T) -> int | None:
         """The sink's version after a write through `table`. Default: read
         again (`_version`)."""
@@ -1236,6 +1283,7 @@ class _TableSink[T](Sink, ABC):
         table, self._read_table = self._read_table, None
         if table is None:
             table = self._open()
+        self._made = None if table is None else self._version_of(table), self._drawn
         created = table is None
         if table is None:
             if read not in (None, _UNREAD):
@@ -1262,6 +1310,8 @@ class _TableSink[T](Sink, ABC):
 
     def _commit(self) -> SinkWrite:
         out = super()._commit()
+        if out.mode == "skipped":
+            self._made = out.version, None
         if out.mode == "skipped" or self.compact_every is None:
             return out
         self._writes = self._counted() or 0
@@ -1275,6 +1325,17 @@ class _TableSink[T](Sink, ABC):
                     stacklevel=2,
                 )
         return out
+
+
+def _readable(reader: Any, version: int) -> bool:
+    """Whether the table can still be read at `version`."""
+    try:
+        native = reader._native(version)
+        if native is None:
+            return reader.snapshot(version) is not None
+        return native.scan.readable() and native.scan._found_lost() is None
+    except Exception:  # noqa: BLE001 - whatever stops the read stops a node's read too
+        return False
 
 
 def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
@@ -1680,6 +1741,7 @@ class _FnSink(Sink):
         since = view.changes_since(held[1]) if held and held[0] is view else None
         same = since is not None and not since.num_rows
         if not same:
+            self._handed = None  # if `fn` raises, it may hold these rows or the last ones
             self.fn(change.table)
         self._handed = view, view.serial
         return SinkWrite(

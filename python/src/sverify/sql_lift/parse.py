@@ -39,6 +39,7 @@ from sverify.sql_lift.surface import (
     _sql,
     context_column,
     full_name,
+    named_schema,
 )
 from sverify.sql_lift.toolkit import (
     _AGGREGATES,
@@ -51,6 +52,8 @@ from sverify.sql_lift.toolkit import (
 from sverify.sql_lift.windows import WRITTEN_KEYS, grouping_keys
 
 if TYPE_CHECKING:
+    from sqlglot.schema import MappingSchema
+
     from sverify.sql_lift.surface import Surface
     from sverify.sql_lift.toolkit import Column
 
@@ -496,10 +499,10 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree, query)
     _check_rejected(s, tree, schemas)
-    catalog: dict[str, object] = {
-        name: {col: _sql_type(s, t) for col, t in schema.items()}
-        for name, schema in schemas.items()
-    }
+    catalog = named_schema(
+        {n: {col: _sql_type(s, t) for col, t in schema.items()} for n, schema in schemas.items()},
+        s.read,
+    )
     _keep_case(tree)
     _name_unnest_columns(tree)
     for c in tree.find_all(sge.Coalesce):
@@ -534,7 +537,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     return tree
 
 
-def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> None:
+def _check_star_lists(tree: sge.Expr, catalog: MappingSchema, read: str) -> None:
     """Refuse a name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is
     no column of the star: `qualify` passes over it, so a misspelt name left the column in
     the output (#5408). The star's columns are those `qualify` expands it to,
@@ -637,6 +640,10 @@ def _one_spelling(tree: sge.Expr) -> None:
                 part.set("quoted", sge.SAFE_IDENTIFIER_RE.match(part.name) is None)
 
 
+#: The column whose name's case a USING key's output has, on its `COALESCE`.
+_NAMED_BY = "sverify_named_by"
+
+
 def _own_keys(s: Surface, tree: sge.Expr) -> None:
     """Mark the key of USING and NATURAL joins, which `qualify` writes as the
     `COALESCE` of every joined source's `k`, with the arguments the engines
@@ -644,7 +651,8 @@ def _own_keys(s: Surface, tree: sge.Expr) -> None:
     RIGHT one takes the right column, and a FULL one gives the COALESCE of the
     key so far and the right column; after a FULL join DuckDB keeps every
     source's (`Surface.full_key_of_all`). The values are those of the whole
-    COALESCE; the type is not where the columns' types differ (#4351)."""
+    COALESCE; the type is not where the columns' types differ (#4351). The key's
+    first column gives the output its name's case (`_NAMED_BY`)."""
     for c in tree.find_all(sge.Coalesce):
         columns = [c.this, *c.expressions]
         if (
@@ -661,6 +669,7 @@ def _own_keys(s: Surface, tree: sge.Expr) -> None:
                 key, full = [i], False
             elif side == "FULL":
                 key, full = [*key, i], True
+        c.meta[_NAMED_BY] = columns[key[0]]
         if not (full and s.full_key_of_all):
             c.meta[USING_KEY] = key
 
@@ -680,7 +689,7 @@ def _sides(node: sge.Expr, table: str) -> dict[str, str]:
     return {}
 
 
-def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
+def _decorrelate(tree: sge.Expression, catalog: MappingSchema, read: str) -> None:
     """Rewrite each correlated scalar subquery as a left join with its
     aggregates grouped by the correlated keys (#3119):
 
@@ -732,11 +741,12 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
         run at most once: it was a quarter of each such lift's time."""
         nonlocal annotated
         src = sources.get(c.table)
-        cols = catalog.get(src.name) if isinstance(src, sge.Table) else None
-        if isinstance(cols, Mapping) and isinstance(t := cols.get(c.name), str):
-            return sge.DataType.build(t, dialect=read)
+        if isinstance(src, sge.Table):
+            t = catalog.get_column_type(src, c)
+            if not t.is_type(sge.DType.UNKNOWN):
+                return t
         if not annotated:
-            annotate_types(tree, schema=dict(catalog), dialect=read)
+            annotate_types(tree, schema=catalog, dialect=read)
             annotated = True
         return c.type
 
@@ -884,7 +894,10 @@ def _shown_name(e: sge.Expression, scope: list[Column]) -> str | None:
     shown = None
     if isinstance(e, sge.Alias) and (written := e.args["alias"].meta.get("shown")) is not None:
         shown = written
-    elif isinstance(col := e.unalias(), sge.Column) and len(found := _find(col, scope)) == 1:
+    elif (
+        isinstance(col := e.unalias().meta.get(_NAMED_BY, e.unalias()), sge.Column)
+        and len(found := _find(col, scope)) == 1
+    ):
         shown = scope[found[0]].shown
     return shown if shown is not None and _normalized(shown) == e.alias_or_name else None
 
@@ -1007,7 +1020,8 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
         if key is None:
             return
         node.meta[INPUT] = True
-        if not qualified and key == node.name:
+        # `qualify` parses the name of a table without an alias (SG-20).
+        if not qualified and key == node.name and sge.SAFE_IDENTIFIER_RE.match(key):
             return
         alias = node.args.get("alias") or sge.TableAlias(this=sge.to_identifier(node.name))
         node.set("catalog", None)

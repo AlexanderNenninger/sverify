@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import pyarrow as pa
@@ -131,9 +131,16 @@ def _key(row: Mapping[str, Any]) -> str:
     return json.dumps([_canon(v) for v in row.values()], default=str, sort_keys=True)
 
 
+def _nanoseconds(v: timedelta) -> str:
+    """A duration's nanoseconds, also of a pandas `Timedelta`, as Arrow gives some."""
+    return str(v // timedelta(microseconds=1) * 1000 + getattr(v, "nanoseconds", 0))
+
+
 def _canon(v: Any) -> Any:
     if isinstance(v, float):
         return "NaN" if v != v else v + 0.0
+    if isinstance(v, timedelta):
+        return _nanoseconds(v)
     if isinstance(v, dict):
         return {k: _canon(x) for k, x in v.items()}
     if isinstance(v, list | tuple):
@@ -768,28 +775,47 @@ def _enc(v: Any) -> Any:
         return {_TAG: "double", "value": "NaN"}
     if isinstance(v, float) and v in (float("inf"), float("-inf")):
         return {_TAG: "double", "value": "Infinity" if v > 0 else "-Infinity"}
+    if isinstance(v, timedelta):
+        return {_TAG: "duration", "value": _nanoseconds(v)}
+    if isinstance(v, tuple):  # a map's entry
+        return {_TAG: "tuple", "value": [_enc(x) for x in v]}
     if isinstance(v, list):
         return [_enc(x) for x in v]
     if isinstance(v, dict):
-        return {k: _enc(x) for k, x in v.items()}
+        out = {k: _enc(x) for k, x in v.items()}
+        return {_TAG: "dict", "value": out} if _TAG in out else out
     return cursor_json(v)
 
 
 def _dec(v: Any) -> Any:
-    if isinstance(v, dict) and v.get(_TAG) == "double":
-        return float(v["value"])
     if isinstance(v, list):
         return [_dec(x) for x in v]
-    if isinstance(v, dict) and _TAG not in v:
+    if not isinstance(v, dict):
+        return v
+    if _TAG not in v:
         return {k: _dec(x) for k, x in v.items()}
+    kind, value = v[_TAG], v["value"]
+    if kind == "dict":
+        return {k: _dec(x) for k, x in value.items()}
+    if kind == "tuple":
+        return tuple(_dec(x) for x in value)
+    if kind == "double":
+        return float(value)
+    if kind == "duration":
+        us, ns = divmod(int(value), 1000)
+        if ns == 0:
+            return timedelta(microseconds=us)
+        import pandas as pd
+
+        return pd.Timedelta(int(value), "ns")
     return cursor_value(v)
 
 
 def encode_row(row: Mapping[str, Any]) -> str:
     """A row as the quarantine table's `row`: JSON, with the tagged encoding
     of the sink record's cursors for datetimes, dates, times, decimals and
-    bytes (`{"$cursor": "date", "value": "2026-11-05"}`), and NaN and the
-    infinities tagged "double"."""
+    bytes (`{"$cursor": "date", "value": "2026-11-05"}`), NaN and the
+    infinities tagged "double", and a duration's nanoseconds "duration"."""
     return json.dumps({k: _enc(v) for k, v in row.items()})
 
 
