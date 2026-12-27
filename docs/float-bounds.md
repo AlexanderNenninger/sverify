@@ -610,7 +610,9 @@ ulp on macOS ([duckdb-ulp-libm](../engines/duckdb/facts/duckdb-ulp-libm.json)).
 `rule_exp` bounds `exp a`, `a ≤ ha`, by
 `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)`. The other elementary
 functions take the accuracy that the engine's profile records
-(`EngineProfile.elemUlps`), and a proof takes it as given.
+(`EngineProfile.elemUlps`), which a proof takes as given. On equal inputs, `rule_elem` bounds the
+difference by `2 (S + R) u (m + tiny)`, for `S` and `R` ulps of the engine and of the portable
+semantics and a result of at most `m`.
 
 The checker evaluates the formulas exactly, in rationals
 (`core/Sverify/Core/ExactBound.lean`,

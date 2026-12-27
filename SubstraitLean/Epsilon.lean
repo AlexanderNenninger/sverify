@@ -243,12 +243,12 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   1.4 ulp) are probed, not modelled, and the other elementary functions but `exp` are
   the platform's `libm` (macOS `tan` up to 2.4 ulp, glibc `cos` and `tan` far
   more near zeros of `cos`): unbounded here where an input is off. The recorded
-  accuracy (`EngineProfile.elemUlps`) is the engine's profile, so a bound by it is as
-  proved as its inputs are.
+  accuracy (`EngineProfile.elemUlps`) is the engine's profile, so a bound by it
+  (`rule_elem`) is as proved as its inputs are.
 
 Each rule holds where the exact results do not overflow, which `fits`
 checks. A column's bound is proved (its flag) where every step is one of
-these rules or a recorded accuracy, the `SUM`s and `AVG`s it reads are proved (`provedOrders`), and
+these rules, the `SUM`s and `AVG`s it reads are proved (`provedOrders`), and
 no filter, sort key, `DISTINCT` or group key reads a value that may differ
 between engines. The formulas are evaluated exactly (`ExactBound`, #660),
 square roots rounded outward and `exp` bounded above. -/
@@ -399,7 +399,7 @@ def divRecip (es : List EngineProfile) (engine : String) : Bool :=
 
 #guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
 
-/-- The bound on an engine's own error at one call: `extra` times `u` per unit of the
+/-- `rule_elem`: the bound on an engine's own error at one call: `extra` times `u` per unit of the
 result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
 below the smallest normal loses up to half an ulp there whatever `m` is, `2⁻¹⁰⁷⁵`, as the
 sum and product rules charge it (#3958). -/

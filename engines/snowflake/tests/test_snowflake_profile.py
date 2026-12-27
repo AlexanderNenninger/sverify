@@ -112,14 +112,17 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
         assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
-    # No theorem covers the SQL the package's writer writes (ruling 554).
+    # No row names a theorem: none covers the SQL the package's writer writes (#2979).
     assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
-    """Each observation row names its ids."""
+    """Each observation row names its ids, but the double sum's: no fact covers its bound
+    for every number of rows (ruling 509, A3)."""
     for r in tables["choices"]["snowflake"]:
-        if "class" in r and r["option"] != "clustered":
+        if "class" in r and r["option"] == "sum_order":
+            assert not r["facts"], r
+        elif "class" in r and r["option"] != "clustered":
             assert r["facts"], r
             assert all(f.startswith("sf-ev-") for f in r["facts"]), r
 

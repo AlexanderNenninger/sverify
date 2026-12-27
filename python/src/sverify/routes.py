@@ -755,6 +755,10 @@ _BECAUSE = {
     "bound": "a column's error bound has no theorem",
     "row_without_facts": "a row of the engine's profile has no evidence that covers it",
     "no_profile": "sverify has no profile of the engine",
+    "unvouched": (
+        "nothing vouches for the proofs of the engine's manifest: the build that printed it "
+        "didn't check them, or they rest on an axiom that sverify doesn't trust"
+    ),
 }
 
 

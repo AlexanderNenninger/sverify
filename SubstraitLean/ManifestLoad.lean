@@ -68,13 +68,17 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
+/-- Does something say that the proofs of `m`, from outside, hold? Not where the build that printed it
+did not check the generated proofs or does not say which axioms they rest on, nor where one of those
+is outside sverify's trusted base (`trustedAxioms`). -/
+def vouched (m : Manifest) : Bool :=
+  m.header.generated_proofs && m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·))
+
 /-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
-nothing says that they hold: where the build that printed it did not check the generated proofs or
-does not say which axioms they rest on, and where one of those is outside sverify's trusted base
-(`trustedAxioms`). -/
+nothing vouches for them. The engine's rows say so too (`Loaded.engines`), for a plan that cites
+none of them. -/
 def capped (m : Manifest) : Manifest :=
-  if m.header.generated_proofs &&
-      m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·)) then m
+  if m.vouched then m
   else
     let tested : Evidence → Evidence
       | .proved _ ids => .tested ids none
@@ -98,7 +102,8 @@ structure Loaded where
 
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
-  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view)⟩)
+  l.manifests.filterMap fun m =>
+    m.toRows.map fun r => ⟨{ r with unvouched := !m.vouched }, m.lowering.map (·.view)⟩
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
@@ -309,9 +314,12 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
       e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
   let built (generated_proofs : Bool) (axioms : Option (List String)) : Bool :=
-    proved { m with header := { m.header with generated_proofs, axioms } }.capped
+    let c := { m with header := { m.header with generated_proofs, axioms } }.capped
+    -- The engine's rows say whether it was capped.
+    proved c && ({ manifests := [c] } : Loaded).rows.all (!·.unvouched)
   proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
-    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
+    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"]) &&
+    ({ manifests := [m.capped] } : Loaded).rows.all (·.unvouched)
 
 -- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
 -- its theorems is not capped for it.

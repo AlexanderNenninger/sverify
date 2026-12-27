@@ -204,11 +204,10 @@ def Evidence.issue? : Evidence → Option Nat
 /-- Does the evidence say what the engine does, so that a plan's proof takes the row as given
 (the maintainer's answer of 2026-12-27)? A theorem or recorded facts do, whether or not a proof of
 ours covers how sverify translates. Not a row without either, such as one that claims more than its
-facts state, nor one that names no issue: only a manifest whose proofs nothing vouches for leaves
-it out (`Manifest.capped`). -/
+facts state. -/
 def Evidence.given : Evidence → Bool
   | .proved .. => true
-  | .tested ids i | .probed ids i => !ids.isEmpty && i.isSome
+  | .tested ids _ | .probed ids _ => !ids.isEmpty
   | .none => false
 
 /-- The evidence with `n` as the issue tracking its proof, where it is no proof. -/

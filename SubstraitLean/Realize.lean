@@ -40,7 +40,8 @@ reaches stays, since the run goes through it, and so does a refused row.
 The evidence says whether the plan's guarantees follow from its preconditions on this
 engine, with the engine's profile given and sverify's own translation assumed correct
 (the maintainer's definition of 2026-12-27). It is `tested` where the profile states
-nothing for an option the plan reads (`"without_row"`), where a row has no evidence for what it
+nothing for an option the plan reads (`"without_row"`), where nothing vouches for a manifest from
+outside (`"unvouched"`), where a row has no evidence for what it
 claims (`"row_without_facts"`), or where a bound or a step of the plan's own proof has no
 theorem; `"tested_because"` names each. Whether a row names a theorem of ours changes
 nothing there: `--options` lists each row's own evidence. `"class_basis"` and
@@ -138,7 +139,7 @@ where
     planClass silent [] [] true == .exact &&
     Functions.groups.all fun (g, os) => (unstatedAt E (os.map (⟨g, ·, [], true⟩))).isEmpty
 
-/-- The dependencies without a row, which rest on the translation's tests. A
+/-- The dependencies without a row, at which nothing says what the engine does. A
 call's base entry (`(g, "base")`, D34: the group's, where its options may be
 dead) stands for the call, not an option: without a row of its own it adds
 nothing. -/
@@ -150,20 +151,25 @@ def withoutRow (ds : List Dep) (rows : List (Dep × ObsRow)) : List Dep :=
 example : (withoutRow [⟨"g", "base", [], true⟩] []).isEmpty = true := by decide
 example : (withoutRow [⟨"g", "overflow", [], true⟩] []).length = 1 := by decide
 
-/-- Why the engine's profile does not carry the plan, empty where it does: an option without a
-row, or a row whose evidence does not say what the engine does (`Evidence.given`). -/
-def profileGaps (ds : List Dep) (rows : List (Dep × ObsRow)) : List String :=
+/-- Why the profile of `E` does not carry the plan, empty where it does: nothing vouches for the
+profile, an option without a row, or a row whose evidence does not say what the engine does
+(`Evidence.given`). -/
+def profileGaps (E : EngineProfile) (ds : List Dep) (rows : List (Dep × ObsRow)) : List String :=
+  (if E.unvouched then ["unvouched"] else []) ++
   (if (withoutRow ds rows).isEmpty then [] else ["without_row"]) ++
   (if rows.all fun (_, r) => r.evidence.given then [] else ["row_without_facts"])
 
 -- A plan that reads no option has nothing to ask of the engine; one that reads an option
--- without a row, or a row without evidence, does.
-#guard profileGaps [] [] == []
+-- without a row, or a row without evidence, does. On an engine nothing vouches for, neither the
+-- first nor a row with facts of its own is enough (ruling 576, M12).
 #guard
   let d : Dep := ⟨"int.arith", "overflow", [], true⟩
-  let gaps (r : ObsRow) := profileGaps [d] [(d, r)]
-  profileGaps [d] [] == ["without_row"] &&
-    gaps (.native ["f"]) == ["row_without_facts"] && gaps ((ObsRow.native ["f"]).tracking 1) == []
+  let row : ObsRow := .native ["f"]
+  builtinEngines.all fun E =>
+    let outside := { E with unvouched := true }
+    profileGaps E [] [] == [] && profileGaps E [d] [] == ["without_row"] &&
+      profileGaps E [d] [(d, .native [])] == ["row_without_facts"] && profileGaps E [d] [(d, row)] == [] &&
+      profileGaps outside [] [] == ["unvouched"] && profileGaps outside [d] [(d, row)] == ["unvouched"]
 
 def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("option", toJson d.option)]
 
@@ -218,7 +224,7 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     -- The class is computed from the rows; no theorem connects it to the
     -- engine's refinement yet (#900).
     ("class_basis", toJson "computed"),
-    ("evidence", toJson (if (profileGaps ds rows).isEmpty then "proved" else "tested")),
+    ("evidence", toJson (if (profileGaps E ds rows).isEmpty then "proved" else "tested")),
     ("rows", toJson rows.length),
     ("without_row", Json.arr ((withoutRow ds rows).map fun d => Json.mkObj (where_ d)).toArray),
     ("theorems", toJson theorems), ("facts", toJson facts),
@@ -302,7 +308,7 @@ def testedBecause (E : EngineProfile) (input : Json) (rep : ContractCheck.Report
   (if byFacts then ["robust_by_facts"] else []) ++ if byRule then ["domain_by_rule"] else []
 
 /-- The verdict on an engine without a profile in this checker: no option has
-a row, so the translation's tests stand for the plan, where its doubles are
+a row, so nothing says what the engine does, and the plan is tested where its doubles are
 not in play. `enginesJson` adds the problems where they are
 (`unprofiledProblems`, #4171). -/
 def unprofiledJson : Json := Json.mkObj [
@@ -835,12 +841,14 @@ def rerunCheck (det exact rowsExact : Bool) (required : Seen) (eps : List (Strin
 
 /-- `rerunCheck` as the request's `"rerun"` per engine. An engine without a profile here
 states no reruns, so a rerun on it is refused under every lens (`"rerun_unknown"`,
-`"profile": false`, ruling 291); its translation's tests stand for a single run only. -/
+`"profile": false`, ruling 291); a single run is tested. -/
 def rerunJson (E : Option EngineProfile) (ds : List Dep) (det exact rowsExact : Bool)
     (required : Seen) (eps : List (String × EpsCol)) : Json :=
   let (problems, proved) := match E with
-    | some E => rerunCheck det exact rowsExact required eps
-        (ds.map fun d => (d, E.rerunAt? d.group d.option))
+    | some E =>
+        let (ps, proved) := rerunCheck det exact rowsExact required eps
+          (ds.map fun d => (d, E.rerunAt? d.group d.option))
+        (ps, proved && !E.unvouched)
     | none => ((rerunCheck det exact rowsExact required eps []).1 ++
         [Json.mkObj [("code", toJson "rerun_unknown"), ("profile", toJson false)]], false)
   Json.mkObj [("problems", Json.arr problems.toArray),
@@ -1074,7 +1082,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let epsE := epsilonBounds (some E.name) eps
     let v := v.setObjVal! "profile" (toJson true)
       |>.setObjVal! "epsilon" epsE
-      |>.setObjVal! "tested_because" (toJson (profileGaps ds (rowsAt E ds) ++ because))
+      |>.setObjVal! "tested_because" (toJson (profileGaps E ds (rowsAt E ds) ++ because))
       |>.setObjVal! "translated_evidence"
         (toJson (if proved && because.isEmpty then "proved" else "tested"))
       |>.setObjVal! "rerun" (rerunOf (some E))
