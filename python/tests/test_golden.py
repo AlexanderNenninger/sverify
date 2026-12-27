@@ -62,7 +62,7 @@ def test_a_contract_request(name: str, snapshot: Callable[[Path, str], None]) ->
 @pytest.mark.parametrize(
     ("name", "flag"),
     [
-        ("duckdb", "--lowering-coverage"),
+        ("duckdb", "--lowering-coverage-duckdb"),
         ("polars", "--lowering-coverage-polars"),
         ("spark", "--lowering-coverage-spark"),
         ("lift", "--lift-table"),
