@@ -713,8 +713,15 @@ CONSTANT_COLUMNS = {
 def test_arithmetic_on_a_float32_constants_column_is_refused(column):
     u = CONSTANT_COLUMNS[column](T)
     u = u.filter(u.v.between(-1e4, 1e4))
-    for use in (u.v * u.v, (u.v * u.v).cast("float64"), u.v / 3, u.v**u.v, u.v.round(2)):
-        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+    checker = r"FLOAT \(fp32\)"
+    # The Ibis producer follows a constant beside a window function and refuses its arithmetic
+    # itself; the checker refuses the rest.
+    producer = "with a float32 constant" if column == "beside a window" else checker
+    for use in (u.v * u.v, (u.v * u.v).cast("float64")):
+        with pytest.raises(Unsupported, match=producer):
+            sv.verify(u.select(x=use))
+    for use in (u.v / 3, u.v**u.v, u.v.round(2)):
+        with pytest.raises(Unsupported, match=checker):
             sv.verify(u.select(x=use))
     for use in (u.v.sum(), u.v.median(), u.v.quantile(0.25)):
         with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
