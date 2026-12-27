@@ -97,6 +97,58 @@ def test_an_explicit_integer_cast_has_the_width_it_names(engine):
     assert dict(report.output) == run_types(report, engine)
 
 
+FLOOR = "CAST(floor(x) AS SMALLINT)"
+CASE = "CASE WHEN x BETWEEN -32768 AND 32767 THEN {} END"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("query", "width"),
+    [
+        (CASE.format(FLOOR), "int16"),
+        (CASE.format("CAST(round(x) AS INTEGER)"), "int32"),
+        ("CASE WHEN x BETWEEN 0 AND 9 THEN CAST(ceil(x) AS TINYINT) END", "int8"),
+        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE 0::SMALLINT END", "int16"),
+        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE NULL::SMALLINT END", "int16"),
+        (f"if(x BETWEEN 0 AND 9, {FLOOR}, NULL)", "int16"),
+        (f"CAST({CASE.format(FLOOR)} AS SMALLINT)", "int16"),
+        ("CASE WHEN n BETWEEN 0 AND 9 THEN CAST(n AS SMALLINT) END", "int16"),
+        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE 5000000000 END", "int64"),
+    ],
+)
+def test_a_case_of_casts_has_the_width_they_name(query, width, engine):
+    """The checker tracked the cast's width and no longer stated it of the result (#6447)."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    tables = {"t": {"x": "float64", "n": "int64"}}
+    report = sv.verify(f"SELECT {query} AS c FROM t", tables=tables)
+    assert report.verdict == "proved", report
+    assert report.output["c"] == dt.dtype(width)
+    con = sv.connect()
+    rows = {"x": pa.array([1.0, None, 40000.0]), "n": pa.array([1, None, 40000], pa.int64())}
+    con.put("t", pa.table(rows))
+    out = report.run(con, engine)
+    assert out.schema.field("c").type == getattr(pa, width)()
+    assert 1 in out["c"].to_pylist()
+
+
+def test_a_case_of_constants_or_columns_is_int64():
+    """Only casts name a type (ruling 114): Ibis types `ifelse(1, 0)` int8."""
+    t = table()
+    report = sv.verify(
+        t.select(
+            one=(t.a > 0).ifelse(1, 0),
+            col=(t.a > 0).ifelse(t.a, t.b),
+            cast=(t.b.between(0, 9)).ifelse(t.b.cast("int8"), 0),
+        ),
+        on_inferred="ignore",
+    )
+    assert report.output["one"] == dt.int64 and report.output["col"] == dt.int64
+    assert report.output["cast"] == dt.int8
+
+
 def test_a_timestamp_difference_does_not_run():
     """`ts - ts` is an interval, which the run cannot return (ruling 114)."""
     t = table()

@@ -930,18 +930,22 @@ def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
   takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
     !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
+/-- The values the `CASE` `j` may return: each `THEN` and the `ELSE`; `none` if `j` is no
+`CASE`. -/
+def caseBranches? (j : Json) : Option (List Json) := do
+  let c ← field? j "ifThen"
+  let ifs := ((field? c "ifs").bind (·.getArr? |>.toOption)).getD #[]
+  return ifs.toList.filterMap (field? · "then") ++ (field? c "else").toList
+
 /-- The widest integer literal or cast among the branches of the `CASE` `j`, by its type,
 and 8 without one. `Expr.bits` counts a literal as 8 bits and doesn't see a cast to
 `BIGINT`, so `CASE WHEN b THEN 5000000000 ELSE 1 END + a` would be 32-bit arithmetic for
 an INTEGER `a`. -/
 partial def branchBits (j : Json) : Nat :=
   match (field? j "literal").orElse fun _ => (field? j "cast").bind (field? · "type"),
-      field? j "ifThen" with
+      caseBranches? j with
   | some l, _ => (intTagBits? l).getD 8
-  | none, some c =>
-    let ifs := ((field? c "ifs").bind (·.getArr? |>.toOption)).getD #[]
-    (ifs.toList.filterMap (field? · "then") ++ (field? c "else").toList).foldl
-      (fun n b => max n (branchBits b)) 8
+  | none, some bs => bs.foldl (fun n b => max n (branchBits b)) 8
   | none, none => 8
 
 -- Integers only: a `CASE` of a `FLOAT` and a literal stays a `FLOAT` for `argBits`.
@@ -1019,8 +1023,7 @@ partial def statesFloat (fns : List (Nat × String)) (j : Json) : Bool :=
   let items (j : Json) (k : String) := (((field? j k).bind (·.getArr? |>.toOption)).getD #[]).toList
   if let some l := field? j "literal" then single l || single (field? l "null")
   else if let some c := field? j "cast" then single (field? c "type")
-  else if let some i := field? j "ifThen" then
-    ((items i "ifs").filterMap (field? · "then") ++ (field? i "else").toList).any (statesFloat fns)
+  else if let some bs := caseBranches? j then bs.any (statesFloat fns)
   else if let some f := field? j "scalarFunction" then
     let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).map baseName
     name.any returnsOperandFns.contains &&
@@ -3868,26 +3871,34 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
   if let some l := field? j "literal" then
     if (field? l "null").isSome then some 0 else intTagBits? l
   else if let some c := field? j "cast" then intTagBits? ((field? c "type").getD .null)
-  else if let some i := field? j "ifThen" then do
-    let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
-    let bs ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM declaredIntBits?
-    let n := bs.foldl max 0
+  else if let some js := caseBranches? j then do
+    let n := (← js.mapM declaredIntBits?).foldl max 0
     if n == 0 then none else some n
   else none
 
 /-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
 (ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
 partial def nullBits? (j : Json) : Option Nat :=
-  if let some i := field? j "ifThen" then do
-    let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
-    let bs ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM nullBits?
-    return bs.foldl max 0
+  if let some js := caseBranches? j then return (← js.mapM nullBits?).foldl max 0
   else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+
+/-- Is `e` a `CASE` whose branches are casts to a narrow integer and constants, at least one a
+cast? Its expression states the casts' widths, whatever columns it reads. -/
+def isCaseOfCasts (e : Expr) : Bool :=
+  let rec branches : Expr → List Expr
+    | .ifThen _ t e => branches t ++ branches e
+    | e => [e]
+  let cast : Expr → Bool
+    | .un (.narrow _) _ | .un (.narrowOrNull _) _ => true
+    | _ => false
+  let bs := branches e
+  e matches .ifThen .. && bs.any cast && bs.all fun b => cast b || b matches .lit _
 
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
-nothing (#1934, #1968). Projections with the same
+nothing (#1934, #1968). A `CASE` of casts to `SMALLINT` is recorded too: `Expr.outBits` gives
+64 for it, and only its entry says 16 (#6447). Projections with the same
 expressions share an entry, which has the widest integer of them: a `BIGINT` read as an
 `INTEGER` overflows too soon, and an `INTEGER` read as a `BIGINT` has its value (#5988,
 #6186). So a `BIGINT` constant is recorded too where the plan has a narrower one
@@ -3909,7 +3920,8 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
   let own (e : Expr) (d : Option Nat) (b : Nat) : Option Nat :=
-    d.filter fun n => n != b || narrow && (e matches .lit (.int _)) && n == 64
+    d.filter fun n =>
+      n != b || isCaseOfCasts e || narrow && (e matches .lit (.int _)) && n == 64
   if prev.isNone && !es.contains (.lit .null) &&
     widths.all (fun (e, single, d, b) => !single && (own e d b).isNone) then return
   let none' := Json.mkObj []
@@ -3967,6 +3979,33 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       declaredProjectBits tables Expr.colBits (.pure [.bool, k]) [64, w] [e]
     bits .int 16 == [64] && bits .float 32 == [32]
   | .error _ => false
+
+-- A `CASE` of casts to `SMALLINT` is one in the result as in the arithmetic around it (#6447),
+-- and a `CASE` with a `BIGINT` constant stays one beside the same with a `TINYINT` one. A
+-- `CASE` of constants alone, or with a column, is 64 bits in the result.
+#guard letI := Boxes.Ambient.none
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let case_ (t e : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" t]), ("else", e)])
+  let lit (t : String) := o "literal" (o t (Json.num 1))
+  let cast := o "cast" (Json.mkObj [("type", o "i16" (Json.mkObj [])),
+    ("input", o "selection" (Json.mkObj []))])
+  let own := [64, 64]
+  let bits (e : Expr) (js : List Json) : Option (List Nat × List Nat) :=
+    match (js.forM fun j => recordDeclaredBits [] own [j] [e] : P Unit).run [] with
+    | .ok (_, tables) =>
+      let of := fun eb => declaredProjectBits tables eb (.pure [.bool, .int]) own [e]
+      some (of Expr.colBits, of fun _ => Expr.outBits)
+    | .error _ => none
+  let of (e : Expr) : Expr := .ifThen (.field 0) (.un (.narrow 16) (.field 1)) e
+  let narrow := case_ cast (lit "i8")
+  let wide := case_ cast (lit "i64")
+  bits (of (.lit .null)) [case_ cast (o "literal" (o "null" (o "i16" (Json.mkObj []))))] ==
+      some ([16], [16]) &&
+    bits (of (.lit (.int 1))) [narrow] == some ([16], [16]) &&
+    [[wide, narrow], [narrow, wide]].all (bits (of (.lit (.int 1))) · == some ([64], [64])) &&
+    (bits (.ifThen (.field 0) (.lit (.int 1)) (.lit (.int 0))) [case_ (lit "i8") (lit "i8")]).map
+      (·.2) == some [64] &&
+    (bits (of (.field 1)) [case_ cast (o "selection" (Json.mkObj []))]).map (·.2) == some [64]
 
 -- A `FLOAT` constant is one beside a `DOUBLE` of its value in either order, and says nothing of
 -- a `DOUBLE` column's or an integer's expression (#6122).
