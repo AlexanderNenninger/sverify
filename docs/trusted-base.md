@@ -993,9 +993,11 @@ Sverify's words claim no more than these theorems give
      (`ProfileTable.unmodelled`, none on DuckDB, Polars and Spark), the claim
      covers only plans with no value in the option's scope. An engine that
      tells `-0.0` from `0.0` in its keys is claimed to run its model where
-     the plan has no double. There the report gives the option the basis
-     `no double`; on any other plan that reads it, it stays open. The engine
-     may still get a double where the plan has none, from another option that
+     no key of the plan may be a double. There the report gives the option
+     the basis `no double`; on any other plan that reads it, it stays open.
+     That an engine compares keys at the places `Rel.keyPlaces` lists, and
+     nowhere else, is part of the claim. The engine
+     may still get a double at a key where the plan has none, from another option that
      is open, such as an integer average it returns as a double. A value an
      open option moves is covered by the taint: where it is a key, the
      conditions the key can reach are not proved.
