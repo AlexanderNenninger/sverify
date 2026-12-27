@@ -3,7 +3,10 @@ longer returns them, and nobody deleted them."""
 
 from __future__ import annotations
 
+import shutil
+from collections import Counter
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
@@ -17,7 +20,15 @@ import sverify as sv
 from _engines import PROFILED
 from sverify import _quarantine
 from sverify.errors import PreconditionError
-from sverify.io import DeltaSink, DeltaSource, IcebergSink, from_files, from_query
+from sverify.io import (
+    Batch,
+    DeltaSink,
+    DeltaSource,
+    IcebergSink,
+    Source,
+    from_files,
+    from_query,
+)
 
 SCHEMA = pa.schema([("n", pa.int64()), ("id", pa.int64()), ("v", pa.int64())])
 Row = tuple[int, int, int | None]
@@ -368,3 +379,63 @@ def test_a_stop_between_the_two_writes(tmp_path, stopped, batch, forgets) -> Non
     assert lake.aside() == ahead
     want = {1, 7} | ({4} if (4, 4, 4) in left else set())
     assert lake.out() == sorted(want - set(ahead))
+
+
+class Log(Source):
+    """`t` from a log of rows added and deleted, whose old rows may be purged."""
+
+    def __init__(self, log: list[tuple[bool, Row]], purged: set[Row]) -> None:
+        super().__init__("t", schema=SCHEMA, assumes="the log keeps its deletes")
+        self.log, self.purged = log, purged
+
+    def read(self, since: Any) -> Batch | None:
+        new = self.log[since or 0 :]
+        if not new:
+            return None
+        added, deleted = ([r for up, r in new if up is add] for add in (True, False))
+        table, deletes = Lake.table(added), Lake.table(deleted)
+        return Batch(kind="changes", table=table, deletes=deletes, cursor=len(self.log))
+
+    def restore(self, cursor: Any) -> pa.Table:
+        rows = Counter(r for up, r in self.log[:cursor] if up and r not in self.purged)
+        rows.subtract(r for up, r in self.log[:cursor] if not up and r not in self.purged)
+        return Lake.table(list(rows.elements()))
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_a_deleted_row_is_not_taken_for_a_forgotten_one(tmp_path, down) -> None:
+    """Rows 2 and 3 are set aside. The source deletes 2, while the job is `down` or
+    before it stops, and purges 3."""
+    lake, purged = Lake(tmp_path), set[Row]()
+    log: list[tuple[bool, Row]] = [(True, r) for r in [(1, 1, 1), (2, 2, -1), (3, 3, -1)]]
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    job = lake.job()
+    job.refresh()
+    assert lake.aside() == {2: 1, 3: 1}
+    log.append((False, (2, 2, -1)))
+    if not down:
+        job.refresh()
+    purged.add((3, 3, -1))
+    for _again in range(2):
+        assert lake.job().refresh().nodes[0].started.startswith("resumed from")
+        assert (lake.out(), lake.aside()) == ([1], {3: 1})
+
+
+@pytest.mark.parametrize("version", ["0.8.0", "0.11.0", "0.12.0"])
+def test_the_table_of_an_older_release_is_read_as_it_is(tmp_path, version) -> None:
+    """The rows it has stay, also if this job's source never returned them."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    stored = Path(__file__).parent / "formats" / version / "quarantine" / "doubled_quarantine"
+    shutil.copytree(stored, tmp_path / "doubled_quarantine")
+    table = DeltaSource(str(tmp_path / "doubled_quarantine"))
+    before = sorted(map(str, table.snapshot().table.to_pylist()))
+    assert before
+
+    def query(since: Any) -> pa.Table:
+        return formats.ORDERS.slice(0, 0 if since is not None else None)
+
+    source = from_query(query, cursor_on="id", name="orders")
+    source.on_violation = "quarantine"
+    node = formats.doubled(source).write(DeltaSink(str(tmp_path / "doubled")))
+    node.refresh()
+    assert sorted(map(str, table.snapshot().table.to_pylist())) == before
