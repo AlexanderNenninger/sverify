@@ -120,7 +120,7 @@ def base() -> None:
     assert not [e for e, p in plugins().items() if p.runner and p.runner.local]
     try:
         sv.connect()
-    except ValueError as e:
+    except sv.errors.EngineMissingError as e:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a connection without an engine did not refuse")
@@ -188,10 +188,6 @@ def _iceberg(tmp: str) -> None:
     assert IcebergSource(catalog, "n.t").schema().names == ["a"]
 
 
-def _flight(tmp: str) -> None:
-    import sverify.io.flight  # noqa: F401 - its import needs pyarrow.flight
-
-
 def _testing(tmp: str) -> None:
     import pyarrow as pa
     from ibis import _
@@ -243,7 +239,6 @@ def _secrets(*modules: str) -> Callable[[str], None]:
 EXTRAS: dict[str, Callable[[str], None]] = {
     "delta": _delta,
     "iceberg": _iceberg,
-    "flight": _flight,
     "testing": _testing,
     "odcs": _odcs,
     "openlineage": _openlineage,

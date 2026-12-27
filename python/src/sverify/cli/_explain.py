@@ -114,7 +114,9 @@ CODES: dict[str, str] = {
     ),
     "transfer": (
         'Under `semantics="substrait"`, the proof holds for the portable semantics but Substrait '
-        "allows more at some option; the report names the options."
+        "allows more at some option; the report names the options. Under an engine's own semantics "
+        '(`semantics="duckdb"`), the engine orders values, such as lists with a NULL inside, '
+        'otherwise than the plan: verify with `semantics="portable"`.'
     ),
     "floats": (
         "No engine's doubles meet the lenses' tolerance. Widen the tolerance in "
@@ -166,7 +168,7 @@ CODES: dict[str, str] = {
     ),
     "inline_credentials": (
         "A source or sink holds credentials as values (`storage_options` with literal "
-        "keys, `FlightSource(token=)`), which travel with every object holding them. "
+        "keys), which travel with every object holding them. "
         'Name them instead: `Storage(credentials="lake")`, `Secret("env:NAME")`, '
         "or leave them to the store's default chain."
     ),
@@ -227,8 +229,9 @@ CODES: dict[str, str] = {
         "refreshed incrementally. Recompute it, or rewrite the step the message names."
     ),
     "concurrent_write": (
-        "Another process committed to the sink while this refresh wrote it "
-        "(`ConcurrentWriteError`). Nothing was committed; the next refresh recovers."
+        "Another process committed to the sink while this refresh wrote it, or read it for "
+        "another node (`ConcurrentWriteError`). The nodes refreshed before that are written, "
+        "and no other. The next refresh recovers."
     ),
     "sink_kept": (
         "A refresh would replace rows that the sink may hold the only copy of "
@@ -255,7 +258,7 @@ CODES: dict[str, str] = {
         "(`CheckerVersionError`). Reinstall sverify, or rebuild the checker."
     ),
     "engine_missing": (
-        "An engine the call names is an extra that is not installed (`EngineMissingError`). "
+        "The engine the call needs is an extra that is not installed (`EngineMissingError`). "
         "Install the extra the message names."
     ),
     "engine_version": (

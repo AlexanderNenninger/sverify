@@ -326,7 +326,7 @@ for use in stored.credentials():
 - `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
-- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. Nothing was written. Refresh again.
+- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. The nodes refreshed before that are written, and no other. Refresh again.
 - A node that reads the source when you build it: pass `schema=` to the source.
 
 ## Next

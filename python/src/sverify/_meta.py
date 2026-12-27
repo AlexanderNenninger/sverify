@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 20
+PROTOCOL = 22
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -47,6 +47,8 @@ PROTOCOL = 20
 #: without it refuses every `where` of a source, the conservative reading (#5740).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
+#: `Dialect.canon_key` is additive: a dialect without it writes its sort and
+#: partition keys as before (#6160).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

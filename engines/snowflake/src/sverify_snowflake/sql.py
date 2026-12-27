@@ -9,7 +9,8 @@ types `values` doesn't admit.
 Where Snowflake reads a text otherwise than SQLGlot or the shared lift do, the text is
 refused (`_check_ctes`, `_check_coalesce`) or translated (`_bind_aliases`,
 `_mark_window_keys`, `_compare_cases`, `TRANSLATIONS`). A number is the
-decimal it is, an integer type a `NUMBER(38,0)`.
+decimal it is, an integer type a `NUMBER(38,0)`. A table may have columns of types the
+front-end doesn't read: the plan keeps their places, and a use is refused (`_column`).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
@@ -38,7 +40,7 @@ from sverify.sql_lift import (
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify_snowflake import SnowflakeType
+from sverify_snowflake import SnowflakeType, opaque, reads
 
 __all__ = ["RULES", "lift_snowflake", "snowflake_sql"]
 
@@ -318,30 +320,6 @@ def _outside(select: Any, name: str) -> bool:
         if names is None or name in names | aliases:
             return True
     return False
-
-
-def _check_scales(tree: Any) -> Any:
-    """Refuse a query that reads a table with a column listed as a NUMBER alone: its scale
-    may be any. A table the query doesn't read may have one."""
-    read = [
-        t
-        for t in tree.find_all(sge.Table)
-        if isinstance(t.this, sge.Identifier)
-        and (t.args.get("db") or _with_around(t, _name(t.this)) is None)
-    ]
-    for table, schema in parse_schemas().items():
-        if not any(_reads(t, table) for t in read):
-            continue
-        for column, t in schema.items():
-            if t.is_decimal() and t.precision is None:
-                raise _refuse(
-                    f"the column {column} of {table} is listed as a NUMBER without its "
-                    "precision and scale, and NUMBER alone may have any",
-                    "write the type in full, in a dbt project's YAML for example as "
-                    "`data_type: number(12,2)`",
-                    "NUMBER",
-                )
-    return tree
 
 
 def _bind_aliases(tree: Any) -> Any:
@@ -626,26 +604,13 @@ def _compares(types: Sequence[Any]) -> bool:
     return max(p - s for p, s in ds) + max(s for _, s in ds) <= MAX_DIGITS
 
 
-def _plain(t: Any) -> bool:
-    """The types the lift reads: numbers, doubles, text, booleans, dates and timestamps
-    without a zone."""
-    if t.is_timestamp():
-        return t.timezone is None
-    return (
-        _number(t)
-        or t.is_float64()
-        or t.is_string()
-        or t.is_boolean()
-        or t.is_date()
-        or t.is_null()
-    )
-
-
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
     (`_cast_reads`), `SUM` is read of whole numbers, and numbers are compared where
     their common type holds both (`_compares`)."""
-    if not all(map(_plain, [*operands, result])):
+    if construct == "Column":  # `_column` says where one of another type may stand
+        return True
+    if not all(map(reads, [*operands, result])):
         return False
     construct = construct.removesuffix(OVER)
     known = [t for t in operands if not t.is_null()]
@@ -910,9 +875,42 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     return SHARED[sge.Cast](lf, node, sub, scope)
 
 
+def _carried(node: Any) -> bool:
+    """Whether the column `node` only passes through: an output, by its name or a `*`, of
+    a SELECT that another one reads by name. A DISTINCT compares its outputs, and so may a
+    set operation."""
+    item = node.parent if isinstance(node.parent, sge.Alias) else node
+    select = item.parent
+    if not isinstance(select, sge.Select) or item.arg_key != "expressions":
+        return False
+    if select.args.get("distinct") or select.args.get("group"):
+        return False
+    around = select.parent
+    if isinstance(around, sge.Subquery):
+        around = around.parent
+        return isinstance(around, sge.From | sge.Join)
+    return isinstance(around, sge.CTE | sge.Exists)
+
+
+def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """A column. One of a type the front-end doesn't read keeps its place, and any use of
+    its value is refused, the query's own output included."""
+    e = SHARED[sge.Column](lf, node, sub, scope)
+    if reads(e.type) or _carried(node):
+        return e
+    raise _refuse(
+        f"the column {node.name} of {node.table} is of a type that is not read in Snowflake "
+        "SQL yet, or a NUMBER listed without its precision and scale",
+        "leave the column out, or write a NUMBER in full, in a dbt project's YAML for "
+        "example as `data_type: number(12,2)`",
+        "COLUMN",
+    )
+
+
 TRANSLATIONS: Mapping[type, Any] = {
     sge.Cast: _cast,
     sge.Coalesce: _coalesce,
+    sge.Column: _column,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -945,7 +943,6 @@ def snowflake_sql() -> Surface:
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
-            _check_scales,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
@@ -982,6 +979,9 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
             raise _refuse(
                 f"the tables {other} and {name} differ only in case", "rename one of them", "FROM"
             )
-    upper = {folded: schemas[name] for folded, name in names.items()}
+    upper = {
+        folded: ibis.schema({c: opaque(t) for c, t in schemas[name].items()})
+        for folded, name in names.items()
+    }
     lifted = lift(query, upper, semantics, surface=snowflake_sql())
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))

@@ -387,12 +387,11 @@ jobs:
           # OutOfMemoryError (#4238). Two workers fit on the 16 GB runner.
           PYSPARK_SUBMIT_ARGS: --driver-memory 2g pyspark-shell
           # The slowest tests, to see which to mark `slow` or what unbalances
-          # the shards. Outside pull requests (main, merge queue, release
-          # branches, a manual run) and in merge batches, the coverage data of
-          # each shard for the `coverage` job (#750); tracing costs 1 to 2.8 min
-          # per job, which any other pull request does not pay. `--cov-append`
+          # the shards. On main, the coverage data of each shard for the
+          # `coverage` job (#750); tracing costs 1 to 2.8 min per job, which no
+          # merge batch, release branch or pull request pays. `--cov-append`
           # adds up the backends a shard runs one after another.
-          PYTEST_ADDOPTS: --durations=25${{ (github.event_name != 'pull_request' || needs.changes.outputs.batch == 'true') && ' --cov --cov-append --cov-report=' || '' }}
+          PYTEST_ADDOPTS: --durations=25${{ github.ref == 'refs/heads/main' && ' --cov --cov-append --cov-report=' || '' }}
           COVERAGE_FILE: ${{ github.workspace }}/cov/.coverage.${{ strategy.job-index }}
           # Each test phase's seconds, uploaded with the coverage data:
           # `sverify_dev.shard_durations` balances the shards by them.
@@ -451,14 +450,13 @@ jobs:
           retention-days: 3
 
   # The coverage of `sverify` over the shards of `test` (#750): combined, in the
-  # job summary, outside pull requests (main, merge queue, release branches, a
-  # manual run) and in merge batches, whose run main reuses (`tested()`). It warns when lines and branches together fall under 89 % and never fails, and `qa` does not wait
-  # for it.
+  # job summary, on main, where a push whose tree no batch tested runs the tests
+  # (several a day). It warns when lines and branches together fall under 89 %
+  # and never fails, and `qa` does not wait for it.
   coverage:
     needs: [changes, test]
     if: >-
-      always() && needs.test.result != 'skipped'
-      && (github.event_name != 'pull_request' || needs.changes.outputs.batch == 'true')
+      always() && needs.test.result != 'skipped' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -677,7 +675,8 @@ jobs:
   # sverify without DuckDB (#1288, #1485 item 16): the base install, no extra,
   # in an environment that has no `duckdb`. `verify` proves a plan and writes
   # SQL, every module imports, a run on DuckDB names the extra, and a Polars
-  # connection puts, verifies and runs (#1764).
+  # connection puts, verifies and runs (#1764). With no engine package at
+  # all, `verify` gives the reports it gives with one (#3396).
   no-duckdb:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.noduckdb == 'true'
@@ -701,6 +700,19 @@ jobs:
           uv run --isolated --no-project --with-editable python --with-editable engines/duckdb \
             --with-editable engines/polars --with "polars==2.2.0" --with numpy \
             --with pytest --with hypothesis pytest -p no:cacheprovider python/tests/test_no_duckdb.py
+      # Installing an engine package changes no report (ruling 403, C1): the
+      # same `verify` calls with `sverify-duckdb` and without any (#3396).
+      - name: With no engine package, verify gives the same reports
+        run: |
+          uv venv --python 3.12 .no-engine
+          export VIRTUAL_ENV="$PWD/.no-engine"
+          uv pip install -e python -e engines/duckdb pandas # pandas: a coverage case
+          export PYTHONPATH="$PWD/python/tools" # the coverage cases
+          reports() { "$VIRTUAL_ENV/bin/python" python/scripts/ci/engine_free_reports.py "$@"; }
+          reports write full.json --engines duckdb
+          uv pip uninstall sverify-duckdb
+          reports write free.json --engines none
+          reports compare free.json full.json
 
   # DuckDB's replay (#242): DuckDB runs the SQL, Lean evaluates the lift's plan, on
   # the benchmarks and on every sqllogictest file the ledgers decided a query
@@ -1027,11 +1039,11 @@ jobs:
       # them (tests/conftest.py), and the steps below too.
       - run: uv run --no-sync dbt --no-use-colors deps --project-dir examples/shop --profiles-dir examples/shop
       # The coverage of `sverify_dbt` (#750), as `sverify`'s: in the job
-      # summary, a warning under 90 %, never a failure, and traced outside pull
-      # requests only (tracing costs time).
-      - if: github.event_name == 'pull_request'
+      # summary, a warning under 90 %, never a failure, and traced on main only
+      # (tracing costs time).
+      - if: github.ref != 'refs/heads/main'
         run: uv run --no-sync pytest -q
-      - if: github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main'
         run: |
           uv run --no-sync --with coverage coverage run --branch --source=sverify_dbt -m pytest -q
           uv run --no-sync --with coverage coverage json -o coverage.json

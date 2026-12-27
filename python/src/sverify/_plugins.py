@@ -1522,6 +1522,27 @@ def find(engine: Any) -> EnginePlugin | None:
     return found[0]
 
 
+def need(engine: Any) -> EnginePlugin | None:
+    """`find` for a call whose result depends on what the package of the
+    engine it names says (ruling 583, P1). None for the portable semantics,
+    which are no engine's, and for a session no installed engine recognises.
+
+    Raises:
+        EngineMissingError: No installed package registers the engine: the
+            call would otherwise go on with a default for what the package
+            says, such as a refusal, a setting or how `//` rounds.
+        PluginConflictError: As `find`.
+    """
+    if engine == "portable":
+        return None
+    plugin = find(engine)
+    if plugin is None and isinstance(engine, str):
+        raise not_installed(engine) or EngineMissingError(
+            f"no installed package registers the engine {engine!r}: install the one that does"
+        )
+    return plugin
+
+
 def writes(plugin: EnginePlugin) -> Any:
     """The `Dialect` `plugin`'s SQL is written in (`EnginePlugin.dialect`), or
     None where it writes none.
@@ -1644,14 +1665,23 @@ def checker() -> tuple[Path, str] | None:
 def check_declared_types(expr: Any) -> None:
     """Refuse the base tables of Ibis expression `expr` whose backend's
     engine declares a type sverify does not model (`refuse_declared_types`).
-    Tables of sverify's own connection are Arrow and are not asked."""
+    Tables of sverify's own connection are Arrow and are not asked.
+
+    Raises:
+        EngineMissingError: The backend is one of sverify's engines whose
+            package is not installed, so nothing says which types it declares.
+        UnsupportedError: The engine declares such a type.
+    """
     import ibis.expr.operations as ops
 
     for op in expr.op().find(ops.DatabaseTable):
         backend = getattr(op, "source", None)
         if backend is None or hasattr(backend, "_sverify_connection"):
             continue
-        plugin = plugins().get(str(getattr(backend, "name", "")).lower())
+        name = str(getattr(backend, "name", "")).lower()
+        plugin = find(name)
+        if plugin is None and (missing := not_installed(name)) is not None:
+            raise missing
         runner = plugin.runner if plugin is not None else None
         if runner is not None and runner.refuse_declared_types is not None:
             runner.refuse_declared_types(backend, op)
