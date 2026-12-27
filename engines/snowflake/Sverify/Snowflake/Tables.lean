@@ -55,7 +55,9 @@ def Profile.snowflake.table : ProfileTable where
     (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
     (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
-    (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
+    -- `CAST` of a double or a decimal to an integer rounds half away from zero; the writer
+    -- truncates first (the observation row's shim).
+    (some "cast.num", "float_to_int", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["IEEE"]),
@@ -75,6 +77,8 @@ def Profile.snowflake.table : ProfileTable where
     (none, "quantile_interp", .oneOf ["LINEAR"]),
     (none, "avg_int_result", .any),
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
+    -- `ARRAY_AGG` of no values is `[]`.
+    (some "agg.list", "empty_group_aggregates", .oneOf ["ZERO"]),
     (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
     (none, "tie_order", .oneOf ["ANY"]),
@@ -164,6 +168,10 @@ def Profile.snowflake.obs : ObsTable := [
     "the mean of integers written through MOD, which truncates" ["sf-ev-002"]).valueBy
     "Snowflake.int_avg_mod").tracking 3854),
   (none, "empty_group_aggregates", (ObsRow.native ["sf-ev-043", "sf-ev-042"]).tracking 3855),
+  -- `[]` for no values, where the reference gives NULL.
+  (some "agg.list", "empty_group_aggregates", ({ ObsRow.native ["sf-ev-016"] with
+    cls := .refused
+    note := "Snowflake's ARRAY_AGG of no values is an empty list, where the portable semantics gives NULL: the snowflake writer does not write list aggregates." }).tracking 3855),
   (none, "null_order", ((ObsRow.shimmed "null_order"
     "every sort key states its NULL placement" ["sf-ev-032"]).valueBy
     "Snowflake.null_order").tracking 3855),
@@ -180,7 +188,8 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
-  -- The casts of a double to an integer are refused (`Snowflake.trueWhereReached`).
+  -- The lowering refuses the casts of a double to an integer (`Snowflake.trueWhereReached`),
+  -- and the package's writer truncates before the cast.
   (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
     "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
   (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
