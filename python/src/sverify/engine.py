@@ -1121,7 +1121,7 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     runner = plugin.runner if plugin is not None else None
     run = runner.run_tables if runner is not None else None
     covers = (
