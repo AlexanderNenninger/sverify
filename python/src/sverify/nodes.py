@@ -58,10 +58,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -983,7 +985,7 @@ def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
     """`stored` under the numbers its sources have now: two nodes of one job,
     refreshed apart, can record one read of a source under two versions
     (#5384, ruling 534)."""
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return stored
     numbers = dict(stored.sources)
     for leaf in leaves:
@@ -1018,7 +1020,7 @@ def _at_record(
     sverify itself changed what the node computes, it is computed there."""
     from sverify.io._source import Source
 
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return None
     own: list[Node] = []
     for leaf in leaves:
@@ -1330,7 +1332,7 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     or another node of this one, refreshed apart. So the stored state is none
     of this source's (#4315, #5368). None without one, and for a version that
     the source no longer keeps, whose read fails by itself."""
-    committed = sink.contract()
+    committed = sink._record()
     if committed is None:
         return None
     for leaf in leaves:
@@ -1365,7 +1367,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
 
     ids = stored.table_ids
     if ids is None:
-        committed = sink.contract()
+        committed = sink._record()
         ids = committed.table_ids if committed is not None else None
     why = None
     for leaf in leaves:
@@ -1380,13 +1382,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         else:  # the version is read as the state's process read it (#5732)
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
-
-
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
 
 
 def _refuse_over_final(
@@ -1404,7 +1399,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1462,7 +1457,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1475,7 +1470,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1582,7 +1577,7 @@ def _check_set_aside(
 
     The result is of the sources as they are now, so a row that new data
     changed since stops it too."""
-    record = sink.contract()
+    record = sink._record()
     if _named_anew(view, record):
         return
     missing = view._missing(stored.table)
@@ -1619,11 +1614,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(view, sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
@@ -2832,7 +2826,7 @@ def _upstream_may_hold_more(leaves: Sequence[Node]) -> bool:
     buckets, or `_may_hold_more`. A table of another job is a source."""
     for leaf in leaves:
         if isinstance(leaf, _Stored):
-            record = leaf.sink.contract()
+            record = leaf.sink._record()
             if (record is not None and record.retention is not None) or _may_hold_more(leaf):
                 return True
     return False
@@ -2949,10 +2943,11 @@ def _continue_versions(node: _Stored) -> None:
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         if hasattr(src, "_resume_after"):
             resumes[leaf.name] = src
-    committed = getattr(node.sink, "contract", None)
-    contract = committed() if resumes and committed is not None else None
+    contract = None
     if resumes:
-        node.sink._seen = {} if contract is None else contract.cursors
+        own = node.sink.contract()
+        node.sink._seen = {} if own is None else own.cursors
+        contract = node.sink._record(own)
     if contract is None:
         return
     cursors = getattr(contract, "cursors", {})

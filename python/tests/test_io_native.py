@@ -749,3 +749,15 @@ def test_a_scan_groups_its_files_into_runs():
         {},
     )
     assert plain.runs() == [list(files[:3])]
+
+
+def test_the_types_of_a_schema_are_remembered_with_its_labels():
+    """Two fields that differ only in their metadata have two DuckDB types."""
+    from sverify_duckdb.scan import duckdb_types
+
+    label = {"ARROW:extension:name": "arrow.uuid", "ARROW:extension:metadata": ""}
+    plain = pa.schema([pa.field("x", pa.string())])
+    uuid = pa.schema([pa.field("x", pa.string(), metadata=label)])
+    for _again in range(2):
+        assert duckdb_types(plain) == ("VARCHAR",)
+        assert duckdb_types(uuid) == ("UUID",)

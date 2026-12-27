@@ -175,6 +175,12 @@ def load(cur: Any, name: str, table: pa.Table, batch: int = 500) -> None:
     that name. The names are quoted as the written SQL quotes them."""
     from sverify_snowflake.dialect import SNOWFLAKE as d
 
+    for f in table.schema:
+        if pa.types.is_binary(f.type) or pa.types.is_large_binary(f.type):
+            raise TypeError(
+                f"the column {f.name} of {name} holds {f.type} values, which a run on Snowflake "
+                "does not load yet: leave the column out of the table, or store it as text"
+            )
     cols = ", ".join(f"{d.quote(f.name)} {sql_type(f.type)}" for f in table.schema)
     cur.execute(f"CREATE OR REPLACE TEMPORARY TABLE {d.quote(name)} ({cols})")
     rows = table.to_pylist()

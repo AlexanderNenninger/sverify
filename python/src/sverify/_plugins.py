@@ -442,6 +442,27 @@ class Store[S](ABC):
         Default: None."""
         return None
 
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        """Raises `sverify.errors.UnsupportedError` for a plan that this engine
+        can run and can't maintain: the engine may compute a row with other bits
+        in a refresh of a few rows than in a run over all of them, and the
+        refresh then can't take the stored row back. The message names the
+        engine fact and the ways on.
+
+        `plan` (Substrait JSON, parsed) is the one the view is maintained from, as
+        sverify holds it, or the check of a precondition that sets rows
+        aside. Sverify asks wherever a view's state is about to be kept on the
+        engine, before the view writes anything: when the view is made if the
+        engine is known then, else at its first refresh, also for a view that an
+        earlier release stored.
+
+        The answer depends on the plan alone, never on the installed engine's
+        version, a session or data. A plan the engine can't run at all is
+        `Runner.refuse_plan`'s or `EnginePlugin.refuses`'s to refuse. Default:
+        no plan is refused."""
+        return None
+
     def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
         """`error` as a `sverify.errors.MemoryLimitError` where it is this
         store's own engine running out of its memory limit, else None. `stage`
@@ -469,6 +490,21 @@ class Store[S](ABC):
         reads that SQL, DuckDB's. A store that can't give that meaning returns
         None and never reads the text as its own SQL. Default: None."""
         return None
+
+    def where_refusal(self, where: str) -> str | None:
+        """Why a source's `where` is not a fact about the row alone, as the
+        rest of a sentence ("reads now, the clock or the connection"), or None
+        where `where` is. A source tests each row once, as it arrives, so a
+        condition that reads the clock, a random value, a window, an aggregate
+        or another query would lose rows under a proved node (#5740). The text
+        is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store
+        of the engine that reads that SQL, DuckDB's. None only where the text is
+        one expression, every part of which depends on the row alone; the answer
+        depends on the text and the engine's built-in catalogue, never on a
+        table, a session's own macros or data, and a `where` it accepts is one
+        `filter_rows` answers. Default: a reason, since a store that doesn't
+        read the text knows nothing about it."""
+        return "is read by no installed engine, which cannot say it depends on the row alone"
 
     def in_place(self, state: object) -> bool:
         """Whether `apply` may change `state` in place: a table this store holds

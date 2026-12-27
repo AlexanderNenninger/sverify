@@ -494,6 +494,7 @@ PINNED_PARTS = {
         "split_matching",
         "weighted",
         "weights_in",
+        "where_refusal",
         "widen",
         "with_keys",
         "without_keys",

@@ -759,8 +759,8 @@ register there too:
 Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
 DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`,
 `engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`,
-`sverify-polars` and `sverify-spark`. `sverify` installs `sverify-duckdb`,
-and `sverify[polars]` and `sverify[spark]` the others.
+`sverify-polars` and `sverify-spark`. Each is installed by its extra, such
+as `sverify[duckdb]`.
 `tests/test_engines_table.py` checks that with the entry points gone,
 sverify names no engine.
 

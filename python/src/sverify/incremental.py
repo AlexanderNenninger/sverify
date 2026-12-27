@@ -759,6 +759,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5801",
     "#5807",
     "#5870",
+    "#5677",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1220,6 +1221,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The query knows (`known_changes`): a name from a middle step isn't in the plan.
     "#5807": lambda plan: False,
     "#5870": lambda plan: False,  # the same
+    # The sources know (`known_changes`): a source's `where` is no part of the plan.
+    "#5677": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1241,7 +1244,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1251,15 +1254,31 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807). The names that this
+    the query has a column with the name of a range's bound (#5807); or a source has a
+    `where`, which is read in UTC on every path since #5677. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
-    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
+    where = any(_has_where(s) for s in sources)
+    found = {
+        "#5801": file,
+        "#5807": _touched.names_a_bound(query),
+        "#5870": weight,
+        "#5677": where,
+    }
     return tuple(c for c in KNOWABLE if found[c])
+
+
+def _has_where(source: Any) -> bool:
+    """Whether a source has a `where` of its own. A `where` is read in UTC on every path now
+    (ruling 581, #5677) and was read in the host's zone on some before: it means something
+    else, and a source's `where` is no part of the plan. A plain test on the source's
+    definition: it looks at no earlier session's zone, record or stored rows."""
+    return getattr(source, "_given", None) is not None
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
@@ -2200,7 +2219,9 @@ class IncrementalView:
         DuckDB, else in Arrow."""
         if self.context is not None:
             self.pipeline._bind_context(self, fresh=False)
-        refuse_schema(json.loads(self.plan), con, self.engine)
+        plan = json.loads(self.plan)
+        self._refuse_unmaintained(plan)
+        refuse_schema(plan, con, self.engine)
         reason = None if resume is None else self._mismatch(resume)
         note = None
         if resume is not None and reason is None:
@@ -2590,21 +2611,43 @@ class IncrementalView:
         row, and a restart establishes them again (ruling 412)."""
         out: dict[str, dict[str, str]] = {}
         opaque: list[str] = []
+        for base, c in self._setting_aside():
+            if (text := condition_text(c)) is None:
+                opaque.append(label(c))
+                # Recorded under a token of this view alone: another process's
+                # record never matches it, so its sink replaces rows another
+                # callable kept (#3688).
+                text = json.dumps(["opaque", label(c), self._token])
+            out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = "quarantine"
+        return out, sorted(set(opaque))
+
+    def _setting_aside(self) -> Iterator[tuple[str, Condition]]:
+        """Each condition that sets rows aside on a source table the view is
+        computed from, with that table."""
         for t in self.tables:
             for base in self.pipeline.lineage(t):
                 policies = self.pipeline.policies.get(base, {})
-                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
-                for c in conds:
-                    if (p := policies.get(label(c))) != "quarantine":
-                        continue
-                    if (text := condition_text(c)) is None:
-                        opaque.append(label(c))
-                        # Recorded under a token of this view alone: another
-                        # process's record never matches it, so its sink
-                        # replaces rows another callable kept (#3688).
-                        text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
-        return out, sorted(set(opaque))
+                for c in [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]:
+                    if policies.get(label(c)) == "quarantine":
+                        yield base, c
+
+    def _refuse_unmaintained(self, plan: dict) -> None:
+        """Refuse a view whose engine can't maintain its `plan`, or the check of
+        a condition that sets rows aside (`Store.refuse_plan`, #6045)."""
+        refuse = type(self.store).refuse_plan
+        try:
+            refuse(plan)
+        except UnsupportedError as e:
+            raise Unsupported(f"{self.name} can't be maintained: {e}") from e
+        for base, c in self._setting_aside():
+            for check in self._plans_of(base, c):
+                try:
+                    refuse(json.loads(check))
+                except UnsupportedError as e:
+                    raise Unsupported(
+                        f"{self.name} can't be maintained: {label(c)}, which sets rows of "
+                        f"{base} aside: {e}"
+                    ) from e
 
     def _plans_of(self, base: str, c: Condition) -> list[str]:
         """The plans that check `c` on the source table `base`. One without a
@@ -3570,19 +3613,20 @@ class IncrementalView:
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
 
-    def _refuse_other_buckets(self, stored: Stored) -> None:
-        """Refuse to go on from `stored` where its final buckets are of another column
-        than the one this view drops buckets by (#5866). The watermark of the one says
+    def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Refuse to go on from the sink at `location` where the final buckets of its
+        `record` (`Contract.retention`) are of another column than the one this view
+        drops buckets by (#5866). The watermark of the one says
         nothing of the other, so a late row would replace a final row of the sink with
         what the sources still hold, and the next record would name only the new column."""
-        spec, record = self.retention, stored.retention
+        spec = self.retention
         if spec is None or record is None or record["column"] == spec.column:
             return
         through = record["final_through"]
         if through is None and record["expired"] == 0:
             return  # no bucket was final
         raise _retention.SinkKept(
-            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            f"{self.name}: the sink {location} holds final buckets of {record['column']}"
             + ("" if through is None else f", through {through}")
             + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
             "is on another time column than before. A late row could replace a final bucket "
@@ -3590,6 +3634,15 @@ class IncrementalView:
             "back on the earlier column, or write the node to a new sink and keep this one as "
             "the record."
         )
+
+    def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Go on from the final buckets and the count of expired rows that
+        `record`, of the sink at `location`, names."""
+        self._refuse_other_buckets(record, location)
+        if record is not None:
+            self.past_retention = dict(record)
+            self.expired_rows = record.get("expired")
+            self._floor_watermark(record)
 
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
@@ -3599,7 +3652,6 @@ class IncrementalView:
         checks again. The record's final buckets and its count of expired rows
         hold for this view too, once it has the rows: the sink may have their
         only copy."""
-        self._refuse_other_buckets(stored)
         pipe, theirs = self.pipeline, negated(change)
         before = self.state, self.serial, self._log
         final = self.past_retention, self.expired_rows, dict(pipe.latest)
@@ -3611,10 +3663,7 @@ class IncrementalView:
                 self._publish()
 
         with _Changing(pipe, back):
-            if (record := stored.retention) is not None:
-                self.past_retention = dict(record)
-                self.expired_rows = record.get("expired")
-                self._floor_watermark(record)
+            self._take_retention(stored.retention, stored.location)
             if not change.num_rows:
                 return
             self.state = self._merge(self.state, theirs, keep=self.store.keep)

@@ -31,6 +31,7 @@ this form:
 For an engine that reads the plan itself, outside SQL:
 
 * `function_names` maps the plan's function anchors to their names.
+* `objects` lists the JSON objects of a plan, at any depth.
 * `quantile_fraction` reads a quantile's fraction exactly, for an engine
   that finds its neighbours by integer arithmetic.
 * `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
@@ -172,6 +173,7 @@ __all__ = [
     "delta_plans",
     "engine_plan",
     "function_names",
+    "objects",
     "quantile_fraction",
     "read_tables",
     "rename_tables",

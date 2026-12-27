@@ -47,12 +47,12 @@ def _refuse_round_digits(plan: Any) -> None:
     states 2.0.0's formula (duckdb-round-digits-3, #2825). Any frontend's plan:
     DuckDB's `Profile.refuse_plan`."""
     from sverify import _plan_read
-    from sverify.engines.plan import function_names
+    from sverify.engines.plan import function_names, objects
     from sverify.sql.lowering import rendered
 
     fns = function_names(plan, Unsupported)
     # The first `round` in plan order names the refusal.
-    for node in _plan_read.objects(plan.get("relations", []), ordered=True):
+    for node in objects(plan.get("relations", []), ordered=True):
         call = node.get("scalarFunction")
         if not isinstance(call, dict):
             continue
@@ -299,8 +299,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         typed NULLs, so plans read the table's own columns (`Rel.pruneRead`)."""
         if not isinstance(rows, Resident):
             return super().widen(rows, schema)
-        with database.shared_cursor("sverify_duckdb.store") as db:
-            types = duckdb_types(db, schema)
+        types = duckdb_types(schema)
         have = set(rows.schema.names)
         cols = ", ".join(
             f"s.{_q(f.name)}" if f.name in have else f"CAST(NULL AS {t}) AS {_q(f.name)}"

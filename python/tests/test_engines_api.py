@@ -136,6 +136,7 @@ def test_the_plan_layer_is_its_own_module():
         "settings_of",
         # what an engine that reads the plan itself uses (ruling 403, J-W)
         "function_names",
+        "objects",
         "quantile_fraction",
         "sum_digits",
         "avg_digits",

@@ -201,8 +201,8 @@ def test_a_double_sum_is_not_proved_under_polars() -> None:
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_an_unmodelled_option_fails_closed(engine: str) -> None:
-    """An option `AllowedI` does not read the engine's table at is never
-    absorbed (ruling 289 N2), even where no double occurs: a grouping key reads
+    """An option `AllowedI` does not read the engine's table at has no basis where
+    a double may occur (rulings 289 N2, 579 R4): a grouping key reads
     `rel.keys`, which Polars's table leaves unmodelled until its key row lands."""
     pytest.importorskip(f"sverify_{engine}")
     profile = routes._options_json().get("profiles", {}).get(engine)
