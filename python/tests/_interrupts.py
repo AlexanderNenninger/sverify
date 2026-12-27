@@ -20,8 +20,9 @@ def interrupted(nth: int, call: Callable[[], Any], wanted: Callable[[CodeType], 
 
     The places are the starts and ends of functions and the ends of C calls. A
     signal arrives at those too: never between two bytecode steps without a call.
-    A trace of each step (`f_trace_opcodes`) would stop there as well, and one
-    crashed CPython 3.12 with a segmentation fault (#6177)."""
+    A trace of each step (`f_trace_opcodes`) would stop there as well, and in a
+    CI shard under coverage it crashes CPython 3.12.16: `sys_trace_instruction_func`
+    calls a trace function that is gone (#6177)."""
     monitoring = sys.monitoring
     tool, on, me = monitoring.DEBUGGER_ID, monitoring.events, threading.get_ident()
     in_c: dict[Any, bool] = {}  # by frame: whether it waits for a call of C code
