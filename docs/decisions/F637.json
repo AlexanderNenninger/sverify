@@ -2,7 +2,7 @@
   "id": "F637",
   "date": "2026-12-27",
   "decided_by": "fable",
-  "scope": "store",
+  "scope": "architecture",
   "status": "in-force",
   "summary": "#5812: after a vacuum removed the files a job last read, a refresh judges the change that the source can show. The change feed shows the change itself; else the Delta log bounds it. The job goes on where every commit since is read, none removes a file with `dataChange` true, and every file added with it has statistics with no NULL and a smallest value at or after the watermark. Anything else stops. The record's count of expired rows stays unknown.",
   "issues": [

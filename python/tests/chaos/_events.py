@@ -629,8 +629,8 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
 
 def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
     """Whether a rule asks for the stop `e`: a row breaks a precondition, or may
-    break it after a vacuum (ruling 637); another job wrote the table during the refresh; or a table holds a row that can't be
-    computed again (ruling 573, Q1): its source or its sink keeps rows that are
+    break it after a vacuum (ruling 637); another job wrote the table during the
+    refresh; or a table holds a row that can't be computed again (ruling 573, Q1): its source or its sink keeps rows that are
     gone, and a stored row isn't in the view of the source as it is now. sverify
     also stops, whatever the source still holds, where another writer changed a
     table of final buckets, or a new job can't read the source version that the
