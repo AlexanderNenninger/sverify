@@ -19,6 +19,7 @@ import pyarrow as pa
 import pytest
 from google.protobuf.descriptor import FieldDescriptor
 from ibis import _
+from substrait import plan_pb2
 
 import sverify as sv
 from _repo import needs_repo
@@ -254,6 +255,17 @@ def test_a_conditions_function_is_read_from_its_own_extension() -> None:
     contract["ensures"][0]["plan"]["extensionUrns"][0]["urn"] = WEIRD
     with pytest.raises(ValueError, match=WEIRD):
         sv.Report.from_substrait(plan)
+
+
+def test_bytes_that_are_no_plan_or_no_contract_are_a_value_error() -> None:
+    """Protobuf's own `DecodeError` isn't a `ValueError`: the plan's bytes, and
+    those of the contract packed in it."""
+    with pytest.raises(ValueError, match="the plan is not Substrait"):
+        read(b"\xff\xff\xff")
+    plan = plan_pb2.Plan()
+    plan.advanced_extensions.optimization.add(type_url=se.TYPE_URL, value=b"\xff\xff\xff")
+    with pytest.raises(ValueError, match="sverify contract can't be read"):
+        read(plan.SerializeToString())
 
 
 def test_from_substrait_needs_the_contract() -> None:

@@ -2116,6 +2116,7 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
     """The plan and its contract from an export (`to_substrait`'s output, in
     either format, or its JSON as a dict)."""
     from google.protobuf import json_format
+    from google.protobuf.message import DecodeError
     from substrait import plan_pb2
 
     contract_cls, _ = _messages()
@@ -2127,7 +2128,7 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
             json_format.Parse(data, msg)
         else:
             json_format.ParseDict(dict(data), msg)
-    except json_format.ParseError as e:
+    except (json_format.ParseError, DecodeError) as e:
         # Substrait's older `extensionUris` too.
         raise ValueError(f"the plan is not Substrait {_version()}: {e}") from e
     found = None
@@ -2135,7 +2136,10 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
     for a in msg.advanced_extensions.optimization:
         if a.type_url == TYPE_URL:
             found = contract_cls()
-            a.Unpack(found)
+            try:
+                a.Unpack(found)
+            except DecodeError as e:
+                raise ValueError(f"the plan's sverify contract can't be read: {e}") from e
         else:
             rest.append(a)
     if found is None:
