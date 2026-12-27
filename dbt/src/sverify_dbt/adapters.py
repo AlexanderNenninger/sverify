@@ -64,6 +64,12 @@ def plugin(adapter: str) -> EnginePlugin:
 #: `DEFAULT_DDL_COLLATION`.
 _SETTING = re.compile(r"\b([A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)+)(?:=([^\s,)]+))?")
 
+_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+#: `RESET` without a name: every setting is back at the session's default.
+_RESET = re.compile(r"(?:^|;)\s*RESET\s*(?:;|$)", re.IGNORECASE)
+#: The SQL standard's statement for the session's time zone, with the zone if it is a text.
+_TIME_ZONE = re.compile(r"\bSET\s+TIME\s+ZONE\b(?:\s+['\"]([^'\"]*)['\"])?", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class ContractType:
@@ -134,12 +140,20 @@ class Engine:
 
     def changed_settings(self, sql: str) -> list[str]:
         """The settings the front-end assumes (`SQLFrontEnd.assumes`) that `sql`, a
-        hook, names, but for one it sets to the assumed value."""
+        hook, names, but for one it sets to the assumed value. `SET TIME ZONE` names
+        the session's time zone, and `RESET` alone every setting."""
+        text = _COMMENT.sub(" ", sql)
+        everything = _RESET.search(text) is not None
+        zones = [m[1] for m in _TIME_ZONE.finditer(text)]
         out = []
         for name, value in _SETTING.findall(self.assumes):
             sets = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w.])(?:\s*=\s*'?([\w.]+))?", re.I)
             values = [m[1] for m in sets.finditer(sql)]
-            if any(not value or v is None or v.lower() != value.lower() for v in values):
+            if name.lower().endswith("timezone"):
+                values += zones
+            if everything or any(
+                not value or v is None or v.lower() != value.lower() for v in values
+            ):
                 out.append(name)
         return out
 
@@ -349,10 +363,14 @@ class LiftedEngine(Engine):
 
     def refuses(self, condition: Any, columns: dict[str, str]) -> str | None:
         """The front-end's own refusal of `condition`, written in the engine's SQL: a text
-        beside a number, for one, which engines convert differently."""
+        beside a number, for one, which engines convert differently. None for a text that
+        does not parse: sverify says so where it reads the condition (`_Checker._verify`)."""
         if not isinstance(condition, str):
             return None
-        tree = sg.parse_one(condition, read=CONDITIONS)
+        try:
+            tree = sg.parse_one(condition, read=CONDITIONS)
+        except sg.errors.SqlglotError:
+            return None
         is_ = tree.this if isinstance(tree, sg.exp.Not) else None
         if (
             isinstance(is_, sg.exp.Is)
