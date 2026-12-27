@@ -1884,14 +1884,15 @@ class Frozen:
         return self.expr.op().replace({self.rel: table.op()}).to_expr()  # pyrefly: ignore[missing-attribute]
 
 
-def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
+def freeze(cond: Condition, schema: ibis.Schema | None, name: str | None) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
     function of the user's (`_reads_state`), reads a column by its position
     (`_by_position`) or is written on the table itself (`t.b > 0`), and an
     `sv.approx` of one with the function frozen, so a later check reads what
     `verify` proved; any other condition as it is. The proof's table is
     another than the declared one: without the columns no plan reads, and with
-    the types Arrow gives back (#6214).
+    the types Arrow gives back (#6214). `name` is None for a result: a
+    postcondition written on a table states nothing of the result.
     `schema` is the table's full declared one: bound before pruning, `_[2]`
     names the column it means (#4641, F1). A function that raises over the
     schema stays as it is: verify reports it."""
@@ -1901,11 +1902,11 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     if schema is None:
         return cond
     if isinstance(cond, ir.BooleanValue):
-        own = _own_table(cond, schema, name)
+        own = None if name is None else _own_table(cond, schema, name)
         return cond if own is None else Frozen(cond, cond, own)
     if not (_reads_state(cond) or _by_position(cond, schema)):
         return cond
-    rel = ibis.table(schema, name=name)
+    rel = ibis.table(schema, name=name or "t")
     try:
         expr = resolve(cond, rel)
     except Exception:  # noqa: BLE001 - verify reports the condition's own error
@@ -1920,8 +1921,17 @@ def _own_table(cond: ir.Value, schema: ibis.Schema, name: str) -> ops.Relation |
     `schema`; None where `cond` reads another, or several."""
     match list(set(cond.op().find(ops.Relation))):  # pyrefly: ignore[missing-attribute]
         case [ops.UnboundTable() | ops.DatabaseTable() as rel]:
-            return rel if (rel.name, rel.schema) == (name, schema) else None
+            same = rel.name == name and _micros(rel.schema) == _micros(schema)
+            return rel if same else None
     return None
+
+
+def _micros(schema: ibis.Schema) -> dict[str, dt.DataType]:
+    """The columns of `schema`, a `timestamp` as the `timestamp(6)` it means."""
+    return {
+        c: t.copy(scale=6) if isinstance(t, dt.Timestamp) and t.scale is None else t
+        for c, t in schema.items()
+    }
 
 
 def _by_position(cond: Any, schema: ibis.Schema) -> bool:

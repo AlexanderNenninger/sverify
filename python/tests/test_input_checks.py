@@ -274,6 +274,36 @@ def test_a_condition_on_another_table_is_refused():
             sv.verify(t.select("b"), requires={"t": [b > 0]})
 
 
+def test_a_timestamp_of_a_connection_is_the_declared_one():
+    """DuckDB's `TIMESTAMP` is Ibis's `timestamp(6)`, which a `timestamp` means."""
+    pytest.importorskip("duckdb")
+    declared = ibis.table({"at": "timestamp", "b": "int32"}, name="t")
+
+    @sv.transform(requires={"t": [declared.b > 0]})
+    def f(t: ibis.Table) -> ibis.Table:
+        return t.select("b")
+
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t AS SELECT TIMESTAMP '2020-01-01' AS at, 5::INTEGER AS b")
+    f(con.table("t"))
+    con.raw_sql("UPDATE t SET b = -5")
+    with pytest.raises(PreconditionError):
+        f(con.table("t"))
+
+
+@pytest.mark.parametrize("name", ["t", "orders"])
+def test_a_postcondition_on_an_input_says_nothing_of_the_result(name):
+    """The result has the input's columns, and an input may have any name."""
+    t = ibis.table({"b": "int32"}, name=name)
+
+    @sv.transform(requires={"t": [_.b.between(1, 5)]}, ensures=[t.b > 0])
+    def f(t: ibis.Table) -> ibis.Table:
+        return t.select(b=(t.b + 1).cast("int32"))
+
+    with pytest.raises(ConditionError, match="belong to another relation"):
+        f(t)
+
+
 def test_a_condition_on_the_table_itself_keeps_its_identity():
     """A store tells the conditions that are new to it by what each states."""
     t = ibis.table({"b": "int32"}, name="t")

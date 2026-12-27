@@ -4426,7 +4426,7 @@ class ContractedTransform:
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.
-        ensures = [freeze(c, result.schema(), "t") for c in self.ensures]
+        ensures = [freeze(c, result.schema(), None) for c in self.ensures]
         placeholders: dict[Node, tuple[str, list[Condition]]] = {}
         base: dict[str, list[Condition]] = {}
         bound_inputs: dict[str, tuple[str, ir.Table]] = {}
