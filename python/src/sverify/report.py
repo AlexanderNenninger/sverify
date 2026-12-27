@@ -50,13 +50,13 @@ from sverify.engine import (
     Engine,
     _run_plan,
     connection_of,
-    guard_free_runner,
     plan_json,
     raw_rows,
     read_raw,
     read_tables,
     run_guard_free,
     run_plan,
+    runs_guard_free,
     written_plan,
 )
 from sverify.observation import Lenses
@@ -2614,7 +2614,7 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
-            and guard_free_runner(run_engine, theorem) is not None
+            and runs_guard_free(run_engine, theorem)
         )
 
         def run_one(plan: str) -> pa.Table:

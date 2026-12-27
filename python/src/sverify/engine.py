@@ -1117,16 +1117,15 @@ def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]
     return {k: as_secret(given.get(k, name), f"{engine}'s {k}") for k, name in takes.items()}
 
 
-def guard_free_runner(engine: str, theorem: str | None) -> Any | None:
-    """The runner of `engine` where `theorem`, the one the checker names for it
-    (`"guard_free_theorem"`), is the one its writer without the per-row checks is
-    covered by (`Profile.guard_free_theorem`), else None. An engine whose manifest
-    names a theorem and whose record names none keeps its checks."""
+def runs_guard_free(engine: str, theorem: str | None) -> bool:
+    """Whether `theorem`, the one the checker names for `engine`
+    (`"guard_free_theorem"`), is the one its record names for its writer without the
+    per-row checks (`Profile.guard_free_theorem`). An engine whose manifest names a
+    theorem and whose record names none keeps its checks."""
     plugin = _plugins.find(engine)
-    if plugin is None or plugin.profile is None or plugin.runner is None:
-        return None
-    covered = theorem and theorem == plugin.profile.guard_free_theorem
-    return plugin.runner if covered and plugin.runner.run_tables is not None else None
+    if not theorem or plugin is None or plugin.profile is None:
+        return False
+    return theorem == plugin.profile.guard_free_theorem
 
 
 def run_guard_free(
@@ -1152,7 +1151,9 @@ def run_guard_free(
             `theorem` is not the one that does.
     """
     plugin = _plugins.need(engine)
-    if (runner := guard_free_runner(engine, theorem)) is None:
+    runner = plugin.runner if plugin is not None else None
+    run = runner.run_tables if runner is not None else None
+    if run is None or not runs_guard_free(engine, theorem):
         raise ValueError(
             f"no theorem covers {engine}'s writer without its guards"
             + (f" ({theorem} is not its writer's)" if theorem else "")
@@ -1160,7 +1161,7 @@ def run_guard_free(
     plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return runner.run_tables(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
