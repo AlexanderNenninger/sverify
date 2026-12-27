@@ -52,10 +52,13 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 27: the plan written
-for Polars holds a decimal `AVG` as `sverify_decimal_avg`, whose row of the lowering table is
-`written`, and `unchecked_on` lists a decimal product past 126 bits (#5482). -/
-def protocol : Nat := 27
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26:
+`assumed_moved` also lists a `SUM` whose operand a rounded value moves (#5615, ruling 521 AB).
+27: `meaning`'s `without_assumed`, a condition or key that holds whatever the assumed issues do
+(#6353, ruling 631). 28: the plan written for Polars holds a decimal `AVG` as
+`sverify_decimal_avg`, whose row of the lowering table is `written`, and `unchecked_on` lists a
+decimal product past 126 bits (#5482). -/
+def protocol : Nat := 28
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -564,15 +567,24 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && orders.isEmpty &&
+  let resets (basis : String → String → Option String) : Bool := orders.isEmpty &&
     !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
+  let reset := !ok && resets basis
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
   -- that reach it.
   let taints := X.map fun o => (o, T.taint (.ofReset u [o]) R.cat)
   let taintedBy (cols : List Nat) : List String :=
     (taints.filter fun (_, t) => !t.cleanFor cols).map (·.1)
+  -- Ruling 631, amendment D: does a condition hold without the assumed absorber, so whatever the
+  -- assumed issues do (`contract_sound_profile`, `keys_sound_profile` and their `_reset`
+  -- variants, none of which has `AssumedHold`)? The table must say what the engine's own SQL
+  -- gives at such an issue. It does for a double (`float_overflow`), and not for a `SUM` past
+  -- its type (`overflow`), where DuckDB gives a wider integer: a report that lists one
+  -- vouches for no condition.
+  let own0 := orders.isEmpty && !ref.issues.any (·.1 == .sumWraps)
+  let reset0 := own0 && !ok0 && resets (a.readBasis u)
   let n := T.arity R.cat
   let postCols := R.posts.flatMap fun q => q.mapping.map fun j => (postExpr n q.exprs j).cols
   let mark (k : String) (closed : Bool) (cols : Nat → Json → List Nat) : Json :=
@@ -584,12 +596,15 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
         -- `allowed` is `proved` (`check_proved_allowed`), under the profile too.
         let v := toJson (proved && (ok || here))
         let x := (x.setObjVal! "proved" v).setObjVal! "allowed" v
+        let x := x.setObjVal! "without_assumed" (toJson
+          (proved && own0 && (ok0 || (reset0 && taint.cleanFor c))))
         if proved && !ok && !here && reset then x.setObjVal! "tainted_by" (toJson (taintedBy c))
         else x)
     | .error _ => Json.arr #[]
   -- Postconditions: `contract_sound_profile`; keys: `keys_sound_profile`, which needs
   -- every allowed result to be one of an order (`Rel.closedB`). With the assumed
-  -- absorber, their siblings, on data that passes the assumed checks.
+  -- absorber, their siblings, on data that passes the assumed checks, which `without_assumed`
+  -- tells apart.
   return Json.mkObj [("profile", toJson name), ("ok", toJson ok),
     ("with_checks", toJson (ok && !ok0)),
     ("ensures", mark "ensures" true fun i _ => postCols.getD i []),

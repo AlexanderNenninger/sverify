@@ -544,14 +544,10 @@ class Measure:
         if self.fn in _LISTED:
             return None
         if self.distinct:
-            # `dedup` by `Value` equality: one zero and one NaN for doubles.
             # Integers to be summed are widened first: `unique` must be the
             # last step before the reduction for it to stream.
-            if self.arg.dtype == pl.Float64:
-                v = _float_key(v)
-            elif self.fn in ("sum", "iavg"):
-                v = v.cast(pl.Int128)
-            v = v.unique()
+            wide = self.fn in ("sum", "iavg")
+            v = distinct_values(v.cast(pl.Int128) if wide else v, self.arg.dtype)
         if self.fn == "sum":
             total = shims.int_sum(v)
             return NativeAgg(
@@ -772,6 +768,13 @@ class WindowSpec:
     frame: tuple = (False, ("unbounded", 0), ("unbounded", 0))
     #: `STRING_AGG`'s separator.
     sep: str = ""
+
+
+def distinct_values(v: pl.Expr, dtype: DType, *, in_order: bool = False) -> pl.Expr:
+    """The values of `v`, each once (`dedup`): one zero and one NaN for doubles.
+    `in_order` keeps the first of equal values in its place."""
+    v = _float_key(v) if dtype == pl.Float64 else v
+    return v.unique(maintain_order=in_order)
 
 
 def window_frame(w: dict) -> tuple:
@@ -1609,7 +1612,10 @@ class Translator:
         else:
             raise Unsupported("an aggregate without groupings needs measures")
         groups = [ex(g) for g in group_js]
-        fields = [ex.field(g["selection"]) if "selection" in g else -1 for g in group_js]
+        fields = [
+            ex.field(g["selection"]) if "selection" in g and ex.is_column(g["selection"]) else -1
+            for g in group_js
+        ]
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
@@ -1647,9 +1653,7 @@ class Translator:
                 )
             v = v.drop_nulls()
             if m.distinct:
-                # The first of equal values, in order (`dedup`).
-                key = _float_key(v) if m.arg.dtype == pl.Float64 else v
-                v = key.unique(maintain_order=True)
+                v = distinct_values(v, m.arg.dtype, in_order=True)
             if m.fn == "qcont":
                 # Sorted once here, NaN last (polars-nan-order): `neighbours` reads it.
                 v = v.cast(pl.Float64).sort()
@@ -1890,6 +1894,14 @@ class Translator:
                 keys_r.append(pair[1])
         left = left.with_row_index(_LEFT)
         right = right.with_row_index(_RIGHT)
+        for i, (kl, kr) in enumerate(zip(keys_l, keys_r, strict=True)):
+            if not (kl.meta.is_column() and kr.meta.is_column()):
+                # Polars names a key after its root column, so `l[0] = l[0] AND l[1] = l[1]`
+                # would join on `c0` twice, and refuses an alias on a key: make each
+                # expression a column of its own first.
+                left = left.with_columns(kl.alias(f"__sv_kl{i}"))
+                right = right.with_columns(kr.alias(f"__sv_kr{i}"))
+                keys_l[i], keys_r[i] = pl.col(f"__sv_kl{i}"), pl.col(f"__sv_kr{i}")
         # Polars's own left, semi or anti join reads each input once.
         native = bool(keys_l) and not rest
         if how != "inner" and not native:
@@ -2132,17 +2144,30 @@ class Translator:
     def equi_key(
         self, j: dict, ex: Exprs, dtypes: list[DType], n: int
     ) -> tuple[pl.Expr, pl.Expr] | None:
-        """`left col = right col` (either way round) of one type, as join keys."""
+        """`left = right` (either way round) of one type, as join keys: columns, or
+        expressions of them such as a list element (`l[0]`), each reading one side only.
+        An argument that may raise is no key: it is evaluated on every pair."""
         f = j.get("scalarFunction")
         if f is None or ex.function(f.get("functionReference")) != "equal":
             return None
         args = [a["value"] for a in f.get("arguments", [])]
         if len(args) != 2 or not all("selection" in a for a in args):
             return None
-        i, k = sorted(ex.field(a["selection"]) for a in args)
-        if not (i < n <= k) or dtypes[i] != dtypes[k]:
+        vals = [ex(a) for a in args]
+        if any(v.issues for v in vals) or vals[0].dtype != vals[1].dtype:
             return None
-        return ordered(pl.col(col(i)), dtypes[i]), ordered(pl.col(col(k)), dtypes[k])
+        sides = []
+        for v in vals:
+            cols = v.expr.meta.root_names()
+            if not cols or not (
+                all(int(c[1:]) < n for c in cols) or all(int(c[1:]) >= n for c in cols)
+            ):
+                return None
+            sides.append(int(cols[0][1:]) >= n)
+        if sides[0] == sides[1]:
+            return None
+        first, second = (vals[1], vals[0]) if sides[0] else (vals[0], vals[1])
+        return ordered(first.expr, first.dtype), ordered(second.expr, second.dtype)
 
     def fetch(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
