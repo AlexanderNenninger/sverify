@@ -723,7 +723,7 @@ def _hash(query: str) -> str:
 
 
 #: Settings the lift reads as Spark's defaults, beside the profile's
-#: (`sverify_spark.SETTINGS`): GROUP BY reads an output alias and a position.
+#: (`sverify_spark.ASSUMES`): GROUP BY reads an output alias and a position.
 #: Off them Spark rejects the query, so the profile needn't refuse them.
 LIFT_SETTINGS: dict[str, tuple[Any, ...]] = {
     "spark.sql.groupByAliases": (True,),
@@ -744,9 +744,9 @@ def _set_statement(query: str) -> tuple[str, str] | None:
 def _off_settings(settings: Mapping[str, str]) -> str | None:
     """The first of `settings` off the value the profile or the lift assumes
     (Q4), as `k=v`."""
-    from sverify_spark import SETTINGS
+    from sverify.engines.plan import settings_of
 
-    expected = {s.name.lower(): s.expected for s in SETTINGS}
+    expected = {s.name.lower(): s.expected for s in settings_of("spark")}
     expected |= {k.lower(): v for k, v in LIFT_SETTINGS.items()}
     for k, v in settings.items():
         want = expected.get(k.lower())

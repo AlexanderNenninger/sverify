@@ -689,11 +689,16 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     are written, each at the refresh's versions. A refresh tries
     twice, reading the sink and the sources again, before it raises this, but
     once where the other state is another plan's. The next refresh writes this
-    process's state, or skips if the sink already holds it."""
+    process's state, or skips if the sink already holds it.
+
+    Also raised, at once and with nothing run, by a refresh that a source's
+    own function calls inside another refresh, where another thread is
+    refreshing one of the same nodes or sources."""
 
     code = "concurrent_write"
-    _another_plan = False
-    """Whether another plan committed: the refresh doesn't try again."""
+    _final = False
+    """Whether the refresh doesn't try again: another plan committed, or a
+    refresh inside it can't wait for another thread."""
 
 
 @dataclass(kw_only=True)
@@ -904,7 +909,8 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         late = view.lateness_on
         if late is None or not any(s.keeps_retired for s in view._sinks):
             return None
-        return {"column": late, "final_through": None, "expired": 0}
+        # None after a record that couldn't say whether some were dropped and expired.
+        return {"column": late, "final_through": None, "expired": view.expired_rows}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff. A filter over the groups may have

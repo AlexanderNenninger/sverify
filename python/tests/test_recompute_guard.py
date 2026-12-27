@@ -650,12 +650,37 @@ def test_a_recompute_inside_the_refresh_keeps_the_only_copy(
     DeltaTable(job.names).update({"y": "y + 1"}, predicate="x = 104")
     DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
     for _again in range(2):
-        # The audit may stop first, at the file that is gone (#6149).
-        cause = None if audit else "changes of names since version 2 can't be read"
-        with pytest.raises(Exception if audit else SinkKept, match=cause):  # noqa: B017, PT011
-            node.refresh(engine=engine, audit=audit)
-        assert job.rows() == held
+        for _retry in range(2):  # an audit that couldn't compare the rows doesn't count as one
+            with pytest.raises(SinkKept, match="changes of names since version 2 can't be read"):
+                node.refresh(engine=engine, audit=audit)
+            assert job.rows() == held
         node = job.node()
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("query", BESIDE_A_VACUUM)
+def test_an_audit_goes_on_after_a_vacuum_while_every_row_is_there(
+    tmp_path, query: str, running: bool, engine: str
+) -> None:
+    """The control of the test above: `events` may forget rows and hasn't, and `names`
+    lost none. The node is computed again, and later audits compare it (#6149)."""
+    job = Job(tmp_path, engine)
+    job.step = BESIDE_A_VACUUM[query]
+    job.refresh()
+    node = job.node()
+    if running:
+        node.refresh(engine=engine)
+    if query != "grouped":  # there it would change a stored row
+        write_deltalake(job.names, pa.table({"x": [105], "y": [1]}), mode="append")
+    DeltaTable(job.names).optimize.compact()
+    DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    before = job.rows()
+    node.refresh(engine=engine, audit=True)
+    assert job.rows() == before + ([(105, 1)] if query == "union" else [])
+    write_deltalake(job.names, pa.table({"x": [107], "y": [1]}), mode="append")
+    node.refresh(engine=engine, audit=True)
+    job.node().refresh(engine=engine, audit=True)
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)

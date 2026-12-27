@@ -7,6 +7,7 @@ to NULL."""
 
 import uuid
 import warnings
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -18,6 +19,9 @@ from pyiceberg.manifest import DataFile, DataFileContent, FileFormat
 from pyiceberg.table.snapshots import Operation
 from pyiceberg.typedef import Record
 
+import sverify as sv
+from sverify._scan import Scan
+from sverify.incremental import Pipeline
 from sverify.io import IcebergSource
 from sverify.io.iceberg import _RowLevel
 
@@ -168,3 +172,21 @@ def test_the_scan_equals_the_spec_over_histories(history, tmp_path_factory):
     snap = src._native()
     assert snap is not None
     assert bag(snap.scan.to_arrow()) == sorted(live, key=lambda r: (r[0], r[1] is None, r[1] or ""))
+
+
+def test_a_refresh_goes_on_where_an_old_equality_delete_file_is_gone(catalog):
+    """#5844: a compaction makes the delete file obsolete, and it can be removed while
+    the data files it applied to are still there."""
+    t = catalog.create_table("db.t", schema=rows([1]).schema)
+    t.append(rows([1, 2, 3]))
+    delete_where_equal(t, ["id"], rows([2]))
+    pipe = Pipeline(sv.connect())
+    view = pipe.view("v", pipe.source("t", IcebergSource(catalog, "db.t")).select("id"))
+    scan = pipe.con.get("t")
+    assert isinstance(scan, Scan)
+    [gone] = scan.equality
+    t.overwrite(rows([1, 3, 4]))
+    Path(gone.file).unlink()
+    [entry] = pipe.refresh().sources
+    assert "are gone" in entry.detail
+    assert view.rows() == [(1,), (3,), (4,)]

@@ -55,7 +55,9 @@ def Profile.snowflake.table : ProfileTable where
     (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
     (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
-    (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
+    -- `CAST` of a double or a decimal to an integer rounds half away from zero; the writer
+    -- truncates first (the observation row's shim).
+    (some "cast.num", "float_to_int", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["IEEE"]),
@@ -75,6 +77,8 @@ def Profile.snowflake.table : ProfileTable where
     (none, "quantile_interp", .oneOf ["LINEAR"]),
     (none, "avg_int_result", .any),
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
+    -- `ARRAY_AGG` of no values is `[]`.
+    (some "agg.list", "empty_group_aggregates", .oneOf ["ZERO"]),
     (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
     (none, "tie_order", .oneOf ["ANY"]),
@@ -164,6 +168,10 @@ def Profile.snowflake.obs : ObsTable := [
     "the mean of integers written through MOD, which truncates" ["sf-ev-002"]).valueBy
     "Snowflake.int_avg_mod").tracking 3854),
   (none, "empty_group_aggregates", (ObsRow.native ["sf-ev-043", "sf-ev-042"]).tracking 3855),
+  -- `[]` for no values, where the reference gives NULL.
+  (some "agg.list", "empty_group_aggregates", ({ ObsRow.native ["sf-ev-016"] with
+    cls := .refused
+    note := "Snowflake's ARRAY_AGG of no values is an empty list, where the portable semantics gives NULL: the snowflake writer does not write list aggregates." }).tracking 3855),
   (none, "null_order", ((ObsRow.shimmed "null_order"
     "every sort key states its NULL placement" ["sf-ev-032"]).valueBy
     "Snowflake.null_order").tracking 3855),
@@ -180,9 +188,10 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
-  -- The casts of a double to an integer are refused (`Snowflake.trueWhereReached`).
+  -- The lowering refuses the casts of a double to an integer (`Snowflake.trueWhereReached`),
+  -- and the package's writer truncates a double or a decimal before the cast.
   (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
-    "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
+    "the value truncated before the cast, which rounds" ["sf-ev-004", "sf-ev-057"]).tracking 3854),
   (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
   (none, "pow_one_inf", (ObsRow.native ["sf-ev-033"]).tracking 3854),
   (none, "decimal_rescale", (ObsRow.native ["sf-ev-011"]).tracking 3854),
@@ -224,6 +233,34 @@ def Profile.snowflake.reruns : RerunTable := [
 theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.table :=
   ProfileTable.le_of_leB (by decide +kernel)
 
+/-- The session parameters Snowflake's facts hold under. The SQL sverify writes reads date and
+timestamp literals in the default input formats and quotes every identifier. It leaves neither the
+NULL placement of a sort key nor the kind of a timestamp open, but the SQL the front-end reads may
+(`ASSUMES` of the Python package). `BEHAVIOR_CHANGE_BUNDLES` is no
+parameter: it is the list of behaviour change bundles that are on, which change what an account
+computes without a new version, and an account may have any of them off. -/
+def snowflakeSettings : List EngineSetting := [
+  { name := "DATE_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written date literals are read" },
+  { name := "TIMESTAMP_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written timestamp literals are read" },
+  { name := "TIME_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written time literals are read" },
+  { name := "QUOTED_IDENTIFIERS_IGNORE_CASE", expected := [.flag false]
+    affects := "the written quoted column names" },
+  { name := "DEFAULT_NULL_ORDERING", expected := [.text "last"]
+    affects := "where NULLs sort in Snowflake SQL that doesn't say" },
+  { name := "TIMESTAMP_TYPE_MAPPING", expected := [.text "timestamp_ntz"]
+    affects := "which type TIMESTAMP is in Snowflake SQL" },
+  { name := "BEHAVIOR_CHANGE_BUNDLES", expected := [.text "none", .text "2026_07"], action := .warn
+    affects := "what Snowflake computes, without a new version" }]
+
+/-- The functions Snowflake runs that not every engine runs: none. -/
+def snowflakeFunctions : EngineFunctions :=
+  { guards := ["Overflow in a RANGE frame bound"]
+    refused := [("sverify_raise", "Snowflake's SQL of the date guards grows past what it runs: a date \
+      from columns writes 208 MB of nested CASEs")] }
+
 /-- The rows as the checker would report them, before the entry: their
 well-formedness, consistency with the table, and `evidenced`. Snowflake's doubles
 are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
@@ -233,6 +270,9 @@ def Profile.snowflake.rows : EngineProfile :=
     reruns := Profile.snowflake.reruns,
     alsoProbed := ["10.41.102", "10.42.104", "10.44.101", "10.44.109"],
     executes := "batch", exactRuns := none, ownVerdict := false,
+    -- One `CURRENT_TIMESTAMP` and `CURRENT_DATE` for each statement (ruling 386 K4).
+    context := some (.perStatement "sf-ev-009"),
+    functions := snowflakeFunctions, settings := snowflakeSettings,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("canon_key", .expression),
