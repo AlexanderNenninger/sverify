@@ -10,7 +10,7 @@ all three do so beside a column of NULLs (#5630). On every engine, a refresh by 
 two rounded the sum of a decimal product (#5678). On DuckDB and Spark, they rounded the
 sum of a double constant's column to an integer (#6056). `ratio` has a division that a cast
 widens, whose written plan reads otherwise since #5552. `python -I nodes.py 0.12.1 filled width`
-writes only these nodes, over the tables that are there."""
+writes only these nodes, over the tables that are there, as `0.12.2 constant_sql` did."""
 
 import shutil
 import sys

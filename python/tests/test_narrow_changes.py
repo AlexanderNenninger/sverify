@@ -306,7 +306,6 @@ def test_a_node_that_0_12_2_refreshed_resumes(
     also where a node that is computed again would stop (`query`, `hourly`)."""
     root = tmp_path / "t"
     shutil.copytree(DATA / "tables-0.12.2", root)
-    (root / "constant").rename(root / "constant_sql")  # the plan 0.12.2 gave it
     before = stored(root, name)
     if name == "sums":
         assert [r["s"] for r in before] == [EVEN, ODD] * 5
