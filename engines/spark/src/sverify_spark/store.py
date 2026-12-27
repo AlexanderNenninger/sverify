@@ -18,7 +18,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
 import time
 from collections.abc import Iterator, Sequence
 from typing import Any
@@ -41,6 +40,7 @@ from sverify.engines.parts import (
 )
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
+from sverify_spark.scan import literal_path
 
 
 def col(name: str) -> Any:
@@ -91,12 +91,6 @@ def _rows_written(count: Any) -> int:
     if "rows" not in (said := count.get):
         raise OSError("Spark did not say how many rows it wrote: refresh again")
     return int(said["rows"])
-
-
-def _literal(path: str) -> str:
-    """`path` as Hadoop's glob reads it literally: a state location named
-    with `[`, `*`, `?` or `{` is not a pattern (#4321)."""
-    return re.sub(r"([\\\[\]{}*?])", r"\\\1", path)
 
 
 class SparkBackend(Backend):
@@ -220,7 +214,7 @@ class SparkBackend(Backend):
         return part_files(directory, "part-")
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
-        return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(
+        return self.spark.read.parquet(*[literal_path(p.path) for p in parts]).select(
             *map(col, schema.names)
         )
 
@@ -251,7 +245,7 @@ class SparkBackend(Backend):
         from pyspark.sql import functions as F
 
         weights = [F.min(WEIGHT), F.max(WEIGHT)] if weighted else [F.lit(None), F.lit(None)]
-        df = self.spark.read.parquet(_literal(path))
+        df = self.spark.read.parquet(literal_path(path))
         rows, low, high = df.agg(F.count(F.lit(1)), *weights).first()
         return rows, low, high
 

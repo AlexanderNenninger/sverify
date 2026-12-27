@@ -390,6 +390,26 @@ def test_partition_values_with_awkward_characters_reach_their_rows(tmp_path):
     )
 
 
+@pytest.mark.parametrize("name", ["lake?", "lake*", "lake{1,2}"])
+def test_a_folder_named_like_a_pattern_is_read_as_itself(tmp_path, name):
+    """Hadoop reads `*`, `?` and `{` in a path as a glob: a copy of the table in a folder
+    the name matches would add its rows (#6338)."""
+    import shutil
+
+    from deltalake import write_deltalake
+
+    from sverify.io.delta import DeltaSource
+
+    table = tmp_path / name / "t"
+    write_deltalake(table, pa.table({"id": [1, 2]}))
+    for other in ("lake1", "lake2", "lake_old"):
+        shutil.copytree(tmp_path / name, tmp_path / other)
+    snap = DeltaSource(str(table))._native()
+    assert snap is not None
+    got = spark_scan(session(), snap.scan).toArrow()
+    assert sorted(got.column("id").to_pylist()) == [1, 2]
+
+
 def test_a_file_without_partition_values_raises(tmp_path):
     from dataclasses import replace
 
