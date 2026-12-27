@@ -266,6 +266,8 @@ def test_rows_that_break_a_new_constraint_leave_the_old_ones(tmp_path, monkeypat
     add_check_unchecked(tmp_path / "bad", "non_negative", "amount >= 0")
     write_deltalake(good, pa.table({"id": [1, 2], "amount": [100, 7]}))
     DeltaTable(good).alter.add_constraint({"non_negative": "amount >= 0"})
+    # Its writer checks the rows for Polars, whose store has none (ruling 514, R1).
+    monkeypatch.setenv("SVERIFY_ENGINE", "duckdb")
     if path == "arrow":
         monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
 
