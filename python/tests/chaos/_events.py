@@ -953,6 +953,15 @@ OPEN = {
             "the sink must be rewritten" in str(e) and Change("create_again") in script
         ),
     ),
+    6318: Known(
+        "own",
+        (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3))),
+        lambda script, e: (
+            isinstance(e, SinkKept)
+            and "an earlier refresh stopped part-way" in str(e)
+            and any(isinstance(x, Refresh) and x.fault is not None for x in script)
+        ),
+    ),
     6264: Known(
         "query",
         (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
