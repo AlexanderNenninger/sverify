@@ -1140,7 +1140,7 @@ the plan's kinds `ks` (`Row.HasKinds`, which `Rel.kinds_sound` gives a
 well-kinded plan's output), a postcondition is robust under `q` when `q`
 coarsens none of its components but zeros and the order of elements, and the
 order of elements only where no column it reads other than through
-`cardinality` may hold a list: the `listy` test of `postIgnores`. -/
+`cardinality` or `isNull` (`Expr.listCols`) may hold a list: the `listy` test of `postIgnores`. -/
 theorem Expr.robust_of_kinds {q : Obs} {ctx : ObsCtx} {e : Expr} {ks : List Kind}
     (h : (e.dependsC ctx).all (fun c => c == "zeros" || c == "elements" || !q.coarsens c) = true)
     (hl : q.coarsens "elements" = true →
@@ -1227,7 +1227,7 @@ the observation's ignored components it depends on, but for `"zeros"`
 (`Expr.robust_of_depends_canon`) and `"floats"` under the plan's bound or an
 `approx` condition (`floatsOk`). `"elements"` stays where the condition reads
 a column that may hold a list (`mayHoldList`) other than as the argument of
-`cardinality` (`Expr.listCols`): the checker spares it only where every such
+`cardinality` or `isNull` (`Expr.listCols`): the checker spares it only where every such
 column holds no list, which `Expr.robust_of_kinds` proves sound on rows of the
 plan's kinds (#2005). -/
 def postIgnores (cat : Catalog) (tables : Tables) (r : Rel) (n : Nat) (coarsens : List String)
@@ -1247,9 +1247,9 @@ def postIgnores (cat : Catalog) (tables : Tables) (r : Rel) (n : Nat) (coarsens 
         let base := (e.dependsC ctx).eraseDups.filter fun c =>
           c != "zeros" && c != "elements" && coarsens.contains c && !(c == "floats" && floatsOk)
         -- A lens that ignores the order of a list's elements ignores it in
-        -- every list the condition reads but through `cardinality` (#2005): a
-        -- position (`list_position(l, a) = 1`) changes between lens-equal
-        -- results, a length does not (`Expr.eval_congr_card`). Only a column
+        -- every list the condition reads but through `cardinality` and `isNull` (#2005,
+        -- #6349): a position (`list_position(l, a) = 1`) changes between lens-equal results,
+        -- a length and a NULL do not (`Expr.eval_congr_seesNoOrder`). Only a column
         -- that cannot hold a list is spared.
         let listy := coarsens.contains "elements" &&
           e.listCols.any fun c => mayHoldList (ks.getD c .other)
