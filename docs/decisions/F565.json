@@ -1,0 +1,13 @@
+{
+  "id": "F565",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "A source's `where` must be a fact about the row alone, since a source tests each change once, when it arrives. `DeltaSource` and `IcebergSource` refuse any other where they are built. The rule fails closed: a function that DuckDB's catalogue doesn't list is refused too.",
+  "issues": [
+    5740
+  ],
+  "source": "fable-ruling-565-5740-a-sources-where-is-a-fact-about-the-row-and-what-cannot-be-shown-to-be-one-is-refused.md",
+  "note": "Asked by the release-fixes lane; applies ruling 563. DuckDB evaluates the text, so its own catalogue says what a function depends on. The functions that read the clock or the connection are a short named list, held against the catalogue by a test. The calendar functions of a zoned timestamp are accepted, since the session's `TimeZone` is pinned to UTC (F581). Reading the source whole at each refresh was declined: it changes what a source is. No entry for tables built under such a `where`: the old definition can't refresh, and moving the condition into the node's query computes the node again. The check is `Store.where_refusal`, asked only of DuckDB's store."
+}
