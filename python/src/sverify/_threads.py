@@ -1,4 +1,4 @@
-"""Work on several threads that a Ctrl-C can stop at any moment.
+"""Work on several threads, and turns between them, that a Ctrl-C can stop at any moment.
 
 Python's executors, `threading.Event` and `Condition` take their lock in a
 Python function (`Condition.__enter__`). An interrupt as it returns leaves the
@@ -8,6 +8,7 @@ such lock with a worker."""
 
 from __future__ import annotations
 
+import os
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
@@ -55,3 +56,58 @@ def in_threads[T, R](fn: Callable[[T], R], items: Sequence[T], workers: int) -> 
         if i in failed:
             raise failed[i]
         yield done[i]
+
+
+_CLAIMING = threading.Lock()
+_TURNS: dict[int, threading.Lock] = {}
+"""The turn that holds each object, by its id. A turn is a lock that its thread holds for as
+long as it runs, so an entry whose lock is free holds nothing, however its turn ended."""
+_MINE = threading.local()
+"""`turns`: the turns this thread is in, one inside another."""
+
+
+def _forked() -> None:
+    """In a forked child: the threads that had the turns are gone."""
+    global _CLAIMING
+    _CLAIMING = threading.Lock()
+    _TURNS.clear()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows
+    os.register_at_fork(after_in_child=_forked)
+
+
+def alone[R](over: Sequence[object], fn: Callable[[], R]) -> R:
+    """`fn()`, once no other thread is in a turn over any object of `over`.
+
+    A turn takes all its objects at once, or none and waits, so threads can't wait for
+    each other in a circle. A turn inside another turn of its thread shares that one's
+    objects. It can't wait for further ones, as the outer turn holds some meanwhile, so it
+    raises where another thread has one. The locks are taken and freed in C: an interrupt
+    leaves none behind (#6184)."""
+    outer: tuple[threading.Lock, ...] = getattr(_MINE, "turns", ())
+    turn = threading.Lock()
+    with turn:
+        while True:
+            with _CLAIMING:
+                free = [id(o) for o in over if _TURNS.get(id(o)) not in outer]
+                held = (t for i in free if (t := _TURNS.get(i)) is not None and t.locked())
+                if (other := next(held, None)) is None:
+                    _TURNS.update(dict.fromkeys(free, turn))
+                    break
+            if outer:
+                raise RuntimeError(
+                    "refresh() was called inside another refresh, for a node or a source that "
+                    "another thread is refreshing. Waiting for it here could last forever. "
+                    "Refresh the inner node before or after the outer one"
+                )
+            with other:
+                pass
+        try:
+            _MINE.turns = (*outer, turn)
+            return fn()
+        finally:
+            _MINE.turns = outer
+            with _CLAIMING:
+                for i in free:
+                    _TURNS.pop(i, None)

@@ -64,6 +64,7 @@ from sverify._retention import (
     could_drop,
     may_have_dropped,
 )
+from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
 from sverify.conditions import (
@@ -479,6 +480,9 @@ class Node:
         resumes a stored node from its table; later ones apply the changes to
         the sources with the delta plans Lean derives, or recompute and diff
         a node that has none (`status` says which).
+
+        Threads may refresh nodes at the same time. Refreshes that share a node, or a
+        source that keeps its last read (`sverify.io.Source`), wait for each other.
 
         Args:
             engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
@@ -2508,10 +2512,18 @@ class Group:
             engine = _engines.default()
         # The sources are asked for their versions before a pipeline is made.
         with _store.running_on(engine):
-            return self._refresh_on(engine, audit, route, reproducible, unverified, lineage)
+            order = self._order()
+            # A `Source` keeps its last read, so nodes that share one take turns too (#6249).
+            return alone(
+                [*order, *_own_sources(order)],
+                lambda: self._refresh_on(
+                    order, engine, audit, route, reproducible, unverified, lineage
+                ),
+            )
 
     def _refresh_on(
         self,
+        order: Sequence[Node],
         engine: Any,
         audit: bool,
         route: RouteKind | Literal["auto"],
@@ -2523,7 +2535,6 @@ class Group:
         from sverify._hooks import PLANNED
         from sverify.io._common import ConcurrentWriteError
 
-        order = self._order()
         # OpenLineage run events (#792): off unless `lineage` is given.
         runs = None
         if lineage is not None and lineage is not False:
