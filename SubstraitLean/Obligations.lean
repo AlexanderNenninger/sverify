@@ -390,11 +390,10 @@ example : Rel.looseGapPlan.Raises Profile.reference Rel.looseGapCat := by
 `{(1, 1, -1)}`, and its padded rows, `{(1, NULL, NULL)}`, where the divisor is 0.
 Before D81 the loose join gave `{(1, 1, -1)}` alone, and no issue held. -/
 example : ∃ p, Rel.looseGapPlan.HasIssue Rel.looseGapCat false p := by
-  have hrow : [Value.int 1, .null, .null] ∈ (Rel.join (.read "a")
+  have hrow : [Value.int 1, .null, .null] ∈ ((Rel.join (.read "a")
       (.filter (.read "b") (.bin .lt (.lit (.int 0)) (.field 1))) .left
-      (.bin .eq (.field 0) (.field 1))).loose.eval Rel.looseGapCat := by
-    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, leftJoinRow, crossRows, Expr.eval,
-      Value.isTrue]
+      (.bin .eq (.field 0) (.field 1))).loose Rel.looseGapCat).eval Rel.looseGapCat := by
+    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, crossRows]
   have hne : Rel.looseGapCond.issues [.int 1, .null, .null] ≠ [] := by
     simp [Rel.looseGapCond, Expr.issues, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue,
       UnFn.issue, BinFn.apply, UnFn.apply, Value.isTrue, BinFn.infIssue, UnFn.infIssue]
