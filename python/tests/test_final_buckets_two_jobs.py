@@ -3,6 +3,8 @@ rows expire (#5864): neither deletes nor passes on what the other one stored."""
 
 from __future__ import annotations
 
+import shutil
+import warnings
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -13,7 +15,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import ConcurrentWriteError
+from sverify.errors import ConcurrentWriteError, PreconditionError, SverifyWarning
 from sverify.io import DeltaSink, DeltaSource
 from sverify.nodes import SinkKept
 
@@ -195,3 +197,126 @@ def test_a_job_alone_never_starts_over(tmp_path) -> None:
     lake.expire()
     assert "started over" not in str(job())
     assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1, 15: 1}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("change", ["update", "add", "delete and update", "delete and vacuum"])
+def test_another_writers_change_of_a_final_bucket_is_not_recorded(tmp_path, engine, change) -> None:
+    """#5759: the job no longer holds the bucket, so it can't repair it."""
+    lake = Lake(tmp_path, engine)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    own, table = DeltaTable(lake.out).version(), DeltaTable(lake.out)
+    where = [f"hour = '{T0 + timedelta(hours=h)}'" for h in (1, 10)]
+    if "delete" in change:
+        table.delete(where[0])
+    if "update" in change:
+        table.update({"n": "99"}, predicate=where[1])
+    if change == "add":
+        row = table.to_pyarrow_table().slice(0, 1).to_pylist()[0] | {"hour": T0}
+        write_deltalake(lake.out, pa.Table.from_pylist([row]), mode="append")
+    if "vacuum" in change:
+        table.vacuum(0, dry_run=False, enforce_retention_duration=False)
+    left = lake.rows()
+    lake.arrive(14)
+    for _again in range(2):
+        said = "may have changed" if "vacuum" in change else "changed"
+        with pytest.raises(SinkKept, match=f"another writer {said} final buckets of hour"):
+            job()
+        assert lake.rows() == left
+    if "vacuum" in change:
+        return
+    DeltaTable(lake.out).restore(own)
+    job()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_rows_deleted_from_a_final_bucket_stay_deleted(tmp_path, engine) -> None:
+    """Ruling 621: as a user deletes a person's rows for good. The refresh says
+    how many, and a later job goes on from its record."""
+    lake = Lake(tmp_path, engine)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    lake.expire()
+    before = DeltaTable(lake.out).version()
+    DeltaTable(lake.out).delete(f"hour = '{T0 + timedelta(hours=1)}'")
+    lake.arrive(14)
+    with pytest.warns(SverifyWarning, match=rf"deleted 1 row\(s\) .* commit, v{before}\. The"):
+        report = job()
+    assert "another writer deleted 1 row(s) from final buckets of hour" in str(report)
+    left = {10: 2, 13: 1, 14: 1}
+    assert lake.rows() == left
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SverifyWarning)
+        job()
+        again = lake.job()
+        assert "resumed from" in str(again())
+        lake.arrive(15)
+        again()
+    assert lake.rows() == left | {15: 1}
+    DeltaTable(lake.out).restore(before)  # the rows that came back are another writer's
+    with pytest.raises(SinkKept, match="another writer changed final buckets of hour"):
+        again()
+
+
+def test_another_writers_change_of_an_open_bucket_is_repaired(tmp_path) -> None:
+    lake = Lake(tmp_path)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    lake.expire()
+    DeltaTable(lake.out).delete(f"hour = '{T0 + timedelta(hours=13)}'")
+    lake.arrive(14)
+    job()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("change", ["created again", "restored"])
+def test_final_buckets_of_a_source_that_is_another_table_stay_alone(
+    tmp_path, engine, restart, change
+) -> None:
+    """#5917: a running job stops as a restarted one does, and writes no rows of
+    the new table beside the old one's."""
+    lake = Lake(tmp_path, engine)
+    shutil.copytree(lake.samples, f"{lake.samples}.old")
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    before = lake.rows()
+    if change == "created again":
+        shutil.rmtree(lake.samples)
+        write_deltalake(
+            lake.samples,
+            lake._rows([(14, 1)]),
+            configuration={"delta.enableChangeDataFeed": "true"},
+        )
+    else:
+        shutil.rmtree(lake.samples)
+        shutil.copytree(f"{lake.samples}.old", lake.samples)
+    stops: Any = pytest.raises(SinkKept, match="holds final buckets of hour")
+    if change == "restored" and not restart:  # its rows are back, below the watermark
+        stops = pytest.raises(PreconditionError, match="before the watermark")
+    for _again in range(2):
+        with stops:
+            (lake.job() if restart else job)()
+        assert lake.rows() == before
+
+
+def test_open_buckets_of_a_source_that_is_another_table_are_replaced(tmp_path) -> None:
+    lake = Lake(tmp_path)
+    write_deltalake(lake.samples, lake._rows([(1, 1)]), mode="overwrite")
+    job = lake.job()
+    job()
+    shutil.rmtree(lake.samples)
+    write_deltalake(lake.samples, lake._rows([(1.5, 1), (1.6, 1)]))
+    job()
+    assert lake.rows() == {1: 2}

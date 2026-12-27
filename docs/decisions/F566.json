@@ -1,0 +1,20 @@
+{
+  "id": "F566",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "One function decides whether a recompute may replace a sink's rows, on every path (`nodes._may_replace`): where a source may have forgotten what the stored rows came from, a stored row that the result lacks stops the refresh.",
+  "issues": [
+    5759,
+    5793,
+    5867,
+    5908,
+    5917
+  ],
+  "amended_by": [
+    "F573"
+  ],
+  "source": "fable-ruling-566-one-guard-where-a-sink-is-overwritten-by-a-recomputation.md",
+  "note": "Applies F464 and rulings 535, 541 and 545. R4 (a row count beside the record) and R5 (an exception for the user's own change) are replaced by F573, and with them the parts of amendments A and B that say whose change it is. Amendment A stays for the rest: an engine change over an open value compares doubles up to ruling 545's threshold; a sink that can't be read back warns at each restart, except where F573's amendment A stops it. The replace of a running job (`Sink._commit`) follows the same rule where another job or writer has committed since (#5867 by ruling 567, R6, until its R2 is built)."
+}
