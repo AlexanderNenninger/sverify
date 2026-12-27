@@ -1,3 +1,4 @@
+import Sverify.Analysis.Safety
 import Sverify.Analysis.TaintSim
 import Sverify.Core.NoDouble
 
@@ -90,6 +91,15 @@ theorem ProfileTable.nullsSorted_exists {t : ProfileTable} (h : t.nullsTotal = t
   obtain ⟨nfs, hn⟩ := forall2_of_exists keys fun k _ => t.nullOk_exists h k
   obtain ⟨s, hp, hs⟩ := exists_sortedWith Value.le_totalPre (keys.zip nfs) rows
   exact ⟨s, hp, nfs, hn, hs⟩
+
+omit [Boxes.Ambient] in
+/-- **A table that places every NULL and clusters has an order for any keys**: the clause of
+`Rel.AllowedOpen` at an `ORDER BY` whose order is tainted, as a decidable check of the table
+(ruling 631, amendment E4). -/
+theorem ProfileTable.sortedP_nil {t : ProfileTable} (h : t.nullsTotal = true)
+    (hc : t.clusters = true) (keys : List SortKey) : SortedP t keys [] := by
+  obtain ⟨nfs, hn⟩ := forall2_of_exists keys fun k _ => t.nullOk_exists h k
+  exact ⟨Value.le, Value.le_validCmp, nfs, hn, fun _ _ _ => by simpa [clusters] using hc, .nil⟩
 
 /-! ## Calls and measures -/
 
@@ -204,5 +214,43 @@ theorem TaintSources.ofReset_sim {u : ProfileTable} (hu : u.nullsTotal = true) (
     · rw [ProfileTable.refAt_allows_of_not_mem hx]; exact hcl k hk hc
   nullsSorted keys rows := ProfileTable.nullsSorted_exists (u.nullsTotal_refAt hu X) keys rows
   measure m hm J rows := Measure.allowedP_refAt_exists hu hm J rows
+
+/-- **Every site where a `SUM` may leave its type is a source** (`TaintSources.orSums`): where the
+issue analysis can list a `sumWraps`, the plan has a `SUM` of that argument among the measures the
+simulation finds a value for (ruling 631, amendment D3). -/
+theorem Rel.HasIssue.sumWraps_source {S : TaintSources} {cat : Catalog} {e : Expr} :
+    ∀ {r : Rel} {u : Bool}, r.HasIssue cat u (.sumWraps, e) →
+      ∃ m ∈ r.taintedMeasures (S.orSums true) cat, m.fn = .sum ∧ m.arg = e
+  | .filter r _, _, h => h.elim (Rel.HasIssue.sumWraps_source (r := r))
+      fun ⟨_, _, hp⟩ => absurd rfl (Expr.issues_ne_sumWraps hp)
+  | .project r _, _, h => h.elim (Rel.HasIssue.sumWraps_source (r := r))
+      fun ⟨_, _, _, _, hp⟩ => absurd rfl (Expr.issues_ne_sumWraps hp)
+  | .emit r _, _, h | .fetch r _ _, _, h | .orderBy r _, _, h | .distinct r, _, h
+  | .unnest r _, _, h => Rel.HasIssue.sumWraps_source (r := r) h
+  | .cross _ _, _, h | .unionAll _ _, _, h => h.elim
+      (fun h => (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_left _) id)
+      fun h => (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_right _) id
+  | .join _ _ _ _, _, h | .semi _ _ _ _, _, h => by
+    rcases h with h | h | ⟨_, _, _, _, hp⟩
+    · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_left _) id
+    · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_right _) id
+    · exact absurd rfl (Expr.issues_ne_sumWraps hp)
+  | .window _ _ _ fns, _, h => by
+    rcases h with h | ⟨m, hm, hf, hp, -⟩ | ⟨_, _, hp, -⟩ | ⟨_, _, hp, -⟩
+    · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_left _) id
+    · obtain ⟨f, hfm, hfa⟩ := List.mem_filterMap.mp hm
+      refine ⟨m, List.mem_append_right _ (List.mem_filterMap.mpr ⟨f, hfm, ?_⟩), hf,
+        (congrArg Prod.snd hp).symm⟩
+      cases f <;> simp_all [WinFn.tainted, TaintSources.orSums]
+    · cases hp
+    · cases hp
+  | .aggregate _ _ _, _, h => by
+    rcases h with h | ⟨_, _, _, _, hp⟩ | ⟨m, hm, hf, hp, -⟩ | ⟨_, _, hp, -⟩ | ⟨_, _, hp, -⟩
+    · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_left _) id
+    · exact absurd rfl (Expr.issues_ne_sumWraps hp)
+    · exact ⟨m, List.mem_append_right _ (List.mem_filter.mpr
+        ⟨hm, by simp [Measure.tainted, TaintSources.orSums, hf]⟩), hf, (congrArg Prod.snd hp).symm⟩
+    · cases hp
+    · cases hp
 
 end Substrait

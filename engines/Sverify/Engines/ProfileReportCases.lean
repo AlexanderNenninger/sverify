@@ -1348,23 +1348,29 @@ theorem Rel.untransferred_refAt {u : ProfileTable} {X : List String} {r : Rel} {
 
 /-- The options to reset for the options `X₀` without a basis: `X₀`, and each
 tainted measure's interpreted options (`Rel.resetTotal` asks for them). Each
-round adds one of the three options `aggInterpreted` or none. -/
-def Rel.resetOptions (r : Rel) (cat : Catalog) (u : ProfileTable) (X₀ : List String) : List String :=
+round adds one of the three options `aggInterpreted` or none. With `wraps`, each
+`SUM` is a source too (`TaintSources.orSums`). -/
+def Rel.resetOptions (r : Rel) (cat : Catalog) (u : ProfileTable) (X₀ : List String)
+    (wraps : Bool := false) : List String :=
   let step (X : List String) : List String :=
-    (X ++ (r.taintedMeasures (.ofReset u X) cat).flatMap (·.fn.interp)).eraseDups
+    (X ++ (r.taintedMeasures ((TaintSources.ofReset u X).orSums wraps) cat).flatMap
+      (·.fn.interp)).eraseDups
   step (step (step X₀))
 
 /-- The decidable side of the reset (ruling 384 C3): the table allows every
 sort key a NULL placement, and each tainted measure's interpreted options are
-reset. -/
-def Rel.resetTotal (r : Rel) (cat : Catalog) (u : ProfileTable) (X : List String) : Bool :=
-  u.nullsTotal && (r.taintedMeasures (.ofReset u X) cat).all fun m => m.fn.interp.all X.contains
+reset. `S` are the reset's sources, or more. -/
+def Rel.resetTotal (r : Rel) (cat : Catalog) (u : ProfileTable) (X : List String)
+    (S : TaintSources := .ofReset u X) : Bool :=
+  u.nullsTotal && (r.taintedMeasures S cat).all fun m => m.fn.interp.all X.contains
 
-/-- **Each result the engine's table allows agrees with one the reference
-allows** on the columns the reset `X` leaves clean (ruling 384 S1), where every
-option `r` reads that `u` moves off the reference is in `X` or has a basis, the
-reset is total (`Rel.resetTotal`), and its taint leaves the rows clean. -/
-theorem Rel.allowed_of_reset {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+/-- **Each result the engine's table allows, but for the values the sources `S`
+taint, agrees with one the reference allows** on the columns `S` leaves clean
+(ruling 384 S1; ruling 631, amendment D), where `S` has the sources of the reset
+`X`, every option `r` reads that `u` moves off the reference is in `X` or has a
+basis, the reset is total (`Rel.resetTotal`), and its taint leaves the rows
+clean. -/
+theorem Rel.allowed_of_open {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
@@ -1372,14 +1378,13 @@ theorem Rel.allowed_of_reset {cat : Catalog} (hcat : cat.WF) {A : String → Lis
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
       o ∈ X ∨ ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome = true)
-    (htot : r.resetTotal cat u X = true) (hrows : (r.taint (.ofReset u X) cat).rows = false)
-    {out : Relation} (h : r.AllowedP u cat out) :
-    ∃ out', r.Allowed cat out' ∧
-      RowsSim (r.taint (.ofReset u X) cat).cols (r.taint (.ofReset u X) cat).order out out' := by
+    {S : TaintSources} (hS : (TaintSources.ofReset u X).Le S)
+    (htot : r.resetTotal cat u X S = true) (hrows : (r.taint S cat).rows = false)
+    {I : Impl} (hI : I.Within u) {out : Relation} (h : r.AllowedOpen S u I cat out) :
+    ∃ out', r.Allowed cat out' ∧ RowsSim (r.taint S cat).cols (r.taint S cat).order out out' := by
   simp only [Rel.resetTotal, Bool.and_eq_true, List.all_eq_true] at htot
-  obtain ⟨I, hI, ho⟩ := h
-  obtain ⟨out', ho', hs⟩ := Rel.taint_sim hcat (TaintSources.ofReset_sim htot.1 X I) hwf hrows
-    (fun m hm o ho => by simpa using htot.2 m hm o ho) ho
+  obtain ⟨out', ho', hs⟩ := Rel.taint_simOpen hcat ((TaintSources.ofReset_sim htot.1 X I).mono hS)
+    hwf hrows (fun m hm o ho => by simpa using htot.2 m hm o ho) h
   refine ⟨out', Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm (extra := []) (by simp)
     Rel.not_hitsAll_nil (os := r.untransferred u) (fun o ho => ?_) ⟨I.reset u X, hI.reset X, ho'⟩, hs⟩
   obtain ⟨hx, hou⟩ := Rel.untransferred_refAt ho
@@ -1391,10 +1396,58 @@ theorem ColsAgree.eval_eq {t : Taint} {x y : Row} (h : ColsAgree t.cols x y) {e 
   Expr.eval_agree e (fun c _ => by cases c <;> simp [CallAgree]) fun i hi =>
     h.2 i (by simpa [Taint.col] using List.any_eq_false.mp he i hi)
 
+/-- **A postcondition whatever the engine gives at the sources** (ruling 631, amendment D):
+`contract_sound_profile` where the options without a basis are reset (`X`), for the
+postconditions `mp` that read only columns the sources `G` leave clean, on a plan whose rows they
+leave clean. `G` has the reset's sources and may have more, such as each `SUM`
+(`TaintSources.orSums`), and the engine's result `t` may have any value where `G` taints one. No
+hypothesis says that a `SUM` fits its type. -/
+theorem contract_sound_profile_open {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
+    {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
+    (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
+    (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
+    (hT : T.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
+    (hsafe : T.FloatOpenSafe q ctx cat) {sh : Nat → Option Shift}
+    (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
+    (hrob : ∀ j ∈ mp, (postExpr (T.arity cat) es j).robustB q ctx sh = true)
+    (hQ : (Rel.emit (.project T (es.map (·.narrow sh))) mp).WF cat) {W : WindowKeys}
+    (hW : W.SoundAll cat)
+    (hproved : ((Rel.emit (.project T (es.map (·.narrow sh))) mp).aeval cat
+      (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
+        AVal.certainlyTrue = true)
+    {A : String → List AVal} {F : String → List Fact}
+    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T' : WindowKeys} (hT' : T'.SoundAll cat)
+    {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
+    {X : List String}
+    (hb : ∀ o ∈ T.untransferred u,
+      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome = true)
+    {G : TaintSources} (hG : (TaintSources.ofReset u X).Le G) (htot : T.resetTotal cat u X G = true)
+    (hclean : ∀ j ∈ mp, (T.taint G cat).cleanFor (postExpr (T.arity cat) es j).cols = true)
+    (hrows : (T.taint G cat).rows = false)
+    {I : Impl} (hI : I.Within u) {t : Relation} (ht : T.AllowedOpen G u I cat t) :
+    ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
+      ∀ v ∈ row, v = .bool true := by
+  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hT hsm hb hG htot hrows hI ht
+  have hpost := contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
+    (out := (t'.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)))
+    ⟨_, ⟨t', ht', rfl⟩, rfl⟩
+  intro row hrow v hv
+  simp only [List.map_map, List.mem_map, Function.comp] at hrow
+  obtain ⟨x, hx, rfl⟩ := hrow
+  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hv
+  obtain ⟨x', hx', hxx⟩ := Forall2.mem_left hf (hop.mem_iff.mpr hx)
+  have hlen : x.length = T.arity cat := hxx.1.trans (Rel.allowed_arity hcat hT ht' x' hx')
+  have hc := hclean j hj
+  simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hc
+  rw [postExpr_eval hlen, hxx.eval_eq hc.2, ← postExpr_eval (hxx.1 ▸ hlen)]
+  exact hpost _ (by
+    simp only [List.map_map, List.mem_map, Function.comp]
+    exact ⟨x', hx', rfl⟩) _ (List.mem_map.mpr ⟨j, hj, rfl⟩)
+
 /-- **A postcondition under the engine's own profile, per condition** (ruling
-384): `contract_sound_profile` where the options without a basis are reset
-(`X`), for the postconditions `mp` that read only columns the reset leaves
-clean, on a plan whose rows it leaves clean. -/
+384): `contract_sound_profile_open` with the reset's own sources, for a result the engine's table
+allows. -/
 theorem contract_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
     {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
     (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
@@ -1420,29 +1473,44 @@ theorem contract_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {S : String
     (hrows : (T.taint (.ofReset u X) cat).rows = false)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
-      ∀ v ∈ row, v = .bool true := by
-  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_reset hcat hA hF hT' hk hT hsm hb htot hrows ht
-  have hpost := contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
-    (out := (t'.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)))
-    ⟨_, ⟨t', ht', rfl⟩, rfl⟩
-  intro row hrow v hv
-  simp only [List.map_map, List.mem_map, Function.comp] at hrow
-  obtain ⟨x, hx, rfl⟩ := hrow
-  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hv
-  obtain ⟨x', hx', hxx⟩ := Forall2.mem_left hf (hop.mem_iff.mpr hx)
-  obtain ⟨I, -, hI⟩ := ht
-  have hlen : x.length = T.arity cat := Rel.AllowedI.arity hcat hT hI x hx
-  have hc := hclean j hj
-  simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hc
-  rw [postExpr_eval hlen, hxx.eval_eq hc.2, ← postExpr_eval (hxx.1 ▸ hlen)]
-  exact hpost _ (by
-    simp only [List.map_map, List.mem_map, Function.comp]
-    exact ⟨x', hx', rfl⟩) _ (List.mem_map.mpr ⟨j, hj, rfl⟩)
+      ∀ v ∈ row, v = .bool true :=
+  let ⟨_, hI, ht⟩ := ht
+  contract_sound_profile_open hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved hA hF hT' hk hsm hb
+    (.refl _) htot hclean hrows hI ht.toOpen
+
+/-- **A key whatever the engine gives at the sources**, as `contract_sound_profile_open`:
+`keys_sound_profile` where the options without a basis are reset (`X`), for a key whose columns
+the sources `G` leave clean, on a plan whose rows they leave clean. -/
+theorem keys_sound_profile_open {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact}
+    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+    {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
+    {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    {X : List String}
+    (hb : ∀ o ∈ r.untransferred u,
+      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome = true)
+    {G : TaintSources} (hG : (TaintSources.ofReset u X).Le G) (htot : r.resetTotal cat u X G = true)
+    {I : Impl} (hI : I.Within u) {out : Relation} (h : r.AllowedOpen G u I cat out) :
+    ∀ k ∈ (r.capReads caps).keys cat A F K, (r.taint G cat).cleanFor k = true → KeyOn k out := by
+  intro k hkey hck
+  simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hck
+  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hwf hsm hb hG htot hck.1 hI h
+  have hk' := Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
+    (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc ht'))
+  have hkey : ∀ {x y : Row}, ColsAgree (r.taint G cat).cols x y → keyOf k x = keyOf k y :=
+    fun hxy => by
+      simp only [keyOf]
+      exact List.map_congr_left fun c hc' => by
+        rw [hxy.2 c (by simpa [Taint.col] using List.any_eq_false.mp hck.2 c hc')]
+  have ho : KeyOn k o := Forall2.pairwise (P := fun a b => keyOf k a ≠ keyOf k b)
+    (Q := fun a b => keyOf k a ≠ keyOf k b) (fun _ _ _ _ haa hbb hne => by
+      rw [hkey haa, hkey hbb]; exact hne) (Forall2.flip hf) hk'
+  exact (List.Perm.pairwise_iff (fun h e => h e.symm) hop).mp ho
 
 /-- **A key under the engine's own profile, per key** (ruling 384):
-`keys_sound_profile` where the options without a basis are reset (`X`), for a
-key whose columns the reset leaves clean, on a plan whose rows it leaves
-clean. -/
+`keys_sound_profile_open` with the reset's own sources, for a result the engine's table allows. -/
 theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
@@ -1456,21 +1524,9 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
     (htot : r.resetTotal cat u X = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K,
-      (r.taint (.ofReset u X) cat).cleanFor k = true → KeyOn k out := by
-  intro k hkey hck
-  simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hck
-  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_reset hcat hA hF hT' hk hwf hsm hb htot hck.1 h
-  have hk' := Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
-    (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc ht'))
-  have hkey : ∀ {x y : Row}, ColsAgree (r.taint (.ofReset u X) cat).cols x y → keyOf k x = keyOf k y :=
-    fun hxy => by
-      simp only [keyOf]
-      exact List.map_congr_left fun c hc' => by
-        rw [hxy.2 c (by simpa [Taint.col] using List.any_eq_false.mp hck.2 c hc')]
-  have ho : KeyOn k o := Forall2.pairwise (P := fun a b => keyOf k a ≠ keyOf k b)
-    (Q := fun a b => keyOf k a ≠ keyOf k b) (fun _ _ _ _ haa hbb hne => by
-      rw [hkey haa, hkey hbb]; exact hne) (Forall2.flip hf) hk'
-  exact (List.Perm.pairwise_iff (fun h e => h e.symm) hop).mp ho
+      (r.taint (.ofReset u X) cat).cleanFor k = true → KeyOn k out :=
+  let ⟨_, hI, ho⟩ := h
+  keys_sound_profile_open hcat hA hF hK hT' hk hwf hsm hc hcaps hb (.refl _) htot hI ho.toOpen
 
 /-- The basis of a read at an option `AllowedI` does not read the engine's table at
 (`ProfileTable.unmodelled`). What the engine does there is not in the model, so no absorber

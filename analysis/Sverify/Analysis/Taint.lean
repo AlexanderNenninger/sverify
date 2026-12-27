@@ -198,6 +198,25 @@ def TaintSources.ofReset (u : ProfileTable) (X : List String) : TaintSources whe
     (keys.any (·.clustered) && X.contains "clustered")
   winSum := X.contains "window_sum_algo"
 
+/-- `S` with every `SUM` a source too, where `wraps`: a `SUM` past its type is wider in an engine
+than its table says (ruling 631). It is the measure at each site where the issue analysis can
+list a `sumWraps` (`Rel.HasIssue.sumWraps_source`). -/
+def TaintSources.orSums (S : TaintSources) (wraps : Bool) : TaintSources :=
+  { S with measure := fun m => S.measure m || (wraps && decide (m.fn = .sum)) }
+
+/-- `S'` has every source of `S`. -/
+structure TaintSources.Le (S S' : TaintSources) : Prop where
+  call : ∀ c, S'.call c = false → S.call c = false
+  measure : ∀ m, S'.measure m = false → S.measure m = false
+  sort : ∀ keys, S'.sort keys = false → S.sort keys = false
+  winSum : S'.winSum = false → S.winSum = false
+
+theorem TaintSources.Le.refl (S : TaintSources) : S.Le S :=
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun h => h⟩
+
+theorem TaintSources.le_orSums (S : TaintSources) (wraps : Bool) : S.Le (S.orSums wraps) :=
+  ⟨fun _ h => h, fun _ h => (Bool.or_eq_false_iff.mp h).1, fun _ h => h, fun h => h⟩
+
 /-- Is a condition reading `cols` of a result with taint `t` clean: none of
 its columns tainted, and the rows not? -/
 def Taint.cleanFor (t : Taint) (cols : List Nat) : Bool :=
