@@ -1296,7 +1296,12 @@ def _may_restrict(query: ir.Table | str) -> bool:
     the steps that filter, join or combine rows; one that does not parse counts as yes
     (#5710)."""
     if not isinstance(query, str):
-        return any(not isinstance(r, _NO_RESTRICTION) for r in query.op().find(ops.Relation))
+        return any(
+            _may_restrict(r.query)
+            if isinstance(r, ops.SQLQueryResult)
+            else not isinstance(r, _NO_RESTRICTION)
+            for r in query.op().find(ops.Relation)
+        )
     try:
         tree = sg.parse_one(query, read="duckdb")
     except sg.errors.SqlglotError:
