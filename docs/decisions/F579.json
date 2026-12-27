@@ -1,0 +1,22 @@
+{
+  "id": "F579",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A profile's table states what the engine does, and a shim that reaches the reference's value is named on the observation row, never in the table. An option the model does not read the engine's table at has the basis \"no double\" where only doubles are in the option's scope (`zero_sign`, `nan_order`, `nan_equality`) and no double occurs in the plan; every other such read still fails closed.",
+  "issues": [
+    3262,
+    6160
+  ],
+  "prs": [
+    6162,
+    6164,
+    6166
+  ],
+  "amends": [
+    "F289"
+  ],
+  "source": "fable-ruling-579-snowflakes-two-zeros-at-sorts-and-partitions-the-table-states-the-engine-the-writer-holds-the-shim.md",
+  "note": "It amends F289's N2, which gave no unmodelled read a basis, for those three options alone and for every engine. For an engine that tells -0.0 from 0.0 in a sort or a window's partition, the SQL writer makes the two one in the key (`Dialect.canon_key`), and the rows there are tested, not proved. What `Engine.Runs` claims at an unmodelled option is in docs/trusted-base.md. Amendment A: a shimmed row states the engine's own answer in the table, and a front end that reads the engine's SQL rests on the table's choices alone, never on a shim. Amendment B: the verdict per condition (F384) stays on beside an unmodelled read that has a basis, since `Rel.taint` covers a key that an open option turns into a double; `#guard`s pin the taint's rules, and a change that breaks one comes back to the theory advisor."
+}

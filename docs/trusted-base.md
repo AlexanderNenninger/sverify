@@ -947,6 +947,17 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
+     At an option the model doesn't read the engine's table at
+     (`ProfileTable.unmodelled`, none on DuckDB, Polars and Spark), the claim
+     covers only plans with no value in the option's scope. An engine that
+     tells `-0.0` from `0.0` in its keys is claimed to run its model where
+     the plan has no double. There the report gives the option the basis
+     `no double`; on any other plan that reads it, it stays open. The engine
+     may still get a double where the plan has none, from another option that
+     is open, such as an integer average it returns as a double. A value an
+     open option moves is covered by the taint: where it is a key, the
+     conditions the key can reach are not proved.
+
      Polars returns `-0.0` in two places where its table allows only `0.0`,
      so there the claim holds up to the class of zeros
      ([equivalence classes](portable-semantics.md#equivalence-classes)):
