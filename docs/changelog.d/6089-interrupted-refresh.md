@@ -5,7 +5,7 @@ next refresh in the same process then reported success over it. These cases are 
 
 - A source table was dropped and created again. The next refresh could store the old table's rows
   as the new ones ([#6089](https://github.com/AlexanderNenninger/sverify/issues/6089)). In 0.12.0
-  and 0.12.1 an error while the node was computed was enough.
+  to 0.12.2 an error while the node was computed was enough.
 - The interruption came as a failed refresh was being undone, or as a source with a cursor
   (`from_files`, `from_query`, a `Source` of your own) took in new rows. The batch was never
   applied, or was applied twice.

@@ -169,7 +169,7 @@ A connection that sverify opens itself needs nothing.
 ### What the first refresh does
 
 The first refresh with this release computes some stored nodes again. `started` in the refresh's report says why:
-`sverify changed what this plan computes`, with the issue, or `the plan changed`. The nodes concerned are in the notes of
+`sverify changed what this plan computes`, with the issue, or `the plan changed`. For a source of your own without `restore`, it can say `could not resume from …: s no longer keeps v1 (latest: v2)`. The nodes concerned are in the notes of
 this group, and in the notes further down that say so. Every other node resumes.
 
 #### When the first refresh stops
@@ -245,6 +245,12 @@ If you skip 0.12.2, its list of queries applies to you as well: see
 [Some stored tables are computed again](#some-stored-tables-are-computed-again) in the section on 0.12.2, which also says
 which of these tables can hold wrong rows and how to tell.
 
+#### Lists, structs and maps from a source of your own
+
+A node over a source of your own without `restore` is computed again once if that source has a list, struct or map column, also
+if the query doesn't read the column ([#6086](https://github.com/AlexanderNenninger/sverify/issues/6086)). `started` says `could not resume from …: s no longer keeps v1 (latest: v2)`. The
+refresh after that one resumes. A source with plain columns only resumes at once.
+
 #### Tables with a column named like one of sverify's own
 
 An earlier release may have stored wrong rows for a node if
@@ -314,7 +320,7 @@ def with_previous(readings):
 
 #### Repair: a CHECK constraint that was dropped while a job ran
 
-A node that reads a Delta table with a CHECK constraint under a filter or a join may hold wrong rows if the constraint was dropped or loosened while a job of 0.12.2 or earlier ran, or after it, and rows that it would have refused arrived since ([#5710](https://github.com/AlexanderNenninger/sverify/issues/5710)). Sverify doesn't look for them in a stored table. To repair such a sink, write the node to a new sink, and keep the old table until you've compared them: the new sink reads every source in full, as it is now, so it doesn't have rows that a source has lost. With this release, a node reads its sources in full.
+A node that reads a Delta table with a CHECK constraint under a filter or a join may hold wrong rows if the constraint was dropped or loosened while a job of 0.12.2 or earlier ran, or after it, and rows that it would have refused arrived since ([#5710](https://github.com/AlexanderNenninger/sverify/issues/5710)). Sverify doesn't look for them in a stored table. To repair such a sink, write the node to a new sink, and keep the old table until you've compared them: the new sink reads every source in full, as it is now, so it doesn't have rows that a source has lost. This release no longer uses a CHECK constraint to skip rows.
 
 #### Repair: a source of your own that lost its first batch
 
@@ -361,9 +367,7 @@ A node with final time buckets that resumes on rows sverify 0.11 stored isn't co
 #### Nodes refreshed one by one over a shared source
 
 If you refresh the nodes of one job one by one over a shared `from_query` source, each now goes on from its own record after a
-restart ([#5358](https://github.com/AlexanderNenninger/sverify/issues/5358)). A node still stops with `SinkKept` if a row that the job had read has left the source before that node's turn, or
-if a new row changes a group that lost rows. Give that node a source object of its own, or refresh the nodes together with
-`sv.group` ([Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged)). The changelog of
+restart ([#5358](https://github.com/AlexanderNenninger/sverify/issues/5358)). A node still stops with `SinkKept` in two cases. If a row that the job had read has left the source before that node's turn, give the node a source object of its own, or refresh the nodes together with `sv.group`. If a new row changes a group that lost rows, neither helps: have the query return every row of a group that can still change, or write the node to a new sink ([Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged)). The changelog of
 0.12.2 says that `sv.group` doesn't help there. That holds for 0.12: upgrade before you rely on it.
 
 If you wrote a source with `restore`, check that its `read(since)` starts at `since`. sverify can now call `restore` between two reads, on a copy that shares your consumer or connection. A `read` that goes on from where a consumer stands would read rows again, and a sink would store them twice.
@@ -445,6 +449,7 @@ Change one of these:
   values up to 1e10.
 - Keep the rows outside the range and give them NULL:
   `CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END`.
+  The column is a `BIGINT` then, where 0.12.2 gave a `SMALLINT` ([#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). To keep the narrow type, state a bound or clamp the value. A table that 0.12.2 stored has a `BIGINT` column already.
 - Clamp them: `CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)`. This changes the
   result without a message: 40000 becomes 32767, and so does NaN; NULL becomes -32768.
 
@@ -452,17 +457,17 @@ Change one of these:
 
 The bound of a cast to a wide decimal has to stay below the type's edge, where DuckDB stops
 ([#5502](https://github.com/AlexanderNenninger/sverify/issues/5502)). `CAST(x AS DECIMAL(38, 10))` with `x BETWEEN 0 AND 1e28` was `proved` and no
-longer is. Leave the edge out:
+longer is. State a bound below the edge:
 
 ```python
 sv.verify(
     "SELECT CAST(x AS DECIMAL(38, 10)) AS d FROM t",
     tables={"t": {"x": "float64"}},
-    requires={"t": ["x >= 0 AND x < 1e28"]},
+    requires={"t": ["x BETWEEN 0 AND 9.999999999999997e27"]},
 )
 ```
 
-The precisions 23, 24, 28, 29, 31, 33, 34, 35 and 37 have the same edge. The error's hint proposes a bound that fits.
+Other precisions have the same edge. The error's hint proposes a bound that fits.
 
 #### A `RANGE` window over an integer key in Ibis
 
@@ -556,7 +561,7 @@ arithmetic on it. The error's kind is `own_raise`, and it names the call
 |---|---|
 | `sqrt(0.1 - AVG(x))`, with every `x` at most `0.1` | `sqrt(greatest(0.1 - AVG(x), 0))` |
 | `1.0 / d`, where `d` is such a value | `1.0 / greatest(d, 1e-300)` |
-| `CAST(ceil(m) AS BIGINT)`, where `m` is such a value | `CAST(ceil(least(m, 7)) AS BIGINT)` |
+| `CAST(ceil(m) AS TINYINT)`, where `m` is the mean of an `x BETWEEN 0 AND 127` | `CAST(ceil(least(m, 127)) AS TINYINT)` |
 
 You can also ask first in a `CASE` or with `NULLIF`, or state bounds in `requires` that keep the value clear of the edge. A
 `SUM` or an `AVG` may need a row cap, `sv.max_rows`, as well.
@@ -723,7 +728,7 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
 - The sum of such a number, `(t.n * 0.1).sum()`, can be `proved_with_checks` where it was
   `proved`: a check that the decimal sum fits its type runs with it.
 - Two forms are no longer proved, and refused until they are: a constant modulo a column,
-  `0.1 % (t.n + 200)`, and the product of two such numbers, `t.n * 0.1 * t.n`, which asks for
+  `0.1 % (t.n + 200)`, and a product with a constant of two decimal places, `t.n * 0.12 * t.n` over an `int64`, which asks for
   a bound on `n`. The same cast helps, in the modulo of the whole divisor:
   `(t.n + 200).cast("float64")`.
 - A float32 constant, `ibis.literal(0.1, "float32")`, stands for 0.1 beside a double and no
@@ -836,7 +841,7 @@ SELECT id FROM orders WHERE DATE '2024-02-29' BETWEEN DATE '2024-01-01' AND due
 
 #### A column list or a `NATURAL JOIN` over a type sverify can't read
 
-A table can have a column of a type that sverify can't read, such as `UUID`, `STRUCT` or `INTERVAL`. A column list or a `NATURAL JOIN` over
+A table can have a column of a type that sverify can't read, such as `UUID` or `INTERVAL`. A column list or a `NATURAL JOIN` over
 it is refused, since the column takes part in both ([#6382](https://github.com/AlexanderNenninger/sverify/issues/6382)). Name the columns you
 need in a subquery, and the join's key in `USING`:
 
@@ -899,6 +904,9 @@ Three more forms that Spark rejects are refused ([#3499](https://github.com/Alex
 | `(SELECT a, b FROM t) s(x)`, a list shorter than its query | `(SELECT a, b FROM t) s(x, y)` |
 | `((SELECT a FROM t) y, u) s` | `(SELECT a FROM t) y JOIN u ON true` |
 
+`row_number()` is an `INT` in Spark, so the first query is proved only with a bound on the table's rows:
+`requires={"t": [sv.max_rows(2**31 - 1)]}`.
+
 #### An integer `RANGE` offset over a key that isn't a number or a date
 
 In DuckDB SQL and Spark SQL, an integer offset of a `RANGE` frame over a timestamp, a time, a text, a boolean or a list is refused
@@ -950,7 +958,7 @@ since, the refresh stops with a `SinkKept` error: write the node to a new sink.
 
 Sverify reads each table and column name as it is written ([#6359](https://github.com/AlexanderNenninger/sverify/issues/6359)):
 
-- An input that you declare as `main.$o` no longer serves a query of `main.o`. Declare `main.o`.
+- `SELECT *` over a table with both `id` and `$id` returns both columns. It was proved with `id` alone. Verify and run such a query again.
 - The key of a `JOIN … USING` or a `NATURAL JOIN` keeps the case of its column: `Zq`, where it was `zq`. A sink, a contract or a reader
   sees the column under that name. To keep the earlier name, write it in the query: `SELECT Zq AS zq`.
 
@@ -978,7 +986,7 @@ The refresh can [stop](#when-the-first-refresh-stops) where rows could be lost. 
 
 #### A source's `where` must be about the row alone
 
-A `DeltaSource` or `IcebergSource` whose `where` is not a fact about the row alone raises a `ValueError` where the source is built: one that reads the clock or the connection (`now()`, `current_date`, `current_timestamp`), a random value, a window, an aggregate or a subquery; that calls a function DuckDB does not list, such as one of your own, or a DuckDB macro that reads any of these (`ago`, `geomean`); or that has text after the condition (`LIMIT`, `QUALIFY`, a second statement). Move the condition into the node's query, which is computed on every refresh: `DeltaSource(uri, where="ts > now() - INTERVAL 7 DAY")` becomes `t.filter(t.ts > ibis.now() - ibis.interval(days=7))` inside the transform. The node's plan then differs, so its first refresh computes it again. A table built under such a `where` lacks the rows it held back. If the source no longer has every row that the table stores, the refresh stops with `SinkKept` and writes nothing: write the node to a new sink, and keep the old table until you have compared the two ([#5740](https://github.com/AlexanderNenninger/sverify/issues/5740)).
+A `DeltaSource` or `IcebergSource` whose `where` is not a fact about the row alone raises a `ValueError` where the source is built: one that reads the clock or the connection (`now()`, `current_date`, `current_timestamp`), a random value, a window, an aggregate or a subquery; that calls a function DuckDB does not list, such as one of your own, or a DuckDB macro that reads any of these (`ago`, `geomean`); or that has text after the condition (`LIMIT`, `QUALIFY`, a second statement). Move the condition into the node's query, which is computed on every refresh: `DeltaSource(uri, where="ts > now() - INTERVAL 7 DAY")` becomes `t.filter(t.ts.cast("timestamp") > ibis.now() - ibis.interval(days=7))` inside the transform. The node's plan then differs, so its first refresh computes it again. A table built under such a `where` lacks the rows it held back. If the source no longer has every row that the table stores, the refresh stops with `SinkKept` and writes nothing: write the node to a new sink, and keep the old table until you have compared the two ([#5740](https://github.com/AlexanderNenninger/sverify/issues/5740)).
 
 #### Files with other columns, and doubles rounded to float
 
@@ -1150,9 +1158,13 @@ such a test skipped again, add an `accepted_range` test to the columns the model
 
 #### Verdicts under `semantics="snowflake"`
 
-Under `semantics="snowflake"`, a plan that casts a double or a decimal to an integer, or sorts by a double, is no longer proved, and the report
-names the option it leaves open ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262), [#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)).
-A window partitioned by a list of doubles is refused on Snowflake. Verify the plan under the portable semantics, the default.
+Under `semantics="snowflake"`, `report.meaning` is `unproved` for a plan that casts a double or a decimal to an integer, sorts by a double, or collects values into a list. `report.meaning.open` names the option it leaves open ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262), [#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)). `report.verdict` and the SQL sverify writes for Snowflake rest on the portable semantics, so they stay as they are.
+
+`to_sql("snowflake")` and runs on Snowflake refuse a window partitioned by a list of doubles, under any semantics. Partition by a key without doubles.
+
+#### Reports on Snowflake say tested
+
+A report on Snowflake calls its route tested where it said proved, since no theorem covers the SQL that `sverify-snowflake` writes ([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). The SQL and the results stay the same. If your code or CI looks for a proved route on Snowflake, expect tested there.
 
 ### Names that are gone
 
@@ -1493,6 +1505,11 @@ A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2
 `NULL`, one of them a `CASE` on a constant condition, in a query with a subquery, such as
 `if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`. The error says "Cannot mix values of type
 VARCHAR and BIGINT in CASE expression". Write `NULL` in place of the `CASE`. We tried this one form with DuckDB.
+
+### A column declared as `DECIMAL(5)`
+
+A column declared as `DECIMAL(5)` is a `DECIMAL(5,0)` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)). If a proof relied on its three decimal
+places, declare the scale the column has, such as `DECIMAL(8,3)`.
 
 ### A stored table with a cast to `DECIMAL(10)[]`
 
