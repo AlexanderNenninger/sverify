@@ -730,7 +730,9 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
     for n in asked:
-        if n in world.touched and modes.get(n, "skipped") == "skipped":
+        # A group that stopped names no writes, though some of its nodes were written.
+        idle = modes.get(n, "skipped") == "skipped" and world.stored(n) == world.seen.get(n)
+        if n in world.touched and idle:
             continue  # nobody has written it since the other writer did
         due = world.due(n, event.job)
         wrote = modes.get(n, "skipped") != "skipped"

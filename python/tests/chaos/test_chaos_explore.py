@@ -209,6 +209,14 @@ def test_the_events_of_an_open_issue_still_fail(issue, script):
 
 
 @pytest.mark.in_ci
+@pytest.mark.parametrize("before", [[], [Restart()]], ids=["running", "restarted"])
+def test_a_group_that_stopped_may_have_written_a_changed_table(before):
+    """`kept` is written and sets the bad row aside, and then `hourly` stops at that
+    row. The source drops it, and the quarantine table rightly keeps it."""
+    play_in("query", [*before, Change("arrive", 2), Change("spoil"), Meddle("kept"), Refresh()])
+
+
+@pytest.mark.in_ci
 @pytest.mark.parametrize(
     ("before", "final"),
     [
