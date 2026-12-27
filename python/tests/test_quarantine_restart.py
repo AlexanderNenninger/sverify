@@ -643,19 +643,31 @@ def test_a_filtered_row_leaves_no_key(tmp_path) -> None:
 )
 @given(steps=st.lists(STEP, min_size=2, max_size=5))
 def test_the_sink_never_has_a_key_twice(tmp_path_factory, steps) -> None:
-    """Each step adds rows, may forget old ones, and may restart the job. Each row
-    ends in one of the two tables."""
+    """Each step adds rows, may forget old ones, and may restart the job or stop
+    it between its two writes. No row is lost."""
     lake = Lake(tmp_path_factory.mktemp("lake"))
-    job, seen = lake.job(), set()
-    for i, (rows, forget, restart) in enumerate(steps, 1):
+    job, seen, stopped = lake.job(), set(), False
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    for i, (rows, forget, stops, restart) in enumerate(steps, 1):
         if restart:
             job = lake.job()
         new = [(10 * i + m, id_, v) for m, (id_, v) in enumerate(rows)]
         lake.held += new
         seen |= set(new)
+        for _stop in range(stops):
+            with pytest.MonkeyPatch.context() as m, contextlib.suppress(OSError):
+                m.setattr(DeltaSink, "_write", stop)
+                job.refresh()
+            job = lake.job()
         job.refresh()
         out = [tuple(r.values()) for r in lake._stored("out").to_pylist()]
         assert len({r[1] for r in out}) == len(out)
-        assert sorted(map(str, out + list(lake.aside_rows()))) == sorted(map(str, seen))
+        aside = set(lake.aside_rows())
+        assert {*out, *aside} == seen
+        stopped = stopped or stops > 0
+        assert stopped or not aside & set(out)  # after a stop, a row may be in both (#6265)
         if forget:
             lake.held = lake.held[len(lake.held) // 2 :]

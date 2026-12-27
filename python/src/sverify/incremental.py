@@ -2109,6 +2109,10 @@ class IncrementalView:
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
+        self.resting: list[Condition] = []
+        """The proved postconditions that rest on a key which the stored rows don't
+        have (`Pipeline.unanswered`): each batch checks them, as `checked` ones. The
+        rows stored before aren't searched (ruling 627, amendment A)."""
         self.postconditions: list[Discharged] = []
         """How `checked` was established on the first state."""
         self._prov = prov = contract.provenance if contract else None
@@ -2282,10 +2286,6 @@ class IncrementalView:
         # A resumed state too: the run that stored it may have checked other
         # postconditions, or none (#3688).
         self.postconditions = self._check(self.table, self.checked, "row(s)")
-        self.resting: list[Condition] = []
-        """The proved postconditions that rest on a key which the stored rows don't
-        have (`Pipeline.unanswered`): each batch checks them, as `checked` ones. The
-        rows stored before aren't searched (ruling 627, amendment A)."""
         if resume is not None and reason is None:
             self._check_resumed(resume)
             self.resting = self._resting_on_keys()
