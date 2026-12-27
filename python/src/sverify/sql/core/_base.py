@@ -1847,7 +1847,8 @@ def kinds(r: Rel) -> list[Kind | None]:
             ks = kinds(xs[0])
             if not any(isinstance(k, Dec) for k in ks):
                 return ks
-            return [functools.reduce(_widest, arms) for arms in zip(ks, *map(kinds, xs[1:]), strict=True)]
+            arms = zip(ks, *map(kinds, xs[1:]), strict=True)
+            return [functools.reduce(_widest, column) for column in arms]
         case Unnest(input=i, col=c):
             ks = kinds(i)
             k = ks[c]
@@ -1882,7 +1883,8 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            return [functools.reduce(_wider, arms) for arms in zip(*map(lean_kinds, xs), strict=True)]
+            arms = zip(*map(lean_kinds, xs), strict=True)
+            return [functools.reduce(_wider, column) for column in arms]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]

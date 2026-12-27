@@ -547,15 +547,18 @@ def test_decimals_of_one_scale_have_the_digits_of_the_widest(name, use, engine):
     ours = sv.verify(query, on_inferred="ignore").run(con, engine)
     duck = duckdb.connect()
     duck.register("t", data)
-    theirs = duck.execute(ibis.to_sql(query, dialect="duckdb")).to_arrow_table()
+    theirs = [r[0] for r in duck.execute(ibis.to_sql(query, dialect="duckdb")).fetchall()]
     assert ours.schema.field("q").type in (pa.float64(), pa.string(), pa.large_string())
-    assert sorted(ours["q"].to_pylist()) == pytest.approx(sorted(theirs["q"].to_pylist()))
+    assert sorted(ours["q"].to_pylist()) == pytest.approx(sorted(theirs))
 
 
 @pytest.mark.parametrize("name", ["mean", "std", "var"])
 def test_a_statistic_of_float32_constants_is_duckdbs(name):
     data = pa.table({"k": pa.array([1], pa.int64()), "a": [Decimal("0.1")], "b": [Decimal("0.2")]})
-    ours, ibis_rows = both(
-        data, lambda t: MIXED["union"](t).aggregate(q=lambda u: getattr(u.v, name)())
-    )
+
+    def build(t):
+        u = MIXED["union"](t)
+        return u.aggregate(q=getattr(u.v, name)())
+
+    ours, ibis_rows = both(data, build)
     assert ours == [[pytest.approx(ibis_rows[0][0], rel=1e-12)]]
