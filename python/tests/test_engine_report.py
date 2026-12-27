@@ -240,8 +240,11 @@ def test_a_shim_beside_an_average_doesnt_hide_its_tolerance() -> None:
     """`MAX` of a double takes a shim for `NaN` on Polars, and the average holds only within the
     plan's bound: the route has both, in its text and saved (#6427)."""
     pytest.importorskip("sverify_polars")
-    t = ibis.table({"name": "string", "x": "float64"}, name="t")
-    r = sv.verify(t.group_by("name").aggregate(m=t.x.max(), a=t.x.mean()))
+    t = ibis.table({"name": "string", "x": "float64", "y": "float64"}, name="t")
+    r = sv.verify(
+        t.group_by("name").aggregate(m=t.x.max(), a=t.y.mean()),
+        requires={"t": [_.y.between(-1e6, 1e6), sv.max_rows(1_000)]},
+    )
     route = routes.choose(r, "polars")
     assert route.cls == "shim" and route.shims, route
     assert route.lenses is not None and route.lenses.floats == "plan", route
