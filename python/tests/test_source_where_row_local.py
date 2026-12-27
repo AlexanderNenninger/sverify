@@ -16,6 +16,7 @@ pytest.importorskip("sverify_duckdb")
 from deltalake import write_deltalake  # noqa: E402
 
 BAD = [
+    "ts.age() > INTERVAL 1 DAY",
     "age(ts) > INTERVAL 1 DAY",
     "age(tz) > INTERVAL 1 DAY",
     "ts <= now()",

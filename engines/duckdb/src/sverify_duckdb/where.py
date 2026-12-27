@@ -157,10 +157,10 @@ def _walk(x: Any, found: list[tuple[str, str]]) -> None:
         match x.get("class"):
             case "FUNCTION":
                 name = str(x["function_name"]).lower()
-                if name == "age" and len(x["arguments"]) == 1:
-                    # One argument subtracts it from the current date; the
-                    # catalogue lists age(TIMESTAMP) as CONSISTENT.
-                    found.append(("clock", "age with one argument, the clock"))
+                if name == "age" and len(x["arguments"]) != 2:
+                    # One argument, or none in `ts.age()`, is subtracted from the
+                    # current date; the catalogue lists age(TIMESTAMP) as CONSISTENT.
+                    found.append(("clock", "age without a second argument, the clock"))
                 found.append(("function", name))
             case "WINDOW":
                 found.append(("window", "a window function"))

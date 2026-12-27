@@ -72,4 +72,5 @@ def test_age_with_one_argument_reads_the_clock() -> None:
     stable within a query; with two arguments it is a fact about the row."""
     assert where_refusal("age(ts) > INTERVAL 1 DAY")
     assert where_refusal("age(tz) > INTERVAL 1 DAY")
+    assert where_refusal("ts.age() > INTERVAL 1 DAY")
     assert where_refusal("age(ts, ts2) > INTERVAL 1 DAY") is None
