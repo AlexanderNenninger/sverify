@@ -279,8 +279,8 @@ REFUSED: dict[str, tuple[str, str]] = {
         "no ORDER BY",
     ),
     "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
-    "a zoned column": ("SELECT tz FROM raw", "timestamp"),
-    "a zoned column in a star": ("SELECT * FROM raw", "timestamp"),
+    "a zoned column": ("SELECT tz FROM raw", "the column TZ of RAW"),
+    "a zoned column in a star": ("SELECT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
     "a text beside a number": ("SELECT id FROM orders WHERE id = status", "not supported"),
     "a text with a length": ("SELECT status::VARCHAR(1) AS s FROM orders", "longer than the type"),
@@ -450,7 +450,7 @@ def test_the_front_end_is_not_registered() -> None:
 def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     """A cast to `NUMBER` has scale 0, but a column listed as one may have any (F577).
     The refusal says what to write."""
-    with pytest.raises(Unsupported, match=r"the column c of T is .*`data_type: number\(12,2\)`"):
+    with pytest.raises(Unsupported, match=r"the column C of T is .*`data_type: number\(12,2\)`"):
         sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
 
 
@@ -459,25 +459,167 @@ def test_a_double_is_compared_and_grouped() -> None:
     lift_snowflake("SELECT x, COUNT(*) AS n FROM raw WHERE x > x GROUP BY x", SCHEMAS, "portable")
 
 
-def test_a_column_without_a_scale_stops_only_queries_that_read_its_table() -> None:
-    schemas = SCHEMAS | {
-        "db.wide": ibis.schema({"n": "decimal", "id": "int64"}),
-        "db2.wide": ibis.schema({"n": "decimal(12, 2)"}),
-    }
-    for query in (
-        "SELECT 1 AS a",
-        "SELECT id FROM orders",
-        "WITH wide AS (SELECT id FROM orders) SELECT id FROM wide",
-        "SELECT n FROM db2.wide",
-    ):
-        lift_snowflake(query, schemas, "portable")
-    for query in (
-        "SELECT id FROM db.wide",
-        "SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM Wide)",
-        "WITH w AS (SELECT * FROM wide) SELECT id FROM w",
-    ):
-        with pytest.raises(Unsupported, match="listed as a NUMBER"):
-            lift_snowflake(query, schemas, "portable")
+#: Types the front-end doesn't read, as a schema names them.
+UNREAD = ["VARIANT", "NUMBER", "OBJECT", "ARRAY", "GEOGRAPHY", "VECTOR(FLOAT, 3)", "BINARY"]
+UNREAD += ["TIME", "TIMESTAMP_LTZ", "TIMESTAMP_TZ", "UUID", "DECFLOAT", "MAP(VARCHAR, INT)"]
+
+#: Where such columns (`v`, `w`) may stand beside `a` and `b`.
+PLACES = {
+    "first": ("v", "a", "b"),
+    "middle": ("a", "v", "b"),
+    "last": ("a", "b", "v"),
+    "two first": ("v", "w", "a", "b"),
+    "two around": ("v", "a", "w", "b"),
+    "two last": ("a", "b", "v", "w"),
+}
+
+#: Queries over `t` and `u` that use none of them.
+LEFT_ALONE = {
+    "names": "SELECT b, a FROM t WHERE a > 0",
+    "another table": "SELECT id FROM orders",
+    "a group": "SELECT a, COUNT(*) AS c, SUM(b) AS s FROM t GROUP BY 1",
+    "a star in a CTE": (
+        "WITH src AS (SELECT * FROM t), final AS (SELECT b, a FROM src) SELECT * FROM final"
+    ),
+    "a star in a FROM": "SELECT x.b FROM (SELECT * FROM t) AS x WHERE x.a = 1",
+    "a star with a window": (
+        "WITH s AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) AS r FROM t) "
+        "SELECT b FROM s WHERE r = 1"
+    ),
+    "a star with QUALIFY": (
+        "WITH s AS (SELECT * FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) = 1) "
+        "SELECT b FROM s"
+    ),
+    "another name": "WITH s AS (SELECT v AS p, b FROM t) SELECT b FROM s",
+    "a star without them": "SELECT * EXCLUDE (v) FROM u",
+    "a join": "SELECT t.b, u.a FROM t JOIN u ON t.a = u.b",
+    "USING": "SELECT a, t.b FROM t LEFT JOIN u USING (a)",
+    "a join of stars": (
+        "WITH x AS (SELECT * FROM t), y AS (SELECT * FROM u) "
+        "SELECT x.b, y.a FROM x JOIN y ON x.a = y.a"
+    ),
+    "EXISTS": "SELECT t.b FROM t WHERE EXISTS (SELECT * FROM u WHERE u.a = t.b)",
+    "IN": "SELECT b FROM t WHERE a IN (SELECT b FROM u)",
+    "a union of names": "SELECT a, b FROM t UNION SELECT b, a FROM u",
+}
+
+#: Queries that use one.
+USED = {
+    "a name": "SELECT v FROM t",
+    "a star": "SELECT * FROM t",
+    "a star through CTEs": "WITH s AS (SELECT * FROM t), r AS (SELECT * FROM s) SELECT r.* FROM r",
+    "IS NULL": "SELECT a FROM t WHERE v IS NULL",
+    "through a CTE": "WITH s AS (SELECT v AS p, a FROM t) SELECT a FROM s WHERE p = 1",
+    "a cast": "SELECT v::VARCHAR AS c FROM t",
+    "CASE": "SELECT CASE WHEN a > 0 THEN v END AS c FROM t",
+    "COUNT": "SELECT COUNT(v) AS c FROM t",
+    "COUNT DISTINCT": "SELECT COUNT(DISTINCT v) AS c FROM t",
+    "a group": "SELECT COUNT(*) AS c FROM t GROUP BY v",
+    "a grouped output": "WITH s AS (SELECT v, COUNT(*) AS c FROM t GROUP BY 1) SELECT c FROM s",
+    "DISTINCT": "SELECT a FROM (SELECT DISTINCT * FROM t) AS s",
+    "UNION": "SELECT a FROM (SELECT * FROM t UNION SELECT * FROM t) AS s",
+    "UNION ALL": "SELECT a FROM (SELECT * FROM t UNION ALL SELECT * FROM t) AS s",
+    "a join": "SELECT t.a FROM t JOIN u ON t.v = u.v",
+    "USING": "SELECT t.a FROM t JOIN u USING (v)",
+    "IN": "SELECT a FROM t WHERE a IN (SELECT v FROM u)",
+    "a partition": "SELECT ROW_NUMBER() OVER (PARTITION BY v ORDER BY a) AS r FROM t",
+    "a window's order": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY v) AS r FROM t",
+    "a sort": "SELECT a FROM t ORDER BY v LIMIT 1",
+}
+
+
+def _placed(place: str, listed: str) -> dict[str, Any]:
+    """`t` and `u`, whose columns stand as `PLACES` says, `v` and `w` of type `listed`.
+    `u` has them in the opposite order."""
+    columns = {c: listed if c in "vw" else "INT" for c in PLACES[place]}
+    tables = {"t": columns, "u": dict(reversed(columns.items()))}
+    return {n: t.schema() for n, t in dialect_tables("snowflake", tables).items()} | SCHEMAS
+
+
+@pytest.mark.usefixtures("registered")
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", LEFT_ALONE)
+def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str) -> None:
+    """The plan is the one of the table with text columns there, but for their type."""
+    query = LEFT_ALONE[name]
+    if "w" in PLACES[place]:
+        query = query.replace("EXCLUDE (v)", "EXCLUDE (v, w)")
+    text = json.dumps(lift_snowflake(query, _placed(place, "VARCHAR"), "portable").plan)
+    for listed in ("VARIANT", "NUMBER"):
+        plan = json.dumps(lift_snowflake(query, _placed(place, listed), "portable").plan)
+        assert plan.replace('"binary"', '"string"') == text
+        assert ('"binary"' in plan) == (name != "another table")
+
+
+@pytest.mark.usefixtures("registered")
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", USED)
+def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
+    for listed in ("VARIANT", "NUMBER"):
+        with pytest.raises(Unsupported, match=r"the column [VWP] of [TUSR] .*number\(12,2\)"):
+            lift_snowflake(USED[name], _placed(place, listed), "portable")
+
+
+@pytest.mark.usefixtures("registered")
+@pytest.mark.parametrize("place", PLACES)
+def test_a_sort_by_the_position_of_a_column_not_read_is_refused(place: str) -> None:
+    query = "SELECT a FROM (SELECT v, a FROM t ORDER BY 1 LIMIT 1) AS s"
+    with pytest.raises(Unsupported, match="V orders binary values"):
+        lift_snowflake(query, _placed(place, "VARIANT"), "portable")
+
+
+@pytest.mark.usefixtures("registered")
+@pytest.mark.parametrize("listed", UNREAD)
+def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
+    schemas = _placed("middle", listed)
+    lift_snowflake("SELECT b FROM t", schemas, "portable")
+    with pytest.raises(Unsupported, match="the column V of T"):
+        lift_snowflake("SELECT v FROM t", schemas, "portable")
+
+
+@pytest.mark.parametrize("listed", ["json", "decimal", "timestamp('UTC')", "time", "array<int64>"])
+def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
+    schemas = {"t": ibis.schema({"v": listed, "a": "int64"})}
+    lift_snowflake("SELECT a FROM t", schemas, "portable")
+    with pytest.raises(Unsupported, match="the column V of T"):
+        lift_snowflake("SELECT v FROM t", schemas, "portable")
+
+
+@pytest.mark.usefixtures("registered")
+@pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
+@pytest.mark.parametrize("place", PLACES)
+def test_conditions_land_on_their_own_columns(place: str, listed: str) -> None:
+    """A precondition on `a` proves a postcondition on `a`, and none on `b`: a column left
+    out would move one to its neighbour."""
+    columns = {c: listed if c in "vw" else "INT" for c in PLACES[place]}
+    tables = {"t": columns, "u": dict(reversed(columns.items()))}
+
+    def proved(query: str, requires: dict[str, list], ensures: list) -> list:
+        """Those of `ensures` that are proved."""
+        r = sv.verify(
+            query,
+            tables=tables,
+            requires=requires,
+            ensures=ensures,
+            dialect="snowflake",
+            on_inferred="ignore",
+            counterexamples=0,
+        )
+        return [c for c, e in zip(ensures, r.ensures, strict=True) if e.proved]
+
+    a, b = [sv.unique("a"), "a > 0"], [sv.unique("b"), "b > 0"]
+    known = ["a IS NOT NULL", "b IS NOT NULL"]
+    star = "WITH s AS (SELECT * FROM t) SELECT a, b FROM s"
+    for query in ("SELECT a, b FROM t", star):
+        assert proved(query, {"t": a}, a + b) == a
+        assert proved(query, {"t": b}, a + b) == b
+        # One on the column itself says nothing of its neighbours.
+        assert not proved(query, {"t": ["v IS NOT NULL"]}, a + b + known)
+    # `u` has the columns in the opposite order.
+    join = "SELECT t.a, t.b, u.a AS ua, u.b AS ub FROM t JOIN u ON t.a = u.a"
+    signs = ["a > 0", "b > 0", "ua > 0", "ub > 0"]
+    assert proved(join, {"t": ["b > 0"]}, signs) == ["b > 0"]
+    assert proved(join, {"u": ["b > 0"]}, signs) == ["ub > 0"]
 
 
 @pytest.mark.parametrize("name", ['db."wide"', '"db".wide', '"db"."wide"'])
