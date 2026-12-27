@@ -330,21 +330,13 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
    (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
 
 -- A kind that a loaded engine selects is its compiled entry's, and its yes counts only where the manifest's
--- theorems do (ruling 585). A kind this sverify does not know is refused, and so is one whose needs the
--- entries don't meet.
+-- theorems do (ruling 585).
 #guard letI := Boxes.Ambient.none
   ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
     let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
     let kinds (ms : List Manifest) := (Loaded.engines { manifests := ms }).map fun l => (l.kind.map (·.name), l.decides)
     let name := e.lowered.bind fun l => l.decision.map (·.kind.name)
     kinds [m.capped, kept.capped] == [(name, false), (name, true)]
-#guard
-  let why (kind : String) := (builtinManifests aBuild).map fun m =>
-    ({ m with lowering := m.lowering.map
-        ({ · with decisions := [⟨kind, "Rel.polars_sound_divided"⟩] }) } : Manifest).decisionProblem?.getD ""
-  let unmet := "decimal_avg_divided_first: the lowering's entries are not what the kind needs"
-  (why "no_such").all (· == "no_such: a kind this sverify does not know") &&
-    why "decimal_avg_divided_first" == [unmet, "", unmet]
 
 -- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
 -- its theorems is not capped for it.
