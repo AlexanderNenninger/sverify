@@ -149,6 +149,80 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path)
     assert (__import__("pathlib").Path(target) / "catalog.json").read_text() == '{"nodes": {}}'
 
 
+def _run_check(tmp_path, targets, *, stale=False):
+    """The check step over dbt projects named `targets`: `bad` fails to compile, `good` is
+    checked. Returns the finished process; the SARIF is `out.sarif`, the step's outputs
+    `output`."""
+    import os
+    import stat
+    import subprocess
+    import sys
+
+    yaml = pytest.importorskip("yaml")
+    steps = yaml.safe_load((ROOT / "distribution/github-action/action.yml").read_text())["runs"][
+        "steps"
+    ]
+    (run,) = (s["run"] for s in steps if s.get("id") == "check")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, body in {
+        "dbt": 'case "$*" in *bad*) exit 1;; esac',
+        "sverify-dbt": 'echo \'{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}\'',
+        "python": f'exec "{sys.executable}" "$@"',
+    }.items():
+        (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
+        (bin_dir / name).chmod(stat.S_IRWXU)
+    for project in ("bad", "good"):
+        (tmp_path / project).mkdir(exist_ok=True)
+        (tmp_path / project / "dbt_project.yml").touch()
+    if stale:
+        (tmp_path / "out.sarif").write_text('{"stale": true}')
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "TARGETS": targets,
+        "TIMEOUT": "10",
+        "REQUIRE_PROVED": "false",
+        "SARIF_FILE": "out.sarif",
+        "PROFILES_DIR": "",
+        "SELECTORS": "false",
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", run],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+@needs_repo
+def test_no_valid_sarif_leaves_no_file_to_upload(tmp_path):
+    """A check that produced no SARIF doesn't leave an earlier run's file at `sarif-file`, and
+    names no file in its outputs (#6006): the upload step takes its file from the output."""
+    done = _run_check(tmp_path, "bad", stale=True)
+    assert done.returncode == 8, done.stdout + done.stderr
+    assert not (tmp_path / "out.sarif").exists()
+    assert "sarif-file=" not in (tmp_path / "output").read_text()
+
+
+@needs_repo
+def test_a_written_sarif_is_named_in_the_outputs_and_uploaded_from_there(tmp_path):
+    import yaml
+
+    done = _run_check(tmp_path, "bad good", stale=True)
+    assert done.returncode == 8, done.stdout + done.stderr
+    assert '"stale"' not in (tmp_path / "out.sarif").read_text()
+    assert "sarif-file=out.sarif" in (tmp_path / "output").read_text()
+    action = yaml.safe_load((ROOT / "distribution/github-action/action.yml").read_text())
+    (upload,) = (s for s in action["runs"]["steps"] if s.get("name") == "Upload the SARIF")
+    assert "steps.check.outputs.sarif-file" in upload["if"]
+    assert upload["with"]["sarif_file"] == "${{ steps.check.outputs.sarif-file }}"
+    assert action["outputs"]["sarif-file"]["value"] == "${{ steps.check.outputs.sarif-file }}"
+
+
 @needs_repo
 @pytest.mark.parametrize(
     ("version", "pin"),
