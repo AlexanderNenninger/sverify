@@ -212,10 +212,13 @@ ELEMENTS = [0, 1, 2, 3, -1, -2, -3, -4, 2**31, 2**32, -(2**32) - 1]
     [(pa.int64(), 1, 2), (pa.string(), "a", ""), (pa.list_(pa.int64()), [1, None], [])],
 )
 def test_an_element_of_a_list(dtype, a, b):
-    """`lowering.list_element`: from either end, out of range, of a NULL and an empty list."""
+    """`lowering.list_element`: from either end, out of range, of a NULL and an empty list, and
+    an element of an element."""
     lists = [[a, b, a], [None], [], None, [None, b], [a, None, b], [b]]
     t = ibis.table({"l": ibis.dtype(pa.list_(dtype))}, name="r")
     expr = t.select(**{f"e{i}": t.l[k] for i, k in enumerate(ELEMENTS)})
+    if pa.types.is_list(dtype):
+        expr = expr.mutate(inner=t.l[-1][0], past=t.l[0][5])
     plan = written_plan(to_substrait_json(expr))
     lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(v,) for v in lists]})))
     con = connect()

@@ -145,7 +145,7 @@
           "note": "agg_list rechunks the values first"
         }
       ],
-      "notes": "LARGE"
+      "notes": "65,540 lists of 65,536 booleans in one row group or chunk, the last ones starting with true, on Linux x86_64 with 16 GB. One chunk: `list.get(0)` is wrong in the last 4 rows on both engines, the slice in none; two chunks: both right. Through sverify, a scan of a Parquet file with one row group: `l[0]` is wrong in the last 2 rows with a plain `get` and right with the slice; the list's length, `list.eval` and a filter of its elements are right either way. `list.any` is right on the one chunk too, on both engines (macOS arm64)."
     }
   ]
 }

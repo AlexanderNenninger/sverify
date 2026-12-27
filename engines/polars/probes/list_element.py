@@ -69,6 +69,9 @@ def large() -> None:
                 got = frame.lazy().select(v=e).collect(engine=engine)["v"].to_list()
                 wrong = sum(a is not b for a, b in zip(got, want, strict=True))
                 print(f"{name}, {engine}, {e.meta.output_name()}: {wrong} rows wrong", flush=True)
+            got = frame.lazy().select(pl.col("l").list.any()).collect(engine=engine)["l"].to_list()
+            wrong = sum(a is not b for a, b in zip(got, want, strict=True))
+            print(f"{name}, {engine}, list.any: {wrong} rows wrong", flush=True)
 
 
 if __name__ == "__main__":

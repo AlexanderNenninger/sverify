@@ -29,7 +29,7 @@
       "against": {
         "polars": "2.2.0"
       },
-      "note": "LARGE"
+      "note": "In memory and streaming on Linux x86_64: 65,540 lists of 65,536 booleans in one chunk, wrong in the 4 rows past element 2^32; the same from `scan_parquet` of a file with one row group."
     }
   ]
 }
