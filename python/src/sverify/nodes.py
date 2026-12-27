@@ -56,6 +56,7 @@ from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
+    READ_BACK,
     READERS,
     SPLIT,
     UNCOMPARED,
@@ -1568,6 +1569,7 @@ def _may_replace(
 
     names = ", ".join(view._forgetful())
     if not sink._reads_back():
+        _refuse_uncounted(view, sink)
         _warn_unread(view, sink, why, names, moved)
         return
     at_record = view.computed_for is not None
@@ -1659,6 +1661,22 @@ def _as_recorded(source: Any, last: Stored) -> Stored:
         return replace(last, table=source._recorded_rows()[1])
     except Exception as e:  # its files were vacuumed: what is there now decides
         raise _VersionGone from e
+
+
+def _refuse_uncounted(view: IncrementalView, sink: Sink) -> None:
+    """Refuse a guarantee about the output as a whole that rests on a precondition about
+    a whole source, where `sink` keeps final buckets that the source expired and can't be
+    read back: nothing can check it on them (ruling 639, R5)."""
+    record = sink.contract()
+    past = None if record is None or not sink.keeps_retired else record.retention
+    if past is None or not (fell := view._fallen(past)):
+        return
+    raise SinkKept(
+        f"{view.name}: {', '.join(map(label, fell))} was proved from {view._rests_on}, which "
+        f"doesn't bound the final buckets that the sink {sink.location} keeps, and it can't be "
+        "checked on them, as the sink can't be read back. Nothing was written. Keep the "
+        f"guarantee out of `ensures`, write the node to a new sink, or {READ_BACK}"
+    )
 
 
 def _warn_unread(view: IncrementalView, sink: Sink, why: str, names: str, moved: bool) -> None:

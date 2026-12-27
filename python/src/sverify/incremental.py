@@ -2769,7 +2769,17 @@ class IncrementalView:
         (`_retention.hypotheses`), of a view that resumed from `stored`: its sources
         may have forgotten rows (`Pipeline.unanswered`), or its sink keeps final
         buckets that a source expired (#4596). `resumed` says which and why."""
-        past = stored.retention
+        fell = self._fallen(stored.retention)
+        if fell:
+            self.resumed = (
+                f"{self.resumed}; {', '.join(map(label, fell))}: checked on the rows each batch "
+                f"changes. It was proved from {self._rests_on}, {_UNCHECKABLE}"
+            )
+        return fell
+
+    def _fallen(self, past: Mapping[str, Any] | None) -> list[Condition]:
+        """The guarantees that aren't proved of a sink's rows, whose record has the
+        `past` retention, and a batch's together. `_rests_on` says what they need."""
         final = past is not None and past["expired"] != 0 and self.retention is None
         kept = _retention.hypotheses(self.requires, None if final else self.pipeline.unanswered)
         fell = _retention.unproved_from(
@@ -2779,10 +2789,6 @@ class IncrementalView:
             held = {id(c) for cs in kept.values() for c in cs}
             dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
             self._rests_on = "; ".join(f"{label(c)} on {t}" for t, c in dropped)
-            self.resumed = (
-                f"{self.resumed}; {', '.join(map(label, fell))}: checked on the rows each batch "
-                f"changes. It was proved from {self._rests_on}, {_UNCHECKABLE}"
-            )
         return fell
 
     def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:

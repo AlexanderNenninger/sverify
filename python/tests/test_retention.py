@@ -1722,10 +1722,12 @@ def expired(request, tmp_path):
     live = StaticSource(samples(rows[2:]), name="samples", version=src.version)
 
     def job(cap):
-        return live.pipe(_capped(3, [sv.max_rows(cap)])).write(sink())
+        return live.pipe(_capped(cap, [sv.max_rows(cap)])).write(sink())
 
     def stored():
-        return sorted(tuple(r.values()) for r in sink().source().snapshot().table.to_pylist())
+        source = sink().source()
+        assert source is not None
+        return sorted(tuple(r.values()) for r in source.snapshot().table.to_pylist())
 
     return live, job, stored
 
@@ -1752,29 +1754,37 @@ def test_a_cap_added_over_expired_buckets_counts_them(expired):
         assert stored() == within
 
 
-def test_a_cap_over_expired_buckets_counts_another_writers_rows(expired, tmp_path):
+def test_another_writers_row_leaves_a_cap_over_expired_buckets(expired, tmp_path):
+    """The running job replaces the table by its own rows, which it counts. A restarted
+    one can't tell which rows are its own, and stops."""
     live, job, stored = expired
     if not (tmp_path / "hourly").exists():
         pytest.skip("another writer of a Delta table")
     node = job(3)
     node.refresh()
-    table = DeltaTable(str(tmp_path / "hourly"))
-    write_deltalake(table, table.to_pyarrow_table().slice(0, 1), mode="append")
-    before = stored()
-    assert len(before) == 4
+
+    def append():
+        table = DeltaTable(str(tmp_path / "hourly"))
+        write_deltalake(table, table.to_pyarrow_table().slice(0, 1), mode="append")
+        assert len(stored()) == 4
+
+    append()
     live.apply(Changes(inserts=samples([("a", 310, 1)])))
-    for again in (node, job(3)):
-        with pytest.raises((PostconditionError, SinkKept)):
-            again.refresh()
-        assert stored() == before
+    node.refresh()
+    assert len(set(stored())) == len(stored()) == 3
+    append()
+    before = stored()
+    with pytest.raises((PostconditionError, SinkKept)):
+        job(3).refresh()
+    assert stored() == before
 
 
 def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
     key = sv.unique("host", "ts")
 
-    def job(src, cap, *ensures):
+    def job(src, *ensures):
         @sv.transform(
-            requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(cap), key]},
+            requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(3), key]},
             ensures=[*ensures],
             on_violation="quarantine",
         )
@@ -1785,22 +1795,25 @@ def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
 
         return src.pipe(hourly).write(DeltaSink(str(tmp_path / "hourly")))
 
-    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1), ("a", 360, 1), ("a", 360, 2)]
+    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
+    clash = [("a", 360, 1), ("a", 360, 2)]
     src = StaticSource(samples(rows), name="samples")
-    node = job(src, 9)
+    node = job(src)
     node.refresh()
     src.apply(Changes(deletes=samples(rows[:2])))
     node.refresh()
-    live = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    src.apply(Changes(inserts=samples(clash)))
+    node.refresh()
+    live = StaticSource(samples([rows[2], *clash]), name="samples", version=src.version)
 
     def count():
         return DeltaTable(str(tmp_path / "hourly")).to_pyarrow_table().num_rows
 
-    node = job(live, 3, sv.max_rows(3))
+    node = job(live, sv.max_rows(3))
     assert "checked on the rows" in str(node.refresh()[node.name].started)
     assert count() == 3
-    live.apply(Changes(deletes=samples(rows[4:])))  # the other row of its key opens a bucket
-    for again in (node, job(live, 3, sv.max_rows(3))):
+    live.apply(Changes(deletes=samples(clash[1:])))  # the other one opens a bucket
+    for again in (node, job(live, sv.max_rows(3))):
         with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
             again.refresh()
         assert count() == 3
@@ -1831,7 +1844,7 @@ def test_a_cap_over_a_sink_that_cant_be_read_back(fresh):
         assert view(node).resting == [] and sum(held["rows"].values()) == 2
         return
     before = dict(held)
-    with pytest.raises(SinkKept, match="Write the node to a new sink"):
+    with pytest.raises(SinkKept, match="can't be checked on them|write the node to a new sink"):
         node.refresh()
     assert held == before
 
