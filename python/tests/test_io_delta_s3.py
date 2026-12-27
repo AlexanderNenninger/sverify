@@ -15,6 +15,7 @@ from _engines import DUCKDB_POLARS
 from _pipelines import doubled, make_orders, paid, recomputed, rows
 from sverify._scan import Scan
 from sverify.io import DeltaSink, DeltaSource, IcebergSource
+from test_io_native import httpfs  # noqa: F401  # a fixture
 
 pytest.importorskip("moto.server")
 
@@ -222,8 +223,10 @@ WINDOWS = pytest.mark.skipif(os.name == "nt", reason="Windows allows no such nam
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("on_s3", [True, pytest.param(False, marks=WINDOWS)], ids=["s3", "local"])
-def test_a_files_name_is_no_pattern(tmp_path, lake, on_s3, engine):
+def test_a_files_name_is_no_pattern(request, tmp_path, lake, on_s3, engine):
     """A reader opens the file of that name only, in S3 and on a disk."""
+    if on_s3 and engine == "duckdb":
+        request.getfixturevalue("httpfs")
     root, store = lake if on_s3 else (str(tmp_path), None)
     fs = S3FileSystem(**_arrow_s3(store)) if store else LocalFileSystem()
     for x, name in enumerate([*NAMES, *DECOYS]):
