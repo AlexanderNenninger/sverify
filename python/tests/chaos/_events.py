@@ -41,6 +41,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _columns import Alter, Append, ColumnSetting, Run
 from _faults import COMMON, DELTA_SINK, Faults, Interrupt, caused_by_crash
 from _ledger import Violation, bag_outcome
 from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
@@ -174,12 +175,11 @@ HELD: dict[str, tuple[Counter, Any]] = {}
 
 class OwnSink(Sink):
     """Nothing can read it back (it has no `source()`), so a new job can't go on
-    from its rows. That of `hourly` keeps final buckets, as `DeltaSink` does; one
-    with sums of doubles can't without rows twice (sverify warns of it, #5222)."""
+    from its rows."""
 
     def __init__(self, where: str, name: str):
         super().__init__(name)
-        self.where, self.keeps_retired = where, name == "hourly"
+        self.where = where
 
     def contract(self, version: int | None = None) -> Any:
         return HELD.get(self.where, (None, None))[1]
@@ -192,6 +192,13 @@ class OwnSink(Sink):
         if min(rows.values(), default=0) < 0:
             raise Violation("wrong-result", "a change deletes stored rows only", f"{-rows}")
         HELD[self.where] = +rows, change.contract
+
+
+class KeepingSink(OwnSink):
+    """Keeps final buckets, as `DeltaSink` does. Only `hourly` has one: with sums of
+    doubles, such a sink can get a row twice, and sverify warns of it (#5222)."""
+
+    keeps_retired = True
 
 
 @dataclass
@@ -379,7 +386,7 @@ class Timeline:
         if self.sink_kind == "iceberg":
             return IcebergSink(self.catalog(), f"db.{node}")
         if self.sink_kind == "own":
-            return OwnSink(self.out(node), node)
+            return (KeepingSink if node == "hourly" else OwnSink)(self.out(node), node)
         return sink_from(lambda t: save(self.out(node), t), name=node)
 
     def job(self, i: int) -> dict[str, Any]:
@@ -509,6 +516,9 @@ class Timeline:
             self.catalog().load_table(f"db.{node}").delete(where)
         self.touched.add(node)
 
+    def play(self, script: list[Event]) -> None:
+        play(self, script)
+
 
 # -- the events ----------------------------------------------------------------------
 
@@ -558,7 +568,7 @@ class Change:
     n: int | None = None
 
 
-Event = Refresh | Restart | Maintain | Meddle | Change
+type Event = Refresh | Restart | Maintain | Meddle | Change
 
 
 @dataclass(frozen=True)
@@ -571,60 +581,61 @@ class Setting:
     def world(self, root: Path) -> Timeline:
         return Timeline(root, self.source, self.sink, self.engine)
 
+    def events(self) -> st.SearchStrategy[list[Event]]:
+        """Any order of the events. Rows arrive and refreshes run most often: the
+        others matter only between them."""
+        # A callback sink has no record, so a job can't see that another one wrote it.
+        # Nor can one go on from a sink of final buckets that it can't read.
+        alone = self.sink in ("callback", "own")
+        jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
+        faults = st.builds(
+            Fault,
+            st.sampled_from(self.points),
+            st.sampled_from(["before", "after"]),
+            st.sampled_from([1, 1, 2, 3]),
+            st.sampled_from(["raise", "interrupt", *([] if alone else ["other_job"])]),
+        )
+        one = st.sampled_from(sorted(NODES))
+        arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
+        refresh = st.builds(Refresh, jobs, st.none() | one, st.none() | faults)
+        failing = st.builds(Refresh, jobs, st.none() | one, faults)
+        changes = ["expire", "spoil", "correct"]
+        if self.source != "query":  # it sees new rows only
+            changes += ["take_back", "add_column", "create_again"]
+        if self.source == "delta":
+            changes += ["vacuum"]
+        other = [st.builds(Restart, jobs)]
+        if self.sink == "delta":
+            between = st.sampled_from([None, "compact", "vacuum"])
+            other += [st.builds(Maintain, jobs, between)]
+        if self.sink in ("delta", "iceberg"):  # the others can't notice it
+            other += [st.builds(Meddle, one)]
+        return st.lists(
+            st.one_of(
+                arrive,
+                refresh,
+                failing,
+                st.builds(Change, st.sampled_from(changes)),
+                *other,
+            ),
+            min_size=5,
+            max_size=14,
+        )
+
 
 _DELTA = ("delta.source.changes", "delta.source.latest")
 _DELTA_SINK = ("quarantine.write", *DELTA_SINK)
 _ICEBERG = ("quarantine.write", "iceberg.write", "iceberg.create", "iceberg.commit")
-SETTINGS = {
+SETTINGS: dict[str, Setting | ColumnSetting] = {
     "delta": Setting("delta", "delta", (*_DELTA, *COMMON, *_DELTA_SINK)),
     "delta-polars": Setting("delta", "delta", (*_DELTA, *COMMON, *_DELTA_SINK), "polars"),
     "query": Setting("query", "delta", (*COMMON, *_DELTA_SINK)),
     "iceberg": Setting("iceberg", "iceberg", ("iceberg.source.changes", *COMMON, *_ICEBERG)),
     "callback": Setting("delta", "callback", (*_DELTA, *COMMON, "callback.save")),
     "own": Setting("delta", "own", (*_DELTA, *COMMON, "sink.committed", "own.write")),
+    "columns": ColumnSetting(),
+    "columns-polars": ColumnSetting("polars"),
 }
-
-
-def events(setting: Setting) -> st.SearchStrategy[list[Event]]:
-    """Any order of the events. Rows arrive and refreshes run most often: the
-    others matter only between them."""
-    # A callback sink has no record, so a job can't see that another one wrote it.
-    # Nor can one go on from a sink of final buckets that it can't read.
-    alone = setting.sink in ("callback", "own")
-    jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
-    faults = st.builds(
-        Fault,
-        st.sampled_from(setting.points),
-        st.sampled_from(["before", "after"]),
-        st.sampled_from([1, 1, 2, 3]),
-        st.sampled_from(["raise", "interrupt"] if alone else ["raise", "interrupt", "other_job"]),
-    )
-    one = st.sampled_from(sorted(NODES))
-    arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
-    refresh = st.builds(Refresh, jobs, st.none() | one, st.none() | faults)
-    failing = st.builds(Refresh, jobs, st.none() | one, faults)
-    changes = ["expire", "spoil", "correct"]
-    if setting.source != "query":  # it sees new rows only
-        changes += ["take_back", "add_column", "create_again"]
-    if setting.source == "delta":
-        changes += ["vacuum"]
-    other = [st.builds(Restart, jobs)]
-    if setting.sink == "delta":
-        between = st.sampled_from([None, "compact", "vacuum"])
-        other += [st.builds(Maintain, jobs, between)]
-    if setting.sink in ("delta", "iceberg"):  # the others can't notice it
-        other += [st.builds(Meddle, one)]
-    return st.lists(
-        st.one_of(
-            arrive,
-            refresh,
-            failing,
-            st.builds(Change, st.sampled_from(changes)),
-            *other,
-        ),
-        min_size=5,
-        max_size=14,
-    )
 
 
 # -- playing them ------------------------------------------------------------------
@@ -809,9 +820,9 @@ class Known:
     script that failed had them too, and other orders that lead to it."""
 
     setting: str
-    script: tuple[Event, ...]
+    script: tuple[Any, ...]
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
-    others: tuple[tuple[Event, ...], ...] = ()
+    others: tuple[tuple[Any, ...], ...] = ()
 
 
 def _two_jobs(script: list[Event]) -> bool:
@@ -890,6 +901,12 @@ FIXED = {
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
         # The other job refreshes while this one maintains the table.
         others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
+    ),
+    # A filter that had ruled a file out, before its columns changed names.
+    5732: Known(
+        "columns",
+        (Append(((4, 0),)), Run("filtered"), Alter("onto"), Run("filtered")),
+        others=((Append(((4, 0),)), Run("where"), Alter("swap"), Run("where")),),
     ),
     6050: Known(
         "iceberg",

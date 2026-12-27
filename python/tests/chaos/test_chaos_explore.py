@@ -29,6 +29,7 @@ import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, given, note, seed, settings
@@ -48,9 +49,7 @@ from _events import (
     Restart,
     Sample,
     Timeline,
-    events,
     known,
-    play,
     result,
 )
 from _faults import POINTS_BY_KIND, Faults
@@ -114,12 +113,12 @@ def run(world: World, rounds) -> None:
 # -- events in any order (`_events`) --------------------------------------------
 
 
-def play_in(name: str, script) -> Timeline:
+def play_in(name: str, script) -> Any:
     """Play `script` in the setting `name`."""
     root = Path(tempfile.mkdtemp(prefix="chaos-"))
     world = SETTINGS[name].world(root / "w").create()
     try:
-        play(world, list(script))
+        world.play(list(script))
     finally:
         shutil.rmtree(root, ignore_errors=True)
         SAVED.clear()
@@ -137,7 +136,7 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
     @settings(
         max_examples=max_examples, deadline=None, suppress_health_check=[HealthCheck.too_slow]
     )
-    @given(script=events(SETTINGS[name]))
+    @given(script=SETTINGS[name].events())
     def scripts(script):
         scenario["setup"] = {"name": name, "script": script}
         try:
@@ -146,7 +145,8 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
             if (issue := known(script, e)) is None:
                 e.add_note(
                     f"SVERIFY_CHAOS_SEED={number} finds it again. This plays it alone:\n\n"
-                    f"from _events import *\nfrom test_chaos_explore import play_in\n\n\n"
+                    f"from _columns import *\nfrom _events import *\n"
+                    f"from test_chaos_explore import play_in\n\n\n"
                     f"def test_it():\n    play_in({name!r}, {script!r})\n"
                 )
                 raise
