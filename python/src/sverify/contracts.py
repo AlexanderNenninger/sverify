@@ -315,6 +315,14 @@ def _own_raises(
     return list(seen.values())
 
 
+def _unassumed_errors(out: Mapping[str, Any]) -> bool:
+    """Whether the checker's answer lists a runtime error that no assumed check
+    covers, as `split_assumed` keeps them."""
+    issues = out.get("issues") or ()
+    checked = {i["kind"] for i in issues if i["assumed"]}
+    return any(i["error"] and not i["assumed"] and i["rests_on"] not in checked for i in issues)
+
+
 def _own_verdict(out: dict, semantics: str) -> dict:
     """The checker's answer `out` with the verdict under `semantics`'s own
     profile in place of the portable profile's (ruling 375 S1, S4): each
@@ -370,7 +378,11 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         }
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
-    portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # A runtime error listed here is the portable profile's too, whose own list may be
+    # longer (ruling 451).
+    portable = all(
+        e.get("proved") for e in [*out["ensures"], *out["keys"]]
+    ) and not _unassumed_errors(out)
     # Where the plan orders values as the portable profile does and this one doesn't, its
     # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
     # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a
@@ -1317,6 +1329,7 @@ def infer_bounds(
         out._rows_exact = dict.fromkeys(out._rows_exact or {}, False)
     if not out.deterministic and not isinstance(transform, str):
         out.ties = _confirmed_ties(transform, requires, out, tables, params, inputs, semantics)
+    out._settle_meaning()
     if on_inferred == "warn" and out._inferred:
         warnings.warn(
             _InferredWarning(
@@ -2709,8 +2722,10 @@ def rounding_hints(
 ) -> list[str]:
     """For each unproved comparison of a double column with a number that the
     column's proved bounds miss only by rounding (by at most `1e-6` of the
-    number): how much, and the `approx` that proves it."""
+    number): how far the bound passes it, and the `approx` that proves it."""
     import ibis.expr.operations as ops
+
+    from sverify.observation import rounded_up
 
     bounds = {}
     for f in facts:
@@ -2743,8 +2758,9 @@ def rounding_hints(
         excess = edge - k if above else k - edge
         if 0 < excess <= 1e-6 * max(1.0, abs(k)):
             hints.append(
-                f"{c.label} holds up to rounding: {col.name} is proved within {excess:.3g} of "
-                f"{k:g} (#85); state it as sv.approx({c.label})"
+                f"{c.label} holds up to rounding: {col.name} is proved to "
+                f"{'exceed' if above else 'fall below'} {repr(k).removesuffix('.0')} by at most "
+                f"{rounded_up(excess, 3):g} (#85); state it as sv.approx({c.label})"
             )
     return hints
 

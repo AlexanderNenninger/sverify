@@ -71,7 +71,7 @@ is applied. The error is a `VerificationError`, with the report as
   default that is rows as a multiset and doubles within the plan's bound;
   `ensures` can state otherwise with `sv.equivalent(...)`. The lenses print
   with the bound
-  (`equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')`).
+  (`equivalent(elements='multiset', floats=plan, ≤ 1.2e-10, zeros='canon')`).
   Every component's default is in [the default observation](core-semantics.md#the-default-observation).
 - Determinism. `report.deterministic` is false in two cases. Rows may tie
   in the order of a window, an ordered aggregate or a `LIMIT`. Or the

@@ -263,6 +263,52 @@ def test_an_observed_route_rounds_its_bound() -> None:
     assert routes.observed_text(obs) == "doubles within abs=2e-07"
 
 
+@pytest.mark.parametrize(
+    ("x", "digits", "shown"),
+    [
+        (1.04e-7, 2, "1.1e-07"),  # to nearest, 1e-07: below the bound
+        (2e-07, 2, "2e-07"),
+        (9.91e-3, 2, "0.01"),
+        (5.4e-7, 1, "6e-07"),
+        (0.0, 2, "0"),
+        (float("inf"), 2, "inf"),
+    ],
+)
+def test_a_shown_bound_is_never_below_the_bound(x: float, digits: int, shown: str) -> None:
+    """#6328: an upper bound is printed rounded up."""
+    up = sv.observation.rounded_up(x, digits)
+    assert up >= x and f"{up:g}" == shown
+
+
+def test_every_text_of_a_bound_rounds_up() -> None:
+    w = sv.within(abs=1.04e-7, rel=3.21e-9)
+    assert routes.observed_text(sv.observation.Lenses(floats=w)) == (
+        "doubles within abs=1.1e-07, rel=3.3e-09"
+    )
+    assert sv.observation._bound_text(sv.within(abs=1.04e-7)) == "1.1e-07"
+    assert sv.observation._bound_text(w) == "abs=1.1e-07, rel=3.3e-09"
+    assert routes._smallest({"abs": (5.4e-7, True)}) == "sv.within(abs=6e-07)"
+    shown = routes._shown_bounds({"abs": (1.1157741e-10, True), "ulps": (3.0, False)})
+    assert shown == "abs=1.11578e-10, ulps=3 (tested)"
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "cond", "says"),
+    [
+        (0, 1.0000005004, _.x <= 1.0, "x is proved to exceed 1 by at most 5.01e-07 "),
+        (0.0999999, 5, _.x >= 0.1, "x is proved to fall below 0.1 by at most 1.01e-07 "),
+    ],
+)
+def test_a_bound_missed_by_rounding_says_which_end(low, high, cond, says) -> None:
+    """The hint speaks of the end that breaks the comparison alone: `x` may be far
+    from the number on the other side (#6328)."""
+    t = ibis.table({"x": "float64"}, name="t")
+    report = sv.verify(
+        t, requires={"t": [_.x >= low, _.x <= high]}, ensures=[cond], counterexamples=0
+    )
+    assert says in report.details() and "within" not in report.details()
+
+
 # -- 1.6, 1.7: one spelling, no Lean as the subject ---------------------------
 
 

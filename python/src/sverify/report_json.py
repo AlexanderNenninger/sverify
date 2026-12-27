@@ -758,6 +758,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
+    report._settle_meaning()  # 0.12 and older wrote the checker's answer alone (#6326)
     holds = {"proved": report._proved, "verdict": str(report.verdict)}
     for key, was in said.items():
         if holds[key] != was:

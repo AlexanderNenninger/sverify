@@ -56,7 +56,7 @@ def test_a_float_sum_on_polars_streaming(con) -> None:
     assert "a rerun must give the same result" in exact.why
     # Two runs are within twice each run's absolute bound, and the relative bound as it is
     # (#2631).
-    assert "two runs on polars are within abs=222.045, rel=2.22045e-10 of each other" in exact.why
+    assert "two runs on polars are within abs=222.046, rel=2.22045e-10 of each other" in exact.why
     assert exact.reproducible == sv.equivalent()
     # Without a requirement, the route only reports.
     assert routes.choose(report, "polars").taken == "translated"
@@ -70,7 +70,7 @@ def test_a_stated_tolerance_against_the_plans_bound(con) -> None:
     report = _float_sum(con)
     strict = sv.equivalent(floats=sv.within(abs=1.0))
     problems, _ = routes.reproducibility(report, "polars", strict)
-    assert len(problems) == 1 and "within abs=222.045" in problems[0]
+    assert len(problems) == 1 and "within abs=222.046" in problems[0]
     assert "pass reproducible=sv.equivalent(floats=sv.within(rel=3e-10)) or looser" in problems[0]
     loose = sv.equivalent(floats=sv.within(abs=1e3))
     assert routes.reproducibility(report, "polars", loose) == ([], "tested")
@@ -86,7 +86,7 @@ def test_two_runs_are_within_twice_the_absolute_bound(con) -> None:
     refused (#2631), and the row cap it suggests meets 2ε."""
     report = _float_sum(con)
     between = routes.choose(report, "polars", reproducible=sv.equivalent(floats=sv.within(abs=150)))
-    assert between.refused and "within abs=222.045" in between.why
+    assert between.refused and "within abs=222.046" in between.why
     cap = int(between.why.split("sv.max_rows(")[1].split(")")[0].replace("_", ""))
     assert 670_000 < cap < 680_000, "the cap scales 150 against 2ε, not ε"
     met = routes.choose(report, "polars", reproducible=sv.equivalent(floats=sv.within(abs=223)))
