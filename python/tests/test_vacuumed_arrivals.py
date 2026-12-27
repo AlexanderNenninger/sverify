@@ -2,6 +2,7 @@
 rows that survive aren't arrivals, and a late row still is one."""
 
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -72,7 +73,8 @@ def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, audit: bool, engi
         lake.vacuum()
         lake.put(hour)
         want.append((hour, 1))
-        node.refresh(engine=engine, audit=audit)
+        done = node.refresh(engine=engine, audit=audit)
+        assert re.search("requires s: .* trusted as coming from Delta CDF", str(done))
         assert lake.rows() == want
     restarted = lake.job()
     for hour in (7, 8):

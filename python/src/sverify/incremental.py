@@ -4626,6 +4626,8 @@ class _Since:
 
     change: pa.Table | None = None
     """The change itself, consolidated. None: it can't say."""
+    assumes: str = ""
+    """What `change` rests on (`SourceBatch.assumes`)."""
     added_from: Mapping[str, Any] | None = None
     """Without `change`: that rows were only added, none NULL in the columns that
     `arrives_within` reads, and each column's lower bound over them. A column without a
@@ -5402,6 +5404,8 @@ class Pipeline:
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
                     dropped.update({v.name: expired for v in retiring})
+                if since is not None and since.assumes:
+                    wm += f"; {since.assumes}"
                 if bounded:
                     wm += "; the rows added since trusted to be after it by the source's statistics"
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
@@ -5687,7 +5691,7 @@ class Pipeline:
                     own = batch.changes
                     if own is not None:
                         own_change = change_table(own, schema, batch.schema)
-                        vacuumed[t] = _Since(self.store.consolidated(own_change))
+                        vacuumed[t] = _Since(self.store.consolidated(own_change), batch.assumes)
                     else:
                         cols = [
                             c.col for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)
