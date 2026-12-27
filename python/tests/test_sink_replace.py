@@ -13,7 +13,6 @@ import json
 import math
 import warnings
 
-import polars
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -265,8 +264,13 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
             assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)
 
 
-#: Polars refuses to write the file; for the others the sink finds the NULL.
-REFUSED_NULL = (sverify.errors.PostconditionError, polars.exceptions.SchemaError)
+#: Who refuses the NULL of a column that the source declares without: the sink, or the
+#: engine itself.
+REFUSED_NULL = {
+    "duckdb": "1 row.s. break",
+    "polars": "nullable is false",
+    "spark": "EXPRESSION_ENCODING_FAILED",
+}
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -294,7 +298,7 @@ def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
     node = there(lambda t: t.select("x"))(DeltaSource(str(source), name="t"))
     kept = node.write(IcebergSink(catalog, "db.out"))
     for _again in range(2):
-        with pytest.raises(REFUSED_NULL):
+        with pytest.raises(Exception, match=REFUSED_NULL[engine]):
             kept.refresh(engine=engine)
     DeltaTable(str(source)).delete("x IS NULL")
     for more in ([], [3], [4]):
