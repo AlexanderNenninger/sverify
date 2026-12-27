@@ -49,7 +49,7 @@ def test_the_checker_exports_each_engines_templates(table: dict) -> None:
         "Substrait.UnFn.neg": 1, "add": 2, "sub": 2, "Substrait.BinFn.mul": 2,
         "fadd": 2, "fsub": 2, "fmul": 2, "fdiv": 2, "fdivIeee": 2,
     }  # fmt: skip
-    assert {"on", "polars", "spark", "snowflake_families", "snowflake_renderings"} <= set(table)
+    assert {"duckdb", "polars", "spark", "snowflake_families", "snowflake_renderings"} <= set(table)
 
 
 def test_an_integer_template_writes_the_range_check_alone(table: dict) -> None:

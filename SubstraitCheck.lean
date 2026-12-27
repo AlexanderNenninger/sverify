@@ -51,9 +51,10 @@ which unproves the whole report, a comparison of lists included (#5628, ruling 5
 engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
-`marks` is there only for an engine that reads them (#6141, ruling 578). 25:
+`marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26:
 `assumed_moved` also lists a `SUM` whose operand a rounded value moves (#5615, ruling 521 AB). -/
-def protocol : Nat := 25
+def protocol : Nat := 26
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -882,7 +883,7 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     match underProfile (own ++ loadedRows) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K report e.table e.name rep fun X =>
-            if ContractCheck.liftedSemantics.contains e.name then
+            if e.ownVerdict then
               Epsilon.ownIssuesJson (speaksFor own loadedRows (some e.name)) e P X rep ++
                 Epsilon.assumedMovedJson R K e.table X
             else []) with
@@ -1025,22 +1026,18 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
   entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
 
-/-- `--lowering-table`: DuckDB's templates, and each other engine's under its name: those of
-`entries`, then the loaded ones'. -/
+/-- `--lowering-table`: each engine's templates, families, renderings and asks under its name, those of
+`entries` and the loaded ones', and `floor`, the templates of a flooring division on every engine. -/
 def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
   let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
       (asks : List Manifest.Ask) : Lean.Json :=
     let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
       |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
     if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
-  let duckdb := Lowering.duckdbTableJson
-    |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
-    |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
-  -- DuckDB's stand under the setting they are for (`Lowering.duckdbTableJson`).
-  let own := (entries.filter (·.name != "duckdb")).foldl (fun j e => match e.lowered with
+  let own := entries.foldl (fun j e => match e.lowered with
     | none => j
-    | some l => put j e.name (LoweringExport.tableJson l.lowering) (Family.json l.families) l.renderings
-        (l.asks.map Manifest.Ask.of)) duckdb
+    | some l => put j e.name (LoweringExport.tableJson l.lowering) (Family.json l.families l.mark)
+        l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
   loaded.foldl (fun j m => match m.lowering with
     | none => j
     | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
@@ -1246,8 +1243,14 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 #guard_msgs (drop info) in
 #check_failure ({ sparkEntry with guardFree := polarsEntry.guardFree } : EngineEntry)
 
--- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
-#guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics
+-- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what each entry states.
+/-- error: polars: ownVerdict: true, and ContractCheck.liftedSemantics doesn't list it -/
+#guard_msgs in
+#check_engine_profiles [{ polarsEntry with ownVerdict := true }]
+/-- error: duckdb: ownVerdict: false, and ContractCheck.liftedSemantics lists it -/
+#guard_msgs in
+#check_engine_profiles [{ duckdbEntry with ownVerdict := false }]
+#guard ContractCheck.liftedSemantics.all fun n => builtinEntries.any (·.name == n)
 
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
 def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
@@ -1280,33 +1283,13 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    -- `sorryAx` (docs/trusted-base.md).
    prints "--build" .diagnostics "whether this build checked the generated entries' proofs"
      fun _ => s!"generated proofs {if generatedChecked then "checked" else "unchecked"}\n",
-   { flag := "--lowering-coverage", group := .tables,
-     help := "how each construct is lowered to DuckDB (#241), one per line",
-     run := fun _ => do
-       for (c, how, _) in duckdbOn.coverage do
-         IO.println s!"error_on_division_by_zero=on\t{c}\t{Rendering.label Lowering.duckdbRenderings c how}"
-       return 0 },
-   { flag := "--lowering-coverage-polars", group := .tables,
-     help := "how each construct is lowered to Polars (#271), one per line",
-     run := fun _ => do
-       for (c, how, _) in polarsOn.coverage do
-         IO.println s!"{c}\t{Rendering.label Lowering.polarsRenderings c how}"
-       Rendering.exceptionLines Lowering.polarsRenderings |>.forM IO.println
-       return 0 },
-   { flag := "--lowering-coverage-spark", group := .tables,
-     help := "how each construct is lowered to Spark (#271), one per line",
-     run := fun _ => do
-       for (c, how, _) in sparkOn.coverage do
-         IO.println s!"{c}\t{Rendering.label Lowering.sparkRenderings c how}"
-       Rendering.exceptionLines Lowering.sparkRenderings |>.forM IO.println
-       return 0 },
    prints "--model" .tables "this checker's sverify model and the manifest schemas it reads, as JSON (#5010)"
      fun _ => modelLine src,
    { flag := "--manifest", group := .tables, arg := "ENGINE",
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
-     "the DuckDB lowering's templates and each other engine's under its name, as JSON (#241, #271)" fun _ =>
+     "each engine's lowering templates under its name, as JSON (#241, #271)" fun _ =>
      (loweringTableJson entries).compress ++ "\n",
    prints "--family-samples" .diagnostics
      "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
@@ -1314,7 +1297,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
        (e.name, Family.samplesJson l.families l.lowering))).compress ++ "\n",
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
-   prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"
+   prints "--lift-table" .tables "what each engine's SQL functions lift to, as JSON (#268, #866)"
      fun _ => (liftTable []).pretty ++ "\n",
    prints "--lift-cache" .tables "a new LiftCache.lean from this build's tables (#268)" fun _ =>
      Lift.cacheSource,
@@ -1332,7 +1315,13 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--realizability" .tables "per engine, the portable profile's obligations, as JSON (#444)"
      fun _ => (realizabilityJson entries).compress ++ "\n",
    prints "--profile-diff" .tables "where Substrait's choices and the portable profile's differ (#444)"
-     fun _ => substraitDiffJson.compress ++ "\n"]
+     fun _ => substraitDiffJson.compress ++ "\n"] ++
+  -- How each engine's constructs are lowered, where its entry says.
+  entries.filterMap fun e => e.lowered.bind fun (l : LoweredEntry) => if l.coverage.isEmpty then none else some <|
+    prints s!"--lowering-coverage-{e.name}" .tables
+      s!"how each construct is lowered to {e.name} (#241, #271), one per line" fun _ =>
+      String.join ((l.coverage.map fun ((c, how, _) : String × String × Nat) => s!"{c}\t{Rendering.label l.renderings c how}") ++
+        Rendering.exceptionLines l.renderings |>.map (· ++ "\n"))
 
 /-- `--help`'s page, from the flags' own lines. -/
 def helpPage (modes : List (Flag (String → IO UInt32))) (cmds : List (Flag (Unit → IO UInt32))) :
