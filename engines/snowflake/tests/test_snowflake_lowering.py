@@ -91,7 +91,7 @@ BY_HAND: dict[str, list[Expr]] = {
     "bit xor": [Bin("bit", N, N, param="bitwise_xor")],
 }
 
-#: Those of `Lowering.snowflakeUnwritten`, and of the refused families. `dwiden` is the cast to
+#: Those of `Lowering.snowflakeUnwritten`. `dwiden` is the cast to
 #: more digits, and `splitFirst`, a function of sverify's own, never reaches a writer.
 UNWRITTEN: dict[str, list[Expr]] = {
     "fmath": [Un("fmath", F, param=n) for n in FMATH],
@@ -126,7 +126,9 @@ UNWRITTEN: dict[str, list[Expr]] = {
     "bit shl": [Bin("bit", N, N, param="bitwise_shift_left")],
     "bit shr": [Bin("bit", N, N, param="bitwise_shift_right")],
 }
-FAMILIES: dict[str, list[Expr]] = {
+#: Those of `Lowering.snowflakeFamiliesByHand`, and of `Lowering.snowflakeFamiliesUnwritten`.
+FAMILIES_BY_HAND: dict[str, list[Expr]] = {"dtrunc": [Un("dtrunc", M)]}
+FAMILIES_UNWRITTEN: dict[str, list[Expr]] = {
     "ftod": [DecOp("cast", (F,), 10, 2)],
     "regexExtract": [Un("regex_extract", S, param="a(b)", digits=1)],
     "regexReplace": [Un("regex_replace", S, param="a", replacement="b")],
@@ -170,7 +172,8 @@ def lean_list(name: str) -> set[str]:
     [
         ("snowflakeByHand", BY_HAND, True),
         ("snowflakeUnwritten", UNWRITTEN, False),
-        ("snowflakeFamilies", FAMILIES, False),
+        ("snowflakeFamiliesByHand", FAMILIES_BY_HAND, True),
+        ("snowflakeFamiliesUnwritten", FAMILIES_UNWRITTEN, False),
     ],
 )
 def test_the_lowerings_refusals_are_the_writers(
