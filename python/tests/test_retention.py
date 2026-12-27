@@ -1748,10 +1748,13 @@ def test_a_cap_added_over_expired_buckets_counts_them(expired):
     within = stored()
     assert len(within) == 3 and within != before
     live.apply(Changes(inserts=samples([("a", 360, 1)])))  # it only opens a bucket
-    for again in (node, node, job(3), job(3)):
+    for _again in range(2):
         with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
-            again.refresh()
+            node.refresh()
         assert stored() == within
+    with pytest.raises(SinkKept):  # this source can't give the recorded version again
+        job(3).refresh()
+    assert stored() == within
 
 
 def test_another_writers_row_leaves_a_cap_over_expired_buckets(expired, tmp_path):
@@ -1813,9 +1816,9 @@ def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
     assert "checked on the rows" in str(node.refresh()[node.name].started)
     assert count() == 3
     live.apply(Changes(deletes=samples(clash[1:])))  # the other one opens a bucket
-    for again in (node, job(live, sv.max_rows(3))):
+    for _again in range(2):
         with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
-            again.refresh()
+            node.refresh()
         assert count() == 3
 
 
