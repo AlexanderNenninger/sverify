@@ -689,11 +689,16 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     are written, each at the refresh's versions. A refresh tries
     twice, reading the sink and the sources again, before it raises this, but
     once where the other state is another plan's. The next refresh writes this
-    process's state, or skips if the sink already holds it."""
+    process's state, or skips if the sink already holds it.
+
+    Also raised, at once and with nothing run, by a refresh that a source's
+    own function calls inside another refresh, where another thread is
+    refreshing one of the same nodes or sources."""
 
     code = "concurrent_write"
-    _another_plan = False
-    """Whether another plan committed: the refresh doesn't try again."""
+    _final = False
+    """Whether the refresh doesn't try again: another plan committed, or a
+    refresh inside it can't wait for another thread."""
 
 
 @dataclass(kw_only=True)

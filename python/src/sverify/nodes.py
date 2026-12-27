@@ -66,6 +66,7 @@ from sverify._retention import (
     could_drop,
     may_have_dropped,
 )
+from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import arrow_of, negated, positive, rows_of, total, weighted
 from sverify.conditions import (
@@ -481,6 +482,12 @@ class Node:
         resumes a stored node from its table; later ones apply the changes to
         the sources with the delta plans Lean derives, or recompute and diff
         a node that has none (`status` says which).
+
+        Threads may refresh nodes at the same time. Refreshes that share a node, or a
+        source that keeps its last read (`sverify.io.Source`), wait for each other.
+        A source's own function may call `refresh()` too, but gets a
+        `ConcurrentWriteError` while another thread refreshes one of the same nodes or
+        sources: refresh the inner node before or after the outer one.
 
         Args:
             engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
@@ -2522,10 +2529,19 @@ class Group:
             engine = _engines.default()
         # The sources are asked for their versions before a pipeline is made.
         with _store.running_on(engine):
-            return self._refresh_on(engine, audit, route, reproducible, unverified, lineage)
+            order = self._order()
+            # A `Source` keeps its last read, so nodes that share one take turns too (#6249).
+            return alone(
+                [*order, *_own_sources(order)],
+                lambda: self._refresh_on(
+                    order, engine, audit, route, reproducible, unverified, lineage
+                ),
+                _inside_another,
+            )
 
     def _refresh_on(
         self,
+        order: Sequence[Node],
         engine: Any,
         audit: bool,
         route: RouteKind | Literal["auto"],
@@ -2537,7 +2553,6 @@ class Group:
         from sverify._hooks import PLANNED
         from sverify.io._common import ConcurrentWriteError
 
-        order = self._order()
         # OpenLineage run events (#792): off unless `lineage` is given.
         runs = None
         if lineage is not None and lineage is not False:
@@ -2560,7 +2575,7 @@ class Group:
             except ConcurrentWriteError as e:
                 # Another job committed after this one had read the sink: read the
                 # sink and then the sources again, once (ruling 567).
-                if e._another_plan:
+                if e._final:
                     raise
                 _log.info("%s; trying once more", e)
                 first, done = done, []
@@ -2746,6 +2761,19 @@ def _recomputed(view: IncrementalView) -> str | None:
     if not view.recomputed:
         return None
     return view.cause
+
+
+def _inside_another() -> Exception:
+    """Why a refresh inside another one doesn't wait for another thread (ruling 624)."""
+    from sverify.io._common import ConcurrentWriteError
+
+    e = ConcurrentWriteError(
+        "refresh() was called inside another refresh, for a node or a source that "
+        "another thread is refreshing. Waiting for it here could last forever. "
+        "Refresh the inner node before or after the outer one"
+    )
+    e._final = True  # or the outer refresh runs the source's function again
+    return e
 
 
 def _own_sources(order: Sequence[Node]) -> list[Any]:

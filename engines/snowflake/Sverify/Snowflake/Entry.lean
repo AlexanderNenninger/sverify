@@ -15,13 +15,26 @@ namespace Substrait
 -- DuckDB's black boxes, as the built-in engines bring them (#1189).
 open scoped Substrait.DuckDB
 
+/-- How Snowflake's plans are lowered. -/
+def snowflakeLowered : LoweredEntry where
+  profile := Profile.snowflake
+  lowering := Lowering.snowflake
+  families := Lowering.snowflakeFamilies
+  familiesOf := Lowering.snowflake_families
+  refusals := Lowering.snowflakeRefusals
+
+theorem Engine.snowflake_lowers [Boxes.Ambient] :
+    Engine.snowflake.LowersAs (some snowflakeLowered) :=
+  fun _ => rfl
+
 /-- Snowflake's entry for the checker. Its table says more than `Rel.AllowedI`
 reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
 join keys, where it allows both one zero, as Snowflake's groups and joins have it,
 and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`). -/
 def snowflake : EngineEntry :=
-  (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
-    Profile.snowflake.rows
+  { (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
+      Profile.snowflake.rows with
+    lowered := some snowflakeLowered, lowers := Engine.snowflake_lowers, guardFree := none }
 
 #check_engine_profiles [snowflake]
 
@@ -49,6 +62,14 @@ def snowflake : EngineEntry :=
       (extraAtB Profile.snowflake.table (.bin .fdivIeee)),
     (ctorReads (.bin .fdivIeee)).filter Profile.snowflake.table.refuses |>.map (·.2.1)) ==
   ([], ["on_division_by_zero"])
+
+-- Every function the lowering refuses has its reason, and none that it runs.
+#guard letI := Boxes.Ambient.none
+  (Manifest.LoweringTable.of snowflakeLowered []).unexplained?.isNone &&
+    Lowering.snowflakeRefusals.all fun
+      | (.un f, _) => (Lowering.snowflake.un f).isNone
+      | (.bin f, _) => (Lowering.snowflake.bin f).isNone
+      | _ => false
 
 /-- The engines `substrait-check-snowflake` runs over. -/
 def snowflakeEntries : List EngineEntry := builtinEntries ++ [snowflake]
