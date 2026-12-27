@@ -572,6 +572,13 @@ Sverify's words claim no more than these theorems give
     division to `i64` where both operands are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
+  The parser reads a function by its name. `substrait-check` reads sverify's internal
+  form, which declares an extension URN for black boxes only, so it refuses a function
+  declared under a URN that is neither Substrait's nor sverify's, and accepts one without a
+  declared URN. It isn't an importer: `Report.from_substrait` is,
+  and it reads a function only under the URN that `to_substrait` writes for it
+  ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).
+
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser
   reads, of the 23 then (2026-11-23), even after names were resolved. A
   syntactic round trip on input says nothing about meaning (ruling 280). The

@@ -183,6 +183,79 @@ def test_a_recheck_asks_what_verify_asked() -> None:
     assert contract_facts(again._contract or {}) == contract_facts(report._contract or {})
 
 
+WEIRD = "extension:com.acme:weird"
+STANDARD = "extension:io.substrait:functions_arithmetic"
+
+
+def _sum_plan() -> dict:
+    """An export whose one arithmetic call is `add`, and the plan's own JSON."""
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    bounds = {"t": [_.a.between(0, 9), _.b.between(0, 9)]}
+    return json.loads(_verify(t.select(s=t.a + t.b), requires=bounds).to_substrait())
+
+
+def _uris(plan: dict) -> None:
+    """The plan's extensions in Substrait's older form."""
+    base = "https://github.com/substrait-io/substrait/blob/main/extensions/"
+    plan["extensionUris"] = [
+        {"extensionUriAnchor": u["extensionUrnAnchor"], "uri": base + "functions_arithmetic.yaml"}
+        for u in plan.pop("extensionUrns")
+    ]
+    for x in plan["extensions"]:
+        f = x["extensionFunction"]
+        f["extensionUriReference"] = f.pop("extensionUrnReference")
+
+
+def _add(plan: dict) -> dict:
+    [f] = [
+        x["extensionFunction"]
+        for x in plan["extensions"]
+        if x["extensionFunction"]["name"].startswith("add:")
+    ]
+    return f
+
+
+def _declare(plan: dict, urn: str) -> None:
+    """`add` under `urn`, at an anchor of its own."""
+    plan["extensionUrns"].append({"extensionUrnAnchor": 77, "urn": urn})
+    _add(plan)["extensionUrnReference"] = 77
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda p: _declare(p, WEIRD), f"add:i64_i64.*{WEIRD}.*{STANDARD}"),
+        (
+            lambda p: _declare(p, "extension:io.substrait:functions_string"),
+            f"add:i64_i64.*functions_string.*{STANDARD}",
+        ),
+        (lambda p: _add(p).pop("extensionUrnReference"), f"add:i64_i64.*no extension.*{STANDARD}"),
+        (lambda p: _add(p).update(extensionUrnReference=99), f"add:i64_i64.*no ext.*{STANDARD}"),
+        (lambda p: _add(p).update(name="md5:str"), "md5:str.*exports no such function"),
+        (_uris, "extensionUri"),
+    ],
+    ids=["foreign", "wrong-file", "missing", "dangling", "black-box", "uris"],
+)
+def test_a_function_is_read_from_its_own_extension(change, message) -> None:
+    """The checker reads a function by its name, so the import refuses one that isn't declared
+    under the URN the export writes for it (#6433, ruling 638)."""
+    plan = _sum_plan()
+    assert sv.Report.from_substrait(plan).ensures == []
+    change(plan)
+    with pytest.raises(ValueError, match=f"(?s){message}"):
+        sv.Report.from_substrait(plan)
+
+
+def test_a_conditions_function_is_read_from_its_own_extension() -> None:
+    """A postcondition's plan declares its functions itself."""
+    t = ibis.table({"a": "int64"}, name="t")
+    plan = json.loads(_verify(t.filter(t.a > 1), ensures=[_.a > 0]).to_substrait())
+    [contract] = plan["advancedExtensions"]["optimization"]
+    contract["ensures"][0]["plan"]["extensionUrns"][0]["urn"] = WEIRD
+    with pytest.raises(ValueError, match=WEIRD):
+        sv.Report.from_substrait(plan)
+
+
 def test_from_substrait_needs_the_contract() -> None:
     with pytest.raises(ValueError, match="no sverify contract"):
         sv.Report.from_substrait('{"relations": []}')

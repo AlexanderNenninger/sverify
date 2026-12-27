@@ -542,13 +542,64 @@ class Resolved:
     options: Mapping[str, Sequence[str]]
 
 
+def _impls(name: str) -> list[Json]:
+    """The YAMLs' impls of `name`, in the order the export tries them: `count` and
+    friends of `functions_aggregate_decimal_output` return a decimal, so the
+    generic YAML's come first."""
+    impls = _extensions().get(name, [])
+    return sorted(impls, key=lambda i: i["urn"].endswith("decimal_output"))
+
+
+def _compound(name: str, impl: Json) -> str:
+    """The impl's compound name, such as `add:i64_i64`."""
+    decls = impl["args"]
+    return f"{name}:{'_'.join(_short(d) for d in decls)}" if decls else name
+
+
+def _exported_urn(compound: str) -> str | None:
+    """The URN the export writes for the function `compound`; None for one it never
+    writes, such as a function that takes a lambda."""
+    name = compound.partition(":")[0]
+    for impl in _impls(name):
+        if any(a.get("type", "").startswith("func<") for a in impl["args"]):
+            continue
+        if _compound(name, impl) == compound:
+            return impl["urn"]
+    return None
+
+
+def _check_urns(plan: Json) -> None:
+    """Each function of an imported plan has the URN the export writes for it. The
+    checker reads a function by its name, so another extension's `add` would be
+    taken for Substrait's (#6433, ruling 638)."""
+    urns: dict[int, set[str]] = {}
+    for u in plan.get("extensionUrns", []):
+        urns.setdefault(u.get("extensionUrnAnchor", 0), set()).add(u.get("urn", ""))
+    for x in plan.get("extensions", []):
+        if (f := x.get("extensionFunction")) is None:
+            continue
+        name = f.get("name", "")
+        want = _exported_urn(name)
+        got = urns.get(f.get("extensionUrnReference", 0), set())
+        if want is not None and got == {want}:
+            continue
+        declared = " and ".join(map(repr, sorted(got)))
+        raise ValueError(
+            f"the plan's function {name!r} "
+            + (f"is from the extension {declared}" if got else "names no extension URN")
+            + (
+                f"; sverify reads it from {want!r}"
+                if want
+                else "; sverify exports no such function"
+            )
+            + ". Import a plan that `to_substrait` wrote"
+        )
+
+
 def resolve(name: str, kinds: Sequence[str], args: Sequence[Ty | str]) -> Resolved:
     """The YAML impl of `name` for these argument types (`str`: an enum
     argument's value)."""
-    impls = [i for i in _extensions().get(name, []) if i["kind"] in kinds]
-    # `count` and friends of `functions_aggregate_decimal_output` return a
-    # decimal: the generic YAML's come first.
-    impls.sort(key=lambda i: i["urn"].endswith("decimal_output"))
+    impls = [i for i in _impls(name) if i["kind"] in kinds]
     if not impls:
         gap = FUNCTION_GAPS.get(name)
         raise ExportError(
@@ -575,8 +626,9 @@ def resolve(name: str, kinds: Sequence[str], args: Sequence[Ty | str]) -> Resolv
                 break
         if not ok:
             continue
-        compound = f"{name}:{'_'.join(_short(d) for d in decls)}" if decls else name
-        return Resolved(impl["urn"], compound, _return(impl, env), impl.get("options") or {})
+        return Resolved(
+            impl["urn"], _compound(name, impl), _return(impl, env), impl.get("options") or {}
+        )
     shown = ", ".join(a if isinstance(a, str) else _show(a) for a in args)
     raise ExportError(
         f"no impl of {name} in Substrait's YAMLs takes ({shown}); "
@@ -1997,12 +2049,16 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
 
     contract_cls, _ = _messages()
     msg = plan_pb2.Plan()
-    if isinstance(data, bytes):
-        msg.ParseFromString(data)
-    elif isinstance(data, str):
-        json_format.Parse(data, msg)
-    else:
-        json_format.ParseDict(dict(data), msg)
+    try:
+        if isinstance(data, bytes):
+            msg.ParseFromString(data)
+        elif isinstance(data, str):
+            json_format.Parse(data, msg)
+        else:
+            json_format.ParseDict(dict(data), msg)
+    except json_format.ParseError as e:
+        # Substrait's older `extensionUris` too.
+        raise ValueError(f"the plan is not Substrait {_version()}: {e}") from e
     found = None
     rest = []
     for a in msg.advanced_extensions.optimization:
@@ -2022,6 +2078,9 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
         msg.ClearField("advanced_extensions")
     d = json_format.MessageToDict(found)
     plan, manifest = _plan_dict(msg), _manifest(d.get("manifest", {}))
+    conditions = [*d.get("requires", []), *d.get("ensures", [])]
+    for p in (plan, *(c["plan"] for c in conditions if "plan" in c)):
+        _check_urns(p)
     _check_plan_version(plan, manifest)
     return Imported(
         plan,
