@@ -56,7 +56,8 @@ to 22 digits is `round(x * 10^d) / 10^d`, since DuckDB 2.0.1's own call lets the
 exact product decide a midpoint there (duckdb-round-digits-3, #2825). -/
 def Lowering.duckdbRenderings : List Rendering :=
   let test := "engines/duckdb/tests/test_duckdb_renderings.py"
-  [ { construct := "BinFn.listFn", hook := "list_fn", facts := ["duckdb-list-contains-null"], test },
+  [ { construct := "BinFn.listFn", hook := "list_fn",
+      facts := ["duckdb-list-contains-null", "duckdb-list-position-32-bits"], test },
     { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
     { construct := "BinFn.eq", hook := "decimal_compare",

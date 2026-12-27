@@ -1,0 +1,60 @@
+{
+  "id": "duckdb-list-position-32-bits",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`list_position` counts in 32 bits: past element 2^31 - 1 it gives a negative number",
+  "verdict": "the position is cast to INT32 without a check; sverify raises for a list of more than 2^31 - 1 elements",
+  "area": "nested",
+  "options": [
+    "size_limits"
+  ],
+  "constructs": [
+    "list_position",
+    "array_position",
+    "list_indexof"
+  ],
+  "settings": {},
+  "description": [
+    "`list_position(l, x)` returns an INTEGER. Where the first element equal to `x` is past position 2^31 - 1, the result is the position modulo 2^32 as a signed 32-bit integer, without an error: -2147483640 for position 2147483656. `len(l)` of the same list is right, and DuckDB's lists hold up to 2^37 elements.",
+    "`ListSearchSimpleOp` finds the position in 64 bits and casts it with `UnsafeNumericCast<int32_t>`, which checks nothing in a release build. Every element type goes through it."
+  ],
+  "reference": [
+    "The model gives the position, for lists of fewer than 2^62 elements (`Value.listPosition`, `Text.listCap`).",
+    "Shim: `list_position` is written with a check that raises where the list is longer than 2^31 - 1 elements (`DuckDBDialect.past_positions`), also with `guards=False`. The order of two lists (`list_lt`) finds their first difference with `list_position`, so it has the same check on the shorter list. That place was read from the writer and not run at such a length.",
+    "Where DuckDB runs the user's own SQL text, there is no place for the check: `Profile.duckdb` states the right position, and DuckDB gives the negative number."
+  ],
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "the Lean lane (#6245; duckdb 2.0.1, Python 3.12, macOS arm64, and Linux)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/list_position_32_bits.py",
+          "note": "a list of 2147483656 booleans, only the last true: `len(l)` = 2147483656, `list_position(l, true)` = -2147483640"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-27",
+      "method": "source-reading",
+      "checked_by": "the Lean lane (#6245)",
+      "evidence": [
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/function/scalar/list/contains_or_position.hpp#L68",
+          "note": "`UnsafeNumericCast<int32_t>(1 + list_idx - entry_offset)`"
+        },
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.1/src/function/scalar/list/contains_or_position.cpp#L105-L106",
+          "note": "the function returns INTEGER"
+        }
+      ],
+      "notes": "Read at tag v2.0.1."
+    }
+  ],
+  "issues": [
+    6245
+  ]
+}

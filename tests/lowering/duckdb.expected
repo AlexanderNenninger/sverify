@@ -121,5 +121,5 @@ error_on_division_by_zero=on	BinFn.pair	rendered: pair (duckdb-list-value-null)
 error_on_division_by_zero=on	BinFn.greatest	native
 error_on_division_by_zero=on	BinFn.least	native
 error_on_division_by_zero=on	BinFn.bbox2	native
-error_on_division_by_zero=on	BinFn.listFn	rendered: list_fn (duckdb-list-contains-null)
+error_on_division_by_zero=on	BinFn.listFn	rendered: list_fn (duckdb-list-contains-null, duckdb-list-position-32-bits)
 [exit 0]
