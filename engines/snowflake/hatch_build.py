@@ -10,8 +10,8 @@ The Lean package is this directory (`lakefile.lean`). A cold build compiles
 all of sverify's Lean packages.
 
 A wheel's checker is built with `-R -Kcheck_generated=true`, so the generated
-entries are checked, as in sverify's wheel; sverify reports a checker without
-that as one "whose generated proofs are unchecked".
+entries are checked, as in sverify's wheel; `Report.details()` calls a
+checker without that a development build.
 
 `SVERIFY_SNOWFLAKE_PREBUILT_CHECKER=<path>` takes that binary and skips lake,
 for a wheel or an editable install. An editable install without it links
