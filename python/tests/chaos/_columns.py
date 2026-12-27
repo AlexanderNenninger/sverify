@@ -26,7 +26,8 @@ import sverify as sv
 from _ledger import Violation, bag_outcome
 from sverify.io import IcebergSink, IcebergSource
 
-XY = pa.schema([(c, pa.int64()) for c in ("k", "x", "y")])
+#: `x` comes last, so that `Alter("onto")` leaves the names in their order too.
+COLUMNS = pa.schema([(c, pa.int64()) for c in ("k", "y", "x")])
 
 
 @sv.transform()
@@ -66,7 +67,7 @@ def result(node: str, rows: list[dict[str, Any]]) -> Counter:
         return Counter((r["k"], r["x"], r["y"]) for r in rows)
     if node in ("filtered", "where"):
         over = [r for r in rows if r["y"] is not None and r["y"] > 3]
-        return Counter((r["k"], r["y"]) for r in over) if node == "filtered" else result("plain", over)
+        return result("plain", over) if node == "where" else Counter((r["k"], r["y"]) for r in over)
     groups: dict[Any, list[Any]] = defaultdict(list)
     for r in rows:
         groups[r["x"]].append(r["y"])
@@ -142,8 +143,9 @@ class ColumnTable:
             "columns", uri=f"sqlite:///{self.root}/catalog.db", warehouse=f"file://{self.root}"
         )
         self.catalog.create_namespace("db")
-        self.catalog.create_table("db.t", schema=XY)
-        self.append(((1, 5), (2, 0)))
+        self.catalog.create_table("db.t", schema=COLUMNS)
+        self.append(((5, 0),))  # the filter `y > 3` skips this file
+        self.append(((1, 5),))
         return self
 
     def rows(self, table: str) -> list[dict[str, Any]]:

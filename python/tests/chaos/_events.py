@@ -888,6 +888,11 @@ OPEN = {
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
     ),
+    6264: Known(
+        "query",
+        (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
+        lambda script, e: isinstance(e, Violation) and e.outcome == "wrong-quarantine",
+    ),
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
@@ -907,7 +912,7 @@ FIXED = {
     5732: Known(
         "columns",
         (Append(((4, 0),)), Run("filtered"), Alter("onto"), Run("filtered")),
-        others=((Append(((4, 0),)), Run("where"), Alter("swap"), Run("where")),),
+        others=((Append(((4, 0),)), Run("where"), Alter("onto"), Run("where")),),
     ),
     6050: Known(
         "iceberg",
