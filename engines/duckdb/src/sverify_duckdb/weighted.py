@@ -278,17 +278,29 @@ def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
     return out.column(row_).combine_chunks()
 
 
+_NESTED = frozenset({"list", "array", "struct", "map", "union"})
+"""DuckDB's ids of the types whose values hold other values."""
+
+
 def content_digest(table: pa.Table) -> str | None:
     """`Store.content_digest`: the sum of DuckDB's hashes of the rows, and their
     count. Each row is hashed as the row of every column, named, so no column's
-    name changes what is hashed (#3753). Another DuckDB version may hash
+    name changes what is hashed (#3753). DuckDB's hash of a nested value
+    covers the values in it, not where a list ends or what is NULL: a NULL list
+    hashes like an empty one, [[1], [2]] like [[1, 2]]. So a nested column's
+    text is hashed too, which tells them apart (#6086). Another DuckDB version may hash
     otherwise. None for a type DuckDB doesn't hash."""
-    row = f"hash(ROW({', '.join(_q(c) for c in table.schema.names)}))" if table.num_columns else "0"
     # The process's database, not a connection of its own: a connection's
     # setup cost more than hashing a small table.
     with database.shared_cursor("sverify_duckdb.content_digest") as con:
         try:
             con.register("__sverify_digest", table)
+            given = con.table("__sverify_digest")
+            names = [_q(c) for c in given.columns]
+            texts = [
+                f"{c}::VARCHAR" for c, t in zip(names, given.types, strict=True) if t.id in _NESTED
+            ]
+            row = f"hash(ROW({', '.join([*names, *texts])}))" if names else "0"
             ((total, count),) = con.execute(
                 f"SELECT sum({row}::HUGEINT), count(*) FROM __sverify_digest"
             ).fetchall()
@@ -300,11 +312,12 @@ def content_digest(table: pa.Table) -> str | None:
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
-    """`Store.filter_rows`. On a connection of its own, at the host's time zone:
-    a cursor of the process's database is at UTC (`database.cursor`), where a
-    `where` that compares a zoned column with a time without one keeps other
-    rows (#5677)."""
+    """`Store.filter_rows`. On a connection of its own, with the time zone UTC as on
+    every path that reads a source's `where` (ruling 581, #5677): a `where` that
+    compares a zoned column with a time without an offset keeps the same rows on any
+    host."""
     con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 

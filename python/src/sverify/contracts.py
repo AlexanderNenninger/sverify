@@ -161,7 +161,6 @@ from sverify.proposers import (
     _text_condition,
 )
 from sverify.report import (
-    _LIFTED,
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
@@ -371,6 +370,11 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # Where the plan orders values as the portable profile does and this one doesn't, its
+    # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
+    # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a
+    # comparison alike, never for the order among ties.
+    orders = [{k: v for k, v in o.items() if k != "orders"} for o in unbased if o.get("orders")]
     # The engine's verdict says why a run rests on tests, the translated route's reason at
     # first: a native run's is the profile's own (ruling 527, R7).
     engines = dict(out.get("engines") or {})
@@ -387,6 +391,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         "keys": keys,
         "profile": semantics,
         "meaning": {**meaning, "portable": portable},
+        **({"transfer": {"ok": False, "failures": orders}} if orders else {}),
     }
 
 
@@ -414,9 +419,15 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"`, DuckDB's (through its
-    lift) and each installed profile."""
-    return (*_LIFTED, *sorted(_profile_requests() - set(_LIFTED)))
+    """The semantics `verify` takes: `"portable"` and each installed engine
+    profile. DuckDB's is one of them, though the checker knows it without the
+    package, which holds what the profile refuses (#6015)."""
+    from sverify import _plugins
+
+    return (
+        "portable",
+        *sorted(e for e, p in _plugins.plugins().items() if p.profile is not None),
+    )
 
 
 def _checked_semantics(semantics: str) -> Semantics:
@@ -1086,6 +1097,8 @@ def verify(
         inputs += [t for t in leaf_tables(transform) if t not in inputs]
     if semantics is None:
         semantics = _expr_semantics(transform)
+    # Before anything reads what the engine's package says of its profile.
+    semantics = _checked_semantics(semantics)
     # The run's environment values, read from the context source (D80).
     # An `ibis.param` left unbound is an unknown of its type, read from the
     # context too: a run binds it (ruling 434).
@@ -1108,11 +1121,14 @@ def verify(
         for d in expand_keys([c])
         if not isinstance(d, _observation.Lenses)
     ]
-    if not isinstance(transform, str):
-        # A function is read once, here, over its table's schema: the proof
-        # and every later check state that value (#4325).
-        leaves = leaf_tables(transform)
-        by_input = {t: [freeze(c, leaves.get(t), t) for c in cs] for t, cs in by_input.items()}
+    # A function is read once, here, over its table's schema: the proof
+    # and every later check state that value (#4325).
+    declared = (
+        {t: input_schema(s) for t, s in (tables or {}).items()}
+        if isinstance(transform, str)
+        else leaf_tables(transform)
+    )
+    by_input = {t: [freeze(c, declared.get(t), t) for c in cs] for t, cs in by_input.items()}
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
@@ -1130,7 +1146,7 @@ def verify(
             counterexamples=_counterexamples(counterexamples),
             params=bound,
             infer=on_inferred != "off",
-            semantics=_checked_semantics(semantics),
+            semantics=semantics,
             on_inferred=on_inferred,
         )
     except _ConditionError as e:
@@ -1924,14 +1940,15 @@ def _prove_once(
 
     differences: dict[DialectDifference, None] = {}
 
-    def plan(query: Transform, where: str = "the query") -> Any:
-        text, found = plan_and_differences(sql_schemas, query, lift(query))
+    def plan(query: Transform, where: str = "the query", under: Semantics | None = None) -> Any:
+        under = under or lift(query)
+        text, found = plan_and_differences(sql_schemas, query, under)
         differences.update(dict.fromkeys(replace(d, where=where) for d in found))
         out = json.loads(text)
         # A plan the profile it is verified under refuses (`Profile.refuse_plan`).
         from sverify import _plugins
 
-        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse_plan:
+        if (p := _plugins.need(under)) is not None and p.profile and p.profile.refuse_plan:
             p.profile.refuse_plan(out)
         return out
 
@@ -1983,7 +2000,10 @@ def _prove_once(
         #4935)."""
         side: Literal["requires", "ensures"] = "ensures" if t is None else "requires"
         try:
-            return plan(condition_query(table, c, lift(c)), f"the {side} condition {_label(c)}")
+            # An inferred bound is read as its SQL would be.
+            under = lift(c) if isinstance(c, Inferred) else None
+            query = condition_query(table, c, lift(c))
+            return plan(query, f"the {side} condition {_label(c)}", under)
         except _Unsupported as e:
             err = e
         except IbisError as e:  # the condition does not type-check (#687)
@@ -2339,7 +2359,7 @@ def _prove_once(
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
         from sverify import _plugins
 
-        plugin = _plugins.plugins().get(semantics)
+        plugin = _plugins.need(semantics)
         if plugin is None or plugin.profile is None or not plugin.profile.floor_division:
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)
@@ -4414,7 +4434,7 @@ class ContractedTransform:
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.
-        ensures = [freeze(c, result.schema(), "t") for c in self.ensures]
+        ensures = [freeze(c, result.schema(), None) for c in self.ensures]
         placeholders: dict[Node, tuple[str, list[Condition]]] = {}
         base: dict[str, list[Condition]] = {}
         bound_inputs: dict[str, tuple[str, ir.Table]] = {}

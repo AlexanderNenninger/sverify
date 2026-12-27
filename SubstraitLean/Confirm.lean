@@ -106,7 +106,7 @@ their plans declare (#6088). Compared are the parser's own entries
 as a run gives them (`Rel.kinds`, `Rel.outBits`). An integer `NULL` has no width
 here, since the parser keeps none (`declaredIntBits?`, #5403). -/
 def typeConflict (T P : Plan) : Option String :=
-  let types := fun (s : Json) => (schemaKinds s, schemaBits s)
+  let types := fun (s : Json) => (schemaKinds s, schemaBits false s)
   let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
   if P.tables.any fun (t, _, _) => isInternalKey t &&
       match T.tables.lookup t, P.tables.lookup t with

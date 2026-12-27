@@ -560,19 +560,13 @@ def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path, engine):
     """The exact state is not stored: a restarted job rebuilds it from the
     inputs (`_groups_on`), and the sink holds the finished doubles, which
     round-trip. A delete that a running double sum would lose stays exact,
-    and the resumed job agrees with one that never stopped."""
-    _, again, kept = _resumed(tmp_path, engine)
-    assert sorted(rows(kept)) == sorted(rows(again))
-
-
-@pytest.mark.parametrize("engine", PROFILED)
-def test_a_fresh_and_a_resumed_build_agree(tmp_path, engine):
-    """A new job over the same input holds what the resumed job holds
-    (ruling 415, G3; ruling 435): its first build finishes from the exact
-    state too."""
+    and the resumed job agrees with one that never stopped, and with a new job
+    over the same input, whose first build finishes from the exact state too
+    (ruling 415, G3; ruling 435)."""
     from sverify.io import DeltaSource
 
-    path, again, _ = _resumed(tmp_path, engine)
+    path, again, kept = _resumed(tmp_path, engine)
+    assert sorted(rows(kept)) == sorted(rows(again))
     fresh = sums(DeltaSource(path))
     fresh.refresh(engine=engine)
     assert sorted(rows(fresh)) == sorted(rows(again))
