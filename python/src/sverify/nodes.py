@@ -1622,7 +1622,7 @@ def _lost_version(e: Exception, leaves: Sequence[Node], sink: Sink) -> bool:
 def _as_recorded(source: Any, last: Stored) -> Stored:
     """`last` with the rows the table had at that commit."""
     try:
-        return replace(last, table=source._recorded_rows())
+        return replace(last, table=source._recorded_rows()[1])
     except Exception as e:  # its files were vacuumed: what is there now decides
         raise _VersionGone from e
 

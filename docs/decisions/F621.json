@@ -1,0 +1,14 @@
+{
+  "id": "F621",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5759: in a running job, another writer's delete of whole rows from final buckets of a sink is recorded, with a warning that counts them. An added or changed row there stops the refresh with `SinkKept`.",
+  "issues": [
+    5759,
+    4595
+  ],
+  "source": "fable-ruling-621-5759-another-writers-delete-from-final-buckets-is-recorded-with-a-warning-an-added-or-changed-row-stops.md",
+  "note": "Applies F566 and F464. Each row that stays after a delete is one that sverify wrote, so the record is right about it, and the how-to's way to delete a person's rows for good stays open. A delete by mistake is recorded too, and a restore afterwards stops as added rows do. Declined: stopping at every change, which leaves no way to erase (the maintainer may still choose it), and a public option to confirm a delete. A restart over a sink that another writer changed stops as before."
+}

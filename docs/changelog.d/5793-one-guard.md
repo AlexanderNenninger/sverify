@@ -17,7 +17,7 @@ The refresh now stops in these cases, where it replaced the rows before:
 
 A running job stops in two more cases:
 
-- Another writer changed a final time bucket in the sink. The next refresh used to record the changed bucket as sverify's own ([#5759](https://github.com/AlexanderNenninger/sverify/issues/5759)). A change to an open bucket is still repaired.
+- Another writer added or changed a row in a final time bucket of the sink. The next refresh used to record it as sverify's own ([#5759](https://github.com/AlexanderNenninger/sverify/issues/5759)). If rows were only deleted there, as when you delete a person's rows for good, the refresh still goes on, and now warns how many are gone. A change to an open bucket is still repaired.
 - A source table was dropped and created again, and the sink holds final time buckets. The refresh used to keep the old table's buckets beside rows of the new one ([#5917](https://github.com/AlexanderNenninger/sverify/issues/5917)). A restarted job already stopped here.
 
 A sink that can't be read back, for a node over such a source, now warns at each restart that computes it again.

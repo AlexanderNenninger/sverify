@@ -25,7 +25,17 @@ from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unr
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, _call, after, expanded, split, through, weighted
+from sverify._weighted import (
+    ChangeLog,
+    _call,
+    after,
+    expanded,
+    negative,
+    split,
+    through,
+    total,
+    weighted,
+)
 from sverify.incremental import (
     Snapshot,
     SourceBatch,
@@ -692,6 +702,7 @@ class Sink:
             # of a crashed one). Replace the rows (#963).
             self._written = None
         since = None if self._written is None else view.changes_since(self._written)
+        erased: str | None = None
         if since is None and self._final_elsewhere(view, done):
             raise ConcurrentWriteError(
                 f"{self.location}: another job wrote the sink during this refresh, and {view.name} "
@@ -704,7 +715,8 @@ class Sink:
                 # A restarted job asks the same.
                 record = Stored.of(self.location, self.location, done, pa.table({}))
                 _refuse_over_final(view, self, record, cause or "")
-            since = self._onto_retired(view, foreign)
+            since, erased = self._onto_retired(view, foreign)
+            cause = erased or cause
         if since is None and done is not None and self.keeps_retired and not self._reads_back():
             refuse_unread_final(view, self, done)
         change = SinkChange(
@@ -753,6 +765,8 @@ class Sink:
         self._wrote(view.serial, contract, None if self._seen is None else contract.cursors)
         self._pending = None  # stopped before this, the next refresh finds the commit by it
         self._keep(view, replaced=change.replace)
+        if erased is not None:
+            warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         if cause is not None:
             out = replace(out, cause=cause)
         return out
@@ -884,12 +898,15 @@ class Sink:
         state = expanded(arrow_of(view.state)).cast(view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
-    def _onto_retired(self, view: IncrementalView, foreign: bool = False) -> pa.Table:
+    def _onto_retired(
+        self, view: IncrementalView, foreign: bool = False
+    ) -> tuple[pa.Table, str | None]:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
-        the state no longer holds them, and the sink keeps them (#4302). Where
-        another writer changed them (`foreign`), nobody can: the refresh stops,
-        rather than record that writer's rows as the node's (#5759)."""
+        the state no longer holds them, and the sink keeps them (#4302). With
+        `foreign`, another writer changed the sink's rows, and nobody can
+        replace those of the retired buckets: `_check_retired` stops the
+        refresh, or gives the text returned beside the change."""
         source = self.source()
         if source is None:
             raise ValueError(
@@ -898,18 +915,20 @@ class Sink:
                 "cannot be read"
             )
         rows = source.snapshot(source.latest()).table
-        if foreign:
-            self._check_retired(view, source, rows)
-        return self._change_onto(view, rows)
+        erased = self._check_retired(view, source, rows) if foreign else None
+        return self._change_onto(view, rows), erased
 
-    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> None:
-        """Raise `SinkKept` unless the retired buckets in `rows`, the table's as
-        another writer left it, are those of sverify's last commit."""
+    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> str | None:
+        """Raise `SinkKept` if the retired buckets in `rows`, the table's as
+        another writer left it, have a row that sverify's last commit lacks: the
+        record would name that writer's row as the node's (#5759). A row less is
+        no such row, and may be a person's that the user deleted for good, so the
+        refresh goes on, and this returns what to say of it (ruling 621)."""
         assert view.retention is not None
         column, last = view.retention.column, view.retired_through
         why = "changed"
         try:
-            own = source._recorded_rows()
+            version, own = source._recorded_rows()
             old, new = (
                 through(t.select(view.schema.names).cast(view.schema), column, last)
                 for t in (own, rows)
@@ -917,8 +936,16 @@ class Sink:
         except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
             why = "may have changed"
         else:
-            if not arrow_of(view._merge(weighted(old, 1), weighted(new, -1))).num_rows:
-                return
+            apart = arrow_of(view._merge(weighted(old, 1), weighted(new, -1)))
+            if not negative(apart).num_rows:
+                if not apart.num_rows:
+                    return None
+                return (
+                    f"another writer deleted {total(apart)} row(s) from final buckets of {column} "
+                    f"in the sink {self.location} after sverify's last commit, v{version}. The "
+                    f"refresh recorded the table without them, and v{version} still has them until "
+                    "its old files are removed, as by a VACUUM"
+                )
         raise SinkKept(
             f"{view.name}: another writer {why} final buckets of {column} in the sink "
             f"{self.location} after sverify's last commit (the newest: {source._last_change()}). "
