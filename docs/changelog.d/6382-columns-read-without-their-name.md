@@ -6,4 +6,4 @@ sverify leaves out a column that the query doesn't mention when a plan can't hol
 - A `NATURAL JOIN`: the join lost that key.
 - A name written in another case, such as `U` for a column `u`: in a subquery it read a column `u` of the query around it.
 
-sverify keeps the column now. It refuses a query over a type it can't read and names the column. Such a column list or a `NATURAL JOIN` over a table with such a column is refused also where it doesn't read that column: name the columns you need in a subquery first.
+sverify keeps the column now. It refuses a query over a type it can't read and names the column. Such a column list or a `NATURAL JOIN` over a table with such a column is refused also where it doesn't read that column. Name the columns you need in a subquery, and write `JOIN … USING` for a `NATURAL JOIN`.

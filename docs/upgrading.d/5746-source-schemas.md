@@ -1,3 +1,0 @@
-A `from_files` source without `schema=` now raises `ValueError` for a file whose columns, or the fields of whose structs, differ from those of the files it read before. Before, it read the file under the first file's schema: a renamed column was NULL and a new one dropped. A JSON file whose rows leave out an optional key is such a file. Give the source `schema=` to read files that differ, and the next refresh goes on.
-
-A source also raises where a double would be rounded to a float: a Parquet file with a `double` column where the first files had a `float`, also with `schema=`, and a batch whose double doesn't round-trip through a `float` column. Declare the column `double` in the schema, or cast the column in the reader.
