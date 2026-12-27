@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 import pyarrow as pa
 
 from sverify.engines import Native, Scan
+from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import fresh
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
@@ -358,6 +359,8 @@ def scan_sql(
                 if c not in constant
             ]
         )
+        if scan.field_ids is not None:
+            _refuse_without_ids(scan, db)
     # Parquet writers leave NaN out of a double's min/max, which DuckDB trusts by
     # default (docs/upstream/bugs/DD-4.json): `can_have_nan` makes it not.
     options += ", can_have_nan = true"
@@ -406,6 +409,27 @@ def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
         for key, as_, t in columns
     )
     return f"schema = map {{{fields}}}"
+
+
+def without_ids(scan: Scan, file: str) -> Unsupported:
+    """The refusal of a scan by field id whose `file` has none (#5922)."""
+    return Unsupported(
+        f"{scan.origin}: {file} has no Parquet field ids, so its columns can't be matched to the "
+        "table's. Rewrite the file, or, for an Iceberg table, set the property "
+        "schema.name-mapping.default to the names its files use"
+    )
+
+
+def _refuse_without_ids(scan: Scan, db: duckdb.DuckDBPyConnection) -> None:
+    """Refuse a scan by field id with a file that has none: `read_parquet`
+    would give NULL in each of its columns (#5922)."""
+    every = "[" + ", ".join(map(lit, (*scan.files, *(e.file for e in scan.equality)))) + "]"
+    bare = db.execute(
+        f"SELECT min(file_name) FROM (SELECT file_name FROM parquet_schema({every}) "
+        "GROUP BY 1 HAVING count(field_id) = 0)"
+    ).fetchall()[0][0]
+    if bare is not None:
+        raise without_ids(scan, bare)
 
 
 def _equality(

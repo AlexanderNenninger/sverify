@@ -41,7 +41,7 @@ class TestResult:
     incremental model, or another materialization than a table or view),
     for every test of a project with a pre-hook or post-hook, for a test
     proved from tests that dbt may not run before it (an unordered
-    upstream), for a test of a model whose proof assumes something that dbt
+    upstream), for a test whose proof assumes something that dbt
     does not check (`ModelResult.assumed`), and for a test that stores its
     failures (`store_failures`),
     which a skip would leave as the last run wrote them."""

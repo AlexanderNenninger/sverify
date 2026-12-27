@@ -211,7 +211,7 @@ refuses at load a manifest whose seal does not match.
    checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
    starts, before the first request. For each: decode, compare `schema`, recompute the
-   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to

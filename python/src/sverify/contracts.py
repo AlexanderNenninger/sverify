@@ -2163,6 +2163,7 @@ def _prove_once(
             "checker that matches this sverify"
         )
     meaning = out.get("meaning")
+    asked = semantics
     if semantics in _profile_requests() and (meaning or {}).get("profile") == semantics:
         # The verdict under the engine's own profile comes as `meaning` (#2545);
         # the rest of the report, and every run, is the portable route's until
@@ -2172,6 +2173,13 @@ def _prove_once(
         raise _no_profile(semantics)
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
+    # Whatever the assumed issues do, the engine's own rows meet these (ruling 631): said only
+    # under its own profile, the portable one raises there.
+    own = meaning if (meaning or {}).get("profile") == asked else None
+    without_assumed = {
+        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
+        for k in ("ensures", "keys")
+    }
     result = _result_schema(transform, schemas, semantics)
     dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"))
 
@@ -2221,6 +2229,7 @@ def _prove_once(
 
     key_open: list[str] = []
     key_allowed = [False]
+    key_without_assumed = [False]
     key_why: list[str] = []
 
     def next_key() -> tuple[bool, Counterexample | None]:
@@ -2228,6 +2237,7 @@ def _prove_once(
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
         key_allowed[0] = row.get("allowed") is True
+        key_without_assumed[0] = next(without_assumed["keys"], False)
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2238,10 +2248,12 @@ def _prove_once(
     checked = []
     for c in ensures:
         if isinstance(c, TableCondition):
-            key_allowed[0] = False
+            key_allowed[0] = key_without_assumed[0] = False
             checked.append(c._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
-                checked[-1] = replace(checked[-1], allowed=True)
+                checked[-1] = replace(
+                    checked[-1], allowed=True, without_assumed=key_without_assumed[0]
+                )
             if key_open and not checked[-1].proved:
                 checked[-1] = replace(
                     checked[-1],
@@ -2278,6 +2290,7 @@ def _prove_once(
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
                     allowed=e.get("allowed") is True,
+                    without_assumed=next(without_assumed["ensures"], False),
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -2301,9 +2314,20 @@ def _prove_once(
         c for sch in [*schemas.values(), result] for c, t in sch.items() if t.is_timestamp()
     }
 
-    def shown(e: str, measure: bool = False) -> str | None:
-        n = _user_text.named(e, transform_plan, measure, seen)
-        return None if n is None else _user_text.pretty(n, dialect, temporal, doubles)
+    def text(n: str) -> str:
+        return _user_text.pretty(n, dialect, temporal, doubles)
+
+    def shown(e: str, kind: str | None = None) -> str | None:
+        # What may leave its type is an aggregate's result, so it is named by the aggregate.
+        nan = kind == "domain error" and re.fullmatch(r"\$\d+", e)
+        if nan or kind in (SUM_OVERFLOW, INFINITE):
+            found = _user_text.aggregate(e, seen, kind != SUM_OVERFLOW, dialect, text)
+            if found is not None:
+                return found
+        n = _user_text.named(e, transform_plan, seen)
+        if n is not None and kind == SUM_OVERFLOW and not re.fullmatch(r"\$\d+", e):
+            return f"an aggregate of {text(n)}"
+        return None if n is None else text(n)
 
     def show(e: str) -> str:
         return shown(e) or e
@@ -2605,7 +2629,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind)
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
