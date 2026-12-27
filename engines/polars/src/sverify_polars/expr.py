@@ -447,7 +447,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
         # Structs of one shape: a table's field names win over `f0`, `f1`, ….
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
-        # One scale: the larger precision holds both (`Parse.decimalPassThrough`).
+        # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
     raise Unsupported(f"{what} of {a} and {b}")
 

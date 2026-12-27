@@ -2603,7 +2603,7 @@ def _year_months(ym: dict) -> int:
     return _plan_read.year_months(ym, Unsupported)
 
 
-#: `Parse.decimalPassThrough`: functions the integer path computes on
+#: `Parse.returnsOperandFns`: functions the integer path computes on
 #: decimals of one scale, keeping their type.
 _DECIMAL_PASS_THROUGH = (
     "coalesce", "greatest", "least", "nullif", "greatest_skip_null", "least_skip_null",

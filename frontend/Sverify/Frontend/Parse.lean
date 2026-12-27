@@ -195,6 +195,9 @@ def intTags : List (String × Nat) := [("i8", 8), ("i16", 16), ("i32", 32), ("i6
 def intTagBits? (ty : Json) : Option Nat :=
   (intTags.find? fun (k, _) => (ty.getObjVal? k).toOption.isSome).map (·.2)
 
+/-- Is the type a `FLOAT`, or the literal one? -/
+def isSingle (ty : Json) : Bool := (field? ty "fp32").isSome
+
 /-- The width of a narrow (under 64 bits) integer type. -/
 def narrowIntBits? (ty : Json) : Option Nat := (intTagBits? ty).filter (· < 64)
 
@@ -639,7 +642,7 @@ def roundMicros? (f : Float) : Option Int :=
 
 def intBits (ty : Json) : Nat :=
   -- A `FLOAT` is a 32-bit double: arithmetic on it is refused (#208).
-  (intTagBits? ty).getD (if (ty.getObjVal? "fp32").toOption.isSome then 32 else 64)
+  (intTagBits? ty).getD (if isSingle ty then 32 else 64)
 
 /-! ## Integer widths
 
@@ -793,11 +796,24 @@ def _root_.Substrait.WinFn.bits (eb : ColBits) (floats : Bool) (ks : Thunk (List
   | .agg m _ _ => m.bits eb floats ks cols
   | _ => 64
 
+/-- The width of a set operation's column of kind `k`, of inputs of kinds `ka` and `kb` and
+widths `a` and `b`: a double is a `FLOAT` where either input's is, and unknown where either
+input's is; `.other`, as of a column of NULLs, says nothing (#6122). An integer has the first
+input's. -/
+def unionBits (k ka kb : Kind) (a b : Nat) : Nat :=
+  if ![.float, .list .float].contains k || kb == .other then a
+  else if ka == .other then b
+  else if a == 32 || b == 32 then 32
+  else if a == listOf 32 || b == listOf 32 then listOf 32
+  else if k == .float then max a b
+  else if a == b then a else 64
+
 /-- The widths of a relation's columns, `floats` as in `Measure.bits`. The kinds are computed
-only where a function that returns an argument's value asks for them. `schema` gives a table's
-schema by its name, and that of `VALUES` by its key and column count (0 for a table). -/
+only where a function that returns an argument's value asks for them, or a set operation of
+inputs of other widths. `schema` gives a table's schema by its name, and that of `VALUES` by its
+key and column count (0 for a table). -/
 def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
-    (schema : String → Nat → Option Json) (kinds : Rel → List Kind)
+    (schema : String → Nat → Option Json) (cat : Catalog) (kinds : Rel → List Kind)
     (proj : Thunk (List Kind) → List Nat → List Expr → List Nat) : Rel → List Nat
   | .read t => match schema t 0 with
     | some s => schemaBits floats s
@@ -805,26 +821,37 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
   | .values n rows => match schema (valuesKey n rows) n with
     | some s => schemaBits floats s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema kinds proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema cat kinds proj
   | .project r es =>
-      let bs := r.bitsBy eb floats schema kinds proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       bs ++ proj (.mk fun _ => kinds r) bs es
   | .emit r m =>
-      let bs := r.bitsBy eb floats schema kinds proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       m.map (bs.getD · 64)
   | .cross a b | .join a b _ _ =>
-      a.bitsBy eb floats schema kinds proj ++ b.bitsBy eb floats schema kinds proj
-  | .unionAll a _ => a.bitsBy eb floats schema kinds proj
+      a.bitsBy eb floats schema cat kinds proj ++ b.bitsBy eb floats schema cat kinds proj
+  | .unionAll a b =>
+      let as := a.bitsBy eb floats schema cat kinds proj
+      if !floats then as else
+      let bs := b.bitsBy eb floats schema cat kinds proj
+      if as == bs then as else
+      let ks := kinds (.unionAll a b)
+      -- A column of NULLs has no kind to read, whatever width it states (`readKinds`).
+      let read (r : Rel) := dropNullKinds (kinds r) (r.nullCols cat)
+      let ka := read a
+      let kb := read b
+      as.zipIdx.map fun (w, i) =>
+        unionBits (ks.getD i .other) (ka.getD i .other) (kb.getD i .other) w (bs.getD i w)
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb floats schema kinds proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => kinds r) bs)
-  | .semi a _ _ _ => a.bitsBy eb floats schema kinds proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb floats schema kinds proj
+  | .semi a _ _ _ => a.bitsBy eb floats schema cat kinds proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb floats schema cat kinds proj
   | .unnest r c =>
-      let bs := r.bitsBy eb floats schema kinds proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       bs.set c (if floats then elementOf (bs.getD c 64) else 64)
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb floats schema kinds proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       let ks : Thunk (List Kind) := .mk fun _ => kinds r
       gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
 
@@ -836,10 +863,24 @@ The expressions are encoded as `projectKey` encodes them: `reprStr` at every
 def projectBitsKey (es : List Expr) : String :=
   s!"$projectBits {es.length}:" ++ String.join (es.map projectKey.exprKey)
 
+/-- Does the expression read a column of the row, past `k` lambda
+parameters? -/
+def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
+  | .lit _ => false
+  | .field i => k ≤ i
+  | .un _ a => a.readsFieldFrom k
+  | .bin _ a b => a.readsFieldFrom k || b.readsFieldFrom k
+  | .ifThen c t e => c.readsFieldFrom k || t.readsFieldFrom k || e.readsFieldFrom k
+  | .hof _ l b => l.readsFieldFrom k || b.readsFieldFrom (k + 1)
+
+/-- Does the expression read a column? One that doesn't is built from
+literals. -/
+def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
+
 /-- The widths of a projection's columns: the declared one where the source
-plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. A recorded width is an
-integer's: it says nothing of a double that the same expressions give over other columns,
-which may be a `FLOAT` (#5576). -/
+plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. The same expressions may stand
+over other columns, so a recorded integer's width says nothing of a double (#5576), and a
+recorded `FLOAT` nothing of an integer or of what is a `DOUBLE` there (#6122). -/
 def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind))
     (bs : List Nat) (es : List Expr) : List Nat :=
   let declared : List Json :=
@@ -848,8 +889,13 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
       | some (_, s) => columnTypes s
       | none => []
     else []
-  es.zipIdx.map fun (e, i) => match (declared[i]?).bind intTagBits? with
-    | some n => if holdsDouble ks.get e then eb ks bs e else n
+  es.zipIdx.map fun (e, i) => match declared[i]? with
+    | some ty =>
+      if isSingle ty then
+        if (holdsDouble ks.get e || !e.readsField) && !e.isDouble bs then 32 else eb ks bs e
+      else match intTagBits? ty with
+        | some n => if holdsDouble ks.get e then eb ks bs e else n
+        | none => eb ks bs e
     | none => eb ks bs e
 
 /-- A table's schema, for `Rel.bitsBy`. -/
@@ -858,7 +904,7 @@ def Tables.schema? (tables : Tables) (t : String) (_ : Nat) : Option Json :=
 
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits true tables.schema? (·.kinds tables)
+  r.bitsBy Expr.colBits true tables.schema? (tablesCatalog tables) (·.kinds tables)
     (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
@@ -876,22 +922,8 @@ plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, 
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
 551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (·.kinds tables)
-    (declaredProjectBits tables fun _ => Expr.outBits)
-
-/-- Does the expression read a column of the row, past `k` lambda
-parameters? -/
-def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
-  | .lit _ => false
-  | .field i => k ≤ i
-  | .un _ a => a.readsFieldFrom k
-  | .bin _ a b => a.readsFieldFrom k || b.readsFieldFrom k
-  | .ifThen c t e => c.readsFieldFrom k || t.readsFieldFrom k || e.readsFieldFrom k
-  | .hof _ l b => l.readsFieldFrom k || b.readsFieldFrom (k + 1)
-
-/-- Does the expression read a column? One that doesn't is built from
-literals. -/
-def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
+  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
+    (·.kinds tables) (declaredProjectBits tables fun _ => Expr.outBits)
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
@@ -984,8 +1016,31 @@ partial def branchBits (j : Json) : Nat :=
     (Expr.bin .greatest a l).isDouble [64] && !(Expr.bin .greatest l l).isDouble [64] &&
     (Expr.ifThen a l a).isDouble [64] && !(Expr.ifThen a l l).isDouble [64]
 
+/-- The functions that return one of their operands. The integer path computes them on
+decimals of one scale, keeping their type (`COALESCE(a, b)`). -/
+def returnsOperandFns : List String :=
+  ["coalesce", "greatest", "least", "nullif", "greatest_skip_null", "least_skip_null"]
+
+/-- Whether the plan `j` states that its value is a `FLOAT`: a literal's type, a cast's target,
+or that of a value it may return. The parsed expression drops a literal's type (#6122). -/
+partial def statesFloat (fns : List (Nat × String)) (j : Json) : Bool :=
+  let single (ty : Option Json) := ty.any isSingle
+  let items (j : Json) (k : String) := (((field? j k).bind (·.getArr? |>.toOption)).getD #[]).toList
+  if let some l := field? j "literal" then single l || single (field? l "null")
+  else if let some c := field? j "cast" then single (field? c "type")
+  else if let some i := field? j "ifThen" then
+    ((items i "ifs").filterMap (field? · "then") ++ (field? i "else").toList).any (statesFloat fns)
+  else if let some f := field? j "scalarFunction" then
+    let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).map baseName
+    name.any returnsOperandFns.contains &&
+      (items f "arguments").any fun a => (field? a "value").any (statesFloat fns)
+  else false
+
 /-- The width of an argument: a literal's own type, or the expression's. -/
-def argBits (ks : List Kind) (cols : List Nat) (j : Json) (e : Expr) : Nat :=
+def argBits (fns : List (Nat × String)) (ks : List Kind) (cols : List Nat) (j : Json)
+    (e : Expr) : Nat :=
+  if (field? j "literal").isNone && (field? j "cast").isNone && statesFloat fns j &&
+    !e.isDouble cols then 32 else
   match field? j "literal", field? j "cast" with
   | some l, _ => if (field? l "null").isSome then 8 else intBits l
   -- A cast has its target's width (`CAST(x AS DOUBLE)` of a `FLOAT` is 64,
@@ -1002,6 +1057,34 @@ def argBits (ks : List Kind) (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     | some ty => if (narrowIntBits? ty).isSome
         then intBits ty else if e.readsField then e.bits (.pure ks) cols else 64
     | none => if e.readsField then max (e.bits (.pure ks) cols) (branchBits j) else 64
+
+-- A `FLOAT` constant is told from a `DOUBLE` one, alone or as what a call or a `CASE`
+-- returns, and gives way to a `DOUBLE` column (#6122).
+#guard letI := Boxes.Ambient.none
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let lit (t : String) := o "literal" (o t (Json.num 1))
+  let typedNull := o "literal" (o "null" (o "fp32" (Json.mkObj [])))
+  let greatest (as : List Json) := o "scalarFunction" (Json.mkObj [("functionReference", 7),
+    ("arguments", Json.arr (as.map (o "value")).toArray)])
+  let case_ (t e : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" t]), ("else", e)])
+  let fns := [(7, "greatest:fp32_fp32")]
+  let one : Expr := .lit (.float 0)
+  [lit "fp32", typedNull, greatest [lit "fp64", lit "fp32"], case_ (lit "fp32") (lit "fp32"),
+      case_ (lit "fp64") typedNull].all (statesFloat fns) &&
+    ![lit "fp64", greatest [lit "fp64"], o "cast" (o "type" (o "fp64" (Json.mkObj [])))].any
+      (statesFloat fns) && !statesFloat [(7, "add")] (greatest [lit "fp32"]) &&
+    argBits fns [] [] (greatest [lit "fp32"]) one == 32 &&
+    argBits fns [.float] [64] (greatest [lit "fp32"]) (.bin .greatest one (.field 0)) == 64
+
+-- A set operation's double is a `FLOAT` where either input is, an integer the first's.
+#guard
+  let u := unionBits
+  u .float .float .float 64 32 == 32 && u .float .float .float 32 64 == 32 &&
+    u .float .float .float 64 element == element && u .float .other .float 64 32 == 32 &&
+    u .float .other .float 8 64 == 64 && u .float .float .other 64 8 == 64 &&
+    u .int .int .int 64 32 == 64 && u .int .int .int 32 64 == 32 &&
+    let l : Kind := .list .float
+    u l l l (listOf 64) (listOf 32) == listOf 32 && u l l l (listOf 64) 64 == 64
 
 /-- The entry of the function list that says the plan is one the checker wrote
 (`parsePlan`'s `written`): at no function's anchor, it reaches every expression. -/
@@ -1037,7 +1120,7 @@ in a plan that names `FLOAT` neither the argument states its type nor its column
 (`Expr.isDouble`; #5572, #5576). -/
 def maybeFloat (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (j : Json)
     (e : Expr) : Bool :=
-  argBits ks bits j e == 32 ||
+  argBits fns ks bits j e == 32 ||
     fns.contains floatMark && (field? j "literal").isNone && (field? j "cast").isNone &&
       !e.isDouble bits
 
@@ -1045,7 +1128,7 @@ def maybeFloat (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (
 the way on. -/
 def floatArg (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (j : Json)
     (e : Expr) : Option String :=
-  let w := argBits ks bits j e
+  let w := argBits fns ks bits j e
   if w == 32 then some "FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
   else if w == element && fns.contains floatMark then
     some ("a list's or a struct's element, which may be a FLOAT (fp32) here, is not modelled; " ++
@@ -1079,7 +1162,7 @@ the cast alone says what is checked: `CAST(CAST(s AS BIGINT) + s AS INTEGER)` of
 def checkedOperands (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (n : Nat)
     (j : Json) (e : Expr) : Expr :=
   let ops := bareOperands fns j e
-  let w := (ops.map fun (j, e) => argBits ks bits j e).foldl max 8
+  let w := (ops.map fun (j, e) => argBits fns ks bits j e).foldl max 8
   if !ops.isEmpty && w == n then .un (.wrap n) e else e
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
@@ -1105,7 +1188,7 @@ def castConst (ty : Json) (c : Const) : J Const := do
   match typeKind ty with
   | .float =>
     let some f := c.toFloat? | throw "cannot cast this value to a double"
-    if (ty.getObjVal? "fp32").toOption.isNone then return .flt f
+    if !isSingle ty then return .flt f
     -- To a `FLOAT`: the nearest single-precision value (#208), rounded once, as
     -- DuckDB casts (ruling 186 P3, duckdb-coerce-real). An integer within 2^53
     -- is its double exactly; a decimal or a string goes through its nearest
@@ -1332,7 +1415,7 @@ def parseConstLiteral (j : Json) : J Const := do
   | ("fp32", n) | ("fp64", n) =>
     -- An `fp32` literal is the single-precision value its digits round to,
     -- which a double holds exactly (#208).
-    let single := (field? j "fp32").isSome
+    let single := isSingle j
     let f ← match n with
       | .num x => pure (floatOfScientific x.mantissa x.exponent)
       | .str s => match (Const.str s).toFloat? with
@@ -2180,11 +2263,6 @@ def decType? (cols : List Kind) : Expr → Option (Nat × Nat)
 #guard letI := Boxes.Ambient.none; decType? [] (.lit (.int 0)) == some (1, 0)
 #guard letI := Boxes.Ambient.none; decType? [.int] (.field 0) == some (19, 0)
 
-/-- Functions the integer path computes on decimals of one scale, keeping
-their type (`COALESCE(a, b)`). -/
-def decimalPassThrough : List String :=
-  ["coalesce", "greatest", "least", "nullif", "greatest_skip_null", "least_skip_null"]
-
 /-- Functions of a decimal that do not depend on its scale: the integer path
 computes them on the unscaled value. -/
 def decimalScaleFree : List String := ["is_null", "is_not_null"]
@@ -2276,11 +2354,11 @@ def decimalCall (cols : List Kind) (name : String) (outTy : Json) (opts : List J
         | .dec _ s' => if k = 0 ∧ s' = s then e else .un (.dkind 38 s) (upscale k e)
         | _ => .un (.dkind 38 s) (upscale k e)
       return some (← mkCall name [side (s - s₁) a, side (s - s₂) b])
-    if decimalPassThrough.contains name && oneScale then return none
+    if returnsOperandFns.contains name && oneScale then return none
     throw s!"{name} of DECIMAL is not supported yet (#27)"
   | _, _, _ =>
     if decimalScaleFree.contains name then return none
-    if decimalPassThrough.contains name && oneScale then return none
+    if returnsOperandFns.contains name && oneScale then return none
     throw s!"{name} of DECIMAL is not supported yet (#27)"
 
 /-- `base` followed by the reference segments `seg` (`structField`,
@@ -2610,7 +2688,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- Arithmetic on `FLOAT`s rounds to 32 bits, which is not modelled
     -- (#208); on their conversion to `DOUBLE` it is exact.
     if floatCall then
-      if (outTy.getObjVal? "fp32").toOption.isSome then
+      if isSingle outTy then
         throw s!"{baseName name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
       for (j, e) in argJs.zip parsed do
         if e.kind cols == .float || doubleJ fns j then
@@ -2657,7 +2735,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       -- Arithmetic on integers narrower than 64 bits wraps at their width, and at most
       -- at the call's declared one: `Expr.bits` gives 64 to an operand whose width it
       -- doesn't track (`any_value(a)`, `l[1]`, a `CASE` that reads no column; #5257).
-      let w := min (((argJs.zip parsed).map fun (j, e) => argBits cols bits j e).foldl max 8)
+      let w := min (((argJs.zip parsed).map fun (j, e) => argBits fns cols bits j e).foldl max 8)
         ((intTagBits? outTy).getD 64)
       -- `overflow` = `SILENT` or `SATURATE`: the exact result, brought to the
       -- width (#241).
@@ -2747,8 +2825,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
     -- which changes nothing. Checked before a decimal's cast to a double (#4440).
     let ty ← field c "type"
-    if (ty.getObjVal? "fp32").toOption.isSome then
-      if k == .float && argBits cols bits input e == 32 then return e
+    if isSingle ty then
+      if k == .float && argBits fns cols bits input e == 32 then return e
       throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     if let .dec p₀ s₀ := k then
       match target with
@@ -3096,7 +3174,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
     | "arg_min", _ | "arg_max", _ => pure (.pick false, arg)
     -- 64-bit integers only (#53): a narrower one would need its own width.
     | "bit_and", .int | "bit_or", .int | "bit_xor", .int =>
-      if argBits cols bits (args.headD .null) arg < 64 then
+      if argBits fns cols bits (args.headD .null) arg < 64 then
         throw s!"{name} of an integer narrower than 64 bits is not supported"
       pure (.bit (if name == "bit_and" then .and else if name == "bit_or" then .or else .xor), arg)
     -- Of doubles, or of integers converted to doubles, as `avg` (#54); the
@@ -3773,35 +3851,45 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
-/-- Record the integer widths a projection's source plan declares where
-`Expr.colBits` gives another (`projectBitsKey`): a `TINYINT` constant is 8
-bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
+/-- Record the widths a projection's source plan declares where `Expr.colBits`
+gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
+(#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
-expressions share an entry; where their widths differ, `colBits` holds. A `BIGINT`
+expressions share an entry; where integers' widths differ, `colBits` holds. A `BIGINT`
 column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
 reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
-cast's 64 bits then hold for both: too wide for the column (#2284). A double takes no
-width from here (`declaredProjectBits`). -/
-def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P Unit := do
+cast's 64 bits then hold for both: too wide for the column (#6186). A `FLOAT` stays one
+beside a `DOUBLE` of the same constant, whose value alone doesn't tell them apart; a `NULL`
+has no value to round, so another type beside it leaves none, and its entry is kept where
+it states the default too: a later `NULL`'s type would be taken for its own. A `FLOAT`
+column's expression needs no entry, and an integer's of the same form would lose its width to
+one (`CASE WHEN k THEN f END`). -/
+def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : List Json)
+    (es : List Expr) : P Unit := do
   let key := projectBitsKey es
-  let prev := (← get).lookup key
-  let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
+  let prev := ((← get).lookup key).map fun (_, s) => columnTypes s
+  let floats := Thunk.pure (bits.map fun _ => Kind.float)
+  let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     -- A `NULL` alone in its column has the width its type states (ruling 556).
-    ((((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
+    (e, statesFloat fns j && !e.isDouble bits && e.colBits floats bits != 32,
+      (((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
       min 64 (e.colBits (.pure []) bits))
-  let ds := widths.map fun (d, b) => d.filter (· != b)
-  if prev.isNone && ds.all (·.isNone) then return
-  let ds := match prev with
-    | some (_, s) =>
-      let pk := columnTypes s
-      widths.zipIdx.map fun (((d, b), i) : (Option Nat × Nat) × Nat) =>
-        ((pk[i]?).bind intTagBits?).filter (· == d.getD b)
-    | none => ds
-  let ty : Option Nat → Json
-    | some n => Json.mkObj [(intTagFor n, Json.mkObj [])]
-    | none => Json.mkObj []
+  if prev.isNone && !es.contains (.lit .null) &&
+    widths.all (fun (_, single, d, b) => !single && d.all (· == b)) then return
+  let none' := Json.mkObj []
+  let types := widths.zipIdx.map fun ((e, single, d, b), i) =>
+    let old := prev.map fun ts => (ts[i]?).getD none'
+    let was := old.any isSingle
+    if single || was then
+      if e == .lit .null && old.isSome && single != was then none'
+      else Json.mkObj [("fp32", none')]
+    else
+      let n := match old with
+        | some ty => (intTagBits? ty).filter (· == d.getD b)
+        | none => d.filter (· != b)
+      n.elim none' fun n => Json.mkObj [(intTagFor n, none')]
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
-    ("types", Json.arr (ds.map ty).toArray)])]) :: ·)
+    ("types", Json.arr types.toArray)])]) :: ·)
 
 -- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0`: a `BIGINT` agrees, an `INTEGER` doesn't. A
 -- double keeps its own width in either order, and a `BIGINT` remainder agrees.
@@ -3810,7 +3898,7 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   let wide := Json.mkObj [("cast", Json.mkObj
     [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
   let bits (e : Expr) (ps : List (Nat × Json)) (k : Kind) (own : Nat) : Option (List Nat) :=
-    match (ps.forM fun (w, j) => recordDeclaredBits [w] [j] [e] : P Unit).run [] with
+    match (ps.forM fun (w, j) => recordDeclaredBits [] [w] [j] [e] : P Unit).run [] with
     | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [own] [e])
     | .error _ => none
   let a : Expr := .field 0
@@ -3822,6 +3910,48 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
       bits a [cast, (w, column)] .float w == some [w] &&
         bits a [(w, column), cast] .float w == some [w] &&
         bits a [(w, column), cast] .int 32 == some [64]
+
+-- `CASE WHEN k THEN f END` of a `FLOAT`, whose `ELSE` the SQL lift writes as `NULL::fp32`, takes
+-- no width from `CAST(CASE WHEN k THEN s END AS BIGINT)` of a `SMALLINT` after it.
+#guard letI := Boxes.Ambient.none
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let typedNull (t : String) := o "literal" (o "null" (o t (Json.mkObj [])))
+  let case_ (t : String) := o "ifThen" (Json.mkObj
+    [("ifs", Json.arr #[o "then" (o "selection" (Json.mkObj []))]), ("else", typedNull t)])
+  let wide := o "cast" (Json.mkObj [("type", o "i64" (Json.mkObj [])), ("input", case_ "i16")])
+  let e : Expr := .ifThen (.field 0) (.field 1) (.lit .null)
+  match (do recordDeclaredBits [] [64, 32] [case_ "fp32"] [e]
+            recordDeclaredBits [] [64, 16] [wide] [e] : P Unit).run [] with
+  | .ok (_, tables) =>
+    let bits (k : Kind) (w : Nat) :=
+      declaredProjectBits tables Expr.colBits (.pure [.bool, k]) [64, w] [e]
+    bits .int 16 == [64] && bits .float 32 == [32]
+  | .error _ => false
+
+-- A `FLOAT` constant is one beside a `DOUBLE` of its value in either order, and says nothing of
+-- a `DOUBLE` column's or an integer's expression (#6122).
+#guard letI := Boxes.Ambient.none
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let lit (t : String) := o "literal" (o t (Json.num 1))
+  let typedNull (t : String) := o "literal" (o "null" (o t (Json.mkObj [])))
+  let greatest (a : Json) := o "scalarFunction" (Json.mkObj [("functionReference", 7),
+    ("arguments", Json.arr #[o "value" (o "selection" (Json.mkObj [])), o "value" a])])
+  let bits (e : Expr) (js : List Json) (ks : List Kind) (own : List Nat) : Option (List Nat) :=
+    match (js.forM fun j => recordDeclaredBits [(7, "greatest")] own [j] [e] : P Unit).run [] with
+    | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure ks) own [e])
+    | .error _ => none
+  let one : Expr := .lit (.float 0)
+  let most : Expr := .bin .greatest (.field 0) one
+  [[lit "fp32"], [lit "fp32", lit "fp64"], [lit "fp64", lit "fp32"]].all
+      (bits one · [] [] == some [32]) &&
+    bits one [lit "fp64"] [] [] == some [64] &&
+    bits (.lit .null) [typedNull "fp32"] [] [] == some [32] &&
+    bits (.lit .null) [typedNull "i32"] [] [] == some [32] &&
+    ["fp32", "i32"].all (fun t => ["i64", "fp64"].all fun u =>
+      [[typedNull t, typedNull u], [typedNull u, typedNull t]].all
+        (bits (.lit .null) · [] [] == some [64])) &&
+    bits most [greatest (lit "fp32")] [.float] [element] == some [32] &&
+    bits most [greatest (lit "fp32")] [.float] [64] == some [64]
 
 /-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
 (`projectKey`). Projections with the same expressions share an entry; where
@@ -4052,7 +4182,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
-        recordDeclaredBits (lifted.bits (← get)) ejs es
+        recordDeclaredBits fns (lifted.bits (← get)) ejs es
         let n := cols.length
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
@@ -4064,7 +4194,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
-          recordDeclaredBits bits ejs es
+          recordDeclaredBits fns bits ejs es
           pure (.project inp es)
     | "cross" => pure (.cross (← input "left") (← input "right"))
     | "join" =>
