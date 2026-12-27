@@ -596,6 +596,37 @@ def test_a_deleted_row_is_not_taken_for_a_forgotten_one(tmp_path, down) -> None:
         assert (lake.out(), lake.aside()) == ([1], {3: 1})
 
 
+LOST = {
+    # What the source has, the batch that is lost with its deletes, and the end.
+    "a copy deleted": ([(1, 9, -9)] * 3, [], [(1, 9, -9)], [], {1: 2}),
+    "a row released": ([(1, 1, 5), (2, 1, 6)], [], [(1, 1, 5)], [2], {}),
+    "a row released, and one set aside": (
+        [(1, 1, 5), (2, 1, 6)],
+        [(3, 3, -3)],
+        [(1, 1, 5)],
+        [2],
+        {3: 1},
+    ),
+}
+
+
+@pytest.mark.parametrize("forgets", [False, True])
+@pytest.mark.parametrize("case", LOST)
+def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forgets) -> None:
+    """#6265: the quarantine table had the batch already, and the next job reads it again."""
+    first, new, deleted, out, aside = LOST[case]
+    lake, log, purged = Lake(tmp_path), [(True, r) for r in first], set[Row]()
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    lake.job().refresh()
+    log += [*((True, r) for r in new), *((False, r) for r in deleted)]
+    stop_between(monkeypatch, lake.job())
+    if forgets:
+        purged |= {*first, *new}
+    for _again in range(2):
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == (out, aside)
+
+
 @pytest.mark.parametrize("version", ["0.8.0", "0.11.0", "0.12.0"])
 def test_the_table_of_an_older_release_is_read_as_it_is(tmp_path, version) -> None:
     """The rows it has stay, also if this job's source never returned them."""
