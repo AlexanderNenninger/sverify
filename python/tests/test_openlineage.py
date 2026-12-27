@@ -940,6 +940,7 @@ def test_snowflake_integers_are_38_digit_decimals():
     value past int64 breaks (#3165). TIMESTAMP_LTZ keeps its zone. NUMBER alone may
     have any scale: dbt's catalog leaves it out (#3262)."""
     names = ["NUMBER", "NUMBER(18,0)", "INTEGER", "BIGINT", "NUMBER(10,2)", "TIMESTAMP_LTZ"]
+    names += ["FIXED", "NUMBER()"]
     fields = [{"name": f"c{i}", "type": t} for i, t in enumerate(names)]
     event = {
         "eventType": "COMPLETE",
@@ -956,6 +957,8 @@ def test_snowflake_integers_are_38_digit_decimals():
         "decimal(38, 0)",
         "decimal(10, 2)",
         "timestamp('UTC', 9)",
+        "unknown",
+        "unknown",
     ]
 
 

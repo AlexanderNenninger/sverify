@@ -210,8 +210,6 @@ ASSUMES = f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under " + ", ".join(
 )
 
 
-#: The integer types, each a name of `NUMBER(38,0)` (sf-ev-059): `INT`, `INTEGER`, `BIGINT`,
-#: `SMALLINT`, `TINYINT` and `BYTEINT`, which SQLGlot parses to the four below.
 def _whole(cls: Any, nullable: bool | None = None) -> dt.Decimal:
     return dt.Decimal(38, 0, nullable=nullable)
 
@@ -237,9 +235,24 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_INT = classmethod(_whole)
     _from_sqlglot_BIGINT = classmethod(_whole)
 
+    @classmethod
+    def _from_sqlglot_CHAR(cls, length: Any = None, nullable: bool | None = None) -> dt.String:
+        """`CHAR` without a length is `CHAR(1)`, and `VARCHAR` without one is any text."""
+        if length is None:
+            return dt.String(length=1, nullable=nullable)
+        return cls._from_sqlglot_VARCHAR(length, nullable=nullable)
 
-#: A name of the decimal type that states no precision: SQLGlot reads it as `(38, 0)`.
-_BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
+    _from_sqlglot_NCHAR = _from_sqlglot_CHAR
+
+
+#: The names of a number that state its digits: a number with them written, or an integer
+#: type, each of which is a name of `NUMBER(38,0)` (sf-ev-059). SQLGlot parses more names to
+#: the same types, such as `FIXED`, which stands for a number of any scale.
+_FULL_NUMBER = re.compile(
+    r"(?:NUMBER|DECIMAL|NUMERIC|DEC)\s*\(\s*\d+\s*(?:,\s*\d+\s*)?\)"
+    r"|INT|INTEGER|BIGINT|SMALLINT|TINYINT|BYTEINT",
+    re.IGNORECASE,
+)
 
 
 def reads(t: Any) -> bool:
@@ -268,8 +281,9 @@ def opaque(t: Any) -> dt.DataType:
 
 class SnowflakeColumn(SnowflakeType):
     """The type names of a table's columns, as a schema file or a catalog states them. A
-    column of a type the front-end doesn't read is `opaque`. So is one listed as `NUMBER`
-    alone: in a cast that is `NUMBER(38,0)`, but the column may have any scale."""
+    column of a type the front-end doesn't read is `opaque`. So is a number whose name
+    doesn't state its digits (`_FULL_NUMBER`), such as `NUMBER` alone: in a cast that is
+    `NUMBER(38,0)`, but the column may have any scale."""
 
     #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
     #: kind of each type only, and Snowflake converts the values to the declared types.
@@ -277,9 +291,10 @@ class SnowflakeColumn(SnowflakeType):
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
-        if _BARE_NUMBER.fullmatch(text.strip()):
-            return dt.Binary(nullable=nullable is not False)
-        return opaque(super().from_string(text, nullable))
+        got = super().from_string(text, nullable)
+        if got.is_decimal() and not _FULL_NUMBER.fullmatch(text.strip()):
+            return dt.Binary(nullable=got.nullable)
+        return opaque(got)
 
 
 def _lift(query: str, schemas: Any, semantics: str) -> Any:

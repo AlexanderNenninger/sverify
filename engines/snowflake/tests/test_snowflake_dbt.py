@@ -201,6 +201,17 @@ def test_an_integer_type_beside_the_catalogs_number_has_scale_0(tmp_path: Path, 
     assert stg.types["ID"] == "DECIMAL(38, 0)"
 
 
+@pytest.mark.parametrize(
+    "name", ["fixed", "int8", "int64", "long", "hugeint", "number()", "numeric", "dec"]
+)
+def test_a_name_that_states_no_scale_is_no_answer(tmp_path: Path, name: str) -> None:
+    """SQLGlot parses each to the type of a number with scale 0."""
+    yaml = {**YAML, "id": name}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=yaml).values()
+    assert "it uses ID of" in stg.refused
+    assert "write the full type in its YAML" in stg.refused
+
+
 def test_the_catalogs_full_type_wins(tmp_path: Path) -> None:
     catalog = {"ID": "NUMBER(38,0)", "AMOUNT": "NUMBER(20,4)", "STATUS": "TEXT"}
     [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], catalog=catalog).values()
@@ -309,6 +320,23 @@ def test_a_contracts_type_beside_the_columns(declared: str, met: bool | None) ->
     yet what the table holds."""
     engine = adapters.engine("snowflake")
     assert engine.create("T", {"X": "number(12,2)"}, "no table") is None
+    types = engine.plan("select x from T", ["T"])
+    got = engine.contract_type(declared, "select x from T", "X", types["X"])
+    assert (got.met, got.changes) == (met, met is not True)
+
+
+@pytest.mark.parametrize(
+    ("declared", "met"),
+    [
+        *(("varchar", True), ("text", True), ("string", True), ("char varying", True)),
+        *(("char", None), ("character", None), ("nchar", None)),
+        *(("char(1)", None), ("varchar(50)", None)),
+    ],
+)
+def test_a_contracts_text_beside_a_varchar(declared: str, met: bool | None) -> None:
+    """`CHAR` alone is `CHAR(1)`."""
+    engine = adapters.engine("snowflake")
+    assert engine.create("T", {"X": "varchar"}, "no table") is None
     types = engine.plan("select x from T", ["T"])
     got = engine.contract_type(declared, "select x from T", "X", types["X"])
     assert (got.met, got.changes) == (met, met is not True)

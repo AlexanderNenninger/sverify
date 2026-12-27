@@ -915,9 +915,10 @@ def _ibis_type(t: Any, mapper: str | None = None) -> Any:
     return _warehouse_type(t.strip(), mapper) if mapper else _parse_type(t.strip())
 
 
-#: A number without its precision and scale, as dbt's catalog lists a Snowflake column of
-#: any scale. SQLGlot and Ibis read it as a cast does, with scale 0 (#3262).
-_BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
+#: A number without its precision and scale: `NUMBER`, as dbt's catalog lists a Snowflake
+#: column of any scale, or `FIXED`, Snowflake's word for one in a result's metadata.
+#: SQLGlot and Ibis read them as a cast does, with scale 0 (#3262).
+_BARE_NUMBER = re.compile(r"(?:NUMBER|DECIMAL|NUMERIC|DEC|FIXED)(?:\s*\(\s*\))?", re.IGNORECASE)
 
 
 @functools.lru_cache(maxsize=1024)

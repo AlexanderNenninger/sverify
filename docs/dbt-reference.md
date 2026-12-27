@@ -33,7 +33,7 @@ pip install sverify-dbt sverify-snowflake dbt-snowflake
 
 ### Column types
 
-Snowflake's `target/catalog.json` lists every number as `NUMBER`, without precision and scale. Sverify-dbt doesn't take that for `NUMBER(38,0)`, since the column may hold `0.5`. For such a column the YAML's `data_type` counts, if it is a number with its precision and scale or an integer type:
+Snowflake's `target/catalog.json` lists every number as `NUMBER`, without precision and scale. Sverify-dbt doesn't take that for `NUMBER(38,0)`, since the column may hold `0.5`. For such a column the YAML's `data_type` counts, if it is a number with its precision and scale, or one of `int`, `integer`, `bigint`, `smallint`, `tinyint` and `byteint`:
 
 ```yaml
 sources:
@@ -67,7 +67,7 @@ dbt-snowflake compares only the kind of a contract's type with the model's, such
 
 - The type the model's column has meets the contract. `number` alone is `NUMBER(38,0)` in a contract, since that is what the created table gets.
 - Another kind of type is a contract issue, as it is for dbt.
-- A number with other digits isn't compared yet, and a note says so. The same goes for text with a length, such as `varchar(50)`, a timestamp with another precision, and a `COUNT`. The table may hold converted values, such as rounded ones. So the model's proved tests hold for its SELECT only: `dbt build` still runs them, and models downstream don't assume them. A type the front-end doesn't read, such as `VARIANT`, is treated alike.
+- A number with other digits isn't compared yet, and a note says so. The same goes for text with a length, such as `varchar(50)` or `char`, which is `char(1)`, a timestamp with another precision, and a `COUNT`. The table may hold converted values, such as rounded ones. So the model's proved tests hold for its SELECT only: `dbt build` still runs them, and models downstream don't assume them. A type the front-end doesn't read, such as `VARIANT`, is treated alike.
 
 To let `dbt build` skip a model's proved tests, declare the model's own types. Models downstream read a contracted table at its declared types. A contracted view has its SELECT's types.
 
