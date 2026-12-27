@@ -190,6 +190,7 @@ LOOKUPS = {
     "contracts.py:_checked_semantics": "raises",
     "engine.py:Connection.__init__": "raises",
     "engine.py:_run_plan": "raises",
+    "engine.py:runs_guard_free": "part of a run, which raises first",
     "report.py:Report._bind_context": "raises",
     "report.py:Report._share_margins": "part of a run, which raises first",
     "report.py:Report.run": "raises first",

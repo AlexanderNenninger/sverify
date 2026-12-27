@@ -66,6 +66,7 @@ from sverify.engine import (
     read_tables,
     run_guard_free,
     run_plan,
+    runs_guard_free,
     written_plan,
 )
 from sverify.observation import Lenses
@@ -355,9 +356,9 @@ def _truncates(expr: str) -> bool:
     return any(f in expr for f in ("DATE_TRUNC_", "DAY_TRUNC_", "BUCKET_"))
 
 
-#: What `str(report)` adds to "proved" when the checker's generated proofs
-#: were not checked (`substrait-check --build`, `docs/trusted-base.md`).
-UNCHECKED_CHECKER = " by a checker whose generated proofs are unchecked"
+#: What `Report.details` says of the checker when its generated proofs were not
+#: checked (`substrait-check --build`, `docs/trusted-base.md`).
+UNCHECKED_CHECKER = "checker: a development build, which skips the check of its generated proofs"
 
 #: How a report explains a `SUM` that may overflow: an error like any other,
 #: which the job also checks while it runs.
@@ -2623,7 +2624,8 @@ class Report:
         # were checked on these tables and the plan runs by the reference's
         # translation, a guard-free plan runs without its per-row checks on an
         # engine where a theorem covers the lowering without them, as the checker
-        # names it (`"guard_free_theorem"`); the assumed issues keep theirs.
+        # (`"guard_free_theorem"`) and the engine's record both name it; the assumed
+        # issues keep theirs.
         answer = (self._engines or {}).get(run_engine) or {}
         theorem = answer.get("guard_free_theorem")
         # Short of a guard-free plan, the expressions the checker marked run
@@ -2649,7 +2651,7 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
-            and theorem is not None
+            and runs_guard_free(run_engine, theorem)
         )
 
         def run_one(plan: str) -> pa.Table:
@@ -3444,8 +3446,6 @@ class Report:
 
     def __str__(self) -> str:
         lines = [self._summary]
-        if self._proved and self._generated_proofs is False:
-            lines[0] += UNCHECKED_CHECKER
         c = self._plain_contract()
         if c["guarantees"]:
             lines += ["The output guarantees:", *[f"  {g}" for g in c["guarantees"]]]
@@ -3583,11 +3583,10 @@ class Report:
     def details(self) -> str:
         """The full text of the report: the preconditions and `needs`, each
         postcondition with its status, the semantics, the evidence for each engine,
-        the manifests that engines from outside were loaded from, and the routes,
-        as an auditor reads it. `str(report)` is the contract in plain words."""
+        whether the checker is a development build, the manifests that engines from
+        outside were loaded from, and the routes, as an auditor reads it. `str(report)`
+        is the contract in plain words."""
         lines = [self._summary]
-        if self._proved and self._generated_proofs is False:
-            lines[0] += UNCHECKED_CHECKER
         needed = _labels_by_table(self.needs)
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
@@ -3619,6 +3618,8 @@ class Report:
         lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
+        if self._generated_proofs is False:
+            lines.append(UNCHECKED_CHECKER)
         lines += [
             f"manifest of {e}: {m['package'] or 'registered in code'}, seal {m['seal']}"
             for e, m in (self._checker.get("manifests") or {}).items()
