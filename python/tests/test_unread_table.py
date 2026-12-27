@@ -3,18 +3,19 @@ the query doesn't read (#6227)."""
 
 from __future__ import annotations
 
+import shutil
 from typing import Any
 
 import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify.conditions import PreconditionError
+from sverify.conditions import PostconditionError, PreconditionError
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
 
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 
 from sverify.io import DeltaSink, DeltaSource, from_query
 
@@ -156,5 +157,32 @@ def test_the_unread_table_s_precondition_still_holds_the_node(tmp_path):
     job.live = [3, 4]
     job.write_names(100)  # twice now
     with pytest.raises(PreconditionError, match="names"):
+        job.start(step).refresh(engine="duckdb")
+    assert job.out()[0] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("how", ["removed", "vacuumed", "created again"])
+def test_a_reference_to_the_unread_table_is_checked_again_at_a_restart(tmp_path, how):
+    """The stored rows were checked against the parent rows of then."""
+
+    @sv.transform(ensures=[sv.references("k", to=("names", "x"))], on_unproved="check")
+    def step(events, names):
+        return events.filter(events.k > 0)
+
+    job = Job(tmp_path)
+    job.write_names(1, 2, 3, 4)
+    job.start(step).refresh(engine="duckdb")
+    assert "resumed" in job.start(step).refresh(engine="duckdb").nodes[0].started
+    if how == "created again":
+        shutil.rmtree(tmp_path / "names")
+        job.others = [1, 3, 4]
+        job.write_names()
+    else:
+        names = DeltaTable(str(tmp_path / "names"))
+        names.delete("x = 2")
+        if how == "vacuumed":
+            names.vacuum(0, enforce_retention_duration=False, dry_run=False)
+    job.live = [3, 4]
+    with pytest.raises(PostconditionError, match="references"):
         job.start(step).refresh(engine="duckdb")
     assert job.out()[0] == [1, 2, 3]
