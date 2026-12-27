@@ -64,6 +64,10 @@ structure ExactKind where
   /-- The plan written for an engine is its own rewrite, so the engine renders it as it is. -/
   written : ∀ (t : ProfileTable) (cat : Catalog) (r : Rel),
     rewrite ((rewrite r).enginePlan t cat) = (rewrite r).enginePlan t cat
+  /-- The checks a run of the plan as written may stop on because the engine's entries are only what
+  `Claim` says, where the reference has a value (ruling 578), each by its kind and operation as
+  `sverify._stops` names them. It is a report about the engine, and no theorem reads it. -/
+  stops : Catalog → (String → List AVal) → (String → List Fact) → WindowKeys → Rel → List (String × String)
 
 /-- **The plan written for an engine is the one its claim names**, for a plan that exact entries alone
 accept: the checker rewrites and then writes the shims, `Engine.RunsWritten` the other way round (ruling
@@ -182,6 +186,53 @@ def DecimalAvg.exactOn (V : LoweringView) (cat : Catalog) (A : String → List A
     match DecimalAvg.avg? r e with
     | some (k, s, c) => V.exact (.un k) && DecimalAvg.quotientBounded (r.ratioPart cat A F T) s c
     | none => e.exactOnA V Decimal128.productSafe env
+
+/-- The kind of the check on a product of decimals that `Lowering.ProductWithin` doesn't cover. -/
+def Decimal128.wideProduct : String := "decimal product past 126 bits"
+
+/-- The products of `e` that may pass `2¹²⁶ - 1` and still fit their type, by the operands'
+descriptions, NULL aside. A type of 37 digits or fewer ends below that: a larger product is an
+overflow of the reference's own. -/
+def Decimal128.productStops (fs : List Fact) (env : List AVal) : Expr → List (String × String)
+  | .lit _ | .field _ => []
+  | .un f a =>
+    let wide : Bool := match f, a with
+      | .decimal p _, .bin .dmul x y | .dkind p _, .bin .dmul x y =>
+        38 ≤ p && match (x.absD env fs).int, (y.absD env fs).int with
+          | some ⟨some l₁, some h₁⟩, some ⟨some l₂, some h₂⟩ =>
+            decide (2 ^ 126 - 1 < max l₁.natAbs h₁.natAbs * max l₂.natAbs h₂.natAbs)
+          | _, _ => true
+      | _, _ => false
+    (if wide then [(wideProduct, "multiply")] else []) ++ productStops fs env a
+  | .bin _ a b => productStops fs env a ++ productStops fs env b
+  | .ifThen c t e => productStops fs env c ++ productStops fs env t ++ productStops fs env e
+  | .hof _ l b => productStops fs env l ++ productStops [] (AVal.top :: env) b
+
+/-- **Where a run may stop on a product that `Lowering.ProductWithin` doesn't cover** (ruling 578): a
+decimal `AVG` divided first whose argument isn't bounded (`DecimalAvg.quotientBounded`), and any
+other product of decimals by `Decimal128.productStops`. -/
+def DecimalAvg.stops (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (T : WindowKeys) : Rel → List (String × String)
+  | .read _ | .values _ _ => []
+  | .filter r c => products r [c] ++ stops cat A F T r
+  | .project r es =>
+    (es.flatMap fun e => match DecimalAvg.avg? r e with
+      | some (_, s, c) =>
+        if DecimalAvg.quotientBounded (r.ratioPart cat A F T) s c then [] else
+          [(Decimal128.wideProduct, "avg")]
+      | none => products r [e]) ++ stops cat A F T r
+  | .aggregate r gs ms => products r (gs ++ ms.flatMap Measure.exprs) ++ stops cat A F T r
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ | .window r _ _ _ =>
+    stops cat A F T r
+  | .cross a b | .unionAll a b => stops cat A F T a ++ stops cat A F T b
+  | .join a b _ on | .semi a b _ on =>
+    products (.cross a b) [on] ++ stops cat A F T a ++ stops cat A F T b
+where
+  /-- The stops of the expressions `es` over the rows of `r`. Most hold no product of decimals, and
+  their rows need no description. -/
+  products (r : Rel) (es : List Expr) : List (String × String) :=
+    if es.all fun e => !e.ctors.contains (.bin .dmul) then [] else
+      es.flatMap (Decimal128.productStops (r.facts cat F T) (r.aeval cat A F T))
 
 theorem DecimalAvg.exactOn_mono {V W : LoweringView} (h : V.Within W) {cat : Catalog}
     {A : String → List AVal} {F : String → List Fact} {T : WindowKeys} {r : Rel}
@@ -415,6 +466,7 @@ def ExactKind.decimalAvg : ExactKind where
   sound hN hL _ hcat _ _ hA hF _ hT _ hw hs h := Rel.exprRowsAt_divideFirst hN hL hcat hA hF hT hw hs h
   fixed hN _ h := Rel.divideFirst_of_exactOnB hN h
   written := DecimalAvg.divideFirst_written
+  stops := DecimalAvg.stops
 
 /-- The kinds a manifest may select, by name. -/
 def ExactKind.all : List ExactKind := [.decimalAvg]

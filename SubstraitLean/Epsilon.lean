@@ -1952,19 +1952,22 @@ where
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
 /-- `"unchecked_on"` of the root `r`: for each of `engines`, judged among the profiles beside its
-name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops`), each by
-its kind and operation, and, where it keeps one the reference leaves out (`Rel.marks`, with `ok`
+name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops` and those of
+its lowering, last beside its name: `ExactKind.stops`), each by its kind and operation, and,
+where it keeps one the reference leaves out (`Rel.marks`, with `ok`
 taking it out), its `"marks"` as `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without
 either is left out. Only an engine with a marks theorem runs with marks (`EngineClaims.marks`, the
 flag), and the others write every check. -/
-def uncheckedOnJson (engines : List (String × List EngineProfile × Bool)) (cat : Catalog)
+def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Rel → List Stop)))
+    (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (r : Rel) : Json :=
   let base := r.marks cat A F T caps false
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
-  Json.mkObj <| engines.filterMap fun (engine, es, reads) =>
-    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
+  Json.mkObj <| engines.filterMap fun (engine, es, reads, own) =>
+    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r ++
+      own r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty

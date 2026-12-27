@@ -52,8 +52,10 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). -/
-def protocol : Nat := 25
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26: the plan written
+for Polars holds a decimal `AVG` as `sverify_decimal_avg`, whose row of the lowering table is
+`written`, and `unchecked_on` lists a decimal product past 126 bits (#5482). -/
+def protocol : Nat := 26
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -826,7 +828,11 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- The checks each engine may stop on at a limit of its own, judged beside the profiles it is
     -- judged with everywhere, and the marks of the two roots, as each engine that reads them keeps
     -- them (#5230, #6141).
-    let engines := claims.map fun (e, c) => (e, speaksFor own loadedRows (some e), c.marks.isSome)
+    let kinds := entries.map (fun e => (e.name, e.lowered.bind (·.decision.map (·.kind)))) ++
+      loaded.map fun e => (e.rows.name, e.kind)
+    let engines := claims.map fun (e, c) =>
+      (e, speaksFor own loadedRows (some e), c.marks.isSome, fun r =>
+        (kinds.lookup e).join.elim [] (·.stops R.cat K.cols K.facts (K.windows R.cat) r))
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else

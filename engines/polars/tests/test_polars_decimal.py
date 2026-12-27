@@ -248,7 +248,7 @@ def test_only_polars_plans_hold_the_divided_average(keys: list[str]) -> None:
     from sverify.sql.core._base import Unsupported
 
     g = ibis.table({"k": "int64", "x": "decimal(10,2)"}, name="g")
-    plan = written_plan(to_substrait_json(g.aggregate(r=g.x.mean(), by=keys)))
+    plan = written_plan(to_substrait_json(g.aggregate(r=g.x.mean(), by=[g[k] for k in keys])))
     for engine in ("duckdb", "spark"):
         assert "sverify_decimal_avg" not in engine_plan(plan, engine)
     divided = engine_plan(plan, "polars")
