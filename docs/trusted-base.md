@@ -500,6 +500,9 @@ Sverify's words claim no more than these theorems give
   the lift reads has an entry that states what Snowflake computes (`RULES`), and the
   report names the versions and parameters the reading assumes. The tests compute the
   rows with Lean's evaluator (`engines/snowflake/tests/test_sql_lift_snowflake.py`).
+  This repository's tests never run the text on Snowflake. A run on a session checks
+  the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
+  whether a column has a collation.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
