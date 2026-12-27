@@ -207,7 +207,7 @@ def test_a_table_in_memory_beside_it_cannot_be_compared(tmp_path: Path) -> None:
     first, second = start()
     first.refresh()
     before = held(tmp_path / "b")
-    with pytest.raises(SinkKept, match=r"holds 11 row\(s\) .*static tables changed"):
+    with pytest.raises(SinkKept, match=r"holds 11 row\(s\) .*rows of names may have changed"):
         second.refresh()
     assert held(tmp_path / "b") == before
 
