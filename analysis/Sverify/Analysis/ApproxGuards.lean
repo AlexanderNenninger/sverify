@@ -152,10 +152,17 @@ def Rel.looseSubI : Rel → Bool
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.looseSubI && b.looseSubI
   | .unnest _ _ | .distinct _ => false
 
+/-- A table allows `Rel.nullRow`'s row where it allows some result of `b`. -/
+theorem Rel.nullRow_allowedI {t : ProfileTable} {cat : Catalog} {b : Rel} {y : Relation}
+    (h : b.AllowedI t Impl.lean cat y) :
+    (b.nullRow cat).AllowedI t Impl.lean cat [List.replicate (b.arity cat) .null] :=
+  ⟨_, ⟨[[.int 0]], y, .refl _, h, .refl _⟩, by
+    rw [List.flatMap_singleton]; exact (nullRow_cols (b.arity cat) y).symm⟩
+
 /-- **A result `t` allows lies in one it allows `loose`.** -/
 theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
     ∀ {r : Rel}, r.looseSubI = true → ∀ {i : Relation}, r.AllowedI t Impl.lean cat i →
-      ∃ i', r.loose.AllowedI t Impl.lean cat i' ∧ ∀ row ∈ i, row ∈ i'
+      ∃ i', (r.loose cat).AllowedI t Impl.lean cat i' ∧ ∀ row ∈ i, row ∈ i'
   | .read _, _, _, h | .values _ _, _, _, h | .fetch _ _ _, _, _, h
   | .window _ _ _ _, _, _, h | .aggregate _ _ _, _, _, h => ⟨_, h, fun _ hr => hr⟩
   | .unnest _ _, hs, _, _ | .distinct _, hs, _, _ => by simp [looseSubI] at hs
@@ -205,21 +212,16 @@ theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
     simp only [looseSubI, Bool.and_eq_true] at hs
     obtain ⟨x', hx', hsx⟩ := sub_looseI hs.1 hx
     obtain ⟨y', hy', hsy⟩ := sub_looseI hs.2 hy
-    refine ⟨_, ⟨_, _, ⟨x', y', hx', hy', .refl _⟩, ⟨x', y', hx', hy', .refl _⟩, .refl _⟩,
-      fun row hr => ?_⟩
+    refine ⟨_, ⟨x', _, hx', ⟨y', _, hy', nullRow_allowedI hy, .refl _⟩, .refl _⟩, fun row hr => ?_⟩
     obtain ⟨u, hu, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp hr)
-    rw [mem_leftJoinRow] at h
-    rcases h with ⟨z, hz, -, rfl⟩ | ⟨-, rfl⟩
-    · exact List.mem_append_left _ (mem_crossRows.mpr ⟨u, hsx u hu, z, hsy z hz, rfl⟩)
-    · -- An unmatched row is the loose left row padded by the join on `FALSE`.
-      refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨u, hsx u hu, ?_⟩)
-      rw [loose_arity, mem_leftJoinRow]
-      exact .inr ⟨fun _ _ => by simp [Expr.eval, Value.isTrue], rfl⟩
+    rcases mem_leftJoinRow.mp h with ⟨z, hz, -, rfl⟩ | ⟨-, rfl⟩
+    · exact mem_crossRows.mpr ⟨u, hsx u hu, z, List.mem_append_left _ (hsy z hz), rfl⟩
+    · exact mem_crossRows.mpr ⟨u, hsx u hu, _, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
 
 /-- `Rel.sub_looseI`, or the result itself where the input is not loosened (`u = false`). -/
 theorem Rel.sub_looseI_if {t : ProfileTable} {cat : Catalog} {r : Rel} (hs : r.looseSubI = true)
     (u : Bool) {i : Relation} (hi : r.AllowedI t Impl.lean cat i) :
-    ∃ i', (if u then r.loose else r).AllowedI t Impl.lean cat i' ∧ ∀ row ∈ i, row ∈ i' := by
+    ∃ i', (if u then r.loose cat else r).AllowedI t Impl.lean cat i' ∧ ∀ row ∈ i, row ∈ i' := by
   cases u
   · exact ⟨i, hi, fun _ h => h⟩
   · exact sub_looseI hs hi

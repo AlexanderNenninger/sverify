@@ -200,7 +200,7 @@ def Rel.looseSub : Rel → Bool
   | .unnest _ _ => false
 
 theorem Rel.mem_loose {cat : Catalog} :
-    ∀ {r : Rel}, r.looseSub = true → ∀ row ∈ r.eval cat, row ∈ r.loose.eval cat
+    ∀ {r : Rel}, r.looseSub = true → ∀ row ∈ r.eval cat, row ∈ (r.loose cat).eval cat
   | .read _, _, _, h | .values _ _, _, _, h | .fetch _ _ _, _, _, h | .window _ _ _ _, _, _, h
   | .aggregate _ _ _, _, _, h => h
   | .filter r _, hs, row, h => by
@@ -243,15 +243,13 @@ theorem Rel.mem_loose {cat : Catalog} :
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, List.mem_flatMap] at h
     obtain ⟨x, hx, h⟩ := h
-    simp only [loose, eval, List.mem_append, mem_crossRows, List.mem_flatMap, loose_arity]
+    simp only [loose, eval, List.mem_append, mem_crossRows, nullRow_eval, List.mem_singleton]
     rcases mem_leftJoinRow.mp h with ⟨y, hy, -, rfl⟩ | ⟨-, rfl⟩
-    · exact .inl ⟨x, mem_loose hs.1 x hx, y, mem_loose hs.2 y hy, rfl⟩
-    · -- An unmatched row is the loose left row padded by the join on `FALSE`.
-      refine .inr ⟨x, mem_loose hs.1 x hx, mem_leftJoinRow.mpr (.inr ⟨fun y _ => ?_, rfl⟩)⟩
-      simp [Expr.eval, Value.isTrue]
+    · exact ⟨x, mem_loose hs.1 x hx, y, .inl (mem_loose hs.2 y hy), rfl⟩
+    · exact ⟨x, mem_loose hs.1 x hx, _, .inr rfl, rfl⟩
 
 theorem Rel.mem_loose_if {cat : Catalog} {r : Rel} (hs : r.looseSub = true) (u : Bool) {row : Row}
-    (h : row ∈ r.eval cat) : row ∈ (if u then r.loose else r).eval cat := by
+    (h : row ∈ r.eval cat) : row ∈ (if u then r.loose cat else r).eval cat := by
   cases u
   · exact h
   · exact mem_loose hs row h
@@ -435,10 +433,10 @@ def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     Rel → Marks
   | .read _ | .values _ _ => .checked
   | .filter r c =>
-    .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
+    .mk (if (c.mayIssues ((r.loose cat).aeval cat A F T true) ((r.loose cat).facts cat F T)).isEmpty
         && ok r c then [0] else []) [r.marks cat A F T caps true ok]
   | .project r es =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let k := ok r
     .mk (okSlots es fun e =>
         (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty && k e)
@@ -448,12 +446,12 @@ def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fa
   | .cross a b | .unionAll a b =>
     .mk [] [a.marks cat A F T caps u ok, b.marks cat A F T caps u ok]
   | .join a b _ on | .semi a b _ on =>
-    let ab := Rel.cross a.loose b.loose
+    let ab := Rel.cross (a.loose cat) (b.loose cat)
     .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
         && ok (Rel.cross a b) on then [0] else [])
       [a.marks cat A F T caps true ok, b.marks cat A F T caps true ok]
   | .aggregate r gs ms =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let k := ok r
     -- Slot 0: the grouping expressions and the measures' arguments and
     -- filters. Slot `i + 1`: measure `i`'s own check against `±∞`, where no
@@ -472,10 +470,10 @@ def Rel.marksOnce (cat : Catalog) (A : String → List AVal) (F : String → Lis
     Rel → Marks
   | .read _ | .values _ _ => .checked
   | .filter r c =>
-    .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
+    .mk (if (c.mayIssues ((r.loose cat).aeval cat A F T true) ((r.loose cat).facts cat F T)).isEmpty
         && ok r c then [0] else []) [r.marksOnce cat A F T caps true ok]
   | .project r es =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let env := s.aeval cat A F T true
     let fs := s.facts cat F T
     let k := ok r
@@ -487,12 +485,12 @@ def Rel.marksOnce (cat : Catalog) (A : String → List AVal) (F : String → Lis
   | .cross a b | .unionAll a b =>
     .mk [] [a.marksOnce cat A F T caps u ok, b.marksOnce cat A F T caps u ok]
   | .join a b _ on | .semi a b _ on =>
-    let ab := Rel.cross a.loose b.loose
+    let ab := Rel.cross (a.loose cat) (b.loose cat)
     .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
         && ok (Rel.cross a b) on then [0] else [])
       [a.marksOnce cat A F T caps true ok, b.marksOnce cat A F T caps true ok]
   | .aggregate r gs ms =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let env := s.aeval cat A F T true
     let fs := s.facts cat F T
     let k := ok r
@@ -590,9 +588,9 @@ include hcat hA hF hT in
 /-- The same for a marked join condition, on the pairs of loose rows. -/
 theorem Expr.issues_nil_of_safe_cond {a b : Rel} (ha : a.WF cat) (hb : b.WF cat)
     (hsa : a.Small cat) (hsb : b.Small cat) {on : Expr}
-    (he : (on.mayIssues ((Rel.cross a.loose b.loose).aeval cat A F T true)
-      ((Rel.cross a.loose b.loose).facts cat F T)).isEmpty = true) {x y : Row}
-    (hx : x ∈ a.loose.eval cat) (hy : y ∈ b.loose.eval cat) : on.issues (x ++ y) = [] :=
+    (he : (on.mayIssues ((Rel.cross (a.loose cat) (b.loose cat)).aeval cat A F T true)
+      ((Rel.cross (a.loose cat) (b.loose cat)).facts cat F T)).isEmpty = true) {x y : Row}
+    (hx : x ∈ (a.loose cat).eval cat) (hy : y ∈ (b.loose cat).eval cat) : on.issues (x ++ y) = [] :=
   List.eq_nil_iff_forall_not_mem.mpr fun _ hp => by
     have := condIssue_sound hcat hA hF hT ha hb hsa hsb hx hy hp
     simp [List.isEmpty_iff.mp he] at this
@@ -602,9 +600,9 @@ include hcat hA hF hT hI in
 loose rows. -/
 theorem Expr.evalI_of_safe_cond {a b : Rel} (ha : a.WF cat) (hb : b.WF cat) (hsa : a.Small cat)
     (hsb : b.Small cat) {on : Expr}
-    (he : (on.mayIssues ((Rel.cross a.loose b.loose).aeval cat A F T true)
-      ((Rel.cross a.loose b.loose).facts cat F T)).isEmpty = true) {x y : Row}
-    (hx : x ∈ a.loose.eval cat) (hy : y ∈ b.loose.eval cat) :
+    (he : (on.mayIssues ((Rel.cross (a.loose cat) (b.loose cat)).aeval cat A F T true)
+      ((Rel.cross (a.loose cat) (b.loose cat)).facts cat F T)).isEmpty = true) {x y : Row}
+    (hx : x ∈ (a.loose cat).eval cat) (hy : y ∈ (b.loose cat).eval cat) :
     on.eval (x ++ y) I = on.eval (x ++ y) :=
   Expr.evalI_eq hI (List.eq_nil_iff_forall_not_mem.mpr fun _ hp => by
     have := condIssue_sound hcat hA hF hT ha hb hsa hsb hx hy hp
@@ -612,13 +610,13 @@ theorem Expr.evalI_of_safe_cond {a b : Rel} (ha : a.WF cat) (hb : b.WF cat) (hsa
 
 omit [Boxes.Ambient] in
 theorem Rel.loose_if_wf {u : Bool} {r : Rel} (h : r.WF cat) :
-    (if u then r.loose else r).WF cat := by
+    (if u then r.loose cat else r).WF cat := by
   cases u
   · exact h
   · exact loose_wf h
 
 theorem Rel.loose_if_small {u : Bool} {r : Rel} (h : r.Small cat) :
-    (if u then r.loose else r).Small cat := by
+    (if u then r.loose cat else r).Small cat := by
   cases u
   · exact h
   · exact Rel.Small.loose (r := r) h

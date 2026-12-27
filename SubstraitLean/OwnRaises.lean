@@ -38,24 +38,24 @@ there: a filter's and a join's condition over the loose input, and a projection,
 measure below one (`u`) as well, since an engine may evaluate it before the condition. No case is
 left out, so a new operator doesn't compile until it is placed. Sort keys, partition keys and
 `FETCH` counts are columns and constants. -/
-def raiseSites : Bool → Rel → List RaiseSite
+def raiseSites (cat : Catalog) : Bool → Rel → List RaiseSite
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition", []⟩]
+  | _, .filter r c => raiseSites cat true r ++ [⟨r.loose cat, [c], "a filter's condition", []⟩]
   | u, .project r es =>
-    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column", []⟩]
+    raiseSites cat u r ++ [⟨if u then r.loose cat else r, es, "a computed column", []⟩]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
-    raiseSites u r
+    raiseSites cat u r
   | u, .window r _ _ fns =>
-    raiseSites u r ++
+    raiseSites cat u r ++
       [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, "a window's aggregate", WinFn.aggs fns⟩]
-  | u, .cross a b | u, .unionAll a b => raiseSites u a ++ raiseSites u b
+  | u, .cross a b | u, .unionAll a b => raiseSites cat u a ++ raiseSites cat u b
   | _, .join a b _ on | _, .semi a b _ on =>
-    raiseSites true a ++ raiseSites true b ++
-      [⟨.cross a.loose b.loose, [on], "a join's condition", []⟩]
+    raiseSites cat true a ++ raiseSites cat true b ++
+      [⟨.cross (a.loose cat) (b.loose cat), [on], "a join's condition", []⟩]
   | u, .aggregate r gs ms =>
-    raiseSites u r ++
-      [⟨if u then r.loose else r, gs, "a grouping key", []⟩,
-        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument", []⟩,
+    raiseSites cat u r ++
+      [⟨if u then r.loose cat else r, gs, "a grouping key", []⟩,
+        ⟨if u then r.loose cat else r, ms.flatMap Measure.exprs, "an aggregate's argument", []⟩,
         -- What the rows below the conditions give, as `Rel.mayIssues` asks it.
         ⟨r, [], "an aggregate", ms⟩]
 
@@ -108,8 +108,8 @@ def wholeDouble : Expr → Bool
 
 /-- Is every conversion to an integer in the plan one of a double that is whole by its shape
 (`wholeDouble`), as the lift of a cast in DuckDB SQL writes it? Then `float_to_int` moves nothing. -/
-def castsWhole (root : Rel) : Bool :=
-  (raiseSites false root).all fun s => s.exprs.all fun x => (subExprs x).all fun
+def castsWhole (cat : Catalog) (root : Rel) : Bool :=
+  (raiseSites cat false root).all fun s => s.exprs.all fun x => (subExprs x).all fun
     | .un .ftoi a | .un .ftoiOrNull a => wholeDouble a
     | .un (.dtrunc _) _ => false
     | .hof _ _ b => !b.ctors.any fun
@@ -171,7 +171,7 @@ double, such as one with a domain or a cast, may read what comes of it, in the s
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
-  let X := X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole root)
+  let X := X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole cat root)
   let S := TaintSources.ofReset E.table X
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
   -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
@@ -183,7 +183,7 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     | .bin f _ _ => !S'.call (.bin f)
     | .hof _ _ _ => false
     | _ => true
-  let found : List SiteIssues := (raiseSites false root).map fun s =>
+  let found : List SiteIssues := (raiseSites cat false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S'' cat
     -- Other rows give a value that reads a column of theirs other values, a constant none.

@@ -301,16 +301,25 @@ theorem Rel.viewIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Strin
     r.viewIssues c A F T = r.viewIssues cat A F T := by
   funext e; simp only [viewIssues, viewEnv_congr h A F T, viewFacts_congr h F T]
 
+/-- `Rel.loose` reads the catalog's arities alone. -/
+theorem Rel.loose_congr (h : ∀ t, (c t).arity = (cat t).arity) :
+    ∀ r : Rel, r.loose c = r.loose cat
+  | .read _ | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
+  | .filter r _ | .orderBy r _ | .distinct r | .semi r _ _ _ | .project r _ | .emit r _
+  | .unnest r _ => by simp only [loose, loose_congr h r]
+  | .cross a b | .unionAll a b | .join a b .inner _ | .join a b .left _ => by
+      simp only [loose, nullRow, arity_congr h, loose_congr h a, loose_congr h b]
+
 theorem Rel.mayIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) :
     ∀ (u : Bool) (r : Rel), r.mayIssues c A F T u = r.mayIssues cat A F T u
   | _, .read _ | _, .values _ _ => rfl
   | _, .filter r _ => by
-      simp only [mayIssues, mayIssues_congr h A F T true r, (aeval_congr h A F T true r.loose).1,
-        facts_congr h F T r.loose, viewIssues_congr h A F T]
+      simp only [mayIssues, mayIssues_congr h A F T true r, (aeval_congr h A F T true (r.loose cat)).1,
+        facts_congr h F T (r.loose cat), viewIssues_congr h A F T, loose_congr h]
   | u, .project r _ => by
       cases u <;> simp only [mayIssues, mayIssues_congr h A F T _ r, (aeval_congr h A F T true _).1,
-        facts_congr h F T, viewIssues_congr h A F T, Bool.false_eq_true, ↓reduceIte]
+        facts_congr h F T, viewIssues_congr h A F T, loose_congr h, Bool.false_eq_true, ↓reduceIte]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ => by
       simp only [mayIssues, mayIssues_congr h A F T u r]
   | u, .window r _ _ _ => by
@@ -320,11 +329,11 @@ theorem Rel.mayIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String
       simp only [mayIssues, mayIssues_congr h A F T u a, mayIssues_congr h A F T u b]
   | _, .join a b _ _ | _, .semi a b _ _ => by
       simp only [mayIssues, mayIssues_congr h A F T true a, mayIssues_congr h A F T true b,
-        (aeval_congr h A F T true (Rel.cross a.loose b.loose)).1, facts_congr h F T,
-        viewIssues_congr h A F T]
+        (aeval_congr h A F T true (Rel.cross (a.loose cat) (b.loose cat))).1, facts_congr h F T,
+        viewIssues_congr h A F T, loose_congr h]
   | u, .aggregate r _ _ => by
       cases u <;> simp only [mayIssues, mayIssues_congr h A F T _ r, (aeval_congr h A F T true _).1,
-        facts_congr h F T, viewIssues_congr h A F T, Bool.false_eq_true, ↓reduceIte]
+        facts_congr h F T, viewIssues_congr h A F T, loose_congr h, Bool.false_eq_true, ↓reduceIte]
 
 theorem Rel.viewEnvA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (ap : Bool) :
@@ -351,12 +360,12 @@ theorem Rel.mayIssuesA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Strin
   | _, .read _ | _, .values _ _ => rfl
   | _, .filter r _ => by
       simp only [mayIssuesA, mayIssuesA_congr h A F T ap true r,
-        (aeval_congrA h A F T true ap _ r.loose).1, facts_congr h F T r.loose,
-        viewIssuesA_congr h A F T ap]
+        (aeval_congrA h A F T true ap _ (r.loose cat)).1, facts_congr h F T (r.loose cat),
+        viewIssuesA_congr h A F T ap, loose_congr h]
   | u, .project r _ => by
       cases u <;> simp only [mayIssuesA, mayIssuesA_congr h A F T ap _ r,
         (aeval_congrA h A F T true ap _ _).1, facts_congr h F T, viewIssuesA_congr h A F T ap,
-        Bool.false_eq_true, ↓reduceIte]
+        loose_congr h, Bool.false_eq_true, ↓reduceIte]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ => by
       simp only [mayIssuesA, mayIssuesA_congr h A F T ap u r]
   | u, .window r _ _ _ => by
@@ -366,12 +375,12 @@ theorem Rel.mayIssuesA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Strin
       simp only [mayIssuesA, mayIssuesA_congr h A F T ap u a, mayIssuesA_congr h A F T ap u b]
   | _, .join a b _ _ | _, .semi a b _ _ => by
       simp only [mayIssuesA, mayIssuesA_congr h A F T ap true a, mayIssuesA_congr h A F T ap true b,
-        (aeval_congrA h A F T true ap _ (Rel.cross a.loose b.loose)).1, facts_congr h F T,
-        viewIssuesA_congr h A F T ap]
+        (aeval_congrA h A F T true ap _ (Rel.cross (a.loose cat) (b.loose cat))).1, facts_congr h F T,
+        viewIssuesA_congr h A F T ap, loose_congr h]
   | u, .aggregate r _ _ => by
       cases u <;> simp only [mayIssuesA, mayIssuesA_congr h A F T ap _ r,
         (aeval_congrA h A F T true ap _ _).1, facts_congr h F T, viewIssuesA_congr h A F T ap,
-        Bool.false_eq_true, ↓reduceIte]
+        loose_congr h, Bool.false_eq_true, ↓reduceIte]
 
 theorem Rel.issuesCapped_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (K : TableCond)
