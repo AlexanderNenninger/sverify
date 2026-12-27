@@ -526,15 +526,17 @@ def httpfs():
         _loadable.cache_clear()
 
 
-def s3_orders(root, store, name="orders"):
-    """A partitioned, column-mapped Delta table on the moto bucket `root`."""
-    table = pa.table({"id": [1, 2, 3, 4], "k": ["a", "b", "a", None], "x": [0.5, -0.0, None, 2.5]})
+def s3_orders(root, store, name="orders", mapped=True):
+    """A partitioned Delta table on the moto bucket `root`: column-mapped, or with the
+    keys in its paths, percent-encoded in the log (#6300)."""
+    keys = ["a b", "ü+=%20#?&/", "a b", None]
+    table = pa.table({"id": [1, 2, 3, 4], "k": keys, "x": [0.5, -0.0, None, 2.5]})
     write_deltalake(
         f"{root}/{name}",
         table,
         partition_by=["k"],
         storage_options=store.options(),
-        configuration={"delta.columnMapping.mode": "name"},
+        configuration={"delta.columnMapping.mode": "name"} if mapped else None,
     )
     return DeltaSource(f"{root}/{name}", storage_options=store)
 

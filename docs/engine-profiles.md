@@ -158,7 +158,7 @@ The search tests each candidate on sample arguments under both profiles. A
 tactic proves the first candidate that passes for all arguments, and the
 search adds it as a declaration, so the kernel checks it. A construct with
 no entry shows as `missing` in the coverage report
-(`substrait-check --lowering-coverage`), recorded in the golden test
+(`substrait-check --lowering-coverage-duckdb`), recorded in the golden test
 `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It
@@ -437,6 +437,8 @@ Some functions are refused. The shifts, `ntile`, `percent_rank`, `cume_dist`
 and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
+
+`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
 
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a

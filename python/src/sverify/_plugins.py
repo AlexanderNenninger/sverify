@@ -317,7 +317,9 @@ class Runner:
       dialect), where the caller says whether the result needs the ordinal
       (`Report.run`, an incremental view);
     - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
-      engine whose checker names a `"marks_theorem"` (ruling 223);
+      engine the checker names a `"marks_theorem"` for, a manifest's
+      `theorems.marks` (ruling 223). A runner that doesn't declare it writes
+      every check;
     - `issue_free` and `credentials`: where the fields of those names say."""
     local: bool = False
     """Whether a `Connection` takes the engine as the one it runs plans on."""
@@ -413,8 +415,9 @@ class Store[S](ABC):
     belongs to no engine.
 
     `S` is the engine's own handle on a weighted table (`Resident` for a table
-    DuckDB holds, `sverify.engines.parts.PartsState` for Polars and Spark),
-    opaque to sverify. The invariant: state stays a handle. The operations take
+    DuckDB holds, `sverify.engines.parts.PartsState` for Polars and Spark,
+    each a `sverify.engines.Native`: sverify reads its `schema` and `to_arrow()`),
+    or an Arrow table. The invariant: state stays a handle. The operations take
     and give back handles, so the state stays where the engine keeps it; only
     answers cross into concrete data (a count, whether a weight is negative, how
     many buckets were retired, a bounded set of violating keys), and the rows a
@@ -576,8 +579,10 @@ class Store[S](ABC):
         on the store's engine: the result as the store's state with `keep`,
         else an Arrow table. Either operand may be an Arrow table instead of
         the store's state: a run's result before it is kept, or the empty
-        table a first consolidation merges with (#4279). Raises `Unsupported`
-        where the engine refuses the plan."""
+        table a first consolidation merges with (#4279). Raises
+        `sverify.errors.UnsupportedError` where the engine refuses the plan:
+        sverify then adds the tables up in Arrow, where the engine lets the
+        rows into the driver."""
 
     def kept(self, table: pa.Table) -> S:
         """A weighted Arrow table as the store's state: the table itself, for

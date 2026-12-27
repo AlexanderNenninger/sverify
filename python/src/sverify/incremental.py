@@ -98,7 +98,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of
+from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -130,6 +130,7 @@ from sverify._weighted import (
     concat,
     deleted_count,
     expanded,
+    has_negative,
     inserted_count,
     instants_schema,
     negated,
@@ -1520,6 +1521,9 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
+    _commit_id: str | None = field(default=None, repr=False, compare=False)
+    """The id of the commit that wrote the rows (`Sink._drawn`), or None where
+    it has none."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -2586,6 +2590,15 @@ class IncrementalView:
             have = ", ".join(f"{t}@v{n}" for t, n in lineage.items())
             want = ", ".join(f"{t}@v{n}" for t, n in stored.sources.items())
             return f"stored from {want}, the pipeline holds {have}"
+        if stored.table_ids:
+            # The tables it read are the ones the pipeline holds (#5798): a source dropped and
+            # created again at the same version has the same lineage and the rows of another.
+            ids = table_ids(self.pipeline.sources, self.pipeline.table_ids, lineage)
+            for t, now in ids.items():
+                if (was := stored.table_ids.get(t)) is not None and (
+                    why := table_changed(was, now)
+                ):
+                    return why
         # Over the tables: the pipeline does not hold this view yet.
         digests: dict[str, str] = {}
         for t in self.tables:
@@ -4690,6 +4703,15 @@ class Pipeline:
         self.seed: dict[str, Quarantined] = {}
         """Rows set aside by an earlier run (read back from the quarantine
         table), whose time and version the first load keeps."""
+        self.beyond: dict[str, dict[str, int]] = {}
+        """Of those, the copies that a source which forgets rows no longer returned
+        on the first load (`_take_back`)."""
+        self.ahead: dict[str, int] = {}
+        """The sources for which the quarantine table is of a later state than the
+        one resumed, with that state's version, until a batch brings them further
+        (`_brought_again`)."""
+        self.waiting: dict[str, set[str]] = {}
+        """The rows of `beyond` that only the next batch judges."""
 
     @_on_own_store
     def source(self, name: str, source: VersionedSource, *, version: int | None = None) -> ir.Table:
@@ -4987,6 +5009,82 @@ class Pipeline:
                 raise error
             raise Held(error, "hold")
 
+    def _take_back(self, t: str) -> None:
+        """Add to `t`, on the first load, the rows of the quarantine table that
+        the source no longer returns: the only copies are there (ruling 625).
+        The rules as they are now judge them like the source's own rows."""
+        rows = _as_arrow(self.con.get(t))
+        seed = self.seed[t] = self.seed[t].fitted(rows.schema)
+        more = self.beyond[t] = _quarantine.lacking(rows, seed, self.store)
+        if t in self.ahead:
+            # The refresh that set these aside never reached the sink. Beside a row
+            # that the sink has, one may break a key, and only a batch takes it out.
+            policies, at = self.policies.get(t, {}), self.versions[t]
+            self.waiting[t] = {
+                k
+                for k in more
+                if (e := seed.entries[k]).version > at
+                and all(policies.get(c) == "quarantine" for c in e.conditions)
+            }
+        now = [k for k in more if k not in self.waiting.get(t, ())]
+        if now:
+            back = expanded(seed.weighted(now, [more[k] for k in now]))
+            put_table(self.con, t, concat([rows, back.cast(rows.schema)]))
+            register_facts(self.con, t, None)  # they are about the source's rows
+
+    def _hold_forgotten(self, t: str, q: Quarantined, keys: Sequence[Unique]) -> None:
+        """Set aside in `q` what a split of the rows of `t` can't tell: the rows
+        that wait for a batch, and the copies beside a kept row that the source
+        forgot, of which the split has just kept one in its place."""
+        if (beyond := self.beyond.get(t)) is None:
+            return
+        seed, waiting = self.seed[t], self.waiting.get(t, ())
+        if t not in self.ahead:
+            seed = seed.settled()  # the sink has the others
+        repeated = seed.repeated({label(k): k.cols for k in keys})
+        for k, e in seed.entries.items():
+            have = q.entries[k].copies if k in q.entries else 0
+            if k in waiting:
+                q.entries[k] = replace(e, let_go=0)
+            elif have < e.copies and k in repeated:
+                if t in self.ahead and e.version > self.versions[t]:
+                    continue  # the sink still has it
+                q.entries[k] = replace(e, let_go=0)
+                beyond[k] = beyond.get(k, 0) + e.copies - have
+
+    def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
+        """The rows set aside, and those of `before`, the quarantine table's rows, that
+        no longer are, from sources that forget rows. The table keeps such a row until
+        the sink is written: a stop in between leaves it in both, not in neither."""
+        out = dict(self.quarantined)
+        for t, old in before.items():
+            if t in self.sources and forgets(self.sources[t]):
+                now = self.quarantined.get(t) or Quarantined(old.schema)
+                out[t] = now.with_more(old)
+        return out
+
+    def _brought_again(self, t: str, ch: pa.Table) -> tuple[pa.Table, Quarantined | None]:
+        """The change `ch`, the first after a stop between the quarantine's
+        write and the sink's, and the rows set aside before it. It may bring rows
+        again that the quarantine table had: each counts once, by the larger number."""
+        q, more = self.quarantined.get(t), self.beyond.get(t)
+        if t not in self.ahead or not more:
+            return ch, q
+        keys = list(more)
+        rows = self.seed[t].weighted(keys)
+        brought = self.store.weights_in(positive(ch), rows_of(rows).cast(rows_of(ch).schema))
+        q = None if q is None else q.copy()
+        add = []
+        for k, n in zip(keys, brought.to_pylist(), strict=True):
+            aside = 0  # of these copies; the split kept the others
+            if q is not None and (e := q.entries.pop(k, None)) is not None:
+                aside = min(e.copies, more[k])
+                if e.copies > aside:
+                    q.entries[k] = replace(e, copies=e.copies - aside)
+            add.append(aside - min(n, more[k]))
+        again = self.seed[t].weighted(keys, add)
+        return self.store.consolidated(ch, again.cast(ch.schema)), q
+
     def _split_first(self, t: str) -> None:
         """Set aside the rows of `t` that break its preconditions, on the
         first load: the base table becomes the kept rows."""
@@ -5004,6 +5102,7 @@ class Pipeline:
             check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
+        self._hold_forgotten(t, q, keys)
         put_table(self.con, t, kept)
         self.inputs.pop(t, None)  # sealed again at the next refresh
         self.kept.pop(t, None)
@@ -5037,6 +5136,9 @@ class Pipeline:
                 p = _quarantine.resolve(stated, self.on_violation.get(t))
                 have = self.policies.setdefault(t, {})
                 have[label(c)] = _quarantine.strictest([p, have.get(label(c), p)])
+        for t in self.sources:
+            if t in self.seed and t not in self.beyond and forgets(self.sources[t]):
+                self._take_back(t)
         before = {t: list(rs) for t, rs in self.checks.items()}
         for t, rs in (requests or {}).items():
             self.checks.setdefault(t, []).extend(rs)
@@ -5426,7 +5528,9 @@ class Pipeline:
             return self._refresh(audit, until, retire)
         except SverifyError:
             raise
-        except Exception:
+        except Exception as e:
+            if fired_check(e) is not None:
+                raise
             found = {t: _found_lost(self.con.get(t)) for t in self.sources}
             if self.torn or not any(found.values()):
                 raise
@@ -5486,7 +5590,7 @@ class Pipeline:
                     # A source that reads its table itself may have missed
                     # rows its batches assume away: read it again in full.
                     reread = src._reread(start)
-                    _audit_source(t, src, self._diff(t, reread), start, start)
+                    _audit_source(t, src, self._unlike(t, reread), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
             schema = self.con.schema(t)
@@ -5570,7 +5674,7 @@ class Pipeline:
                 want = reread(batch.end) if reread else src.snapshot(batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                _audit_source(t, src, self._diff(t, want, applying=ch), start, batch.end)
+                _audit_source(t, src, self._unlike(t, want, applying=ch), start, batch.end)
             if (
                 _in_place(src)
                 and t not in self.inputs
@@ -5581,8 +5685,9 @@ class Pipeline:
                 # source's own table at `end`, never its table read later; no copy here.
                 whole[t] = src.snapshot(batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
+            ch, aside = self._brought_again(t, ch)
             if self._quarantining(t):
-                moves = self._split_batch(t, ch, batch.end)
+                moves = self._split_batch(t, ch, batch.end, aside)
                 ch, moved[t] = moves.kept, moves
                 summed.discard(t)
                 # Facts about the batch's files say nothing of released rows.
@@ -5688,6 +5793,19 @@ class Pipeline:
             quarantine=[_quarantine.report(t, m) for t, m in moved.items()],
         )
 
+    def _unlike(self, t: str, new: pa.Table, applying: pa.Table | None = None) -> pa.Table:
+        """`_diff` for an audit: a row that the source had forgotten when the job
+        started, and that the quarantine table had (`beyond`), is no difference."""
+        diff = self._diff(t, new, applying)
+        beyond = self.beyond.get(t)
+        if not beyond or not has_negative(diff):
+            return diff
+        gone = negative(diff)
+        held = self.seed[t].weighted(list(beyond), list(beyond.values()))
+        known = self.store.weights_in(held.cast(gone.schema), rows_of(gone))
+        known = _call("min_element_wise", known, _call("negate", gone.column(WEIGHT)))
+        return self.store.consolidated(diff, _quarantine._moved(gone, known))
+
     def _diff(self, t: str, new: pa.Table, applying: pa.Table | None = None) -> pa.Table:
         """The change turning the rows of source `t` (with `applying`, a change,
         added) into `new`, as a weighted table. A sealed source's rows are in the
@@ -5739,14 +5857,16 @@ class Pipeline:
             return rows
         return concat([rows, expanded(q.weighted()).cast(rows.schema)])
 
-    def _split_batch(self, t: str, ch: pa.Table, version: int) -> _quarantine.Moves:
+    def _split_batch(
+        self, t: str, ch: pa.Table, version: int, q: Quarantined | None
+    ) -> _quarantine.Moves:
         """Split the source-level change `ch` of `t` into the base table's
         change and the rows set aside (`sverify._quarantine`). A row that
         breaks a condition whose policy raises raises `PreconditionError`;
         one that holds the batch, `Held`."""
         row_conds, keys = self._rules(t)
         current = _as_arrow(self.con.get(t))
-        q = self.quarantined.get(t) or Quarantined(current.schema)
+        q = q or Quarantined(current.schema)
         moves = _quarantine.split_batch(
             self.con,
             current,
@@ -5759,6 +5879,11 @@ class Pipeline:
             check=self._row_check(t),
         )
         self._judge(t, moves.set_aside)
+        if t in self.ahead:
+            for k, e in moves.quarantined.entries.items():
+                if (old := self.seed[t].entries.get(k)) is not None:
+                    e = replace(e, version=min(old.version, version), at=old.at)
+                    moves.quarantined.entries[k] = e
         return moves
 
     def _reading(self, tables: set[str]) -> list[IncrementalView]:
@@ -6096,7 +6221,7 @@ class Pipeline:
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
-        aside = dict(self.quarantined)
+        aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
             n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
@@ -6117,6 +6242,7 @@ class Pipeline:
             _put_back(self.con, tables)
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
+            self.ahead = ahead
             for n, (state, serial, log, groups, expired) in saved.items():
                 v = views[n]
                 v.state, v.serial, v._log, v.groups = state, serial, log, groups
@@ -6132,6 +6258,7 @@ class Pipeline:
             )
             self.latest.update(pending.latest)
             self.quarantined.update(pending.quarantined)
+            self.ahead = {t: v for t, v in self.ahead.items() if t not in pending.versions}
             for name, n in pending.expired.items():
                 known = views[name].expired_rows
                 views[name].expired_rows = None if known is None or n is None else known + n
@@ -6300,8 +6427,7 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
 
 
 def _kept_by(view: IncrementalView, pending: _Commit) -> str:
-    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
-    the delta rules, not about the plans and the Python that run them (F73)."""
+    """How the refresh maintained `view`, as an audit's error says it."""
     name = view.name
     if name not in pending.deltas:
         return f"This refresh didn't change it; its batches go by {view.strategy}."
@@ -6314,7 +6440,7 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
         return f"This refresh computed the {rows} again."
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
-    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+    return "This refresh ran its delta rules on the changes."
 
 
 def _files_gone(table: object) -> bool:

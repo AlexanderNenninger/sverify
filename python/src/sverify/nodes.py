@@ -798,9 +798,9 @@ class Node:
     ) -> StageRefresh:
         leaves = self._leaves()
         for leaf in leaves:
-            if isinstance(leaf, _Stored):
+            if isinstance(leaf, _Stored) and id(leaf) not in pins:
                 # Its stage was refreshed earlier in this call.
-                pins.setdefault(id(leaf), leaf._reader.latest())
+                pins[id(leaf)] = leaf._version_to_read(beside_sources=False)
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
@@ -862,15 +862,18 @@ class Node:
             out.quarantine += out.report.quarantine
         held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
-        if target is not None and held:
-            out.quarantine_table = target.location
+        if target is not None and (held or stage.pipe.seed):
+            # Without a rule that sets rows aside, those of an earlier one leave the table.
+            out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
-            beside = isinstance(self, _Stored) and self._quarantine_beside
-            _write_quarantine(self.name, stage, target, first, beside)
+            before = stage.pipe.seed if stage.aside_held is None else stage.aside_held
+            _write_quarantine(self, stage, target, stage.pipe.with_let_go(before))
         if sink is not None:
             out.write = sink._commit()
             _log.info("%s: committed %s", self.name, _write_text(out.write))
+        if target is not None and stage.aside_held is not None:
+            _write_quarantine(self, stage, target, held)
         # Durable now: a rebuild starts from these versions, so the sources
         # can drop the changes before them (`Pipeline.release`).
         stage.pipe.release()
@@ -973,6 +976,8 @@ class _Stored(Node):
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
         self._reader: VersionedSource = sink._source()
+        self._wrote: SinkWrite | None = None
+        """What its last refresh wrote or found; None where it was held."""
         if quarantine is True:
             raise TypeError(
                 "quarantine= takes a sink, None (a table next to the sink's) or False "
@@ -996,6 +1001,12 @@ class _Stored(Node):
 
     def _query(self) -> Node:
         return self.upstream
+
+    def _version_to_read(self, *, beside_sources: bool) -> int:
+        """The version of the table that a node reads after this one's refresh."""
+        if self._wrote is None:
+            return self._reader.latest()
+        return self.sink._version_to_read(self._reader, self._wrote.contract, beside_sources)
 
 
 def _set_aside(
@@ -1281,18 +1292,14 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     return None
 
 
-FIELDS_MOVED = "a column name of a source table stands for another field"
-"""Why a state is set aside whose source is the table it was, with a column
-dropped and added again, or renamed onto another (#5732)."""
-
-
 def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
     """Why a source of the state `sink` stored is another table now: at
     the stored version, its table id is not the one the sink recorded (it
     was dropped and created again, #516, or its column names moved). Then the
     stored state is not a state of the sources, and the node is computed
     again. None where every source is the table it was."""
-    from sverify.io._common import _TableSource, same_table
+    from sverify._lineage import RECREATED, table_changed
+    from sverify.io._common import _TableSource
 
     ids = stored.table_ids
     if ids is None:
@@ -1304,11 +1311,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
         was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
-        if now is None or not same_table(was, now):
-            return "a source table was dropped and created again"
-        if now != was:
-            why = FIELDS_MOVED
+        change = table_changed(was, now)
+        if change == RECREATED:
+            return change
+        if change is not None:
+            why = change
         else:  # the version is read as the state's process read it (#5732)
+            assert now is not None
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
 
@@ -1784,6 +1793,10 @@ class _Stage:
         """The batch it caught up with when it was built (`_caught_up`)."""
         self.restarts: dict[str, int] = {}
         """`_restarts` of its sources when it was built."""
+        self.aside: tuple[pa.Table, dict[str, Any]] | None = None
+        """The node's quarantine table and its record, as last read or written."""
+        self.aside_held: dict[str, Quarantined] | None = None
+        """The rows that this stage last wrote there, or found there."""
 
     @staticmethod
     def build(
@@ -1902,7 +1915,7 @@ class _Stage:
         bound: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
         if (prov := _lookup(root)) is not None:
             _register(bound.op(), prov)
-        _seed(pipe, target)
+        aside = _seed(pipe, node, target, resume)
         name = node.name
         view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
@@ -1922,6 +1935,7 @@ class _Stage:
                 return _Stage._load(node, leaves, versions, engine, resume, found, target=target)
         pipe.seal()  # the rows of an Arrow-fed source move into the store at the first load
         stage = _Stage(pipe, view)
+        stage.aside = aside
         stage.use(engine)
         return stage
 
@@ -2661,8 +2675,10 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
-            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
-                pins[id(n)] = n.sink._own_version(entry.write.contract)
+            if isinstance(n, _Stored):
+                n._wrote = entry.write
+                if entry.write and _read_beside_its_sources(n, order):
+                    pins[id(n)] = n._version_to_read(beside_sources=True)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2734,24 +2750,23 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
     return f"a run-time check fired: {check}{why}; nothing was committed, {at}"
 
 
-def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool, beside: bool) -> None:
-    """Write the rows the stage sets aside to `target`, when they changed:
-    the quarantine table matches the node's state, by its epoch. The first write
-    of a job compares the rows as well: other conditions, or another writer, may
-    have left others under the same record (#4314)."""
-    view = stage.view
-    epoch = sum(view.versions.values())
-    record = _quarantine.record(name, epoch, view.versions)
-    if getattr(stage, "_quarantine_written", None) == record:
+def _write_quarantine(
+    node: Node, stage: _Stage, target: Sink, held: Mapping[str, Quarantined]
+) -> None:
+    """Write the rows `held` to `target`, unless it has them under the record of the
+    node's state, by its epoch. The rows are compared as well: other conditions, or
+    another writer, may have left others under the same record (#4314)."""
+    name = node.name
+    versions = {**stage.view.versions, **stage.pipe.ahead}
+    record = _quarantine.record(name, sum(versions.values()), versions)
+    before, at = stage.aside or (None, None)
+    if held == stage.aside_held and (at == record or not stage.pipe.quarantined):
+        return  # the second: emptied, and nothing sets rows aside
+    rows = _quarantine.table_rows(name, held)
+    if before is not None and at == record and _quarantine.same_rows(before, rows):
+        stage.aside_held = dict(held)
         return
-    rows = _quarantine.table_rows(name, stage.pipe.quarantined)
-    if first:
-        read = target._read_quarantine()
-        if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
-            stage._quarantine_written = record  # type: ignore[attr-defined]
-            return
-    found = target._found_quarantine()
-    if found is not None and (why := _quarantine.not_ours(found, name, beside)) is not None:
+    if (why := _not_ours(node, target)) is not None:
         raise ValueError(
             f"{name}: the quarantine table can't go to {target.location}, which holds another "
             f"table: {why}. Nothing was written, there or to the sink. Name a table of the "
@@ -2759,25 +2774,49 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool, besid
             "rows in memory, or move that table away"
         )
     target._write_quarantine(rows, record)
-    stage._quarantine_written = record  # type: ignore[attr-defined]
+    stage.aside, stage.aside_held = (rows, record), dict(held)
 
 
-def _seed(pipe: Pipeline, target: Sink | None) -> None:
+def _not_ours(node: Node, target: Sink) -> str | None:
+    """Why `target` isn't the quarantine table of `node` (`_quarantine.not_ours`)."""
+    found = target._found_quarantine()
+    beside = isinstance(node, _Stored) and node._quarantine_beside
+    return None if found is None else _quarantine.not_ours(found, node.name, beside)
+
+
+def _seed(
+    pipe: Pipeline, node: Node, target: Sink | None, resume: Stored | None
+) -> tuple[pa.Table, dict[str, Any]] | None:
     """Rows an earlier run set aside, read back from `target`, so that the
-    first load keeps when and at which version they were set aside."""
+    first load keeps when and at which version they were set aside, and the rows
+    themselves where the source no longer returns them (ruling 625)."""
     read = target._read_quarantine() if target is not None else None
-    if read is None:
-        return
-    rows, _ = read
+    if target is None or read is None or _not_ours(node, target) is not None:
+        return None  # another node's: the write refuses to replace it
+    rows, record = read
+    at = record.get("sources", {})
     for r in rows.to_pylist():
         src = r["source"]
         if src not in pipe.sources:
             continue
         q = pipe.seed.setdefault(src, Quarantined(pipe.con.schema(src)))
         row = _quarantine.decode_row(r["row"])
-        q.entries[_quarantine._key(row)] = _quarantine.Entry(
-            row, r["copies"], r["conditions"], r["reason"], r["source_version"], r["quarantined_at"]
+        state, now = at.get(src, r["source_version"]), pipe.versions[src]
+        if resume is not None and state > now:
+            # Written before the sink, and the job stopped between the two.
+            pipe.ahead[src] = now = state
+        # A job that stopped may have counted further than this one.
+        version = min(r["source_version"], state, now)
+        e = _quarantine.Entry(
+            row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
+        e.let_go = 0 if e.conditions else e.copies
+        k = _quarantine._key(row)
+        if (other := q.entries.get(k)) is not None:  # some of its copies are let go
+            why = e if e.conditions else other
+            e = replace(why, copies=e.copies + other.copies, let_go=e.let_go + other.let_go)
+        q.entries[k] = e
+    return read
 
 
 def _recomputed(view: IncrementalView) -> str | None:

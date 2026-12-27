@@ -42,10 +42,11 @@ does not change, and the evidence is `tested`. `"class_basis"` and
 `"sorted_basis"` are `"computed"`: no theorem connects the class to the
 engine's refinement yet (#900). `"guard_free_theorem"` names the theorem by
 which the engine's translation runs a `guard_free` plan without its other
-guards (`EngineEntry.guardFree`), or is null where it keeps every guard.
+guards (`EngineClaims.guardFree`), or is null where it keeps every guard.
 `"marks_theorem"` names the theorem by which it runs the expressions the
-checker marked without their checks on a checked run (`EngineEntry.marks`,
-ruling 223), or is null where it keeps every check. `"transfer"` gives, per other profile a plan may be verified under,
+checker marked without their checks on a checked run (`EngineClaims.marks`,
+ruling 223), or is null where it keeps every check. A loaded engine's are those its
+manifest names (ruling 584). `"transfer"` gives, per other profile a plan may be verified under,
 the options where the engine allows a behaviour that profile does not
 (`transferB`, which `Rel.transfer_of_transferB` proves sound). `"sorted"`
 says whether the plan's result comes out of a sort.
@@ -170,8 +171,7 @@ def sources (es : List EngineProfile) : List EngineProfile :=
 
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)
-    (rowsExact : Bool) (entry : Option EngineEntry := none)
-    (exceptions : List (String × List String) := [])
+    (rowsExact : Bool) (claims : EngineClaims := {})
     (floorsReciprocal : Unit → Bool := fun _ => false) (basisTheorems : List String := []) :
     Json :=
   let rows := rowsAt E ds
@@ -208,7 +208,7 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     -- A dependency that left the class by a basis is the absorbers' theorem's (ruling 511
     -- amendment A, B1): a plan whose rows all left is proved by it.
     ("evidence", toJson (if (planProved ds rows || (!basisTheorems.isEmpty && rows.isEmpty &&
-        (withoutRow ds rows).isEmpty)) && exceptions.isEmpty then "proved" else "tested")),
+        (withoutRow ds rows).isEmpty)) && claims.exceptions.isEmpty then "proved" else "tested")),
     ("rows", toJson rows.length),
     ("without_row", Json.arr ((withoutRow ds rows).map fun d => Json.mkObj (where_ d)).toArray),
     ("theorems", toJson theorems), ("facts", toJson facts),
@@ -217,13 +217,13 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     ("proved_facts", toJson (rows.flatMap fun (_, r) =>
       if r.evidence.theorem?.isSome then r.evidence.facts else []).eraseDups),
     ("issues", toJson (rows.filterMap fun (_, r) => r.evidence.issue?).eraseDups),
-    ("guard_free_theorem", toJson ((entry.bind (·.guardFreeName?)).map reportedName)),
-    ("marks_theorem", toJson ((entry.bind (·.marksName?)).map reportedName)),
+    ("guard_free_theorem", toJson claims.guardFree),
+    ("marks_theorem", toJson claims.marks),
     ("version", toJson E.table.version),
     ("shims", Json.arr shims.toArray), ("observed", Json.arr observed.toArray),
     ("problems", Json.arr (refused ++ unstated ++ threshold).toArray)] ++
-    (if exceptions.isEmpty then [] else
-      [("exceptions", Json.arr (exceptions.map fun (f, facts) =>
+    (if claims.exceptions.isEmpty then [] else
+      [("exceptions", Json.arr (claims.exceptions.map fun (f, facts) =>
         Json.mkObj [("function", toJson f), ("facts", toJson facts)]).toArray)]) ++ [
     ("transfer", Json.mkObj ((sources es).filter (·.name != E.name) |>.map fun P =>
       let fs := transferFailures P E reads
@@ -984,7 +984,7 @@ variable [Boxes.Ambient]
 profile here gets `unprofiledJson`. -/
 def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json)
     (rep : ContractCheck.Report) (robust : Json) (eps : Json)
-    (entryOf : String → Option EngineEntry := fun _ => none) :
+    (claimsOf : String → EngineClaims := fun _ => {}) :
     Except String (List (String × Json)) := do
   let some reads ← Epsilon.dependsReads P | return []
   let some plan := P.R.transform | return []
@@ -1056,8 +1056,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let unreached := based.map fun (d, b) =>
       Json.mkObj (where_ d ++ [("basis", toJson b), ("kept", toJson (keptAt E d b))])
     let because := testedBecause E input rep robust (Epsilon.domainsByRuleOn es P E.name)
-    let v := engineJson es E ds all (exact E.name) (entryOf E.name)
-      (((((entryOf E.name).bind (·.lowered)).map (·.exceptions)).getD []).filter fun (f, _) => called.contains f) (fun _ => floors E.name)
+    let claims := claimsOf E.name
+    let claims := { claims with exceptions := claims.exceptions.filter fun (f, _) => called.contains f }
+    let v := engineJson es E ds all (exact E.name) claims (fun _ => floors E.name)
       (if gone.isEmpty then [] else [basisTheorem])
     let proved := (v.getObjValAs? String "evidence").toOption == some "proved"
     let epsE := epsilonBounds (some E.name) eps

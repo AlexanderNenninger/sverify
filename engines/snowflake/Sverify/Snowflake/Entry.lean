@@ -32,10 +32,11 @@ reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
 join keys, where it allows both one zero, as Snowflake's groups and joins have it,
 and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`).
 
-The table's row at `agg.seq` holds only for the plans the package admits. `string_agg` over no
+The table's choice at `agg.seq` holds only for the plans the package admits. `string_agg` over no
 values is an empty string on Snowflake and NULL in the reference, and it reads no option that
-says so. The package's `Profile.refuse_plan` refuses such a plan before the checker is asked
-(ruling 626), and this checker, asked directly, does not. -/
+says so. The observation row says it, so no route to Snowflake is `exact` there. A plan verified
+under Snowflake's own semantics reads the choice alone: the package's `Profile.refuse_plan`
+refuses it before the checker is asked (ruling 626), and this checker, asked directly, does not. -/
 def snowflake : EngineEntry :=
   { (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
       Profile.snowflake.rows with
@@ -47,6 +48,11 @@ def snowflake : EngineEntry :=
 -- what the row is about, covered by `Engine.snowflake_sound`, and the SQL that runs is taken
 -- from that entry. The package's writer takes none of its SQL from the lowering yet (#2979).
 #guard Profile.snowflake.obs.all fun (_, _, r) => r.evidence matches .tested .. | .probed .. | .none
+
+-- `string_agg`'s row states that Snowflake differs over no values (ruling 626): the general row at
+-- `tie_order` would call the function exact.
+#guard (Profile.snowflake.rows.obs.row? "agg.seq" "tie_order").any (·.cls == .refused) &&
+  (Functions.groups.filter (·.1 == "agg.seq")).map (·.2) == [["tie_order"]]
 
 -- The near gate at Snowflake's own table (`Rel.nearAt`, ruling 494 R3), over the plans
 -- `SubstraitLean/RunPlan.lean` checks the built-in engines on. A `GROUP BY` on an integer key

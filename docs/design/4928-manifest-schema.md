@@ -380,7 +380,7 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
   `--serve` too, over the loaded engines. As commands they speak of sverify's own.
 - An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
-  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  tables use for a key of their own (`floor`, `group`, `polars_families`, any name ending in
   `_families`, `_renderings` or `_asks`) is refused.
 - A report's answers speak for sverify's engines, and for a loaded engine as well where the
   request's profile is that engine. No loaded engine changes what is said of the others (ruling
@@ -449,3 +449,19 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
 - Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
   file came from such a build (#5025).
+
+## Amendment, 2026-12-27: a loaded engine's theorems are passed on (#5020, ruling 584)
+
+- A loaded engine's `guard_free_theorem` and `marks_theorem` are its manifest's `theorems.guardFree` and
+  `theorems.marks`, so its runs may leave out the checks that a compiled engine's may. `unchecked_on` lists it
+  where its manifest names a marks theorem. A manifest whose proofs don't count (`Manifest.capped`) names neither.
+- `guard_free_theorem` will be passed on also where `lowering.decisions` selects a kind. Such a manifest from outside is
+  still refused at load ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)), so this holds once that
+  refusal goes. A run leaves out its guards only where `exact_lowering` is a yes. For a loaded engine that yes is by exact entries alone, and the kind's rewrite
+  leaves such a plan as it is (`ExactKind.fixed`), so the theorem speaks of the plan that runs.
+- A manifest that names `theorems.guardFree` and has no `lowering` is refused: the theorem is about the lowering.
+- The package says that its code can leave the checks out: `Profile.guard_free_theorem` names the theorem of the
+  writer without guards, and a runner that takes marks declares the keyword `unchecked`. Without them a run keeps
+  every check.
+- The functions that rest on a named exception of the writer (`renderings`) are named for a loaded engine too, which
+  makes such a plan's evidence `tested`.
