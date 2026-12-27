@@ -912,8 +912,8 @@ sound. It writes its entry with `engine_entry%` from that theorem and checks
 the entry with `#check_engine_profiles`.
 
 `#check_engine_profiles` fails the build unless every theorem the entry's
-rows name exists and the rows are well-formed, within the core, consistent,
-evidenced and tracked. The package then builds
+rows name exists and the rows are well-formed, within the core, consistent
+and evidenced. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which its `Profile` names. An engine with a profile,

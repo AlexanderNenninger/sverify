@@ -439,7 +439,10 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
     """The evidence of a route's class (or a realization's) in words: the
     theorems for a proof, and where they prove the engine's model, the facts
     that say the engine is that model; the engine version, the facts
-    and the issues that track them for a test."""
+    and the issues that track them for a test. The numbers are of sverify's own tracker, so
+    they are printed for its own engines only (ruling 586)."""
+    from sverify._engines import _engine_extras
+
     if x.evidence == "proved":
         # An exact run's theorems have their own words (`exact_run_text`).
         names = [t for t in x.theorems if t not in getattr(x, "exact_run", ())]
@@ -451,7 +454,8 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
         if x.probed_version:
             out += f" at {x.probed_version}"
         cited = [f"facts {', '.join(x.engine_facts)}"] if x.engine_facts else []
-        cited += [f"#{i}" for i in x.issues]
+        if x.issues and engine in _engine_extras():
+            cited += [f"#{i}" for i in x.issues]
         if cited:
             out += f" ({'; '.join(cited)})"
     if unprobed := getattr(x, "unprobed_version", None):
