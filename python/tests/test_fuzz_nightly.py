@@ -351,6 +351,7 @@ SP_14 = (
     "java.lang.ClassCastException: cannot assign instance of X to field "
     "org.apache.spark.sql.execution.UnionExec.children of type Y"
 )
+TWO_SUMS = "SELECT SUM(d) AS c0, AVG(j) AS c1 FROM t"
 SUM_STOP = "sverify: integer overflow in SUM: -9223372036854775809"
 
 
@@ -361,15 +362,19 @@ SUM_STOP = "sverify: integer overflow in SUM: -9223372036854775809"
         ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
         ("rows:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
         ("portable:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
+        ("rows:spark", CROSSED_UNION, f"spark raises E: SparkException: failed: {SP_14}", True),
         ("rows:spark", CROSSED_UNION, "spark raises Py4JJavaError: java.lang.E: x", False),
         ("rows:spark", "SELECT k FROM u", f"spark raises Py4JJavaError: {SP_14}", False),
         *(
             (f"rows:{engine}", sql, f"{engine} raises E: {text}", why)
             for engine in ("duckdb", "spark")
             for sql, text, why in [
-                ("SELECT SUM(d) AS c0, AVG(j) AS c1 FROM t", SUM_STOP, True),
-                ("SELECT AVG(j) AS c1 FROM t", SUM_STOP, False),
-                ("SELECT SUM(d) AS c0, AVG(j) AS c1 FROM t", "sverify: division by zero", False),
+                (TWO_SUMS, f"{SUM_STOP} (Lean: [(inf, -4.6e+18)])", True),
+                (TWO_SUMS, f"{SUM_STOP} (Lean: [(-inf, -4.6e+18)])", True),
+                # A finite SUM(d) breaks no second assumption, so the raise is another bug's.
+                (TWO_SUMS, f"{SUM_STOP} (Lean: [(3.5, -4.6e+18)])", False),
+                (TWO_SUMS, "sverify: division by zero (Lean: [(inf, -4.6e+18)])", False),
+                ("SELECT AVG(j) AS c1 FROM t", f"{SUM_STOP} (Lean: [(-4.6e+18,)])", False),
             ]
         ),
         *(
