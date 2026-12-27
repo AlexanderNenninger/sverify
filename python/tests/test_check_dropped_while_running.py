@@ -15,7 +15,7 @@ import pytest
 import sverify as sv
 from sverify import incremental, nodes
 from sverify.ibis_substrait.relations import SQLModel
-from sverify.io import DeltaSink, DeltaSource
+from sverify.io import DeltaSink, DeltaSource, Source
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -162,3 +162,56 @@ def test_only_a_delta_source_under_a_filter_or_join_knows_the_change(
     assert incremental.known_changes(step("SELECT id FROM t WHERE id > 1").to_expr(), delta) == (
         "#5710",
     )
+
+
+class _Events(Source):
+    """A source of its own that forgets rows: events are purged without a delete."""
+
+    def __init__(self, rows: dict[int, int]) -> None:
+        super().__init__("events", assumes="k only grows")
+        self.rows = rows
+
+    def _since(self, k: Any) -> pa.Table:
+        ks = [x for x in sorted(self.rows) if k is None or x > k]
+        return pa.table({"k": pa.array(ks, pa.int64()), "v": pa.array([self.rows[x] for x in ks])})
+
+    def read(self, since: Any) -> Any:
+        from sverify.io import Batch
+
+        new = self._since(since)
+        return Batch(table=new, cursor=max(new["k"].to_pylist(), default=since))
+
+    def restore(self, cursor: Any) -> Any:
+        table = self._since(None)
+        return table.filter(pa.array([k <= cursor for k in table["k"].to_pylist()]))
+
+
+def test_a_node_over_a_source_that_forgot_rows_stops_and_keeps_its_table(
+    tables: tuple[str, str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rows that the old release stored may be wrong (#5710), and the source that purged some
+    can't give them again: the upgrade stops the node, writes nothing and keeps its table. The
+    stop is that of ruling 573 for rows a source forgot; the way on is a new sink."""
+    orders, _, out = tables
+    events = _Events({k: k for k in range(1, 7)})
+
+    def node() -> Any:
+        @sv.transform()
+        def joined(orders: Any, events: Any) -> Any:
+            return orders.join(events, orders.id == events.k).select("id", "amount")
+
+        return DeltaSource(orders, name="orders").pipe(joined, events=events).write(DeltaSink(out))
+
+    with monkeypatch.context() as old:
+        old.setattr(nodes, "_STABLE_FACTS", ("Delta constraint", "source filter"))
+        old.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
+        old.setattr(incremental, "KNOWABLE", incremental.KNOWABLE[:-1])
+        incremental._changes_of.cache_clear()
+        node().refresh()
+    incremental._changes_of.cache_clear()
+    held, before = DeltaTable(out).to_pyarrow_table(), DeltaTable(out).version()
+    events.rows = {k: v for k, v in events.rows.items() if k > 1}  # the source purged k = 1
+    with pytest.raises(nodes.SinkKept):
+        node().refresh()
+    assert DeltaTable(out).version() == before
+    assert DeltaTable(out).to_pyarrow_table().equals(held)
