@@ -55,18 +55,18 @@ DUCKDB_ONLY = f"run it with engine='duckdb' ({OPEN_COVERAGE})"
 
 #: The start of the message of a RANGE frame's guard (#805): a bound that
 #: leaves its integer key's type. An engine whose dialect raises writes it
-#: (`EnginePlugin.guards`).
+#: (`_checker.EngineEntry.guards`).
 RANGE_GUARD = "Overflow in a RANGE frame bound"
 #: The message of the integer `%` guard under `semantics="duckdb"` (#2058): DuckDB
 #: raises at `MIN % -1`, where the reference's remainder, 0, fits. DuckDB,
-#: Spark and Polars run it (`EnginePlugin.guards`).
+#: Spark and Polars run it (`_checker.EngineEntry.guards`).
 MIN_MOD_GUARD = "integer overflow: MIN % -1"
 #: The messages of `make_date`'s and `make_timestamp`'s guards (#1928): a date
 #: outside the calendar, a time out of range.
 MAKE_DATE_GUARD = "make_date of a date outside the calendar or the years 1 to 9999"
 MAKE_TIMESTAMP_GUARD = "make_timestamp of a time out of range"
 #: Every guard sverify writes, by message: an engine lists those it runs by
-#: the start of a message (`EnginePlugin.guards`).
+#: the start of a message (`_checker.EngineEntry.guards`).
 GUARDS = (RANGE_GUARD, MIN_MOD_GUARD, MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD)
 
 #: What a plugin calls a window frame it refuses a function over
@@ -313,7 +313,9 @@ class EngineMissingError(SverifyError, ImportError):
     """The engine a call needs is an extra that is not installed (ruling 405):
     one it names, as the engine to run on, the dialect to read or the
     semantics to verify under, or any engine, to run a plan where none is
-    installed. The message names `pip install 'sverify[<engine>]'`. An
+    installed. The message names `pip install 'sverify[<engine>]'`. Or the
+    engine's package is installed and has a profile that the checker in use
+    doesn't know: the package's checker or manifest is missing (#5011). An
     `ImportError`."""
 
     code = "engine_missing"

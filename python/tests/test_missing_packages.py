@@ -175,6 +175,7 @@ def test_a_missing_package_changes_no_report() -> None:
 #: `plugins().get`), by the function that holds them, with why no result
 #: depends on the answer. Any other lookup by name is `_plugins.need`.
 LOOKUPS = {
+    "_checker.py:need_profile": "the run, or the verdict it is asked for, raises first",
     "_engine_settings.py:_current": "`settings_of`, called beside it, raises",
     "_engine_settings.py:restore": "words a setting that `settings_of` gave",
     "_engines.py:title": "the engine's name in prose",

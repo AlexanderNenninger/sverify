@@ -50,7 +50,7 @@ UnFn.dtrunc	native
 UnFn.ftod	rendered: double_to_decimal (polars-decimal-casts)
 UnFn.dtof	native
 UnFn.structField	native
-UnFn.listElement	native
+UnFn.listElement	rendered: list_element (polars-list-index)
 UnFn.cardinality	native
 UnFn.raise	native
 UnFn.fit	native

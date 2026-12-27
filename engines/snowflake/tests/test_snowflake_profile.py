@@ -17,8 +17,9 @@ from ibis import _
 
 import sverify as sv
 import sverify_snowflake
-from sverify import _engine_settings, contracts, routes
+from sverify import _checker, _engine_settings, contracts, routes
 from sverify.engines import UnsupportedError
+from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -216,6 +217,29 @@ def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
     assert r.verdict == sv.Verdict.PROVED, r
 
 
+@pytest.mark.parametrize("kind", ["float64", "decimal(12,2)"])
+def test_a_cast_to_an_integer_is_open(kind: str) -> None:
+    """Snowflake's `CAST` rounds 0.7 to 1, where the reference truncates to 0. The SQL the
+    package writes truncates first; Snowflake's own cast does not."""
+    t = ibis.table({"v": kind}, name="t")
+    r = sv.verify(
+        t.select(n=t.v.cast("int64")),
+        requires={"t": ["v >= 0", "v < 0.75"]},
+        ensures=["n = 0"],
+        semantics="snowflake",
+    )
+    m = r.meaning
+    assert m is not None and m.semantics == "snowflake", r
+    assert m.verdict == sv.Verdict.UNPROVED and "float_to_int" in m.open, m
+
+
+def test_an_empty_list_aggregate_is_open() -> None:
+    """Snowflake's `ARRAY_AGG` of no values is `[]`, the reference's NULL."""
+    t = _ints()
+    m = _meaning(t.aggregate(a=t.i.collect()))
+    assert m.verdict == sv.Verdict.UNPROVED and "empty_group_aggregates" in m.open, m
+
+
 def test_a_sort_by_a_double_is_open() -> None:
     """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
     t = _table()
@@ -371,7 +395,6 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
 
 
 def test_the_checker_is_snowflakes() -> None:
-    from sverify import _checker
 
     assert _checker.checker_path().name == "substrait-check-snowflake"
 
@@ -387,6 +410,19 @@ def test_a_session_parameter_refuses_the_run(report: sv.Report) -> None:
     values = {**DEFAULTS, "DATE_INPUT_FORMAT": "DD/MM/YYYY"}
     with pytest.raises(EngineSettingsError, match="DATE_INPUT_FORMAT.*ALTER SESSION SET"):
         routes.check_settings("snowflake", values, report._depends)
+
+
+def test_the_checker_states_what_snowflake_runs() -> None:
+    """The functions, guard and clock fact stand in the Lean entry alone (#5011)."""
+    entry = _checker.engine_entry(sverify_snowflake.PROFILE)
+    assert (entry.functions, entry.window_functions) == (frozenset(), frozenset())
+    assert (entry.guards, entry.context_fact) == ((RANGE_GUARD,), "sf-ev-009")
+
+
+def test_the_snapshot_is_what_the_checker_prints() -> None:
+    from sverify_dev import generated
+
+    assert not generated.ENTRIES["lean-snowflake"].stale(), "run poe regen-snowflake-table"
 
 
 @pytest.mark.parametrize(
@@ -409,7 +445,7 @@ def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: st
 
 
 def test_no_bundle_or_a_known_one_is_silent() -> None:
-    for enabled in ("none", *sverify_snowflake.BUNDLES):
+    for enabled in ("none", "2026_07"):
         values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
         assert _engine_settings.differences("snowflake", values) == []
 

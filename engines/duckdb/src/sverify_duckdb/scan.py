@@ -13,6 +13,9 @@ from the descriptor's `partitions`, a small table joined on the file name.
 from __future__ import annotations
 
 import functools
+import gc
+import hashlib
+import threading
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
@@ -59,6 +62,7 @@ def attach_scan(
     *,
     table: bool = False,
     positions: tuple[str, str] | None = None,
+    shared: bool = True,
 ) -> Callable[[], None]:
     """Make `name` a temporary view of the scan's rows in `db`, or with `table`
     a temporary table holding them (whose `rowid` numbers the rows in file
@@ -77,13 +81,20 @@ def attach_scan(
     for n, t in registered:
         db.register(n, t)
     kind = "TABLE" if table else "VIEW"
-    secret = attach_secret(db, scan, f"__sverify_s3_{tag}") if scan.storage is not None else None
+    secret = (
+        attach_secret(db, scan, f"__sverify_s3_{tag}", claim=shared)
+        if scan.storage is not None
+        else None
+    )
 
     def unregister() -> None:
         for n, _ in registered:
             db.unregister(n)
         if secret is not None:
-            db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            try:
+                db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            finally:
+                _release(secret)
 
     try:
         if (
@@ -106,8 +117,10 @@ def attach_scan(
         raise
 
     def drop() -> None:
-        db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
-        unregister()
+        try:
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+        finally:
+            unregister()
 
     return drop
 
@@ -167,7 +180,56 @@ def _loadable(extension: str) -> bool:
         db.close()
 
 
-def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str | None:
+#: The secrets of the database that attached scans hold, by name: the scope, the scan's
+#: `Storage` and the credentials' digest. A DuckDB secret belongs to the database, and for
+#: a path DuckDB takes the secret of the longest scope that matches it, and of two with one
+#: scope the same one every time, by its name (#6238). Scans whose scopes are one prefix of
+#: the other, and whose credentials differ, are never attached at once.
+_HELD: dict[str, tuple[str, object, str]] = {}
+#: Reentrant: a garbage collection can run a connection's finalizer, which releases, in the
+#: thread that holds it.
+_HELD_LOCK = threading.RLock()
+
+
+def _conflict(scope: str, storage: object, digest: str) -> str | None:
+    """The scope of a held secret that contains `scope` or lies in it, with other
+    credentials of another `Storage`, or None."""
+    for other, owner, held in list(_HELD.values()):
+        overlaps = scope.startswith(other) or other.startswith(scope)
+        if overlaps and held != digest and owner is not storage:
+            return other
+    return None
+
+
+def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
+    """Hold `scope` under `secret`, or refuse if a scan that is attached holds a scope
+    that contains it or that it contains, with other credentials. Scans that share one
+    `Storage` share its credentials, though its function may return new ones each time.
+    A connection that was forgotten holds its scans until Python collects it, so a
+    conflict is looked at again after one collection."""
+    digest = hashlib.sha256(repr(credentials).encode()).hexdigest()
+    with _HELD_LOCK:
+        other = _conflict(scope, storage, digest)
+        if other is not None:
+            gc.collect()
+            other = _conflict(scope, storage, digest)
+        if other is not None:
+            raise RuntimeError(
+                f"another read of {other} is using other S3 credentials for a directory that "
+                f"contains {scope} or lies in it, and DuckDB would give one read the "
+                "other's: wait until that read ends, or read it with one set of credentials"
+            )
+        _HELD[secret] = (scope, storage, digest)
+
+
+def _release(secret: str) -> None:
+    with _HELD_LOCK:
+        _HELD.pop(secret, None)
+
+
+def attach_secret(
+    db: duckdb.DuckDBPyConnection, scan: Scan, name: str, *, claim: bool = True
+) -> str | None:
     """A temporary, in-memory DuckDB secret `name` in `db` for the S3 prefix of
     the scan's files, from the scan's `storage` as it is now, or None where its
     files are local. The values are bound, never written into SQL text. The
@@ -195,16 +257,26 @@ def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str |
         fields["ENDPOINT"] = parsed.netloc or parsed.path
         fields["USE_SSL"] = parsed.scheme != "http" and not _truthy(options, "AWS_ALLOW_HTTP")
         fields["URL_STYLE"] = "path"
-    if "KEY_ID" not in fields:
-        db.execute(
-            f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, PROVIDER credential_chain)"
-        )
-        return name
-    columns = ", ".join(f"{n} ?" for n in fields)
-    db.execute(
-        f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
-        [_prefix(files), *fields.values()],
-    )
+    chain = "KEY_ID" not in fields
+    scope = _prefix(files)
+    if claim:
+        _claim(name, scope, scan.storage, "credential_chain" if chain else fields)
+    try:
+        if chain:
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} "
+                "(TYPE s3, PROVIDER credential_chain, SCOPE ?)",
+                [scope],
+            )
+        else:
+            columns = ", ".join(f"{n} ?" for n in fields)
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
+                [scope, *fields.values()],
+            )
+    except BaseException:
+        _release(name)
+        raise
     return name
 
 
@@ -228,7 +300,7 @@ def read_scan(scan: Scan) -> pa.Table:
     db = duckdb.connect()
     try:
         db.execute("SET TimeZone = 'UTC'")
-        attach_scan(scan, db, "t")
+        attach_scan(scan, db, "t", shared=False)
         return db.sql("SELECT * FROM t").to_arrow_table().cast(scan.schema)
     finally:
         db.close()
