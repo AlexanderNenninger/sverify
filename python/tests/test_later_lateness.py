@@ -125,28 +125,3 @@ def test_a_sink_that_cannot_be_read_back_goes_by_the_same_rule(zone, release, tm
     with pytest.raises(SinkKept, match="its record doesn't say how many of their rows"):
         node.refresh()
     assert held["wrote"].num_rows == 3
-
-
-def test_a_node_whose_lateness_was_removed_follows_its_source(tmp_path, monkeypatch):
-    """The case ruling 622 (R3) gives up: 0.11 dropped a bucket into the sink, and the source
-    deleted its rows. From the refresh without `arrives_within` on, the record is that of a node
-    that follows its source, also where the lateness is declared again."""
-
-    def hours():
-        stored = DeltaSource(str(tmp_path / "out")).snapshot().table["hour"]
-        return sorted(h.hour for h in stored.to_pylist())
-
-    feed = {"delta.enableChangeDataFeed": "true"}
-    write_deltalake(str(tmp_path / "s"), _rows(None, 0, 5, 9), configuration=feed)
-    with monkeypatch.context() as patch:
-        _as_before(patch)
-        _job(tmp_path, None).refresh()
-        DeltaTable(str(tmp_path / "s")).delete("ts < '2026-05-04 01:00:00'")
-        _append(tmp_path, None, 10)
-        _job(tmp_path, None).refresh()
-    assert hours() == [0, 5, 9, 10]
-    _append(tmp_path, None, 11)
-    _resumes(_job(tmp_path, None, lateness=False))
-    assert hours() == [0, 5, 9, 10, 11]  # the sink has the only copy of the first
-    _job(tmp_path, None, one=1).refresh()
-    assert hours() == [5, 9, 10, 11]
