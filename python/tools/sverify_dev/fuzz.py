@@ -25,7 +25,10 @@ is DuckDB's SQL and goes through the real producer (sverify's lift,
    runtime error of the raise's kind.
 3. `ensures`: a postcondition `verify` proves (from a precondition the
    generated input meets) holds on every output row of DuckDB.
-4. `tlp`: ternary logic partitioning against Lean: the rows of a query are
+4. `portable`: under the default semantics, `Report.run` gives Lean's rows on each
+   engine or raises an issue it names. The oracles above verify with DuckDB's semantics,
+   whose plans are written differently: a sum of doubles, say (#6056).
+5. `tlp`: ternary logic partitioning against Lean: the rows of a query are
    those where a predicate is TRUE, FALSE and NULL, together.
 
 A query outside the model (the producer or the checker refuses it) is not a
@@ -47,7 +50,8 @@ import os
 import random
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+import warnings
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -74,6 +78,7 @@ from sverify._lean_tables import export, issue_name
 from sverify.contracts import verify
 from sverify.engine import (
     ENGINES,
+    Connection,
     _run_plan,
     connect,
     lift_sql_plan,
@@ -82,8 +87,9 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.engines import Lifted
-from sverify.errors import UnsupportedError
+from sverify.errors import PreconditionError, UnsupportedError
 from sverify.report import Report, _finite
+from sverify.routes import RouteError, UnverifiedRunWarning
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
 
@@ -328,7 +334,55 @@ class Query:
 
 @st.composite
 def source(draw: st.DrawFn) -> tuple[str, Scope]:
-    """A FROM item, aliased `q`, and its columns."""
+    """A FROM item, aliased `q`, and its columns: one time in three with one or two
+    steps between the tables and the query (`step`, #6053)."""
+    src, scope = draw(first_source())
+    for _ in range(draw(st.sampled_from([0, 0, 0, 0, 1, 2]))):
+        src, scope = draw(step(src, scope))
+    return src, scope
+
+
+#: The constants of a step's columns. A sum of these doubles is exact in any order, so the
+#: oracles need no slack for it (`sum_slack` knows the tables' doubles alone).
+CONSTANTS = LITERALS | {
+    DOUBLE: st.sampled_from([f"{x}::DOUBLE" for x in ("0.25", "1.5", "-2.0", "4.0", "NULL")])
+}
+
+
+@st.composite
+def step(draw: st.DrawFn, src: str, scope: Scope) -> tuple[str, Scope]:
+    """`src` with one or two more columns, which hold a constant or a computed value
+    that the next step reads: of the step itself, of a joined row, of the side that a
+    `LEFT JOIN` pads, or of both inputs of a `UNION ALL`. No computed double: its sum
+    would depend on the order, which `sum_slack` can't bound."""
+    first = sum(c.startswith("z") for c in scope)
+    types = draw(st.lists(st.sampled_from([DOUBLE, *CONSTANTS]), min_size=1, max_size=2))
+    new = {f"z{first + i}": ty for i, ty in enumerate(types)}
+    kept, integers = ", ".join(f"q.{c}" for c in scope), [c for c, t in scope.items() if t == INT]
+    how = draw(st.sampled_from(["column", "computed", "union", "joined", "padded"]))
+
+    def columns() -> str:
+        def value(ty: str) -> str:
+            computed = how == "computed" and ty != DOUBLE
+            return draw(expr(scope, ty, 1) if computed else CONSTANTS[ty])
+
+        return ", ".join(f"{value(ty)} AS {c}" for c, ty in new.items())
+
+    out = scope | new
+    if how in ("joined", "padded"):
+        join = f"CROSS JOIN (SELECT {columns()}) AS z"
+        if how == "padded":
+            on = f"q.{draw(st.sampled_from(integers))} = z.one"
+            join = f"LEFT JOIN (SELECT {columns()}, 1 AS one) AS z ON {on}"
+        return f"(SELECT {kept}, {', '.join(f'z.{c}' for c in new)} FROM {src} {join}) AS q", out
+    one = f"SELECT {kept}, {columns()} FROM {src}"
+    both = f" UNION ALL SELECT {kept}, {columns()} FROM {src}" if how == "union" else ""
+    return f"({one}{both}) AS q", out
+
+
+@st.composite
+def first_source(draw: st.DrawFn) -> tuple[str, Scope]:
+    """A FROM item over the tables themselves, aliased `q`, and its columns."""
     kind = draw(st.sampled_from(["t", "t", "u", "w", "join", "chain", "setop"]))
     if kind in ("t", "u", "w"):
         return f"{kind} AS q", dict(TABLES[kind])
@@ -390,10 +444,13 @@ def queries(draw: st.DrawFn) -> Query:
 def _aggregate(draw: st.DrawFn, src: str, scope: Scope, where_sql: str) -> Query:
     keys = draw(st.lists(st.sampled_from(sorted(scope)), max_size=2, unique=True))
     aggs: list[tuple[str, str]] = []
+    # Half of the aggregates over a step read one of its columns.
+    earlier = [c for c in scope if c.startswith("z")]
     for _ in range(draw(st.integers(1, 3))):
-        col = draw(st.sampled_from(sorted(scope)))
+        col = draw(st.sampled_from(earlier if earlier and draw(st.booleans()) else sorted(scope)))
         ty = scope[col]
-        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE, DEC) else [])
+        fns = ["COUNT", "MIN", "MAX"]
+        fns += ["SUM"] * (3 if col in earlier else 1) if ty in (INT, DOUBLE, DEC) else []
         fns += ["AVG"] if ty == INT else []
         fn = draw(st.sampled_from(fns + ["COUNT(*)"]))
         if fn == "COUNT(*)":
@@ -434,7 +491,8 @@ def postconditions(draw: st.DrawFn, out: Scope) -> str:
 @dataclass
 class Finding:
     oracle: str
-    """`rows`, `rows:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
+    """`rows`, `rows:<engine>`, `portable:<engine>`, `types:<engine>`, `types:lift`,
+    `runtime`, `ensures` or `tlp`."""
     sql: str
     tables: dict[str, list[tuple]]
     detail: str
@@ -466,6 +524,15 @@ def named_issue(error: BaseException) -> str | None:
     `RuntimeIssue`'s `issue`, or its base class's where its own is finer)."""
     issues = (c.__dict__.get("issue") for c in type(error).__mro__)
     return next((i for i in issues if i in ISSUE_KINDS), None)
+
+
+def tagged(error: BaseException) -> str | None:
+    """The `sverify:` message of a written check's raise, None for an engine's own
+    error. A typed raise names its issue instead, and stands for its tag."""
+    issue, text = named_issue(error), str(error)
+    if issue:
+        return f"sverify: {tag_of(issue) or issue}: {text}"
+    return text if "sverify:" in text else None
 
 
 def _norm(v: object) -> object:
@@ -575,6 +642,34 @@ def sum_slack(sql: str, tables: Mapping[str, list[tuple]]) -> float:
     return len(terms) * sum(x * 2.0**-53 for x in terms)
 
 
+def average_slack(con: Connection, sql: str) -> dict[int, float]:
+    """How far the output columns that are an `AVG` of integers may be from the exact
+    mean where it is added as doubles, as the portable semantics does: not at all while
+    `n · max |x| ≤ 2⁵³` (D35, amended for #1608), else by the rounding of n terms and of
+    each term's cast. DuckDB counts the terms and finds the largest over the query's own
+    `FROM` and `WHERE`: a step may compute larger integers than the tables hold."""
+    query = sqlglot.parse_one(sql, dialect="duckdb")
+    slack = {}
+    for i, e in enumerate(e.unalias() for e in query.expressions):
+        if not isinstance(e, exp.Avg):
+            continue
+        x = e.this.sql("duckdb")
+        top = f"MAX(ABS(TRY_CAST({x} AS HUGEINT)))"
+        terms = exp.select(
+            f"COUNT({x}) AS n",
+            f"{top}::DOUBLE AS top",
+            f"typeof(ANY_VALUE({x})) LIKE '%INT%' AND COUNT({x}) * {top} > 2::HUGEINT**53 AS wide",
+            dialect="duckdb",
+        )
+        for part in ("from_", "from", "joins", "where"):
+            if query.args.get(part):
+                terms.set(part, query.args[part])
+        [(n, top, wide)] = _arrow_rows(duckdb_sql(con, terms.sql("duckdb")))
+        if wide:
+            slack[i] = (n + 1) * top * 2.0**-53
+    return slack
+
+
 def may_overflow(value: object, sql: str, tables: Mapping[str, list[tuple]]) -> bool:
     """Whether `value` is an infinity or a NaN that a sum may give by leaving the
     double range part-way (duckdb-sum-partial-overflow): the report leaves that
@@ -668,6 +763,15 @@ def report_of(sql: str) -> Report:
     return verify(sql, tables=SCHEMAS, semantics=SEMANTICS, counterexamples=0)
 
 
+@functools.lru_cache(maxsize=256)
+def portable_report(sql: str) -> Report | None:
+    """`report_of` under the default, portable semantics, None where that refuses the query."""
+    try:
+        return verify(sql, tables=SCHEMAS, counterexamples=0)
+    except UnsupportedError:
+        return None
+
+
 def listed_issues(sql: str) -> list[str]:
     """What the report lists for the query: its errors and its assumptions."""
     report = report_of(sql)
@@ -713,11 +817,17 @@ def engine_kinds(error: BaseException) -> frozenset[str]:
     return SPARK_RAISES.get(str(name).split(".", 1)[0], frozenset())
 
 
+def lean_found(plan_with_data: str) -> Iterator[str]:
+    """The issues the checker finds on the data, by `--may-raise`, `--assumed` and
+    `--raises`, each asked only when the one before didn't settle it."""
+    for ask in (lean_may_raise, lean_assumed, lean_raises):
+        if found := ask(plan_with_data):
+            yield found.rsplit(".", 1)[-1]
+
+
 def lean_finds(plan_with_data: str, kinds: frozenset[str]) -> bool:
-    """Whether the checker finds an issue of one of `kinds` on the data, by
-    `--may-raise`, `--assumed` or `--raises`."""
-    found = [ask(plan_with_data) for ask in (lean_may_raise, lean_assumed, lean_raises)]
-    names = {f.rsplit(".", 1)[-1] for f in found if f}
+    """Whether the checker finds an issue of one of `kinds` on the data."""
+    names = lean_found(plan_with_data)
     return any(n in kinds or (n in ISSUE_CONSTRUCTORS and issue_name(n) in kinds) for n in names)
 
 
@@ -730,12 +840,13 @@ def lean_kind(error: LeanRaised) -> frozenset[str]:
 def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     """Whether the data breaks an assumption the report lists, as Lean finds
     it (`lean_assumed`): DuckDB's SQL runs without the written plan's check
-    of it, so its value or its raise there is its own (#2162). False where the
-    writer refuses the plan."""
+    of it, so its value or its raise there is its own (#2162). Where the
+    writer refuses the plan (#2508), Lean reads it as lifted."""
     try:
-        kind = lean_assumed(s.written_with_data(plan))
+        data = s.written_with_data(plan)
     except UnsupportedError:
-        return False
+        data = json.dumps(inline_tables(json.loads(plan), s.tables))
+    kind = lean_assumed(data)
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
@@ -747,10 +858,7 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
     one the checker names is of another kind (ruling 236, amendment B);
     `checked`, the replay's, needs exactly one listed (C1)."""
     kinds, lean = _kinds(message.split("sverify:", 1)[1].strip())
-    return bool(_named(kinds, listed)) and any(
-        (found := ask(plan_with_data)) and found.rsplit(".", 1)[-1] in lean
-        for ask in (lean_may_raise, lean_assumed, lean_raises)
-    )
+    return bool(_named(kinds, listed)) and any(n in lean for n in lean_found(plan_with_data))
 
 
 #: The raises the fuzz's own rules excused, each as its group, engine and SQL, for
@@ -802,17 +910,19 @@ def rows_agree(
     lean: Sequence[tuple],
     got: Sequence[tuple],
     own_sql: bool = False,
+    means: Mapping[int, float] | None = None,
 ) -> bool:
     """Whether an engine's rows are Lean's, the `sum_columns` up to the order it adds
     doubles in (`sum_slack`; ruling 236, amendments D and G). For the engine's
     `own_sql`, which has no written check, they may also overflow part-way
-    (`may_overflow`; amendment F)."""
+    (`may_overflow`; amendment F). A portable run may round the `means` of large
+    integers (`average_slack`)."""
     if adds_doubles(query.sql, lean):
         ADDED.append(query.sql)
     cells = _cells(lean, got, query.ordered)
     if cells is None:
         return False
-    apart = [c for c in cells if not _same(*c[1:])]
+    apart = [(i, a, b) for i, a, b in cells if not _same(a, b, (means or {}).get(i, 0.0))]
     if not apart:
         return True
     sums = sum_columns(query.sql)
@@ -845,14 +955,32 @@ def rows_agree(
     return True
 
 
-def breaks_need(s: Session, sql: str, kinds: frozenset[str]) -> bool:
-    """Whether the input breaks a precondition the report infers against an
-    issue of one of `kinds`, or one that names no issue."""
+def breaks_need(
+    s: Session, report: Report, kinds: frozenset[str] | None = None, table: str | None = None
+) -> bool:
+    """Whether the input breaks a precondition the report infers: against an issue of
+    one of `kinds`, or one that names no issue; on `table`, where given."""
     return any(
         duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
-        for n in report_of(sql).needs
-        if n.issue is None or n.issue.kind in kinds
+        for n in report.needs
+        if (kinds is None or n.issue is None or n.issue.kind in kinds) and table in (None, n.table)
     )
+
+
+def report_explains(s: Session, report: Report, error: Exception) -> bool:
+    """Whether the `report` says that its run may raise `error`: a check of a kind it
+    lists, or a precondition it infers or assumes, which the rows of the table break."""
+    if isinstance(error, PreconditionError):
+        named = error.source is not None
+        return breaks_need(s, report, table=error.source) if named else bool(report.assumed)
+    listed = [str(i) for i in report.issues + report.assumed]
+    message = tagged(error)
+    if message is None:
+        return False
+    text = message.split("sverify:", 1)[1].strip()
+    # A check says a tag (`TAGS`), or the kind itself: "domain error: -inf".
+    kinds = (*_kinds(text)[0], text.split(":", 1)[0], named_issue(error) or "")
+    return bool(_named(kinds, listed))
 
 
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
@@ -861,7 +989,7 @@ def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
     listed = any(i.kind in kinds for i in report_of(sql).errors)
-    return listed or breaks_need(s, sql, kinds)
+    return listed or breaks_need(s, report_of(sql), kinds)
 
 
 def guard_ruled_out(s: Session, sql: str, kinds: frozenset[str]) -> bool:
@@ -869,13 +997,13 @@ def guard_ruled_out(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     rules out: the bound that keeps `k` off -2⁶³ for `k // k` also keeps the
     guard of `k % -1` from raising (ruling 236, amendment E)."""
     ruled_out = frozenset({"overflow", "division by zero"})
-    return "raised by a guard" in kinds and breaks_need(s, sql, ruled_out)
+    return "raised by a guard" in kinds and breaks_need(s, report_of(sql), ruled_out)
 
 
 def check(
     query: Query,
     tables: Mapping[str, list[tuple]],
-    oracles: Sequence[str] = ("rows", "engines", "runtime", "tlp"),
+    oracles: Sequence[str] = ("rows", "engines", "portable", "runtime", "tlp"),
     refusals: bool = False,
     engines: Sequence[str] = ENGINES,
 ) -> list[Finding]:
@@ -952,12 +1080,8 @@ def check(
                 continue
             except Exception as e:  # noqa: BLE001 - recorded
                 # The written plan's own check of a reported assumption: the
-                # report lists it and Lean finds it on this data (#2162). An
-                # engine's typed raise names its issue (`RuntimeIssue.issue`),
-                # and stands for its tag.
-                issue = named_issue(e)
-                message = f"sverify: {tag_of(issue) or issue}: {e}" if issue else str(e)
-                if "sverify:" in message:
+                # report lists it and Lean finds it on this data (#2162).
+                if message := tagged(e):
                     listed, data = listed_issues(query.sql), s.written_with_data(plan)
                     if checked(message, listed, data):
                         continue
@@ -986,6 +1110,21 @@ def check(
             types = _types(report._declared_widths(out).schema)
             if not _same_types(types, declared):
                 found(f"types:{engine}", f"Report.output: {declared}\n{engine}: {types}")
+    if "portable" in oracles and df_error is None and (report := portable_report(query.sql)):
+        means = average_slack(s.con, query.sql)
+        for engine in engines:
+            try:
+                with warnings.catch_warnings(action="ignore", category=UnverifiedRunWarning):
+                    got = _arrow_rows(report.run(s.con, engine, unverified=True))
+            except (UnsupportedError, RouteError):
+                continue
+            except Exception as e:  # noqa: BLE001 - recorded
+                # The portable semantics raises where the engines differ, and its report says so.
+                if not report_explains(s, report, e):
+                    found(f"portable:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
+                continue
+            if not rows_agree(engine, query, s.tables, lean, got, means=means):
+                found(f"portable:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
     if "tlp" in oracles and query.base and query.tlp_pred:
         p = query.tlp_pred
         parts = [

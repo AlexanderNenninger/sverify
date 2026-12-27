@@ -14,3 +14,4 @@ builds it alone (`lake build Sverify.Snowflake.Axioms`), as the root does
 #print axioms Substrait.Snowflake.int_sum_exact
 #print axioms Substrait.Snowflake.int_avg_mod
 #print axioms Substrait.Snowflake.null_order
+#print axioms Substrait.Snowflake.canon_key
