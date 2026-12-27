@@ -744,6 +744,10 @@ def _root_.Substrait.Expr.isDouble (ks : Thunk (List Kind)) (cols : List Nat) : 
   | .field i => cols[i]? == some 64
   | .un .widen _ => true
   | .un (.listElement _) a | .un (.structField _) a => a.bits ks cols == listOf 64
+  | .un .fneg a | .un (.froundTo _) a => a.isDouble ks cols
+  -- One `DOUBLE` makes the arithmetic one.
+  | .bin .fadd a b | .bin .fsub a b | .bin .fmul a b | .bin .fdiv a b =>
+    a.isDouble ks cols || b.isDouble ks cols
   | .ifThen _ t e =>
     (t.isDouble ks cols || t matches .lit _) && (e.isDouble ks cols || e matches .lit _) &&
       !(t matches .lit _ && e matches .lit _)
@@ -1056,8 +1060,9 @@ partial def branchBits (j : Json) : Nat :=
     [cons half (cons (.field 0) empty), cons (.field 0) (cons half empty),
         cons (.field 0) (.lit (.list [.float 0]))].all (fun e =>
       (at0 e).isDouble (.pure [.float]) [64] && (at0 e).bits (.pure [.float]) [32] == element) &&
-    -- Arithmetic in a lambda's body may be a `FLOAT`'s.
-    (at0 (.hof .transform a (.bin .fadd (.field 0) (.field 0)))).bits (.pure [l]) [listOf 64] == element
+    -- A lambda's body computes a `DOUBLE` where the elements are.
+    [(64, 64), (32, element)].all fun (w, out) =>
+      (at0 (.hof .transform a (.bin .fmul (.field 0) half))).bits (.pure [l]) [listOf w] == out
 
 -- A list or struct column has the width of the doubles in it, if they have one (#5859).
 #guard
@@ -1078,7 +1083,8 @@ partial def branchBits (j : Json) : Nat :=
   let double (e : Expr) (w : Nat := 64) := e.isDouble (.pure [.float]) [w]
   double a && !double a 32 && !double a untracked && !double l &&
     double (.bin .greatest a l) && !double (.bin .greatest l l) &&
-    double (.ifThen a l a) && !double (.ifThen a l l)
+    double (.ifThen a l a) && !double (.ifThen a l l) &&
+    double (.bin .fmul a l) && !double (.bin .fmul a l) 32 && !double (.bin .fmul l l)
 
 /-- The functions that return one of their operands. The integer path computes them on
 decimals of one scale, keeping their type (`COALESCE(a, b)`). -/

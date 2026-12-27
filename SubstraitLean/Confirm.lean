@@ -106,7 +106,8 @@ their plans declare (#6088). Compared are the parser's own entries
 as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
 struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). -/
 def typeConflict (T P : Plan) : Option String :=
-  let types := fun (s : Json) => (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
+  let types := fun (s : Json) =>
+    (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
   let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
   if P.tables.any fun (t, _, _) => isInternalKey t &&
       match T.tables.lookup t, P.tables.lookup t with

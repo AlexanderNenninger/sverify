@@ -17,7 +17,7 @@ import pytest
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
 from sverify._plan_read import objects
-from sverify.engine import connect, written_plan
+from sverify.engine import written_plan
 from sverify.errors import UnsupportedError
 from sverify.io import DeltaSink, StaticSource
 
@@ -218,6 +218,7 @@ DOUBLES = {
     "a nested list's, unnested": lambda t: t.unnest("mm").select(v=ibis._.mm[0]),
     "a filtered list's": lambda t: t.select(v=t.m.filter(lambda x: x > 0)[0]),
     "a mapped list's": lambda t: t.select(v=t.mm.map(lambda x: x[0])[0]),
+    "computed in a mapped list": lambda t: t.select(v=t.m.map(lambda x: x * 1.5)[0]),
     "a concatenated list's": lambda t: t.select(v=(t.m + t.m)[0]),
     "a flattened list's": lambda t: t.select(v=t.mm.flatten()[0]),
     "lists collected": lambda t: t.group_by("k").agg(l=t.m.collect()).select(v=ibis._.l[0][0]),
@@ -291,12 +292,10 @@ def elements() -> pa.Table:
     ],
 )
 def test_an_element_of_a_double_list_beside_a_float_gives_the_rows(name: str, engine: str):
-    data = elements()
-    con = connect(engine)
-    con.put("t", data)
-    query = DOUBLES[name](ibis.table(data.schema, name="t"))
-    report = sv.verify(query.select(r=query.v.round(2)), on_inferred="ignore")
-    assert sorted(report.run(con, engine)["r"].to_pylist()) == [0.12, 2.67]
+    source = StaticSource(elements(), name="t")
+    node = source.pipe(lambda t: DOUBLES[name](t).select(r=ibis._.v.round(2)))
+    node.refresh(engine=engine)
+    assert sorted(node.to_arrow()["r"].to_pylist()) == [0.12, 2.67]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
