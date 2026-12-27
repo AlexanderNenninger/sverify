@@ -19,7 +19,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify.contracts import discharge
-from sverify.errors import PreconditionError, UnsupportedError
+from sverify.errors import ConditionError, PreconditionError, UnsupportedError
 
 T = ibis.table({"x": "int64"}, name="t")
 U = ibis.table({"k": "int64"}, name="u")
@@ -221,3 +221,54 @@ def test_a_check_that_cannot_be_written_refuses_before_the_run():
     with pytest.raises(UnsupportedError, match="can't be written: this decimal") as refused:
         unwritten.check_inputs(con)
     assert refused.value.hint
+
+
+#: The types of a column beside `b` that the proof's table lacks, or has with another type.
+BESIDE = [
+    "struct<f: int32>",
+    "json",
+    "map<string, int32>",
+    "binary",
+    "timestamp",
+    "uint32",
+    "int32",
+]
+
+
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("sql", [False, True], ids=["ibis", "sql"])
+def test_a_condition_on_the_table_itself_is_read_whatever_columns_are_unread(beside, sql):
+    """`t.b > 0` was refused where the proof's table differs from `t` (#6214)."""
+    t = ibis.table({"r": beside, "a": "int32", "b": "int32"}, name="t")
+    query = "SELECT a FROM t" if sql else t.select("a")
+    tables = {"t": t} if sql else None
+    report = sv.verify(query, tables=tables, requires={"t": [t.b > t.a]}, counterexamples=0)
+    assert report.verdict == "proved", report
+
+
+def test_a_condition_on_the_table_itself_is_checked_on_the_data():
+    t = ibis.table({"at": "timestamp", "b": "int32"}, name="t")
+    report = sv.verify(t.select("b"), requires={"t": [t.b > 0]}, counterexamples=0)
+    con = sv.connect()
+    rows = pa.table({"at": pa.nulls(1, pa.timestamp("us")), "b": pa.array([5], pa.int32())})
+    con.put("t", rows)
+    assert report.run(con).to_pylist() == [{"b": 5}]
+    con.put("t", rows.set_column(1, "b", pa.array([-5], pa.int32())))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        report.run(con)
+
+
+def test_a_condition_on_a_connections_table_is_read():
+    pytest.importorskip("ibis.backends.duckdb")
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t AS SELECT 5::INTEGER AS b")
+    t = con.table("t")
+    assert sv.verify(t.select("b"), requires={"t": [t.b > 0]}).verdict == "proved"
+
+
+def test_a_condition_on_another_table_is_refused():
+    t, u = (ibis.table({"b": "int32", "r": "struct<f: int32>"}, name=n) for n in "tu")
+    other = ibis.table({"b": "int64"}, name="t")
+    for b in (u.b, other.b):
+        with pytest.raises(ConditionError, match="belong to another relation"):
+            sv.verify(t.select("b"), requires={"t": [b > 0]})

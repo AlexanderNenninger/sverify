@@ -1861,15 +1861,15 @@ def show_duration(d: timedelta) -> str:
 
 @dataclass(frozen=True, eq=False)
 class Frozen:
-    """A function or positional condition as `verify` read it (#4325,
-    #4641): its value over the table's full declared schema. A later check of
+    """A condition that a table is needed to read, as `verify` read it (#4325,
+    #4641, #6214): its value over the table's full declared schema. A later check of
     a report states the condition that was proved, whatever the function
     would read by then (state it captured, a module it reads), and names
     columns, never positions, so no pruning moves what it reads. Its label is
     the condition's."""
 
-    fn: Callable[[ir.Table], Any]
-    """The function as `requires` gave it."""
+    fn: Condition
+    """The condition as `requires` gave it."""
     expr: ir.BooleanValue
     """Its value over `rel`."""
     rel: ops.Relation
@@ -1884,16 +1884,24 @@ class Frozen:
 
 def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function of the user's (`_reads_state`) or reads a column by its position
-    (`_by_position`), and an `sv.approx` of one with the function frozen, so
-    a later check reads what `verify` proved; any other condition as it is.
+    function of the user's (`_reads_state`), reads a column by its position
+    (`_by_position`) or is written on the table itself (`t.b > 0`), and an
+    `sv.approx` of one with the function frozen, so a later check reads what
+    `verify` proved; any other condition as it is. The proof's table is
+    another than the declared one: without the columns no plan reads, and with
+    the types Arrow gives back (#6214).
     `schema` is the table's full declared one: bound before pruning, `_[2]`
     names the column it means (#4641, F1). A function that raises over the
     schema stays as it is: verify reports it."""
     if isinstance(cond, Approx):
         inner = freeze(cond.cond, schema, name)
         return cond if inner is cond.cond else replace(cond, cond=inner)
-    if schema is None or not (_reads_state(cond) or _by_position(cond, schema)):
+    if schema is None:
+        return cond
+    if isinstance(cond, ir.BooleanValue):
+        own = _own_table(cond, schema, name)
+        return cond if own is None else Frozen(cond, cond, own)
+    if not (_reads_state(cond) or _by_position(cond, schema)):
         return cond
     rel = ibis.table(schema, name=name)
     try:
@@ -1903,6 +1911,15 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _own_table(cond: ir.Value, schema: ibis.Schema, name: str) -> ops.Relation | None:
+    """The one table `cond` reads, unbound or of a connection, where it is the table `name` of
+    `schema`; None where `cond` reads another, or several."""
+    match list(set(cond.op().find(ops.Relation))):  # pyrefly: ignore[missing-attribute]
+        case [ops.UnboundTable() | ops.DatabaseTable() as rel]:
+            return rel if (rel.name, rel.schema) == (name, schema) else None
+    return None
 
 
 def _by_position(cond: Any, schema: ibis.Schema) -> bool:

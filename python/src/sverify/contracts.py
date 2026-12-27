@@ -1113,11 +1113,14 @@ def verify(
         for d in expand_keys([c])
         if not isinstance(d, _observation.Lenses)
     ]
-    if not isinstance(transform, str):
-        # A function is read once, here, over its table's schema: the proof
-        # and every later check state that value (#4325).
-        leaves = leaf_tables(transform)
-        by_input = {t: [freeze(c, leaves.get(t), t) for c in cs] for t, cs in by_input.items()}
+    # A function is read once, here, over its table's schema: the proof
+    # and every later check state that value (#4325).
+    declared = (
+        {t: input_schema(s) for t, s in (tables or {}).items()}
+        if isinstance(transform, str)
+        else leaf_tables(transform)
+    )
+    by_input = {t: [freeze(c, declared.get(t), t) for c in cs] for t, cs in by_input.items()}
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
