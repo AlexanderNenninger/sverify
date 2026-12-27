@@ -36,6 +36,7 @@ from hypothesis import strategies as st
 
 from _events import (
     FIXED,
+    HELD,
     OPEN,
     SAVED,
     SETTINGS,
@@ -122,6 +123,7 @@ def play_in(name: str, script) -> Timeline:
     finally:
         shutil.rmtree(root, ignore_errors=True)
         SAVED.clear()
+        HELD.clear()
     return world
 
 
