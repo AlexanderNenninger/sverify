@@ -32,7 +32,7 @@ from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
 from sverify.engines.plan import RANGE_GUARD
 
-__all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
+__all__ = ["ASSUMES", "PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
 VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
@@ -65,8 +65,8 @@ def checker() -> Path | None:
 
 #: The session parameters a routed run checks. The SQL sverify writes reads
 #: date and timestamp literals in the default input formats and quotes every
-#: identifier; every sort key states its NULL placement, so
-#: `DEFAULT_NULL_ORDERING` only warns.
+#: identifier. It leaves neither the NULL placement of a sort key nor the kind of a
+#: timestamp open, but the SQL the front-end reads may (`ASSUMES`).
 SETTINGS: tuple[Setting, ...] = (
     Setting(
         "DATE_INPUT_FORMAT",
@@ -95,10 +95,14 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(
         "DEFAULT_NULL_ORDERING",
         ("last",),
-        "warn",
-        affects=(
-            "the NULL placement of a key that states none, which the written SQL never leaves open"
-        ),
+        "refuse",
+        affects="where NULLs sort in Snowflake SQL that doesn't say",
+    ),
+    Setting(
+        "TIMESTAMP_TYPE_MAPPING",
+        ("timestamp_ntz",),
+        "refuse",
+        affects="which type TIMESTAMP is in Snowflake SQL",
     ),
     # Not a parameter: `engine.enabled_bundles` reads it. An account may have any
     # of `BUNDLES` disabled, or part of a release already.
@@ -189,14 +193,20 @@ def _restore(setting: Setting) -> str:
     return f"ALTER SESSION SET {setting.name} = {value}"
 
 
-#: The parameters the front-end assumes (`sverify_snowflake.sql`), at their defaults. No
-#: session shows a collation: a database, a schema, a table or a column may have one, and
-#: with it text compares otherwise.
-ASSUMES = (
-    f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
-    "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, no collation on the columns read "
-    "(DEFAULT_DDL_COLLATION unset)"
+#: The parameters whose values Snowflake SQL is read under.
+_READ = (
+    "DATE_INPUT_FORMAT",
+    "QUOTED_IDENTIFIERS_IGNORE_CASE",
+    "DEFAULT_NULL_ORDERING",
+    "TIMESTAMP_TYPE_MAPPING",
+)
+
+#: What the front-end assumes (`sverify_snowflake.sql`): `_READ` as `SETTINGS` expects
+#: them, which a run on a session checks. No session shows a collation: a database, a
+#: schema, a table or a column may have one, and with it text compares otherwise.
+ASSUMES = f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under " + ", ".join(
+    [f"{s.name}={str(s.expected[0]).upper()}" for s in SETTINGS if s.name in _READ]
+    + ["no collation on the columns read (DEFAULT_DDL_COLLATION unset)"]
 )
 
 
@@ -273,8 +283,7 @@ def _lift(query: str, schemas: Any, semantics: str) -> Any:
     return lift_snowflake(query, schemas, semantics)
 
 
-#: Snowflake's SQL front-end. `PROFILE` doesn't name it yet, so no dialect, command or
-#: dbt project reads Snowflake SQL through it (#3262).
+#: Snowflake's SQL front-end (`sverify_snowflake.sql`), which needs no connection.
 FRONT_END = SQLFrontEnd("snowflake", _lift, assumes=ASSUMES, types=SnowflakeColumn)
 
 
@@ -334,12 +343,11 @@ COVERAGE = (
 )
 
 
-#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
-#: and its runner. Snowflake keeps no pipeline state, so it names no store and
-#: a refresh on it is refused by name. `to_sql` reads `context_native` from the dialect, which
-#: leaves it empty: a plan that reads the context is refused there (ruling
-#: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
-#: M5).
+#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`), its
+#: SQL front-end (`FRONT_END`) and its runner. Snowflake keeps no pipeline state, so it
+#: names no store and a refresh on it is refused by name. `to_sql` reads `context_native`
+#: from the dialect, which leaves it empty: a plan that reads the context is refused there
+#: (ruling 395), as Snowflake's functions are not stated never to be NULL (ruling 391, M5).
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
@@ -356,6 +364,7 @@ PROFILE = EnginePlugin(
         context_fact="sf-ev-009",
     ),
     dialect=_dialect,
+    sql=FRONT_END,
     runner=RUNNER,
     refuses={
         "sverify_raise": (

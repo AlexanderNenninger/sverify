@@ -337,7 +337,6 @@ def engine_sql(case, engine: str, dialect, read: str) -> str | None:
 
 
 @needs_snowflake
-@pytest.mark.backend("snowflake")
 @pytest.mark.parametrize("case", VERIFIED, ids=lambda c: c.label)
 def test_snowflake_sql(case):
     engine_sql(case, "snowflake", SNOWFLAKE, "snowflake")

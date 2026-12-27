@@ -65,7 +65,9 @@ permissions:
 # open pull requests would take. The pull request runs `static`, `checker`,
 # `lean` and `float-bounds` on their inputs, `test (core)` and
 # `test (duckdb)` always, and the `test` matrix's other engines unless every
-# file it changes is one they cannot read. The jobs that rarely fail where
+# file it changes is one they cannot read. `test (snowflake)` runs on
+# the SQL writer, the lift, Snowflake's package and Lean, with that package's checker
+# (`.github/actions/snowflake-checker`, built only when a Lean input changed). The jobs that rarely fail where
 # `test` passes run on a pull request only when it changes their own inputs
 # (`Reads(..., batch=True)` in `JOBS`), the dependencies (`uv.lock`) or CI:
 # `duckdb-replay` on the lift and its tools and ledgers, `polars-replay` on
@@ -369,7 +371,11 @@ jobs:
     steps:
       - *checkout
       - *merge
-      - uses: ./.github/actions/checker
+      # Snowflake's package has a checker of its own, sverify's with one entry added.
+      - if: matrix.backends != 'snowflake'
+        uses: ./.github/actions/checker
+      - if: matrix.backends == 'snowflake'
+        uses: ./.github/actions/snowflake-checker
       - uses: ./.github/actions/setup-uv
       # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
       # its unauthenticated download with a 403 on 26 December (job 160450932559).
@@ -381,6 +387,9 @@ jobs:
       - env:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
+          # The tests that write Snowflake SQL skip without the package and its
+          # checker; here a missing one fails the run (tests/_snowflake.py).
+          SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}
           # Each xdist worker's Spark JVM gets a 2 GB heap, Spark's default
           # being 1 GB: parsing the nested CASE SQL of an exact sum's limb state
           # takes most of 1 GB by itself, and failed there with
@@ -706,12 +715,12 @@ jobs:
         run: |
           uv venv --python 3.12 .no-engine
           export VIRTUAL_ENV="$PWD/.no-engine"
-          uv pip install -e python -e engines/duckdb pandas # pandas: a coverage case
+          uv pip install -e python pandas # pandas: a coverage case
           export PYTHONPATH="$PWD/python/tools" # the coverage cases
           reports() { "$VIRTUAL_ENV/bin/python" python/scripts/ci/engine_free_reports.py "$@"; }
-          reports write full.json --engines duckdb
-          uv pip uninstall sverify-duckdb
           reports write free.json --engines none
+          uv pip install -e engines/duckdb
+          reports write full.json --engines duckdb
           reports compare free.json full.json
 
   # DuckDB's replay (#242): DuckDB runs the SQL, Lean evaluates the lift's plan, on

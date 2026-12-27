@@ -1003,8 +1003,8 @@ jobs:
           stay here for $KEEP_DAYS days, so a pinned wheel URL works that long. They are not on PyPI.
 
           \`\`\`bash
-          uv add "sverify>=${VERSION%%.dev*}.dev0" --find-links $page
-          pip install --pre sverify --find-links $page
+          uv add "sverify[duckdb]>=${VERSION%%.dev*}.dev0" --find-links $page
+          pip install --pre "sverify[duckdb]" --find-links $page
           \`\`\`
 
           uv does not record the page, so add it to your \`pyproject.toml\`, and run

@@ -191,7 +191,7 @@ CI splits the `core` and the `spark` tests three ways each
 [`python/tests/shards.json`](../python/tests/shards.json),
 [`spark_shards.json`](../python/tests/spark_shards.json)
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
-assign each test of at least 0.05 s, and each replayed file, to a shard,
+assign each test of at least 0.2 s, and each replayed file, to a shard,
 longest first to the least loaded, from durations a CI run recorded
 (`SVERIFY_TEST_TIMINGS`, `SVERIFY_SLT_TIMINGS`); anything they don't list
 keeps the old rule, a hash of the node id or every `n`th file. When the

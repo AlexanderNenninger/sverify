@@ -1,6 +1,11 @@
 """CI's shards, balanced by recorded durations (`sverify_dev.shard_durations`)."""
 
 import json
+import os
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -46,3 +51,23 @@ def test_the_committed_tables_split_the_way_ci_does():
     assert tests["n"] == ways["core"] and set(tests["shard"].values()) == {1, 2, 3}
     assert spark["n"] == ways["spark"] and set(spark["shard"].values()) == {1, 2, 3}
     assert files["n"] == 2 and set(files["shard"].values()) == {1, 2}
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_each_test_phase_is_timed_once(tmp_path, workers):
+    """Under xdist the controller repeats each worker's report (#6137)."""
+    pytest.importorskip("xdist")
+    (tmp_path / "conftest.py").write_text("from _suite import pytest_runtest_logreport\n")
+    (tmp_path / "test_two.py").write_text("def test_a(): pass\n\n\ndef test_b(): pass\n")
+    timings = tmp_path / "timings.jsonl"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env |= {
+        "PYTHONPATH": os.pathsep.join([str(Path(__file__).parent), *sys.path]),
+        "SVERIFY_TEST_TIMINGS": str(timings),
+    }
+    run = [sys.executable, "-m", "pytest", "-q", "-n", str(workers), str(tmp_path)]
+    done = subprocess.run(run, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = [json.loads(line)["test"] for line in timings.read_text().splitlines()]
+    # setup, call and teardown
+    assert Counter(lines) == {"test_two.py::test_a": 3, "test_two.py::test_b": 3}

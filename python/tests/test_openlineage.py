@@ -5,6 +5,7 @@ back, where only a facet sverify proves again becomes `requires`."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import textwrap
@@ -985,9 +986,19 @@ def test_a_dbt_duckdb_runs_models_and_tests_are_queries_and_prove():
 @needs_repo
 def test_a_dialect_sverify_does_not_lift_is_refused_by_name():
     (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
+    with pytest.raises(UnsupportedError, match="'bigquery' SQL; sverify lifts"):
+        sv.verify(dataclasses.replace(query, dialect="bigquery"))
+
+
+@needs_repo
+def test_a_snowflake_query_of_an_event_is_refused_by_name():
+    """With sverify-snowflake installed too, whose front-end reads the dialect elsewhere: a
+    facet may leave out a `NUMBER`'s scale (#3262)."""
+    (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
     assert query.dialect == "snowflake"
-    with pytest.raises(UnsupportedError, match="'snowflake' SQL; sverify lifts"):
+    with pytest.raises(UnsupportedError, match=r"'snowflake' SQL.* \(#3262\); sverify lifts") as e:
         sv.verify(query)
+    assert "'snowflake'" not in str(e.value).partition("sverify lifts")[2]
 
 
 @needs_repo

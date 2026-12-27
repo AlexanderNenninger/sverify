@@ -6,6 +6,7 @@ import Sverify.Core.Kinds
 import Sverify.Core.NoDouble
 import Sverify.Frontend.Guard
 import Sverify.Frontend.GuardedColumns
+import Sverify.Frontend.NullForm
 
 /-!
 # Parsing Substrait JSON plans
@@ -485,9 +486,16 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
       let ks := r.kinds tables
       m.map (ks.getD · .other)
   | .cross a b | .join a b _ _ => a.kinds tables ++ b.kinds tables
+  -- A column of NULLs in one input says nothing of the other's kind.
   | .unionAll a b =>
-      let ks := b.kinds tables
-      (a.kinds tables).zipIdx.map fun (k, i) => widerKind k (ks.getD i .other)
+      let (ka, kb) := (a.kinds tables, b.kinds tables)
+      if ka == kb then ka else
+        let (na, nb) := (a.nullCols (tablesCatalog tables), b.nullCols (tablesCatalog tables))
+        ka.zipIdx.map fun (k, i) =>
+          let k' := kb.getD i .other
+          if k == .int && nullIn na i && k' != .other then k'
+          else if k' == .int && nullIn nb i && k != .other then k
+          else widerKind k k'
   | .window r _ _ fns =>
       let ks := r.kinds tables
       ks ++ fns.map (WinFn.kind ks)
@@ -499,6 +507,19 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
   | .aggregate r gs ms =>
       let ks := r.kinds tables
       gs.map (·.kind ks) ++ ms.map (·.kind ks)
+
+/-- `Rel.kinds` as an expression over `r` reads them: a column of nothing but NULLs has no
+kind, as the `NULL` itself has none (ruling 556). -/
+def _root_.Substrait.Rel.readKinds (tables : Tables) (r : Rel) : List Kind :=
+  dropNullKinds (r.kinds tables) (r.nullCols (tablesCatalog tables))
+
+/-- What `parse` reads over the columns of `rs`, whose kinds it is given. Where it refuses them,
+a column of nothing but NULLs is read as the `NULL` (`Rel.readKinds`): it is no mix of types
+beside a value of any other (ruling 564). -/
+def readOver {α : Type} (tables : Tables) (rs : List Rel) (parse : List Kind → J α) : J α :=
+  match parse (rs.flatMap (·.kinds tables)) with
+  | .ok a => .ok a
+  | .error _ => parse (rs.flatMap (·.readKinds tables))
 
 /-! ## Constants
 
@@ -755,36 +776,38 @@ def _root_.Substrait.WinFn.bits (eb : ColBits) (floats : Bool) (ks : Thunk (List
   | _ => 64
 
 /-- The widths of a relation's columns, `floats` as in `Measure.bits`. The kinds are computed
-only where a function that returns an argument's value asks for them. -/
-def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
+only where a function that returns an argument's value asks for them. `schema` gives a table's
+schema by its name, and that of `VALUES` by its key and column count (0 for a table). -/
+def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
+    (schema : String → Nat → Option Json) (kinds : Rel → List Kind)
     (proj : Thunk (List Kind) → List Nat → List Expr → List Nat) : Rel → List Nat
-  | .read t => match tables.lookup t with
-    | some (_, s) => schemaBits floats s
+  | .read t => match schema t 0 with
+    | some s => schemaBits floats s
     | none => []
-  | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaBits floats s
+  | .values n rows => match schema (valuesKey n rows) n with
+    | some s => schemaBits floats s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats tables proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema kinds proj
   | .project r es =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ proj (.mk fun _ => r.kinds tables) bs es
+      let bs := r.bitsBy eb floats schema kinds proj
+      bs ++ proj (.mk fun _ => kinds r) bs es
   | .emit r m =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
       m.map (bs.getD · 64)
   | .cross a b | .join a b _ _ =>
-      a.bitsBy eb floats tables proj ++ b.bitsBy eb floats tables proj
-  | .unionAll a _ => a.bitsBy eb floats tables proj
+      a.bitsBy eb floats schema kinds proj ++ b.bitsBy eb floats schema kinds proj
+  | .unionAll a _ => a.bitsBy eb floats schema kinds proj
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => r.kinds tables) bs)
-  | .semi a _ _ _ => a.bitsBy eb floats tables proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
+      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => kinds r) bs)
+  | .semi a _ _ _ => a.bitsBy eb floats schema kinds proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb floats schema kinds proj
   | .unnest r c =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema kinds proj
       bs.set c (if floats then elementOf (bs.getD c 64) else 64)
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb floats tables proj
-      let ks : Thunk (List Kind) := .mk fun _ => r.kinds tables
+      let bs := r.bitsBy eb floats schema kinds proj
+      let ks : Thunk (List Kind) := .mk fun _ => kinds r
       gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
@@ -812,9 +835,14 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
     | some n => if holdsDouble ks.get e then eb ks bs e else n
     | none => eb ks bs e
 
+/-- A table's schema, for `Rel.bitsBy`. -/
+def Tables.schema? (tables : Tables) (t : String) (_ : Nat) : Option Json :=
+  (tables.lookup t).map (·.2)
+
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits true tables (declaredProjectBits tables Expr.colBits)
+  r.bitsBy Expr.colBits true tables.schema? (·.kinds tables)
+    (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
@@ -831,7 +859,7 @@ plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, 
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
 551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables
+  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (·.kinds tables)
     (declaredProjectBits tables fun _ => Expr.outBits)
 
 /-- Does the expression read a column of the row, past `k` lambda
@@ -1213,6 +1241,45 @@ def _root_.Substrait.Kind.timeName : Kind → String
 /-- The refusal of `what` for a value of the strict timestamp kind `k`. -/
 def strictRefusal (k : Kind) (what : String) : String :=
   if k matches .timeNs | .timeTzNs then nanosRefusal what else instantRefusal what
+
+/-- How a message names a kind. -/
+partial def _root_.Substrait.Kind.label : Kind → String
+  | .int => "an integer" | .float => "a double" | .str => "text" | .bool => "a boolean"
+  | .date => "a date" | .tod => "a time of day" | .time => "a timestamp"
+  | .dec p s => s!"DECIMAL({p}, {s})"
+  | .list k => s!"a list of ({k.label})"
+  | .struct ks => s!"a struct of ({", ".intercalate (ks.map fun k => k.label)})"
+  | .opaque => "a type that is only carried"
+  | .other => "a NULL"
+  | k => k.timeName
+
+/-- The cast that gives values of kinds `a` and `b` one type: of two decimals the one that holds
+both. -/
+def _root_.Substrait.Kind.castHint (a b : Kind) : String :=
+  match a, b with
+  | .dec p s, .dec p' s' =>
+    s!"cast each to {(Kind.dec (min 38 (max (p - s) (p' - s') + max s s')) (max s s')).label}"
+  | _, _ => "cast one to the other's type"
+
+/-- **Values that meet have one kind** (ruling 564, #5715): the branches of a `CASE`, the
+operands of `COALESCE`, `GREATEST` and `LEAST`, a column of a set operation, a list and an
+element. A column of the model holds one kind, and decimals of one scale, so `what` over
+others is refused. A `NULL` has no kind; beside an instant or nanoseconds, which `KT.join`
+would turn into `.other`, it is refused too (#1725). -/
+def oneKind (what : String) (ks : List Kind) : J Unit := do
+  if let some s := ks.find? Kind.isStrictTime then
+    if let some k := ks.find? (· != s) then
+      throw (strictRefusal s s!"{what} of {s.timeName} and {k.label}")
+  if let some (k, k') := ks.findSome? fun k =>
+      (ks.find? fun k' => !Kind.comparable k k').map (k, ·) then
+    throw s!"{what} of {k.label} and {k'.label}: values that meet have one type, so {k.castHint k'}"
+
+#guard letI := Boxes.Ambient.none; (oneKind "CASE" [.dec 9 2, .other, .dec 18 2]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.dec 9 2, .dec 12 3]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.other, .str, .int]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "UNION" [.list (.dec 9 2), .list (.dec 12 3)]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.timeTz, .other]).toBool
+#guard letI := Boxes.Ambient.none; (Kind.dec 9 2).castHint (.dec 12 5) == "cast each to DECIMAL(12, 5)"
 
 def parseConstLiteral (j : Json) : J Const := do
   if intTags.any (fun (k, _) => (field? j k).isSome) &&
@@ -2271,6 +2338,17 @@ where
       d.setObjVal! "structField" (sf.setObjVal! "field" (Lean.toJson (f + 1)))
     | .error _ => d
 
+/-- `oneKind` for the calls whose arguments meet in one value or one list. -/
+def meet (cols : List Kind) (name : String) (args : List Expr) : J Unit :=
+  let ks := args.map (·.kind cols)
+  match name, ks with
+  | "coalesce", _ => oneKind name ks
+  | "greatest", _ | "least", _ | "greatest_skip_null", _ | "least_skip_null", _
+  | "list_concat", _ => oneKind name (ks.filter (· != .other))
+  | "list_prepend", [k, l] | "list_contains", [l, k] | "list_position", [l, k] =>
+    oneKind name [l, .list k]
+  | _, _ => pure ()
+
 /-- Parse an expression over input columns of kinds `cols`. -/
 partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (j : Json) :
     J Expr := do
@@ -2409,11 +2487,6 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
           throw (strictRefusal s s!"{name}: compares {s.timeName} with another kind")
       if let k :: rest := ks then
         if rest.any (· != k) then throw s!"{name}: compares a {repr k} with another kind of time"
-      -- `COALESCE` of an instant and another kind is the same mix.
-      let ksAll := (argJs.zip parsed).map fun (j, e) => argKind cols j e
-      if let some s := ksAll.find? Kind.isStrictTime then
-        if baseName name == "coalesce" && ksAll.any (· != s) then
-          throw (strictRefusal s s!"COALESCE of {s.timeName} and another kind")
     let onFloats :=
       (argJs.zip parsed).any (fun (j, e) => e.kind cols == .float || doubleJ fns j) ||
       typeKind ((field? f "outputType").getD .null) == .float
@@ -2421,6 +2494,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- Substrait's `greatest`/`least` are `NULL` if any argument is; DataFusion
     -- writes its `NULL`-skipping ones untyped (`mkCall`).
     if ["greatest", "least"].contains (baseName name) && !(sigTokens name).isEmpty then
+      meet cols (baseName name) parsed
       let call ← mkCall (baseName name) parsed
       return parsed.foldr (fun a acc => .ifThen (.un .isNull a) (.lit .null) acc) call
     if (comparisonFns ++ ["like", "starts_with", "ends_with"]).contains (baseName name) &&
@@ -2515,6 +2589,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if (hasFloat || floatCall) && !keepInt k then
         if let some (.int i) ← constOf? fns j then return Expr.lit (.float (FloatCode.ofInt i))
       return e
+    meet cols (baseName name) args
     -- Arithmetic on `FLOAT`s rounds to 32 bits, which is not modelled
     -- (#208); on their conversion to `DOUBLE` it is exact.
     if floatCall then
@@ -2602,11 +2677,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let rest' := rest.foldr (fun (c, x) acc => .ifThen c x acc) els
       -- A boolean `CASE` may become `AND`/`OR`: every branch is evaluated.
       let thens := els :: clauses.map (·.2)
-      -- An instant keeps its kind or the plan is refused (#1725): a NULL branch, a
-      -- literal and `NULLIF` have another kind, which `KT.join` turns into `.other`.
-      if let some s := (thens.map (·.kind cols)).find? Kind.isStrictTime then
-        if !thens.all (·.kind cols == s) then
-          throw (strictRefusal s s!"a CASE with {s.timeName} and a branch of another kind (a NULL, a literal or NULLIF)")
+      oneKind "a CASE" (clauses.map (·.2.kind cols) ++ [els.kind cols])
       if thens.any (·.kind cols == .bool) then
         return .ifThen (eagerly c (thens ++ rest.map (·.1))) x rest'
       return .ifThen c x rest'
@@ -2751,11 +2822,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if v.kind cols == .float then
         if let some (.int i) ← constOf? fns o then return Expr.lit (.float (FloatCode.ofInt i))
       parseExpr fns cols bits o
-    -- An instant against another kind (a naive timestamp, a literal): refused (#1725).
-    let ks := ((field? l "value").toList ++ (← arrD l "options")).zip (v :: opts) |>.map
-      fun (j, e) => argKind cols j e
-    if let some s := ks.find? Kind.isStrictTime then
-      if ks.any (· != s) then throw (strictRefusal s s!"IN of {s.timeName} against another kind")
+    let ks := (v :: opts).map (·.kind cols)
+    if !ks.any (· matches .dec _ _) || ks.any Kind.isStrictTime then oneKind "IN" ks
     -- Decimals compare at one scale, as `equal` compares them (#4441 W15).
     let eq (o : Expr) : J Expr := do
       if [v, o].any (·.kind cols matches .dec _ _) then
@@ -3539,17 +3607,24 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
           if !literalFits ty cell then
             throw s!"VALUES column {i} cannot hold {repr cell}: its type is {ty.compress}"
       -- Virtual tables with the same rows share an entry (`Rel.values` has no
-      -- schema): where their kinds differ, the column's kind is unknown.
+      -- schema): a column of decimals has the wider type, and one of NULLs no kind. Others
+      -- are refused: a value of an unknown kind would meet any other (ruling 564).
       let key := valuesKey arity rows
       let schema ← field r "baseSchema"
-      let schema := match (← get).lookup key with
+      let schema ← match (← get).lookup key with
         | some (_, prev) =>
-          let types := ((schema.getObjVal? "struct").bind (·.getObjValAs? (Array Json) "types")).toOption.getD #[]
-          let prevKinds := schemaKinds prev
-          let merged := types.toList.zipIdx.map fun (ty, i) =>
-            if prevKinds[i]? == some (typeKind ty) then ty else Json.mkObj []
-          Json.mkObj [("struct", Json.mkObj [("types", Json.arr merged.toArray)])]
-        | none => schema
+          let typesOf (s : Json) : List Json := ((s.getObjVal? "struct").bind
+            (·.getObjValAs? (Array Json) "types")).toOption.getD #[] |>.toList
+          let merged ← ((typesOf schema).zip (typesOf prev)).zipIdx.mapM fun ((ty, was), i) => do
+            let (k, k') := (typeKind ty, typeKind was)
+            if k == k' then return ty
+            if rows.all fun row => row.getD i .null == .null then return Json.mkObj []
+            if let (.dec p s, .dec p' s') := (k, k') then
+              if s == s' then return if p' ≤ p then ty else was
+            throw s!"VALUES column {i} is {k.label} here, and {k'.label} where the same rows \
+              stand a second time: cast one to the other's type"
+          pure (Json.mkObj [("struct", Json.mkObj [("types", Json.arr merged.toArray)])])
+        | none => pure schema
       modify ((key, arity, schema) :: ·)
       pure (Rel.values arity rows)
   -- `ReadRel.filter` must be applied exactly (`bestEffortFilter` may be
@@ -3603,7 +3678,8 @@ def liftSubquery (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Re
     return .join inp q .left (.lit (.bool true))
   | ("inPredicate", ip) =>
     let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-    let x ← parseExpr fns cols (inp.bits (← get)) nj
+    let tables ← get
+    let x ← readOver tables [inp] fun ks => parseExpr fns ks (inp.bits tables) nj
     let hay ← parse (← field ip "haystack")
     oneColumn "an IN subquery" hay
     let ys := Rel.distinct (.filter hay (.un .not (.un .isNull (.field 0))))
@@ -3630,9 +3706,9 @@ def parseLifted (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Rel
   let n := (inp.kinds (← get)).length
   let lifted ← (es.flatMap (nodesIn "subquery")).foldlM (liftSubquery fns parse) inp
   let (rewritten, _) := (es.mapM (replaceNodes "subquery" (fieldJson ∘ (n + ·)))).run 0
-  let cols := lifted.kinds (← get)
-  let bits := lifted.bits (← get)
-  return (lifted, ← rewritten.mapM fun e => (parseExpr fns cols bits e : J Expr))
+  let tables ← get
+  return (lifted, ← rewritten.mapM fun e =>
+    readOver tables [lifted] fun ks => parseExpr fns ks (lifted.bits tables) e)
 
 /-- A type of kind `k`, as `typeKind` reads it back; `{}` for others. -/
 def kindSchemaType : Kind → Json
@@ -3648,6 +3724,21 @@ def kindSchemaType : Kind → Json
 
 #guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0].all fun k =>
   typeKind (kindSchemaType k) == k
+
+/-- A `DECIMAL(9, 2)` column `m` in a union with a column of `NULL`s, which says nothing of the
+other's kind and leaves its precision: a `NULL` without a type, and `SUM(NULL)`, an integer. -/
+def nullUnions : List Rel :=
+  let m := Rel.read "m"
+  let nulls := [Rel.emit (.project m [.lit .null]) [1],
+    .aggregate m [] [⟨.sum, .lit .null, false, none, []⟩]]
+  nulls.flatMap fun n => [.unionAll m n, .unionAll n m]
+
+/-- The type of `m` in `nullUnions`. -/
+def nullUnionsSchema : Json :=
+  Json.mkObj [("struct", Json.mkObj [("types", Json.arr #[kindSchemaType (.dec 9 2)])])]
+
+#guard letI := Boxes.Ambient.none
+  nullUnions.all fun r => r.kinds [("m", 1, nullUnionsSchema)] == [.dec 9 2]
 
 /-- The integer width the source plan declares for an expression where
 `Expr.colBits` cannot see it: a literal's tag, a cast's target, and for a
@@ -3677,7 +3768,9 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   let key := projectBitsKey es
   let prev := (← get).lookup key
   let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
-    (declaredIntBits? j, min 64 (e.colBits (.pure []) bits))
+    -- A `NULL` alone in its column has the width its type states (ruling 556).
+    ((((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
+      min 64 (e.colBits (.pure []) bits))
   let ds := widths.map fun (d, b) => d.filter (· != b)
   if prev.isNone && ds.all (·.isNone) then return
   let ds := match prev with
@@ -3728,6 +3821,18 @@ def recordKinds (es : List Expr) (kinds : List Kind) : P Unit := do
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (kinds.map kindSchemaType).toArray)])]) :: ·)
 
+/-- Is the value a column with a type, or a `CASE` that may give one? -/
+def _root_.Substrait.Expr.valueColumn (cols : List Kind) : Expr → Bool
+  | .field i => cols.getD i .other != .other
+  | .ifThen _ t e => t.valueColumn cols || e.valueColumn cols
+  | _ => false
+
+/-- Does a column that a `CASE` may give have a type? It decides the `CASE`'s, and a
+typed `NULL` beside it doesn't widen it (ruling 556, #5625). -/
+def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
+  | .field _ => false
+  | e => e.valueColumn cols
+
 /-- Record the kinds a projection's source plan declares (`recordKinds`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
 or typed `NULL` (#96), a decimal one included (#1904). -/
@@ -3735,7 +3840,8 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
     (es : List Expr) : P Unit := do
   recordKinds es <| (ejs.zip es).map fun (j, e) =>
     let k := declaredKind fns j
-    if [Kind.int, .other].contains (e.kind cols) &&
+    if e.columnBranch cols then Kind.other
+    else if [Kind.int, .other].contains (e.kind cols) &&
         [Kind.float, .time, .date, .tod, .str, .bool].contains k then k
     -- A typed `NULL` of a decimal type, which the writer pads a set's input with
     -- (a full outer join's branch, #1904): a cast of the column reads back.
@@ -3891,7 +3997,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | _ => pure ()
         pure f
       if bindsCondition fns cond then
-        checked (Rel.guardedFilter inp cols.length (← toLExpr fns cols bits cond))
+        let chain ← readOver (← get) [inp] fun ks => toLExpr fns ks bits cond
+        checked (Rel.guardedFilter inp cols.length chain)
       else do
         -- `x IN (subquery)` conjuncts become semi joins; the rest stays a filter,
         -- with other subqueries lifted into columns that an emit drops after.
@@ -3901,7 +4008,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           match (field? c "subquery").bind (field? · "inPredicate") with
           | some ip =>
             let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-            let needle ← parseExpr fns cols bits nj
+            let needle ← readOver (← get) [inp] fun ks => parseExpr fns ks bits nj
             let hay ← parseRel fns (← field ip "haystack")
             if (hay.kinds (← get)).length != 1 then throw "IN subquery must return one column"
             base := .semi base hay false (.bin .eq needle (.field cols.length))
@@ -3917,11 +4024,12 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let inp ← input "input"
       let cols := inp.kinds (← get)
       let bits := inp.bits (← get)
+      let tables ← get
       let ejs ← arrD r "expressions"
       let k := (ejs.flatMap (nodesIn "subquery")).length
       if !(ejs.flatMap windowsIn).isEmpty then
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
-        parseWindowProject fns inp cols bits ejs
+        readOver tables [inp] fun ks => parseWindowProject fns inp ks bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
@@ -3930,9 +4038,10 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
-        pure (Rel.guardedProject inp cols.length (← ejs.mapM fun e => do return (← toLExpr fns cols bits e)))
+        let chains ← ejs.mapM fun e => readOver tables [inp] fun ks => toLExpr fns ks bits e
+        pure (Rel.guardedProject inp cols.length chains)
       else
-        let es ← ejs.mapM fun e => do return (← parseExpr fns cols bits e)
+        let es ← ejs.mapM fun e => readOver tables [inp] fun ks => parseExpr fns ks bits e
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
@@ -3951,7 +4060,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let cols := left.kinds (← get) ++ right.kinds (← get)
       let bits := left.bits (← get) ++ right.bits (← get)
       let on ← (field? r "expression").elim (pure (Expr.lit (.bool true)))
-        fun e => do return (← parseExpr fns cols bits e)
+        fun e => do readOver (← get) [left, right] fun ks => parseExpr fns ks bits e
       checkCondition "join" cols on
       -- The condition with the sides swapped: a's columns `i < n` move to
       -- `m + i`, b's columns `n + j` to `j`.
@@ -3996,7 +4105,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | "aggregate" =>
       let inp ← input "input"
       let cols := inp.kinds (← get)
-      let bits := inp.bits (← get)
+      let tables ← get
+      let bits := inp.bits tables
       let measures ← arrD r "measures"
       let groups ← match ← arrD r "groupings" with
         | [] => pure (some [])
@@ -4014,7 +4124,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
                   | some e => pure e
                   | none => throw s!"grouping expression {k} does not exist"
               | none => arrD g "groupingExpressions"
-            pure (some (← exprs.mapM fun e => (parseExpr fns cols bits e : J Expr)))
+            pure (some (← exprs.mapM fun e =>
+              readOver tables [inp] fun ks => parseExpr fns ks bits e))
         | _ => throw "grouping sets are not supported"
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
@@ -4028,7 +4139,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | none => pure (.aggregate inp gs [])
       | some gs, ms =>
         let parsed ← ms.mapM fun m =>
-          (parseMeasure fns cols bits m : J (Measure × Option (Nat × Nat × Bool)))
+          readOver tables [inp] fun ks => parseMeasure fns ks bits m
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>
       -- `UNNEST`, our own extension (`docs/nested-values.md`).
@@ -4044,15 +4155,11 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       | _ => throw s!"UNNEST of column {c}, which is not a list"
     | _ =>
       let inputs ← (← arrD r "inputs").mapM (parseRel fns)
-      -- A column that is an instant in one input is one in every input (#1725).
       let tables ← get
-      let kindsOf := inputs.map (·.kinds tables)
+      let kindsOf := inputs.map (·.readKinds tables)
       let width := (kindsOf.head?.map (·.length)).getD 0
       for i in List.range width do
-        let ks := kindsOf.map (·.getD i .other)
-        if let some s := ks.find? Kind.isStrictTime then
-          if ks.any (· != s) then
-            throw (strictRefusal s s!"a set operation over column {i}, {s.timeName} in one input and another kind in another")
+        oneKind s!"a set operation over column {i}" (kindsOf.map (·.getD i .other))
       let union ← match inputs with
         | a :: as => pure (as.foldl .unionAll a)
         | [] => throw "SetRel without inputs"

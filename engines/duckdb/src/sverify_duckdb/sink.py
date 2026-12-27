@@ -88,13 +88,19 @@ def breaking(sql: str, conditions: dict[str, str]) -> dict[str, int] | None:
     such rows are in the result; None if DuckDB cannot evaluate one of them."""
     if not conditions:
         return {}
+    with _cursor() as db:
+        return _breaking(db, sql, conditions)
+
+
+def _breaking(
+    db: duckdb.DuckDBPyConnection, sql: str, conditions: dict[str, str]
+) -> dict[str, int] | None:
     names = list(conditions)
     counts = ", ".join(f"count(*) FILTER (WHERE ({conditions[n]}) IS NOT TRUE)" for n in names)
-    with _cursor() as db:
-        try:
-            row = db.execute(f"SELECT {counts} FROM ({sql})").fetchall()[0]
-        except duckdb.Error:  # a condition DuckDB cannot read
-            return None
+    try:
+        row = db.execute(f"SELECT {counts} FROM ({sql})").fetchall()[0]
+    except duckdb.Error:  # a condition DuckDB cannot read
+        return None
     return {n: int(c) for n, c in zip(names, row, strict=True) if c}
 
 
@@ -103,12 +109,11 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
     if not conditions:
         return {}
     name = f"sverify_rows_{uuid.uuid4().hex}"
-    with _cursor() as db:
+    with _cursor() as db:  # one: only the cursor that a table is registered on reads it
         db.register(name, rows)
-    try:
-        return breaking(f"SELECT * FROM {_q(name)}", conditions)
-    finally:
-        with _cursor() as db:
+        try:
+            return _breaking(db, f"SELECT * FROM {_q(name)}", conditions)
+        finally:
             db.unregister(name)
 
 
@@ -116,7 +121,7 @@ def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | Non
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
     file `path`, in `schema`'s types. Returns the number of rows."""
     with _cursor() as db:
-        types = duckdb_types(db, schema)
+        types = duckdb_types(schema)
         cast = ", ".join(
             f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
         )
