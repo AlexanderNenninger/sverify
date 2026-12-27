@@ -242,12 +242,13 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   `log10`, `log2` and `log(b)` are `ln / ln`, 2.1 ulp; DuckDB's `log(b, x)`
   1.4 ulp) are probed, not modelled, and the other elementary functions but `exp` are
   the platform's `libm` (macOS `tan` up to 2.4 ulp, glibc `cos` and `tan` far
-  more near zeros of `cos`): unbounded here where an input is off, and their
-  bounds are not proved.
+  more near zeros of `cos`): unbounded here where an input is off. The recorded
+  accuracy (`EngineProfile.elemUlps`) is the engine's profile, so a bound by it is as
+  proved as its inputs are.
 
 Each rule holds where the exact results do not overflow, which `fits`
 checks. A column's bound is proved (its flag) where every step is one of
-these rules, the `SUM`s and `AVG`s it reads are proved (`provedOrders`), and
+these rules or a recorded accuracy, the `SUM`s and `AVG`s it reads are proved (`provedOrders`), and
 no filter, sort key, `DISTINCT` or group key reads a value that may differ
 between engines. The formulas are evaluated exactly (`ExactBound`, #660),
 square roots rounded outward and `exp` bounded above. -/
@@ -278,19 +279,17 @@ def statGroup (m : Measure) : String :=
   | none => "agg.stat"
 
 /-- The engines whose statistics of `group` a theorem bounds: the group's
-`stat_algo` choices are ones the theorems cover, and the `stat_algo` row the
-plan reads for the group (`ObsTable.row?`: the group's own, else the
-option's) is proved on facts about the engine's algorithm (`core_var_chan`,
-`core_var_polars`). An engine whose algorithm no fact settles, or whose row is
-only tested, is not among them: its statistics' columns are tested
+`stat_algo` choices are ones the theorems cover (`core_var_chan`,
+`core_var_polars`), and the `stat_algo` row the plan reads for the group
+(`ObsTable.row?`: the group's own, else the option's) rests on facts about the
+engine's algorithm (`ObsRow.given`). An engine whose algorithm no fact settles
+is not among them: its statistics' columns are tested
 (`Report.epsilon[col].proved_on`). -/
 def statsProvedOn (group : String) (es : List EngineProfile) : List String :=
   es.filterMap fun e =>
     let algos := e.table.allows group "stat_algo" []
-    let proved := match e.obs.row? group "stat_algo" with
-      | some r => match r.evidence with | .proved _ _ => true | _ => false
-      | none => false
-    if algos.all (provedStatAlgos.contains ·) && proved then some e.name else none
+    let given := (e.obs.row? group "stat_algo").any (·.given)
+    if algos.all (provedStatAlgos.contains ·) && given then some e.name else none
 
 /-- The constants of the loosest `stat_algo` the engines `es` allow for
 `group`: Schubert and Gertz's where one allows `SCHUBERT_GERTZ`, else Chan's. -/
@@ -526,7 +525,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let extra ← opExtra es engine e
       if ea == 0 && eb == 0 && extra == 0 then return (0, pa && pb && !inexact e)
       guard (ea == 0 && eb == 0)
-      return (elemErr extra (← resultMag env e), false)
+      return (elemErr extra (← resultMag env e), pa && pb)
   | .un (.fmath .sqrt) a, held => do
     -- `rule_sqrt`: correctly rounded on both sides.
     let (ea, pa) ← exprEps es engine env cols a held
@@ -565,7 +564,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       | some a' => guard ((magOf env a').any (· ≤ trigArgMax))
       | none => pure ()
     if ea == 0 && extra == 0 then return (0, pa && !inexact e)
-    if ea == 0 then return (elemErr extra (← resultMag env e), false)
+    if ea == 0 then return (elemErr extra (← resultMag env e), pa)
     none
   | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f, held => do
     -- `abs` as the parser writes it (`Expr.absOf`), or a bound's `|x|`:
@@ -819,8 +818,10 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
         | .sum => if ea == 0 then return (0, pa && pf && m.sumFits (·.absD env []) r.maxRows) else none
         | .min | .max => return (ea, pa && pf)
         -- D30: an engine's statistic is within the plan's bound of the
-        -- reference's exact moments rounded once.
-        | .var _ _ => if ea == 0 && pf then return (← statEps .chan env m r.maxRows, false) else none
+        -- reference's exact moments rounded once, by the theorem that `epsilon` names.
+        | .var _ _ => if ea == 0 && pf then
+            return (← statEps .chan env m r.maxRows, pa && (statsProvedOn (statGroup m) es).contains engine)
+          else none
         | .cov _ | .corr => none
         | _ => if ea == 0 then some (0, false) else none
   | _ => none

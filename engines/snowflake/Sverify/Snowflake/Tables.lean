@@ -153,7 +153,8 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
   (none, "sum_order", ({ ObsRow.approxWithin "plan" ["sf-ev-042", "sf-ev-001"] with
     rerun := some { floats := .within "plan" },
-    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"] }).tracking 3855),
+    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"]
+    beyondFacts := some "the bound on a SUM of doubles holds for every number of rows, and Snowflake doesn't say how it adds them up" }).tracking 3855),
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-045", "sf-ev-046"] with
     rerun := some { floats := .within "plan" },
     rerunEvidence := .tested ["sf-ev-046", "sf-ev-015"],

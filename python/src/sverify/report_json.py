@@ -458,6 +458,7 @@ def route_json(r: Route) -> Json:
             ("probed_version", r.probed_version),
             ("issues", list(r.issues)),
             ("theorem_facts", list(r.theorem_facts)),
+            ("tested_because", list(r.tested_because)),
         )
         if v
     }
@@ -563,6 +564,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         settings=tuple(sorted((d.get("settings") or {}).items())),
         issues=tuple(d.get("issues", ())),
         theorem_facts=tuple(d.get("theorem_facts", ())),
+        tested_because=tuple(d.get("tested_because", ())),
         shims=tuple(d.get("shims", ())),
         kept_checks=tuple(d.get("kept_checks", ())),
         shim_texts=(
