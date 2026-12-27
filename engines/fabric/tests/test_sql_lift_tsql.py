@@ -17,6 +17,7 @@ import pyarrow as pa
 import pytest
 
 from _repo import needs_repo
+from _sql_lift import ODD_NAMES, assert_names_are_only_names
 from sverify import sql as sv_sql
 from sverify._lean_eval import lean_values, with_tables
 from sverify._plugins import sql_front_end
@@ -637,3 +638,13 @@ def test_the_plugin_reads_tsql() -> None:
     assert plugin is PLUGIN and plugin.engine == "fabric" and plugin.profile is None
     assert front.lift is lift_tsql and "Latin1_General_100_BIN2_UTF8" in ASSUMES
     assert tsql().issue == 3016
+
+
+@pytest.mark.parametrize(
+    "shape", ["star", "column", "where", "on", "cte columns", "swapped", "table", "table star"]
+)
+@pytest.mark.parametrize("name", ODD_NAMES)
+def test_an_odd_name_is_only_a_name(name: str, shape: str) -> None:
+    """SQLGlot parses the names of its schema, and read `$id` as `id` (#6359).
+    The shapes left out are refused under any name."""
+    assert_names_are_only_names(lambda q, s: lift_tsql(q, s, "portable"), "tsql", name, shape)
