@@ -58,6 +58,17 @@ def Lowering.ExactChoice.planOf {p : Profile} {L : Lowering p} : Option L.ExactC
 def LoweredEntry.lower (l : LoweredEntry) (r : Rel) : Option Rel :=
   (l.lowering.lowerRel? (Lowering.ExactChoice.planOf l.decision r)).toOption
 
+/-- **The plan written for an engine is lowered as it stands** (ruling 585, amendment A): the kind's rewrite
+is written before the shims, and `LoweredEntry.lower`'s own rewrite of the result changes nothing. So what
+`Engine.RunsWritten` names for the written plan is what the engine's writer renders of it. -/
+theorem LoweredEntry.lower_written (l : LoweredEntry) (t : ProfileTable) (cat : Catalog) (r : Rel) :
+    l.lower ((Lowering.ExactChoice.planOf l.decision r).enginePlan t cat) =
+      (l.lowering.lowerRel? ((Lowering.ExactChoice.planOf l.decision r).enginePlan t cat)).toOption := by
+  unfold lower
+  cases l.decision with
+  | none => rfl
+  | some d => simp only [Lowering.ExactChoice.planOf, d.kind.written]
+
 /-- **`E` lowers every plan by `l?`**, where its entry states a lowering. So what the checker reads of the
 entry's lowering, and what a manifest prints of it, is of the plan `E.lower` gives, which `E.Sound`
 speaks of. -/

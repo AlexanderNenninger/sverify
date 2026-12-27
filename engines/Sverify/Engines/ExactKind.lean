@@ -56,6 +56,9 @@ structure ExactKind where
   lowered plan. -/
   fixed : ∀ {p : Profile} {L : Lowering p}, needs L.view = true → ∀ {r : Rel},
     r.ExactOnB L = true → rewrite r = r
+  /-- The plan written for an engine is its own rewrite, so the engine renders it as it is. -/
+  written : ∀ (t : ProfileTable) (cat : Catalog) (r : Rel),
+    rewrite ((rewrite r).enginePlan t cat) = (rewrite r).enginePlan t cat
 
 /-- The kind an engine's lowering selects, with the proof of its claim. -/
 structure Lowering.ExactChoice {p : Profile} (L : Lowering p) where
@@ -390,6 +393,7 @@ def ExactKind.decimalAvg : ExactKind where
   mono h _ _ _ _ _ := DecimalAvg.exactOn_mono h
   sound hN hL _ hcat _ _ hA hF _ hT _ hw hs h := Rel.exprRowsAt_divideFirst hN hL hcat hA hF hT hw hs h
   fixed hN _ h := Rel.divideFirst_of_exactOnB hN h
+  written := DecimalAvg.divideFirst_written
 
 /-- The kinds a manifest may select, by name. -/
 def ExactKind.all : List ExactKind := [.decimalAvg]

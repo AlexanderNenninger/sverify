@@ -379,6 +379,173 @@ theorem Rel.divideFirst_eq_self :
         iha fun e he => h e (List.mem_cons_of_mem _ (List.mem_append_left _ he)),
         ihb fun e he => h e (List.mem_cons_of_mem _ (List.mem_append_right _ he))]
 
+/-! ## The written plan (ruling 585, amendment A) -/
+
+namespace DecimalAvg
+
+omit [Boxes.Ambient] in
+/-- An `AVG` divided first is no `AVG` to divide. -/
+theorem avg?_quotient (r : Rel) (k : UnFn) (s c : Nat) : avg? r (.un k (quotient s c)) = none := by
+  cases h : avg? r (.un k (quotient s c)) with
+  | none => rfl
+  | some q => obtain ⟨_, h⟩ := avg?_some (k := q.1) (s := q.2.1) (c := q.2.2) h; cases h
+
+omit [Boxes.Ambient] in
+/-- Which `AVG` an expression computes over an aggregate is a matter of its measures alone. -/
+theorem avg?_congr {r r' : Rel} {gs : List Expr} {ms ms' : List Measure}
+    (h : ∀ s c, averageAt gs.length ms s c = averageAt gs.length ms' s c) (e : Expr) :
+    avg? (.aggregate r gs ms) e = avg? (.aggregate r' gs ms') e := by
+  by_cases he : ∃ k s c,
+      e = .un k (.bin .ddiv (.bin .dmul (.field s) (.lit (.int 10000))) (.field c))
+  · obtain ⟨k, s, c, rfl⟩ := he
+    simp only [avg?, h]
+  · have hn (r0 : Rel) : avg? r0 e = none := by
+      cases ha : avg? r0 e with
+      | none => rfl
+      | some q => exact absurd ⟨q.1, q.2.1, q.2.2, (avg?_some (k := q.1) ha).2⟩ he
+    rw [hn, hn]
+
+omit [Boxes.Ambient] in
+theorem avg?_divideFirst (r : Rel) (e : Expr) : avg? (divideFirst r) e = avg? r e := by
+  cases r with
+  | aggregate r gs ms => exact avg?_congr (fun _ _ => rfl) e
+  | _ => rfl
+
+omit [Boxes.Ambient] in
+/-- **Dividing first once is enough.** -/
+theorem divideFirst_idem (r : Rel) : divideFirst (divideFirst r) = divideFirst r := by
+  have he (r : Rel) (e : Expr) : divided (divideFirst r) (divided r e) = divided r e := by
+    cases h : avg? r e with
+    | none => simp only [divided, h, avg?_divideFirst]
+    | some q => simp only [divided, h, avg?_quotient]
+  induction r with
+  | read _ | values _ _ => rfl
+  | project r es ih => simp [divideFirst, ih, he]
+  | _ => simp_all [divideFirst]
+
+omit [Boxes.Ambient] in
+theorem averageAt_writeSorts (g : Nat) (ms : List Measure) (s c : Nat) :
+    averageAt g (ms.map Measure.writeSorts) s c = averageAt g ms s c := by
+  simp only [averageAt, List.getElem?_map]
+  cases ms[s - g]? <;> cases ms[c - g]? <;> rfl
+
+omit [Boxes.Ambient] in
+theorem avg?_writeSorts (r : Rel) (e : Expr) : avg? r.writeSorts e = avg? r e := by
+  cases r with
+  | aggregate r gs ms => exact avg?_congr (averageAt_writeSorts _ ms) e
+  | _ => rfl
+
+omit [Boxes.Ambient] in
+/-- Stating the sorts' placements and dividing first don't meet. -/
+theorem divideFirst_writeSorts (r : Rel) : divideFirst r.writeSorts = (divideFirst r).writeSorts := by
+  induction r with
+  | read _ | values _ _ => rfl
+  | project r es ih =>
+    have h : divided r.writeSorts = divided r := by funext e; simp only [divided, avg?_writeSorts]
+    simp only [divideFirst, Rel.writeSorts, ih, h]
+  | _ => simp_all [divideFirst, Rel.writeSorts]
+
+/-- A layer of shims hides an aggregate and shows none. -/
+theorem avg?_of_aggShims {ks : List AggShimKind} {t : ProfileTable} {cat : Catalog} {r : Rel} {e : Expr}
+    {q : UnFn × Nat × Nat} (h : avg? (r.aggShimsWith ks t cat) e = some q) : avg? r e = some q := by
+  cases r with
+  | aggregate r gs ms =>
+    simp only [Rel.aggShimsWith] at h
+    split at h
+    · simp [shimAggregate, avg?] at h
+    · exact avg?_congr (fun _ _ => rfl) e ▸ h
+  | window r part sort fns =>
+    simp only [Rel.aggShimsWith] at h
+    split at h <;> simp [shimWindow, avg?] at h
+  | _ => simp [Rel.aggShimsWith, avg?] at h
+
+/-- The guards of the shims divide nothing. -/
+theorem divided_guards {r : Rel} {α : Type}
+    {S : α → Option (List α × (Nat → Expr))}
+    (hS : ∀ x cs g, S x = some (cs, g) → ∃ k ∈ aggShimKinds, g = k.guard) :
+    ∀ (xs : List α) (c : Nat), (guardExprs S c xs).map (divided r) = guardExprs S c xs
+  | [], _ => rfl
+  | x :: xs, c => by
+    have hf (n : Nat) : divided r (.field n) = .field n := by
+      cases h : avg? r (.field n) with
+      | none => simp only [divided, h]
+      | some q => obtain ⟨_, h⟩ := avg?_some (k := q.1) (s := q.2.1) (c := q.2.2) h; cases h
+    have hg : ∀ k ∈ aggShimKinds, ∀ n, divided r (k.guard n) = k.guard n := by
+      intro k hk n
+      cases h : avg? r (k.guard n) with
+      | none => simp only [divided, h]
+      | some q =>
+        obtain ⟨_, h⟩ := avg?_some (k := q.1) (s := q.2.1) (c := q.2.2) h
+        simp only [aggShimKinds, List.mem_cons, List.not_mem_nil, or_false] at hk
+        rcases hk with rfl | rfl | rfl <;> cases h
+    simp only [guardExprs, List.map_cons, divided_guards hS xs]
+    congr 1
+    cases h : S x with
+    | none => exact hf c
+    | some p => obtain ⟨k, hk, hp⟩ := hS x p.1 p.2 h; simp only [hp, hg k hk]
+
+/-- A plan with nothing to divide has nothing to divide once its shims are written. -/
+theorem divideFirst_aggShims {t : ProfileTable} {cat : Catalog} {r : Rel} (h : divideFirst r = r) :
+    divideFirst (r.aggShims t cat) = r.aggShims t cat := by
+  have hm : ∀ x cs g, Measure.shimWith aggShimKinds t x = some (cs, g) →
+      ∃ k ∈ aggShimKinds, g = k.guard := fun x cs g hx => by
+    obtain ⟨k, hk, hp⟩ := Option.map_eq_some_iff.mp hx
+    exact ⟨k, List.mem_of_find?_eq_some hk, (Prod.mk.inj hp).2.symm⟩
+  have hw : ∀ x cs g, WinFn.shimWith aggShimKinds t x = some (cs, g) →
+      ∃ k ∈ aggShimKinds, g = k.guard := fun x cs g hx => by
+    cases x with
+    | agg m sort fr =>
+      simp only [WinFn.shimWith] at hx
+      split at hx
+      · rename_i k hk
+        split at hx
+        · exact ⟨k, List.mem_of_find?_eq_some hk, (Prod.mk.inj (Option.some.inj hx)).2.symm⟩
+        · cases hx
+      · cases hx
+    | _ => cases hx
+  simp only [Rel.aggShims]
+  induction r with
+  | read _ | values _ _ => rfl
+  | project r es ih =>
+    simp only [divideFirst, Rel.project.injEq] at h
+    simp only [Rel.aggShimsWith, divideFirst, ih h.1, Rel.project.injEq, true_and]
+    refine (List.map_congr_left fun e he => ?_).trans h.2
+    cases ha : avg? (r.aggShimsWith aggShimKinds t cat) e with
+    | some q => simp only [divided, ha, avg?_of_aggShims ha]
+    | none =>
+      have := List.map_inj_left.mp (h.2.trans (List.map_id es).symm) e he
+      simp only [divided, ha]
+      exact this.symm
+  | aggregate r gs ms ih =>
+    simp only [divideFirst, Rel.aggregate.injEq, and_true] at h
+    simp only [Rel.aggShimsWith]
+    split
+    · simp only [shimAggregate, divideFirst, ih h, divided_guards hm]
+    · simp only [divideFirst, ih h]
+  | window r part sort fns ih =>
+    simp only [divideFirst, Rel.window.injEq, and_true] at h
+    simp only [Rel.aggShimsWith]
+    split
+    · simp only [shimWindow, divideFirst, ih h, divided_guards hw]
+    · simp only [divideFirst, ih h]
+  | cross a b iha ihb | unionAll a b iha ihb | join a b _ _ iha ihb | semi a b _ _ iha ihb =>
+    simp only [divideFirst, Rel.cross.injEq, Rel.unionAll.injEq, Rel.join.injEq, Rel.semi.injEq,
+      and_true] at h
+    simp only [Rel.aggShimsWith, divideFirst, iha h.1, ihb h.2]
+  | filter r _ ih | emit r _ ih | fetch r _ _ ih | orderBy r _ ih | distinct r ih | unnest r _ ih =>
+    simp only [divideFirst, Rel.filter.injEq, Rel.emit.injEq, Rel.fetch.injEq, Rel.orderBy.injEq,
+      Rel.distinct.injEq, Rel.unnest.injEq, and_true] at h
+    simp only [Rel.aggShimsWith, divideFirst, ih h]
+
+/-- **The plan written for an engine holds nothing more to divide**: divided first, with its shims and
+its sorts' placements written, it is its own rewrite. So what the engine is modelled to lower for it is
+the lowering of the plan itself. -/
+theorem divideFirst_written (t : ProfileTable) (cat : Catalog) (r : Rel) :
+    divideFirst ((divideFirst r).enginePlan t cat) = (divideFirst r).enginePlan t cat := by
+  rw [Rel.enginePlan, divideFirst_writeSorts, divideFirst_aggShims (divideFirst_idem r)]
+
+end DecimalAvg
+
 /-! ## Examples (ruling 323, D2) -/
 
 #guard letI := Boxes.Ambient.none

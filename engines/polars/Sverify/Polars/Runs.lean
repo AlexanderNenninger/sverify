@@ -71,41 +71,23 @@ theorem Lowering.polars_blindNative : Lowering.polars.BlindNative :=
     fun b hb => by cases b <;> simp [Functions.Ctor.valueBlind] at hb <;> rfl⟩
 
 /-- Dividing first leaves alone the written plan of a plan that reaches only native entries:
-neither it nor the shims' layers multiply decimals (ruling 355, S5). -/
+it multiplies no decimals, so it is its own division (ruling 355, S5), and the shims and the sorts add
+nothing to divide (`DecimalAvg.divideFirst_written`). -/
 theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags = true)
     (t : ProfileTable) (cat : Catalog) :
     DecimalAvg.divideFirst (r.enginePlan t cat) = r.enginePlan t cat := by
-  -- `f` renames decimal products, so it fixes `r` and commutes with the written plan.
-  let f : Expr → Expr := Expr.noDmul
-  have hf : r.mapExprs f = r := by
-    refine (Rel.mapExprs_congr fun e he => ?_).trans (Rel.mapExprs_id r)
-    have := List.all_eq_true.mp h e he
-    simp only [Bool.and_eq_true] at this
-    exact Expr.noDmul_of_leanB this.2
-  have hb : Expr.BlindHom f :=
-    ⟨fun _ _ _ => rfl, fun b x y hv => by
-      cases b <;> simp [Functions.Ctor.valueBlind] at hv <;> rfl⟩
-  have hmap : r.enginePlan t cat = (r.enginePlan t cat).mapExprs f := by
-    conv => lhs; rw [← hf]
-    refine Rel.enginePlan_mapExprs (fun _ => rfl) (fun k hk c => ?_) (fun k hk m => ?_) r
-    · simp only [aggShimKinds, List.mem_cons, List.not_mem_nil, or_false] at hk
-      rcases hk with rfl | rfl | rfl <;> rfl
-    · simp only [aggShimKinds, List.mem_cons, List.not_mem_nil, or_false] at hk
-      rcases hk with rfl | rfl | rfl
-      · simp only [AggShimKind.collect, List.map_cons, List.map_nil, Measure.skipNulls_mapExpr hb]
-        rfl
-      · rfl
-      · simp [AggShimKind.nulls, Measure.skipNulls_mapExpr hb]
-  refine Rel.divideFirst_eq_self fun e he r0 => ?_
-  rw [hmap] at he
-  obtain ⟨e0, -, rfl⟩ := Rel.mem_mappedExprs_mapExprs (f := f) (fun _ => rfl) _ he
-  unfold DecimalAvg.divided
-  cases ha : DecimalAvg.avg? r0 (f e0) with
-  | none => rfl
-  | some p =>
-    obtain ⟨k, s, c⟩ := p
-    obtain ⟨-, he⟩ := DecimalAvg.avg?_some ha
-    exact absurd he (Expr.noDmul_ne_avg e0 k s c)
+  have hr : DecimalAvg.divideFirst r = r := Rel.divideFirst_eq_self fun e he r0 => by
+    have hl := List.all_eq_true.mp h e he
+    simp only [Bool.and_eq_true] at hl
+    unfold DecimalAvg.divided
+    cases ha : DecimalAvg.avg? r0 e with
+    | none => rfl
+    | some p =>
+      obtain ⟨k, s, c⟩ := p
+      obtain ⟨-, he⟩ := DecimalAvg.avg?_some ha
+      exact absurd (Expr.noDmul_of_leanB hl.2 |>.trans he) (Expr.noDmul_ne_avg e k s c)
+  have := DecimalAvg.divideFirst_written t cat r
+  rwa [hr] at this
 
 /-- **Branch (i) for Polars** (D77). -/
 theorem Engine.polars_soundRuns :
