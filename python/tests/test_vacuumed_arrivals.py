@@ -131,8 +131,8 @@ def test_the_log_shows_that_no_row_added_is_late(
     lake.put(6)
     lake.put(3, 7)
     lake.vacuum()
-    node.refresh(engine=engine, audit=audit)
-    assert "trusted to be after it" in str(node.report)
+    done = node.refresh(engine=engine, audit=audit)
+    assert "trusted to be after it" in str(done)
     want = [(0, 1), (1, 1), (3, 1), (5, 1), (6, 1), (7, 1)]
     assert lake.rows() == want
     lake.vacuum()  # nothing added at all
