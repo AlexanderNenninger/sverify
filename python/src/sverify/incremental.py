@@ -5348,8 +5348,9 @@ class Pipeline:
                         f"{_retention.show_time(bad.watermark)}, and may be old rows or late "
                         f"ones, which {label(c)} rules out: the files that this job last read "
                         "are gone, and the source doesn't say what changed since. The batch was "
-                        "rejected, nothing was applied. Build the job anew to compute it from "
-                        "the rows that the source has now",
+                        "rejected, nothing was applied. A restarted job computes the node from "
+                        "the rows that the source has now; where its sink holds final buckets, "
+                        "write the node to a new sink and keep this one as the record",
                         source=t,
                         condition=c,
                     )

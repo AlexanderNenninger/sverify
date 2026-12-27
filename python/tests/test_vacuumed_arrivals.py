@@ -10,7 +10,7 @@ from deltalake import DeltaTable, write_deltalake
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import PreconditionError
+from sverify.errors import PreconditionError, SinkKept
 from sverify.io import DeltaSink, DeltaSource
 
 START = datetime(2026, 1, 1)
@@ -58,8 +58,9 @@ class Lake:
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("how", ["running", "audited", "restarted"])
-def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, how: str, engine: str) -> None:
+@pytest.mark.parametrize("audit", [False, True], ids=["", "audited"])
+def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, audit: bool, engine: str) -> None:
+    """A running job stores what one that starts from its sink then finds."""
     lake = Lake(tmp_path, engine)
     node = lake.started()
     want = [(0, 1), (1, 1), (5, 1)]
@@ -67,9 +68,13 @@ def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, how: str, engine:
         lake.vacuum()
         lake.put(hour)
         want.append((hour, 1))
-        node = lake.job() if how == "restarted" else node
-        node.refresh(engine=engine, audit=how == "audited")
+        node.refresh(engine=engine, audit=audit)
         assert lake.rows() == want
+    restarted = lake.job()
+    for hour in (7, 8):
+        lake.put(hour)
+        restarted.refresh(engine=engine, audit=audit)
+    assert lake.rows() == [*want[:-1], (7, 2), (8, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -89,9 +94,9 @@ def test_a_late_row_is_refused_with_and_without_a_vacuum(
 ) -> None:
     lake = Lake(tmp_path, engine)
     node = lake.started()
-    lake.put(late, 6)
     if vacuumed:
         lake.vacuum()
+    lake.put(late, 6)
     for _again in range(2):
         with pytest.raises(PreconditionError, match=r"1 inserted row\(s\) of s violate arrives"):
             node.refresh(engine=engine)
@@ -103,25 +108,35 @@ def test_a_late_row_is_refused_with_and_without_a_vacuum(
 def test_an_expired_row_keeps_its_final_bucket(tmp_path, vacuumed: bool, engine: str) -> None:
     lake = Lake(tmp_path, engine)
     node = lake.started()
-    lake.delete(0)
-    lake.put(6)
     if vacuumed:
         lake.vacuum()
+    lake.delete(0)
+    lake.put(6)
     node.refresh(engine=engine)
     assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_source_that_cannot_say_what_changed(tmp_path, engine: str) -> None:
-    """Without a change feed an old row looks like a late one. The job says so and stops; a
-    new one starts from the rows that the source has now."""
-    lake = Lake(tmp_path, engine, feed=False)
+@pytest.mark.parametrize("late", [False, True], ids=["none late", "one late"])
+@pytest.mark.parametrize("feed", [False, True], ids=["no feed", "the feed's files gone"])
+def test_a_source_that_cannot_say_what_changed(
+    tmp_path, feed: bool, late: bool, engine: str
+) -> None:
+    """An old row looks like a late one. The job says so and stops, and so does a new one, since
+    its sink may have the only copy of the final buckets. A new sink goes on."""
+    lake = Lake(tmp_path, engine, feed)
     node = lake.started()
+    lake.put(*[1] * late, 6)
     lake.vacuum()
-    lake.put(6)
     for _again in range(2):
-        with pytest.raises(PreconditionError, match=r"2 row\(s\) of s .* may be old rows or late"):
+        with pytest.raises(
+            PreconditionError, match=rf"{2 + late} row\(s\) of s .* may be old rows"
+        ):
             node.refresh(engine=engine)
         assert lake.rows() == [(0, 1), (1, 1), (5, 1)]
+    with pytest.raises(SinkKept):
+        lake.job().refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1)]
+    lake.out += "2"
     lake.job().refresh(engine=engine)
-    assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
+    assert lake.rows() == [(0, 1), (1, 1 + late), (5, 1), (6, 1)]
