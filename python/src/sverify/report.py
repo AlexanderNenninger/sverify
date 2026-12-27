@@ -48,6 +48,7 @@ from sverify import (
 from sverify import observation as _observation
 from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
+from sverify._enums import listed
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
@@ -2536,6 +2537,16 @@ class Report:
                         con.drop(_context.CONTEXT)
                     else:
                         con.put(_context.CONTEXT, held)
+        # The plan has such a column as binary and the table has another type, which no
+        # engine is known to return unchanged (D67, ruling 635).
+        for column, t in self.output.items():
+            if (name := listed(t)) is not None:
+                why = (
+                    f"the query gives column {column} as an output, of type {name}, which sverify "
+                    "doesn't read, so it can't tell whether a run returns the values unchanged"
+                )
+                hint = "run the SQL on its own engine, or leave the column out"
+                raise UnsupportedError(f"{why}; {hint}", why=why, hint=hint, construct="COLUMN")
         kind: str | None = None
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):
@@ -3945,6 +3956,9 @@ def render_fact(abstract: dict, dtype: Any) -> str | None:
     elif dtype.is_interval():
         show = lambda k: str(timedelta(microseconds=k))  # noqa: E731
         noun = "an interval"
+    elif (name := listed(dtype)) is not None:
+        text = f"a value of type {name}, which sverify doesn't read"
+        return f"{text}, or NULL" if abstract.get("null") else text
     else:
         return None
     parts = []
@@ -4074,7 +4088,7 @@ def _needed(
 def proved_not_null(report: Report) -> list[str]:
     """The output columns `report` proves never NULL, in the output's order:
     those `Report.output` types as not nullable."""
-    return [c for c, t in report.output.items() if not getattr(t, "nullable", True)]
+    return [c for c, t in report.output.items() if str(t).startswith("!")]
 
 
 def _by_table(needs: Sequence[Needed]) -> dict[str, list[Condition]]:

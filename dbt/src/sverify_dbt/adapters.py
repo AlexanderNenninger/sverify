@@ -113,11 +113,6 @@ class Engine:
         """The engine keeps an unquoted name in upper case, as Snowflake does."""
         self._lift = plugin.sql.lift
 
-    def carries(self, sql: str, inputs: list[str], table: str, column: str) -> bool:
-        """Whether an output of `sql` is `column` of `table`, whose type lacks its digits
-        (`incomplete`). DuckDB's types never do."""
-        return False
-
     @functools.cached_property
     def clock_hint(self) -> str:
         """What a refusal of a clock function (`CURRENT_TIME`, `TRANSACTION_TIMESTAMP()`)
@@ -377,14 +372,6 @@ class LiftedEngine(Engine):
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
-
-    def carries(self, sql: str, inputs: list[str], table: str, column: str) -> bool:
-        """Whether an output of `sql`, which `plan` read, is `column` of `table`, one of a
-        type the front-end doesn't read: as a text column it changes the output's type."""
-        schemas = {n: self.tables[n].schema() for n in inputs}
-        types = {**schemas[table], column: ibis.dtype("string")}
-        got = self.lift(sql, {**schemas, table: ibis.schema(types)}, self.semantics).schema
-        return got != self.lifted[sql].schema()
 
     def built(
         self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None

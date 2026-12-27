@@ -291,8 +291,7 @@ def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
     assert f"column AMOUNT: sverify does not compare the declared {declared} " in compared
     assert f"Snowflake converts AMOUNT to {declared}" in converted
     if declared == "variant":
-        assert down.refused is None
-        assert [t.status for t in down.tests] == ["not_checked"]
+        assert "the column AMOUNT of STG_ORDERS is of type variant" in down.refused
         return
     # The table's column has the declared type.
     want = {"number": "DECIMAL(38, 0)"}.get(declared, declared.upper().replace("NUMBER", "DECIMAL"))

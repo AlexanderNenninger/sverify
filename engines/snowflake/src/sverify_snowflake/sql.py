@@ -40,7 +40,7 @@ from sverify.sql_lift import (
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify_snowflake import SnowflakeType, opaque, reads
+from sverify_snowflake import SnowflakeType, Unread, opaque, reads
 
 __all__ = ["RULES", "lift_snowflake", "snowflake_sql"]
 
@@ -116,7 +116,10 @@ SYNTAX = frozenset(
 #: its other names `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, is a `TIMESTAMP_LTZ`,
 #: which the front-end doesn't read: an opaque column that a SELECT may only give as an
 #: output (ruling 632). `SYSDATE()` is a clock of another type and is refused.
-CONTEXT_TYPES: Mapping[str, Any] = {"now": dt.Binary(), "today": dt.date}
+CONTEXT_TYPES: Mapping[str, Any] = {
+    "now": Unread(listed="TIMESTAMP_LTZ(9)"),
+    "today": dt.date,
+}
 #: The input that holds them, `sverify_context`, in the upper case of an unquoted name.
 CLOCK_TABLE = "SVERIFY_CONTEXT"
 
@@ -893,10 +896,10 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     return SHARED[sge.Cast](lf, node, sub, scope)
 
 
-def _carried(node: Any) -> bool:
-    """Whether the column `node` only passes through: an output, by its name or a `*`, of
-    the query or of a SELECT that another one reads by name. A DISTINCT compares its
-    outputs, and so may a set operation."""
+def _passes(node: Any, t: Any) -> bool:
+    """Whether the column `node`, of type `t`, only passes through: an output, by its name or
+    a `*`, of a SELECT that another one reads by name, or of the query if `t` is `carried`.
+    A DISTINCT compares its outputs, and so may a set operation."""
     item = node.parent if isinstance(node.parent, sge.Alias) else node
     select = item.parent
     if not isinstance(select, sge.Select) or item.arg_key != "expressions":
@@ -907,14 +910,17 @@ def _carried(node: Any) -> bool:
     if isinstance(around, sge.Subquery):
         around = around.parent
         return isinstance(around, sge.From | sge.Join)
-    return around is None or isinstance(around, sge.CTE | sge.Exists)
+    return t.carried if around is None else isinstance(around, sge.CTE | sge.Exists)
 
 
 def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
-    """A column. One of a type the front-end doesn't read keeps its place, also as an
-    output of the query, and any use of its value is refused."""
+    """A column. One of a type the front-end doesn't read keeps its place, and any use of
+    its value is refused. So is the query's own output, but for a type of `CARRIED`."""
     e = SHARED[sge.Column](lf, node, sub, scope)
-    if reads(e.type) or _carried(node):
+    if reads(e.type):
+        return e
+    t: Any = opaque(e.type)
+    if _passes(node, t):
         return e
     if node.table == CLOCK_TABLE:
         raise SqlUnsupported(
@@ -931,11 +937,17 @@ def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         if node.table in ("__inner", "__outer")
         else f"the column {node.name} of {node.table}"
     )
+    if t.number or t.listed == "unknown":  # as an OpenLineage event gives such a number
+        lacks = f"is a {t.listed}" if t.number else "is of an unknown type, or a NUMBER"
+        raise _refuse(
+            f"{what} {lacks} listed without its precision and scale",
+            "write its type in full, in a dbt project's YAML for example as "
+            "`data_type: number(12,2)`",
+            "COLUMN",
+        )
     raise _refuse(
-        f"{what} is of a type that is not read in Snowflake "
-        "SQL yet, or a NUMBER listed without its precision and scale",
-        "only give it as an output, or write a NUMBER in full, in a dbt project's YAML for "
-        "example as `data_type: number(12,2)`",
+        f"{what} is of type {t.listed}, which is not read in Snowflake SQL yet",
+        "only give it as an output" if t.carried else "leave the column out",
         "COLUMN",
     )
 

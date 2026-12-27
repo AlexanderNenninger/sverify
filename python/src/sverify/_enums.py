@@ -10,6 +10,9 @@ gets past the lift fails there instead of being read as text.
 
 `ZonedTime` is `time` with the offset that Ibis leaves out. No plan holds one:
 `plan_json.type_json` refuses it, as it does a UUID (#5651).
+
+A front-end may give a column of a type it doesn't read a `binary` type of its own with
+the name the schema gives it (`listed`, ruling 635). The plan and Arrow have it as binary.
 """
 
 from __future__ import annotations
@@ -78,6 +81,12 @@ def holds_enum(t: Any) -> bool:
     if t.is_struct():
         return any(map(holds_enum, t.types))
     return isinstance(t, Enum)
+
+
+def listed(t: Any) -> str | None:
+    """The name the schema gives `t`, a type that its SQL front-end doesn't read; None for
+    every other type."""
+    return getattr(t, "listed", None)
 
 
 def plain_schema(s: ibis.Schema) -> ibis.Schema:

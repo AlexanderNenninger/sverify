@@ -17,12 +17,12 @@ import sqlglot.expressions as sge
 import sverify as sv
 from sverify import _plugins, openlineage
 from sverify._lean_eval import lean_values, with_tables
-from sverify._unsupported import ConditionError
+from sverify._unsupported import ConditionError, UnsupportedError
 from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeType
+from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -542,8 +542,15 @@ LEFT_ALONE = {
     "a union of names": "SELECT a, b FROM t UNION SELECT b, a FROM u",
 }
 
+#: What a refusal says of a column listed as each.
+WHY = {
+    "VARIANT": "is of type VARIANT, which is not read .* leave the column out",
+    "NUMBER": r"is a NUMBER listed without its precision and scale; .*number\(12,2\)",
+    "TIMESTAMP_LTZ": "is of type TIMESTAMP_LTZ, which is not read .* only give it as an output",
+}
+
 #: Queries that give one as an output, with the outputs that are one.
-CARRIED = {
+OUTPUTS = {
     "a name": ("SELECT v FROM t", "V"),
     "another name": ("SELECT v AS p, a FROM t WHERE a > 0", "P"),
     "a star": ("SELECT * FROM t", "V"),
@@ -599,27 +606,55 @@ def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str
         assert ('"binary"' in plan) == (name != "another table")
 
 
+#: A name of each type of `CARRIED`, whose entry covers it as an output (ruling 635).
+CARRIED_NAMES = {"TIMESTAMPLTZ": ("TIMESTAMP_LTZ", "sf-ev-060")}
+
+
+def test_each_carried_type_has_its_entry() -> None:
+    assert {t: e for t, (_, e) in CARRIED_NAMES.items()} == CARRIED
+
+
 @pytest.mark.parametrize("place", PLACES)
-@pytest.mark.parametrize("name", CARRIED)
-def test_a_column_not_read_may_be_an_output(name: str, place: str) -> None:
-    """It is an opaque column of the result (D67), and every other keeps its type."""
-    query, opaque = CARRIED[name]
-    schema = lift_snowflake(query, _placed(place, "VARIANT"), "portable").schema
+@pytest.mark.parametrize("name", OUTPUTS)
+@pytest.mark.parametrize("listed", [n for n, _ in CARRIED_NAMES.values()])
+def test_a_column_not_read_may_be_an_output(listed: str, name: str, place: str) -> None:
+    """It is an opaque column of the result (D67) of the type as listed, and every other
+    keeps its type."""
+    query, opaque = OUTPUTS[name]
+    schema = lift_snowflake(query, _placed(place, listed), "portable").schema
     assert {c.upper() for c, t in schema.items() if t.is_binary()} - {"W"} == set(opaque)
+    assert {str(t) for t in schema.values() if t.is_binary()} == {listed}
+
+
+@pytest.mark.parametrize("name", OUTPUTS)
+@pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
+def test_a_column_of_another_type_not_read_is_refused_as_an_output(listed: str, name: str) -> None:
+    query, _ = OUTPUTS[name]
+    with pytest.raises(Unsupported, match=f"the column [VP] of [TURS] {WHY[listed]}"):
+        lift_snowflake(query, _placed("middle", listed), "portable")
+
+
+@pytest.mark.parametrize(
+    "listed",
+    ["TIMESTAMP_LTZ(3)", "timestamp_ltz", "TIMESTAMPLTZ", "TIMESTAMP WITH LOCAL TIME ZONE"],
+)
+def test_every_name_of_a_carried_type_is_carried(listed: str) -> None:
+    schema = lift_snowflake("SELECT v FROM t", _placed("middle", listed), "portable").schema
+    assert [str(t) for t in schema.values()] == [listed]
 
 
 @pytest.mark.parametrize("place", PLACES)
 @pytest.mark.parametrize("name", USED)
 def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
-    for listed in ("VARIANT", "NUMBER"):
-        with pytest.raises(Unsupported, match=r"the column [VWP] of [TUSR] .*number\(12,2\)"):
+    for listed, why in WHY.items():
+        with pytest.raises(Unsupported, match=f"the column [VWP] of [TUSR] {why}"):
             lift_snowflake(USED[name], _placed(place, listed), "portable")
 
 
 @pytest.mark.parametrize("place", PLACES)
 def test_a_sort_by_the_position_of_a_column_not_read_is_refused(place: str) -> None:
     query = "SELECT a FROM (SELECT v, a FROM t ORDER BY 1 LIMIT 1) AS s"
-    with pytest.raises(Unsupported, match="V orders binary values"):
+    with pytest.raises(Unsupported, match="V orders VARIANT values"):
         lift_snowflake(query, _placed(place, "VARIANT"), "portable")
 
 
@@ -629,6 +664,9 @@ def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
     lift_snowflake("SELECT b FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+    if listed != "TIMESTAMP_LTZ":
+        with pytest.raises(Unsupported, match="the column V of T"):
+            lift_snowflake("SELECT * FROM t", schemas, "portable")
 
 
 @pytest.mark.parametrize("listed", ["json", "decimal", "timestamp('UTC')", "time", "array<int64>"])
@@ -727,7 +765,9 @@ def test_another_use_of_the_clock_is_refused(name: str) -> None:
     ],
 )
 def test_a_stamp_is_carried_and_never_used(query: str) -> None:
-    with pytest.raises(Unsupported, match=r"the column AT of S |AT orders \S*binary values"):
+    with pytest.raises(
+        Unsupported, match=r"the column AT of S |AT orders \S*TIMESTAMP_LTZ\S* values"
+    ):
         lift_snowflake(query, SCHEMAS, "portable")
 
 
@@ -877,6 +917,25 @@ def test_a_run_takes_an_unread_column_of_any_type(v: str, n: str, values: tuple)
     requires = {"t": ["v IS NOT NULL", "n IS NOT NULL"]}
     r = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires=requires)
     assert r.run(con).to_pylist() == [{"id": Decimal(5), "g": "y"}]
+
+
+@pytest.mark.parametrize("query", ["SELECT id, seen FROM t", "SELECT * FROM t WHERE id > 0"])
+def test_an_unread_output_has_its_listed_type_and_no_run(query: str) -> None:
+    """The report never calls it binary, and a run is refused by the column's name: no
+    engine is known to return such a value unchanged (ruling 635)."""
+    listed = {"t": {"id": "NUMBER(18,0)", "seen": "TIMESTAMP_LTZ(3)"}}
+    r = sv.verify(query, tables=listed, dialect="snowflake")
+    assert {c.lower(): str(t) for c, t in r.output.items()}["seen"] == "TIMESTAMP_LTZ(3)"
+    assert "seen: a value of type TIMESTAMP_LTZ(3), which sverify doesn't read, or NULL" in str(r)
+    assert "binary" not in str(r).lower() + r.details().lower()
+    assert "TIMESTAMP_LTZ(3)" in sv.Report.from_json(r.to_json()).to_json()
+    assert '"seen"' in r.to_sql("snowflake")
+    con = sv.connect()
+    at = datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC)
+    schema = ibis.schema({"id": "decimal(18, 0)", "seen": "timestamp('UTC')"})
+    con.create("t", schema, [(Decimal(1), at)])
+    with pytest.raises(UnsupportedError, match="gives column seen as an output, of type"):
+        r.run(con)
 
 
 def test_the_written_sql_names_no_unread_column() -> None:

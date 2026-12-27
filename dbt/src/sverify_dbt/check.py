@@ -344,18 +344,9 @@ class _Checker:
         `e`, the front-end's refusal, is about something else."""
         if getattr(e, "construct", None) != "COLUMN":
             return None
-        return self._without_digits(
-            inputs, lambda r, c: re.search(rf"\b{re.escape(c)}\b", str(e)) is not None
-        )
-
-    def _without_digits(
-        self, inputs: list[Relation], uses: Callable[[Relation, str], bool]
-    ) -> str | None:
-        """The refusal of a model that `uses` a column, of one of `inputs`, whose type lacks
-        its digits; None where it uses none."""
         for r in inputs:
             missing = self.incomplete.get(r.unique_id) or {}
-            if used := [c for c in missing if uses(r, c)]:
+            if used := [c for c in missing if re.search(rf"\b{re.escape(c)}\b", str(e))]:
                 listed = ", ".join(f"{c} ({t})" for c, t in missing.items())
                 return (
                     f"sverify cannot check it: it uses {', '.join(used)} of {r.ref}, whose type "
@@ -575,14 +566,6 @@ class _Checker:
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
             return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
-        sql = res.sql
-        # The front-end carries such a column to an output. The model's readers and tests
-        # need its digits, which one line of YAML gives (ruling 577).
-        if why := self._without_digits(
-            inputs, lambda r, c: self.engine.carries(sql, names, self.names[r.unique_id], c)
-        ):
-            res.sql = None
-            return self._refuse(res, m, why)
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):

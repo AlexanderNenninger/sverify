@@ -942,11 +942,16 @@ table is listed with, so list tables with the names Snowflake shows. An expressi
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
 
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
-listed without its precision and scale. A query may give such a column as an output, by
-its name or a `*`. List it by Snowflake's type name, `{"v": "VARIANT"}`, or in an Ibis
-schema as `binary`, since `verify` refuses an Ibis `json` column. The one condition a
-contract may state on it is `IS NOT NULL`. A query that uses the column in any other way,
-also in `WHERE v IS NOT NULL`, is refused, and the message names the column.
+listed without its precision and scale. A CTE or a subquery may pass such a column on. A
+query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
+the message names the column.
+
+A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also
+be an output of the query, by its name or a `*`. List it by Snowflake's type name,
+`{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The
+one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
+with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
+give it as an output: `NUMBER(12,2)`.
 
 The report names the versions and parameters the reading assumes.
 
