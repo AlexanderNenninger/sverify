@@ -15,7 +15,7 @@ drift apart.
 
     uv run python -m sverify_dev.shard_durations --tests t1.jsonl t2.jsonl t3.jsonl
     uv run python -m sverify_dev.shard_durations --spark s1.jsonl s2.jsonl s3.jsonl
-    uv run python -m sverify_dev.shard_durations --slt s1.jsonl s2.jsonl s3.jsonl s4.jsonl
+    uv run python -m sverify_dev.shard_durations --slt s1.jsonl s2.jsonl
 """
 
 from __future__ import annotations
@@ -31,10 +31,10 @@ from sverify_dev.generated import write_or_check
 ROOT = Path(__file__).resolve().parents[3]
 TESTS = ROOT / "python" / "tests" / "shards.json"
 SPARK = ROOT / "python" / "tests" / "spark_shards.json"
-#: Spark's golden-file replays run in the third Spark shard (`ci.yml`), 79 s of
-#: wall time next to the four xdist workers of a runner: 316 s of the worker
-#: time the timings add up.
-SPARK_REPLAY_S = 316.0
+#: Spark's golden-file replays run in the third Spark shard (`ci.yml`), 93 s of
+#: wall time after its tests, which a runner's two xdist workers share: 186 s of
+#: the worker time the timings add up.
+SPARK_REPLAY_S = 186.0
 DUCKDB_REPLAY = ROOT / "python" / "tools" / "sverify_dev" / "duckdb_replay_shards.json"
 
 
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--tests", type=Path, nargs="*", default=[], help="$SVERIFY_TEST_TIMINGS files")
-    ap.add_argument("--min-s", type=float, default=0.05, help="the shortest test the table lists")
+    ap.add_argument("--min-s", type=float, default=0.2, help="the shortest test the table lists")
     ap.add_argument("--spark", type=Path, nargs="*", default=[], help="the spark shards' timings")
     ap.add_argument("--slt", type=Path, nargs="*", default=[], help="$SVERIFY_SLT_TIMINGS files")
     a = ap.parse_args(argv)
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
 
         files = read(a.slt, "file")
         bench = files.pop(BENCHMARKS_TIMING, 0.0)
-        write(DUCKDB_REPLAY, balance(files, 4, {1: bench}))
+        write(DUCKDB_REPLAY, balance(files, 2, {1: bench}))
     return 0
 
 
