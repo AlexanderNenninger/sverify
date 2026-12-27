@@ -1998,26 +1998,26 @@ where
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
-/-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
-limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
-keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
-`Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
-engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
-check. -/
-def uncheckedOnJson (es : List EngineProfile) (engines : List String) (schemas : Write.Schemas)
+/-- `"unchecked_on"` of the root `r`: for each of `engines`, judged among the profiles beside its
+name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops`), each by
+its kind and operation, and, where it keeps one the reference leaves out (`Rel.marks`, with `ok`
+taking it out), its `"marks"` as `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without
+either is left out. Only an engine with a marks theorem runs with marks (`EngineClaims.marks`, the
+flag), and the others write every check. -/
+def uncheckedOnJson (engines : List (String × List EngineProfile × Bool)) (schemas : Write.Schemas)
     (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (r : Rel) (reads : String → Bool) : Json :=
+    (caps : String → Option Nat) (r : Rel) : Json :=
   let base := r.marks cat A F T caps false
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
-  Json.mkObj <| engines.filterMap fun engine =>
+  Json.mkObj <| engines.filterMap fun (engine, es, reads) =>
     let listed (q : Issue × Expr) : Bool := issues.get.contains q
     let stops := (engineStops es engine schemas cat A F T caps listed r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty
-    let marks := if reads engine && keepsMarked es engine cat A F T r base
+    let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
       some (engine, Json.mkObj (marks ++
