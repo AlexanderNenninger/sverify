@@ -2803,7 +2803,7 @@ class IncrementalView:
             return None
         try:
             rows = fitted(stored.select(self.schema.names), self.schema)
-        except pa.ArrowException:
+        except (pa.ArrowException, ValueError):  # a NULL that the column can't hold now, too
             return stored
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
         return expanded(positive(self._differing_by_more(arrow_of(rest))))

@@ -1708,6 +1708,11 @@ def _kept(
         because = f"the job can't resume from it ({why})"
         if changed or view.computed_for is not None:
             ways.append("the node leaves them out, or computes them differently, since that change")
+            if stored is not None and "sverify changed" in why:
+                ways.append(
+                    f"a fix since sverify {stored.sverify or '0.10 or earlier'} corrects them, "
+                    "which the upgrading page lists"
+                )
         elif moved:
             ways.append("data that arrived since changed them")
         elif stored is not None and unread is not None and unread not in view._forgetful():

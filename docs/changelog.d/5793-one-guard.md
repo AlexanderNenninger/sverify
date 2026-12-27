@@ -2,7 +2,7 @@
 
 A restarted job sometimes has to compute a node again. If the node also read a source that had purged old rows, such as a query over the last 30 days, their results could be lost from the sink. The refresh now raises `SinkKept` and writes nothing if a stored row isn't in the new result ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)). One rule holds for every cause.
 
-The rule applies to a node that reads a source whose old rows can go without sverify seeing a delete: a `from_query` query with a cursor, `from_files`, or a `Source` of your own with `restore`. Delta and Iceberg tables, a `FlightSource`, and tables in memory aren't such sources, and a node over those alone is computed again as before. If its sink holds final time buckets, the count of expired rows in the sink's record still decides: the refresh stops if the source has expired some of their rows, or if the count isn't known.
+The rule applies to a node that reads a source whose old rows can go without sverify seeing a delete: a `from_query` query with a cursor, `from_files`, or a `Source` of your own with `restore`. Delta and Iceberg tables and tables in memory aren't such sources, and a node over those alone is computed again as before. If its sink holds final time buckets, the count of expired rows in the sink's record still decides: the refresh stops if the source has expired some of their rows, or if the count isn't known.
 
 If you change the query of a node over a source that can lose rows this way, you usually need a new sink: a changed measure or a new column changes the stored rows, and sverify can't tell that from rows the source lost. The message names the two ways on: write the node to a new sink, or move the old table away and refresh again.
 
