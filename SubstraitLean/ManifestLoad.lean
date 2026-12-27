@@ -101,7 +101,8 @@ structure Loaded where
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
   l.manifests.filterMap fun m => m.toRows.map fun rows =>
-    { rows, view := m.lowering.map (·.view), claims := m.engineClaims, kind := m.lowering.bind (·.kind?), decides := m.granted }
+    { rows, view := m.lowering.map (·.view), claims := m.engineClaims,
+      kind := m.lowering.bind (·.kind?), decides := m.granted }
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
