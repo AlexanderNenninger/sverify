@@ -997,15 +997,23 @@ class _Stored(Node):
 
 
 def _set_aside(
-    sink: Sink, leaves: Sequence[Node], record: Stored | Contract, versions: Mapping[str, int]
+    node: Node,
+    sink: Sink,
+    leaves: Sequence[Node],
+    record: Stored | Contract,
+    versions: Mapping[str, int],
 ) -> str | None:
-    """Why the state `sink` recorded is of other tables than the node's sources
+    """Why the state `sink` recorded is of other tables than the sources of `node`
     are now, so that nothing resumes from it or is compared at its versions;
-    None where it may be."""
-    if set(record.sources) != set(versions):
+    None where it may be. A record doesn't name a table that the transform took
+    and its query didn't read, so only one that the query reads now may not be
+    missing (#6227)."""
+    reads = set(node._query()._expr.op().find(lambda op: True))
+    read = {leaf.name for leaf in leaves if leaf._expr.op() in reads}
+    if not read <= set(record.sources) <= set(versions):
         return f"it was stored from {', '.join(sorted(record.sources))}"
-    for t, n in versions.items():
-        if (was := record.sources[t]) > n:
+    for t, was in record.sources.items():
+        if was > (n := versions[t]):
             return f"it was stored from {t}@v{was}, and {t} is at v{n}"
     return _recreated(sink, leaves, record)
 
@@ -1033,12 +1041,14 @@ def _at_record(
     sink: Sink,
     stored: Stored,
     target: Sink | None,
+    versions: Mapping[str, int],
 ) -> tuple[_Stage, list[Node]] | None:
     """The stage of `node` resumed from what `sink` recorded, with each source at
-    the record's state, as if the node had a source object of its own, and the
-    leaves it reads. None where it can't: a source can't be restored there, a
-    table no longer has the version, or the plan leaves a value open. Where what
-    the node computes changed, it is computed there."""
+    the record's state, as if the node had a source object of its own, and its
+    leaves. One that the record doesn't name stays at its version of `versions`.
+    None where it can't: a source can't be restored there, a table no longer has
+    the version, or the plan leaves a value open. Where what the node computes
+    changed, it is computed there."""
     from sverify.io._source import Source
 
     if (record := sink._record()) is None:
@@ -1046,7 +1056,7 @@ def _at_record(
     own: list[Node] = []
     for leaf in leaves:
         src = leaf.source if isinstance(leaf, _Source) else None
-        if isinstance(src, Source):
+        if isinstance(src, Source) and leaf.name in stored.sources:
             # The node's sources are read on by others: a copy goes back.
             name = leaf.name
             cursor = record.cursors.get(name, UNRECORDED)
@@ -1057,7 +1067,8 @@ def _at_record(
             leaf.source = at  # type: ignore[attr-defined]
         own.append(leaf)
     with _reading_the_record(node, own, stored):
-        stage = _Stage._load(node, own, stored.sources, engine, stored, target=target)
+        at_record = {**versions, **stored.sources}
+        stage = _Stage._load(node, own, at_record, engine, stored, target=target)
         view = stage.view
         if view.computed_for is not None:
             return stage, own
@@ -1120,6 +1131,7 @@ def _differing_at_record(
     sink: Sink,
     stored: Stored,
     target: Sink | None,
+    versions: Mapping[str, int],
 ) -> _AtRecord | None:
     """The state that `sink` recorded, compared with the view of `node` on the
     record's state of each source. None where it can't be (`_at_record`). Raises
@@ -1127,7 +1139,7 @@ def _differing_at_record(
     from sverify.io._source import Source
 
     try:
-        if (at := _at_record(node, leaves, engine, sink, stored, target)) is None:
+        if (at := _at_record(node, leaves, engine, sink, stored, target, versions)) is None:
             return None
         stage, own = at
         with _reading_the_record(node, own, stored):
@@ -1140,7 +1152,7 @@ def _differing_at_record(
             lacks = []
             for a, b in zip(own, leaves, strict=True):
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
-                if isinstance(at_record, Source) and isinstance(read, Source):
+                if a is not b and isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
             changed = stage.view.computed_for
             put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
@@ -1176,13 +1188,15 @@ def _caught_up(
     shared = {
         leaf.name: leaf.source
         for leaf in leaves
-        if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
+        if isinstance(leaf, _Source)
+        and isinstance(leaf.source, Source)
+        and leaf.name in stored.sources
     }
     # Tables with a history serve any version: none is at another node's read.
     if not shared or _before_retention(stored) or _upstream_may_hold_more(leaves):
         return ""
     try:
-        at = _at_record(node, leaves, engine, sink, stored, target)
+        at = _at_record(node, leaves, engine, sink, stored, target, versions)
         if at is None or at[0].view.computed_for is not None:
             return ""
         stage, own = at
@@ -1226,6 +1240,8 @@ def _version_gone(leaves: Sequence[Node], stored: Stored) -> str | None:
     names, such as one that was vacuumed: each is read. A read that fails for
     want of memory or a connection says nothing of that, and raises."""
     for leaf in leaves:
+        if leaf.name not in stored.sources:
+            continue
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         try:
             _as_arrow(src.snapshot(stored.sources[leaf.name]).table)
@@ -1571,7 +1587,8 @@ def _may_replace(
         with contextlib.suppress(_VersionGone):
             recorded = _as_recorded(source, stored) if foreign else stored
             if foreign or not _before_retention(stored):
-                found = _differing_at_record(node, leaves, engine, sink, recorded, target)
+                held = view.pipeline.versions
+                found = _differing_at_record(node, leaves, engine, sink, recorded, target, held)
         if found is not None:
             apart = found.rows
             if found.changed:
@@ -1798,13 +1815,14 @@ class _Stage:
         moved = foreign = False
         unread = sink.contract() if sink is not None and not sink._reads_back() else None
         if sink is not None and (record := stored or unread) is not None:
-            why = _set_aside(sink, leaves, record, versions)
+            why = _set_aside(node, sink, leaves, record, versions)
             moved = why is not None
             if not moved and (t := _read_apart(sink, leaves, record)) is not None:
                 why = f"it was stored from another read of {t}, by another job or an earlier run"
         if stored is not None and why is None and gone is None:
             try:
-                stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
+                at_record = {**versions, **stored.sources}
+                stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
             except (Held, ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
