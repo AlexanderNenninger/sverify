@@ -1,0 +1,1 @@
+A `from_query` source whose `cursor_on` column is a float now raises `ValueError` for a batch with a NaN in it, where the read went on and the NaN row could be lost at a restart. Remove the NaN rows from the query, or give them a number.
