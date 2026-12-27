@@ -4,10 +4,11 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "#6342: where a model's report assumes something that dbt doesn't check (`Report.assumed`: a `SUM` that fits its type, a double that stays finite), the model's proved tests that have a condition on its rows run in `dbt build`, on every engine. A test of the columns' names or number assumes nothing and stays skippable. The tests that run stay `proved`, of the model's SELECT, with a note that names the assumption and what rules it out.",
+  "summary": "#6342: where a model's report assumes something that dbt doesn't check (`Report.assumed`: a `SUM` that fits its type, a double that stays finite), a proved test runs in `dbt build`, on every engine, unless its condition holds without that assumption. The checker says so per condition and key, and of none beside a `SUM` that may leave its type. A test of the columns' names or number assumes nothing and stays skippable. The tests that run stay `proved`, of the model's SELECT, with a note that names the assumption and what rules it out.",
   "issues": [
-    6342
+    6342,
+    6353
   ],
   "source": "fable-ruling-631-dbt-a-test-beside-an-assumption-dbt-does-not-check-runs-unless-the-engine-raises-there.md",
-  "note": "A contract's constraint proved beside such an assumption is no precondition downstream, since dbt runs no test for it: added by #6348 and accepted in the ruling's note on it. Applies F375 D1 and F341; related F512. No engine states that it raises at such an assumption: DuckDB's integer `SUM` is a wider integer (duckdb-R6), and Spark raises at a partial sum in some orders of the rows only. The rule covers the whole model and merges on the maintainer's word; the narrowing by condition follows as its own Lean issue (amendment C). Two ways back, each a statement first: by condition, for a test that reads no column that depends on the assumed site (F384's per-condition theorems), and by value, for the conditions that do. Released results are not looked at again."
+  "note": "A contract's constraint proved beside such an assumption is no precondition downstream, since dbt runs no test for it: added by #6348 and accepted in the ruling's note on it. Applies F375 D1 and F341; related F512. No engine states that it raises at such an assumption: DuckDB's integer `SUM` is a wider integer (duckdb-R6), and Spark raises at a partial sum in some orders of the rows only. The rule covered the whole model at first (#6348). Amendment D narrows it by condition: beside a double by F384's per-condition theorems as they stand, and beside a `SUM` of integers or decimals by a new premise, `Rel.AllowedOpen`, accepted and still to be proved. A test that reads the site itself runs. Released results are not looked at again."
 }
