@@ -37,6 +37,7 @@ DEFAULTS = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "ROWS_PER_RESULTSET": "0",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
@@ -386,6 +387,30 @@ def test_a_parameter_the_front_end_assumes_refuses_the_run(
     """Snowflake SQL is read at these parameters' defaults (F577)."""
     with pytest.raises(EngineSettingsError, match=f"{name}.*ALTER SESSION SET"):
         routes.check_settings("snowflake", {**DEFAULTS, name: value}, report._depends)
+
+
+@pytest.mark.parametrize("value", ["1000", None])
+def test_a_limit_on_the_rows_of_a_result_refuses_the_run(
+    report: sv.Report, value: str | None
+) -> None:
+    """The limit may cut the rows a run fetches (#6235), and those of `SHOW PARAMETERS`
+    too: a parameter missing there refuses the run as well. Snowflake writes the number
+    without quotes."""
+    with pytest.raises(EngineSettingsError, match="ALTER SESSION SET ROWS_PER_RESULTSET = 0`") as e:
+        routes.check_settings(
+            "snowflake", {**DEFAULTS, "ROWS_PER_RESULTSET": value}, report._depends
+        )
+    assert "sverify refuses every run" in str(e.value)
+
+
+def test_a_session_sverify_opens_has_the_profiles_parameters() -> None:
+    """Each setting a run checks, but the bundles, which no session sets."""
+    from sverify_snowflake.engine import SESSION
+
+    for s in _engine_settings.settings_of("snowflake"):
+        if s.name != "BEHAVIOR_CHANGE_BUNDLES":
+            value = SESSION[s.name].strip("'")
+            assert _engine_settings._norm(value) in s.expected, s.name
 
 
 @pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])

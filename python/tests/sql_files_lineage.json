@@ -994,7 +994,7 @@
       "datasets": {
         "snowflake://acme.eu-west-1.aws/snowflake-types": {
           "types": {
-            "c0": "NUMBER -> decimal(38, 0)",
+            "c0": "NUMBER -> unknown",
             "c1": "NUMBER(38,0) -> decimal(38, 0)",
             "c2": "FLOAT -> float64",
             "c3": "VARCHAR -> string",
