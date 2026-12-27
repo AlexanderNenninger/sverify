@@ -525,6 +525,44 @@ class Sink:
         """The sink's version, for the refresh report."""
         return None
 
+    def _own_version(self, contract: Contract) -> int:
+        """The version of the stored table to read beside the sources that
+        `contract` names, which this refresh has committed or found (#5927).
+        Another job may have brought the table to other versions of them since:
+        then a node that reads it and one that reads a source see two states."""
+        reader = self._source()
+        version = reader.latest()
+        if self._view is None or isinstance(reader, _Kept):
+            return version  # the rows this process wrote
+        try:
+            now = self.contract(version)
+        except ValueError:  # a sink that keeps no history
+            now = self.contract()
+        if now is None:
+            return version
+        now = self._view._as_now(now, self.keeps_retired)
+        at_cursor = _at_cursor(self._view, now, contract)
+        if now.plan == contract.plan and _same_contents(self._view, now, contract, at_cursor):
+            return version
+        if now.plan != contract.plan:
+            raise self._replanned()
+        raise ConcurrentWriteError(
+            f"{self.location}: another job wrote the stored node {self.name} during this refresh, "
+            "from other versions of its sources than the refresh reads. No node that reads "
+            f"{self.name} was written; call refresh() again"
+        )
+
+    def _replanned(self) -> ConcurrentWriteError:
+        """The error where another plan's rows are in the sink by now, as after
+        a deploy: this job may be the older one, so the refresh doesn't try again."""
+        stop = ConcurrentWriteError(
+            f"{self.location}: another plan committed to the sink during this refresh, as after a "
+            "deploy. Nothing was written after that. If this job runs the newer plan, call "
+            "refresh() again"
+        )
+        stop._another_plan = True
+        return stop
+
     # -- the quarantine table (#184) ------------------------------------------
 
     def _quarantine_default(self) -> Sink | None:
@@ -686,13 +724,7 @@ class Sink:
             if now is not None:
                 now = view._as_now(now, self.keeps_retired)
                 if now.plan != contract.plan:  # a deploy's: this job may be the older one
-                    stop = ConcurrentWriteError(
-                        f"{self.location}: another plan committed to the sink during this "
-                        "refresh, as after a deploy. Nothing was written. If this job runs the "
-                        "newer plan, call refresh() again"
-                    )
-                    stop._another_plan = True
-                    raise stop from e
+                    raise self._replanned() from e
             if (
                 now is None
                 or _state_key(now) != _state_key(contract)

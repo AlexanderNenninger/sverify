@@ -1,0 +1,13 @@
+{
+  "id": "F581",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "A source's `where` is DuckDB's SQL evaluated with the session's time zone UTC on every path, whichever engine applies it and whatever the host's zone is. A node over a source with a `where` of its own is computed again once, through the sources' entry `#5677` of `MEANING_CHANGES` (`known_changes`); the maintainer declined a way to keep an old sink's rows on the user's word. So a node that drops its final buckets, or that also reads a source that forgets rows, stops with `SinkKept` where it can't be computed again from the source version its sink recorded, or where its record counts expired rows or doesn't say (ruling 573 Q1); any other node takes the source's rows as they are now.",
+  "issues": [
+    5677
+  ],
+  "source": "fable-ruling-581-5677-a-sources-where-is-read-in-utc.md",
+  "note": "Applies D53 (a timestamp with the zone UTC is an instant); no D-number. Refusing a `where` that reads the session's zone was declined (Z2): the text runs as raw SQL and no list finds every form. The fix and the entry land together on main for 0.13 (A2); 0.12.2 carries a warning only (A4). The entry is not in the plan: the sources know it (`known_changes`, #5858), so a node without such a `where` keeps its digest, resumes and writes nothing. Any source with a `where` of its own has it, whatever the text of the `where`. Amendment D narrowed the entry by the text of the `where`; the maintainer then ruled \"dont try to detect older bugs. Thats out of scope\" (relayed by the coordinator on 2026-12-26), so the entry is a plain test on the source's definition (a `where` of its own) and amendment D's finer cases are not built. Amendments A and B ruled a per-sink way out, `trust_rows`; amendment C withdrew it: the maintainer answered \"No new option\" (relayed by the coordinator on 2026-12-25), so it is not built. The stop is that of #5543 and #5504, which ruling 573 Q1 limits to a sink that may hold rows its sources can't give again: a node that drops its final buckets (`arrives_within`) or also reads a source that forgets rows (`test_a_node_that_also_reads_a_source_that_forgets_rows_stops`), and not one that keeps every bucket, whose rows follow the source's deletes as with any delete. Its ways on, a new sink or moving the old table away, read the source as it is now. Polars sinks are affected from the first refresh (released 0.12.1, New York host: the issue's example stored ids [3]), DuckDB sinks after a later change feed, so the record can't narrow the entry by engine. Spark was not run."
+}

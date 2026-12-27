@@ -197,8 +197,8 @@ longest first to the least loaded, from durations a CI run recorded
 keeps the old rule, a hash of the node id or every `n`th file. When the
 shards drift apart, record a run with those variables set and run
 `python -m sverify_dev.shard_durations --tests … --spark … --slt …`.
-Every `test` job writes its timings next to the coverage data, in the
-`coverage-N` artifact of a run outside pull requests.
+Every `test` job writes its timings to the `coverage-N` artifact of a merge
+batch and of a run outside pull requests; a run on main adds the coverage data.
 
 ## CI's wall time
 
