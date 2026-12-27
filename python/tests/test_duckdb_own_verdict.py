@@ -282,7 +282,7 @@ def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
     assert duck._rows_exact is not None and duck._rows_exact["duckdb"] is False
     con = sv.connect()
     con.put("t", _GROUPS)
-    with pytest.raises(PreconditionError, match="chose by a sum or mean of doubles.*requires"):
+    with pytest.raises(PreconditionError, match="depend on a sum or mean of doubles.*requires"):
         duck.run(con, "duckdb")
 
 
@@ -310,6 +310,22 @@ _SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
         (f"SELECT g, SUM(m) OVER (ORDER BY s, g) AS q FROM {_SUMS}", "sum_order"),
         (f"SELECT SUM(m) FILTER (WHERE s > 1) AS q FROM {_SUMS}", "sum_order"),
         ("SELECT SUM(n) AS q FROM t WHERE sqrt(x) > 1", None),
+        (
+            "SELECT SUM(CASE WHEN a > 1 THEN n END) AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
+            "sum_order",
+        ),
+        (f"SELECT SUM(CASE WHEN s > 1 THEN m END) AS q FROM {_SUMS}", "sum_order"),
+        (
+            f"SELECT SUM(CASE WHEN s > 1 THEN m::DECIMAL(30, 2) END) AS q FROM {_SUMS}",
+            "sum_order",
+        ),
+        (
+            f"SELECT SUM(CAST(least(greatest(s, 0.0), 1000.0) AS BIGINT)) AS q FROM {_SUMS}",
+            "sum_order",
+        ),
+        (f"SELECT g, SUM(CASE WHEN s > 1 THEN m END) OVER () AS q FROM {_SUMS}", "sum_order"),
+        ("SELECT SUM(n) AS q FROM t", None),
+        ("SELECT SUM(CASE WHEN x > 1 THEN n END) AS q FROM t", None),
     ],
     ids=[
         "below a HAVING",
@@ -319,11 +335,19 @@ _SUMS = "(SELECT g, SUM(x) AS s, SUM(n) AS m FROM t GROUP BY g)"
         "a window over the sum's order",
         "a measure's filter",
         "above a function of one row",
+        "values a mean decides",
+        "values a sum decides",
+        "decimals a sum decides",
+        "a cast of a sum",
+        "a window over values a sum decides",
+        "a column of the table",
+        "values a column of the table decides",
     ],
 )
-def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option):
-    """Ruling 521, amendment Z: the check and the run each add the doubles up, so only a check
-    below the choice reads the run's rows. With `on_inferred="warn"` the run warns."""
+def test_an_assumed_check_over_what_a_rounded_value_decided_is_refused(sql, option):
+    """Ruling 521, amendments Z and AB: the check and the run each add the doubles up, so only a
+    check below the choice reads the run's rows, and a `SUM` over it may add up other values.
+    With `on_inferred="warn"` the run warns."""
 
     def verify(**more) -> sv.Report:
         return sv.verify(
@@ -344,34 +368,32 @@ def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option
         assert report.run(con, "duckdb").num_rows > 0
         return
     assert {o for *_, options in report._assumed_moved for o in options} == {option}
-    with pytest.raises(PreconditionError, match="may pass on rows the run doesn't take"):
+    with pytest.raises(PreconditionError, match="may pass on rows or values the run"):
         report.run(con, "duckdb")
-    with pytest.warns(UserWarning, match="may pass on rows the run doesn't take"):
+    with pytest.warns(UserWarning, match="may pass on rows or values the run"):
         assert verify(on_inferred="warn").run(con, "duckdb").num_rows > 0
 
 
-@pytest.mark.parametrize("measure", ["SUM({n})", "SUM({y})", "AVG({y})"])
+@pytest.mark.parametrize("measure", ["SUM({y})", "AVG({y})"])
 def test_an_overflow_in_a_value_the_run_reads_raises_without_the_check(measure, monkeypatch):
-    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendment AA): a rounded
-    value may move an operand of the checked operation, which no flag asks. The run's own guard
+    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendments AA and AB): a
+    rounded value may move the doubles that a checked sum adds up. The run's own guard
     still stops an overflow in what it reads, here with the check switched off."""
-    case = "CASE WHEN a > 1 THEN {} END"
-    q = measure.format(n=case.format("n"), y=case.format("y"))
-    schema = pa.schema([("x", pa.float64()), ("n", pa.int64()), ("y", pa.float64())])
+    q = measure.format(y="CASE WHEN a > 1 THEN y END")
+    schema = pa.schema([("x", pa.float64()), ("y", pa.float64())])
     report = sv.verify(
         f"SELECT {q} AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
         tables={"t": schema},
-        requires={"t": ["x BETWEEN 0 AND 10", "n IS NOT NULL", "y IS NOT NULL"]},
+        requires={"t": ["x BETWEEN 0 AND 10", "y IS NOT NULL"]},
         semantics="duckdb",
         counterexamples=0,
     )
     assert report.assumed and not report._assumed_moved
     monkeypatch.setattr(sv.Report, "_check_assumed", lambda self, con, engine: None)
     con = sv.connect()
-    con.put("t", pa.table({"x": [2.0, 2.0], "n": [1, 2], "y": [1.0, 2.0]}, schema=schema))
+    con.put("t", pa.table({"x": [2.0, 2.0], "y": [1.0, 2.0]}, schema=schema))
     assert report.run(con, "duckdb").num_rows == 1
-    huge = {"x": [2.0, 2.0], "n": [2**62, 2**62], "y": [1e308, 1e308]}
-    con.put("t", pa.table(huge, schema=schema))
+    con.put("t", pa.table({"x": [2.0, 2.0], "y": [1e308, 1e308]}, schema=schema))
     with pytest.raises(Exception, match="(?i)overflow|out of range|infinit"):
         report.run(con, "duckdb")
 
@@ -772,3 +794,35 @@ def test_the_checker_in_use_states_whose_own_verdict_stands_for_its_run():
     profiles = lean_table("options")["profiles"]
     assert NATIVE_VERDICT == ("duckdb",)
     assert tuple(e for e, p in profiles.items() if p.get("own_verdict")) == NATIVE_VERDICT
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT SUM(x) AS s FROM t",
+        "SELECT g, SUM(x) OVER (PARTITION BY g) AS s FROM t",
+        "SELECT g FROM t GROUP BY g HAVING SUM(x) > 0",
+    ],
+    ids=["grouped", "global", "window", "having"],
+)
+def test_a_native_run_refuses_a_sum_past_64_bits(sql: str) -> None:
+    """DuckDB's own `SUM` of a BIGINT is a wider integer and raises nothing there
+    (duckdb-R6), while the proof assumes that the sum fits: the run checks it first
+    (ruling 631)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report = sv.verify(
+            sql,
+            tables={"t": {"g": "BIGINT NOT NULL", "x": "BIGINT NOT NULL"}},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+    assert [i.kind for i in report.assumed] == ["SUM overflow"]
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [1, 2, 3]}))
+    assert report.run(con).num_rows > 0
+    assert report.routes["duckdb"].taken == "native"
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [2**62] * 3}))
+    with pytest.raises(PreconditionError, match="breaks an assumed precondition"):
+        report.run(con)

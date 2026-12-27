@@ -17,6 +17,7 @@ from pyiceberg.types import LongType, StringType
 
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
+from sverify._lineage import same_table
 from sverify.errors import PreconditionError, SverifyWarning
 from sverify.io import (
     Changes,
@@ -28,7 +29,6 @@ from sverify.io import (
     from_query,
     iceberg,
 )
-from sverify.io._common import same_table
 from sverify.nodes import SinkKept
 
 XY = pa.schema([("x", pa.int64()), ("y", pa.int64())])

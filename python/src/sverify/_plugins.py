@@ -317,7 +317,9 @@ class Runner:
       dialect), where the caller says whether the result needs the ordinal
       (`Report.run`, an incremental view);
     - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
-      engine whose checker names a `"marks_theorem"` (ruling 223);
+      engine the checker names a `"marks_theorem"` for, a manifest's
+      `theorems.marks` (ruling 223). A runner that doesn't declare it writes
+      every check;
     - `issue_free` and `credentials`: where the fields of those names say."""
     local: bool = False
     """Whether a `Connection` takes the engine as the one it runs plans on."""

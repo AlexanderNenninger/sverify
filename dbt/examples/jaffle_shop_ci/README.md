@@ -4,7 +4,7 @@ Sverify-dbt checks [jaffle_shop](https://github.com/dbt-labs/jaffle_shop) in a
 GitHub Action on each pull request
 ([#770](https://github.com/AlexanderNenninger/sverify/issues/770)). The
 [check action](../../../distribution/github-action/README.md) uploads its findings to code
-scanning as SARIF and lists the proved tests in the job summary. A later
+scanning as SARIF and lists the tests dbt may skip in the job summary. A later
 `dbt build --exclude selector:sverify_proved` leaves those tests out.
 
 The project is jaffle_shop at the commit [`measure.py`](../../scripts/measure.py)
@@ -12,7 +12,7 @@ pins. Its tests come from
 [`jaffle_shop_no_range.yml`](../../scripts/measure_overlays/jaffle_shop_no_range.yml),
 the source assumptions of the
 [measurement](../../../docs/dbt-measurements.md#jaffle_shop-with-source-assumptions)
-without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_shop's own 20, and dbt runs the other 20.
+without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_shop's own 20. dbt skips 10 of them and runs the other 26. The 6 proved tests of `customers` and `orders` are among those 26: their models sum amounts that no test bounds, and dbt doesn't check that the sums stay finite.
 
 The directory holds what the demo's repository adds to jaffle_shop:
 
@@ -27,9 +27,9 @@ runs. The action's `dbt compile` keeps the catalog.
 
 The `dbt-demo` job of the [Wheels workflow](../../../.github/workflows/wheels.yml)
 runs the demo from that run's wheels: on releases, on its schedules and when
-started by hand. It asserts the measured count, then runs dbt on the rest and
-on the proved tests.
+started by hand. It asserts the measured count of skipped tests, then runs dbt
+on the rest and on the skipped tests.
 
 The findings name a model's file and no line until source spans
 ([#2314](https://github.com/AlexanderNenninger/sverify/issues/2314)).
-The job summary lists the proved tests.
+The job summary lists the tests dbt may skip.
