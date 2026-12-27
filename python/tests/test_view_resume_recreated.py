@@ -9,9 +9,9 @@ import pyarrow as pa
 from deltalake import write_deltalake
 
 import sverify as sv
+from sverify._lineage import table_ids
 from sverify.incremental import Pipeline
 from sverify.io import DeltaSource
-from sverify.io._common import _table_ids
 from test_record_runtime import stored_by
 
 
@@ -29,7 +29,11 @@ def view(src: str, *, resume=None):
 def stored_from(src: str):
     v = view(src)
     stored = stored_by(v, engine="duckdb")
-    ids = _table_ids(v, v.pipeline.lineage("t") | {"t": v.pipeline.versions["t"]})
+    ids = table_ids(
+        v.pipeline.sources,
+        v.pipeline.table_ids,
+        v.pipeline.lineage("t") | {"t": v.pipeline.versions["t"]},
+    )
     return replace(stored, table_ids=ids), v
 
 

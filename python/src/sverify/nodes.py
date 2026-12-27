@@ -1287,7 +1287,8 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     was dropped and created again, #516, or its column names moved). Then the
     stored state is not a state of the sources, and the node is computed
     again. None where every source is the table it was."""
-    from sverify.io._common import RECREATED, _TableSource, table_changed
+    from sverify._lineage import RECREATED, table_changed
+    from sverify.io._common import _TableSource
 
     ids = stored.table_ids
     if ids is None:

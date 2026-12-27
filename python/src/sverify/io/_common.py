@@ -26,6 +26,7 @@ import sqlglot as sg
 
 from sverify import _plugins
 from sverify._cursor import UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
+from sverify._lineage import table_ids
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
 from sverify._state import arrow_of
@@ -884,7 +885,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         unique=unique,
         digests=view.pipeline.digests(view.name),
         cursors=_cursors(view, versions),
-        table_ids=_table_ids(view, versions),
+        table_ids=table_ids(view.pipeline.sources, view.pipeline.table_ids, versions),
         fingerprints=_fingerprints(view, versions),
         conditions=view.set_aside()[0],
         semantics=view.semantics,
@@ -940,52 +941,6 @@ def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, An
         value = at(n)
         if value is not UNRECORDED and (data := cursor_json(value)) is not UNRECORDED:
             out[t] = data
-    return out
-
-
-def same_table(was: str, now: str) -> bool:
-    """Whether two ids (`_TableSource._table_id`) are of one table read by one
-    `where`: they differ at most in the field ids an Iceberg id adds."""
-
-    def bare(table_id: str) -> str:
-        head, fields, rest = table_id.partition(" fields ")
-        if not fields or " " in head:  # none, or the word is in the `where`
-            return table_id
-        return head + rest[json.JSONDecoder().raw_decode(rest)[1] :]
-
-    return bare(was) == bare(now)
-
-
-RECREATED = "a source table was dropped and created again"
-"""Why a state is set aside whose source is another table than it was (#516)."""
-
-FIELDS_MOVED = "a column name of a source table stands for another field"
-"""Why a state is set aside whose source is the table it was, with a column
-dropped and added again, or renamed onto another (#5732)."""
-
-
-def table_changed(was: str, now: str | None) -> str | None:
-    """Why a source of a stored state is another table now (ids as
-    `_TableSource._table_id` gives them), or None where it is the table it was."""
-    if now is None or not same_table(was, now):
-        return RECREATED
-    return FIELDS_MOVED if now != was else None
-
-
-def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, str]:
-    """The id of every source table of `view` that has one
-    (`_TableSource._table_id`), at the version `view` is at."""
-    out: dict[str, str] = {}
-    for t, n in versions.items():
-        src = view.pipeline.sources.get(t)
-        if not isinstance(src, _TableSource):
-            continue
-        # The id the pipeline read, not the one this object remembers last: another
-        # node over it may have read the table created again since (#5729).
-        read = view.pipeline.table_ids.get(t)
-        table_id = src._named(read) if read is not None else src._table_id(n)
-        if table_id is not None:
-            out[t] = table_id
     return out
 
 
