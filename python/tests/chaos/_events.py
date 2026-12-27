@@ -155,7 +155,15 @@ class Timeline:
     """The rows each stored table reflects, by `k`."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
+    unread: set[str] = field(default_factory=set)
+    """The tables whose record names a source version that was vacuumed."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
+    read: dict[int, dict[str, dict[int, bool]]] = field(default_factory=dict)
+    """By job and node, the `k` of the rows that the job's query source has read
+    since it was built, and since any job last wrote the node's table. The job
+    stores them there though the query drops them. False: another job has written
+    a table since, so this one may start again from the records and forget them,
+    as a restarted one does."""
     last: str = "the start"
     """The last event before a refresh."""
     ends: Counter = field(default_factory=Counter)
@@ -278,16 +286,25 @@ class Timeline:
         DeltaTable(self.uri).vacuum(
             retention_hours=0, dry_run=False, enforce_retention_duration=False
         )
+        self.unread = set(NODES)
 
     # -- the jobs ------------------------------------------------------------------
 
-    def source(self) -> Any:
+    def source(self, job: int) -> Any:
         if self.source_kind == "delta":
             return DeltaSource(self.uri, name="samples")
         if self.source_kind == "iceberg":
             return IcebergSource(self.catalog(), "db.samples", name="samples")
+        read = self.read[job] = {n: {} for n in NODES}
+
+        def query(since: int | None) -> pa.Table:
+            new = [r for r in self.rows if since is None or r.k > since]
+            for ks in read.values():
+                ks.update(dict.fromkeys((r.k for r in new), True))
+            return table(new)
+
         return from_query(
-            lambda since: table(r for r in self.rows if since is None or r.k > since),
+            query,
             cursor_on="k",
             name="samples",
             schema=SAMPLES,
@@ -304,7 +321,7 @@ class Timeline:
         """Job `i`'s nodes, over one source; built when it first runs, and again
         after a restart."""
         if i not in self.jobs:
-            source = self.source()
+            source = self.source(i)
             self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
         return self.jobs[i]
 
@@ -331,20 +348,47 @@ class Timeline:
         """Whether `node`'s table keeps rows that the source no longer has."""
         return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
 
-    def due(self, node: str) -> list[Sample]:
-        """The rows `node`'s table is right over: the source's now, and those
-        it was built from that the source no longer returns."""
+    def due(self, node: str, job: int, forgot: bool = False) -> list[Sample]:
+        """The rows `node`'s table is right over once `job` has written it: the
+        source's now, and those the source no longer returns that the table was
+        built from or that the job has read, and hasn't `forgot`."""
+        read = self.read.get(job, {}).get(node, {})
+        have = {
+            *self.built_from.get(node, {}),
+            *(k for k, sure in read.items() if sure or not forgot),
+        }
         gone = {r.k: r for r in self.expired}
-        have = self.built_from.get(node, {})
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
-    def want(self, node: str) -> Counter:
-        return result(node, self.due(node))
+    def want(self, node: str, job: int) -> Counter:
+        return result(node, self.due(node, job))
 
-    def reflects(self, node: str) -> None:
-        """A job has written `node`'s table, and it is right."""
-        self.built_from[node] = {r.k: r for r in self.due(node)}
-        self.touched.discard(node)
+    def has_final(self) -> bool:
+        """Whether a bucket of `hourly`'s table is final."""
+        read = self.built_from.get("hourly", {}).values()
+        return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
+
+    def settle(self, node: str, job: int, before: Counter | None, wrote: bool) -> bool:
+        """Whether `node`'s table is right after `job` ran, and what it reflects then."""
+        now = self.stored(node)
+        wrote = wrote or now != before
+        right = [self.due(node, job), self.due(node, job, forgot=True)]
+        # Another writer deleted each stored row that can't be computed again, so
+        # nothing tells a job that computes the table again of them.
+        lost = (before or Counter()) - result(node, self.rows)
+        if self.source_kind == "query" and wrote and node in self.touched and not lost:
+            right.append(self.rows)
+        over = next((r for r in right if result(node, r) == now), None)
+        if over is not None:
+            self.built_from[node] = {r.k: r for r in over}
+            self.touched.discard(node)
+        if wrote:
+            for other, read in self.read.items():
+                read[node].clear()  # each job goes on from this table
+                if other != job:
+                    for ks in read.values():
+                        ks.update(dict.fromkeys(ks, False))
+        return over is not None
 
     def meddle(self, node: str) -> None:
         """Another writer deletes the first row of a stored table."""
@@ -539,13 +583,14 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     for n in asked:
         if n in world.touched and modes.get(n, "skipped") == "skipped":
             continue  # nobody has written it since the other writer did
-        now, want = world.stored(n), world.want(n)
-        if now == want:
-            world.reflects(n)
+        want = world.want(n, event.job)
+        if world.settle(n, event.job, before[n], modes.get(n, "skipped") != "skipped"):
+            if modes.get(n, "skipped") != "skipped":
+                world.unread.discard(n)
             if n == "hourly" and failed is None:
                 count(world)
-        elif failed is None or (now or Counter()) != (before[n] or Counter()):
-            now = now or Counter()
+        elif failed is None or (world.stored(n) or Counter()) != (before[n] or Counter()):
+            now = world.stored(n) or Counter()
             raise Violation(
                 bag_outcome(now, want),
                 "stored table = fresh build",
@@ -572,8 +617,10 @@ def count(world: Timeline) -> None:
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
     """The other job refreshes the same nodes, within a step of `job`."""
     for n in asked:
+        before = world.stored(n)
         with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
-            world.job(1 - job)[n].refresh(engine=world.engine)
+            done = world.job(1 - job)[n].refresh(engine=world.engine)
+            world.settle(n, 1 - job, before, any(w.mode != "skipped" for w in done.writes))
 
 
 def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
@@ -581,7 +628,9 @@ def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -
     job wrote the table during the refresh; or a table holds a row that can't be
     computed again (ruling 573, Q1): its source or its sink keeps rows that are
     gone, and a stored row isn't in the view of the source as it is now. sverify
-    also stops where another writer changed a table of final buckets (F464)."""
+    also stops, whatever the source still holds, where another writer changed a
+    table of final buckets, or a new job can't read the source version that the
+    table's record names (F464)."""
     if isinstance(e, PreconditionError):
         return any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
@@ -590,6 +639,7 @@ def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -
         world.keeps(n)
         and (
             (n == "hourly" and n in world.touched)
+            or (n == "hourly" and n in world.unread and world.has_final())
             or (world.stored(n) or Counter()) - result(n, world.rows)
         )
         for n in asked
@@ -613,9 +663,7 @@ def maintain(world: Timeline, event: Maintain) -> None:
                 if event.between is None:
                     raise
         now = world.stored(n)
-        if now == world.want(n):
-            world.reflects(n)
-        elif now != before:
+        if not world.settle(n, event.job, before, False) and now != before:
             raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
 
 
@@ -624,17 +672,22 @@ def maintain(world: Timeline, event: Maintain) -> None:
 
 @dataclass(frozen=True)
 class Known:
-    """The events of an issue, the setting it shows in, and whether a random
-    script that failed had them too."""
+    """The events of an issue, the setting it shows in, whether a random
+    script that failed had them too, and other orders that lead to it."""
 
     setting: str
     script: tuple[Event, ...]
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
+    others: tuple[tuple[Event, ...], ...] = ()
 
 
 def _two_jobs(script: list[Event]) -> bool:
-    refreshes = [x for x in script if isinstance(x, Refresh)]
-    return any(x.job == 1 or (x.fault and x.fault.does == "other_job") for x in refreshes)
+    return any(
+        x.job == 1 or (x.fault is not None and x.fault.does == "other_job")
+        if isinstance(x, Refresh)
+        else isinstance(x, Maintain) and x.between is not None
+        for x in script
+    )
 
 
 #: Issues still open: their scripts fail, and the explorer looks past them.
@@ -647,6 +700,15 @@ OPEN = {
             isinstance(e, DeltaError | Violation)
             and Change("create_again") in script
             and _two_jobs(script)
+        ),
+        # The other job refreshes while this one maintains the table.
+        others=(
+            (
+                Change("create_again"),
+                Maintain(between="compact"),
+                Change("arrive", 3),
+                Refresh(0, "kept"),
+            ),
         ),
     ),
     5759: Known(
@@ -693,6 +755,8 @@ FIXED = {
     5864: Known(
         "delta",
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
+        # The other job refreshes while this one maintains the table.
+        others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
     ),
     6050: Known(
         "iceberg",
