@@ -15,6 +15,9 @@ It asks nothing of the arguments: a result that is no integer (a moved date, a N
 neither bound, so the `CASE` gives it as it is. It agrees with the reference on every value
 (`add_agree`, `sub_agree`, `mul_agree`, `neg_agree`), the names the generator reads
 (`Schemas.proofs := Substrait.Snowflake`).
+
+That is the model's comparison. In Snowflake's SQL a `DATE` or a timestamp beside a number is no
+NULL, so the writer may write this template only where the result is an integer by its type.
 -/
 
 namespace Substrait.Snowflake

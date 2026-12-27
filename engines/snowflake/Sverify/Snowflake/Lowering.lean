@@ -13,16 +13,13 @@ which writes each entry it found, with its proof, to
 `Profile.snowflake` differs from the reference, an entry is a template over
 Snowflake's functions (`snowflakeSchemas`); elsewhere the native function.
 
-Refused (`Lowering.snowflake_refuses`): double `%`, the bit functions, casts
-of a double to an integer or a decimal, `DATEADD`, `ATAN2`, integer `/` and
-`POWER`. Each is one `Profile.snowflake` keeps as the reference's where it is
-not reached (ruling 290 P2, `Snowflake.trueWhereReached`) or has no Lean-exact
-template yet (ruling 346 Q3). Refused too, the functions the Snowflake writer
-never writes (#4932), so that no entry proves a translation that never runs:
-the elementary functions and `LOG(b, x)`, `ROUND` half to even, `overflow` =
-`SILENT` or `SATURATE`, time zones, a date as a timestamp, a timestamp's
-microseconds, a decimal's text, rounding and widening, lists, `md5`, `sha256`,
-`regexp_extract`, `regexp_replace` and the black boxes.
+Refused (`Lowering.snowflake_refuses`) are the functions the writer writes with
+SQL of its own (`Lowering.snowflakeByHand`) and those it never writes
+(`Lowering.snowflakeUnwritten` and the refused families, #4932), so that no
+entry proves a translation that never runs. Some of them `Profile.snowflake`
+keeps as the reference's where they are not reached (ruling 290 P2,
+`Snowflake.trueWhereReached`); others have no Lean-exact template yet (ruling
+346 Q3).
 
 The entry states this lowering (`snowflakeLowered`), so the checker exports its templates. The writer
 does not read them yet: that needs #2979.
@@ -30,34 +27,39 @@ does not read them yet: that needs #2979.
 
 namespace Substrait
 
-/-- Why the lowering refuses a function that the writer writes by hand. -/
-def Lowering.snowflakeNoTemplate : String := "no proved template yet: the writer's own SQL, tested"
+/-- The functions that the writer writes with SQL of its own and the lowering refuses: no template
+of theirs is proved. `tests/test_snowflake_lowering.py` asks the writer for each one of both lists. -/
+def Lowering.snowflakeByHand : List Functions.Ctor :=
+  [.un .ftoi, .bin .idiv, .bin .ipow, .bin .dateAdd, .bin (.bit .and), .bin (.bit .or),
+    .bin (.bit .xor)]
 
-/-- Why it refuses one that the writer never writes (#4932). -/
-def Lowering.snowflakeUnwritten : String := "the Snowflake writer never writes it"
+/-- The functions that the writer never writes (#4932), some because the engine's plugin refuses
+them (`EnginePlugin.refuses`, `EnginePlugin.functions`). -/
+def Lowering.snowflakeUnwritten : List Functions.Ctor :=
+  FMath.all.map (fun f => .un (.fmath f)) ++
+    ([.silent, .saturate] : List OverflowMode).flatMap (fun m =>
+      ([.i8, .i16, .i32, .i64] : List IntWidth).map fun w => .un (.fit m w)) ++
+    ([.prepend, .concat, .contains, .position] : List ListOp).map (fun o => .bin (.listFn o)) ++
+    [.un .froundEven, .un .ftoiOrNull, .un .dtext, .un .dtextFull, .un .dwiden,
+      .un (.atUtc false), .un (.atUtc true), .un .md5, .un .sha256, .un .dateTime, .un .epochUs,
+      .un .cardinality, .un .flatten, .bin .fmod, .bin .fatan2, .bin .flogb, .bin .splitFirst,
+      .bin (.bit .shl), .bin (.bit .shr)]
+
+/-- Why the lowering refuses a function that the writer never writes. -/
+def Lowering.snowflakeNever : String := "the Snowflake writer never writes it"
 
 /-- Why Snowflake's lowering has no entry for a function (`LoweredEntry.refusals`). -/
 def Lowering.snowflakeRefusals : List (Functions.Ctor × String) :=
-  ([.bin .fmod, .bin .idiv, .bin .ipow, .bin .dateAdd, .un .ftoi, .un .ftoiOrNull,
-      .bin (.bit .and), .bin (.bit .or), .bin (.bit .xor), .bin (.bit .shl),
-      .bin (.bit .shr)] : List Functions.Ctor).map (·, Lowering.snowflakeNoTemplate) ++
-    (FMath.all.map (fun f => .un (.fmath f)) ++
-      ([.silent, .saturate] : List OverflowMode).flatMap (fun m =>
-        ([.i8, .i16, .i32, .i64] : List IntWidth).map fun w => .un (.fit m w)) ++
-      ([.prepend, .concat, .contains, .position] : List ListOp).map (fun o => .bin (.listFn o)) ++
-      [.un .froundEven, .un .dtext, .un .dtextFull, .un .dwiden, .un (.atUtc false), .un (.atUtc true),
-        .un .md5, .un .sha256, .un .dateTime, .un .epochUs, .un .cardinality, .un .flatten,
-        .bin .fatan2, .bin .flogb, .bin .splitFirst] : List Functions.Ctor).map
-      (·, Lowering.snowflakeUnwritten)
+  Lowering.snowflakeByHand.map (·, "no proved template yet: the writer's own SQL, tested") ++
+    Lowering.snowflakeUnwritten.map (·, Lowering.snowflakeNever)
 
-/-- **Snowflake's functions with a parameter**: those the lowering refuses, and every other as
-Snowflake's own. -/
+/-- **Snowflake's functions with a parameter**: those the lowering refuses, none of which the
+writer writes, and every other as Snowflake's own. -/
 def Lowering.snowflakeFamilies : List Family :=
-  let refused (why fn : String) : Family := { fn, cases := [⟨.any, .refused why⟩] }
-  Family.all (refused Lowering.snowflakeNoTemplate "Substrait.UnFn.ftod" ::
-    ["Substrait.UnFn.regexExtract", "Substrait.UnFn.regexReplace", "Substrait.UnFn.dround",
-      "Substrait.UnFn.listElement", "Substrait.UnFn.bbox", "Substrait.BinFn.bbox2"].map
-      (refused Lowering.snowflakeUnwritten))
+  Family.all <| ["Substrait.UnFn.ftod", "Substrait.UnFn.regexExtract",
+    "Substrait.UnFn.regexReplace", "Substrait.UnFn.dround", "Substrait.UnFn.listElement",
+    "Substrait.UnFn.bbox", "Substrait.BinFn.bbox2"].map
+      fun fn => { fn, cases := [⟨.any, .refused Lowering.snowflakeNever⟩] }
 
 #guard Lowering.snowflakeFamilies.all Family.wf
 
@@ -68,7 +70,7 @@ def Lowering.snowflake : Lowering Profile.snowflake := snowflakeOn
 
 /-- **The functions `Profile.snowflake` keeps as the reference's where they are
 not reached are never lowered** (ruling 290 P2): their entries are refused, as are
-those of the functions the Snowflake writer never writes (#4932). -/
+those of the other functions of `Lowering.snowflakeRefusals` (#4932). -/
 theorem Lowering.snowflake_refuses :
     Lowering.snowflake.bin .fmod = none ∧ Lowering.snowflake.bin (.bit .shl) = none ∧
       Lowering.snowflake.bin (.bit .shr) = none ∧ Lowering.snowflake.un .ftoi = none ∧
