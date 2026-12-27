@@ -12,7 +12,7 @@ import sqlglot.expressions as sge
 import sverify as sv
 from sverify.errors import PreconditionError
 from sverify.sql_lift import toolkit
-from sverify_dev import fuzz_nightly
+from sverify_dev import fuzz_nightly, untidy
 from sverify_dev import sql_fuzz as fuzz
 
 DEDUPLICATED = (
@@ -23,7 +23,7 @@ DEDUPLICATED = (
 
 @pytest.fixture(scope="module")
 def databases():
-    return fuzz.Databases()
+    return fuzz.Databases(untidy.draw(random.Random(0)))
 
 
 @pytest.fixture
@@ -44,11 +44,11 @@ def lost_qualify():
 def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     """It can fail: the batch's own search reports it, shorter and with its seed. The
     seed is one that draws such a query early; a changed grammar may need another."""
-    found, counts, _refused = fuzz.search(600, seed=43, queries=12)
+    found, counts, _refused = fuzz.search(600, seed=23, queries=12)
     lost = [f for f in found if f["oracle"] == "wrong rows"]
     assert lost, counts
     for f in lost:
-        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 43
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 23
     record = tmp_path / "f.json"
     record.write_text(json.dumps(lost[0]))
     with pytest.raises(SystemExit) as again:
@@ -59,9 +59,16 @@ def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
 def test_the_search_sees_arithmetic_at_the_wrong_width():
     """#5538: a sum of two float32 columns cast to DOUBLE, computed in single precision. Queries of
     that form are drawn, and such a value is another one, though a double's last digits aren't."""
-    drawn = [fuzz.draw(random.Random(seed)) for seed in range(400)]
-    cast = r"(?:CAST\((?:\w+\.)?[fg] AS DOUBLE\)|\(?(?:\w+\.)?[fg]\)?::DOUBLE)"
-    assert any(re.search(rf"{cast} [-+*] {cast}", query) for query in drawn)
+    drawn = []
+    for rng in map(random.Random, range(3000)):
+        table = untidy.draw(rng)
+        names = [untidy.quoted(c) for c, kind in table.kinds() if kind.role == "f"]
+        drawn.append(("|".join(map(re.escape, names)) or "(?!)", fuzz.draw(rng, table)))
+    cast = r"(?:CAST\((?:\w+\.)?(?:{0}) AS DOUBLE\)|\(?(?:\w+\.)?(?:{0})\)?::DOUBLE)"
+    assert any(
+        re.search(f"{cast.format(names)} [-+*] {cast.format(names)}", query)
+        for names, query in drawn
+    )
     con = duckdb.connect()
     values = "(VALUES (0.1::FLOAT, 0.7::FLOAT)) v(f, g)"
     wide, narrow = (
@@ -142,6 +149,21 @@ def test_too_few_comparisons_are_a_finding(monkeypatch):
     assert [f["oracle"] for f in found] == ["sparse"]
 
 
+def test_one_cause_stops_the_search_once(monkeypatch):
+    """With an odd table one bug stops every query over it."""
+    details = [
+        'run: raises KeyError: column "a"',
+        'run: raises KeyError: column "b"',
+        "run: raises X",
+    ]
+    monkeypatch.setattr(
+        fuzz.Databases, "outcome", lambda self, query, data: ("stops", details[data])
+    )
+    monkeypatch.setattr(fuzz, "shrink", lambda query, holds, seconds: query)
+    found, counts, _refused = fuzz.search(60, queries=20)
+    assert len(found) == 2 and counts["stops"] == 20
+
+
 def test_a_shortened_query_keeps_its_sorts():
     """One that loses a sort, or a key of one, has ties, and those are no finding."""
     query = "SELECT a AS o1 , c AS o2 FROM t ORDER BY a DESC , 1 , 2 LIMIT 1"
@@ -163,7 +185,7 @@ def test_a_shortened_query_keeps_its_sorts():
 def test_every_limit_and_window_drawn_has_a_sort():
     rng = random.Random(0)
     for _ in range(300):
-        query = fuzz.draw(rng)
+        query = fuzz.draw(rng, untidy.draw(rng))
         assert fuzz.settled(fuzz.tokens(query)), query
 
 
@@ -187,6 +209,6 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
     _ledger, night = fuzz_nightly.merge({}, [tmp_path], rules=[])
     text = fuzz_nightly.report(night, [batch])
     assert "- `sql` seed 7: 400 of 900\n" in text
-    assert "`sql` covers sverify on DuckDB" in text and "float32" in text and "Spark" in text
+    assert "`sql` covers sverify on DuckDB" in text and "FLOAT" in text and "Spark" in text
     assert "sql:wrong rows" in text and "`escaped-wrong-result`" in text
     assert "sverify_dev.sql_fuzz --replay" in night[0]["repro"]
