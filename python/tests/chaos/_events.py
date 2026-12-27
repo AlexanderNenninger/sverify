@@ -219,6 +219,9 @@ class Timeline:
     """The rows that the source dropped once they were final."""
     built_from: dict[str, dict[int, Sample]] = field(default_factory=dict)
     """The rows each stored table reflects, by `k`."""
+    final: bool = False
+    """Whether a bucket of `hourly`'s table is final. It stays so when the source
+    takes back the row that made it final."""
     seen: dict[str, Counter | None] = field(default_factory=dict)
     """The rows of each stored table when it was last read: after each event that
     may change it."""
@@ -471,11 +474,6 @@ class Timeline:
         gone = {r.k: r for r in self.expired}
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
-    def has_final(self) -> bool:
-        """Whether a bucket of `hourly`'s table is final."""
-        read = self.built_from.get("hourly", {}).values()
-        return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
-
     def settle(self, node: str, job: int, wrote: bool, done: bool = True) -> bool:
         """Whether `node`'s table is right after `job` ran, and what it reflects
         then. Its quarantine is written first, so it's right too if the refresh is `done`."""
@@ -511,8 +509,14 @@ class Timeline:
             self.touched.discard(node)
             if over is self.rows and self.sink_kind == "own":
                 self.expired.clear()
-            if node == "hourly" and done:
-                self.anew.pop(job, None)
+                self.final = False
+            if node == "hourly":
+                read = self.built_from[node].values()
+                self.final |= any(
+                    r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read
+                )
+                if done:
+                    self.anew.pop(job, None)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -808,15 +812,15 @@ def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], race
             record = world.sink("hourly").contract()
             unknown = not record.retention or record.retention["expired"] is None
             return unknown or (
-                world.has_final() and (world.anew[job] == "crashed" or bool(world.expired))
+                world.final and (world.anew[job] == "crashed" or bool(world.expired))
             )
         must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
-        return must and world.has_final() and world.tables > 1
+        return must and world.final and world.tables > 1
     return isinstance(e, SinkKept) and any(
         world.keeps(n)
         and (
             (n == "hourly" and n in world.touched)
-            or (n == "hourly" and n in world.unread and world.has_final())
+            or (n == "hourly" and n in world.unread and world.final)
             or (world.stored(n) or Counter()) - result(n, world.rows)
         )
         for n in asked
@@ -956,8 +960,10 @@ OPEN = {
             isinstance(e, Violation)
             and e.outcome == "wrong-quarantine"
             and Change("spoil") in script
-            and Change("correct") in script
+            and (Change("correct") in script or Change("expire") in script)
         ),
+        # The bad row leaves the source as it drops old rows, too.
+        others=((Change("spoil"), Refresh(), Change("expire"), Restart(), Refresh()),),
     ),
     6041: Known(
         "delta-polars",

@@ -209,13 +209,21 @@ def test_the_events_of_an_open_issue_still_fail(issue, script):
 
 
 @pytest.mark.in_ci
-@pytest.mark.parametrize("final", [True, False])
-def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(final):
+@pytest.mark.parametrize(
+    ("before", "final"),
+    [
+        ([], False),
+        ([Change("arrive", 3)], True),
+        # The row that made the bucket final is gone; the bucket stays final.
+        ([Change("arrive", 3), Refresh(), Change("take_back")], True),
+    ],
+    ids=["open", "final", "taken-back"],
+)
+def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(before, final):
     """F464: it stops though the source has every row, and goes on without a final bucket."""
-    arrive = [Change("arrive", 3)] if final else []
-    world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
+    world = play_in("delta", [*before, Refresh(), Restart(), Change("vacuum")])
     assert (("vacuum", "SinkKept") in world.ends) == final
-    assert world.has_final() == final
+    assert world.final == final
 
 
 @pytest.mark.in_ci
