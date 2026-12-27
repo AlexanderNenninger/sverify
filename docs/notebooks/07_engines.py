@@ -117,15 +117,11 @@ def _(mo):
 def _(SPARK, con, display, mo, rollup):
     results = {}
     for _engine in ["duckdb", "polars", *(["spark"] if SPARK else [])]:
-        _table = rollup.run(con, _engine, route="auto")
-        results[_engine] = sorted(tuple(r.values()) for r in _table.to_pylist())
+        results[_engine] = rollup.run(con, _engine, route="auto").sort_by("customer")
     mo.vstack(
         [
             display.side_by_side(
-                *(
-                    display.table(rows, ["customer", "total", "lines"], title=name)
-                    for name, rows in results.items()
-                )
+                *(display.arrow(table, title=name) for name, table in results.items())
             ),
             *(
                 []

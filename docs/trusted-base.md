@@ -52,6 +52,14 @@ proofs checked. CI's `lean` job fails when the column drifts.
 
 ## What a proved engine run covers
 
+`proved` says that the plan's guarantees follow from its preconditions, with
+the engine's profile applied to the core. Two things are assumed under it:
+
+- sverify's own code is correct: the frontends, the lowering with its shims,
+  and the writers. The theorems and tests on this page back it.
+- The engine computes what its profile states. The profile rests on the
+  [engine facts](../engines/README.md).
+
 A proved run covers the expression lowering. The engine theorems are
 `Rel.duckdb_sound`, `Rel.polars_sound` and `Rel.spark_sound`. Each
 expression of the lowered plan is a template. On the model of the engine's
@@ -153,6 +161,10 @@ functions for one model function. The entry is native, and the writer (or
 Polars's translation) does the composing. Each rendering reads only the
 call's own arguments. A differential test runs it on the engine against the
 portable semantics over the function's edge classes.
+
+The writers compose more functions than the tables here name. They are assumed
+faithful, as the rest of the lowering is. The tables list the ones with a fact
+and a test of their own.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
@@ -280,9 +292,9 @@ place, and what retires it.
 | opaque, `implemented_by`, unsafe def | `evalSemantics`, `evalDuckAgg`, `evalDuckFn`, `evalSemanticsImpl`, `evalDuckAggImpl`, `evalDuckFnImpl` | `engines/duckdb/Sverify/DuckDB/LiftSearch.lean` | DuckDB's lift surface's, the same | |
 | opaque, `implemented_by`, unsafe def | `evalSparkSem`, `evalSparkFn`, `evalSparkAgg`, `evalSparkSemImpl`, `evalSparkFnImpl`, `evalSparkAggImpl` | `engines/spark/Sverify/Spark/LiftSearch.lean` | Spark's lift surface's, the same | |
 | opaque, `implemented_by`, unsafe def | `evalProfile`, `evalBoxes`, `evalUnFn`, `evalBinFn`, `evalHints`, `evalSchemas`, `evalProfileImpl`, `evalBoxesImpl`, `evalUnFnImpl`, `evalBinFnImpl`, `evalHintsImpl`, `evalSchemasImpl` | `engines/Sverify/Engines/LoweringSearch.lean` | The lowering generator's, the same | |
-| opaque, `implemented_by`, unsafe def | `evalEngines`, `evalEnginesUnsafe` | `SubstraitLean/Obligations.lean` | The engine profiles' evaluation while the obligations elaborate | |
+| opaque, `implemented_by`, unsafe def | `evalEngines`, `evalEnginesUnsafe`, `evalLifted`, `evalLiftedUnsafe` | `SubstraitLean/Obligations.lean` | The evaluation of the engine profiles, and of the engines `ContractCheck.liftedSemantics` lists, while the obligations elaborate | |
 | opaque, `implemented_by`, unsafe def | `evalCites`, `evalCitesUnsafe` | `SubstraitLean/Manifests.lean` | The names of the theorems the manifests cite, evaluated while the checker is built (`with_axioms%`) to list the axioms they rest on | |
-| sorry | `checkGenerated` | `engines/Sverify/Engines/Generated.lean` | With `check_generated` off (a plain `lake build`, every editable install), the generated entries' proofs are `sorryAx`; CI, the wheels and `poe check-proofs` check them. `substrait-check --build` says which build it is (`generated proofs checked` or `unchecked`); the report records it as `checker.generated_proofs`, and `str(report)` says "proved by a checker whose generated proofs are unchecked" for the second | |
+| sorry | `checkGenerated` | `engines/Sverify/Engines/Generated.lean` | With `check_generated` off (a plain `lake build`, every editable install), the generated entries' proofs are `sorryAx`; CI, the wheels and `poe check-proofs` check them. `substrait-check --build` says which build it is (`generated proofs checked` or `unchecked`); the report records it as `checker.generated_proofs`, and `Report.details()` has a line of its own for the second | |
 | compiled checker | `partial def` on the evaluation path, IO, `Lean.Json` | `SubstraitLean/`, `SubstraitCheck.lean`, `Main.lean` | The compiled code runs what the definitions state; a `partial def` is opaque to proofs | |
 | CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the portable profile's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
 | CLI glue | `"class_basis": "computed"`, `"sorted_basis": "computed"` | `SubstraitLean/Realize.lean` | The class and the sort per engine are computed from the rows; no theorem connects them to the engine's refinement | A theorem that does |
@@ -317,7 +329,7 @@ place, and what retires it.
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
 | Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the portable profile's raises, except a raise inside a window, and one on a join pair that the key index skips | |
 | Polars's divided `AVG` | `decimal_div`, `decimal_div_half_away` | `engines/polars/src/sverify_polars/expr.py`, `shims.py` | A decimal `AVG` runs as the quotient `DecimalAvg.divideFirst` writes. The theorem (`Rel.polars_sound_divided`) is about the plan Lean rewrites, and Python computes the same quotient on its own, compared by tests (`engines/polars/tests/test_polars_decimal.py`) | The plan that runs comes from the checker, rewritten ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)) |
-| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner and dialect, and the functions and settings its checker states, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites are about its `Engine`, which its build checks (`Cited`, `EngineEntry.checkClaims`). That the functions `marks` speaks of are those the package's writer writes is taken as written | |
+| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner and dialect, and the functions and settings its checker states, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites are about its `Engine`, which its build checks (`Cited`, `EngineEntry.checkClaims`). That the functions `marks` speaks of are those the package's writer writes, and that its writer computes the lowered plan, is taken as written. For an engine loaded from a manifest a run rests on both where the manifest names `theorems.guardFree` or `theorems.marks`, and on the file coming from a build that checked them ([#5025](https://github.com/AlexanderNenninger/sverify/issues/5025)) | |
 | plugins | `Profile.refuse_plan` | `python/src/sverify/_plugins.py`, `python/src/sverify/contracts.py` | That a plan with a function whose value on the engine the choice table doesn't state never reaches the checker under that engine's semantics. The table's rows then hold only for the plans the package admits: DuckDB's refuses `round(x, d)` at 1 to 22 digits, Snowflake's `string_agg` (`UNSTATED` in `sverify_snowflake`). The checker, asked directly, doesn't refuse them | |
 | engines | DuckDB 2.0, Polars 2.2, Spark 4.3 | | That the engine returns a result its table allows for the plan it is given (`Engine.Runs`, [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)) | Each engine's facts and replays test it |
 | Python glue | `NATIVE_VERDICT`, `EngineProfile.ownVerdict` | `python/src/sverify/plan_json.py`, `engines/Sverify/Engines/Tables.lean` | For an engine that states `ownVerdict` (DuckDB alone), a verdict under its own semantics stands for its own run. Beyond the lift's rows, that trusts that the engine reads the SQL text as sverify's parser does, and that the engine package's runner runs that text unchanged on the native route | |
@@ -454,14 +466,18 @@ Sverify's words claim no more than these theorems give
     such a plan reads a sum, mean or statistic of doubles that the engine's
     profile leaves open, such as a `LIMIT` ordered by a sum, the check and the
     run may decide it differently. A run is refused where a checked operation
-    reads rows chosen so (`assumed_moved`, `Epsilon.assumedMoved`;
-    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272)). That
+    reads rows chosen so, or is a `SUM` of integers or decimals over values
+    that such a double decides, as in `SUM(CASE WHEN a > 1 THEN n END)` over a
+    mean `a` (`assumed_moved`, `Epsilon.assumedMoved`;
+    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272),
+    [#5615](https://github.com/AlexanderNenninger/sverify/issues/5615)). That
     flag is an analysis over `Rel.taint`, which has a theorem
     (`Rel.taint_sim`); that a scalar function gives one value in both
-    statements is assumed. An operand that such a value moves, as in
-    `CASE WHEN AVG(x) > 1 THEN n END` below a `SUM`, isn't covered: an overflow
-    in a value the run reads still raises, and one in a value nothing reads
-    goes unseen. The
+    statements is assumed. An aggregate of doubles (`SUM`, `AVG` or a
+    statistic) over such values, checked for an overflow to infinity, isn't
+    covered: an overflow in a value the run reads still raises, which is tested
+    for `SUM` and `AVG` on DuckDB, and one in a value nothing reads goes
+    unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
