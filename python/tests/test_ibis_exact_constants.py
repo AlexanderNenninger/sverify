@@ -515,3 +515,50 @@ def test_arithmetic_on_a_sum_or_a_count_verifies(dtype):
     }
     assert verdict.pop("sum") == "proved_with_checks"
     assert set(verdict.values()) == {"proved"}, verdict
+
+
+SINGLES = [L(v, "float32") for v in (0.5, 99.5, 7.5)]
+#: Values that are one of several decimals of one scale and other precisions (#6309).
+MIXED = {
+    "union": lambda t: ibis.union(*(t.select("k", v=c) for c in SINGLES)),
+    "greatest of constants": lambda t: t.select("k", v=ibis.greatest(*SINGLES)),
+    "greatest of columns": lambda t: t.select("k", v=ibis.greatest(t.a, t.b)),
+    "ifelse": lambda t: t.select("k", v=ibis.ifelse(t.k < 2, t.a, t.b)),
+}
+MIXED_USE = {
+    "mean": lambda u: u.aggregate(q=u.v.mean().cast("float64")),
+    "mean over a window": lambda u: u.select(
+        q=u.v.mean().over(ibis.window(group_by="k")).cast("float64")
+    ),
+    "text": lambda u: u.select(q=u.v.cast("string")),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("use", list(MIXED_USE))
+@pytest.mark.parametrize("name", list(MIXED))
+def test_decimals_of_one_scale_have_the_digits_of_the_widest(name, use, engine):
+    a = pa.array([Decimal("0.10"), Decimal("0.20")], pa.decimal128(3, 2))
+    b = pa.array([Decimal("1234567.89"), Decimal("99999999.99")], pa.decimal128(18, 2))
+    data = pa.table({"k": pa.array([1, 2], pa.int64()), "a": a, "b": b})
+    query = MIXED_USE[use](MIXED[name](ibis.table(ibis.memtable(data).schema(), name="t")))
+    con = sv.connect(engine)
+    con.put("t", data)
+    ours = sv.verify(query, on_inferred="ignore").run(con, engine)
+    duck = duckdb.connect()
+    duck.register("t", data)
+    theirs = [r[0] for r in duck.execute(ibis.to_sql(query, dialect="duckdb")).fetchall()]
+    assert ours.schema.field("q").type in (pa.float64(), pa.string(), pa.large_string())
+    assert sorted(ours["q"].to_pylist()) == pytest.approx(sorted(theirs))
+
+
+@pytest.mark.parametrize("name", ["mean", "std", "var"])
+def test_a_statistic_of_float32_constants_is_duckdbs(name):
+    data = pa.table({"k": pa.array([1], pa.int64()), "a": [Decimal("0.1")], "b": [Decimal("0.2")]})
+
+    def build(t):
+        u = MIXED["union"](t)
+        return u.aggregate(q=getattr(u.v, name)())
+
+    ours, ibis_rows = both(data, build)
+    assert ours == [[pytest.approx(ibis_rows[0][0], rel=1e-12)]]

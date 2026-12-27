@@ -62,12 +62,6 @@ def _order_by(order: Sequence[str]) -> str:
     return f" ORDER BY {', '.join(order)}" if order else ""
 
 
-#: DuckDB's table in the checker's `--lowering-table`, by its
-#: `error_on_division_by_zero` setting: `on`, DuckDB's default and the one
-#: sverify runs DuckDB with. Under other settings DuckDB computes other
-#: values, and there is no proved table for them (#241).
-TABLE = "on"
-
 #: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
 #: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
 DECIMAL_38_38 = (
@@ -306,7 +300,7 @@ class DuckDBDialect(Dialect):
             return self.int_lit(i) if -(2**63) <= i < 2**63 else _hugeint(str(i))
 
         return render(
-            fn, args, raise_, self.float_lit, int_lit, guards, consts, engine=TABLE, call=_call
+            fn, args, raise_, self.float_lit, int_lit, guards, consts, engine="duckdb", call=_call
         )
 
     # `ROUND`, `ROUND_EVEN`, `CEIL` and `ROUND(x, d)` are DuckDB's own: IEEE's zero, the

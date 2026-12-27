@@ -45,21 +45,33 @@ def Lowering.snowflakeUnwritten : List Functions.Ctor :=
       .un .cardinality, .un .flatten, .bin .fmod, .bin .fatan2, .bin .flogb, .bin .splitFirst,
       .bin (.bit .shl), .bin (.bit .shr)]
 
+/-- Why the lowering refuses a function that the writer writes with SQL of its own. -/
+def Lowering.snowflakeOwnSql : String := "no proved template yet: the writer's own SQL, tested"
+
 /-- Why the lowering refuses a function that the writer never writes. -/
 def Lowering.snowflakeNever : String := "the Snowflake writer never writes it"
 
 /-- Why Snowflake's lowering has no entry for a function (`LoweredEntry.refusals`). -/
 def Lowering.snowflakeRefusals : List (Functions.Ctor × String) :=
-  Lowering.snowflakeByHand.map (·, "no proved template yet: the writer's own SQL, tested") ++
+  Lowering.snowflakeByHand.map (·, Lowering.snowflakeOwnSql) ++
     Lowering.snowflakeUnwritten.map (·, Lowering.snowflakeNever)
 
-/-- **Snowflake's functions with a parameter**: those the lowering refuses, none of which the
-writer writes, and every other as Snowflake's own. -/
+/-- The functions with a parameter that the writer writes with SQL of its own and the lowering
+refuses: Snowflake's cast of a decimal to an integer rounds, so the writer truncates first. -/
+def Lowering.snowflakeFamiliesByHand : List String := ["Substrait.UnFn.dtrunc"]
+
+/-- The functions with a parameter that the writer never writes. -/
+def Lowering.snowflakeFamiliesUnwritten : List String :=
+  ["Substrait.UnFn.ftod", "Substrait.UnFn.regexExtract", "Substrait.UnFn.regexReplace",
+    "Substrait.UnFn.dround", "Substrait.UnFn.listElement", "Substrait.UnFn.bbox",
+    "Substrait.BinFn.bbox2"]
+
+/-- **Snowflake's functions with a parameter**: those the lowering refuses, and every other as
+Snowflake's own. -/
 def Lowering.snowflakeFamilies : List Family :=
-  Family.all <| ["Substrait.UnFn.ftod", "Substrait.UnFn.regexExtract",
-    "Substrait.UnFn.regexReplace", "Substrait.UnFn.dround", "Substrait.UnFn.listElement",
-    "Substrait.UnFn.bbox", "Substrait.BinFn.bbox2"].map
-      fun fn => { fn, cases := [⟨.any, .refused Lowering.snowflakeNever⟩] }
+  let refuse (why : String) (fn : String) : Family := { fn, cases := [⟨.any, .refused why⟩] }
+  Family.all <| Lowering.snowflakeFamiliesByHand.map (refuse Lowering.snowflakeOwnSql) ++
+    Lowering.snowflakeFamiliesUnwritten.map (refuse Lowering.snowflakeNever)
 
 #guard Lowering.snowflakeFamilies.all Family.wf
 
@@ -75,6 +87,7 @@ theorem Lowering.snowflake_refuses :
     Lowering.snowflake.bin .fmod = none ∧ Lowering.snowflake.bin (.bit .shl) = none ∧
       Lowering.snowflake.bin (.bit .shr) = none ∧ Lowering.snowflake.un .ftoi = none ∧
       Lowering.snowflake.un .ftoiOrNull = none ∧ Lowering.snowflake.un (.ftod 1 0) = none ∧
+      (∀ k, Lowering.snowflake.un (.dtrunc k) = none) ∧
       Lowering.snowflake.bin .idiv = none ∧ Lowering.snowflake.bin .ipow = none ∧
       Lowering.snowflake.bin .dateAdd = none ∧ Lowering.snowflake.bin .fatan2 = none ∧
       (∀ f, Lowering.snowflake.un (.fmath f) = none) ∧ Lowering.snowflake.bin .flogb = none ∧

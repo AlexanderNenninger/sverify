@@ -238,7 +238,7 @@ PLUGIN = EnginePlugin(
     profile=Profile(
         floor_division=True,
         translation="sverify's Polars translation, with shims where Polars differs from the "
-        "portable semantics, tested against it",
+        "portable semantics",
         guard_free_theorem="Rel.polars_sound_divided",
         refuse_plan=_refuse_unstated,
     ),

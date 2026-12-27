@@ -65,7 +65,7 @@
           "minimum": 1
         },
         "conditions": {
-          "description": "The labels of the preconditions the row breaks, as `requires` states them, or the inferred condition's SQL.",
+          "description": "The labels of the preconditions the row breaks, as `requires` states them, or the inferred condition's SQL. Empty for copies that break none any more: they leave the table once the sink is written.",
           "type": "array",
           "items": {
             "type": "string"
