@@ -49,8 +49,10 @@ functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' 
 expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
 which unproves the whole report, a comparison of lists included (#5628, ruling 575). 22: a loaded
 engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
-division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543). -/
-def protocol : Nat := 23
+division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
+24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
+`marks` is there only for an engine that reads them (#6141, ruling 578). -/
+def protocol : Nat := 24
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -817,17 +819,19 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
-    -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (entries.filter (·.marks.isSome)).map (·.name)
+    -- The checks each engine may stop on at a limit of its own, and the marks of the two roots, as
+    -- each engine that reads them keeps them (#5230, #6141).
+    let engines := own.map (·.name)
+    let reads (n : String) : Bool := entries.any fun e => e.name == n && e.marks.isSome
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot
+            Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps
+              p.writtenRoot reads
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps s reads
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

@@ -17,6 +17,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify import routes, verify
+from sverify._stops import INFINITE, route_line
 from sverify.errors import PreconditionError, UnsupportedError
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
@@ -563,7 +564,7 @@ def test_a_plan_of_the_fuzz_has_no_check_that_a_route_keeps(monkeypatch, engine)
     so it has no such rule. Under the portable semantics the check is there, and it needs one."""
     kept = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
     route = routes.choose(verify(kept, tables=fuzz.SCHEMAS, counterexamples=0), "duckdb")
-    assert route.kept_checks == ("overflow to infinity (multiply)",)
+    assert route.kept_checks == tuple(route_line(INFINITE, op) for op in ("multiply", "avg"))
     q = Query("SELECT d * 1e18 AS c0 FROM t", {"c0": fuzz.DOUBLE})
     tables = {"t": [(None, None, 1e300, None, None, None)], "u": []}
     assert check(q, tables, ("rows", "engines"), engines=(engine,)) == []

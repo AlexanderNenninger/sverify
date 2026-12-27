@@ -1719,13 +1719,14 @@ quotient by an integer). `senv` describes the engine's columns with the size of 
 So a check is left out by a theorem alone (`meanSize`), and `overflowSlack`, which only refuses,
 is not read here (ruling 532, R4). The reference proves the operation finite on its own operands,
 and nothing else says the engine's value is one. -/
-def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) : Expr → List String
+def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) :
+    Expr → List (String × Expr)
   | .lit _ | .field _ => []
   -- `exp` is the one function of one argument that can make an infinity (`UnFn.mayInf`).
   | .un f a =>
     engineKept recip exact senv env a ++
       (if f == .fmath .exp && !exact a && !(f.mayInf (a.engineAbs recip senv)).isEmpty
-        then ["exp"] else [])
+        then [("exp", .un f a)] else [])
   | .bin f a b =>
     -- The operands' ranges are described only for an operation that can make an infinity: a
     -- comparison chain of thousands of terms would describe each subtree again at every node.
@@ -1736,7 +1737,7 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) : E
         if !(exact a && exact b) &&
             !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
               (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
-          then [BinFn.opName f] else []
+          then [(BinFn.opName f, .bin f a b)] else []
       else [])
   | .ifThen c t e =>
     let own := (c.calls recip).isEmpty
@@ -1759,7 +1760,7 @@ def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
 check on `engine` (`engineKept`). -/
 def engineKeptOver (es : List EngineProfile) (engine : String)
     (input : List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal)
-    (e : Expr) : List String :=
+    (e : Expr) : List (String × Expr) :=
   let (env, own, senv) := input
   let exact (y : Expr) : Bool :=
     own.any fun (env, cs, held) => (exprEps es engine env cs y held).any (·.1 == 0)
@@ -1773,8 +1774,8 @@ def engineKeptOver (es : List EngineProfile) (engine : String)
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 1e300)⟩, nk := some .float }
   let kept (r : Rel) (e : Expr) : List (List String) := builtinEngines.map fun ep =>
-    engineKeptOver builtinEngines ep.name (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩)
-      (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none r) e
+    (engineKeptOver builtinEngines ep.name (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩)
+      (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none r) e).map (·.1)
   let mean (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .avg, arg := .field 1 }]
   let a := mean (.read "t")
   let none' := builtinEngines.map fun _ => ([] : List String)
@@ -1790,57 +1791,212 @@ def engineKeptOver (es : List EngineProfile) (engine : String)
     -- `exp` is finite up to 709.
     [(200, []), (400, ["exp"])].all fun ((hi, ops) : Float × List String) =>
       let y : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat hi)⟩, nk := some .float }
-      (builtinEngines.map fun ep => engineKeptOver builtinEngines ep.name
+      (builtinEngines.map fun ep => (engineKeptOver builtinEngines ep.name
         (keptInput builtinEngines ep.name (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, y]) (fun _ => [])
-          WindowKeys.none a) (.un (.fmath .exp) (.field 1))) == builtinEngines.map fun _ => ops
+          WindowKeys.none a) (.un (.fmath .exp) (.field 1))).map (·.1)) ==
+        builtinEngines.map fun _ => ops
 
-/-- The operations the marks `m` of `r` leave unchecked, that keep their check on `engine`: the
-checks a run there gains (`Rel.marks` with `ok` taking them out). -/
-def keptOps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → List String
-  | .read _, _ | .values _ _, _ => []
-  | .filter r c, m =>
-    (if m.slots.contains 0 then engineKeptOver es engine (keptInput es engine cat A F T r) c else []) ++
-      keptOps es engine cat A F T r (m.input 0)
-  | .project r xs, m =>
+/-- A check a run may stop on at a limit of its engine: its kind and its operation, as
+`sverify._stops` names them. -/
+abbrev Stop := String × String
+
+/-- May a value described by `a` be a subnormal double, below `2⁻¹⁰²²` and not zero? -/
+def mayBeSubnormal (a : AVal) : Bool :=
+  match a.int with
+  | some ⟨lo, hi⟩ =>
+    let least := FloatCode.ofFloat 2.2250738585072014e-308
+    !(lo.any (least ≤ ·) || hi.any (· ≤ -least) || (lo == some 0 && hi == some 0))
+  | none => true
+
+/-- The divisions of `e` whose divisor may be subnormal, where the engine divides by the divisor's
+reciprocal (`divRecip`), which overflows there (ruling 578). A nonzero integer or decimal is at
+least `10⁻³⁸` as a double. `own` describes the engine's operand under the columns `senv` and
+`env`. -/
+def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls : Expr → Bool)
+    (senv env : List AVal) : Expr → List Stop
+  | .lit _ | .field _ => []
+  | .un _ a => subnormalDivisors own calls senv env a
+  | .bin f a b =>
+    subnormalDivisors own calls senv env a ++ subnormalDivisors own calls senv env b ++
+      (match f, b with
+        | .fdiv, .un .itof _ | .fdiv, .un (.dtof _) _ => []
+        | .fdiv, _ | .fdivIeee, _ =>
+          if mayBeSubnormal (own senv env b) then [("subnormal divisor", "divide")] else []
+        | _, _ => [])
+  | .ifThen c t e =>
+    let (cs, ns) := if calls c then (senv, senv) else (c.refine senv, c.refineNeg senv)
+    subnormalDivisors own calls senv env c ++ subnormalDivisors own calls cs (c.refine env) t ++
+      subnormalDivisors own calls ns (c.refineNeg env) e
+  | .hof _ l b =>
+    subnormalDivisors own calls senv env l ++
+      subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
+
+/-- What stops the measure `m` over the rows of `r` on the engine `e`, where the reference has a
+value (ruling 578):
+
+* a partial sum, unless no summation order overflows (`Measure.finiteAnyOrder`). The report's own
+  issue is another: the exact sum;
+* a variance's or covariance's sums, whose result may be finite where they are not (no theorem
+  rules that out). Schubert and Gertz's merge may make a NaN of them as well;
+* a correlation's spreads;
+* a continuous quantile's position past `10¹⁴` values, where the engine's own function with a guard
+  (`quantile_guard`) takes the neighbours of a double position (`LINEAR`);
+* a decimal sum's partial sums, past 128 bits.
+
+`desc` describes the argument and `rows` bounds the input's rows. -/
+def measureStops (e : EngineProfile) (m : Measure) (desc : Expr → AVal) (rows : Option Nat)
+    (sumRows : Nat) : List Stop :=
+  let statistic (op : String) : List Stop :=
+    ("overflow to infinity", op) ::
+      if (e.table.allows (statGroup m) "stat_algo" []).contains "SCHUBERT_GERTZ"
+      then [("variance computed as NaN", op)] else []
+  match m.fn with
+  | .avg => if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "avg")]
+  | .fsum =>
+    if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "sum")]
+  | .var _ _ => statistic "variance"
+  | .cov _ => statistic "covariance"
+  | .corr => [("overflow to infinity", "corr")]
+  -- The position of a fraction `k / 2ⁿ` is exact.
+  | .quantile true num scale =>
+    let position := (e.table.allows "agg.quant" "quantile_interp" []).contains "LINEAR" &&
+      (e.obs.row? "agg.quant" "quantile_interp").any (·.shim == some "quantile_guard")
+    if !position || num % 5 ^ scale == 0 || rows.any (· ≤ 10 ^ 14) then []
+    else [("quantile count beyond 10^14", "quantile_cont")]
+  | .sum =>
+    match (desc m.arg).int with
+    | none => []
+    | some ⟨some lo, some hi⟩ =>
+      if max lo.natAbs hi.natAbs * sumRows < 2 ^ 127 then [] else [("SUM overflow", "decimal sum")]
+    | some _ => if (desc m.arg).kindOnly .int then [] else [("SUM overflow", "decimal sum")]
+  | _ => []
+
+/-- The checks a run of `r` on `engine` may stop on although the reference has a value there and
+that is at a limit of the engine (ruling 578): each operation that keeps its check against `±∞`
+(`engineKept`), whether the marks leave it out or not (#5425), unless the report lists it (`listed`),
+each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
+own (`measureStops`). -/
+def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (caps : String → Option Nat) (listed : Issue × Expr → Bool) : Rel → List Stop
+  | .read _ | .values _ _ => []
+  | .filter r c => at' r [c] ++ engineStops es engine cat A F T caps listed r
+  | .project r xs => at' r xs ++ engineStops es engine cat A F T caps listed r
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
+    engineStops es engine cat A F T caps listed r
+  | .window r _ _ fns =>
+    measures r (WinFn.aggs fns) ++ engineStops es engine cat A F T caps listed r
+  | .cross a b | .unionAll a b =>
+    engineStops es engine cat A F T caps listed a ++ engineStops es engine cat A F T caps listed b
+  | .join a b _ c | .semi a b _ c =>
+    at' (Rel.cross a b) [c] ++ engineStops es engine cat A F T caps listed a ++
+      engineStops es engine cat A F T caps listed b
+  | .aggregate r gs ms =>
+    at' r (gs ++ ms.flatMap Measure.exprs) ++ measures r ms ++
+      engineStops es engine cat A F T caps listed r
+where
+  /-- The stops of the expressions `xs` over the rows of `r`. -/
+  at' (r : Rel) (xs : List Expr) : List Stop :=
+    -- Most expressions hold no operation on doubles, and their rows need no description.
+    if xs.all fun x => (subExprs x).all fun
+      | .bin f _ _ => !f.makesInf
+      | .un f _ => f != .fmath .exp
+      | _ => true then [] else
     let input := keptInput es engine cat A F T r
-    (xs.mapIdx fun i e =>
-      if m.slots.contains i then engineKeptOver es engine input e else []).flatten ++
-      keptOps es engine cat A F T r (m.input 0)
-  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
-  | .window r _ _ _, m => keptOps es engine cat A F T r (m.input 0)
-  | .cross a b, m | .unionAll a b, m =>
-    keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
-  | .join a b _ c, m | .semi a b _ c, m =>
-    (if m.slots.contains 0
-      then engineKeptOver es engine (keptInput es engine cat A F T (Rel.cross a b)) c else []) ++
-      keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
-  | .aggregate r gs ms, m =>
-    (if m.slots.contains 0 then
-      let input := keptInput es engine cat A F T r
-      (gs ++ ms.flatMap Measure.exprs).flatMap fun e => engineKeptOver es engine input e
-    else []) ++
-      keptOps es engine cat A F T r (m.input 0)
+    let recip := divRecip es engine
+    let (env, own, senv) := input
+    let exact (y : Expr) : Bool :=
+      own.any fun (env, cs, held) => (exprEps es engine env cs y held).any (·.1 == 0)
+    xs.flatMap fun x =>
+      ((engineKeptOver es engine input x).filterMap fun (op, e) =>
+        if listed (.infinite, e) then none else some ("overflow to infinity", op)) ++
+      if recip then subnormalDivisors
+        (fun senv env e => if exact e then e.absD env [] else e.engineAbs recip senv)
+        (fun c => !(c.calls recip).isEmpty) senv env x
+      else []
+  /-- The stops of the measures `ms` over the rows of `r`. -/
+  measures (r : Rel) (ms : List Measure) : List Stop :=
+    if ms.all fun m => match m.fn with
+      | .avg | .fsum | .var _ _ | .cov _ | .corr | .quantile .. | .sum => false
+      | _ => true then [] else
+    let env := r.aeval cat A F T true
+    let fs := r.facts cat F T
+    let capped := r.capReads caps
+    (engineNamed? es engine).elim [] fun e =>
+      ms.flatMap fun m => measureStops e m (·.absD env fs) capped.maxRows capped.sumRows
 
-/-- `"unchecked_on"` of the root `r`: for each of `engines` (those with a marks theorem,
-`EngineEntry.marks`: the others write every check) whose run keeps a check the reference leaves
-out (`Rel.marks`, with `ok` taking it out), its marks as `Rel.marksJson` and the checks it keeps,
-each by its kind and operation (#5230, ruling 521 T1). -/
+/-- Does an operation whose check the marks `m` of `r` leave out keep it on `engine`
+(`engineKept`)? Then its run reads marks of its own (`uncheckedOnJson`). -/
+def keepsMarked (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → Bool
+  | .read _, _ | .values _ _, _ => false
+  | .filter r c, m => slots r m [(0, c)] || keepsMarked es engine cat A F T r (m.input 0)
+  | .project r xs, m =>
+    slots r m (xs.mapIdx fun i x => (i, x)) || keepsMarked es engine cat A F T r (m.input 0)
+  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
+  | .window r _ _ _, m => keepsMarked es engine cat A F T r (m.input 0)
+  | .cross a b, m | .unionAll a b, m =>
+    keepsMarked es engine cat A F T a (m.input 0) || keepsMarked es engine cat A F T b (m.input 1)
+  | .join a b _ c, m | .semi a b _ c, m =>
+    slots (Rel.cross a b) m [(0, c)] || keepsMarked es engine cat A F T a (m.input 0) ||
+      keepsMarked es engine cat A F T b (m.input 1)
+  | .aggregate r gs ms, m =>
+    slots r m ((gs ++ ms.flatMap Measure.exprs).map (0, ·)) ||
+      keepsMarked es engine cat A F T r (m.input 0)
+where
+  /-- Whether one of the expressions `xs` over the rows of `r`, each at its slot, does. -/
+  slots (r : Rel) (m : Marks) (xs : List (Nat × Expr)) : Bool :=
+    let marked := xs.filter fun (i, _) => m.slots.contains i
+    if marked.isEmpty then false else
+      let input := keptInput es engine cat A F T r
+      marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
+
+/-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
+limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
+keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
+`Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
+engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
+check. -/
 def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (r : Rel) : Json :=
+    (caps : String → Option Nat) (r : Rel) (reads : String → Bool) : Json :=
   let base := r.marks cat A F T caps false
+  let issues : Thunk (List (Issue × Expr)) :=
+    Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
   Json.mkObj <| engines.filterMap fun engine =>
-    match (keptOps es engine cat A F T r base).eraseDups with
-    | [] => none
-    | ops =>
-      let own : Rel → Expr → Bool := fun i =>
-        let input := keptInput es engine cat A F T i
-        fun x => (engineKeptOver es engine input x).isEmpty
-      some (engine, Json.mkObj
-        [("marks", r.marksJson (r.marks cat A F T caps false own)),
-         ("kept", Json.arr (ops.toArray.map fun op =>
-           Json.mkObj [("kind", Json.str "overflow to infinity"), ("operation", Json.str op)]))])
+    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
+    let own : Rel → Expr → Bool := fun i =>
+      let input := keptInput es engine cat A F T i
+      fun x => (engineKeptOver es engine input x).isEmpty
+    let marks := if reads engine && keepsMarked es engine cat A F T r base
+      then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
+    if stops.isEmpty && marks.isEmpty then none else
+      some (engine, Json.mkObj (marks ++
+        [("kept", Json.arr (stops.toArray.map fun (kind, op) =>
+          Json.mkObj [("kind", Json.str kind), ("operation", Json.str op)]))]))
+
+-- The mean of values up to 1e300 and a division by a column: which engine stops on what.
+#guard letI := Boxes.Ambient.none
+  let v (lo hi : Float) : AVal :=
+    { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
+  let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
+    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name
+      (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
+      (fun _ => false) r)
+  let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
+  let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
+  let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
+  let median : Rel := .aggregate (.read "t") [] [{ fn := .quantile true 3 1, arg := .field 0 }]
+  let quotient : Rel := .project (.read "t") [.bin .fdiv (.field 0) (.field 1)]
+  let tiny := ("subnormal divisor", "divide")
+  stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
+    stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
+    stops [v 0 1e150, v 0 1] none variance == builtinEngines.map (fun ep =>
+      (ep.name, ("overflow to infinity", "variance") ::
+        if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
+    ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
+    stops [v 0 1, v 1 2] none quotient == every [] &&
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
