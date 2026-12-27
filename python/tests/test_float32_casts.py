@@ -113,6 +113,8 @@ NO_FLOAT = {
     "integers": "bitwise_and bitwise_or bitwise_shift_left bitwise_shift_right bitwise_xor",
     "booleans": "and not or",
     "lists": "all_match any_match array_length cardinality filter flatten transform",
+    "a list and a value of its element type, never two numbers": "list_contains list_position "
+    "list_prepend",
     "no argument, or a constant": "cume_dist dense_rank ntile percent_rank rank row_number",
     "nothing in a plan: the checker's own": "nanvl sverify_decimal_div sverify_pair "
     "sverify_raise sverify_split_first",
@@ -125,9 +127,7 @@ def _plans(area, name):
     """Plans of a function with a FLOAT argument under a cast to DOUBLE."""
     for n in range(1, 4):
         for args in itertools.product(ARGUMENTS, repeat=n):
-            # These two return their first argument, whatever orders the rows.
-            value = args[:1] if name in ("arg_min", "arg_max") else args
-            if any(a in FLOATS for a in value):
+            if any(a in FLOATS for a in args):
                 for shape in SHAPES.get(area, (_scalar,)):
                     for rel in shape(args):
                         yield args, shape, _plan(rel, ["v"], name)

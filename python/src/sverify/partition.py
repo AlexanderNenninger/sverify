@@ -623,7 +623,7 @@ def run_sharded(
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(SHARD_ENGINE)
+    plugin = _plugins.need(SHARD_ENGINE)
     run_tables = plugin.runner.run_tables if plugin is not None and plugin.runner else None
     if run_tables is None:
         raise ImportError(f"run_sharded runs on {SHARD_ENGINE}: install sverify[{SHARD_ENGINE}]")

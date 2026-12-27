@@ -1,8 +1,7 @@
-### A float32 constant is a FLOAT
+### A float32 constant beside other values is a FLOAT
 
-Arithmetic, `round` and statistics on a column that starts with a `float32` constant or
-NULL were proved as double arithmetic: the constant as a column, as the first input of a
-`union`, as a grouping key, or through `greatest`, a `case` or an aggregate such as `max`.
-The rows then differed from Ibis's.
-These queries are refused now, as they are on a `float32` column. Cast the column to
+`round` was proved as double arithmetic on a column that holds a `float32` constant or NULL
+and other values: a `union` that starts with one, or a `case` that returns a constant or
+NULL. The rows could then differ from Ibis's. `round`, arithmetic and statistics on such a
+column are refused now, as they are on a table's `float32` column. Cast the column to
 `float64` first.

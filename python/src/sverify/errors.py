@@ -43,8 +43,8 @@ Running:
 * `NotIncrementalError` (`not_incremental`): a plan has no verified delta
   rules.
 * `ConcurrentWriteError` (`concurrent_write`): another process committed to
-  a sink while this refresh wrote it; the write was not committed, and the
-  next refresh recovers.
+  a sink while this refresh wrote it, or read it for another node; that
+  write was not committed, and the next refresh recovers.
 * `SinkKept` (`sink_kept`): a refresh would replace rows the sink may hold
   the only copy of, and writes nothing; `.rows` has some of them,
   where sverify has read them. A
