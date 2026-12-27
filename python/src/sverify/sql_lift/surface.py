@@ -419,7 +419,8 @@ def keyed_table(key: str, dialect: str) -> sge.Table:
         tokens = []
     if (
         len(tokens) % 2 == 1
-        and tokens[-1].end == len(key) - 1
+        # The tokens are the whole key: no blank, comment or `;` is left out.
+        and sum(t.end - t.start + 1 for t in tokens) == len(key)
         and all((t.token_type == TokenType.DOT) == (i % 2 == 1) for i, t in enumerate(tokens))
         and not any(t.token_type in _NO_NAME for t in tokens)
     ):

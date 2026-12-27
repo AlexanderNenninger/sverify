@@ -640,6 +640,10 @@ def _one_spelling(tree: sge.Expr) -> None:
                 part.set("quoted", sge.SAFE_IDENTIFIER_RE.match(part.name) is None)
 
 
+#: The column whose name's case a USING key's output has, on its `COALESCE`.
+_NAMED_BY = "sverify_named_by"
+
+
 def _own_keys(s: Surface, tree: sge.Expr) -> None:
     """Mark the key of USING and NATURAL joins, which `qualify` writes as the
     `COALESCE` of every joined source's `k`, with the arguments the engines
@@ -647,7 +651,8 @@ def _own_keys(s: Surface, tree: sge.Expr) -> None:
     RIGHT one takes the right column, and a FULL one gives the COALESCE of the
     key so far and the right column; after a FULL join DuckDB keeps every
     source's (`Surface.full_key_of_all`). The values are those of the whole
-    COALESCE; the type is not where the columns' types differ (#4351)."""
+    COALESCE; the type is not where the columns' types differ (#4351). The key's
+    first column gives the output its name's case (`_NAMED_BY`)."""
     for c in tree.find_all(sge.Coalesce):
         columns = [c.this, *c.expressions]
         if (
@@ -664,6 +669,7 @@ def _own_keys(s: Surface, tree: sge.Expr) -> None:
                 key, full = [i], False
             elif side == "FULL":
                 key, full = [*key, i], True
+        c.meta[_NAMED_BY] = columns[key[0]]
         if not (full and s.full_key_of_all):
             c.meta[USING_KEY] = key
 
@@ -888,7 +894,10 @@ def _shown_name(e: sge.Expression, scope: list[Column]) -> str | None:
     shown = None
     if isinstance(e, sge.Alias) and (written := e.args["alias"].meta.get("shown")) is not None:
         shown = written
-    elif isinstance(col := e.unalias(), sge.Column) and len(found := _find(col, scope)) == 1:
+    elif (
+        isinstance(col := e.unalias().meta.get(_NAMED_BY, e.unalias()), sge.Column)
+        and len(found := _find(col, scope)) == 1
+    ):
         shown = scope[found[0]].shown
     return shown if shown is not None and _normalized(shown) == e.alias_or_name else None
 

@@ -82,6 +82,14 @@ def test_an_input_named_as_a_parameter_is_not_the_plain_table():
     assert [*lift('SELECT a FROM main."$o"', tables, "duckdb").schema] == ["a"]
     with pytest.raises(Unsupported, match="only the inputs' tables can be read"):
         lift("SELECT a FROM main.o", tables, "duckdb")
+    # A blank or a comment around a name belongs to it.
+    for key in (" o", "\to", "/*x*/o", "-- x\no", "o ", "o;"):
+        named = {key: ibis.schema({"a": "int64"})}
+        quoted = '"' + key + '"'
+        assert [*lift(f"SELECT a FROM {quoted}", named, "duckdb").schema] == ["a"]
+        for query in ("SELECT a FROM o", "SELECT a FROM main.o"):
+            with pytest.raises(Unsupported, match="could not be resolved|only the inputs' tables"):
+                lift(query, named, "duckdb")
     # The names between the dots, as before.
     spaced = {"main.my o": ibis.schema({"a": "int64"})}
     assert [*lift('SELECT a FROM main."my o"', spaced, "duckdb").schema] == ["a"]
@@ -97,3 +105,32 @@ def test_a_condition_is_read_on_a_table_with_an_odd_name():
         counterexamples=0,
     )
     assert report.verdict.name == "PROVED"
+
+
+@pytest.mark.parametrize("columns", [("Zq", "Zq", "Zq"), ("Zq", "zq", "ZQ"), ("zq", "Zq", "zQ")])
+@pytest.mark.parametrize(
+    "query",
+    [
+        'SELECT * FROM a JOIN b USING ("Zq")',
+        "SELECT * FROM a NATURAL JOIN b",
+        "SELECT ZQ, j FROM a LEFT JOIN b USING (zq)",
+        "SELECT * FROM a RIGHT JOIN b USING (zq)",
+        "SELECT * FROM a FULL JOIN b USING (zq)",
+        "SELECT * FROM a JOIN b USING (zq) JOIN c USING (zq)",
+        "SELECT * FROM a RIGHT JOIN b USING (zq) LEFT JOIN c USING (zq)",
+        "SELECT * FROM a FULL JOIN b USING (zq) RIGHT JOIN c USING (zq)",
+        "SELECT * FROM a FULL JOIN b USING (zq) FULL JOIN c USING (zq)",
+        "SELECT * FROM (SELECT * FROM a JOIN b USING (zq)) s",
+        "SELECT zq, COUNT(*) AS n FROM a JOIN b USING (zq) GROUP BY zq",
+        "SELECT zq AS Mine FROM a JOIN b USING (zq)",
+    ],
+)
+def test_a_joins_key_is_named_as_duckdbs(query, columns):
+    """The key's name had lost its case."""
+    con = duckdb.connect()
+    tables: dict[str, ibis.Schema] = {}
+    for table, key, other in zip("abc", columns, "ijk", strict=True):
+        con.execute(f'CREATE TABLE {table} ("{key}" BIGINT, {other} BIGINT)')
+        tables[table] = ibis.schema({key: "int64", other: "int64"})
+    duckdbs = [d[0] for d in con.execute(query).description]
+    assert [*lift(query, tables, "duckdb").schema] == duckdbs
