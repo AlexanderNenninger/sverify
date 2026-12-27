@@ -41,12 +41,16 @@ from _events import (
     SETTINGS,
     Change,
     Known,
+    Maintain,
+    Meddle,
     Refresh,
     Restart,
+    Sample,
     Timeline,
     events,
     known,
     play,
+    result,
 )
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
@@ -216,3 +220,51 @@ def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
     still gets them once the query drops them, but not after a restart."""
     restart = [Restart()] if restarted else []
     play_in("query", [Change("arrive", 5), Refresh(node="hourly"), *restart, Change("expire")])
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize(
+    "script",
+    [
+        # Job 0 stores `kept` without rows that only job 1 read before they expired.
+        [Change("arrive", 5), Refresh(1, "hourly"), Change("expire")],
+        # Job 0 writes `hourly`, so job 1 starts again from the records.
+        [
+            Change("arrive", 5),
+            Refresh(1, "hourly"),
+            Refresh(0, "hourly"),
+            Change("expire"),
+            Change("arrive", 2),
+        ],
+        # Another writer deletes the expired rows of `kept`.
+        [
+            Change("arrive", 3),
+            Maintain(between="compact"),
+            Change("expire"),
+            Meddle("kept"),
+            Meddle("kept"),
+        ],
+    ],
+    ids=["other-job", "started-again", "deleted"],
+)
+def test_expired_rows_of_a_query_that_no_table_has_stay_away(script):
+    play_in("query", script)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize(
+    ("where", "right"),
+    [("forgotten", True), ("read", False), ("stored", False), ("source", False)],
+)
+def test_only_a_row_that_a_job_may_have_forgotten_can_be_missing(monkeypatch, where, right):
+    """The model itself: a table without row 0 is right only if the query dropped
+    the row, no job stored it there, and another job wrote a table since it was read."""
+    old, new = Sample(0, 7), Sample(1, 14)
+    world = Timeline(Path(), "query", rows=[new], expired=[old])
+    world.read[1] = {"kept": {0: where == "read"}}
+    if where == "stored":
+        world.built_from["kept"] = {0: old}
+    if where == "source":
+        world.rows, world.expired = [old, new], []
+    monkeypatch.setattr(world, "stored", lambda node: result(node, [new]))
+    assert world.settle("kept", 1, None, True) == right

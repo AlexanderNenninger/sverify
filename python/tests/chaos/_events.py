@@ -158,9 +158,12 @@ class Timeline:
     unread: set[str] = field(default_factory=set)
     """The tables whose record names a source version that was vacuumed."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
-    read: dict[int, set[int]] = field(default_factory=dict)
-    """The `k` of the rows that each job's query source has read since it was
-    built: it holds them for all its nodes, though the query drops them."""
+    read: dict[int, dict[str, dict[int, bool]]] = field(default_factory=dict)
+    """By job and node, the `k` of the rows that the job's query source has read
+    since it was built, and since any job last wrote the node's table. The job
+    stores them there though the query drops them. False: another job has written
+    a table since, so this one may start again from the records and forget them,
+    as a restarted one does."""
     last: str = "the start"
     """The last event before a refresh."""
     ends: Counter = field(default_factory=Counter)
@@ -292,11 +295,12 @@ class Timeline:
             return DeltaSource(self.uri, name="samples")
         if self.source_kind == "iceberg":
             return IcebergSource(self.catalog(), "db.samples", name="samples")
-        read = self.read[job] = set()
+        read = self.read[job] = {n: {} for n in NODES}
 
         def query(since: int | None) -> pa.Table:
             new = [r for r in self.rows if since is None or r.k > since]
-            read.update(r.k for r in new)
+            for ks in read.values():
+                ks.update(dict.fromkeys((r.k for r in new), True))
             return table(new)
 
         return from_query(
@@ -344,12 +348,16 @@ class Timeline:
         """Whether `node`'s table keeps rows that the source no longer has."""
         return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
 
-    def due(self, node: str, job: int) -> list[Sample]:
+    def due(self, node: str, job: int, forgot: bool = False) -> list[Sample]:
         """The rows `node`'s table is right over once `job` has written it: the
         source's now, and those the source no longer returns that the table was
-        built from or that the job has read."""
+        built from or that the job has read, and hasn't `forgot`."""
+        read = self.read.get(job, {}).get(node, {})
+        have = {
+            *self.built_from.get(node, {}),
+            *(k for k, sure in read.items() if sure or not forgot),
+        }
         gone = {r.k: r for r in self.expired}
-        have = self.built_from.get(node, {}).keys() | self.read.get(job, set())
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
     def want(self, node: str, job: int) -> Counter:
@@ -360,10 +368,27 @@ class Timeline:
         read = self.built_from.get("hourly", {}).values()
         return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
 
-    def reflects(self, node: str, job: int) -> None:
-        """`job` has written `node`'s table, and it is right."""
-        self.built_from[node] = {r.k: r for r in self.due(node, job)}
-        self.touched.discard(node)
+    def settle(self, node: str, job: int, before: Counter | None, wrote: bool) -> bool:
+        """Whether `node`'s table is right after `job` ran, and what it reflects then."""
+        now = self.stored(node)
+        wrote = wrote or now != before
+        right = [self.due(node, job), self.due(node, job, forgot=True)]
+        # Another writer deleted each stored row that can't be computed again, so
+        # nothing tells a job that computes the table again of them.
+        lost = (before or Counter()) - result(node, self.rows)
+        if self.source_kind == "query" and wrote and node in self.touched and not lost:
+            right.append(self.rows)
+        over = next((r for r in right if result(node, r) == now), None)
+        if over is not None:
+            self.built_from[node] = {r.k: r for r in over}
+            self.touched.discard(node)
+        if wrote:
+            for other, read in self.read.items():
+                read[node].clear()  # each job goes on from this table
+                if other != job:
+                    for ks in read.values():
+                        ks.update(dict.fromkeys(ks, False))
+        return over is not None
 
     def meddle(self, node: str) -> None:
         """Another writer deletes the first row of a stored table."""
@@ -558,15 +583,14 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     for n in asked:
         if n in world.touched and modes.get(n, "skipped") == "skipped":
             continue  # nobody has written it since the other writer did
-        now, want = world.stored(n), world.want(n, event.job)
-        if now == want:
-            world.reflects(n, event.job)
+        want = world.want(n, event.job)
+        if world.settle(n, event.job, before[n], modes.get(n, "skipped") != "skipped"):
             if modes.get(n, "skipped") != "skipped":
                 world.unread.discard(n)
             if n == "hourly" and failed is None:
                 count(world)
-        elif failed is None or (now or Counter()) != (before[n] or Counter()):
-            now = now or Counter()
+        elif failed is None or (world.stored(n) or Counter()) != (before[n] or Counter()):
+            now = world.stored(n) or Counter()
             raise Violation(
                 bag_outcome(now, want),
                 "stored table = fresh build",
@@ -593,8 +617,10 @@ def count(world: Timeline) -> None:
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
     """The other job refreshes the same nodes, within a step of `job`."""
     for n in asked:
+        before = world.stored(n)
         with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
-            world.job(1 - job)[n].refresh(engine=world.engine)
+            done = world.job(1 - job)[n].refresh(engine=world.engine)
+            world.settle(n, 1 - job, before, any(w.mode != "skipped" for w in done.writes))
 
 
 def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
@@ -637,9 +663,7 @@ def maintain(world: Timeline, event: Maintain) -> None:
                 if event.between is None:
                     raise
         now = world.stored(n)
-        if now == world.want(n, event.job):
-            world.reflects(n, event.job)
-        elif now != before:
+        if not world.settle(n, event.job, before, False) and now != before:
             raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
 
 
