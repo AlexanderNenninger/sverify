@@ -6,7 +6,7 @@
 
 It also fixes other queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session. A stop on Polars is fixed too ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and sverify warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
-Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
+Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays. So do the known issues of 0.12.0 that 0.12.1 lists as unchanged. #5369 is one of them: its issue is closed because the fix is on main, and 0.12.2 doesn't have it (entry in the first group).
 
 ### Arithmetic widened by a cast to BIGINT runs at 64 bits
 
@@ -267,7 +267,7 @@ UTC is right. 0.12.2 warns once for each source and `where` that this concerns, 
 Write the bound with its offset, `ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'`, which is right and doesn't warn.
 Changing the filter doesn't repair rows that are already stored: write the node to a new sink, and keep the old
 table if the source no longer has every row. A column without a time zone isn't affected. 0.9.0 to 0.12.1 do the
-same, without the warning. 0.13 will read the bound in UTC and check the sinks that were written before.
+same, without the warning. A later release will read the bound in UTC.
 
 #### A source of your own can lose its first batch
 
@@ -476,6 +476,38 @@ in Ibis, or a cast to `DECIMAL` in Ibis and in SQL, of the `float32` column; the
 rows come out
 ([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. In SQL, `sum(x::DOUBLE)` and
 `avg(x::DOUBLE)` give the right rows in either order. We ran it with DuckDB, not with Polars or Spark.
+
+#### A restarted job stores wrong totals if a `from_query` source no longer returns its old rows
+
+After a restart, a node that aggregates, joins or computes a window over a `from_query` source, or over one of your own
+with `restore`, computes each group, partition or join key that gets new rows from what the source still returns. If
+its old rows are gone, the stored result is wrong, for example a total that is too small, without a message
+([#5369](https://github.com/AlexanderNenninger/sverify/issues/5369)). Keep the old rows in the source, or run the first
+refresh after a restart with `audit=True`, which stops where the stored rows differ from what the sources give now. If a
+Delta source was also vacuumed or created again, `audit=True` isn't enough: see the next entry. The fix is on main, not in 0.12.2. 0.12.1 behaves the same.
+
+#### A refresh over a vacuumed Delta table can delete rows that a `from_query` source no longer returns
+
+A refresh can delete stored rows, or store totals that are too small, when all three of these hold
+([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)):
+
+- the node reads a `from_query` source that no longer returns its old rows, together with a Delta table;
+- the Delta table was changed and then vacuumed, or deleted and created again, since the node's last refresh;
+- the refresh is the first one after a restart.
+
+The table then holds only what the sources return now. The report may say only "resumed". Keep the old rows in the
+source. `audit=True` doesn't stop every such refresh, so don't rely on the advice of the entry before this one here. We ran it with Delta on DuckDB and
+Polars, not with Iceberg or Spark. 0.12.1 does the same.
+
+#### A node can miss rows after its Delta table is moved
+
+A stored node that reads `from_query` or `from_files` can miss rows after its Delta table is moved
+([#6207](https://github.com/AlexanderNenninger/sverify/issues/6207)). If the table goes to a directory with another
+last name, or the sink gets another `app_id`, the next refresh resumes without an error. Rows that arrived since the
+last refresh before the change are never stored. Keep the old name when you move a table, `DeltaSink(new_path,
+name="orders")` for a table that was in `.../orders`, and don't change its `app_id`. If you've already moved one, write
+the node to a new sink, and keep the old table until you've compared the two. We ran it with `DeltaSink` on DuckDB, not
+with `IcebergSink`, Polars or Spark. 0.12.1 does the same.
 
 ### Other known issues
 
