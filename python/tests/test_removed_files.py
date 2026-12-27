@@ -82,8 +82,14 @@ class Drop:
 
 
 @pytest.fixture(params=PROFILED)
-def drop(tmp_path: Path, request: pytest.FixtureRequest) -> Drop:
-    return Drop(tmp_path, request.param)
+def engine(request: pytest.FixtureRequest) -> str:
+    """Named `engine`, so `_suite.backend` marks each case with its engine."""
+    return request.param
+
+
+@pytest.fixture
+def drop(tmp_path: Path, engine: str) -> Drop:
+    return Drop(tmp_path, engine)
 
 
 @pytest.mark.parametrize("node", [rows, counts, late, top])
@@ -615,9 +621,9 @@ class Two(Drop):
         return step(events, groups).write(DeltaSink(str(self.tmp / node.__name__)))
 
 
-@pytest.fixture(params=PROFILED)
-def two(tmp_path: Path, request: pytest.FixtureRequest) -> Two:
-    return Two(tmp_path, request.param)
+@pytest.fixture
+def two(tmp_path: Path, engine: str) -> Two:
+    return Two(tmp_path, engine)
 
 
 def stops_until_back(two: Two, node: Any, put_back: Any, missing: str) -> None:
