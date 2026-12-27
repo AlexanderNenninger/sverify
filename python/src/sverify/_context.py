@@ -577,8 +577,8 @@ def bind(
     for f in schema:
         v = values[f.name]
         if f.name == "now" and pa.types.is_binary(f.type):
-            # Opaque (ruling 632): no step uses its value, and `Report.run` refuses it as
-            # an output, so any value that isn't NULL does.
+            # Opaque (ruling 632): no step uses its value, and `refuse_unread` refuses it
+            # as an output of a run or a view, so any value that isn't NULL does.
             v = at.isoformat().encode()
         if f.name == "now" and pa.types.is_timestamp(f.type) and f.type.tz is None:
             v = at.replace(tzinfo=None)

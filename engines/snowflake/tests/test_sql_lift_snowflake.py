@@ -11,6 +11,7 @@ from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
+import pyarrow as pa
 import pytest
 import sqlglot
 import sqlglot.expressions as sge
@@ -22,6 +23,7 @@ from sverify._unsupported import ConditionError, UnsupportedError
 from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
+from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
@@ -862,6 +864,31 @@ def test_a_run_has_no_value_for_a_stamp() -> None:
     con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
     with pytest.raises(UnsupportedError, match="gives column AT as an output, of type TIMESTAMP"):
         report.run(con)
+
+
+def _node(query: str) -> Any:
+    t = pa.table({"id": pa.array([Decimal(1)], pa.decimal128(18, 0))})
+    return StaticSource(t, name="t").pipe(sv.sql(query, dialect="snowflake"))
+
+
+@sv.transform()
+def _renamed(s: Any) -> Any:
+    return s.rename(b="AT")
+
+
+@pytest.mark.parametrize("rename", [False, True])
+def test_a_node_never_stores_a_stamp(rename: bool) -> None:
+    """A step after the stamp keeps its type, so it is refused there too."""
+    node = _node("SELECT id, CURRENT_TIMESTAMP() AS at FROM t")
+    node = node.pipe(_renamed) if rename else node
+    with pytest.raises(UnsupportedError, match="as an output, of type TIMESTAMP_LTZ"):
+        node.refresh()
+
+
+def test_a_node_stores_the_date() -> None:
+    node = _node("SELECT id, CURRENT_DATE AS a FROM t")
+    node.refresh()
+    assert str(node.table.schema()["A"]) == "date"
 
 
 @pytest.mark.parametrize(

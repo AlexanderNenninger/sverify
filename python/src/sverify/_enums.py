@@ -17,11 +17,13 @@ the name the schema gives it (`listed`, ruling 635). The plan and Arrow have it 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
+
+from sverify._unsupported import UnsupportedError
 
 
 class Enum(dt.String):
@@ -87,6 +89,24 @@ def listed(t: Any) -> str | None:
     """The name the schema gives `t`, a type that its SQL front-end doesn't read; None for
     every other type."""
     return getattr(t, "listed", None)
+
+
+def refuse_unread(output: Mapping[str, Any]) -> None:
+    """Refuse to compute a query with an output of a `listed` type. The plan has such a
+    column as binary, and its table may hold another type, which no engine is known to
+    return unchanged (D67, ruling 635); a clock's value is a placeholder (`_context.bind`).
+
+    Raises:
+        UnsupportedError: `output`, the types by column, has one.
+    """
+    for column, t in output.items():
+        if (name := listed(t)) is not None:
+            why = (
+                f"the query gives column {column} as an output, of type {name}, which sverify "
+                "doesn't read, so it can't tell whether a run returns the values unchanged"
+            )
+            hint = "run the SQL on its own engine, or leave the column out"
+            raise UnsupportedError(f"{why}; {hint}", why=why, hint=hint, construct="COLUMN")
 
 
 def plain_schema(s: ibis.Schema) -> ibis.Schema:
