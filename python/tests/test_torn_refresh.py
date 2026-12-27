@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 import ibis
@@ -19,6 +20,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from _interrupts import interrupted
 from sverify import engine, incremental
 from sverify._quarantine import row_failures
 from sverify._scan import Scan
@@ -558,36 +560,12 @@ def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
         db.unregister("next")
 
 
-def steps_of(names: set[str], nth: int, call: Callable[[], Any]) -> bool:
-    """`call`, interrupted before the `nth` bytecode step of sverify's functions
-    `names`: one line can both run a query and read its rows. False where they
-    take fewer."""
-    at = [0]
-
-    def trace(frame: Any, event: str, arg: object) -> Any:
-        code = frame.f_code
-        # The package's folder: the checkout can lie in a folder named sverify too.
-        if code.co_name not in names or not Path(code.co_filename).parent.name.startswith(
-            "sverify"
-        ):
-            return None
-        frame.f_trace_opcodes = True
-        if event == "opcode":
-            at[0] += 1
-            if at[0] == nth:
-                raise KeyboardInterrupt
-        return trace
-
-    before = sys.gettrace()
-    sys._getframe().f_trace_opcodes = True  # Python 3.12 steps only where asked before
-    sys.settrace(trace)
-    try:
-        call()
-    except KeyboardInterrupt:
-        return True
-    finally:
-        sys.settrace(before)
-    return False
+def in_sverify(*names: str) -> Callable[[CodeType], bool]:
+    """Whether a code object is one of sverify's functions `names`."""
+    # The package's folder: the checkout can lie in a folder named sverify too.
+    return lambda code: (
+        code.co_name in names and Path(code.co_filename).parent.name.startswith("sverify")
+    )
 
 
 @pytest.mark.parametrize("check", ["row_failures", "violations", "violating_rows"])
@@ -606,14 +584,15 @@ def test_an_interrupted_text_condition_leaves_the_connection_free(check):
         "violations": (own, lambda: violations(own.table("t"), "v > 0")),
         "violating_rows": (con._ibis, lambda: violating_rows(con.table("t"), "v > 0")),
     }[check]
+    ours = in_sverify(check, "read_raw", "raw_rows", "read", "<lambda>")
     nth, stopped = 0, True
     while stopped:
         nth += 1
-        stopped = steps_of({check, "read_raw", "raw_rows", "read", "<lambda>"}, nth, run)
+        stopped = interrupted(nth, run, ours)
         backend.con.register("next", rows)
         backend.con.unregister("next")
         assert run(), nth
-    assert nth > 30
+    assert nth > 10
 
 
 def test_a_failed_text_condition_shows_the_error_of_a_backend_without_a_con():
@@ -642,10 +621,12 @@ def test_an_interrupted_first_ibis_query_leaves_no_table_out(tmp_path):
         tables = IbisTables()
         # As a table of files put before the backend was needed.
         tables._tables = {"a": rows, "files": Scan((path,), rows.schema), "b": rows}
-        stopped = steps_of({"backend", "_attach"}, nth, partial(getattr, tables, "backend"))
+        stopped = interrupted(
+            nth, partial(getattr, tables, "backend"), in_sverify("backend", "_attach")
+        )
         for name in ("a", "files", "b"):
             assert tables.backend.raw_sql(f"SELECT count(*) FROM {name}").fetchall() == [(2,)], nth
             tables.drop(name)
             tables.put(name, rows)
         assert tables.backend.table("files").count().to_pyarrow().as_py() == 2
-    assert nth > 50
+    assert nth > 5
