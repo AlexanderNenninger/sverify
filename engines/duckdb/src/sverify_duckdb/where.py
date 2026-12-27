@@ -5,7 +5,7 @@ A source tests each change by itself, once, when it arrives. The text is one
 DuckDB expression; every part of it must give the same answer for a row
 whenever it is asked. A function is allowed only where DuckDB's catalogue says
 its value is a function of its arguments: a name in no catalogue (the user's
-own function or macro), a volatile one, a macro, a window, an aggregate or a
+own function), a volatile one, a macro that does not hold for the row, a window, an aggregate or a
 subquery is refused. DuckDB also counts as stable within a query the functions
 that read the clock or the connection, which are named here, and the calendar
 functions of a zoned timestamp (`_ZONE`), which read the `TimeZone` setting;
@@ -156,7 +156,12 @@ def _walk(x: Any, found: list[tuple[str, str]]) -> None:
     if isinstance(x, dict):
         match x.get("class"):
             case "FUNCTION":
-                found.append(("function", str(x["function_name"]).lower()))
+                name = str(x["function_name"]).lower()
+                if name == "age" and len(x["arguments"]) == 1:
+                    # One argument subtracts it from the current date; the
+                    # catalogue lists age(TIMESTAMP) as CONSISTENT.
+                    found.append(("clock", "age with one argument, the clock"))
+                found.append(("function", name))
             case "WINDOW":
                 found.append(("window", "a window function"))
             case "SUBQUERY":

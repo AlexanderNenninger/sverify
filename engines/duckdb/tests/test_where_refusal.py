@@ -26,7 +26,7 @@ def test_the_clock_and_zone_lists_are_duckdbs_stable_within_a_query() -> None:
 
 def test_a_scalar_function_always_has_a_stability() -> None:
     """A scalar, an aggregate or a window function without one would pass the check
-    unseen: only macros, whose definitions the check doesn't read, have none."""
+    unseen: only macros, which the check reads by their definitions, have none."""
     con = duckdb.connect()
     unlisted = con.sql(
         "SELECT DISTINCT function_name FROM duckdb_functions() "
@@ -65,3 +65,11 @@ def test_a_macro_without_an_argument_is_read_as_a_column() -> None:
         "current_query = 'a'",
     ):
         assert where_refusal(refused) is not None, refused
+
+
+def test_age_with_one_argument_reads_the_clock() -> None:
+    """`age(ts)` subtracts from the current date, though the catalogue lists it as
+    stable within a query; with two arguments it is a fact about the row."""
+    assert where_refusal("age(ts) > INTERVAL 1 DAY")
+    assert where_refusal("age(tz) > INTERVAL 1 DAY")
+    assert where_refusal("age(ts, ts2) > INTERVAL 1 DAY") is None
