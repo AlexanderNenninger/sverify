@@ -4,11 +4,11 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "A restarted job keeps the quarantined rows that a source which forgets rows no longer returns: the first load splits what the source returns together with the copies that only the quarantine table has, by the rules as they are now. A delete upstream or in the quarantine table takes a row out.",
+  "summary": "A restarted job keeps the quarantined rows that a source which forgets rows no longer returns: the first load splits what the source returns together with the copies that only the quarantine table has, by the rules as they are now. A delete that the source reports, or one in the quarantine table, takes a row out.",
   "issues": [
     5940,
     6264
   ],
   "source": "fable-ruling-625-a-restart-keeps-the-quarantined-rows-that-only-the-quarantine-table-has.md",
-  "note": "Applies F573's principle to the quarantine table. A repeated copy of a kept row stays set aside where the source forgot both. A policy that was removed lets every row pass, so the rows go to the node and the table is emptied (#5940). Where a job stopped between the quarantine's write and the sink's, the table is ahead: its rows stay, and one that the next batch brings again counts once, by the larger number. That is not exact for a row that the lost batch deleted or released (#6265). Not ruled: a new row with the key of a kept row that the source forgot, which is stored beside it after a restart (#6266)."
+  "note": "Applies F573's principle to the quarantine table. Only the rows of a quarantine table that is the node's own are taken over. A repeated copy of a kept row stays set aside where the source forgot both. A policy that was removed lets every row pass, so the rows go to the node and the table is emptied (#5940). Where a job stopped between the quarantine's write and the sink's, the table is ahead: its rows stay, and one that the next batch brings again counts once, by the larger number. That is not exact for a row that the lost batch deleted or released (#6265). Not ruled: a new row with the key of a kept row that the source forgot, which is stored beside it after a restart (#6266)."
 }
