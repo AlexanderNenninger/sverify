@@ -323,7 +323,7 @@ place, and what retires it.
 | Python glue | `NATIVE_VERDICT`, `EngineProfile.ownVerdict` | `python/src/sverify/plan_json.py`, `engines/Sverify/Engines/Tables.lean` | For an engine that states `ownVerdict` (DuckDB alone), a verdict under its own semantics stands for its own run. Beyond the lift's rows, that trusts that the engine reads the SQL text as sverify's parser does, and that the engine package's runner runs that text unchanged on the native route | |
 | frontends | The Ibis producer, the SQLGlot lift, the request builder | `python/src/sverify/ibis_substrait/`, `python/src/sverify/sql_lift/`, `python/src/sverify/contracts.py` | That the plan is the one the user meant | |
 | engine facts | `docs`, `source`, `probe`, `fuzz`, `proof` | `engines/<engine>/facts/` | What an engine computes, by provenance: its documentation, its source, a probe, a fuzzer, a proof (`engine-fact` skill) | Each fact's evidence |
-| size hypothesis | `Rel.Small`, `Text.sizeCap` | `analysis/Sverify/Analysis/Contracts/Sound.lean`, `core/Sverify/Core/Text.lean` | Fewer than 2⁶² rows a window reads, strings under 2³² characters ([the size hypothesis](portable-semantics.md#overrides)) | |
+| size hypothesis | `Rel.Small`, `Text.sizeCap`, `Text.listCap` | `analysis/Sverify/Analysis/Contracts/Sound.lean`, `core/Sverify/Core/Text.lean` | Fewer than 2⁶² rows a window reads, strings under 2³² characters, lists under 2⁶² elements ([the size hypothesis](portable-semantics.md#overrides)) | |
 | toolchain | Lean `v4.35.0` | `lean-toolchain` | The kernel and the compiler | |
 
 ## Stated limits
@@ -627,9 +627,12 @@ Sverify's words claim no more than these theorems give
   proves nothing of a plan that compares lists. Under the portable semantics
   DuckDB's writer spells the comparison out (`list_lt`).
 
-- The size hypothesis. It bounds three sizes:
+- The size hypothesis. It bounds four sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's
     strings hold fewer than 2³² bytes.
+  - Every list has fewer than 2⁶² elements (`Text.listCap`). DuckDB raises past
+    2³⁷ of any type and Spark's arrays hold fewer than 2³¹
+    ([the size hypothesis](portable-semantics.md#overrides)).
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
     is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
@@ -653,9 +656,9 @@ Sverify's words claim no more than these theorems give
   `Rel.spark_sound`, and the engine side conditions built on them
   (`Engine.GuardFreeData` in `engines/Sverify/Engines/Sound.lean`). Nothing
   checks the hypothesis on the data, so it is assumed of every run. With it,
-  `ROW_NUMBER() - 1` and Ibis's `find` (`strpos - 1`) are proved not to
-  overflow without a precondition. `amount * 2` needs one, which sverify
-  infers. The hypothesis overrides Substrait
+  `ROW_NUMBER() - 1`, Ibis's `find` (`strpos - 1`) and its `index`
+  (`list_position - 1`) are proved not to overflow without a precondition.
+  `amount * 2` needs one, which sverify infers. The hypothesis overrides Substrait
   ([the size hypothesis](portable-semantics.md#overrides)).
 - The frontends produce the plan the user meant. They are the Ibis producer
   (`python/src/sverify/ibis_substrait/`) and the SQLGlot lift for DuckDB's

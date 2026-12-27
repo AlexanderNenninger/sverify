@@ -88,7 +88,11 @@ runs `static`, the Lean build when a Lean input changes and the tests the
 changed files can affect; the slower jobs (the replays, the notebooks,
 `bench`, `template`, `dbt`, `outside-repo`, `evidence`) run there only when
 their own files change. A merge batch (`batch/*`), main and the release
-branches run everything, so the batch is where the slower jobs gate. A pull request that changes only
+branches run everything, so the batch is where the slower jobs gate.
+`outside-repo` runs the first case of each fast test, and every case of the
+tests that `EVERY_CASE` in
+[_suite.py](../python/tests/_suite.py) lists; the nightly Wheels run tests
+every case outside the repository. A pull request that changes only
 docs runs `static`, unless a page's examples run in `tests/test_readme.py`;
 one that changes only the ledgers (facts, probes,
 `docs/upstream/`) runs `static` and `ledger`, and one into a branch other

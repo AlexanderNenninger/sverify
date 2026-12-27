@@ -512,10 +512,11 @@ jobs:
 
   # The tests as the Wheels workflow runs them against the installed wheel:
   # from a copy outside the repository, with only the package's extras and
-  # the test dependencies `python/scripts/release/wheel_tests.sh` lists, the fast
-  # set. A test that reads repository files without `needs_repo`, or imports
-  # a package the wheel test lacks, fails here, on its own pull request,
-  # instead of in a release's Wheels run (0.5.0, 0.6.0).
+  # the test dependencies `python/scripts/release/wheel_tests.sh` lists, one case
+  # of each test in the fast set (`EVERY_CASE` in `python/tests/_suite.py` names
+  # the exceptions); the nightly Wheels run tests every case. A test that reads
+  # repository files without `needs_repo`, or imports a package the wheel test
+  # lacks, fails here, before a release's Wheels run (0.5.0, 0.6.0).
   outside-repo:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.python == 'true'
@@ -530,7 +531,7 @@ jobs:
           python-version: "3.12"
           cache-dependency-glob: python/pyproject.toml
       - *dat-cache
-      - run: bash python/scripts/release/wheel_tests.sh --editable python --fast -n 4 --dist worksteal
+      - run: bash python/scripts/release/wheel_tests.sh --editable python --fast --one-case -n 4 --dist worksteal
 
   # The `sverify check` action (`distribution/github-action/`, #770) on its example pipelines, with the
   # PyPI release and with this checkout (editable, on the run's checker): the release does

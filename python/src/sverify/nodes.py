@@ -1934,11 +1934,12 @@ class _Stage:
         return self.pipe.refresh(until=versions, audit=audit, retire=False)
 
 
-# Facts that hold at every version of a source: CHECK constraints, which
-# Delta enforces on every write, and a source's own filter. File statistics
-# change with each version, so a predicate implied from them could be wrong
-# at the next refresh.
-_STABLE_FACTS = ("Delta constraint", "source filter")
+# Facts that hold at every version of a source: its own filter. A restriction on
+# what a source reads holds only while what implied it holds (ruling 562). A CHECK
+# constraint can be dropped or loosened while a job runs, and file statistics change
+# with each version, so a predicate implied from either could be wrong at the next
+# refresh (#5710).
+_STABLE_FACTS = ("source filter",)
 
 
 def _reads_whole(pipe: Pipeline, t: str) -> bool:
