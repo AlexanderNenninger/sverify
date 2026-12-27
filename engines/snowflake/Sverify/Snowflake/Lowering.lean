@@ -1,3 +1,4 @@
+import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.Snowflake.LoweringOn.Table
 
@@ -23,11 +24,42 @@ the elementary functions and `LOG(b, x)`, `ROUND` half to even, `overflow` =
 microseconds, a decimal's text, rounding and widening, lists, `md5`, `sha256`,
 `regexp_extract`, `regexp_replace` and the black boxes.
 
-The writer does not read this table yet: that needs #2979. Until then it is the lowering `Engine.snowflake` runs, as the checker
-states it.
+The entry states this lowering (`snowflakeLowered`), so the checker exports its templates. The writer
+does not read them yet: that needs #2979.
 -/
 
 namespace Substrait
+
+/-- Why the lowering refuses a function that the writer writes by hand. -/
+def Lowering.snowflakeNoTemplate : String := "no proved template yet: the writer's own SQL, tested"
+
+/-- Why it refuses one that the writer never writes (#4932). -/
+def Lowering.snowflakeUnwritten : String := "the Snowflake writer never writes it"
+
+/-- Why Snowflake's lowering has no entry for a function (`LoweredEntry.refusals`). -/
+def Lowering.snowflakeRefusals : List (Functions.Ctor × String) :=
+  ([.bin .fmod, .bin .idiv, .bin .ipow, .bin .dateAdd, .un .ftoi, .un .ftoiOrNull,
+      .bin (.bit .and), .bin (.bit .or), .bin (.bit .xor), .bin (.bit .shl),
+      .bin (.bit .shr)] : List Functions.Ctor).map (·, Lowering.snowflakeNoTemplate) ++
+    (FMath.all.map (fun f => .un (.fmath f)) ++
+      ([.silent, .saturate] : List OverflowMode).flatMap (fun m =>
+        ([.i8, .i16, .i32, .i64] : List IntWidth).map fun w => .un (.fit m w)) ++
+      ([.prepend, .concat, .contains, .position] : List ListOp).map (fun o => .bin (.listFn o)) ++
+      [.un .froundEven, .un .dtext, .un .dtextFull, .un .dwiden, .un (.atUtc false), .un (.atUtc true),
+        .un .md5, .un .sha256, .un .dateTime, .un .epochUs, .un .cardinality, .un .flatten,
+        .bin .fatan2, .bin .flogb, .bin .splitFirst] : List Functions.Ctor).map
+      (·, Lowering.snowflakeUnwritten)
+
+/-- **Snowflake's functions with a parameter**: those the lowering refuses, and every other as
+Snowflake's own. -/
+def Lowering.snowflakeFamilies : List Family :=
+  let refused (why fn : String) : Family := { fn, cases := [⟨.any, .refused why⟩] }
+  Family.all (refused Lowering.snowflakeNoTemplate "Substrait.UnFn.ftod" ::
+    ["Substrait.UnFn.regexExtract", "Substrait.UnFn.regexReplace", "Substrait.UnFn.dround",
+      "Substrait.UnFn.listElement", "Substrait.UnFn.bbox", "Substrait.BinFn.bbox2"].map
+      (refused Lowering.snowflakeUnwritten))
+
+#guard Lowering.snowflakeFamilies.all Family.wf
 
 variable [Boxes.Ambient]
 
@@ -72,5 +104,16 @@ theorem Rel.snowflake_lowered_sound {cat : Catalog} (hcat : cat.Dbl) {r r' : Rel
     (hr : Lowering.snowflake.lowerRel? r = .ok r') (h : ¬r'.Raises Profile.snowflake cat) :
     r'.eval cat Profile.snowflake.impl = r.eval cat :=
   Lowering.lowerRel?_sound_dbl hcat hc hr h
+
+/-- **The families are the entries of Snowflake's lowering** (`Family.Of`). -/
+theorem Lowering.snowflake_families : Family.Of Lowering.snowflakeFamilies Lowering.snowflake where
+  un f t _ h := by
+    cases f <;> simp only [Family.un, UnFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals rfl
+  bin f t h := by
+    cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals rfl
 
 end Substrait
