@@ -321,6 +321,10 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "a number as a condition": ("SELECT id FROM orders WHERE id", "not a condition"),
     "a double to a number": ("SELECT x::NUMBER(10, 2) AS n FROM raw", "not read"),
+    "a double to a whole number": ("SELECT x::INT AS n FROM raw", "not read"),
+    "the same in a condition": ("SELECT id FROM raw WHERE CAST(x AS BIGINT) = 2", "not read"),
+    "a list of a group": ("SELECT cust, ARRAY_AGG(id) AS l FROM orders GROUP BY cust", "ARRAY_AGG"),
+    "a list of no rows": ("SELECT ARRAY_AGG(id) AS l FROM orders WHERE FALSE", "ARRAY_AGG"),
     "the order of text": ("SELECT MAX(status) AS m FROM orders", "orders string"),
     "the order of text in a window": (
         "SELECT ROW_NUMBER() OVER (PARTITION BY cust ORDER BY status DESC) AS r FROM orders",
