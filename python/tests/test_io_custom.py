@@ -35,6 +35,7 @@ from sverify.io import (
     from_query,
     sink_from,
 )
+from sverify.nodes import SinkKept
 
 
 @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount > 10, _.amount.notnull()])
@@ -402,7 +403,7 @@ def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path)
 def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
     big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
     out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
-    assert out.started == "computed"
+    assert out.started == "computed: its rows can't be read back, so they weren't compared"
 
 
 def test_a_record_that_changes_while_the_rows_are_read_is_not_resumed(tmp_path):
@@ -1074,7 +1075,8 @@ def test_two_processes_skip_on_each_others_records_and_resume(tmp_path):
 def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_path):
     """#4320 (H5, I5, K12): the cursor no longer restores and the source is
     now empty. The first read must not take the sink's version, or the node
-    resumes over rows the source no longer has."""
+    resumes over rows the source no longer has. The sink has the only copy of
+    them, so it stays as it is (ruling 573)."""
     log = entries()
 
     def job():
@@ -1083,9 +1085,12 @@ def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_pat
 
     job().refresh()
     del log[:]  # the log was truncated to nothing: cursor 2 is gone
-    w = job().refresh().writes[0]
-    assert w.mode == "overwrite"
-    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0
+    before = DeltaTable(str(tmp_path / "big")).to_pyarrow_table()
+    assert before.num_rows > 0
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="no longer returns rows that they came from"):
+            job().refresh()
+    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table() == before
 
 
 @pytest.mark.parametrize("kind", ["append", "snapshot"])
