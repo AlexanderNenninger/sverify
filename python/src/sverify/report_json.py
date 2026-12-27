@@ -244,9 +244,11 @@ def suggested(needs: Any) -> dict[str, list[Any]]:
 
 # -- findings: SARIF's result shape (#793) --------------------------------------
 
-#: The issues' kinds, by their rule ids (`Issue.rule`), and the DuckDB `AVG`
-#: decision's (`report.SOURCE_THRESHOLD`).
-_KINDS = {i["rule"]: i["name"] for i in export("issues")} | {"source_threshold": "source_threshold"}
+#: The issues' kinds, by their rule ids (`Issue.rule`), and the two whose kind is its own
+#: rule id: `report.SOURCE_THRESHOLD` and `report.OWN_RAISE`.
+_KINDS = {i["rule"]: i["name"] for i in export("issues")} | {
+    kind: kind for kind in ("source_threshold", "own_raise")
+}
 
 
 #: The rule ids of the reasons whose Python name differs (B3).

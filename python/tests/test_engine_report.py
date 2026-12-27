@@ -14,6 +14,7 @@ from ibis import _
 import sverify as sv
 from sverify import routes
 from sverify.engine import checker_path
+from sverify.report import OWN_RAISE
 
 SCHEMA = ibis.schema({"k": "int64", "i": "int64", "x": "float64"})
 
@@ -298,6 +299,18 @@ def test_the_engine_s_verdict_counts_the_whole_report(engine, build, ensures, po
     doc = json.loads(r.to_json())
     doc["meaning"]["verdict"] = "proved"
     assert sv.Report.from_json(doc).meaning == m
+
+
+def test_an_error_of_the_engine_alone_reads_back_as_one() -> None:
+    """The kind of an engine's own error survives the JSON, so the report read back still
+    tells it from an error of the portable semantics (#6326)."""
+    t = ibis.table(ibis.schema({"n": "int64", "big": "int64"}), name="t")
+    q = t.select(y=ibis.cases((t.n != 0, t.big % t.n), else_=0))
+    r = sv.verify(q, semantics="duckdb", on_inferred="off", counterexamples=0)
+    assert [i.kind for i in r.errors] == [OWN_RAISE]
+    assert r.meaning is not None and r.meaning._portable is True, r.meaning
+    back = sv.Report.from_json(r.to_json())
+    assert [i.kind for i in back.errors] == [OWN_RAISE] and back.meaning == r.meaning
 
 
 def test_a_needed_precondition_leaves_the_engine_s_verdict_unproved() -> None:
