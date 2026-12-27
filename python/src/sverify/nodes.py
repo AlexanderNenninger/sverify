@@ -1281,18 +1281,13 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     return None
 
 
-FIELDS_MOVED = "a column name of a source table stands for another field"
-"""Why a state is set aside whose source is the table it was, with a column
-dropped and added again, or renamed onto another (#5732)."""
-
-
 def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
     """Why a source of the state `sink` stored is another table now: at
     the stored version, its table id is not the one the sink recorded (it
     was dropped and created again, #516, or its column names moved). Then the
     stored state is not a state of the sources, and the node is computed
     again. None where every source is the table it was."""
-    from sverify.io._common import _TableSource, same_table
+    from sverify.io._common import RECREATED, _TableSource, table_changed
 
     ids = stored.table_ids
     if ids is None:
@@ -1304,11 +1299,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
         was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
-        if now is None or not same_table(was, now):
-            return "a source table was dropped and created again"
-        if now != was:
-            why = FIELDS_MOVED
+        change = table_changed(was, now)
+        if change == RECREATED:
+            return change
+        if change is not None:
+            why = change
         else:  # the version is read as the state's process read it (#5732)
+            assert now is not None
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
 

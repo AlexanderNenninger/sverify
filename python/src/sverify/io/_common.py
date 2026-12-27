@@ -956,6 +956,22 @@ def same_table(was: str, now: str) -> bool:
     return bare(was) == bare(now)
 
 
+RECREATED = "a source table was dropped and created again"
+"""Why a state is set aside whose source is another table than it was (#516)."""
+
+FIELDS_MOVED = "a column name of a source table stands for another field"
+"""Why a state is set aside whose source is the table it was, with a column
+dropped and added again, or renamed onto another (#5732)."""
+
+
+def table_changed(was: str, now: str | None) -> str | None:
+    """Why a source of a stored state is another table now (ids as
+    `_TableSource._table_id` gives them), or None where it is the table it was."""
+    if now is None or not same_table(was, now):
+        return RECREATED
+    return FIELDS_MOVED if now != was else None
+
+
 def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, str]:
     """The id of every source table of `view` that has one
     (`_TableSource._table_id`), at the version `view` is at."""
