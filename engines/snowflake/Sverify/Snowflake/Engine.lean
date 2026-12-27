@@ -81,4 +81,13 @@ theorem Engine.snowflake_sound : Engine.snowflake.Sound Engine.SnowflakeSide := 
   · rw [Rel.snowflake_sound hcat hdbl hA hF hT hwf hsmall hs hm hc hx hr]; exact r.eval_allowed cat
   · rw [Rel.snowflake_sound_or_raises hdbl hc hr (hn r' hl)]; exact r.eval_allowed cat
 
+-- Every function the generated lowering writes natively reads the reference's behaviour from
+-- Snowflake's table at each of its options (`nativeOffReference`, ruling 278's addendum), as on
+-- the other engines. A native entry for a function that Snowflake computes otherwise fails here,
+-- as `dtrunc`'s did: Snowflake's cast of a decimal to an integer rounds.
+#guard letI := Boxes.Ambient.none
+  nativeOffIs Profile.snowflake.table Profile.snowflake.obs Lowering.snowflake.nativeUn
+    Lowering.snowflake.nativeBin
+    []
+
 end Substrait

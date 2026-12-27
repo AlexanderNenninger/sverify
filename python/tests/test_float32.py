@@ -721,11 +721,12 @@ def test_a_float64_beside_a_constant_or_null_stays_accepted():
         assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
 
 
-def test_a_float_case_leaves_an_integer_ones_width():
+@pytest.mark.parametrize("order", ["q, p", "p, q"])
+def test_a_float_case_leaves_an_integer_ones_width(order):
     """The lift writes a FLOAT CASE's missing ELSE as a typed NULL, and `x` is a BIGINT."""
     tables = {"a": {"k": "boolean", "f": "float32"}, "b": {"k": "boolean", "s": "int16"}}
-    query = """
+    query = f"""
         WITH p AS (SELECT CAST(CASE WHEN k THEN s END AS BIGINT) AS x FROM b),
           q AS (SELECT CASE WHEN k THEN f END AS x FROM a)
-        SELECT p.x * p.x AS y FROM q, p"""
+        SELECT p.x * p.x AS y FROM {order}"""
     assert sv.verify(query, tables=tables).verdict == "proved"

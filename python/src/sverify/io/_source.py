@@ -961,6 +961,15 @@ class _Query(Source):
                 "which no high-water mark reads: give every row one, or read the "
                 "table whole (`from_frame`)"
             )
+        if pa.types.is_floating(column.type) and (
+            nans := pc.call_function("sum", [pc.call_function("is_nan", [column])]).as_py()
+        ):
+            # Greater than nothing, and no more than nothing: `max` skips it, and a restart
+            # reads only the rows `<=` the mark, so the row is lost or read again (#5754).
+            raise ValueError(
+                f"{self.name}: {nans} row(s) have a NaN {self.cursor_on}, which no high-water "
+                "mark reads: give every row a number, or read the table whole (`from_frame`)"
+            )
         value = pc.call_function("max", [column]).as_py()
         return Batch(table=table, cursor={"on": self.cursor_on, "value": value})
 
