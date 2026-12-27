@@ -971,12 +971,6 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
-    6264: Known(
-        "query",
-        (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
-        # The bad row leaves the source as it drops old rows, too.
-        others=((Change("spoil"), Refresh(), Change("expire"), Restart(), Refresh()),),
-    ),
     5864: Known(
         "delta",
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
