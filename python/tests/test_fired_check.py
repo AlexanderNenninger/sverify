@@ -43,6 +43,14 @@ def test_a_fired_check_holds_the_node_on_duckdb():
     assert alert is not None and "requires=" in alert and "1e300" not in alert
 
 
+def test_a_fired_check_looks_no_file_up(monkeypatch):
+    """The files of a source are looked up where a read failed (#5739), not for a check."""
+    asked = []
+    monkeypatch.setattr("sverify.incremental._found_lost", asked.append)
+    test_a_fired_check_holds_the_node_on_duckdb()
+    assert not asked
+
+
 def test_a_fired_check_names_no_row_value():
     held = _node().refresh().nodes[0].held
     assert held is not None and "inf" not in held.split(";")[0].replace("infinity", "")

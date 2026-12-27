@@ -490,7 +490,7 @@ jobs:
           # docs/dbt-measurements.md, "jaffle_shop with source assumptions", without the range.
           test "$CODE" = 0
           test "$SELECTORS" = jaffle_shop/selectors.yml
-          test "$PROVED" = 16 || { echo "::error::$PROVED tests proved, measured 16"; exit 1; }
+          test "$PROVED" = 10 || { echo "::error::$PROVED tests skippable, measured 10"; exit 1; }
           python - <<'PY'
           import json
           (run,) = json.load(open("jaffle_shop.sarif", encoding="utf-8"))["runs"]

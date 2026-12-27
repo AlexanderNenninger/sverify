@@ -411,59 +411,66 @@ def Expr.isField : Expr → Bool
   | .field _ => true
   | _ => false
 
-/-- The columns `e` reads other than as the argument of `cardinality`: a
-`cardinality(c)` of a column sees only its length. -/
+/-- The functions of a column that see nothing of the order of a list's elements:
+`cardinality` its length, `isNull` only whether it is NULL. -/
+def UnFn.seesNoOrder : UnFn → Bool
+  | .cardinality | .isNull => true
+  | _ => false
+
+/-- The columns `e` reads other than as the argument of a function that sees no
+order of elements (`UnFn.seesNoOrder`). -/
 def Expr.listCols : Expr → List Nat
   | .lit _ => []
   | .field i => [i]
-  | .un f a => if f = .cardinality ∧ a.isField = true then []
+  | .un f a => if f.seesNoOrder ∧ a.isField then []
       else a.listCols
   | .bin _ a b => a.listCols ++ b.listCols
   | .ifThen c t e => c.listCols ++ t.listCols ++ e.listCols
   | .hof _ l b => l.listCols ++ b.listCols.filterMap fun i => if i = 0 then none else some (i - 1)
 
-/-- `Expr.depends`, but a column read only through `cardinality` does not
-depend on `"elements"` (`Expr.eval_congr_card`). -/
+/-- `Expr.depends`, but a column read only through functions that see no order of
+elements does not depend on `"elements"` (`Expr.eval_congr_seesNoOrder`). -/
 def Expr.dependsC (ctx : ObsCtx) (e : Expr) : List String :=
   e.cols.flatMap fun c => (ctx.colDepends c).filter fun s => s != "elements" || e.listCols.contains c
 
-/-- **An expression sees a column read only through `cardinality` by its
-length**: rows that agree on the other columns it reads, and on the
-cardinality of every column, give it one value. -/
-theorem Expr.eval_congr_card {r r' : Row} :
+/-- **An expression sees a column read only through `cardinality` and `isNull` by
+its length and whether it is NULL**: rows that agree on the other columns it reads,
+and on what the two see of every column, give it one value. -/
+theorem Expr.eval_congr_seesNoOrder {r r' : Row} :
     ∀ e : Expr, (∀ i ∈ e.listCols, r.getD i .null = r'.getD i .null) →
-      (∀ i, (Expr.un .cardinality (.field i)).eval r = (Expr.un .cardinality (.field i)).eval r') →
+      (∀ f : UnFn, f.seesNoOrder → ∀ i,
+        (Expr.un f (.field i)).eval r = (Expr.un f (.field i)).eval r') →
       e.eval r = e.eval r'
   | .lit _, _, _ => rfl
   | .field i, h, _ => h i (by simp [Expr.listCols])
   | .un f a, h, hc => by
-    by_cases hg : f = .cardinality ∧ a.isField = true
-    · obtain ⟨rfl, ha⟩ := hg
+    by_cases hg : f.seesNoOrder ∧ a.isField
+    · obtain ⟨hf, ha⟩ := hg
       cases a <;> simp only [Expr.isField] at ha <;> try exact absurd ha (by decide)
       rename_i i
-      exact hc i
+      exact hc f hf i
     · simp only [Expr.listCols, hg, ite_false] at h
-      simp only [Expr.eval, Expr.eval_congr_card a h hc]
+      simp only [Expr.eval, Expr.eval_congr_seesNoOrder a h hc]
   | .bin _ a b, h, hc => by
     simp only [Expr.listCols, List.mem_append] at h
-    simp only [Expr.eval, Expr.eval_congr_card a (fun i hi => h i (.inl hi)) hc,
-      Expr.eval_congr_card b (fun i hi => h i (.inr hi)) hc]
+    simp only [Expr.eval, Expr.eval_congr_seesNoOrder a (fun i hi => h i (.inl hi)) hc,
+      Expr.eval_congr_seesNoOrder b (fun i hi => h i (.inr hi)) hc]
   | .ifThen c t e, h, hc => by
     simp only [Expr.listCols, List.mem_append] at h
-    simp only [Expr.eval, Expr.eval_congr_card c (fun i hi => h i (.inl (.inl hi))) hc,
-      Expr.eval_congr_card t (fun i hi => h i (.inl (.inr hi))) hc,
-      Expr.eval_congr_card e (fun i hi => h i (.inr hi)) hc]
+    simp only [Expr.eval, Expr.eval_congr_seesNoOrder c (fun i hi => h i (.inl (.inl hi))) hc,
+      Expr.eval_congr_seesNoOrder t (fun i hi => h i (.inl (.inr hi))) hc,
+      Expr.eval_congr_seesNoOrder e (fun i hi => h i (.inr hi)) hc]
   | .hof _ l b, h, hc => by
     simp only [Expr.listCols, List.mem_append, List.mem_filterMap] at h
-    simp only [Expr.eval, Expr.eval_congr_card l (fun i hi => h i (.inl hi)) hc]
+    simp only [Expr.eval, Expr.eval_congr_seesNoOrder l (fun i hi => h i (.inl hi)) hc]
     congr 1; funext x
-    refine Expr.eval_congr_card b (fun i hi => ?_) (fun i => ?_)
+    refine Expr.eval_congr_seesNoOrder b (fun i hi => ?_) (fun f hf i => ?_)
     · cases i with
       | zero => rfl
       | succ i => exact h i (.inr ⟨i + 1, hi, by simp⟩)
     · cases i with
       | zero => rfl
-      | succ i => simpa [Expr.eval] using hc i
+      | succ i => simpa [Expr.eval] using hc f hf i
 
 omit [Boxes.Ambient] in
 theorem Expr.listCols_subset : ∀ e : Expr, ∀ i ∈ e.listCols, i ∈ e.cols
@@ -509,6 +516,15 @@ theorem Value.Equiv.card_eq {q : Obs} {ctx : ObsCtx} {col : Nat} {a b : Value}
   · obtain ⟨cs, h1, h2⟩ := e
     rw [len h1, h2.length_eq]
 
+/-- Equal values are the same to a function that sees no order of elements: the lenses
+relate NULL only to NULL, and lists only of one length. -/
+theorem Value.Equiv.seesNoOrder_eq {q : Obs} {ctx : ObsCtx} {col : Nat} {a b : Value}
+    (e : Value.Equiv q ctx col a b) {f : UnFn} (hf : f.seesNoOrder) :
+    UnFn.apply f a = UnFn.apply f b := by
+  cases f <;> simp only [UnFn.seesNoOrder, Bool.false_eq_true] at hf
+  · cases a <;> cases b <;> simp_all [Value.Equiv, UnFn.apply]
+  · exact e.card_eq
+
 /-! ## Rows of reference codes: one zero (#1071)
 
 The reference has one zero and one NaN (`zero_sign` `ONE_ZERO`), and Sverify
@@ -549,10 +565,10 @@ theorem Value.Equiv.sequenced_of_sequence {q : Obs} {ctx : ObsCtx} {col : Nat} {
 
 /-- **One zero on reference codes, elements of flat values**: a condition whose
 components the observation does not coarsen, but for zeros, and for the order
-of elements where every column it reads other than through `cardinality`
-holds a flat value in `r`, is robust on rows of reference codes. The side
-condition is a fact about the rows: rows of the plan's kinds give it at every
-column whose kind holds no list (`Expr.robust_of_kinds`, `ContractCheck`). -/
+of elements where every column in `e.listCols` holds a flat value in `r`, is robust
+on rows of reference codes. The side condition is a fact about the rows: rows of
+the plan's kinds give it at every column whose kind holds no list
+(`Expr.robust_of_kinds`, `ContractCheck`). -/
 theorem Expr.robust_of_depends_flat {q : Obs} {ctx : ObsCtx} {e : Expr}
     (h : (e.dependsC ctx).all (fun c => c == "zeros" || c == "elements" || !q.coarsens c) = true)
     {r r' : Row}
@@ -607,11 +623,10 @@ theorem Expr.robust_of_depends_flat {q : Obs} {ctx : ObsCtx} {e : Expr}
       have hx : ctx.exactCol q.sequenced i = true := by
         simp_all [ObsCtx.exactCol, ObsCtx.colIgnores, Obs.coarsens, Obs.sequenced]
       exact Value.Equiv.eq_of_exactCol hx _ _ hv
-  have hcard : ∀ i, (Expr.un .cardinality (.field i)).eval r =
-      (Expr.un .cardinality (.field i)).eval r' := fun i => by
-    have := Value.Equiv.card_eq (he.getD i)
-    simpa [Expr.eval] using this
-  rw [← Expr.eval_congr_card e hcol hcard]; exact ht
+  have hsees : ∀ f : UnFn, f.seesNoOrder → ∀ i, (Expr.un f (.field i)).eval r =
+      (Expr.un f (.field i)).eval r' := fun f hf i => by
+    simpa [Expr.eval] using (he.getD i).seesNoOrder_eq hf
+  rw [← Expr.eval_congr_seesNoOrder e hcol hsees]; exact ht
 
 /-- **One zero on reference codes**: a condition whose components the
 observation does not coarsen, but for zeros, is robust on rows of

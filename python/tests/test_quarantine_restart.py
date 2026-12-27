@@ -890,3 +890,53 @@ def test_only_a_column_passed_on_as_it_is_has_an_origin():
     assert _origin(t.unnest("xs").op(), "xs") is None
     assert _origin(t.unnest("xs").op(), "a") == ("t", "a")
     assert _origin(t.filter(t.a > 0).drop("b").distinct().op(), "a") == ("t", "a")
+
+
+VALUES = [
+    (pa.duration("us"), 5_000_001),
+    (pa.duration("us"), -1),
+    (pa.duration("ns"), 5_000),
+    (pa.list_(pa.duration("us")), [5, None]),
+    (pa.struct([("$cursor", pa.int64())]), {"$cursor": 5}),
+    (pa.map_(pa.string(), pa.float64()), [("a", float("nan")), ("b", float("inf"))]),
+]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("dtype", "value"), VALUES, ids=[f"{t}-{v}" for t, v in VALUES])
+def test_a_value_json_has_no_form_for_is_set_aside_and_read_back(tmp_path, engine, dtype, value):
+    """#6286: the refresh stopped with a `TypeError`, or the restart couldn't read the row."""
+    if engine == "spark" and not pa.types.is_map(dtype):
+        pytest.skip("Spark takes no table with a duration or a struct (`spark_type`)")
+    schema = pa.schema([("n", pa.int64()), ("v", pa.int64()), ("x", dtype)])
+    bad = pa.table([[1, 2], [0, 0], pa.array([value, None], dtype)], schema=schema)
+    good = pa.table([[3], [1], pa.nulls(1, dtype)], schema=schema)
+    held = [pa.concat_tables([bad, good])]
+    for row in bad.to_pylist():  # the identity by which a restart knows the row again
+        back = _quarantine.decode_row(_quarantine.encode_row(row))
+        assert _quarantine._key(back) == _quarantine._key(row)
+
+    def job(limit: int) -> Any:
+        @sv.transform(requires={"t": [_.v > limit]}, on_violation="quarantine")
+        def node(t: Any) -> Any:
+            return t.select("n", "v")  # sverify has no type for a duration that is read
+
+        def query(since: Any) -> pa.Table:
+            return held[0] if since is None else held[0].slice(0, 0)
+
+        source = from_query(query, cursor_on="n", name="t", schema=schema)
+        return node(source).write(DeltaSink(str(tmp_path / "out")))
+
+    def aside(node: Any) -> list[Any]:
+        rows = node.quarantined()
+        return sorted(map(repr, rows.select(schema.names).cast(schema).to_pylist()))
+
+    first = job(0)
+    first.refresh(engine=engine)
+    want = sorted(map(repr, bad.to_pylist()))
+    assert aside(first) == want
+
+    held[0] = good  # the only copies are in the quarantine table now
+    again = job(0)
+    again.refresh(engine=engine)
+    assert aside(again) == want

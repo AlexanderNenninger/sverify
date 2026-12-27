@@ -189,6 +189,13 @@ def _missing_filesystem(e: BaseException) -> str | None:
     return m.group(1) if m else None
 
 
+def literal_path(path: str) -> str:
+    """`path` as Hadoop's glob reads it literally: a folder or file named with `[`, `*`,
+    `?` or `{` is not a pattern, which would read the files of every name it matches
+    (#4321, #6338)."""
+    return re.sub(r"([\\\[\]{}*?])", r"\\\1", path)
+
+
 def _scan(spark: Any, scan: Scan) -> DataFrame:
     from pyspark.sql import functions as F
 
@@ -221,7 +228,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
         tag = F.lit(files[0] if len(files) == 1 else None).cast("string")
         df = (
             spark.read.schema(schema)
-            .parquet(*files)
+            .parquet(*map(literal_path, files))
             .select(
                 tag.alias(file),
                 F.col("_metadata.row_index").alias(at),
@@ -340,7 +347,7 @@ def _equality(
             for n, (i, c) in enumerate(zip(e.ids, e.columns, strict=True))
         ]
     )
-    keys = spark.read.schema(schema).parquet(e.file)
+    keys = spark.read.schema(schema).parquet(literal_path(e.file))
     keys = keys.select(
         *(F.col(k).cast(types[c]).alias(k) for k, c in zip(key, e.columns, strict=True))
     ).dropDuplicates()

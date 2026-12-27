@@ -204,8 +204,8 @@ class Scan(Native):
         """The scan as one that can't be read, where a file of it is gone from an
         object store; None where all are there, or are local. Raises what the
         lookup raises."""
-        at = [urlparse(f) for f in self._read if local_path(f) is None]
-        found = self._s3().get_file_info([u.netloc + u.path for u in at]) if at else []
+        at = [f.split("://", 1)[1] for f in self._read if local_path(f) is None]
+        found = self._s3().get_file_info(at) if at else []
         return None if all(i.is_file for i in found) else replace(self, _lost=True)
 
     def _s3(self) -> S3FileSystem:

@@ -98,7 +98,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of
+from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -1525,6 +1525,9 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
+    _commit_id: str | None = field(default=None, repr=False, compare=False)
+    """The id of the commit that wrote the rows (`Sink._drawn`), or None where
+    it has none."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -2598,6 +2601,15 @@ class IncrementalView:
             have = ", ".join(f"{t}@v{n}" for t, n in lineage.items())
             want = ", ".join(f"{t}@v{n}" for t, n in stored.sources.items())
             return f"stored from {want}, the pipeline holds {have}"
+        if stored.table_ids:
+            # The tables it read are the ones the pipeline holds (#5798): a source dropped and
+            # created again at the same version has the same lineage and the rows of another.
+            ids = table_ids(self.pipeline.sources, self.pipeline.table_ids, lineage)
+            for t, now in ids.items():
+                if (was := stored.table_ids.get(t)) is not None and (
+                    why := table_changed(was, now)
+                ):
+                    return why
         # Over the tables: the pipeline does not hold this view yet.
         digests: dict[str, str] = {}
         for t in self.tables:
@@ -5658,7 +5670,9 @@ class Pipeline:
             return self._refresh(audit, until, retire)
         except SverifyError:
             raise
-        except Exception:
+        except Exception as e:
+            if fired_check(e) is not None:
+                raise
             found = {t: _found_lost(self.con.get(t)) for t in self.sources}
             if self.torn or not any(found.values()):
                 raise
@@ -6556,8 +6570,7 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
 
 
 def _kept_by(view: IncrementalView, pending: _Commit) -> str:
-    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
-    the delta rules, not about the plans and the Python that run them (F73)."""
+    """How the refresh maintained `view`, as an audit's error says it."""
     name = view.name
     if name not in pending.deltas:
         return f"This refresh didn't change it; its batches go by {view.strategy}."
@@ -6570,7 +6583,7 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
         return f"This refresh computed the {rows} again."
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
-    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+    return "This refresh ran its delta rules on the changes."
 
 
 def _files_gone(table: object) -> bool:
