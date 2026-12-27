@@ -52,6 +52,14 @@ proofs checked. CI's `lean` job fails when the column drifts.
 
 ## What a proved engine run covers
 
+`proved` says that the plan's guarantees follow from its preconditions, with
+the engine's profile applied to the core. Two things are assumed under it:
+
+- sverify's own code is correct: the frontends, the lowering with its shims,
+  and the writers. The theorems and tests on this page back it.
+- The engine computes what its profile states. The profile rests on the
+  [engine facts](../engines/README.md).
+
 A proved run covers the expression lowering. The engine theorems are
 `Rel.duckdb_sound`, `Rel.polars_sound` and `Rel.spark_sound`. Each
 expression of the lowered plan is a template. On the model of the engine's
@@ -153,6 +161,10 @@ functions for one model function. The entry is native, and the writer (or
 Polars's translation) does the composing. Each rendering reads only the
 call's own arguments. A differential test runs it on the engine against the
 portable semantics over the function's edge classes.
+
+The writers compose more functions than the tables here name. They are assumed
+faithful, as the rest of the lowering is. The tables list the ones with a fact
+and a test of their own.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
