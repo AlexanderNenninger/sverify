@@ -10,8 +10,9 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify.conditions import PostconditionError, PreconditionError
+from sverify.conditions import PreconditionError
 from sverify.nodes import SinkKept
+from sverify.report import PostconditionError
 
 pytest.importorskip("deltalake")
 
