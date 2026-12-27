@@ -204,8 +204,9 @@ class Meaning:
     bases: dict[str, str]
     """Each option where the profile allows more than the portable semantics, and why
     it does not change the verdict: `"unreached: issue"` (the plan raises
-    nowhere there), `"no double"` (only doubles read the option),
-    `"non-empty"` (no group of the aggregate is empty), `"no list"` (only
+    nowhere there), `"no double"` (nothing in the plan
+    that reads the option meets a double), `"non-empty"` (no group of the
+    aggregate is empty), `"no list"` (only
     lists and structs read the option), `"nonzero divisor"` (every division
     where the profile allows more has a nonzero constant as its divisor) or
     `"unreached: issue (assumed, checked on the data)"` (the plan raises

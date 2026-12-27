@@ -510,8 +510,8 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
-(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
-occurs (`Absorbers.unmodelledBasis`). A sort, or a comparison
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and no site
+that reads it may hold one (`Absorbers.unmodelledBasis`). A sort, or a comparison
 of lists, leaves them unproved too, where the table leaves the reference's order of what is ordered
 (`ordersOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/

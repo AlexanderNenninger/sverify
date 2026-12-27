@@ -504,8 +504,11 @@ of one of two kinds:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
     `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
-  - `no double`: no double occurs, so `zero_sign`, `nan_order` and
-    `nan_equality` never apply;
+  - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
+    `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
+    that reads the option has an operand or a result that may be one
+    (`Rel.doubleSite`), so a column of doubles that the plan only carries or
+    never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, so `list_null_order` never

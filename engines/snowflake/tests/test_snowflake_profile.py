@@ -163,10 +163,12 @@ def test_plans_without_doubles_are_proved_under_snowflake() -> None:
     assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
-def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
-    """Even one the plan never outputs."""
+def test_a_double_the_plan_never_compares_leaves_nothing_open() -> None:
+    """Ruling 636: `zero_sign` counts where a double may be compared, not in a carried column."""
     t = _table()
-    m = _meaning(t.filter(t.i > 0).select("k", "i"))
+    m = _meaning(t.filter(t.i > 0))
+    assert m.verdict != sv.Verdict.UNPROVED and m.bases == {"zero_sign": "no double"}, m
+    m = _meaning(t.filter(t.x > 0))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
@@ -275,20 +277,22 @@ def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str
 
 
 KEYED = {
-    "group": lambda t: t.group_by("k").aggregate(n=t.i.count()),
-    "distinct": lambda t: t.select("k").distinct(),
-    "join": lambda t: t.join(t.view(), "k").select("k"),
-    "window": lambda t: t.select("k", r=ibis.row_number().over(group_by="k", order_by="i")),
+    "group": lambda t, c: t.group_by(c).aggregate(n=t.i.count()),
+    "distinct": lambda t, c: t.select(c).distinct(),
+    "join": lambda t, c: t.join(t.view(), c).select(c),
+    "window": lambda t, c: t.select(c, r=ibis.row_number().over(group_by=c, order_by="i")),
 }
 
 
 @pytest.mark.parametrize("plan", KEYED.values(), ids=KEYED)
 def test_keys_without_a_double_leave_nothing_open(plan) -> None:
     """`zero_sign` at the keys is unmodelled (`rel.keys`), but only doubles are in its
-    scope (ruling 579 R4). The same plan over a table with a double stays open there."""
-    m = _meaning(plan(_ints()))
-    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
-    m = _meaning(plan(_table()))
+    scope (ruling 579 R4). A double column beside the key changes nothing (ruling 636); as
+    the key it stays open there."""
+    for t in (_ints(), _table()):
+        m = _meaning(plan(t, "k"))
+        assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+    m = _meaning(plan(_table(), "x"))
     assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
 
 

@@ -259,3 +259,76 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert option in m.open and option in m._any_value, m
     assert "ruling 295 W" in m.line(True), m.line(True)
+
+
+#: Each place that compares a column; the table has a double `x`, unused or only carried.
+_CARRIED = {
+    "filter": lambda t, c: t.filter(t[c] > 1),
+    "group": lambda t, c: t.group_by(c).aggregate(n=t.count()),
+    "join": lambda t, c: t.join(t.view(), c)[[c]],
+    "distinct": lambda t, c: t.select(c).distinct(),
+    "sort": lambda t, c: t.order_by(c).limit(3),
+    "max": lambda t, c: t.aggregate(m=t[c].max()),
+    "window": lambda t, c: t.mutate(r=ibis.row_number().over(group_by=c, order_by="i")),
+}
+
+
+def _double_options(expr: ibis.Table, engine: str) -> tuple[set[str], sv.Report]:
+    """The options on doubles that stay open under `engine`'s profile."""
+    r = sv.verify(expr, requires={"t": [sv.max_rows(1_000)]}, semantics=engine)
+    assert r.meaning is not None, str(r)
+    return {"zero_sign", "nan_order", "nan_equality"} & set(r.meaning.open), r
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+@pytest.mark.parametrize("plan", _CARRIED.values(), ids=_CARRIED)
+def test_a_double_that_nothing_compares_leaves_the_verdict_as_without_it(plan, engine: str) -> None:
+    """Ruling 636: an option on doubles counts where a call or a key that reads it may meet
+    one. A table's `FLOAT` column that the plan never compares changes no verdict."""
+    pytest.importorskip(f"sverify_{engine}")
+    with_x = ibis.table(SCHEMA, name="t")
+    without = ibis.table(ibis.schema({"k": "int64", "i": "int64"}), name="t")
+    open_, r = _double_options(plan(with_x, "k"), engine)
+    bare_open, bare = _double_options(plan(without, "k"), engine)
+    assert not open_ and not bare_open, (r.meaning, bare.meaning)
+    assert r.meaning is not None and bare.meaning is not None
+    assert r.meaning.verdict == bare.meaning.verdict, (r.meaning, bare.meaning)
+    assert r.meaning.open == bare.meaning.open, (r.meaning, bare.meaning)
+
+
+_XS = ibis.schema({"k": "int64", "x": "float64", "l": "array<float64>",
+                   "s": "struct<a: int64, b: float64>"})  # fmt: skip
+
+#: A double at a site: read as such, made by a cast or a literal, or held in a list or struct.
+_COMPARED = {
+    "two doubles": lambda t: t.filter(t.x > t.x + 1.0),
+    "cast": lambda t: t.filter(t.k.cast("float64") < t.k),
+    "literal": lambda t: t.filter(t.k < 0.5),
+    "max": lambda t: t.aggregate(m=t.x.max()),
+    "min": lambda t: t.group_by("k").aggregate(m=t.x.min()),
+    "sort": lambda t: t.order_by("x").limit(3),
+    "list": lambda t: t.filter(t.l < t.l),
+    "struct": lambda t: t.filter(t.s < t.s),
+}
+
+
+@pytest.mark.parametrize("plan", _COMPARED.values(), ids=_COMPARED)
+def test_a_double_that_is_compared_gives_no_basis(plan) -> None:
+    """At such a site no option has the basis `no double` that the plan reads there."""
+    pytest.importorskip("sverify_polars")
+    r = sv.verify(plan(ibis.table(_XS, name="t")), semantics="polars")
+    assert r.meaning is not None, str(r)
+    assert r.meaning.bases.get("zero_sign") != "no double", r.meaning
+
+
+def test_the_shim_of_an_integer_max_no_longer_hides_the_tolerance_of_an_average() -> None:
+    """`MAX` of an integer meets no double, so Polars's plan has no shim for `NaN`. What is
+    left is the double average's tolerance, and the class is `observed` (ruling 636 B)."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "qty": "int64", "amount": "float64"}, name="t")
+    r = sv.verify(t.group_by("name").aggregate(n=t.count(), m=t.qty.max(), a=t.amount.mean()))
+    v = routes.verdict(r, "polars")
+    assert v is not None and v["class"] == v["realized"]["class"] == "observed", v
+    assert v["shims"] == v["realized"]["shims"] == [], v
+    assert v["realized"]["observation"] == {"floats": {"bound": "plan"}}, v
+    assert {(o["group"], o["option"]) for o in v["unreached"]} == {("agg.order", "nan_order")}, v
