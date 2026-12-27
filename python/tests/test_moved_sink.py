@@ -18,6 +18,7 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable
 
 from sverify.io import DeltaSink, IcebergSink, Source, from_files, from_query
+from sverify.nodes import SinkKept
 
 SCHEMA = pa.schema([("id", pa.int64())])
 
@@ -135,3 +136,30 @@ def test_rows_that_the_source_no_longer_returns_stay(tmp_path, table_format):
     lake.add(4)
     lake.job(kept, "moved").refresh()
     assert lake.rows("moved") == _want(kept, 4)
+
+
+@pytest.mark.parametrize("change", ["moved", "another app_id"])
+def test_a_changed_node_does_not_replace_rows_that_only_a_moved_sink_has(
+    tmp_path, table_format, change
+):
+    """The guard (`nodes._may_replace`) reads the last record, whoever wrote it."""
+
+    @sv.transform()
+    def changed(t):
+        return t.filter(t.id > -1).select("id")
+
+    lake = Lake(tmp_path, "from_query", table_format)
+    lake.add(1, 2, 3)
+    lake.job(kept, "out").refresh()
+    name, app_id = ("moved", None) if change == "moved" else ("out", "sverify:renamed")
+    if change == "moved":
+        lake.move("out", "moved")
+    lake.ids = [3]
+    lake.add(4)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="holds 2 row"):
+            lake.job(changed, name, app_id).refresh()
+        assert lake.rows(name) == _want(kept, 3)
+    lake.ids = [1, 2, 3, 4]
+    lake.job(changed, name, app_id).refresh()
+    assert lake.rows(name) == _want(kept, 4)
