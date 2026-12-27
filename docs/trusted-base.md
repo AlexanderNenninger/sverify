@@ -65,7 +65,7 @@ it as given. A proof also takes sverify's own code as correct: the lift that
 reads the query, the shims, and the writer. This page lists which of that code
 Lean proves and which tests check. A report doesn't repeat it.
 
-The `evidence` is `tested` in three cases, and `route.tested_because` says which:
+The `evidence` is `tested` in three cases, and `route.why` says which:
 
 - The profile states nothing for something the plan reads.
 - A row of the profile claims more than its facts state.

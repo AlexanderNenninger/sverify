@@ -397,7 +397,7 @@ def test_a_tested_route_says_why(con) -> None:
     r = _on_polars(
         report,
         evidence="tested",
-        tested_because=["without_row", "domain_by_rule", "robust_by_facts", "the row's words"],
+        tested_because=["without_row", "domain_by_rule", "robust_by_facts", "row_without_facts"],
         without_row=[{"group": "str.ascii", "option": "non_ascii_text"}],
         realized={
             "class": "exact",
@@ -409,10 +409,11 @@ def test_a_tested_route_says_why(con) -> None:
             "bound_proved": None,
         },
     )
-    assert r.evidence == "tested" and len(r.tested_because) == 5
-    assert "non_ascii_text" in r.tested_because[0]
-    assert r.tested_because[3:] == ("the row's words", "a column's error bound has no theorem")
-    assert str(r).endswith(": " + "; ".join(r.tested_because))
+    assert r.evidence == "tested"
+    assert "; tested: no recorded fact says what the engine does at" in r.why
+    assert "non_ascii_text" in r.why and r.why.endswith("a column's error bound has no theorem")
+    line = next(x for x in report.details().splitlines() if x.startswith("evidence: polars"))
+    assert line.endswith(r.why.split("; tested: ")[1])
     assert report_json.route(report_json.route_json(r)) == r
     # A proved row's facts say what the engine does, with or without a theorem.
     r = _on_polars(report, proved_facts=["polars-a"])

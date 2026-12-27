@@ -255,7 +255,7 @@ class Route:
     evidence: Evidence | None = None
     """How well the engine's result is known to agree with the one the plan was
     verified on: `"proved"` where the agreement follows from what the engine's profile
-    states, else `"tested"`, with why in `tested_because`. The profile, which rests on
+    states, else `"tested"`, with the reason in `why`. The profile, which rests on
     recorded and measured facts, is taken as given, and sverify's own translation as
     correct (`docs/trusted-base.md`, "What a proved engine run covers"). It says
     nothing of the plan's guarantees: `Report.verdict` does. None where no class applies
@@ -329,9 +329,6 @@ class Route:
     needs of the data ("overflow to infinity (avg): every partial sum of a group stays
     within the largest double"). The verdict stands (#5230, #6141, rulings 521
     T1 and 578)."""
-    tested_because: tuple[str, ...] = ()
-    """Why `evidence` is `"tested"`, in words. Empty for a proved route, and in a report
-    written before 0.13."""
 
     @property
     def refused(self) -> bool:
@@ -455,8 +452,8 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
         cited += [f"#{i}" for i in x.issues]
         if cited:
             out += f" ({'; '.join(cited)})"
-        if x.tested_because:
-            out += f": {'; '.join(x.tested_because)}"
+        if because := getattr(x, "tested_because", ()):
+            out += f": {'; '.join(because)}"
     if unprobed := getattr(x, "unprobed_version", None):
         # D70: the engine step assumes this version computes what the probed one does.
         out += f"; this run is on {unprobed}, unprobed"
@@ -748,7 +745,7 @@ _THRESHOLD = (
 #: double the engine rounds, kept inside by a step no theorem covers.
 BY_RULE = "domain_by_rule"
 
-#: The other reasons for a tested route, in words; a reason that is none of them is the row's own.
+#: The reasons for a tested route, in words.
 _BECAUSE = {
     BY_RULE: (
         "a function with a domain reads a rounded double, and no theorem says that its "
@@ -756,7 +753,7 @@ _BECAUSE = {
     ),
     "robust_by_facts": "a guarantee reads a rounded double by a step without a theorem",
     "bound": "a column's error bound has no theorem",
-    "row_unvouched": "the engine's package gives no evidence that can be checked",
+    "row_without_facts": "a row of the engine's profile has no evidence that covers it",
     "no_profile": "sverify has no profile of the engine",
 }
 
@@ -767,7 +764,7 @@ def _tested_because(v: Mapping[str, Any]) -> tuple[str, ...]:
     codes = [*(v.get("tested_because") or ()), *(v.get("realized") or {}).get("tested_because", ())]
     unknown = ", ".join(_where(d["group"], d["option"]) for d in v.get("without_row", ()))
     words = {**_BECAUSE, "without_row": f"no recorded fact says what the engine does at {unknown}"}
-    return tuple(dict.fromkeys(words.get(c, c) for c in codes))
+    return tuple(dict.fromkeys(words[c] for c in codes))
 
 
 #: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
@@ -1882,7 +1879,6 @@ def choose(
                 tuple(notes),
                 cls="exact",
                 evidence="tested" if tested else None,
-                tested_because=(_BECAUSE[BY_RULE],) if tested else (),
                 reproducible=reproducible,
                 rerun_evidence=rerun_evidence,
                 unprobed_version=unprobed,
@@ -1902,6 +1898,9 @@ def choose(
         if gives is not None and gives.rows == "sequence" and not report._sequence_determined:
             # The reference leaves open the order of an unsorted result and of tied sort keys.
             gives = replace(gives, rows="multiset")
+        evidence = translated_evidence(v or {}, got)
+        if evidence == "tested" and got.tested_because:
+            reason += f"; tested: {'; '.join(got.tested_because)}"
         return Route(
             e,
             kind,
@@ -1911,7 +1910,7 @@ def choose(
             tuple(notes),
             (),
             got.cls,
-            translated_evidence(v or {}, got),
+            evidence,
             got.shims,
             got.shim_texts,
             reproducible,
@@ -1924,7 +1923,6 @@ def choose(
             unprobed_version=unprobed,
             issues=got.issues,
             theorem_facts=got.theorem_facts,
-            tested_because=got.tested_because if got.evidence == "tested" else (),
             settings=read,
             kept_checks=report._kept_checks(e),
         )

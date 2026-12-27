@@ -151,7 +151,7 @@ the evidence, and the route where it is not `translated`:
 `route.evidence` is `proved` where the plan's result on that engine follows
 from the engine's profile, which rests on recorded and measured facts. It is
 `tested` where the profile doesn't cover something the plan reads, or where a
-step of the proof has no theorem, and `route.tested_because` says which
+step of the proof has no theorem, and `route.why` says which
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 `route.theorems` names the proofs. `route.engine_facts` and

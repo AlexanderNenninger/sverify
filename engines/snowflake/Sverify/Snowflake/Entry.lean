@@ -45,7 +45,7 @@ def snowflake : EngineEntry :=
 
 -- No row names a theorem of its own: a theorem would be about the lowering's entry, and the
 -- package's writer takes none of its SQL from the lowering yet (#2979). A plan's label does not
--- ask for one (`ObsRow.given`).
+-- ask for one (`Evidence.given`).
 #guard Profile.snowflake.obs.all fun (_, _, r) => r.evidence matches .tested .. | .probed .. | .none
 
 -- The near gate at Snowflake's own table (`Rel.nearAt`, ruling 494 R3), over the plans

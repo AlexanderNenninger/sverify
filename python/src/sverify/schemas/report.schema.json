@@ -940,13 +940,6 @@
             "type": "string"
           }
         },
-        "tested_because": {
-          "description": "Why the evidence is tested, in words; absent where it is proved, and before 0.13.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "why": {
           "description": "Why this route, or why none, in words.",
           "type": "string"

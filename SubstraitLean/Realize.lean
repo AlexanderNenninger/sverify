@@ -40,8 +40,8 @@ reaches stays, since the run goes through it, and so does a refused row.
 The evidence says whether the plan's guarantees follow from its preconditions on this
 engine, with the engine's profile given and sverify's own translation assumed correct
 (the maintainer's definition of 2026-12-27). It is `tested` where the profile states
-nothing for an option the plan reads (`"without_row"`), where a row claims more than its
-facts state (`ObsRow.given`), or where a bound or a step of the plan's own proof has no
+nothing for an option the plan reads (`"without_row"`), where a row has no evidence for what it
+claims (`"row_without_facts"`), or where a bound or a step of the plan's own proof has no
 theorem; `"tested_because"` names each. Whether a row names a theorem of ours changes
 nothing there: `--options` lists each row's own evidence. `"class_basis"` and
 `"sorted_basis"` are `"computed"`: no theorem connects the class to the
@@ -151,12 +151,10 @@ example : (withoutRow [⟨"g", "base", [], true⟩] []).isEmpty = true := by dec
 example : (withoutRow [⟨"g", "overflow", [], true⟩] []).length = 1 := by decide
 
 /-- Why the engine's profile does not carry the plan, empty where it does: an option without a
-row, a row whose engine package nothing vouches for (`Manifest.capped`) or without evidence, and
-a row that claims more than its facts state, in the row's words. -/
+row, or a row whose evidence does not say what the engine does (`Evidence.given`). -/
 def profileGaps (ds : List Dep) (rows : List (Dep × ObsRow)) : List String :=
   (if (withoutRow ds rows).isEmpty then [] else ["without_row"]) ++
-  (if rows.all fun (_, r) => r.evidence.given then [] else ["row_unvouched"]) ++
-  (rows.filterMap fun (_, r) => r.beyondFacts).eraseDups
+  (if rows.all fun (_, r) => r.evidence.given then [] else ["row_without_facts"])
 
 -- A plan that reads no option has nothing to ask of the engine; one that reads an option
 -- without a row, or a row without evidence, does.
@@ -165,8 +163,7 @@ def profileGaps (ds : List Dep) (rows : List (Dep × ObsRow)) : List String :=
   let d : Dep := ⟨"int.arith", "overflow", [], true⟩
   let gaps (r : ObsRow) := profileGaps [d] [(d, r)]
   profileGaps [d] [] == ["without_row"] &&
-    gaps (.native ["f"]) == ["row_unvouched"] && gaps ((ObsRow.native ["f"]).tracking 1) == [] &&
-    gaps { (ObsRow.native ["f"]).tracking 1 with beyondFacts := some "more" } == ["more"]
+    gaps (.native ["f"]) == ["row_without_facts"] && gaps ((ObsRow.native ["f"]).tracking 1) == []
 
 def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("option", toJson d.option)]
 
@@ -228,9 +225,9 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     -- The facts of the rows a proof takes as given: the engine's model, which they say the
     -- engine is (#900's per-plan Refines).
     ("proved_facts", toJson (rows.flatMap fun (_, r) =>
-      if r.given then r.evidence.facts else []).eraseDups),
+      if r.evidence.given then r.evidence.facts else []).eraseDups),
     ("issues", toJson (rows.filterMap fun (_, r) =>
-      if r.given then none else r.evidence.issue?).eraseDups),
+      if r.evidence.given then none else r.evidence.issue?).eraseDups),
     ("guard_free_theorem", toJson ((entry.bind (·.guardFreeName?)).map reportedName)),
     ("marks_theorem", toJson ((entry.bind (·.marksName?)).map reportedName)),
     ("version", toJson E.table.version),

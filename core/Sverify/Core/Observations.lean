@@ -203,8 +203,9 @@ def Evidence.issue? : Evidence → Option Nat
 
 /-- Does the evidence say what the engine does, so that a plan's proof takes the row as given
 (the maintainer's answer of 2026-12-27)? A theorem or recorded facts do, whether or not a proof of
-ours covers how sverify translates. Not a row without either, nor one that names no issue: only a
-manifest whose proofs nothing vouches for leaves it out (`Manifest.capped`). -/
+ours covers how sverify translates. Not a row without either, such as one that claims more than its
+facts state, nor one that names no issue: only a manifest whose proofs nothing vouches for leaves
+it out (`Manifest.capped`). -/
 def Evidence.given : Evidence → Bool
   | .proved .. => true
   | .tested ids i | .probed ids i => !ids.isEmpty && i.isSome
@@ -243,14 +244,7 @@ not known. D10's determinism and the Python side's `rerun ⊑ q` check read it. 
   precondition : String := ""
   /-- Why the row is as it is. -/
   note : String := ""
-  /-- What the row claims beyond what its facts state, in words for a report. A plan that reads
-  the row is tested for it (ruling 576, F3 (b)). -/
-  beyondFacts : Option String := none
   deriving Repr, DecidableEq
-
-/-- Does a plan's proof take the row as given: its evidence says what the engine does, and the
-row claims no more? -/
-def ObsRow.given (r : ObsRow) : Bool := r.evidence.given && r.beyondFacts.isNone
 
 /-- A row says what its class needs: `refines` is exact, `refinesUpTo` is
 not, `approx` names a float bound. -/

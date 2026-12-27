@@ -106,7 +106,7 @@ def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
             engines[e] = {
                 "outcome": "tested",
                 "class": r.cls,
-                "causes": sorted(r.tested_because),
+                "causes": sorted(routes._tested_because(routes.verdict(report, e) or {})),
             }
     out["engines"] = engines
     return out
@@ -117,19 +117,13 @@ def census() -> dict[str, dict[str, Any]]:
     return {c.id: census_case(c, schemas) for c in load_cases()}
 
 
-#: A tested route's main cause, the first of its causes in this order: the
-#: rows #929's tolerance work proves first, then the rest.
+#: A tested route's main cause, the first of its causes in this order.
 TESTED = [
-    ("agg.fsum's rounding", "tested: double SUM/AVG rounding row (D25)"),
-    ("win.agg's window_sum_algo", "tested: double SUM/AVG rounding row (D25)"),
-    ("agg.var's", "tested: VAR/STDDEV row (D30)"),
-    ("agg.quant's", "tested: quantile row"),
-    ("no bound on the doubles", "tested: no bound without a row cap"),
-    ("tolerance bound not proved", "tested: tolerance bound not proved"),
-    ("robust only by", "tested: robust only by the engine's facts (#1045)"),
-    ("agg.isum's overflow", "tested: integer SUM overflow row"),
-    ("row tested", "tested: NaN order, -0.0 or overflow row"),
-    ("translation tested", "tested: translation tested"),
+    ("no recorded fact says", "tested: the profile states nothing for an option"),
+    ("a row of the engine's profile", "tested: a row without facts"),
+    ("a column's error bound", "tested: an error bound without a theorem"),
+    ("a guarantee reads", "tested: a guarantee by a step without a theorem (#1045)"),
+    ("a function with a domain", "tested: a domain by a step without a theorem"),
 ]
 
 #: A refusal's class, by a phrase of its reason, the first that matches.

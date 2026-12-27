@@ -1175,7 +1175,7 @@ def test_a_function_the_writer_translates_by_itself_lowers_no_label(call, engine
     assert report.verdict == sv.Verdict.PROVED, report.details()
     for engine, name in engines.items():
         route = routes.choose(report, engine)
-        assert (route.evidence, route.tested_because) == ("proved", ()), (engine, route)
+        assert route.evidence == "proved", (engine, route)
         assert name is None or not any(x.startswith(f"{name}:") for x in route.shims), route
 
 

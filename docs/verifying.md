@@ -98,7 +98,7 @@ applies. To ask for one route, pass `route="translated"`, `"native"` or
   - `refused`.
 - `route.evidence` says whether the plan's result on that engine follows
   from the engine's profile (`proved`) or not (`tested`).
-  `route.tested_because` gives the reason, `route.theorems` names the proofs,
+  `route.why` gives the reason, `route.theorems` names the proofs,
   and `route.engine_facts` the engine facts behind them
   ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 - A refusal raises `sverify.errors.RouteError` and names its reason: the

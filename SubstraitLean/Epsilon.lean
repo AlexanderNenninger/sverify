@@ -282,13 +282,13 @@ def statGroup (m : Measure) : String :=
 `stat_algo` choices are ones the theorems cover (`core_var_chan`,
 `core_var_polars`), and the `stat_algo` row the plan reads for the group
 (`ObsTable.row?`: the group's own, else the option's) rests on facts about the
-engine's algorithm (`ObsRow.given`). An engine whose algorithm no fact settles
+engine's algorithm (`Evidence.given`). An engine whose algorithm no fact settles
 is not among them: its statistics' columns are tested
 (`Report.epsilon[col].proved_on`). -/
 def statsProvedOn (group : String) (es : List EngineProfile) : List String :=
   es.filterMap fun e =>
     let algos := e.table.allows group "stat_algo" []
-    let given := (e.obs.row? group "stat_algo").any (·.given)
+    let given := (e.obs.row? group "stat_algo").any (·.evidence.given)
     if algos.all (provedStatAlgos.contains ·) && given then some e.name else none
 
 /-- The constants of the loosest `stat_algo` the engines `es` allow for

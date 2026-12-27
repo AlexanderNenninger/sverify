@@ -3304,7 +3304,6 @@ def _with_chain(
         shims=tuple(shims),
         shim_texts=tuple(shims.values()),
         engine_facts=tuple(dict.fromkeys(f for r in routes for f in r.engine_facts)),
-        tested_because=tuple(dict.fromkeys(b for r in routes for b in r.tested_because)),
         kept_checks=tuple(dict.fromkeys(c for r in routes for c in r.kept_checks)),
         warnings=tuple(dict.fromkeys(notes)),
     )

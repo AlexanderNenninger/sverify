@@ -151,10 +151,12 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
-  (none, "sum_order", ({ ObsRow.approxWithin "plan" ["sf-ev-042", "sf-ev-001"] with
+  -- No fact says how a double SUM is added up, so none covers the bound for every number of rows
+  -- (ruling 509, A3); `sf-ev-042` and `sf-ev-001` are what was measured.
+  (none, "sum_order", ({ ObsRow.approxWithin "plan" [] with
+    evidence := .tested []
     rerun := some { floats := .within "plan" },
-    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"]
-    beyondFacts := some "the bound on a SUM of doubles holds for every number of rows, and Snowflake doesn't say how it adds them up" }).tracking 3855),
+    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"] }).tracking 3855),
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-045", "sf-ev-046"] with
     rerun := some { floats := .within "plan" },
     rerunEvidence := .tested ["sf-ev-046", "sf-ev-015"],
