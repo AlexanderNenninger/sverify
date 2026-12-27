@@ -518,11 +518,18 @@ def _catalog_name(catalog: Catalog) -> str:
     return getattr(catalog, "name", type(catalog).__name__)
 
 
+def _local(location: str) -> str | None:
+    """The local path of a table's or a file's location, None in an object store. An
+    Iceberg location is no encoded URI: pyiceberg writes the folder `a%20b` as it is, and
+    decoded it names the folder `a b` (#6413)."""
+    return local_path(location, encoded=False)
+
+
 def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     """Each manifest path, to the file as a `Scan` names it: a local path, or
     the `s3://` URI itself. None where one is in another store (ruling 445,
     C4), or the files are both local and in S3."""
-    out = {p: local_path(p) or p for p in paths}
+    out = {p: _local(p) or p for p in paths}
     if any(urlparse(u).scheme not in ("", "s3") for u in out.values()):
         return None
     if len({local_path(u) is None for u in out.values()}) > 1:
@@ -2058,7 +2065,7 @@ class IcebergSink(_TableSink[Table]):
 
         def data_file(sql: str) -> list[DataFile]:
             uri = t.location_provider().new_data_location(f"{uuid.uuid4()}-sverify.parquet")
-            local = local_path(uri)
+            local = _local(uri)
             assert local is not None
             os.makedirs(os.path.dirname(local), exist_ok=True)
             if not writer.copy(sql, local, schema, ids):
@@ -2066,7 +2073,7 @@ class IcebergSink(_TableSink[Table]):
                 return []
             return [_data_file(t.io, t.metadata, uri, change)]
 
-        if local_path(t.location()) is None:
+        if _local(t.location()) is None:
             return None
         # A proof can rest on a source fact the files contradict (#5768).
         # Where DuckDB cannot read a constraint, the Arrow path writes.
@@ -2084,7 +2091,7 @@ class IcebergSink(_TableSink[Table]):
             if gone is None:
                 return None
             tasks = _tasks(t, t.current_snapshot())
-            uris = {local_path(p): p for p in tasks}
+            uris = {_local(p): p for p in tasks}
             by_file = {uris[f]: pos for f, pos in gone.items()}
             data = {p: tasks[p].file for p in by_file}
             deletes = _position_deletes(t, by_file, data)
@@ -2114,11 +2121,11 @@ class IcebergSink(_TableSink[Table]):
         if (
             not t.spec().is_unpartitioned()
             or any(pa.types.is_nested(f.type) for f in schema)
-            or local_path(t.location()) is None
+            or _local(t.location()) is None
         ):
             return None
         uri = t.location_provider().new_data_location(f"sverify-{uuid.uuid4()}")
-        directory = local_path(uri)
+        directory = _local(uri)
         if directory is None:
             return None
         try:
