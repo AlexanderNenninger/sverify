@@ -39,8 +39,9 @@ PLUGIN = EnginePlugin(
     runner=RUNNER,
     store=DUCKDB.store,
     built_for=BUILT_FOR,
-    # DuckDB's profile, so its settings and refusals hold here too: Toy SQL
-    # runs on DuckDB (#4277). Only the checker, the version and the
+    # DuckDB's profile, so its refusals hold here too: Toy SQL runs on DuckDB
+    # (#4277). The checker states its functions and settings, so without it a
+    # call that needs them raises `EngineMissingError`. Only the checker, the version and the
     # translation are Toy SQL's own.
     profile=replace(
         DUCKDB.profile,

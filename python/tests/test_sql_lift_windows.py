@@ -321,7 +321,7 @@ def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_doe
 
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
-    written wherever the dialect raises (`EnginePlugin.guards`): DuckDB, Spark and
+    written wherever the dialect raises (`EngineEntry.guards`): DuckDB, Spark and
     Snowflake. The date guards stay DuckDB's."""
     from sverify.engine import written_plan
     from sverify.sql import dialect_of, to_sql
