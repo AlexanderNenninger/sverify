@@ -13,20 +13,23 @@ jobs that refresh them. `play` runs a list of events:
   before a call), restarts, or compacts and vacuums its tables;
 - another writer deletes a row of a stored table.
 
-After every refresh, each table it was asked for is right; if the refresh
-raised, each is right or as it was. Right is what the rows give in plain
-Python (`Timeline.want`), not in sverify. That is a fresh build, except where
+After every refresh, each table it was asked for is right, with the types it
+should have, and so is the table of the rows that `kept` sets aside; if the
+refresh raised, each is right or as it was. Right is what the rows give in plain
+Python (`result`), not in sverify. That is a fresh build, except where
 the source no longer has a row that a table was built from: a query source
 that drops old rows, or final time buckets (`sv.arrives_within`) in a
 `DeltaSink`, which keeps them. There the table keeps what it had.
+
+`_columns` has another world, an Iceberg table whose columns change.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -40,14 +43,23 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _columns import Alter, Append, ColumnSetting, Run
 from _faults import COMMON, DELTA_SINK, Faults, Interrupt, caused_by_crash
 from _ledger import Violation, bag_outcome
 from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
-from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, from_query, sink_from
+from sverify.io import (
+    DeltaSink,
+    DeltaSource,
+    IcebergSink,
+    IcebergSource,
+    Sink,
+    from_query,
+    sink_from,
+)
 from sverify.nodes import SinkKept
 
 SourceKind = Literal["query", "delta", "iceberg"]
-SinkKind = Literal["delta", "iceberg", "callback"]
+SinkKind = Literal["delta", "iceberg", "callback", "own"]
 
 T0 = datetime(2026, 11, 3)
 SAMPLES = pa.schema(
@@ -56,6 +68,7 @@ SAMPLES = pa.schema(
         pa.field("host", pa.string()),
         pa.field("ts", pa.timestamp("us")),
         pa.field("cpu", pa.int64()),
+        pa.field("load", pa.float64()),
     ]
 )
 CDF = {"delta.enableChangeDataFeed": "true"}
@@ -63,14 +76,20 @@ LATENESS = timedelta(hours=1)
 VALID = [_.cpu.notnull(), _.cpu >= 0, _.cpu < 1000]
 
 
-@sv.transform(requires={"samples": VALID})
+@sv.transform(requires={"samples": VALID}, on_violation="quarantine")
 def kept(samples: Any) -> Any:
     return samples.select("k", "host", "cpu")
 
 
-@sv.transform(requires={"samples": VALID})
+@sv.transform(requires={"samples": [*VALID, _.load.between(-1e3, 1e3), sv.max_rows(5000)]})
 def totals(samples: Any) -> Any:
-    return samples.group_by("host").aggregate(n=samples.count(), cpu=samples.cpu.sum())
+    return samples.group_by("host").aggregate(
+        n=samples.count(),
+        cpu=samples.cpu.sum(),
+        load=samples.load.sum(),  # another order of the rows can round it differently
+        low=samples.load.min(),
+        top=samples.load.max(),
+    )
 
 
 @sv.transform(
@@ -90,6 +109,12 @@ def hourly(samples: Any) -> Any:
 
 
 NODES = {"kept": kept, "totals": totals, "hourly": hourly}
+#: The types of each stored table's columns.
+TYPES = {
+    "kept": ["int64", "string", "int64"],
+    "totals": ["string", "int64", "int64", "double", "double", "double"],
+    "hourly": ["timestamp[us]", "int64", "int64"],
+}
 
 
 @dataclass(frozen=True)
@@ -108,24 +133,33 @@ class Sample:
         return T0 + timedelta(minutes=30 * self.k)
 
     @property
+    def load(self) -> float:
+        return self.cpu / 10
+
+    @property
     def hour(self) -> datetime:
         return self.ts.replace(minute=0)
 
 
 def table(samples: Any) -> pa.Table:
     return pa.Table.from_pylist(
-        [{"k": s.k, "host": s.host, "ts": s.ts, "cpu": s.cpu} for s in samples], schema=SAMPLES
+        [{c: getattr(s, c) for c in SAMPLES.names} for s in samples], schema=SAMPLES
     )
 
 
 def result(node: str, samples: Any) -> Counter:
     """What `node` gives over `samples`."""
     if node == "kept":
-        return Counter((s.k, s.host, s.cpu) for s in samples)
-    groups: dict[Any, list[int]] = defaultdict(list)
+        return Counter((s.k, s.host, s.cpu) for s in samples if s.cpu >= 0)
+    groups: dict[Any, list[Sample]] = defaultdict(list)
     for s in samples:
-        groups[s.host if node == "totals" else s.hour].append(s.cpu)
-    return Counter((g, len(cpu), sum(cpu)) for g, cpu in groups.items())
+        groups[s.host if node == "totals" else s.hour].append(s)
+    rows = []
+    for g, of in groups.items():
+        load = [s.load for s in of] if node == "totals" else []
+        doubles = (round(sum(load), 6), min(load), max(load)) if load else ()
+        rows.append((g, len(of), sum(s.cpu for s in of), *doubles))
+    return Counter(rows)
 
 
 #: What the callback sinks stored, by table: outside the job, as a file is.
@@ -135,6 +169,38 @@ SAVED: dict[str, pa.Table] = {}
 def save(where: str, rows: pa.Table) -> None:
     """A callback sink's function: a fault point (`callback.save`)."""
     SAVED[where] = rows
+
+
+#: The tables and records of the sinks of one's own, by table.
+HELD: dict[str, tuple[Counter, Any]] = {}
+
+
+class OwnSink(Sink):
+    """Nothing can read it back (it has no `source()`), so a new job can't go on
+    from its rows."""
+
+    def __init__(self, where: str, name: str):
+        super().__init__(name)
+        self.where = where
+
+    def contract(self, version: int | None = None) -> Any:
+        return HELD.get(self.where, (None, None))[1]
+
+    def write(self, change: Any) -> None:
+        """A fault point (`own.write`)."""
+        rows = Counter() if change.replace else HELD[self.where][0].copy()
+        rows.update(tuple(r.values()) for r in change.inserts.to_pylist())
+        rows.subtract(tuple(r.values()) for r in change.deletes.to_pylist())
+        if min(rows.values(), default=0) < 0:
+            raise Violation("wrong-result", "a change deletes stored rows only", f"{-rows}")
+        HELD[self.where] = +rows, change.contract
+
+
+class KeepingSink(OwnSink):
+    """Keeps final buckets, as `DeltaSink` does. Only `hourly` has one: with sums of
+    doubles, such a sink can get a row twice, and sverify warns of it (#5222)."""
+
+    keeps_retired = True
 
 
 @dataclass
@@ -153,6 +219,12 @@ class Timeline:
     """The rows that the source dropped once they were final."""
     built_from: dict[str, dict[int, Sample]] = field(default_factory=dict)
     """The rows each stored table reflects, by `k`."""
+    final: bool = False
+    """Whether a bucket of `hourly`'s table is final. It stays so when the source
+    takes back the row that made it final."""
+    seen: dict[str, Counter | None] = field(default_factory=dict)
+    """The rows of each stored table when it was last read: after each event that
+    may change it."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
     unread: set[str] = field(default_factory=set)
@@ -169,6 +241,14 @@ class Timeline:
     as a restarted one does."""
     last: str = "the start"
     """The last event before a refresh."""
+    unsaid: bool = False
+    """Whether the source dropped rows and no record of `hourly`'s table counts them yet."""
+    anew: dict[int, Literal["new", "crashed", "again"]] = field(default_factory=dict)
+    """The jobs that may compute `hourly` again, not go on from their rows, and
+    why: since their last refresh of it they were built, a fault stopped them, or
+    the source was created again."""
+    wrong: list[Exception] = field(default_factory=list)
+    """What the other job stored wrong within a step of this one."""
     ends: Counter = field(default_factory=Counter)
     """How often a refresh went on or stopped, by `last`."""
 
@@ -246,6 +326,7 @@ class Timeline:
         final = max(s.ts for s in read) - LATENESS
         gone = [r for r in self.rows if r.hour + timedelta(hours=1) <= final and r in read]
         self.expired += gone
+        self.unsaid = self.unsaid or bool(gone)
         self._delete(gone)
 
     def spoil(self) -> None:
@@ -256,9 +337,11 @@ class Timeline:
     def correct(self) -> None:
         """The bad row is deleted. A query source has read it for good, so its
         jobs start again."""
-        if self.source_kind == "query" and any(r.cpu < 0 for r in self.rows):
+        bad = [r for r in self.rows if r.cpu < 0]
+        if self.source_kind == "query" and bad:
             self.jobs.clear()
-        self._delete([r for r in self.rows if r.cpu < 0])
+            self.expired += bad
+        self._delete(bad)
 
     def add_column(self) -> None:
         self.columns, self.rewritten = self.columns + 1, True
@@ -280,6 +363,8 @@ class Timeline:
             shutil.rmtree(self.uri)
         else:
             self.catalog().drop_table("db.samples")
+        for job in self.jobs:
+            self.anew.setdefault(job, "again")
         self._create([Sample(r.k, (r.cpu + 1) if r.cpu >= 0 else r.cpu) for r in self.rows])
         for i in range(self.columns):
             self._widen(f"note{i + 1}")
@@ -319,6 +404,8 @@ class Timeline:
             return DeltaSink(self.out(node))
         if self.sink_kind == "iceberg":
             return IcebergSink(self.catalog(), f"db.{node}")
+        if self.sink_kind == "own":
+            return (KeepingSink if node == "hourly" else OwnSink)(self.out(node), node)
         return sink_from(lambda t: save(self.out(node), t), name=node)
 
     def job(self, i: int) -> dict[str, Any]:
@@ -326,31 +413,58 @@ class Timeline:
         after a restart."""
         if i not in self.jobs:
             source = self.source(i)
+            self.anew[i] = "new"
             self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
         return self.jobs[i]
 
     # -- the stored tables -----------------------------------------------------------
 
-    def stored(self, node: str) -> Counter | None:
-        """The rows of the stored table, None before it exists."""
+    def _table(self, name: str) -> pa.Table | None:
+        """The stored table `name`, None before it exists."""
         if self.sink_kind == "callback":
-            t = SAVED.get(self.out(node))
-        elif self.sink_kind == "iceberg":
+            return SAVED.get(self.out(name))
+        if self.sink_kind == "iceberg":
             cat = self.catalog()
-            t = (
-                cat.load_table(f"db.{node}").scan().to_arrow()
-                if cat.table_exists(f"db.{node}")
+            return (
+                cat.load_table(f"db.{name}").scan().to_arrow()
+                if cat.table_exists(f"db.{name}")
                 else None
             )
-        elif DeltaTable.is_deltatable(self.out(node)):
-            t = DeltaTable(self.out(node)).to_pyarrow_table()
+        where = self.out(name)
+        return DeltaTable(where).to_pyarrow_table() if DeltaTable.is_deltatable(where) else None
+
+    def stored(self, node: str) -> Counter | None:
+        """The rows of `node`'s table, None before it exists."""
+        if self.sink_kind == "own":
+            rows = HELD.get(self.out(node), (None,))[0]
+        elif (t := self._table(node)) is None:
+            rows = None
         else:
-            t = None
-        return None if t is None else Counter(tuple(r.values()) for r in t.to_pylist())
+            types = [str(f.type).removeprefix("large_") for f in t.schema]
+            if types != TYPES[node]:
+                raise Violation("wrong-result", "the stored types", f"{node}: {types}")
+            rows = Counter(tuple(r.values()) for r in t.to_pylist())
+        if rows is None or node != "totals":
+            return rows
+        near = Counter()
+        for (host, n, cpu, load, *ends), copies in rows.items():
+            near[host, n, cpu, round(load, 6), *ends] += copies
+        return near
+
+    def aside(self) -> Counter | None:
+        """The `k` of the rows in `kept`'s quarantine table, None where the sink has no
+        such table. It isn't there before a row is set aside."""
+        if self.sink_kind in ("callback", "own"):
+            return None
+        if (t := self._table("kept_quarantine")) is None:
+            return Counter()
+        return Counter({json.loads(r["row"])["k"]: r["copies"] for r in t.to_pylist()})
 
     def keeps(self, node: str) -> bool:
         """Whether `node`'s table keeps rows that the source no longer has."""
-        return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
+        return self.source_kind == "query" or (
+            node == "hourly" and self.sink_kind in ("delta", "own")
+        )
 
     def due(self, node: str, job: int, forgot: bool = False) -> list[Sample]:
         """The rows `node`'s table is right over once `job` has written it: the
@@ -364,17 +478,11 @@ class Timeline:
         gone = {r.k: r for r in self.expired}
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
-    def want(self, node: str, job: int) -> Counter:
-        return result(node, self.due(node, job))
-
-    def has_final(self) -> bool:
-        """Whether a bucket of `hourly`'s table is final."""
-        read = self.built_from.get("hourly", {}).values()
-        return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
-
-    def settle(self, node: str, job: int, before: Counter | None, wrote: bool) -> bool:
-        """Whether `node`'s table is right after `job` ran, and what it reflects then."""
-        now = self.stored(node)
+    def settle(self, node: str, job: int, wrote: bool, done: bool = True) -> bool:
+        """Whether `node`'s table is right after `job` ran, and what it reflects
+        then. Its quarantine is written first, so it's right too if the refresh is `done`."""
+        before, now = self.seen.get(node), self.stored(node)
+        self.seen[node] = now
         wrote = wrote or now != before
         right = [self.due(node, job), self.due(node, job, forgot=True)]
         # Another writer deleted each stored row that can't be computed again, so
@@ -382,10 +490,37 @@ class Timeline:
         lost = (before or Counter()) - result(node, self.rows)
         if self.source_kind == "query" and wrote and node in self.touched and not lost:
             right.append(self.rows)
-        over = next((r for r in right if result(node, r) == now), None)
+        # Nothing can read an `OwnSink`, so only its record can stop a job that
+        # computes it again (ruling 573, amendment A).
+        unsaid = self.unsaid and job in self.anew
+        if self.sink_kind == "own" and node == "hourly" and wrote and unsaid:
+            right.append(self.rows)
+        aside = self.aside() if node == "kept" else None
+        over = next(
+            (
+                r
+                for r in right
+                if result(node, r) == now
+                and (aside is None or not done or aside == Counter(s.k for s in r if s.cpu < 0))
+            ),
+            None,
+        )
         if over is not None:
-            self.built_from[node] = {r.k: r for r in over}
+            unseen = aside is not None and not done
+            self.built_from[node] = {
+                r.k: r for r in over if r.cpu >= 0 or not unseen or r.k in (aside or ())
+            }
             self.touched.discard(node)
+            if over is self.rows and self.sink_kind == "own":
+                self.expired.clear()
+                self.final = False
+            if node == "hourly":
+                read = self.built_from[node].values()
+                self.final |= any(
+                    r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read
+                )
+                if done:
+                    self.anew.pop(job, None)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -407,6 +542,10 @@ class Timeline:
         else:
             self.catalog().load_table(f"db.{node}").delete(where)
         self.touched.add(node)
+        self.seen[node] = self.stored(node)
+
+    def play(self, script: list[Event]) -> None:
+        play(self, script)
 
 
 # -- the events ----------------------------------------------------------------------
@@ -457,7 +596,7 @@ class Change:
     n: int | None = None
 
 
-Event = Refresh | Restart | Maintain | Meddle | Change
+type Event = Refresh | Restart | Maintain | Meddle | Change
 
 
 @dataclass(frozen=True)
@@ -470,57 +609,61 @@ class Setting:
     def world(self, root: Path) -> Timeline:
         return Timeline(root, self.source, self.sink, self.engine)
 
+    def events(self) -> st.SearchStrategy[list[Event]]:
+        """Any order of the events. Rows arrive and refreshes run most often: the
+        others matter only between them."""
+        # A callback sink has no record, so a job can't see that another one wrote it.
+        # Nor can one go on from a sink of final buckets that it can't read.
+        alone = self.sink in ("callback", "own")
+        jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
+        faults = st.builds(
+            Fault,
+            st.sampled_from(self.points),
+            st.sampled_from(["before", "after"]),
+            st.sampled_from([1, 1, 2, 3]),
+            st.sampled_from(["raise", "interrupt", *([] if alone else ["other_job"])]),
+        )
+        one = st.sampled_from(sorted(NODES))
+        arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
+        refresh = st.builds(Refresh, jobs, st.none() | one, st.none() | faults)
+        failing = st.builds(Refresh, jobs, st.none() | one, faults)
+        changes = ["expire", "spoil", "correct"]
+        if self.source != "query":  # it sees new rows only
+            changes += ["take_back", "add_column", "create_again"]
+        if self.source == "delta":
+            changes += ["vacuum"]
+        other = [st.builds(Restart, jobs)]
+        if self.sink == "delta":
+            between = st.sampled_from([None, "compact", "vacuum"])
+            other += [st.builds(Maintain, jobs, between)]
+        if self.sink in ("delta", "iceberg"):  # the others can't notice it
+            other += [st.builds(Meddle, one)]
+        return st.lists(
+            st.one_of(
+                arrive,
+                refresh,
+                failing,
+                st.builds(Change, st.sampled_from(changes)),
+                *other,
+            ),
+            min_size=5,
+            max_size=14,
+        )
+
 
 _DELTA = ("delta.source.changes", "delta.source.latest")
-_ICEBERG = ("iceberg.write", "iceberg.create", "iceberg.commit")
-SETTINGS = {
-    "delta": Setting("delta", "delta", (*_DELTA, *COMMON, *DELTA_SINK)),
-    "delta-polars": Setting("delta", "delta", (*_DELTA, *COMMON, *DELTA_SINK), "polars"),
-    "query": Setting("query", "delta", (*COMMON, *DELTA_SINK)),
+_DELTA_SINK = ("quarantine.write", *DELTA_SINK)
+_ICEBERG = ("quarantine.write", "iceberg.write", "iceberg.create", "iceberg.commit")
+SETTINGS: dict[str, Setting | ColumnSetting] = {
+    "delta": Setting("delta", "delta", (*_DELTA, *COMMON, *_DELTA_SINK)),
+    "delta-polars": Setting("delta", "delta", (*_DELTA, *COMMON, *_DELTA_SINK), "polars"),
+    "query": Setting("query", "delta", (*COMMON, *_DELTA_SINK)),
     "iceberg": Setting("iceberg", "iceberg", ("iceberg.source.changes", *COMMON, *_ICEBERG)),
     "callback": Setting("delta", "callback", (*_DELTA, *COMMON, "callback.save")),
+    "own": Setting("delta", "own", (*_DELTA, *COMMON, "sink.committed", "own.write")),
+    "columns": ColumnSetting(),
+    "columns-polars": ColumnSetting("polars"),
 }
-
-
-def events(setting: Setting) -> st.SearchStrategy[list[Event]]:
-    """Any order of the events. Rows arrive and refreshes run most often: the
-    others matter only between them."""
-    # A callback sink has no record, so a job can't see that another one wrote it.
-    alone = setting.sink == "callback"
-    jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
-    faults = st.builds(
-        Fault,
-        st.sampled_from(setting.points),
-        st.sampled_from(["before", "after"]),
-        st.sampled_from([1, 1, 2, 3]),
-        st.sampled_from(["raise", "interrupt"] if alone else ["raise", "interrupt", "other_job"]),
-    )
-    one = st.sampled_from(sorted(NODES))
-    arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
-    refresh = st.builds(Refresh, jobs, st.none() | one, st.none() | faults)
-    failing = st.builds(Refresh, jobs, st.none() | one, faults)
-    changes = ["expire", "spoil", "correct"]
-    if setting.source != "query":  # it sees new rows only
-        changes += ["take_back", "add_column", "create_again"]
-    if setting.source == "delta":
-        changes += ["vacuum"]
-    other = [st.builds(Restart, jobs)]
-    if setting.sink == "delta":
-        between = st.sampled_from([None, "compact", "vacuum"])
-        other += [st.builds(Maintain, jobs, between)]
-    if setting.sink != "callback":
-        other += [st.builds(Meddle, one)]
-    return st.lists(
-        st.one_of(
-            arrive,
-            refresh,
-            failing,
-            st.builds(Change, st.sampled_from(changes)),
-            *other,
-        ),
-        min_size=5,
-        max_size=14,
-    )
 
 
 # -- playing them ------------------------------------------------------------------
@@ -559,7 +702,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     refresh succeeded."""
     nodes = world.job(event.job)
     asked = [event.node] if event.node else list(NODES)
-    before = {n: world.stored(n) for n in NODES}
+    before = world.seen.copy()
     modes: dict[str, str] = {}
     failed: BaseException | None = None
     fired = None
@@ -577,32 +720,48 @@ def refresh(world: Timeline, event: Refresh) -> bool:
             modes = {w.contract.node: w.mode for w in todo.refresh(engine=world.engine).writes}
         except (Exception, Interrupt) as e:  # noqa: BLE001
             failed = e
-    crashed = failed is not None and caused_by_crash(failed) is not None
+    if world.wrong:
+        raise world.wrong[0]
+    # A resume that a fault stops ends as `SinkKept` over final buckets, which quotes it.
+    quoted = isinstance(failed, SinkKept) and "injected fault" in str(failed)
+    crashed = failed is not None and (quoted or caused_by_crash(failed) is not None)
     if failed is not None and not crashed:
         raced = fired is not None and fired.fired and fired.action == "call"
-        if not may_stop(world, failed, asked, raced):
+        if not may_stop(world, failed, event.job, asked, raced):
             raise failed
+    if crashed:
+        world.anew[event.job] = "crashed"
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
     for n in asked:
-        if n in world.touched and modes.get(n, "skipped") == "skipped":
+        # A group that stopped names no writes, though some of its nodes were written.
+        idle = modes.get(n, "skipped") == "skipped" and world.stored(n) == world.seen.get(n)
+        if n in world.touched and idle:
             continue  # nobody has written it since the other writer did
-        want = world.want(n, event.job)
-        if world.settle(n, event.job, before[n], modes.get(n, "skipped") != "skipped"):
-            if modes.get(n, "skipped") != "skipped":
+        due = world.due(n, event.job)
+        wrote = modes.get(n, "skipped") != "skipped"
+        if world.settle(n, event.job, wrote, done=failed is None):
+            if wrote:
                 world.unread.discard(n)
             if n == "hourly" and failed is None:
                 count(world)
-        elif failed is None or (world.stored(n) or Counter()) != (before[n] or Counter()):
-            now = world.stored(n) or Counter()
-            raise Violation(
-                bag_outcome(now, want),
-                "stored table = fresh build",
-                f"{n} after {event}, which "
-                f"{'succeeded' if failed is None else f'raised {failed!r}'}\n"
-                f"  missing: {dict(want - now)}\n  extra:   {dict(now - want)}",
-            )
+        elif failed is None or (world.seen[n] or Counter()) != (before.get(n) or Counter()):
+            how = "succeeded" if failed is None else f"raised {failed!r}"
+            raise wrong(world, n, due, f"{event}, which {how}")
     return failed is None
+
+
+def wrong(world: Timeline, node: str, due: list[Sample], after: str) -> Violation:
+    want, now, aside = result(node, due), world.seen[node] or Counter(), ""
+    if node == "kept":
+        bad = {r.k: 1 for r in due if r.cpu < 0}
+        aside = f"\n  quarantined: {dict(world.aside() or {})}, not {bad}"
+    return Violation(
+        bag_outcome(now, want) if now != want else "wrong-quarantine",
+        "stored table = fresh build",
+        f"{node} after {after}\n"
+        f"  missing: {dict(want - now)}\n  extra:   {dict(now - want)}{aside}",
+    )
 
 
 def count(world: Timeline) -> None:
@@ -616,35 +775,60 @@ def count(world: Timeline) -> None:
     due = 0 if world.source_kind == "query" else len(world.expired)
     if said is not None and said != due:
         raise Violation("wrong-result", "the record counts the expired rows", f"{said}, not {due}")
+    world.unsaid = False
 
 
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
     """The other job refreshes the same nodes, within a step of `job`."""
     for n in asked:
-        before = world.stored(n)
-        with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
+        world.seen[n] = world.stored(n)  # `job` may have written it already
+        try:
             done = world.job(1 - job)[n].refresh(engine=world.engine)
-            world.settle(n, 1 - job, before, any(w.mode != "skipped" for w in done.writes))
+        except (SinkKept, PreconditionError, ConcurrentWriteError) as e:
+            if not may_stop(world, e, 1 - job, [n], raced=True):
+                world.wrong.append(e)
+            continue
+        wrote = any(w.mode != "skipped" for w in done.writes)
+        if n in world.touched and not wrote:
+            continue  # nobody has written it since the other writer did
+        due = world.due(n, 1 - job)
+        if not world.settle(n, 1 - job, wrote):
+            world.wrong.append(wrong(world, n, due, f"job {1 - job} within a step of {job}"))
 
 
-def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
-    """Whether a rule asks for the stop `e`: a row breaks a precondition, or may break
-    it after a vacuum (ruling 637); another job wrote the table during the refresh; or a
-    table holds a row that can't be computed again (ruling 573, Q1): its source or its
-    sink keeps rows that are gone, and a stored row isn't in the view of the source as
-    it is now. sverify also stops, whatever the source still holds, where another writer
-    changed a table of final buckets, or a new job can't read the source version that
-    the table's record names (F464)."""
+def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], raced: bool) -> bool:
+    """Whether a rule asks for the stop `e`: a row breaks a precondition, or
+    may break it after a vacuum (ruling 637); another job wrote the table during the
+    refresh; or a table holds a row that can't be computed again (ruling 573, Q1):
+    its source or its sink keeps rows that are gone, and a stored row isn't in the
+    view of the source as it is now. sverify also stops, whatever the source
+    still holds, where another writer changed a table of final buckets, or a new
+    job can't read the source version that its record names (F464). Final
+    buckets in a sink that can't be read back
+    stop a job that computes them again (`Timeline.anew`): the source was created
+    again or dropped a row, the sink's record can't say whether it did, or a fault
+    stopped the job."""
     if isinstance(e, PreconditionError):
         unknown = world.rewritten and "may be old rows" in str(e)
         return unknown or any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
         return raced
+    if world.sink_kind == "own":
+        if "hourly" not in asked or job not in world.anew:
+            return False
+        if isinstance(e, SinkKept):  # a `ValueError` too
+            record = world.sink("hourly").contract()
+            unknown = not record.retention or record.retention["expired"] is None
+            return unknown or (
+                world.final and (world.anew[job] == "crashed" or bool(world.expired))
+            )
+        must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
+        return must and world.final and world.tables > 1
     return isinstance(e, SinkKept) and any(
         world.keeps(n)
         and (
             (n == "hourly" and n in world.touched)
-            or (n == "hourly" and n in world.unread and world.has_final())
+            or (n == "hourly" and n in world.unread and world.final)
             or (world.stored(n) or Counter()) - result(n, world.rows)
         )
         for n in asked
@@ -653,7 +837,7 @@ def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -
 
 def maintain(world: Timeline, event: Maintain) -> None:
     for n, node in world.job(event.job).items():
-        before = world.stored(n)
+        before = world.seen.get(n)
         with Faults() as faults:
             if event.between:
                 faults.arm(
@@ -667,8 +851,9 @@ def maintain(world: Timeline, event: Maintain) -> None:
             except CommitFailedError:
                 if event.between is None:
                     raise
-        now = world.stored(n)
-        if not world.settle(n, event.job, before, False) and now != before:
+        if world.wrong:
+            raise world.wrong[0]
+        if not world.settle(n, event.job, False) and (now := world.seen[n]) != before:
             raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
 
 
@@ -678,12 +863,14 @@ def maintain(world: Timeline, event: Maintain) -> None:
 @dataclass(frozen=True)
 class Known:
     """The events of an issue, the setting it shows in, whether a random
-    script that failed had them too, and other orders that lead to it."""
+    script that failed had them too, other orders that lead to it, and how
+    often to play them, where they fail only now and then."""
 
     setting: str
-    script: tuple[Event, ...]
+    script: tuple[Any, ...]
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
-    others: tuple[tuple[Event, ...], ...] = ()
+    others: tuple[tuple[Any, ...], ...] = ()
+    tries: int = 1
 
 
 def _two_jobs(script: list[Event]) -> bool:
@@ -714,23 +901,31 @@ OPEN = {
             and Change("create_again") in script
         ),
     ),
+    6275: Known(
+        "own",
+        (Change("create_again"), Refresh()),
+        lambda script, e: (
+            "the sink must be rewritten" in str(e) and Change("create_again") in script
+        ),
+    ),
+    6318: Known(
+        "own",
+        (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3))),
+        lambda script, e: (
+            isinstance(e, SinkKept)
+            and "an earlier refresh stopped part-way" in str(e)
+            and any(isinstance(x, Refresh) and x.fault is not None for x in script)
+        ),
+    ),
     6041: Known(
         "delta-polars",
-        (Change("spoil"), Change("add_column"), Restart(), Refresh()),
+        (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
         lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
     ),
 }
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
-    5812: Known(
-        "delta",
-        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
-        # Rows that came before the vacuum: the change feed's files are gone too.
-        others=(
-            (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
-        ),
-    ),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
@@ -758,6 +953,34 @@ FIXED = {
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
         # The other job refreshes while this one maintains the table.
         others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
+    ),
+    5865: Known(
+        "own",
+        (
+            Change("arrive", 6),
+            Refresh(),
+            Change("expire"),
+            Refresh(),
+            Restart(),
+            Change("arrive", 1),
+        ),
+    ),
+    # A filter that had ruled a file out, before its columns changed names.
+    5732: Known(
+        "columns",
+        (Append(((4, 0),)), Run("filtered"), Alter("onto"), Run("filtered")),
+        others=((Append(((4, 0),)), Run("where"), Alter("onto"), Run("where")),),
+    ),
+    5972: Known(
+        "delta",
+        (
+            Change("arrive", 5),
+            Maintain(1, between="vacuum"),
+            Meddle("totals"),
+            Maintain(between="compact"),
+            Change("arrive", 5),
+        ),
+        tries=20,  # two of five failed: the engine adds doubles up in an order of its own
     ),
     6050: Known(
         "iceberg",
@@ -810,6 +1033,20 @@ FIXED = {
             Refresh(node="kept"),
             Refresh(node="totals"),
         ),
+    ),
+    5812: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
+        # Rows that came before the vacuum: the change feed's files are gone too.
+        others=(
+            (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
+        ),
+    ),
+    6264: Known(
+        "query",
+        (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
+        # The bad row leaves the source as it drops old rows, too.
+        others=((Change("spoil"), Refresh(), Change("expire"), Restart(), Refresh()),),
     ),
 }
 

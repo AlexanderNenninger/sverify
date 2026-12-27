@@ -514,3 +514,7 @@ Before #4935, sverify-dbt matched a condition with its key in `ConditionError.er
 `ConditionError.failures` lists each unreadable condition as a `sverify.errors.ConditionFailure`: its side (`requires` or `ensures`), its input table, its position in the list it was given in, its label and its error (ruling 495). sverify-dbt drops exactly those conditions, an input's by its table and position and a test's by its position among the conditions it passed, so a condition of the same text elsewhere stays assumed. `ConditionError.errors` stays, keyed by label, derived from `failures`.
 
 `references(...).check_types` raises `sverify.errors.ConditionTypeError`, a `TypeError`, for columns whose types do not compare. sverify-dbt catches that class, where it matched the words "which do not compare". It words every other refusal from `UnsupportedError.why`, the reason, and `hint`, what to do instead, which now holds the general exit too, where it split the message at "is not supported" (#4945). sverify added `why` for this.
+
+### A condition says whether it relies on an assumed issue (#6353)
+
+`Postcondition.without_assumed` is true where a proved condition holds whatever happens at the report's assumed issues (`Report.assumed`), under the engine's own semantics. dbt checks none of those issues, so sverify-dbt leaves a proved test out of the build only where the report assumes nothing or each of the test's conditions is `without_assumed`. The checker decides it, and sverify-dbt derives nothing. sverify added the field for this.

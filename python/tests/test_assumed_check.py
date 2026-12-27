@@ -45,7 +45,7 @@ def _verify(shape: str) -> sv.Report:
 
 
 T = ibis.table({"a": "int64", "x": "int64", "f": "float64"}, name="t")
-E = ibis.table({"a": "int64"}, name="e")
+E = ibis.table({"a": "int64", "s": "string"}, name="e")
 
 # The group a = -1 overflows: its x sum leaves 64 bits, its sum of |f| and its
 # variance of f are past the largest double, and its f times 10 is ±inf. The
@@ -79,6 +79,11 @@ SHAPES = {
     # (d) a join to an empty input.
     "sum-empty-join": lambda: _sums().join(E, "a"),
     "product-empty-join": lambda: _product().join(E, "a"),
+    # The product above a left join, under a filter: the check reads the join's loose
+    # rows, so a row of NULLs with the right side's types (`Rel.nullRow`, #6378).
+    "product-left-join-filter": lambda: (
+        T.left_join(E, "a").select(T.a, E.s, g=T.f * 10.0).filter(_.a > 0)
+    ),
     # A SUM of doubles per group, and a VARIANCE, under a filter: their checks
     # fail closed near the largest double (`Measure.infCheck`). The inputs are
     # finite (`FINITE`), or an infinity among them is a domain error.
@@ -97,7 +102,7 @@ SHAPES = {
 def _con(t: pa.Table):
     con = connect()
     put_table(con, "t", t)
-    put_table(con, "e", pa.table({"a": pa.array([], pa.int64())}))
+    put_table(con, "e", pa.table({"a": pa.array([], pa.int64()), "s": pa.array([], pa.string())}))
     return con
 
 

@@ -348,6 +348,7 @@ def test_explain_and_the_full_report(tmp_path, capsys):
     assert code == 0 and out.startswith("[may_be_false] ")
     code, doc = run_json(capsys, "explain", "may-be-false")  # kebab case reads too
     assert (code, doc["code"], doc["level"]) == (0, "may_be_false", "error")
+    assert doc["status"] == "ok"  # it verified nothing (#6325)
     code, doc = run_json(capsys, "explain", "no-such-code")
     assert code == 2
     path = write(tmp_path, NOT_PROVED)

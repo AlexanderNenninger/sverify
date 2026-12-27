@@ -774,6 +774,39 @@ def test_a_range_frame_over_an_integer_needs_a_bound_on_its_key(value):
     assert sv.verify(_one_back(value, "rows")).verdict == sv.Verdict.PROVED
 
 
+_LAST = ibis.range_window(order_by="k", preceding=1, following=0)
+_LAST_M = ibis.range_window(order_by="m", preceding=1, following=0)
+
+
+@pytest.mark.parametrize(
+    ("table", "verdict"),
+    [
+        (KB.select(x=ibis.ifelse(KB.k > 5, KB.count().over(_LAST), None)), "proved"),
+        (KB.select(x=ibis.ifelse(KB.k > 5, KB.i.sum().over(_LAST), None)), "proved_with_checks"),
+        (
+            KB.group_by("i")
+            .aggregate(m=_.k.max())
+            .mutate(x=ibis.ifelse(_.i > 5, _.count().over(_LAST_M), None)),
+            "proved",
+        ),
+        (
+            KB.mutate(m=KB.k.max().over(ibis.window(group_by="g")))
+            .mutate(x=ibis.ifelse(_.m > 5, _.count().over(_LAST_M), None))
+            .select("x"),
+            "proved",
+        ),
+        (KB.mutate(x=KB.count().over(_LAST)).filter(_.k.between(0, 1000)).select("x"), "proved"),
+    ],
+    ids=["case", "sum", "over an aggregate", "keyed on a window", "filtered above"],
+)
+def test_nothing_above_a_range_frame_hides_its_guard(table, verdict):
+    """#6399: the engine computes the bound on every row the window reads."""
+    free = sv.verify(table)
+    assert free.verdict == "unproved" and "RANGE frame bound" in str(free), str(free)
+    bounded = sv.verify(table, requires={"r": [_.k.between(0, 1000)]})
+    assert bounded.verdict == verdict, str(bounded)
+
+
 def test_a_filter_on_a_range_frame_has_its_guard():
     w = ibis.range_window(group_by="g", order_by="k", preceding=1, following=0)
     over = KB.filter(KB.i.min().over(w) > 3).select("k")
