@@ -933,14 +933,16 @@ jobs:
           if command -v rustup; then
             rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           else
-            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUSTUP_TOOLCHAIN"
+            curl -sSf --retry 5 --retry-all-errors -o "$RUNNER_TEMP/rustup-init.sh" https://sh.rustup.rs
+            sh "$RUNNER_TEMP/rustup-init.sh" -y --profile minimal --default-toolchain "$RUSTUP_TOOLCHAIN"
           fi
           export PATH="$HOME/.cargo/bin:$PATH"
           src=$RUNNER_TEMP/substrait-validator
           git init -q "$src" && cd "$src"
           git fetch -q --depth 1 https://github.com/substrait-io/substrait-validator.git "$COMMIT"
           git checkout -q FETCH_HEAD && git submodule update -q --init --depth 1
-          curl -sSLo "$RUNNER_TEMP/protoc.zip" "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-$PROTOC_ARCH.zip"
+          curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/protoc.zip" \
+            "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-$PROTOC_ARCH.zip"
           unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           PROTOC="$RUNNER_TEMP/protoc/bin/protoc" PROTOC_INCLUDE="$RUNNER_TEMP/protoc/include" \
             uvx "maturin==$MATURIN" build --release -m py/Cargo.toml -i python3.12 -o "$GITHUB_WORKSPACE/substrait-validator-wheel"
