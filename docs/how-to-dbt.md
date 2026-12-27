@@ -132,6 +132,8 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 - `refused`: all of that, and exit 3 for a refused model, when nothing exits 1 first;
 - `never`: always 0.
 
+With `--format json`, `exit` is what `--fail-on` decided and `status` is what was proved. After an exit 0, `status` is `proved` only if every test and constraint is. It's `not_proved` if one isn't, and `unsupported` if the only thing missing is a model that sverify can't read.
+
 ## Map the verdicts to dbt tests
 
 Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's profile ([how a project becomes contracts](dbt-reference.md#how-a-project-becomes-contracts)).

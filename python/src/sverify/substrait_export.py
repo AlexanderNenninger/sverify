@@ -2204,7 +2204,9 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
     # The context's one row: a run binds it, as it does for `verify` (#4475).
     if (context := context_of(m)) is not None:
         report._context = context.to_pyarrow()
-    return split_assumed(report)
+    report = split_assumed(report)
+    report._settle_meaning()
+    return report
 
 
 def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json) -> Json:
