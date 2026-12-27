@@ -52,10 +52,10 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26: the plan written
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 27: the plan written
 for Polars holds a decimal `AVG` as `sverify_decimal_avg`, whose row of the lowering table is
 `written`, and `unchecked_on` lists a decimal product past 126 bits (#5482). -/
-def protocol : Nat := 26
+def protocol : Nat := 27
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
