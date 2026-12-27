@@ -2010,7 +2010,7 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
         # columns are non-null in every plan of the request (#3604).
         schemas = {CONTEXT: context_schema(s.context), **schemas}
     tree = parse(query, schemas)
-    reads = any(t.name == CONTEXT for t in tree.find_all(sge.Table))
+    reads = any(t.name == _normalized(CONTEXT) for t in tree.find_all(sge.Table))
     with compiling() as compiler:
         lifter = _Lift(s, profile, schemas)
         rel, cols = lifter.query(tree)

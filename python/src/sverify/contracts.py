@@ -95,6 +95,7 @@ from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stag
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._checker import _no_profile as _no_profile
+from sverify._enums import listed
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._plugins import (
@@ -1873,8 +1874,13 @@ def _confirm_suggestions(
 def _as_arrow_gives(schemas: Mapping[str, ibis.Schema]) -> dict[str, ibis.Schema]:
     """The input schemas as a table made from them reads back: through Arrow
     (a `timestamp` is `timestamp(6)`), as DuckDB gave them before `verify`
-    held no connection."""
-    return {n: ibis.Schema.from_pyarrow(s.to_pyarrow()) for n, s in schemas.items()}
+    held no connection. A type its front-end doesn't read keeps its name (`listed`)."""
+
+    def back(s: ibis.Schema) -> ibis.Schema:
+        read = ibis.Schema.from_pyarrow(s.to_pyarrow())
+        return ibis.schema({c: read[c] if listed(t) is None else t for c, t in s.items()})
+
+    return {n: back(s) for n, s in schemas.items()}
 
 
 def _mentioned_names(
