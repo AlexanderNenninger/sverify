@@ -31,7 +31,8 @@ when a pull request changes only ledgers and docs.
 
 `chaos` marks the crash-injection suite in `tests/chaos/` (`poe
 test-chaos`). A run collects it only when its `-m` expression names
-`chaos`, so `poe test`, `poe test-all` and CI leave it out.
+`chaos`, so `poe test`, `poe test-all` and CI leave it out. The few short
+tests there marked `in_ci` run with the others instead.
 
 `snapshot(path, text)` checks a test's output against the file at `path`;
 `SVERIFY_UPDATE_SNAPSHOTS=1` writes it there first, so the run re-records
@@ -85,6 +86,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "backend(name): the backend a test runs under")
     config.addinivalue_line("markers", "slow: left out of `poe test`, run by CI and `poe test-all`")
     config.addinivalue_line("markers", "chaos: crash injection, only run by `-m chaos`")
+    config.addinivalue_line("markers", "in_ci: a short test of the chaos suite, run by CI")
     config.addinivalue_line("markers", "ledger: reads the ledgers, run by CI's `ledger` job")
     config.addinivalue_line(
         "markers",
@@ -308,8 +310,9 @@ def pytest_runtest_logstart(nodeid: str, location: tuple) -> None:
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Append each test phase's duration to `$SVERIFY_TEST_TIMINGS`, if set:
     what `sverify_dev.shard_durations` balances the shards by. Each xdist
-    worker appends its own lines."""
-    if path := os.environ.get("SVERIFY_TEST_TIMINGS"):
+    worker appends its own lines; the controller sees every report again, with
+    the worker as its `node`, and appends none (#6137)."""
+    if (path := os.environ.get("SVERIFY_TEST_TIMINGS")) and not hasattr(report, "node"):
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"test": report.nodeid, "s": round(report.duration, 4)}) + "\n")
 

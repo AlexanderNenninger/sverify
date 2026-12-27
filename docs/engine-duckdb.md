@@ -16,7 +16,7 @@ DuckDB runs plans where a call names `engine="duckdb"`, or names none and DuckDB
 ```bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'   # runs plans: adds DuckDB 2.0
-pip install sverify             # writes DuckDB SQL and verifies, without running plans
+pip install sverify-duckdb      # reads and writes DuckDB SQL and verifies, without running plans
 ```
 
 `sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its `EnginePlugin` in the entry-point group `sverify.engines`.
@@ -44,7 +44,7 @@ The engine profiles are siblings, and no engine profile refines another or the p
 ## Shims
 
 <!-- shims:start -->
-DuckDB gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+DuckDB gives the portable profile's value natively for 35 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|

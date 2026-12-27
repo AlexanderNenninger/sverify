@@ -560,6 +560,9 @@ def _surfaces() -> dict[str, tuple[Any, Any]]:
     if find_spec("sverify_spark") is not None:
         spark_sql = import_module("sverify_spark.sql")
         found["spark"] = (spark_sql.spark_sql(), spark_sql)
+    if find_spec("sverify_snowflake") is not None:
+        snowflake_sql = import_module("sverify_snowflake.sql")
+        found["snowflake"] = (snowflake_sql.snowflake_sql(), snowflake_sql)
     return found
 
 
@@ -573,12 +576,15 @@ def test_each_context_fact_is_its_surface_s() -> None:
     from sverify import _engines, _plugins
 
     surfaces = _surfaces()
-    # An engine that reads no SQL (Snowflake, #3262) has no surface to check.
     reads_sql = {e for e in _engines.CONTEXT if _plugins.plugins()[e].sql is not None}
     assert set(surfaces) >= reads_sql
     for engine, (surface, module) in surfaces.items():
         profile = _plugins.plugins()[engine].profile
         fact = profile.context_fact if profile else ""
+        if engine == "snowflake":
+            # Its front-end refuses the current time and date for now (#3262).
+            assert surface.context is None
+            continue
         assert (surface.context is not None) == bool(fact), engine
         if fact:
             assert (ROOT / "engines" / engine / "facts" / f"{fact}.json").is_file(), fact

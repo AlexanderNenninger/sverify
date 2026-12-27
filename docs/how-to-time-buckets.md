@@ -58,12 +58,16 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   refresh of several nodes (`sv.group`), a 15-minute node can keep a delete
   as an expiry while an hourly node rejects the batch, because the row's hour
   is still open. An expiry is the source's
-  own retention (a `FlightSource` floor, a Delta `VACUUM` of old
+  own retention (a Delta `VACUUM` of old
   partitions). The views and their sinks keep those buckets as they were,
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the
   source received, less the deletes at or after the watermark. A Lean
-  theorem proves it (see [the proved theorems](proved-theorems.md)).
+   theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
+   that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   A final bucket also stays as it was if
+   [quarantine](how-to-quarantine.md#final-time-buckets) later sets one of its
+   rows aside or releases one. Such a row is neither expired nor late.
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
@@ -114,6 +118,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
+- If you move `arrives_within` to another time column, and the sink already
+  holds final buckets of the earlier one, the next refresh raises a
+  `ValueError` and writes nothing. Put it back on the earlier column, or write
+  the node to a new sink and keep the old one as the record.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops its final buckets
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They
@@ -135,8 +143,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   a final bucket an earlier contract allowed, stops the job before it writes,
   with the row and the guarantee in the error.
 
-The refresh still recomputes the aggregate from the source, and keeps the
-buckets after the last one retired. Windows over time with bounded frames,
+A refresh maintains the open buckets as it maintains any group: from a state
+per group where the aggregate has one, or by recomputing the groups that the
+batch touches ([what refresh maintains](how-to-nodes.md#maintaining-a-node-incrementally)).
+Windows over time with bounded frames,
 and interval joins, keep every bucket. Bounded state for them is tracked in
 [issue #294](https://github.com/AlexanderNenninger/sverify/issues/294).
 

@@ -71,6 +71,7 @@ def Profile.polars.table : ProfileTable where
     (none, "list_null_order", .loose ["NULL", "GREATEST", "LEAST"]),
     (some "list.order", "list_null_order", .oneOf ["LEAST"]),
     (some "agg.order", "list_null_order", .oneOf ["LEAST"]),
+    (some "rel.sort", "list_null_order", .oneOf ["LEAST"]),
     -- Streaming, the engine sverify runs (polars-sum-float-streaming): grouped,
     -- `+=` per value with pipelines merged by `+`; ungrouped, pairwise morsel
     -- sums added in scheduling order. No Kahan: that is the in-memory engine's
@@ -233,6 +234,12 @@ def Profile.polars.obs : ObsTable := [
   (some "agg.order", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
     cls := .refused
     note := "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the portable semantics orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332)." }).tracking 2544),
+  -- A sort key: NaN above every number, the zeros peers, a list's NULL element least.
+  (some "rel.sort", "nan_order", (ObsRow.native ["polars-nan-order"]).tracking 2544),
+  (some "rel.sort", "zero_sign", (ObsRow.native ["polars-zero-order"]).tracking 2544),
+  (some "rel.sort", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
+    cls := .refused
+    note := "Polars sorts a NULL element of a list or a struct least (polars-list-order-2), where the portable semantics sorts it greatest: sort keys with lists or structs are not supported on Polars (#3004, #3098)." }).tracking 2544),
   -- `min`/`max` of `-0.0` and `0.0`: either zero, up to one zero (`Polars.min_ignore_nan`).
   (some "agg.order", "zero_sign", ({ ObsRow.native
     ["polars-zero-order", "polars-min-max-zero"] with
@@ -277,9 +284,9 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["polars-cast-double-to-int"]).proved
     "Rel.polars_sound"),
-  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
+  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-exact-division", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
     precondition := "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. The writer gives every divisor the dividend's length, so its divisions are IEEE's (polars-exact-division, ruling 574); the bound and the precondition stay as overestimates. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
   -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
@@ -308,7 +315,7 @@ def Profile.polars.obs : ObsTable := [
   (some "fp.arith", "zero_sign", ({ ObsRow.native
     ["polars-zero-sign-streaming", "polars-zero-add"] with
     rerun := some { zeros := .canon } }).tracking 2544),
-  (none, "float_overflow", (ObsRow.native ["polars-double-arith", "polars-double-divide", "polars-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
+  (none, "float_overflow", (ObsRow.native ["polars-double-arith", "polars-double-divide", "polars-exact-division", "polars-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (polars-nonfinite-aggregates, #1601); the guard flags it (`Polars.agg_makes_infinite`).
   -- A finite partial sum that overflows beside an infinity is NaN, in an order the morsels
@@ -355,6 +362,7 @@ choices, as their facts pin. -/
 def Profile.polars.reruns : RerunTable := [
   rerunExactOn (some "cmp") "zero_sign" ["polars-zero-order"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["polars-zero-order"],
+  rerunExactOn (some "rel.sort") "zero_sign" ["polars-zero-order"],
   -- Polars's own value there varies (polars-corr-2, polars-corr-degenerate-ungrouped); the
   -- run's is exact because the guard decides the case (`Polars.corr_degenerate_null`).
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,

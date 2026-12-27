@@ -30,6 +30,7 @@ from sverify.plan_json import (
     if_then,
     literal,
     type_json,
+    typed_call,
 )
 from sverify.sql_lift.surface import CONSTANT_FIX
 
@@ -571,8 +572,7 @@ def _partial_sums(lf: _Lift, a: E, acc: Any, invocation: str) -> list[Json]:
 
 def fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> Json:
     """A call of `name` with its output type and options written out."""
-    c = call(name, args)
-    c["scalarFunction"]["outputType"] = type_json(out)
+    c = typed_call(name, args, out)
     if options:
         c["scalarFunction"]["options"] = list(options)
     return c

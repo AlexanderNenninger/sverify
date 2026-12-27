@@ -347,6 +347,20 @@ def _names(expr: str, seen: Seen) -> tuple[dict[int, str], dict[int, list[str]]]
     return found[0]
 
 
+def past_lambdas(expr: str, d: int) -> str:
+    """`expr` (Lean's notation) from under `d` lambdas, whose elements are its
+    first `d` columns: `$i` counts the row's columns again, and a list's element
+    is `element`, or `x0` (the outermost) to `x{d-1}` where lambdas nest."""
+
+    def name(m: re.Match[str]) -> str:
+        i = int(m[1])
+        if i >= d:
+            return f"${i - d}"
+        return "element" if d == 1 else f"x{d - 1 - i}"
+
+    return _FIELD.sub(name, expr) if d else expr
+
+
 #: Lean's binary operators (`Functions.prettyOf`) as the user writes them.
 _OPS: dict[Dialect, dict[str, str]] = {
     "ibis": {
@@ -831,6 +845,15 @@ def open_measures(plan: Mapping[str, Any] | None, boxes: Iterable[str] = ()) -> 
         for n, box in _opened(plan, boxes)
     ]
     return "; ".join(clauses) or "an aggregate's result is open, and the proof covers one value"
+
+
+def own_order(engine: str, where: str) -> str:
+    """Why nothing is proved under `engine`'s own semantics of a plan that orders values at the
+    options `where`: the plan computes the portable order (ruling 575)."""
+    return (
+        f"{engine} orders values in its own way at {where}, and the plan gives the portable "
+        'order: verify with semantics="portable"'
+    )
 
 
 def profile_options(engine: str, opened: Sequence[str], pinned: Sequence[str]) -> str:

@@ -29,6 +29,7 @@ this form:
 For an engine that reads the plan itself, outside SQL:
 
 * `function_names` maps the plan's function anchors to their names.
+* `objects` lists the JSON objects of a plan, at any depth.
 * `quantile_fraction` reads a quantile's fraction exactly, for an engine
   that finds its neighbours by integer arithmetic.
 * `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
@@ -133,9 +134,10 @@ def to_sql(
 
 def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     """`tables` with each Arrow table read at the width the plan declares: a
-    float32 column the plan declares double, and an integer column narrower than
-    its declared type, are cast to the declared type, so no engine does the plan's
-    arithmetic in the narrower type. Other inputs are returned as they are."""
+    float32, integer or decimal column narrower than its declared type is cast to
+    that type, also as the elements of a list or the fields of a struct, so no
+    engine does the plan's arithmetic in the narrower type. Other inputs are
+    returned as they are."""
     import pyarrow as pa
 
     from sverify._run_schema import declared_columns, widened
@@ -167,6 +169,7 @@ __all__ = [
     "delta_plans",
     "engine_plan",
     "function_names",
+    "objects",
     "quantile_fraction",
     "read_tables",
     "rename_tables",

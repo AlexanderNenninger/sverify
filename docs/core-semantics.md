@@ -397,7 +397,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | strings | `str.opaque` | `md5`, `sha256` | none |
 | temporal | `time.arith` | date and timestamp `±` intervals, `date_diff`, `date_bin` | `date_range`, `time_interval_months` |
 | temporal | `time.part` | `date_part`, `date_trunc`, `strftime` | none (their range is the reference's timestamps, D32) |
-| nested | `list.order` | `list_lt`, `ORDER BY`/`MIN`/`MAX` of lists | `list_null_order`, and the element's options |
+| nested | `list.order` | `list_lt`: `<`, `GREATEST` and `LEAST` of lists, by the arguments' types | `list_null_order` |
 | nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
 | aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |
@@ -416,7 +416,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | windows | `win.agg` | aggregates over a frame | the aggregate's group's, and `window_sum_algo` (how the frame's sum is kept) |
 | casts | `cast.num` | double or decimal to integer (`CAST`, `TRY_CAST`) | `float_to_int` |
 | casts | `cast.dec` | a decimal to a smaller scale, a double to a decimal | `decimal_rescale` |
-| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none) |
+| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none); by the key's type `nan_order` and `zero_sign` (a double) and `list_null_order` (a list or a struct) |
 | relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT`, a window's partition, a measure's `DISTINCT` and `MODE` | `nan_equality`, `zero_sign` |
 
 `tests/test_functions.py` checks this table against `Functions.groups`.
@@ -901,6 +901,7 @@ state them.
 | `time_interval_months` | all others | `DROP_MONTHS`, `ERROR` | refused | raise |
 | `list_null_order` | all others | `NULL`, `GREATEST`, `LEAST` | `NULL` | choose |
 | `list_null_order` | `agg.order` | `NULL`, `GREATEST`, `LEAST` | `GREATEST` | choose |
+| `list_null_order` | `rel.sort` | `NULL`, `GREATEST`, `LEAST` | `GREATEST` | choose |
 | `sum_order` | all others | `ANY`, `SEQUENTIAL`, `PAIRWISE`, `COMPENSATED`, `SCALED_CONSTANT`, `EXACT` | `EXACT` | choose |
 | `stat_algo` | all others | `GENERIC`, `WELFORD_CHAN`, `SCHUBERT_GERTZ`, `EXACT` | `EXACT` | choose |
 | `window_sum_algo` | all others | `RECOMPUTE`, `TREE`, `RUNNING_ADD`, `SLIDING` | `RECOMPUTE` | choose |
@@ -1189,6 +1190,10 @@ in `Rel.AllowedP`. These options are a key's `zero_sign` and
 within the reference for them. `ProfileTable.unmodelled` lists where an
 engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.
+Where a plan reads an option on the list, the report leaves it open. The
+exception is an option only doubles are in the scope of (`zero_sign`,
+`nan_order`, `nan_equality`) in a plan in which no double occurs: the report
+then gives it the basis `no double` (`Absorbers.unmodelledBasis`).
 Polars's `zero_sign` at keys left the list once probed
 (`polars-join-float-keys`,
 [#2539](https://github.com/AlexanderNenninger/sverify/issues/2539)).

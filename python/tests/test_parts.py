@@ -340,6 +340,81 @@ def test_a_part_whose_files_are_gone_raises(store, monkeypatch):
         store.kept(weighted([(1, "a", 1.5, 1)]))
 
 
+def _cut(file):
+    open(file, "w", encoding="utf-8").close()
+    os.remove(os.path.join(os.path.dirname(file), f".{os.path.basename(file)}.crc"))
+
+
+def _hidden(file):
+    os.chmod(file, 0)
+    if os.access(file, os.R_OK):
+        pytest.skip("this user reads every file")
+
+
+@pytest.mark.backend("spark")
+@pytest.mark.parametrize("off_driver", [None, "a cluster"], ids=["local", "a cluster"])
+@pytest.mark.parametrize("damage", [_cut, os.remove, _hidden], ids=["cut", "gone", "unreadable"])
+def test_a_part_with_a_damaged_file_raises(damage, off_driver, monkeypatch):
+    """#5855: Spark leaves such a file out and counts the rows of the others, so the count
+    is compared with the rows it wrote. It leaves an unreadable one out where the user has
+    set `ignoreMissingFiles`."""
+    from sverify._parts import part_files, write_part
+
+    module = pytest.importorskip("sverify_spark.store")
+    from sverify_spark.engine import setting
+
+    backend = module.SparkStore().default_backend()
+    monkeypatch.setattr(type(backend), "kept_off_driver", lambda _: off_driver)
+    table = weighted([(i, "a", 1.5, 1) for i in range(1000)])
+    frame = backend.frame(table).repartition(2)
+    assert write_part(backend, frame, table.schema).rows == 1000
+    real, left = type(backend).write, []
+
+    def damaged(self, frame, schema, path, *, merged=False):
+        written = real(self, frame, schema, path, merged=merged)
+        files = part_files(path)
+        assert len(files) == 2
+        damage(files[1])  # Spark reads the columns from the first
+        left.append(path)
+        return written
+
+    monkeypatch.setattr(type(backend), "write", damaged)
+    with (
+        setting(backend.spark, "spark.sql.files.ignoreMissingFiles", "true"),
+        pytest.raises(OSError, match=r"has 5\d\d rows where the engine wrote 1000"),
+    ):
+        write_part(backend, frame, table.schema)
+    assert not os.path.exists(left[0])
+
+
+@pytest.mark.backend("spark")
+def test_a_listing_that_misses_a_file_is_measured(monkeypatch):
+    """#5855: the driver may list some of a part's files only, so where its count isn't
+    what the engine wrote, the engine counts again."""
+    from sverify import _parts
+
+    store = pytest.importorskip("sverify_spark.store").SparkStore()
+    monkeypatch.setattr(_parts, "footers", lambda *_: (1, 1, 1))
+    part = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 3)])).parts[0]
+    assert (part.rows, part.low, part.high) == (2, 1, 3)
+
+
+@pytest.mark.backend("spark")
+def test_a_count_that_never_comes_raises(monkeypatch):
+    """Spark's listener bus drops events when it is full: the refresh stops, and doesn't
+    wait without end."""
+    module = pytest.importorskip("sverify_spark.store")
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    count = Observation()
+    spark = module.SparkStore().default_backend().spark
+    spark.range(3).observe(count, F.count(F.lit(1)).alias("rows"))  # and no action
+    monkeypatch.setattr(module, "_COUNT_WAIT", 0.05)
+    with pytest.raises(OSError, match="did not say within"):
+        module._rows_written(count)
+
+
 def test_an_empty_part_has_a_file_and_no_rows(store):
     """The files say that a part is empty, never their absence (#5803)."""
     from sverify._parts import part_files, write_part

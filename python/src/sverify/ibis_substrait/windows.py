@@ -17,7 +17,14 @@ from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key, exact
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.ibis_substrait.aggregates import measure
 from sverify.ibis_substrait.temporal import _const_interval
-from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, literal
+from sverify.plan_json import (
+    INTERVAL_MICROS,
+    Json,
+    ProducerUnsupported,
+    Unsupported,
+    literal,
+    range_guard,
+)
 from sverify.plan_json import anchor as _anchor
 
 
@@ -159,6 +166,28 @@ def _ordered_first_last(x: Exprs, op: Any) -> Json:
     }
 
 
+def _default_fits(name: str, column: Any, default: Any) -> None:
+    """Refuse a default of `lag` or `lead` that its conversion to the column's type changes."""
+    ty = default.dtype
+    if column.is_null():
+        # The plan holds a column of NULLs as integers, and the default with it.
+        if ty.is_integer() or ty.is_null():
+            return
+        what = "of a column of NULLs without a type"
+        hint = f'give the column that type where it is made: ibis.null("{ty}")'
+    else:
+        fraction = (ty.is_floating() or ty.is_decimal()) and (
+            not isinstance(default, ops.Literal) or (default.value or 0) % 1 != 0
+        )
+        if not (column.is_integer() and fraction or column.is_temporal() and ty.is_integer()):
+            return
+        what = f"of a column of type {column}"
+        hint = "write a default of the column's type, or cast the column in an earlier step"
+    raise ProducerUnsupported(
+        f"{name} {what}, with a default of type {ty}", hint, construct=f"function {name}"
+    )
+
+
 def window(x: Exprs, op: Any) -> Json:
     func = op.func
     args: list[Json] = []
@@ -190,6 +219,7 @@ def window(x: Exprs, op: Any) -> Json:
             )
         args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
+            _default_fits(name, func.arg.dtype, func.default)
             args.append(x(func.default, exact(func)))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):
         if getattr(func, "where", None) is not None:
@@ -254,6 +284,16 @@ def window(x: Exprs, op: Any) -> Json:
             **_frame(op),
         }
     }
+
+
+def frame_guard(op: Any, function: Json) -> Json | None:
+    """The guard of the window `op`'s RANGE frame over an integer key
+    (`plan_json.range_guard`), read from its `function` in the plan."""
+    w = function["windowFunction"]
+    keys = op.func.order_by if _ordered_pick(op.func) else op.order_by
+    if len(keys) != 1:
+        return None
+    return range_guard(w, w["sorts"][0], keys[0].arg.dtype)
 
 
 def _frame(op: Any) -> Json:
