@@ -610,7 +610,7 @@ def test_each_context_fact_is_its_surface_s() -> None:
             # It keeps no such files here; its module cites the entry by its id, which
             # `engine_entry` leaves empty where Snowflake's checker isn't built.
             assert surface.context is not None
-            assert (fact or "sf-ev-009") in inspect.getsource(module)
+            assert (entries[engine].context_fact or "sf-ev-009") in inspect.getsource(module)
             continue
         assert (surface.context is not None) == bool(fact), engine
         if fact:
