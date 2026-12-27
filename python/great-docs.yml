@@ -349,6 +349,7 @@ reference:
       - engines.plan.MIN_MOD_GUARD
       - engines.plan.RANGE_GUARD
       - engines.plan.DECIMAL_MOD_38
+      - engines.plan.stop_message
 
   - title: Errors
     desc: >

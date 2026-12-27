@@ -72,7 +72,8 @@ CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
     ("SUM overflow", "decimal sum"): (
         "SELECT sum(m) AS x FROM t",
         [],
-        {"m": [NINES, NINES, f"-{NINES}", f"-{NINES}"]},
+        # Polars sums per thread: among a few rows, no partial sum may leave 128 bits.
+        {"m": [NINES] * 500 + [f"-{NINES}"] * 500},
     ),
 }
 
@@ -123,11 +124,11 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     report = verified(sql, requires)
     assert report.verdict is not sv.Verdict.UNPROVED
     route = routes.choose(report, engine)
-    assert not route.refused, route.why
-    if stop[1] == "power":
+    if stop[1] == "power":  # Spark's route refuses it
         assert [i.kind for i in report.assumed] == [INFINITE]
         assert route_line(*stop) not in route.kept_checks
         return
+    assert not route.refused, route.why
     applies = engine in ONLY.get(stop[0], ENGINES)
     assert (route_line(*stop) in route.kept_checks) == applies
     if not applies or data is None:
