@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -152,11 +152,52 @@ class Quarantined:
     def total(self) -> int:
         return sum(e.copies for e in self.entries.values())
 
-    def weighted(self, only: Sequence[str] | None = None) -> pa.Table:
-        """The rows as a weighted table; with `only`, those keys."""
+    def weighted(
+        self, only: Sequence[str] | None = None, copies: Sequence[int] | None = None
+    ) -> pa.Table:
+        """The rows as a weighted table; with `only`, those keys, and with
+        `copies`, as many of each."""
         es = list(self.entries.values()) if only is None else [self.entries[k] for k in only]
         rows = pa.Table.from_pylist([e.row for e in es], schema=self.schema)
-        return rows.append_column(WEIGHT, pa.array([e.copies for e in es], pa.int64()))
+        weights = [e.copies for e in es] if copies is None else copies
+        return rows.append_column(WEIGHT, pa.array(weights, pa.int64()))
+
+    def fitted(self, schema: pa.Schema) -> Quarantined:
+        """The same rows as a table of `schema` gives them back, by the identity
+        that a split of the table finds them by. A row that doesn't fit is refused."""
+        es = list(self.entries.values())
+        try:
+            rows = pa.Table.from_pylist([e.row for e in es], schema=schema).to_pylist()
+        except (pa.ArrowException, TypeError, ValueError) as e:
+            raise ValueError(
+                "a row set aside before doesn't fit the source's columns now, and the source no "
+                "longer returns it, so the quarantine table has the only copy. Move that table "
+                f"away to start a new one ({e})"
+            ) from e
+        out = Quarantined(schema)
+        for e, row in zip(es, rows, strict=True):
+            out.entries[_key(row)] = replace(e, row=row)
+        return out
+
+    def with_more(self, old: Quarantined) -> Quarantined:
+        """These rows, with those of which `old` has more copies as `old` has them."""
+        out = self.copy()
+        for k, e in old.entries.items():
+            if k not in out.entries or e.copies > out.entries[k].copies:
+                out.entries[k] = e
+        return out
+
+    def repeated(self, keys: Mapping[str, Sequence[str]]) -> set[str]:
+        """The rows set aside beside a copy that was kept: for some of `keys` (their
+        columns, by label), and for none of these together with another row. Of a key on
+        two distinct rows every copy is set aside."""
+        with_key: dict[tuple[str, str], list[str]] = {}
+        for k, e in self.entries.items():
+            for c in keys.keys() & set(e.conditions):
+                value = _key({col: e.row[col] for col in keys[c]})
+                with_key.setdefault((c, value), []).append(k)
+        clash = {k for ks in with_key.values() if len(ks) > 1 for k in ks}
+        return {k for ks in with_key.values() for k in ks} - clash
 
     def added_since(self, old: Quarantined) -> list[Entry]:
         """The copies set aside here beyond those `old` holds."""
@@ -437,6 +478,14 @@ def split_snapshot(
     for k, e in _entries(first, version, at, old) + _entries(second, version, at, old):
         q.entries[k] = e
     return expanded(second.ok).cast(rows.schema), q
+
+
+def lacking(rows: pa.Table, held: Quarantined, store: Store) -> dict[str, int]:
+    """How many copies of each row of `held` the plain table `rows` lacks, where it does."""
+    set_aside = held.weighted()
+    have = store.weights_in(store.consolidated(weighted(rows, 1)), rows_of(set_aside))
+    counts = zip(held.entries.items(), have.to_pylist(), strict=True)
+    return {k: e.copies - n for (k, e), n in counts if e.copies > n}
 
 
 def split_batch(
