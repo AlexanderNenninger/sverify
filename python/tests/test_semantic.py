@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _snowflake import SNOWFLAKE
+from _snowflake import snowflake_param
 from sverify.engine import connect, plan_json, run_checker
 from sverify.report import violations
 from sverify.sql import to_sql
@@ -281,13 +281,13 @@ ELIMINATED = [
 ]
 
 
+@pytest.mark.parametrize("dialect", [DUCKDB, snowflake_param()])
 @pytest.mark.parametrize(("expr", "requires"), ELIMINATED)
-def test_join_that_only_checks_a_key_goes(expr, requires):
+def test_join_that_only_checks_a_key_goes(expr, requires, dialect):
     report = sv.verify(expr, requires=requires)
     assert any(r.endswith("_unused") for r in report._optimized_rules)
     assert report._optimized is not None
-    for dialect in (d for d in (DUCKDB, SNOWFLAKE) if d is not None):
-        assert "JOIN" not in to_sql(report._optimized, dialect).upper()
+    assert "JOIN" not in to_sql(report._optimized, dialect).upper()
 
 
 @pytest.mark.parametrize(
