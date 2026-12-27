@@ -678,6 +678,7 @@ STAMPED = {
         1,
     ),
     "without a FROM": ("SELECT CURRENT_TIMESTAMP() AS at", 1),
+    "two without a FROM": ("SELECT CURRENT_TIMESTAMP() AS a, GETDATE() AS b", 1),
 }
 
 

@@ -943,7 +943,8 @@ an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias
 
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A query may give such a column as an output, by
-its name or a `*`. The one condition sverify reads on it is `IS NOT NULL`. A query that
+its name or a `*`. List it by Snowflake's type name, `{"v": "VARIANT"}`, or in an Ibis
+schema as `binary`, since `verify` refuses an Ibis `json` column. The one condition sverify reads on it is `IS NOT NULL`. A query that
 uses its value is refused, and the message names the column. The report names the versions and parameters the reading
 assumes.
 

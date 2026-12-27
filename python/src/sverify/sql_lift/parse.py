@@ -568,9 +568,12 @@ def _join_context(s: Surface, tree: sge.Expr) -> None:
             )
         source = sge.Table(this=context.copy())
         source.meta[INPUT] = True
-        if select.args.get("from_") is None:
+        from_ = select.args.get("from_")
+        if from_ is None:
             select.set("from_", sge.From(this=source))
-        elif not any(j.this.name == context.name for j in select.args.get("joins") or []):
+        elif not any(
+            j.this.name == context.name for j in [from_, *(select.args.get("joins") or [])]
+        ):
             select.append("joins", sge.Join(this=source, kind="CROSS"))
         sub.replace(sge.column(_normalized(col), table=context.copy()))
 
