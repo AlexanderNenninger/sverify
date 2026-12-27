@@ -4,4 +4,4 @@ Some proofs assume that a `SUM` fits its type or that a double stays finite. `Re
 
 A test beside a double that may overflow stays skippable where it reads neither the double nor rows the double picks, such as a key of a grouped sum. Beside a `SUM` of integers or decimals, every test on the model's rows runs ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)). `Postcondition.without_assumed` says which conditions hold whatever happens at the report's assumed issues.
 
-This takes tests out of the selector: on the [measured projects](dbt-measurements.md) 11 of 177, and on jaffle_shop as published all 5. An `accepted_range` test on the columns a model reads, and for a `SUM` a cap on the rows too, make its tests skippable again.
+This takes tests out of the selector: on the [measured projects](dbt-measurements.md) 6 of 177, and none on jaffle_shop. An `accepted_range` test on the columns a model reads, and for a `SUM` a cap on the rows too, make its tests skippable again.
