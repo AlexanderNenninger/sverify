@@ -839,15 +839,17 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- judged with everywhere, and the marks of the two roots, as each engine that reads them keeps
     -- them (#5230, #6141).
     let engines := claims.map fun (e, c) => (e, speaksFor own loadedRows (some e), c.marks.isSome)
+    let planSchemas := (R.transform.map Write.planSchemas).getD { lookup := fun _ _ => .null }
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot
+            Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+              R.caps p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+            R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

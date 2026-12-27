@@ -124,7 +124,6 @@ from sverify.conditions import (
     expand_keys,
     freeze,
     is_identity,
-    q,
     range_conditions,
     resolve,
 )
@@ -194,6 +193,7 @@ from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
 from sverify.report import VerificationError as _VerificationError
+from sverify.sql_lift.surface import keyed_table
 
 # The public types this module uses, under private names at run time and bare
 # in annotations, so that it re-exports none of them (#2622): import them from
@@ -1956,7 +1956,8 @@ def _prove_once(
 
     def table_ref(name: str, cond: Condition) -> Transform:
         if isinstance(transform, str) and isinstance(cond, str):
-            return f"SELECT * FROM {q(name)}"
+            # The key may be a path of names, such as `shop.orders` (#6389).
+            return f"SELECT * FROM {keyed_table(name, SQL_DIALECT).sql(SQL_DIALECT)}"
         return unbound[name]
 
     def output(cond: Condition) -> Transform:
