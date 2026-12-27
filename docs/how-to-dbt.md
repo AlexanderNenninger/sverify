@@ -97,9 +97,9 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `SUM` of numbers with a scale or of doubles, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`;
 - text functions such as `UPPER`, `TRIM`, `CONCAT` and `MD5`, and `LIKE` (`||` is read);
-- date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and the clock, such as `CURRENT_TIMESTAMP` and `CURRENT_DATE`;
+- date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
-- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ`;
+- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may be passed on, but not compared or cast;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
@@ -107,7 +107,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 ### Why a test can stay unproved
 
-- **A column in the source.** If a table has a `FLOAT` column, or one of a type sverify doesn't read, such as `VARIANT` or `TIME`, most tests stay unproved on a model that filters, joins or groups the table's rows, even where the model doesn't use the column. The report says that Snowflake's profile leaves `zero_sign` open ([#6403](https://github.com/AlexanderNenninger/sverify/issues/6403)). A staging model that only selects the other columns is proved as usual, and models that read it instead of the source aren't affected.
+- **A column in the source.** If a table has a `FLOAT` column, or one of a type sverify doesn't read, such as `VARIANT` or `TIME`, most tests stay unproved on a model that filters, joins or groups the table's rows, even where the model doesn't use the column. The report says that Snowflake's profile leaves `zero_sign` open ([#6403](https://github.com/AlexanderNenninger/sverify/issues/6403)). A staging model that only selects the other columns is proved as usual, and models that read it instead of the source aren't affected. The same goes for a model that reads `CURRENT_DATE`, and for one that adds a load stamp and also filters, joins or groups. The stamp's column does the same to later models that read it. To avoid that, add the stamp in a last model that only selects.
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 
