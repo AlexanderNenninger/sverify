@@ -16,6 +16,9 @@ import collections
 import json
 import subprocess
 
+import ibis
+import pytest
+
 from sverify._checker import checker_path
 from sverify._unsupported import UnsupportedError
 from sverify.engine import written_plan
@@ -180,3 +183,142 @@ def test_every_option_value_is_refused_or_written_back():
                 ]
     assert accepted
     assert not wrong, "\n".join(wrong)
+
+
+T = ibis.table({"k": "int64", "t": "int64", "v": "int64"}, name="t")
+
+
+def window_plan(expr: ibis.Value | None = None) -> dict:
+    """A window over `t`: by default a sum of the row and the two before it."""
+    if expr is None:
+        expr = T.v.sum().over(group_by=T.k, order_by=T.t, rows=(-2, 0))
+    return json.loads(json.dumps(to_substrait(T.mutate(w=expr))))
+
+
+def only(plan: dict, key: str) -> dict:
+    """The plan's one message under `key`."""
+    [found] = [node[key] for node in walk(plan["relations"]) if key in node]
+    return found
+
+
+def refusal(plan: dict) -> str:
+    with pytest.raises(UnsupportedError) as refused:
+        written_plan(json.dumps(plan))
+    return str(refused.value)
+
+
+TWO = {"literal": {"i64": "2"}}
+SCALE = {"@type": "type.googleapis.com/acme.Scale"}
+
+
+@pytest.mark.parametrize("bound", ["preceding", "following"])
+@pytest.mark.parametrize("fields", [{"offsetExpr": TWO}, {"offset": "1", "offsetExpr": TWO}])
+def test_a_frame_bounds_offset_expression_is_refused(bound, fields):
+    """#6406: it was read as an offset of 0, so a wide frame was proved to be a narrow one."""
+    plan = window_plan()
+    only(plan, "windowFunction")["lowerBound"] = {bound: fields}
+    assert "a frame bound: the field 'offsetExpr' is not supported" in refusal(plan)
+
+
+@pytest.mark.parametrize("bound", ["currentRow", "unbounded"])
+def test_a_bound_without_an_offset_takes_no_field(bound):
+    plan = window_plan()
+    only(plan, "windowFunction")["lowerBound"] = {bound: {"offset": "2"}}
+    assert "a frame bound: the field 'offset' is not supported" in refusal(plan)
+
+
+def test_a_frame_bound_of_two_kinds_is_refused():
+    plan = window_plan()
+    only(plan, "windowFunction")["lowerBound"] = {"preceding": {"offset": "2"}, "currentRow": {}}
+    assert "a frame bound: the field 'preceding' is not supported" in refusal(plan)
+
+
+def test_a_bound_without_an_offset_is_zero_rows_away():
+    """Protobuf's JSON leaves out a zero."""
+    here, zero = window_plan(), window_plan()
+    only(here, "windowFunction")["lowerBound"] = {"currentRow": {}}
+    only(zero, "windowFunction")["lowerBound"] = {"preceding": {}}
+    assert written_plan(json.dumps(here)) == written_plan(json.dumps(zero))
+
+
+#: One message of each kind that the parser reads whole, and what the refusal calls it.
+WHOLE = {
+    "windowFunction": "a window function",
+    "sorts": "a sort field",
+    "project": "a relation 'project'",
+    "read": "a relation 'read'",
+}
+
+
+@pytest.mark.parametrize("message", WHOLE)
+def test_an_unknown_field_is_refused(message):
+    """A field of a later Substrait is one that the parser doesn't read (#6406)."""
+    plan = window_plan()
+    node = next(n[message] for n in walk(plan["relations"]) if message in n)
+    (node[0] if isinstance(node, list) else node)["laterField"] = 1
+    assert f"{WHOLE[message]}: the field 'laterField' is not supported" in refusal(plan)
+
+
+def test_a_sort_by_a_comparison_function_is_refused():
+    plan = json.loads(json.dumps(to_substrait(T.order_by(T.k))))
+    [key] = only(plan, "sort")["sorts"]
+    del key["direction"]
+    key["comparisonFunctionReference"] = 7
+    assert "a sort field: the field 'comparisonFunctionReference'" in refusal(plan)
+
+
+@pytest.mark.parametrize("call", ["windowFunction", "measure"])
+def test_a_phase_with_an_intermediate_state_is_refused(call):
+    summed = json.loads(json.dumps(to_substrait(T.group_by("k").agg(s=T.v.sum()))))
+    plan = window_plan() if call == "windowFunction" else summed
+    f = next(f for _, f in calls(plan)) if call == "windowFunction" else only(plan, "measures")[0]
+    f = f.get("measure", f)
+    before = written_plan(json.dumps(plan))
+    for whole in ("AGGREGATION_PHASE_INITIAL_TO_RESULT", "AGGREGATION_PHASE_UNSPECIFIED"):
+        f["phase"] = whole
+        assert written_plan(json.dumps(plan)) == before
+    f["phase"] = "AGGREGATION_PHASE_INITIAL_TO_INTERMEDIATE"
+    assert "unsupported aggregation phase" in refusal(plan)
+
+
+def test_a_window_argument_that_is_no_value_is_refused():
+    plan = window_plan()
+    only(plan, "windowFunction")["arguments"].insert(0, {"enum": "SAMPLE"})
+    assert "takes values only" in refusal(plan)
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        ibis.row_number().over(order_by=T.t),
+        T.v.lag().over(order_by=T.t),
+        T.v.first().over(order_by=T.t),
+        T.v.sum().over(order_by=T.t),
+    ],
+    ids=["row_number", "lag", "first", "sum"],
+)
+def test_a_window_functions_unknown_option_is_refused(expr):
+    plan = window_plan(expr)
+    only(plan, "windowFunction")["options"] = [{"name": "later_option", "preference": ["YES"]}]
+    assert "later_option" in refusal(plan)
+
+
+def test_a_consistent_partition_window_is_refused():
+    plan = window_plan()
+    root = plan["relations"][0]["root"]
+    root["input"] = {"consistentPartitionWindow": {"input": root["input"], "windowFunctions": []}}
+    assert "unsupported relation" in refusal(plan)
+
+
+@pytest.mark.parametrize("place", ["relation", "common", "plan"])
+def test_an_enhancement_is_refused_and_a_hint_is_not(place):
+    """An enhancement changes what the plan means; an optimization doesn't."""
+    plan = window_plan()
+    before = written_plan(json.dumps(plan))
+    relation = next(n["project"] for n in walk(plan["relations"]) if "project" in n)
+    at = {"relation": relation, "common": relation.setdefault("common", {}), "plan": plan}[place]
+    key = "advancedExtensions" if place == "plan" else "advancedExtension"
+    at[key] = {"optimization": [SCALE]}
+    assert written_plan(json.dumps(plan)) == before
+    at[key] = {"enhancement": SCALE}
+    assert "the field 'enhancement' is not supported" in refusal(plan)
