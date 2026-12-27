@@ -236,7 +236,7 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_BIGINT = classmethod(_whole)
 
     @classmethod
-    def _from_sqlglot_CHAR(cls, length: Any = None, nullable: bool | None = None) -> dt.String:
+    def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
         """`CHAR` without a length is `CHAR(1)`, and `VARCHAR` without one is any text."""
         if length is None:
             return dt.String(length=1, nullable=nullable)
