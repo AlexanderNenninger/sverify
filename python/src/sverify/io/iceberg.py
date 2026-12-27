@@ -88,6 +88,7 @@ except ImportError as e:
 
 from sverify import _quarantine
 from sverify._duration import Duration, duration
+from sverify._lineage import same_table
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
@@ -109,7 +110,6 @@ from sverify.io._common import (
     filter_rows,
     last_record,
     q,
-    same_table,
 )
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import ROWS_CHANGED, SinkChange, _TableSink
@@ -1742,10 +1742,6 @@ class IcebergSink(_TableSink[Table]):
             return None
         return self.source().stored()
 
-    def _version(self) -> int | None:
-        t = self._open()
-        return None if t is None else _version(t.current_snapshot())
-
     def _open(self) -> Table | None:
         if not self.catalog.table_exists(self.identifier):
             return None
@@ -1790,6 +1786,20 @@ class IcebergSink(_TableSink[Table]):
         if text is None:
             return None
         return table.scan().to_arrow(), _quarantine.read_record(json.loads(text))
+
+    def _version_of(self, table: Table) -> int:
+        return _version(table.current_snapshot())
+
+    def _since(self, reader: IcebergSource, latest: int, own: str | int) -> tuple[int | None, bool]:
+        t, changed = reader.table(), False
+        for s in _ancestry(t, _at(t, latest)):
+            m = s.summary
+            if own == _version(s) or (m is not None and own == m.get(COMMIT)):
+                return _version(s), changed
+            # A replacement's emptying snapshot names its plan alone (`_emptied`).
+            sverify = m is not None and (m.get(APP) or m.get(PLAN)) is not None
+            changed |= not sverify and (m is None or not _rewrites(m))
+        return (0, changed) if own == 0 else (None, True)
 
     def _epoch_of(self, table: Table) -> int | None:
         """The epoch of the last snapshot this sink's `app_id` wrote."""

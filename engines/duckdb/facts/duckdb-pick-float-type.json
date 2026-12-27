@@ -32,7 +32,7 @@
     "Arithmetic on the result runs in single precision: `any_value(f) * any_value(g)` is a FLOAT and differs from the product of the two values as DOUBLEs."
   ],
   "reference": [
-    "The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (`AggFn.returnsArg`, `BinFn.returnsOperand`, `Expr.bits` in `Parse.lean`) and refuses arithmetic on them until `fp32` is modelled (duckdb-R12)."
+    "The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (`AggFn.selects`, `BinFn.returnsOperand`, `Expr.bits` in `Parse.lean`) and refuses arithmetic on them until `fp32` is modelled (duckdb-R12)."
   ],
   "status": "fixed",
   "evidence": "probe",
