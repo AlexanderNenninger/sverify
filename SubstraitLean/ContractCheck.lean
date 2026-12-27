@@ -1577,9 +1577,9 @@ def foreignKeysOf : ForeignKeys :=
 
 /-- The semantics a request may name whose verdict a native run realizes: SQL lifted
 with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
-An engine's profile states it (`EngineProfile.ownVerdict`), and a `#guard` over the built-in
-engines (`SubstraitCheck.lean`) holds this list to that: `Request.underReference` is a function of the
-request alone, so it reads the list here until the checker loads its engines' manifests (#5012). -/
+An engine's profile states it (`EngineProfile.ownVerdict`), and `#check_engine_profiles` holds this list
+to every entry. It is a list and not read from the entries, since this file and the proofs above it import no
+engine. A manifest from outside can't state it. -/
 def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
 
 /-- Is the request's plan read under the reference, with its run the portable route? It

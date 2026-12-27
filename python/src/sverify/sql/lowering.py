@@ -32,10 +32,8 @@ def _export() -> Mapping[str, Json]:
 
 def table(engine: str) -> Mapping[str, Json]:
     """An engine's templates by function (`"fdiv"`, `"fmath:sqrt"`,
-    `"fit:silent:64"`, `"bit:bitwise_shift_left"`), by the export's key:
-    DuckDB's at its `error_on_division_by_zero` setting (`"on"`,
-    `sverify_duckdb.dialect`), `"polars"`'s (`sverify_polars.lowering`) or
-    `"spark"`'s."""
+    `"fit:silent:64"`, `"bit:bitwise_shift_left"`), under the settings its
+    profile states (DuckDB's `error_on_division_by_zero` on, #241)."""
     return _templates(engine, tables_at())
 
 

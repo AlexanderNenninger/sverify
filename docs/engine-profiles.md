@@ -158,7 +158,7 @@ The search tests each candidate on sample arguments under both profiles. A
 tactic proves the first candidate that passes for all arguments, and the
 search adds it as a declaration, so the kernel checks it. A construct with
 no entry shows as `missing` in the coverage report
-(`substrait-check --lowering-coverage`), recorded in the golden test
+(`substrait-check --lowering-coverage-duckdb`), recorded in the golden test
 `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It
