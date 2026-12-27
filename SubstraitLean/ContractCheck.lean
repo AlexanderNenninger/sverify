@@ -538,10 +538,12 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
 /-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
 (`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so
 the writers' guards read a column where they would copy a call, where that parses back as
-itself; decimal arithmetic stays as the parser read it (#27). -/
+itself; decimal arithmetic stays as the parser read it (#27). A plan with a call that
+has to say its width (`Write.wideArgs`) keeps its arguments where they stand: it was written so
+before the text could say it, and a stored table's record holds that text (#5552). -/
 def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
   let bound := plan.filled (plan.boundRoot plan.catalog)
-  if plan.root.decimalOps || !Write.roundtrips bound then
+  if plan.root.decimalOps || !Write.roundtrips bound (statesWidths := false) then
     let own := plan.filled plan.root
     -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
     -- doesn't parse back either (`max` of a `NULL`).

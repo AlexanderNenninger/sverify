@@ -9,11 +9,13 @@ change in any release.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import ctypes
 import functools
 import json
 import math
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -351,7 +353,10 @@ class _Checker:
         # What became of `manifests`, and of the files that ended a process.
         self.loaded: dict[str, Answer] = {}
         self.fatal: dict[tuple[_Build, Handed], Answer] = {}
-        self.busy = threading.Event()
+        self.running = False  # a request
+        # Wakes the watchdog. Not an `Event`: a Ctrl-C can leave its lock held
+        # (`_threads`), and the clean-up would wait for it (#6184).
+        self.wake: queue.SimpleQueue[None] = queue.SimpleQueue()
         # Held over a memory sample and its kill, and to end a request: a
         # sample then never outlives the request it was taken in.
         self.sample = threading.Lock()
@@ -438,11 +443,13 @@ class _Checker:
         data = stdin.encode()
         cap = self.cap = memory_cap_mb()
         if cap > 0 and _RSS is not None and self.watchdog is None:
-            self.watchdog = threading.Thread(target=self._watch, daemon=True)
-            self.watchdog.start()
+            watchdog = threading.Thread(target=self._watch, daemon=True)
+            watchdog.start()
+            self.watchdog = watchdog
         self.over = None
         try:
-            self.busy.set()
+            self.running = True
+            self.wake.put(None)
             try:
                 self.proc.stdin.write(f"{flag} {len(data)}\n".encode() + data)
                 self.proc.stdin.flush()
@@ -474,22 +481,23 @@ class _Checker:
     def _done(self) -> None:
         """The request is over: the watchdog acts on it no more."""
         with self.sample:
-            self.busy.clear()
+            self.running = False
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
         assert _RSS is not None
         while True:
-            self.busy.wait()
-            time.sleep(0.1)
-            with self.sample:
-                proc, cap = self.proc, self.cap << 20
-                if not self.busy.is_set() or proc is None or cap <= 0:
-                    continue
-                rss = _RSS(proc.pid)
-                if rss is not None and rss > cap:
-                    self.over = rss
-                    proc.kill()
+            self.wake.get()
+            while self.running:
+                time.sleep(0.1)
+                with self.sample:
+                    proc, cap = self.proc, self.cap << 20
+                    if not self.running or proc is None or cap <= 0:
+                        continue
+                    rss = _RSS(proc.pid)
+                    if rss is not None and rss > cap:
+                        self.over = rss
+                        proc.kill()
 
     def close(self) -> None:
         if self.proc is not None:
@@ -499,7 +507,8 @@ class _Checker:
             # (ResourceWarning: unclosed file).
             for pipe in (self.proc.stdin, self.proc.stdout):
                 if pipe is not None:
-                    pipe.close()
+                    with contextlib.suppress(OSError):  # unsent bytes of a stopped request
+                        pipe.close()
             self.proc = None
 
     def forget(self) -> None:
