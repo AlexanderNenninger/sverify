@@ -98,7 +98,7 @@ structure Loaded where
 
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
-  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view)⟩)
+  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view), m.engineClaims⟩)
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
@@ -292,13 +292,13 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     (asEngine name m).print.compress).getD ""
   let own := ms.map (·.header.engine)
   let load (ts : List String) : List (Option String × Bool) × List String × List String :=
-    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["on"]))
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["floor"]))
     (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
   load [text "mydb", "{", text "duckdb", text "other"] ==
       ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
         ["mydb", "other"], []) &&
     load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"]) &&
-    ["on", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
+    ["floor", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
       (fun n => (load [text n]).1 == [(some n, false)]) &&
     (load [text "my_db2"]).2.1 == ["my_db2"]
 
@@ -313,15 +313,27 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
   proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
     !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
 
+-- What an engine's verdict reads beside its rows is the same from its entry and from its manifest, with a
+-- decision and without one (ruling 584). A capped manifest names no theorem, and one without a lowering no
+-- guard-free one.
+#guard ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
+  let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
+  let bare : Manifest := { kept with lowering := m.lowering.map ({ · with decisions := [] }) }
+  kept.capped.engineClaims == e.engineClaims && bare.capped.engineClaims == e.engineClaims &&
+    m.capped.engineClaims == { e.engineClaims with guardFree := none, marks := none } &&
+    ({ m with lowering := none } : Manifest).engineClaims.guardFree.isNone
+#guard builtinEntries.map (fun e => let c := e.engineClaims; (c.guardFree, c.marks, c.exceptions.map (·.1))) ==
+  [(none, some "Rel.duckdb_marks_written", []),
+   (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
+
 -- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
 -- its theorems is not capped for it.
 #guard floatBoundsAxioms.all ((trustedAxioms.map toString).contains ·)
 
--- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
+-- `--lowering-table` prints a loaded engine's templates as it prints a compiled one's.
 #guard letI := Boxes.Ambient.none
-  let table (e : String) : Option Lean.Json :=
-    ((builtinManifests aBuild).find? (·.header.engine == e)).bind (·.lowering.map (·.tableJson))
-  table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
+  (builtinManifests aBuild).map (·.lowering.map (·.tableJson)) ==
+    builtinEntries.map (·.lowered.map (LoweringExport.tableJson ·.lowering))
 
 -- For every function a lowering lists, the printed lowering tells the per-plan answers what the compiled one
 -- tells them, also after the manifest is read back (#5020). No scale past 38 is stated.

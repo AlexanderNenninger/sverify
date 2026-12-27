@@ -94,7 +94,7 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.UnFn.decimal a0 a1 => some (Substrait.snowflakeOn.decimal a0 a1)
     | Substrait.UnFn.dkind a0 a1 => some (Substrait.snowflakeOn.dkind a0 a1)
     | Substrait.UnFn.dround _ => none
-    | Substrait.UnFn.dtrunc a0 => some (Substrait.snowflakeOn.dtrunc a0)
+    | Substrait.UnFn.dtrunc _ => none
     | Substrait.UnFn.ftod _ _ => none
     | Substrait.UnFn.dtof a0 => some (Substrait.snowflakeOn.dtof a0)
     | Substrait.UnFn.structField a0 => some (Substrait.snowflakeOn.structField a0)
@@ -226,7 +226,7 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("UnFn.decimal", "native", 0),
   ("UnFn.dkind", "native", 0),
   ("UnFn.dround", "refused", 0),
-  ("UnFn.dtrunc", "native", 0),
+  ("UnFn.dtrunc", "refused", 0),
   ("UnFn.ftod", "refused", 0),
   ("UnFn.dtof", "native", 0),
   ("UnFn.structField", "native", 0),

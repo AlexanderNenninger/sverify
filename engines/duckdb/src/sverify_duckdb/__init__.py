@@ -410,7 +410,7 @@ PLUGIN = EnginePlugin(
     engine="duckdb",
     title="DuckDB",
     profile=Profile(
-        translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
+        translation="sverify's DuckDB lowering and SQL writer",
         refuse_plan=_refuse_round_digits,
     ),
     dialect=_dialect,
