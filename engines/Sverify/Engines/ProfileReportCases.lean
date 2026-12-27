@@ -36,12 +36,12 @@ def Rel.distinctFree : Rel → Bool
   | .aggregate r _ _ | .unnest r _ => r.distinctFree
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.distinctFree && b.distinctFree
 
-/-- `Rel.nullRow`'s row is its result where `b` has one in some order. -/
-theorem Rel.nullRow_orderAllowed {cat : Catalog} {b : Rel} {y : Relation}
+/-- `Rel.padRow`'s row is its result where `b` has one in some order. -/
+theorem Rel.padRow_orderAllowed {cat : Catalog} {b : Rel} {y : Relation}
     (h : b.OrderAllowed cat y) :
-    (b.nullRow cat).OrderAllowed cat [List.replicate (b.arity cat) .null] :=
+    (b.padRow cat).OrderAllowed cat [List.replicate (b.arity cat) .null] :=
   ⟨_, ⟨[[.int 0]], y, .refl _, h, .refl _⟩, by
-    rw [List.flatMap_singleton]; exact (Rel.nullRow_cols (b.arity cat) y).symm⟩
+    rw [List.flatMap_singleton]; exact (Rel.padRow_cols (b.arity cat) y).symm⟩
 
 /-- **Every order's rows are rows of an order of the loose plan** (`Rel.mem_loose`,
 on every order). -/
@@ -99,7 +99,7 @@ theorem Rel.orderAllowed_loose_sub {cat : Catalog} :
     simp only [Rel.looseSub, Rel.distinctFree, Bool.and_eq_true] at hs hd
     obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_sub (r := a) hs.1 hd.1 hx
     obtain ⟨y', hy', hys⟩ := orderAllowed_loose_sub (r := b) hs.2 hd.2 hy
-    refine ⟨_, ⟨x', _, hx', ⟨y', _, hy', Rel.nullRow_orderAllowed hy, .refl _⟩, .refl _⟩,
+    refine ⟨_, ⟨x', _, hx', ⟨y', _, hy', Rel.padRow_orderAllowed hy, .refl _⟩, .refl _⟩,
       fun row h => ?_⟩
     obtain ⟨xr, hxr, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp h)
     rcases mem_leftJoinRow.mp h with ⟨yr, hyr, -, rfl⟩ | ⟨-, rfl⟩

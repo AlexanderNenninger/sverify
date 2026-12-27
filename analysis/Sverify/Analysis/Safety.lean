@@ -1981,23 +1981,23 @@ theorem Expr.mayIssues_sound {env : List AVal} {fs : List Fact} {ks : Assumption
 to `b` on `FALSE`, without its own column. The row has a column of its own, as
 Polars holds no row without columns, and the assumed check runs this plan on
 the engine (`Rel.assumedSites`). -/
-def Rel.nullRow (cat : Catalog) (b : Rel) : Rel :=
+def Rel.padRow (cat : Catalog) (b : Rel) : Rel :=
   .emit (.join (.values 1 [[.int 0]]) b .left (.lit (.bool false)))
     ((List.range (b.arity cat)).map (· + 1))
 
 omit [Boxes.Ambient] in
-@[simp] theorem Rel.nullRow_arity (cat : Catalog) (b : Rel) :
-    (b.nullRow cat).arity cat = b.arity cat := by simp [nullRow, arity]
+@[simp] theorem Rel.padRow_arity (cat : Catalog) (b : Rel) :
+    (b.padRow cat).arity cat = b.arity cat := by simp [padRow, arity]
 
 omit [Boxes.Ambient] in
-theorem Rel.nullRow_wf {cat : Catalog} {b : Rel} (h : b.WF cat) : (b.nullRow cat).WF cat := by
+theorem Rel.padRow_wf {cat : Catalog} {b : Rel} (h : b.WF cat) : (b.padRow cat).WF cat := by
   refine ⟨⟨fun _ hr => by rw [List.mem_singleton.mp hr]; rfl, h, trivial⟩, fun i hi => ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
   have := List.mem_range.mp hj
   simp only [arity]; omega
 
-/-- The columns of `Rel.nullRow`, read off the padded row. -/
-theorem Rel.nullRow_cols (n : Nat) (ys : Relation) :
+/-- The columns of `Rel.padRow`, read off the padded row. -/
+theorem Rel.padRow_cols (n : Nat) (ys : Relation) :
     (leftJoinRow (.lit (.bool false)) n ys [.int 0]).map
         (fun row => ((List.range n).map (· + 1)).map (row.getD · .null)) =
       [List.replicate n .null] := by
@@ -2011,9 +2011,9 @@ theorem Rel.nullRow_cols (n : Nat) (ys : Relation) :
   obtain ⟨i, hi, rfl⟩ := hv
   simp [List.getD_eq_getElem?_getD, hi]
 
-@[simp] theorem Rel.nullRow_eval (cat : Catalog) (b : Rel) :
-    (b.nullRow cat).eval cat = [List.replicate (b.arity cat) .null] := by
-  simp only [nullRow, eval, List.flatMap_singleton]; exact Rel.nullRow_cols _ _
+@[simp] theorem Rel.padRow_eval (cat : Catalog) (b : Rel) :
+    (b.padRow cat).eval cat = [List.replicate (b.arity cat) .null] := by
+  simp only [padRow, eval, List.flatMap_singleton]; exact Rel.padRow_cols _ _
 
 /-- The plan with the filters an optimizer may merge into or push past
 removed (the reference does not fix where a filter runs): filters go, inner
@@ -2025,7 +2025,7 @@ but only to rows with the same grouping values).
 A left join's condition does not guard what runs above it (D81): an engine
 may evaluate a filter above the join on pairs the condition rejects. So the
 loose left join is every loose left row beside every loose right row and
-beside one row of NULLs (`Rel.nullRow`, which `leftJoinRight` reads as
+beside one row of NULLs (`Rel.padRow`, which `leftJoinRight` reads as
 nullable). It keeps no fact of the condition, and holds every row the join
 returns whatever its sides' filters (`Rel.mem_loose`). The left side stands in
 it once: a form that repeats it doubles with every join (#6378). -/
@@ -2037,7 +2037,7 @@ def Rel.loose (cat : Catalog) : Rel → Rel
   | .emit r m => .emit (r.loose cat) m
   | .cross a b => .cross (a.loose cat) (b.loose cat)
   | .join a b .inner _ => .cross (a.loose cat) (b.loose cat)
-  | .join a b .left _ => .cross (a.loose cat) (.unionAll (b.loose cat) (b.nullRow cat))
+  | .join a b .left _ => .cross (a.loose cat) (.unionAll (b.loose cat) (b.padRow cat))
   | .fetch r off cnt => .fetch r off cnt
   | .unionAll a b => .unionAll (a.loose cat) (b.loose cat)
   | .window r part sort fns => .window r part sort fns
@@ -2073,7 +2073,7 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → (r.loose cat)
   | .join a b .left _, h =>
     have ha := loose_wf (r := a) h.1
     have hb := loose_wf (r := b) h.2.1
-    ⟨ha, hb, nullRow_wf h.2.1, by rw [loose_arity, nullRow_arity]⟩
+    ⟨ha, hb, padRow_wf h.2.1, by rw [loose_arity, padRow_arity]⟩
   | .unionAll a b, h =>
     ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1, by rw [loose_arity, loose_arity]; exact h.2.2⟩
   | .semi a _ _ _, h => loose_wf (r := a) h.1

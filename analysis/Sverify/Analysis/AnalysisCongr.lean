@@ -308,7 +308,7 @@ theorem Rel.loose_congr (h : ∀ t, (c t).arity = (cat t).arity) :
   | .filter r _ | .orderBy r _ | .distinct r | .semi r _ _ _ | .project r _ | .emit r _
   | .unnest r _ => by simp only [loose, loose_congr h r]
   | .cross a b | .unionAll a b | .join a b .inner _ | .join a b .left _ => by
-      simp only [loose, nullRow, arity_congr h, loose_congr h a, loose_congr h b]
+      simp only [loose, padRow, arity_congr h, loose_congr h a, loose_congr h b]
 
 theorem Rel.mayIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) :

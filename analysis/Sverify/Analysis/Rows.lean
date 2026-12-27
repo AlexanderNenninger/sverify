@@ -231,7 +231,7 @@ theorem Rel.capReads_loose (caps : String → Option Nat) :
   | .cross a b | .unionAll a b | .join a b .inner _ => by
     simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
   | .join a b .left _ => by
-    simp only [capReads, loose, nullRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
+    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
   | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
 
 theorem Rel.capReads_eval_ite (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
@@ -1100,7 +1100,7 @@ theorem Rel.cutSums_loose (cat : Catalog) :
   | .cross a b | .unionAll a b | .join a b .inner _ => by
     simp only [cutSums, loose, cutSums_loose cat a, cutSums_loose cat b]
   | .join a b .left _ => by
-    simp only [cutSums, loose, nullRow, cutSums_arity, cutSums_loose cat a, cutSums_loose cat b]
+    simp only [cutSums, loose, padRow, cutSums_arity, cutSums_loose cat a, cutSums_loose cat b]
 
 /-- A row of `GROUP BY gs`: a group's key, then its measures. -/
 theorem exists_group_of_mem {gs : List Expr} {ms : List Measure} {rows : Relation} {row : Row}

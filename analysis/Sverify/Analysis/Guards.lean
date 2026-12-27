@@ -243,7 +243,7 @@ theorem Rel.mem_loose {cat : Catalog} :
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, List.mem_flatMap] at h
     obtain ⟨x, hx, h⟩ := h
-    simp only [loose, eval, List.mem_append, mem_crossRows, nullRow_eval, List.mem_singleton]
+    simp only [loose, eval, List.mem_append, mem_crossRows, padRow_eval, List.mem_singleton]
     rcases mem_leftJoinRow.mp h with ⟨y, hy, -, rfl⟩ | ⟨-, rfl⟩
     · exact ⟨x, mem_loose hs.1 x hx, y, .inl (mem_loose hs.2 y hy), rfl⟩
     · exact ⟨x, mem_loose hs.1 x hx, _, .inr rfl, rfl⟩

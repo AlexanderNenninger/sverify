@@ -152,12 +152,12 @@ def Rel.looseSubI : Rel → Bool
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.looseSubI && b.looseSubI
   | .unnest _ _ | .distinct _ => false
 
-/-- A table allows `Rel.nullRow`'s row where it allows some result of `b`. -/
-theorem Rel.nullRow_allowedI {t : ProfileTable} {cat : Catalog} {b : Rel} {y : Relation}
+/-- A table allows `Rel.padRow`'s row where it allows some result of `b`. -/
+theorem Rel.padRow_allowedI {t : ProfileTable} {cat : Catalog} {b : Rel} {y : Relation}
     (h : b.AllowedI t Impl.lean cat y) :
-    (b.nullRow cat).AllowedI t Impl.lean cat [List.replicate (b.arity cat) .null] :=
+    (b.padRow cat).AllowedI t Impl.lean cat [List.replicate (b.arity cat) .null] :=
   ⟨_, ⟨[[.int 0]], y, .refl _, h, .refl _⟩, by
-    rw [List.flatMap_singleton]; exact (nullRow_cols (b.arity cat) y).symm⟩
+    rw [List.flatMap_singleton]; exact (padRow_cols (b.arity cat) y).symm⟩
 
 /-- **A result `t` allows lies in one it allows `loose`.** -/
 theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
@@ -212,7 +212,7 @@ theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
     simp only [looseSubI, Bool.and_eq_true] at hs
     obtain ⟨x', hx', hsx⟩ := sub_looseI hs.1 hx
     obtain ⟨y', hy', hsy⟩ := sub_looseI hs.2 hy
-    refine ⟨_, ⟨x', _, hx', ⟨y', _, hy', nullRow_allowedI hy, .refl _⟩, .refl _⟩, fun row hr => ?_⟩
+    refine ⟨_, ⟨x', _, hx', ⟨y', _, hy', padRow_allowedI hy, .refl _⟩, .refl _⟩, fun row hr => ?_⟩
     obtain ⟨u, hu, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp hr)
     rcases mem_leftJoinRow.mp h with ⟨z, hz, -, rfl⟩ | ⟨-, rfl⟩
     · exact mem_crossRows.mpr ⟨u, hsx u hu, z, List.mem_append_left _ (hsy z hz), rfl⟩
