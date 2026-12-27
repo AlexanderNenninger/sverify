@@ -225,8 +225,9 @@ theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.tabl
   ProfileTable.le_of_leB (by decide +kernel)
 
 /-- The session parameters Snowflake's facts hold under. The SQL sverify writes reads date and
-timestamp literals in the default input formats and quotes every identifier; every sort key states
-its NULL placement, so `DEFAULT_NULL_ORDERING` only warns. `BEHAVIOR_CHANGE_BUNDLES` is no
+timestamp literals in the default input formats and quotes every identifier. It leaves neither the
+NULL placement of a sort key nor the kind of a timestamp open, but the SQL the front-end reads may
+(`ASSUMES` of the Python package). `BEHAVIOR_CHANGE_BUNDLES` is no
 parameter: it is the list of behaviour change bundles that are on, which change what an account
 computes without a new version, and an account may have any of them off. -/
 def snowflakeSettings : List EngineSetting := [
@@ -238,8 +239,10 @@ def snowflakeSettings : List EngineSetting := [
     affects := "how the written time literals are read" },
   { name := "QUOTED_IDENTIFIERS_IGNORE_CASE", expected := [.flag false]
     affects := "the written quoted column names" },
-  { name := "DEFAULT_NULL_ORDERING", expected := [.text "last"], action := .warn
-    affects := "the NULL placement of a key that states none, which the written SQL never leaves open" },
+  { name := "DEFAULT_NULL_ORDERING", expected := [.text "last"]
+    affects := "where NULLs sort in Snowflake SQL that doesn't say" },
+  { name := "TIMESTAMP_TYPE_MAPPING", expected := [.text "timestamp_ntz"]
+    affects := "which type TIMESTAMP is in Snowflake SQL" },
   { name := "BEHAVIOR_CHANGE_BUNDLES", expected := [.text "none", .text "2026_07"], action := .warn
     affects := "what Snowflake computes, without a new version" }]
 
