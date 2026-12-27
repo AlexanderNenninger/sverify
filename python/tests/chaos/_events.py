@@ -158,6 +158,9 @@ class Timeline:
     unread: set[str] = field(default_factory=set)
     """The tables whose record names a source version that was vacuumed."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
+    read: dict[int, set[int]] = field(default_factory=dict)
+    """The `k` of the rows that each job's query source has read since it was
+    built: it holds them for all its nodes, though the query drops them."""
     last: str = "the start"
     """The last event before a refresh."""
     ends: Counter = field(default_factory=Counter)
@@ -284,13 +287,20 @@ class Timeline:
 
     # -- the jobs ------------------------------------------------------------------
 
-    def source(self) -> Any:
+    def source(self, job: int) -> Any:
         if self.source_kind == "delta":
             return DeltaSource(self.uri, name="samples")
         if self.source_kind == "iceberg":
             return IcebergSource(self.catalog(), "db.samples", name="samples")
+        read = self.read[job] = set()
+
+        def query(since: int | None) -> pa.Table:
+            new = [r for r in self.rows if since is None or r.k > since]
+            read.update(r.k for r in new)
+            return table(new)
+
         return from_query(
-            lambda since: table(r for r in self.rows if since is None or r.k > since),
+            query,
             cursor_on="k",
             name="samples",
             schema=SAMPLES,
@@ -307,7 +317,7 @@ class Timeline:
         """Job `i`'s nodes, over one source; built when it first runs, and again
         after a restart."""
         if i not in self.jobs:
-            source = self.source()
+            source = self.source(i)
             self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
         return self.jobs[i]
 
@@ -334,24 +344,25 @@ class Timeline:
         """Whether `node`'s table keeps rows that the source no longer has."""
         return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
 
-    def due(self, node: str) -> list[Sample]:
-        """The rows `node`'s table is right over: the source's now, and those
-        it was built from that the source no longer returns."""
+    def due(self, node: str, job: int) -> list[Sample]:
+        """The rows `node`'s table is right over once `job` has written it: the
+        source's now, and those the source no longer returns that the table was
+        built from or that the job has read."""
         gone = {r.k: r for r in self.expired}
-        have = self.built_from.get(node, {})
+        have = self.built_from.get(node, {}).keys() | self.read.get(job, set())
         return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
-    def want(self, node: str) -> Counter:
-        return result(node, self.due(node))
+    def want(self, node: str, job: int) -> Counter:
+        return result(node, self.due(node, job))
 
     def has_final(self) -> bool:
         """Whether a bucket of `hourly`'s table is final."""
         read = self.built_from.get("hourly", {}).values()
         return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
 
-    def reflects(self, node: str) -> None:
-        """A job has written `node`'s table, and it is right."""
-        self.built_from[node] = {r.k: r for r in self.due(node)}
+    def reflects(self, node: str, job: int) -> None:
+        """`job` has written `node`'s table, and it is right."""
+        self.built_from[node] = {r.k: r for r in self.due(node, job)}
         self.touched.discard(node)
 
     def meddle(self, node: str) -> None:
@@ -547,9 +558,9 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     for n in asked:
         if n in world.touched and modes.get(n, "skipped") == "skipped":
             continue  # nobody has written it since the other writer did
-        now, want = world.stored(n), world.want(n)
+        now, want = world.stored(n), world.want(n, event.job)
         if now == want:
-            world.reflects(n)
+            world.reflects(n, event.job)
             if modes.get(n, "skipped") != "skipped":
                 world.unread.discard(n)
             if n == "hourly" and failed is None:
@@ -626,8 +637,8 @@ def maintain(world: Timeline, event: Maintain) -> None:
                 if event.between is None:
                     raise
         now = world.stored(n)
-        if now == world.want(n):
-            world.reflects(n)
+        if now == world.want(n, event.job):
+            world.reflects(n, event.job)
         elif now != before:
             raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
 

@@ -207,3 +207,12 @@ def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuume
     world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
     assert (("vacuum", "SinkKept") in world.ends) == final
     assert world.has_final() == final
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
+    """One node's refresh reads the rows for all of the job's nodes: another
+    still gets them once the query drops them, but not after a restart."""
+    restart = [Restart()] if restarted else []
+    play_in("query", [Change("arrive", 5), Refresh(node="hourly"), *restart, Change("expire")])
