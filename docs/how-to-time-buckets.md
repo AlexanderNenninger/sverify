@@ -94,7 +94,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   keeps every bucket, and the report says why. If you add it to a node whose
   sink already keeps expired buckets, it is checked on the stored rows and on
   each batch, as over
-  [a source whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged). A node that reads the sink
+  [a source whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged).
+  A sink that can't be read back stops the restart with `SinkKept`, since
+  nothing can check its rows. A node that reads the sink
   likewise proves nothing about it from a precondition about the whole
   source.
 - After the sink has written a refresh, the node drops the final buckets

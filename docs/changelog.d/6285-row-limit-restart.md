@@ -9,9 +9,12 @@ counts its stored rows too, at the restart and with each batch, and raises
 
 The same holds for an `ensures` about the whole output that you add to a node
 whose sink keeps final time buckets. It was proved from the source alone, though
-the sink could already break it
-([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596)).
+the sink could already break it, or break it with a later batch
+([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596),
+[#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Over a sink
+of your own that can't be read back, nothing can count those buckets, so the
+restart raises `SinkKept`.
 
-A release up to 0.12.1 may have stored too many rows. The first restart after the
+A release up to 0.12.2 may have stored too many rows. The first restart after the
 upgrade then stops: `SELECT count(*)` over the sink's table shows how many it
 holds. Raise the limit, or write the node to a new sink.
