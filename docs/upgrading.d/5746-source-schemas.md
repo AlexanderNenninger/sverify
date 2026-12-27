@@ -1,0 +1,1 @@
+A `from_files` source without `schema=` now raises `ValueError` for a file whose columns differ from those of the files it read before, where it read the file under the first file's schema. A source with a float column raises for a double that the column's type can't hold, where Arrow rounded it.

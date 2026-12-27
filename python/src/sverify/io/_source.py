@@ -37,6 +37,7 @@ from sverify.incremental import (
     Snapshot,
     SourceBatch,
     _apply_change,
+    _check_fits,
     content_digest,
     snapshot_diff,
 )
@@ -408,7 +409,9 @@ class Source(Pipeable, ABC):
         if self._state is None:
             return self._st().version
         self._state.fresh = False
-        self._take(self.read(self._state.cursor))
+        # A copy: a reader that moves its cursor and then raises leaves the committed
+        # one as it was (#5748).
+        self._take(self.read(_copied(self._state.cursor)))
         return self._state.version
 
     def snapshot(self, version: int | None = None) -> Snapshot:
@@ -551,8 +554,12 @@ class Source(Pipeable, ABC):
         schema = schema or self._st().table.schema
         table = as_arrow(data)
         try:
-            return table.select(schema.names).cast(schema)
-        except (KeyError, pa.ArrowException) as e:
+            picked = table.select(schema.names)
+            fitted = picked.cast(schema)
+            for col, back, f in zip(picked.columns, fitted.columns, schema, strict=True):
+                _check_fits(col, back, f)  # Arrow rounds a double to a float without a word (#5747)
+            return fitted
+        except (KeyError, ValueError, pa.ArrowException) as e:
             raise ValueError(
                 f"{self.name}: a batch does not fit the source's schema "
                 f"({', '.join(f'{f.name}: {f.type}' for f in schema)}): {e}"
@@ -569,6 +576,7 @@ class Source(Pipeable, ABC):
         if batch is None:
             return st
         empty = st.table.schema.empty_table()
+        cursor = _copied(batch.cursor)  # the reader may go on moving its own (#5748)
         rows = self._fit(batch.table, st.table.schema)
         if batch.kind == "append":
             inserts, deletes = rows, empty
@@ -588,15 +596,15 @@ class Source(Pipeable, ABC):
             deletes = empty if batch.deletes is None else self._fit(batch.deletes, st.table.schema)
             table = self._changed(st.table, inserts, deletes)
         if not inserts.num_rows and not deletes.num_rows:
-            named = batch.cursor if st.named is UNRECORDED else st.named
-            return replace(st, cursor=batch.cursor, named=named)
+            named = cursor if st.named is UNRECORDED else st.named
+            return replace(st, cursor=cursor, named=named)
         return replace(
             st,
             version=st.version + 1,
             table=table,
-            cursor=batch.cursor,
-            named=batch.cursor,
-            log=st.log.plus(st.version + 1, _Entry(inserts, deletes, batch.kind, batch.cursor)),
+            cursor=cursor,
+            named=cursor,
+            log=st.log.plus(st.version + 1, _Entry(inserts, deletes, batch.kind, cursor)),
         )
 
     def _changed(self, table: pa.Table, inserts: pa.Table, deletes: pa.Table) -> pa.Table:
@@ -909,6 +917,14 @@ class Source(Pipeable, ABC):
         return self._fit(self.reread(st.cursor))
 
 
+def _copied(cursor: Any) -> Any:
+    """A copy of a cursor for a reader to move, or the cursor itself where it has no copy."""
+    try:
+        return copy.deepcopy(cursor)
+    except Exception:
+        return cursor
+
+
 class _Query(Source):
     _adds_only = True  # a cursor that only grows
 
@@ -1169,7 +1185,27 @@ class _Files(Source):
         schema = self._declared if self._state is None else self._state.table.schema
         if not paths and schema is not None:
             return schema.empty_table()
-        return ds.dataset(paths, format=self.format, filesystem=fs, schema=schema).to_table()
+        dataset = ds.dataset(paths, format=self.format, filesystem=fs, schema=schema)
+        if self._declared is None:
+            self._same_columns(dataset)
+        return dataset.to_table()
+
+    def _same_columns(self, dataset: Any) -> None:
+        """Refuse a file whose columns aren't those the source's schema has. Read under
+        that schema, a renamed column would be NULL and a new one dropped, without a word,
+        and a restart could take its schema from another file (#5746). Declare `schema=` to
+        read a projection of files that differ."""
+        names = set(dataset.schema.names)
+        for fragment in dataset.get_fragments():
+            have = set(fragment.physical_schema.names)
+            if have != names:
+                missing = ", ".join(sorted(names - have)) or "none"
+                extra = ", ".join(sorted(have - names)) or "none"
+                raise ValueError(
+                    f"{self.name}: {fragment.path} has other columns than the files read before "
+                    f"(missing: {missing}; new: {extra}). Give the source schema= to read the "
+                    "files under a schema of your own"
+                )
 
     def read(self, since: Any) -> Batch | None:
         fs, paths = self._files()
