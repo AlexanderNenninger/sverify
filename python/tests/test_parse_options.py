@@ -310,13 +310,15 @@ def test_a_consistent_partition_window_is_refused():
     assert "unsupported relation" in refusal(plan)
 
 
-@pytest.mark.parametrize("place", ["relation", "common", "plan"])
+@pytest.mark.parametrize("place", ["relation", "common", "plan", "table"])
 def test_an_enhancement_is_refused_and_a_hint_is_not(place):
     """An enhancement changes what the plan means; an optimization doesn't."""
     plan = window_plan()
     before = written_plan(json.dumps(plan))
     relation = next(n["project"] for n in walk(plan["relations"]) if "project" in n)
-    at = {"relation": relation, "common": relation.setdefault("common", {}), "plan": plan}[place]
+    table = next(n["namedTable"] for n in walk(plan["relations"]) if "namedTable" in n)
+    common = relation.setdefault("common", {})
+    at = {"relation": relation, "common": common, "plan": plan, "table": table}[place]
     key = "advancedExtensions" if place == "plan" else "advancedExtension"
     at[key] = {"optimization": [SCALE]}
     assert written_plan(json.dumps(plan)) == before

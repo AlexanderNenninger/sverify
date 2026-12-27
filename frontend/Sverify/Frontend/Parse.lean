@@ -183,7 +183,8 @@ def onlyHints (what : String) (j : Json) (key : String := "advancedExtension") :
 #guard !(onlyFields "x" (Json.mkObj [("a", 1), ("b", 0)]) ["a"]).isOk && !(onlyFields "x" 1 []).isOk
 
 /-- A call takes its input's rows and gives its result, in one phase. Another phase takes or gives an
-intermediate state. -/
+intermediate state. Substrait reads an unspecified phase as `INTERMEDIATE_TO_RESULT`, and sverify
+reads it as the whole aggregation, which is what producers that leave it out mean. -/
 def checkPhase (call : Json) : J Unit :=
   match field? call "phase" with
   | none | some (.str "AGGREGATION_PHASE_INITIAL_TO_RESULT")
@@ -3791,6 +3792,8 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
             time columns of one other than microseconds, are not supported"
   let base ← match ← oneof "read type" r ["namedTable", "virtualTable"] with
     | ("namedTable", t) =>
+      onlyFields "a named table" t ["names", "advancedExtension"]
+      onlyHints "a named table" t
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
       -- The parser's own entries (`isInternalKey`) are no plan's table: its
