@@ -431,7 +431,7 @@ UPPER = {
 )
 def test_an_unquoted_alias_names_its_column_in_upper_case(query: str, names: list[str]) -> None:
     lifted = lift_snowflake(query, UPPER)
-    assert list(lifted.schema.names) == names
+    assert list(lifted.schema.keys()) == names
 
 
 def test_the_written_sql_has_snowflakes_output_names() -> None:
