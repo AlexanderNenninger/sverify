@@ -60,6 +60,15 @@ LIST_QUERIES = [
     # back untyped; they take the type of what they are joined with.
     "SELECT a, list_append([CAST(NULL AS VARCHAR)], [NULL, 'mid'][2])[2] AS x FROM t",
     "SELECT a, list_prepend([NULL, 'mid'][2], [CAST(NULL AS VARCHAR)])[1] AS x FROM t",
+    "SELECT a, CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] ELSE ['mid'] END AS x FROM t",
+    "SELECT a, coalesce(CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] END, ['mid']) AS x FROM t",
+    "SELECT a, list_append([[CAST(NULL AS VARCHAR)]], ['mid']) AS x FROM t",
+    # #6391: a nested list had the type of its first element, so 1.5 came back as 2.
+    "SELECT a, [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]] AS x FROM t",
+    "SELECT a, [[[CAST(NULL AS DOUBLE)]], [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]]] AS x FROM t",
+    "SELECT a, flatten([[CAST(NULL AS DATE)], [DATE '2024-01-02']])[2] = DATE '2024-01-02' AS x"
+    " FROM t",
+    "SELECT a, [[CAST(NULL AS VARCHAR)], ['mid']] AS x FROM t",
     "SELECT a, flatten([l, [a], l]) AS f, flatten([[a]]) AS g FROM t",
     # UNNEST in FROM, joined laterally (dbt-real): the select-list UNNEST, the
     # column named as DuckDB names it.
