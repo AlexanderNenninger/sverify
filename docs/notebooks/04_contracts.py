@@ -237,7 +237,7 @@ def _(display, ibis, sv):
     con = sv.connect()  # plans run on DuckDB
     _schema = ibis.schema({"id": "int64", "customer": "string", "amount": "int64"})
     con.create("orders", _schema, [(1, "ada", 30), (2, "bob", 5), (3, "cy", None)])
-    display.table(con.rows("orders"), ["id", "customer", "amount"], title="orders")
+    display.arrow(con.get("orders"), title="orders")
     return (con,)
 
 
