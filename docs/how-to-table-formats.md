@@ -409,6 +409,6 @@ are checked on the data too, and a violation fails the audit
 Iceberg tables with equality deletes are read by DuckDB, Polars and Spark,
 from local or S3 Parquet files, when the table has no default name mapping, never had
 partition fields (in any spec), keeps the names of its nested fields and still has
-every column an equality delete is on. Otherwise the read raises and names the
+the top-level column of every equality delete that applies to one of its data files. Otherwise the read raises and names the
 condition that fails ([test_io_iceberg_s3.py](../python/tests/test_io_iceberg_s3.py)).
 What is proved is listed under [Table formats](proved-theorems.md#table-formats).

@@ -395,17 +395,32 @@ def _by_id(t: Table) -> bool:
     return _not_by_id(t) is None
 
 
-def _equality_dropped(t: Table, entries: Iterable[dict[str, Any]]) -> str | None:
-    """Why an equality delete can't be applied: it is on a column the table no longer has
-    (field id `i`), whose values no row carries now."""
-    have = set(_field_ids(t))
-    for e in entries:
-        d = e["data_file"]
-        if d["content"] == DataFileContent.EQUALITY_DELETES and (
-            gone := sorted(set(d["equality_ids"]) - have)
-        ):
-            return f"an equality delete is on a column the table dropped (field id {gone[0]})"
-    return None
+def _applies_to(delete: Mapping[str, Any], live: Mapping[str, int]) -> list[str]:
+    """The data files that an equality delete's manifest entry applies to, of `live`
+    (their sequence numbers by path): those written before it (spec, unpartitioned)."""
+    return [p for p, n in live.items() if n < delete["sequence_number"]]
+
+
+def _equality_unread(
+    t: Table, entries: Iterable[dict[str, Any]], live: Mapping[str, int]
+) -> str | None:
+    """Why an equality delete that applies to a file of `live` can't be read, or None:
+    a scan looks its keys up among the table's top-level columns."""
+    ids = {
+        i
+        for e in entries
+        if e["data_file"]["content"] == DataFileContent.EQUALITY_DELETES and _applies_to(e, live)
+        for i in e["data_file"]["equality_ids"]
+    }
+    if not (lost := ids - set(_field_ids(t))):
+        return None
+    i, names = min(lost), index_name_by_id(t.schema())
+    where = f"the nested field {names[i]}" if i in names else "a column the table dropped"
+    return f"an equality delete is on {where} (field id {i})"
+
+
+def _sequence_numbers(live: Iterable[dict[str, Any]]) -> dict[str, int]:
+    return {e["data_file"]["file_path"]: e["sequence_number"] for e in live}
 
 
 def _deleted_rows(io: FileIO, deletes: Iterable[str], files: Mapping[str, str]) -> pa.Table:
@@ -645,8 +660,8 @@ class IcebergSource(_TableSource):
     `identifier` (a new table UUID) is read in full. Equality deletes are read
     on local or S3 Parquet files, of a table that has no default name mapping and
     never had partition fields, whose nested fields keep their names, and whose
-    delete keys are all columns it still has; otherwise the read raises and says
-    which. A table
+    deletes that still apply to a file are on top-level columns it has; otherwise
+    the read raises and says which. A table
     of format version 1 is refused: its snapshots carry no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
@@ -789,7 +804,9 @@ class IcebergSource(_TableSource):
             if snap is None or not _default_reads(snap.scan):
                 why = (
                     _not_by_id(t)
-                    or _equality_dropped(t, entries)
+                    or _equality_unread(
+                        t, entries, _sequence_numbers(self._keep_entries(t, files, record=False))
+                    )
                     or "a file is not Parquet, or is in a store the engines can't read"
                 )
                 raise ValueError(
@@ -845,14 +862,14 @@ class IcebergSource(_TableSource):
         t = _as_of(t, s, self._ids.get(_version(s)))
         entries = _live_entries(t, s)
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
-        if _equality_dropped(t, entries) is not None:
-            return None
         if uris is None or (
             any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
         ):
             return None
         live = self._keep_entries(t, _data_entries(entries))
-        kept = {e["data_file"]["file_path"]: e["sequence_number"] for e in live}
+        kept = _sequence_numbers(live)
+        if _equality_unread(t, entries, kept) is not None:
+            return None
         names = {i: n for n, i in zip(_arrow_schema(t).names, _field_ids(t), strict=True)}
         deletes: list[str] = []
         equality: list[EqualityDelete] = []
@@ -865,8 +882,7 @@ class IcebergSource(_TableSource):
             if d["content"] == DataFileContent.POSITION_DELETES:
                 deletes.append(d["file_path"])
             else:
-                # Applies to the data files written before it (spec, unpartitioned).
-                before = tuple(sorted(uris[p] for p, n in kept.items() if n < e["sequence_number"]))
+                before = tuple(sorted(uris[p] for p in _applies_to(e, kept)))
                 ids = tuple(d["equality_ids"])
                 if before:
                     equality.append(
