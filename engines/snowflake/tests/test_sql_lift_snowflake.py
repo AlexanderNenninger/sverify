@@ -797,8 +797,26 @@ def test_a_run_has_no_value_for_a_stamp() -> None:
     )
     con = sv.connect()
     con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
-    with pytest.raises(Unsupported, match="a run has no value for it"):
+    with pytest.raises(UnsupportedError, match="gives column AT as an output, of type TIMESTAMP"):
         report.run(con)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, CURRENT_DATE AS a FROM t",
+        "SELECT id, a FROM (SELECT id, CURRENT_DATE AS a, CURRENT_TIMESTAMP() AS at FROM t)",
+    ],
+)
+def test_a_query_that_gives_only_the_date_runs(query: str) -> None:
+    report = sv.verify(query, tables={"t": {"id": "INT"}}, dialect="snowflake", counterexamples=0)
+    con = sv.connect()
+    con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
+    before = datetime.datetime.now(datetime.UTC).date()
+    [row] = report.run(con).to_pylist()
+    after = datetime.datetime.now(datetime.UTC).date()
+    assert row["id"] == 1 and before <= row["A"] <= after
+    assert "the last run bound today = " in report.details()
 
 
 def test_the_date_is_read_in_the_clocks_range() -> None:

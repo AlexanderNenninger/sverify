@@ -2503,6 +2503,16 @@ class Report:
         from sverify import _plugins, routes
 
         internal = self._plan("run")
+        # The plan has such a column as binary and the table has another type, which no
+        # engine is known to return unchanged (D67, ruling 635).
+        for column, t in self.output.items():
+            if (name := listed(t)) is not None:
+                why = (
+                    f"the query gives column {column} as an output, of type {name}, which sverify "
+                    "doesn't read, so it can't tell whether a run returns the values unchanged"
+                )
+                hint = "run the SQL on its own engine, or leave the column out"
+                raise UnsupportedError(f"{why}; {hint}", why=why, hint=hint, construct="COLUMN")
         # Checked once, before anything runs; the run inside the binding skips it.
         values = self._param_values(params or {}) if _BINDING.get() is not con else {}
         if self._context is not None and _BINDING.get() is not con:
@@ -2516,6 +2526,7 @@ class Report:
                     c: repr(v) if c in values else str(v)
                     for c in row.column_names
                     for v in [row[c][0].as_py()]
+                    if c in values or not isinstance(v, bytes)  # an opaque `now`
                 }
                 held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
                 con.put(_context.CONTEXT, row)
@@ -2537,16 +2548,6 @@ class Report:
                         con.drop(_context.CONTEXT)
                     else:
                         con.put(_context.CONTEXT, held)
-        # The plan has such a column as binary and the table has another type, which no
-        # engine is known to return unchanged (D67, ruling 635).
-        for column, t in self.output.items():
-            if (name := listed(t)) is not None:
-                why = (
-                    f"the query gives column {column} as an output, of type {name}, which sverify "
-                    "doesn't read, so it can't tell whether a run returns the values unchanged"
-                )
-                hint = "run the SQL on its own engine, or leave the column out"
-                raise UnsupportedError(f"{why}; {hint}", why=why, hint=hint, construct="COLUMN")
         kind: str | None = None
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):
