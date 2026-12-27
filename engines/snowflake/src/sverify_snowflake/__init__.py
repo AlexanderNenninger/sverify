@@ -129,7 +129,8 @@ def _server_version(conn: Any) -> str | None:
 
 def _restore(setting: Setting) -> str:
     v = setting.expected[0]
-    value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
+    # Snowflake writes a number and a Boolean without quotes.
+    value = f"'{v.upper()}'" if isinstance(v, str) and not v.isdigit() else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
 
 
