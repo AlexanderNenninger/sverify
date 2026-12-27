@@ -2,7 +2,7 @@
 
 Every source and sink type gets sentinel secrets: by name through the
 resolver, as `Secret` option values, and as plain values (inline options, a
-deprecated Flight token, catalog properties). Then every output is grepped
+catalog properties). Then every output is grepped
 for them: the check's text, JSON, SARIF, GitHub and JUnit formats, the
 report and its JSON, the refresh and its JSON and alert, sink contract
 records, every file the tables and catalogs left on disk, the Substrait
@@ -41,14 +41,12 @@ import pytest
 
 pytest.importorskip("deltalake")
 pytest.importorskip("pyiceberg")
-fl = pytest.importorskip("pyarrow.flight")
 
 from sverify import odcs  # noqa: E402
 from sverify import openlineage as ol  # noqa: E402
 from sverify.cli import main  # noqa: E402
 from sverify.errors import SecretError  # noqa: E402
 from sverify.io import Resolver, Secret, set_resolver  # noqa: E402
-from sverify.io.flight import FlightLog  # noqa: E402
 from sverify.openlineage import Lineage  # noqa: E402
 
 SENTINELS = {
@@ -58,8 +56,7 @@ SENTINELS = {
         "lake-id",
         "option",
         "inline",
-        "flight",
-        "flight-inline",
+        "samples",
         "api",
         "sink",
         "catalog",
@@ -82,7 +79,6 @@ from pyiceberg.catalog.sql import SqlCatalog
 from sverify.io import (
     Batch, DeltaSink, DeltaSource, Secret, Source, Storage, from_files, from_query, sink_from,
 )
-from sverify.io.flight import FlightSource
 from sverify.io.iceberg import IcebergSink, IcebergSource
 
 root = os.environ["SVLEAK_ROOT"]
@@ -98,10 +94,16 @@ catalog = SqlCatalog(
     **{"svleak.token": os.environ["SVLEAK_CATALOG"]},
 )
 ice = IcebergSource(catalog, "db.events")
-samples = FlightSource(
-    os.environ["SVLEAK_FLIGHT_AT"], "samples", credentials="flight-token",
-    schema=pa.schema([("id", pa.int64()), ("amount", pa.int64())]),
-)
+
+
+def read_samples(since):
+    assert Secret("samples-token").value() == os.environ["SAMPLES_TOKEN"]
+    return pa.table({"id": [1, 2], "amount": [5, 50]}).filter(
+        pa.compute.greater(pa.array([1, 2]), since or 0)
+    )
+
+
+samples = from_query(read_samples, cursor_on="id", name="samples", credentials="samples-token")
 
 
 def api(since):
@@ -199,7 +201,7 @@ def lake(tmp_path, monkeypatch):
         "SVLAKE_AWS_ACCESS_KEY_ID": SENTINELS["lake-id"],
         "SVLEAK_OPTION": SENTINELS["option"],
         "SVLEAK_INLINE": SENTINELS["inline"],
-        "FLIGHT_TOKEN": SENTINELS["flight"],
+        "SAMPLES_TOKEN": SENTINELS["samples"],
         "SVLEAK_API": SENTINELS["api"],
         "API": SENTINELS["api"],
         "SVLEAK_SINK": SENTINELS["sink"],
@@ -226,21 +228,6 @@ def lake(tmp_path, monkeypatch):
     cat.create_namespace("db")
     cat.create_table("db.events", schema=table.schema).append(table)
 
-    class Token(fl.ServerMiddlewareFactory):
-        def start_call(self, info, headers):
-            if f"Bearer {SENTINELS['flight']}" not in headers.get("authorization", []):
-                raise fl.FlightUnauthenticatedError("a valid bearer token is needed")
-
-    server = FlightLog(middleware={"token": Token()})
-    client = fl.connect(f"grpc://127.0.0.1:{server.port}")
-    opts = fl.FlightCallOptions(
-        headers=[(b"authorization", f"Bearer {SENTINELS['flight']}".encode())]
-    )
-    writer, _ = client.do_put(fl.FlightDescriptor.for_path("samples"), table.schema, opts)
-    writer.write_table(table)
-    writer.close()
-    monkeypatch.setenv("SVLEAK_FLIGHT_AT", f"grpc://127.0.0.1:{server.port}")
-
     http = HTTPServer(("127.0.0.1", 0), _Lineage)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     _Lineage.seen = []
@@ -248,7 +235,6 @@ def lake(tmp_path, monkeypatch):
     path.write_text(PIPELINE)
     yield path, root, f"http://127.0.0.1:{http.server_port}"
     http.shutdown()
-    server.shutdown()
     set_resolver(None)
 
 
@@ -267,7 +253,7 @@ def test_no_secret_reaches_any_output(lake, capsys, caplog):
     names = {(c["node"], c["table"], c["credential"], c["access"]) for c in doc["credentials"]}
     assert ("a", "orders", "lake", "read") in names
     assert ("a", "a", "lake", "write") in names
-    assert ("e", "samples", "flight-token", "read") in names
+    assert ("e", "samples", "samples-token", "read") in names
     assert ("f", "fetched", "api", "read") in names
     assert ("e", "e", "env:SVLEAK_SINK", "write") in names
     assert ("c", "orders_c", "inline values", "read") in names
