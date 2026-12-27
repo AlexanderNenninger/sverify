@@ -1810,7 +1810,6 @@ class Report:
         Polars plans), or a check without such an input (a window's, ruling 307)."""
         from sverify import _plugins
         from sverify._margin_input import share
-        from sverify.sql.core import Unsupported
 
         plugin = _plugins.find(target)
         if (
@@ -1835,7 +1834,7 @@ class Report:
                     con, p, engine, finite=finite, tie_free=self._tie_free, rows="multiset"
                 ),
             )
-        except Unsupported:
+        except UnsupportedError:
             filled = False
         except BaseException:
             shared.drop(con)

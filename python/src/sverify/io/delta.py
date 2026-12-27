@@ -451,17 +451,21 @@ def _file_uris(root: str, paths: Iterable[str]) -> dict[str, str] | None:
     object store (`root` is the table's URI there); None if one is somewhere
     else: outside the table's directory, for a local table, or outside its
     bucket, for a remote one. A log can name any path, and a reader would
-    read another table's or the machine's own files (#3706)."""
+    read another table's or the machine's own files (#3706).
+
+    The log and the table's URI are percent-encoded. A file is named as it is
+    stored, so an object's URI holds its key, with any `%`, `?` or `#` (#6300)."""
     out: dict[str, str] = {}
     local_root = local_path(root)
     under = None if local_root is None else os.path.join(os.path.abspath(local_root), "")
     store = urlparse(root)
     for p in paths:
         if under is None:
-            uri = p if urlparse(p).scheme else root.rstrip("/") + "/" + p
-            at = urlparse(uri)
-            if (at.scheme, at.netloc) != (store.scheme, store.netloc) or ".." in at.path.split("/"):
+            at = urlparse(p)
+            key = unquote(at.path if at.scheme else f"{store.path.rstrip('/')}/{p}")
+            if (at.scheme and at[:2] != store[:2]) or ".." in key.split("/"):
                 return None
+            uri = f"{store.scheme}://{store.netloc}{key}"
         else:
             uri = local_path(p) if urlparse(p).scheme else os.path.join(under, unquote(p))
             if uri is None or not os.path.abspath(uri).startswith(under):
@@ -1386,10 +1390,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 "(https://github.com/AlexanderNenninger/sverify/issues/5503)"
             ) from e
 
-    def _version(self) -> int | None:
-        dt = self._table()
-        return None if dt is None else dt.version()
-
     def _quarantine_default(self) -> DeltaSink | None:
         if _is_catalog(self.uri):
             return None
@@ -1445,6 +1445,20 @@ class DeltaSink(_TableSink[DeltaTable]):
         # only, where `_version` would open the table again.
         table.update_incremental()
         return table.version()
+
+    def _version_of(self, table: DeltaTable) -> int:
+        return table.version()
+
+    def _since(self, reader: DeltaSource, latest: int, own: str | int) -> tuple[int | None, bool]:
+        dt, foreign = reader._at(latest), []
+        for commit in _history(dt):
+            wrote = _recorded(commit) is not None and _transaction(commit) is not None
+            if own == commit["version"] or (wrote and own == commit.get(COMMIT_KEY)):
+                version = commit["version"]
+                return version, _changed_since(dt, version, foreign, reader.table) is not None
+            if not wrote:
+                foreign.append(commit)
+        return None, True
 
     def _epoch_of(self, table: DeltaTable) -> int | None:
         return table.transaction_version(self.app_id)

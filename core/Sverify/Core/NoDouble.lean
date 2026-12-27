@@ -270,8 +270,8 @@ theorem Measure.inputs_hasDouble {m : Measure} (hm : m.arg.mayDouble = false) {r
 
 theorem AggFn.apply_hasDouble {f : AggFn} (hf : f.mayDouble = false) {vs : List Value}
     (hvs : ∀ v ∈ vs, v.hasDouble = false) : (f.apply vs).hasDouble = false := by
-  by_cases hc : f.classPick = true
-  · rcases AggFn.apply_mem_of_classPick hc vs with h | h
+  by_cases hc : f.selects = true
+  · rcases AggFn.apply_mem_of_selects hc vs with h | h
     · exact hvs _ h
     · rw [h]; exact Value.hasDouble_null
   · cases vs with
@@ -280,17 +280,8 @@ theorem AggFn.apply_hasDouble {f : AggFn} (hf : f.mayDouble = false) {vs : List 
       cases f with
       | sum =>
         simp only [AggFn.apply, sumOf]; split <;> (try split) <;> simp [Value.hasDouble]
-      | pick last =>
-        simp only [AggFn.apply]; split
-        · exact hvs _ (List.getLast_mem _)
-        · exact hvs _ (List.mem_cons_self ..)
-      | mode =>
-        simp only [AggFn.apply, modeOf]
-        rcases List.mem_cons.mp (pickFold_mem _ _ _) with h | h
-        · rw [h]; exact hvs _ (List.mem_cons_self ..)
-        · exact hvs _ (mem_dedup.mp h)
-      | quantile cont _ _ => cases cont <;> simp_all [AggFn.mayDouble, AggFn.classPick]
-      | _ => simp_all [AggFn.apply, AggFn.mayDouble, AggFn.classPick, Value.hasDouble]
+      | quantile cont _ _ => cases cont <;> simp_all [AggFn.mayDouble, AggFn.selects]
+      | _ => simp_all [AggFn.apply, AggFn.mayDouble, AggFn.selects, Value.hasDouble]
 
 /-- What the reference allows an aggregate without doubles holds no double. -/
 theorem AggFn.Picks.hasDouble {f : AggFn} (hf : f.mayDouble = false) {vs : List Value}
