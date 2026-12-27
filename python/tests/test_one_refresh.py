@@ -1,0 +1,396 @@
+"""Refreshes that several threads of a process start at once (#6249): those that share a
+node, or a source that keeps its last read, take turns. Two at once left the stored table
+out of date, and the next refresh said `skipped`."""
+
+from __future__ import annotations
+
+import os
+import random
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+import pyarrow as pa
+import pytest
+from ibis import _
+
+import sverify as sv
+from _interrupts import interrupted
+from sverify import _threads
+from sverify._threads import alone
+from sverify.errors import ConcurrentWriteError
+
+SCHEMA = pa.schema([("k", pa.int64())])
+
+
+class Stuck(Exception):
+    """A turn inside another one that would wait."""
+
+
+def at_once(calls: list[Callable[[], Any]]) -> list[BaseException]:
+    """The errors of `calls`, each on a thread of its own, which all end within a minute."""
+    errors: list[BaseException] = []
+
+    def caught(call: Callable[[], Any]) -> None:
+        try:
+            call()
+        except BaseException as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=caught, args=(c,), daemon=True) for c in calls]
+    for t in threads:
+        t.start()
+    end = time.monotonic() + 60
+    for t in threads:
+        t.join(max(0, end - time.monotonic()))
+    assert not any(t.is_alive() for t in threads)
+    return errors
+
+
+class Table:
+    """Rows that `from_query` reads, and how many threads were in a read at once."""
+
+    def __init__(self) -> None:
+        self.rows, self.reading, self.most = [1, 2, 3], 0, 0
+        self.fails: set[int] = set()
+        self.reads = 0
+
+    def query(self, since: Any) -> pa.Table:
+        self.reads += 1
+        failing = self.reads in self.fails
+        self.reading += 1
+        self.most = max(self.most, self.reading)
+        rows = [k for k in list(self.rows) if since is None or k > since]
+        time.sleep(0.01)
+        self.reading -= 1
+        if failing:
+            raise OSError("the source is away")
+        return pa.table({"k": rows}, SCHEMA)
+
+    def source(self) -> Any:
+        from sverify.io import from_query
+
+        return from_query(lambda since: self.query(since), cursor_on="k", name="t", schema=SCHEMA)
+
+
+def counted(source: Any, path: Any) -> Any:
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    count = sv.transform()(lambda t: t.group_by(g=t.k % 2).aggregate(n=_.count()))
+    return source.pipe(count).write(DeltaSink(str(path)))
+
+
+def stored(node: Any) -> int:
+    return sum(node.sink.source().snapshot().table["n"].to_pylist())
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("nodes", [1, 3], ids=["one node", "a node each over one source"])
+def test_threads_that_refresh_at_once_leave_every_table_right(tmp_path, nodes, engine):
+    table = Table()
+    source = table.source()
+    made = [counted(source, tmp_path / str(i)) for i in range(nodes)]
+    for node in made:
+        node.refresh(engine=engine)
+
+    def go(node: Any) -> None:
+        for _i in range(4):
+            table.rows.append(max(table.rows) + 1)
+            node.refresh(engine=engine)
+
+    assert at_once([lambda n=made[i % nodes]: go(n) for i in range(3)]) == []
+    assert table.most == 1
+    for node in made:
+        node.refresh(engine=engine)
+        assert stored(node) == len(table.rows)
+
+
+@pytest.mark.parametrize("nodes", [1, 2], ids=["one node", "a node each over one source"])
+def test_a_refresh_waits_while_another_has_read_the_source(tmp_path, nodes):
+    """In a forced order: the first has read the old rows when the second starts, which
+    without turns ends before the first goes on."""
+    table = Table()
+    source = table.source()
+    made = [counted(source, tmp_path / str(i)) for i in range(nodes)]
+    for node in made:
+        node.refresh(engine="duckdb")
+    read, has_read, second_ended = table.query, threading.Event(), threading.Event()
+    overtaken: list[bool] = []
+
+    def query(since: Any) -> pa.Table:
+        rows = read(since)
+        if not has_read.is_set():
+            has_read.set()
+            overtaken.append(second_ended.wait(2))
+        return rows
+
+    def second() -> None:
+        assert has_read.wait(10)
+        table.rows.append(5)
+        try:
+            made[-1].refresh(engine="duckdb")
+        finally:
+            second_ended.set()
+
+    table.query = query  # type: ignore[method-assign]
+    table.rows.append(4)
+    assert at_once([lambda: made[0].refresh(engine="duckdb"), second]) == []
+    assert overtaken == [False]
+    assert stored(made[-1]) == 5
+    for node in made:
+        node.refresh(engine="duckdb")
+        assert stored(node) == 5
+
+
+def test_a_refresh_that_fails_beside_others_leaves_the_next_one_right(tmp_path):
+    table = Table()
+    node = counted(table.source(), tmp_path / "out")
+    node.refresh(engine="duckdb")
+    table.fails = {table.reads + n for n in (2, 5, 6)}
+
+    def go() -> None:
+        for _i in range(3):
+            table.rows.append(max(table.rows) + 1)
+            try:
+                node.refresh(engine="duckdb")
+            except OSError:
+                failed.append(1)
+
+    failed: list[int] = []
+    assert at_once([go] * 3) == []
+    assert len(failed) == 3
+    node.refresh(engine="duckdb")
+    assert stored(node) == len(table.rows)
+
+
+def test_a_source_may_refresh_the_node_that_reads_it(tmp_path):
+    """On the same thread that is no second turn, and it worked before."""
+    table = Table()
+    read, inner = table.query, []
+
+    def query(since: Any) -> pa.Table:
+        if len(inner) == 1:
+            inner.append(None)
+            inner.append(node.refresh(engine="duckdb"))
+        return read(since)
+
+    table.query = query  # type: ignore[method-assign]
+    node = counted(table.source(), tmp_path / "out")
+    node.refresh(engine="duckdb")
+    table.rows.append(4)
+    inner.append(None)
+    node.refresh(engine="duckdb")
+    assert len(inner) == 3 and stored(node) == 4
+
+
+@pytest.mark.parametrize("fails", ["the inner refresh", "the source"])
+@pytest.mark.parametrize("at", ["its versions", "its changes"])
+def test_an_inner_refresh_that_would_wait_raises_and_the_outer_one_stops(tmp_path, at, fails):
+    """The outer refresh leaves what it leaves where the source's function fails by itself
+    (ruling 624), and doesn't run that function again. A `from_query` source is read before
+    any node is refreshed, a source of your own that has versions at its node's place."""
+    deltalake = pytest.importorskip("deltalake")
+    from sverify.io import DeltaSource
+
+    def put(name: str, k: int) -> None:
+        deltalake.write_deltalake(str(tmp_path / name), pa.table({"k": [k]}, SCHEMA), mode="append")
+
+    def delta(name: str) -> Any:
+        return DeltaSource(str(tmp_path / name), name="t")
+
+    put("a", 1)
+    put("b", 1)
+    queried, inner_rows = Table(), Table()
+    queried.rows, inner_rows.rows = [1], [1]
+    own = delta("b") if at == "its changes" else queried.source()
+    inner = counted(inner_rows.source(), tmp_path / "inner")
+    first = counted(delta("a"), tmp_path / "first")
+    second = counted(own, tmp_path / "second")
+    both = sv.group(first, second)
+    both.refresh(engine="duckdb")
+    inner.refresh(engine="duckdb")
+
+    busy, leave, calls = threading.Event(), threading.Event(), []
+    read_inner = inner_rows.query
+
+    def held(since: Any) -> pa.Table:
+        busy.set()
+        assert leave.wait(30)
+        return read_inner(since)
+
+    def nested(read: Callable[..., Any]) -> Callable[..., Any]:
+        def query(*args: Any, **kwargs: Any) -> Any:
+            calls.append(None)
+            if fails == "the source":
+                raise OSError("the source is away")
+            inner.refresh(engine="duckdb")
+            return read(*args, **kwargs)
+
+        return query
+
+    def outer() -> None:
+        try:
+            assert busy.wait(30)
+            with pytest.raises(expected) as raised:
+                both.refresh(engine="duckdb")
+            assert (stored(inner), len(calls)) == (1, 1)
+            seen.append(str(raised.value))
+        finally:
+            leave.set()
+
+    expected = OSError if fails == "the source" else ConcurrentWriteError
+    seen: list[str] = []
+    put("a", 2)
+    put("b", 2)
+    queried.rows.append(2)
+    inner_rows.rows.append(2)
+    inner_rows.query = held  # type: ignore[method-assign]
+    if at == "its changes":
+        own.changes, original = nested(own.changes), own.changes
+    else:
+        queried.query, original = nested(queried.query), queried.query  # type: ignore[method-assign]
+    record = second.sink.contract()
+    assert at_once([lambda: inner.refresh(engine="duckdb"), outer]) == []
+    assert fails == "the source" or "inside another refresh" in seen[0]
+    assert stored(first) == (2 if at == "its changes" else 1)
+    assert stored(second) == 1 and second.sink.contract() == record
+    assert stored(inner) == 2
+    # With the other thread done, the next refresh brings all up to date.
+    if fails == "the source":
+        if at == "its changes":
+            own.changes = original
+        else:
+            queried.query = original  # type: ignore[method-assign]
+    both.refresh(engine="duckdb")
+    assert [stored(n) for n in (first, second, inner)] == [2, 2, 2]
+
+
+def test_turns_over_other_objects_run_at_once():
+    both = threading.Barrier(2, timeout=30)
+    assert at_once([lambda: alone([object()], both.wait, Stuck)] * 2) == []
+
+
+def test_turns_that_share_objects_in_any_order_all_end():
+    things, holder = [object() for _i in range(4)], [None] * 4
+
+    def go(seed: int) -> None:
+        rng = random.Random(seed)
+        for _i in range(200):
+            mine = rng.sample(range(4), rng.randint(1, 3))
+
+            def turn(mine: list[int] = mine) -> None:
+                assert all(holder[i] is None for i in mine)
+                for i in mine:
+                    holder[i] = seed  # type: ignore[call-overload]
+                time.sleep(0)
+                assert all(holder[i] == seed for i in mine)
+                for i in mine:
+                    holder[i] = None
+
+            alone([things[i] for i in mine], turn, Stuck)
+
+    assert at_once([lambda s=s: go(s) for s in range(8)]) == []
+    assert not {id(t) for t in things} & _threads._TURNS.keys()
+
+
+def test_a_turn_inside_another_raises_where_it_would_wait():
+    """Each thread has one object and asks for the other's: waiting would never end."""
+    a, b = object(), object()
+    both = threading.Barrier(2, timeout=30)
+
+    def go(mine: object, other: object) -> None:
+        def outer() -> None:
+            both.wait()
+            try:
+                with pytest.raises(Stuck):
+                    alone([mine, other], lambda: None, Stuck)
+            finally:
+                both.wait()
+
+        alone([mine], outer, Stuck)
+
+    assert at_once([lambda: go(a, b), lambda: go(b, a)]) == []
+    alone([a, b], lambda: None, Stuck)
+
+
+def test_an_interrupt_leaves_no_turn_behind():
+    a, b = object(), object()
+
+    def twice() -> None:
+        alone([a], lambda: alone([a, b], lambda: None, Stuck), Stuck)
+
+    ours, nth = _threads.__file__, 0
+    while interrupted(nth := nth + 1, twice, lambda code: code.co_filename == ours):
+        assert at_once([lambda: alone([b, a], lambda: None, Stuck)]) == []
+        assert _threads._MINE.turns == ()
+    assert nth > 20
+
+
+INTERRUPTED = """
+import os, random, signal, threading, time
+from sverify import _threads
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+def watch():
+    seen = -1
+    while seen != turns:
+        seen = turns
+        time.sleep(5)
+    os._exit(3)
+
+a, b, turns = object(), object(), 0
+signal.signal(signal.SIGALRM, interrupt)
+threading.Thread(target=watch, daemon=True).start()
+end = time.monotonic() + 2
+while time.monotonic() < end:
+    try:
+        try:
+            signal.setitimer(signal.ITIMER_REAL, random.uniform(5e-6, 6e-5))
+            while True:
+                turns += 1
+                inner = lambda: _threads.alone([a, b], lambda: None, Exception)
+                _threads.alone([a], inner, Exception)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    except KeyboardInterrupt:
+        pass
+os._exit(_threads._CLAIMING.locked())
+"""
+
+
+@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
+@pytest.mark.skipif(sys.version_info[:2] == (3, 14), reason="Python 3.14 loses any `with lock`")
+def test_signals_at_any_time_leave_no_turn_behind():
+    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock."""
+    assert subprocess.run([sys.executable, "-c", INTERRUPTED], timeout=60).returncode == 0
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork here")
+@pytest.mark.filterwarnings("ignore:.*multi-threaded.*:DeprecationWarning")
+def test_a_forked_child_does_not_wait_for_the_parents_threads():
+    thing, has, leave = object(), threading.Event(), threading.Event()
+
+    def hold() -> None:
+        has.set()
+        leave.wait(60)
+
+    thread = threading.Thread(target=lambda: alone([thing], hold, Stuck), daemon=True)
+    thread.start()
+    assert has.wait(30)
+    child = os.fork()
+    if child == 0:
+        ends = threading.Thread(target=lambda: alone([thing], lambda: None, Stuck), daemon=True)
+        ends.start()
+        ends.join(10)
+        os._exit(int(ends.is_alive()))
+    code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+    leave.set()
+    thread.join(30)
+    assert code == 0
