@@ -81,8 +81,8 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
 
 def sql_mentions(sql: str) -> frozenset[str] | None:
     """The column names a SQL query mentions, or None where it does not parse or
-    may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a
-    table's column list (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
+    may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a column
+    list of a table or join (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
     import sqlglot
     from sqlglot import exp
 
@@ -94,17 +94,30 @@ def sql_mentions(sql: str) -> frozenset[str] | None:
     for node in tree.find_all(exp.Identifier, exp.Star, exp.TableAlias, exp.Join):
         if isinstance(node, exp.Identifier):
             names.add(node.name)
-        elif (
-            (isinstance(node, exp.Star) and not isinstance(node.parent, exp.Count))
-            or (
-                isinstance(node, exp.TableAlias)
-                and node.columns
-                and isinstance(node.parent, exp.Table)
-            )
-            or (isinstance(node, exp.Join) and node.method == "NATURAL")
-        ):
+        elif isinstance(node, exp.Star):
+            if not isinstance(node.parent, exp.Count):
+                return None
+        elif isinstance(node, exp.TableAlias):
+            if node.columns and _over_a_table(node.parent):
+                return None
+        elif node.method == "NATURAL":
             return None
     return frozenset(names)
+
+
+def _over_a_table(aliased: Any) -> bool:
+    """Whether what a column list names holds a table, whose columns the query needn't
+    write: a table, or a join in parentheses, but no query or table function."""
+    from sqlglot import exp
+
+    if isinstance(aliased, exp.Table):
+        return isinstance(aliased.this, exp.Identifier)
+    if not isinstance(aliased, exp.Subquery):
+        return False
+    inner = aliased.this
+    while isinstance(inner, exp.Subquery) and not inner.args.get("joins"):
+        inner = inner.this
+    return isinstance(inner, exp.Subquery) or not isinstance(inner, exp.Query)
 
 
 @contextlib.contextmanager

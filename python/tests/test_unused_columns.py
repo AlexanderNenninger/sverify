@@ -180,6 +180,8 @@ def test_a_condition_on_a_column_named_with_a_space_keeps_that_column():
     [
         "SELECT w FROM z r(x, y, w)",
         "SELECT y FROM z r(x, y)",
+        "SELECT w FROM (z CROSS JOIN v) r(x, y, w)",
+        "SELECT w FROM ((SELECT c FROM v) s CROSS JOIN z) AS r(x, y, w)",
         "SELECT z.a, v.c FROM z NATURAL JOIN v",
         "SELECT COUNT(*) AS n FROM z NATURAL LEFT JOIN v",
     ],
@@ -191,7 +193,7 @@ def test_a_column_sql_reads_without_its_name_is_not_dropped(query, dtype):
         "z": {"k": "INTEGER", "u": dtype, "a": "INTEGER", "b": "INTEGER"},
         "v": {"k": "INTEGER", "u": dtype, "c": "INTEGER"},
     }
-    with pytest.raises(Unsupported, match="column 'u' of 'z'"):
+    with pytest.raises(Unsupported, match="column 'u' of '[vz]'"):
         sv.verify(query, tables=tables)
 
 
@@ -211,3 +213,23 @@ def test_a_name_in_another_case_keeps_its_column(query):
     }
     with pytest.raises(Unsupported, match="column 'u' of 'z'"):
         sv.verify(query, tables=tables)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT z.a, r.i FROM z, range(3) AS r(i)",
+        "SELECT z.a, r.i FROM z, (VALUES (1), (2)) AS r(i)",
+        "SELECT r.i FROM (SELECT a FROM z) AS r(i)",
+        "SELECT r.i FROM ((SELECT a FROM z)) AS r(i)",
+        "WITH c(i) AS (SELECT a FROM z) SELECT i FROM c",
+        "SELECT COUNT(*) AS n FROM z JOIN v USING (k)",
+    ],
+)
+def test_a_list_over_a_query_or_function_drops_the_unread_column(query):
+    """What it names is written: the column of an unread type still blocks nothing."""
+    tables = {
+        "z": {"k": "INTEGER", "u": "UUID", "a": "INTEGER"},
+        "v": {"k": "INTEGER", "u": "UUID", "c": "INTEGER"},
+    }
+    assert sv.verify(query, tables=tables).verdict == sv.Verdict.PROVED
