@@ -95,7 +95,7 @@ def test_a_checker_without_renderings_is_refused(monkeypatch):
     `semantics="duckdb"` never stops refusing them."""
     from sverify.sql import lowering
 
-    monkeypatch.setattr(lowering, "_export", lambda: {"on": []})
+    monkeypatch.setattr(lowering, "_export", lambda: {"duckdb": []})
     with pytest.raises(RuntimeError, match="duckdb_renderings"):
         rendered("duckdb", "UnFn.froundTo")
     monkeypatch.setattr(lowering, "_export", lambda: {"duckdb_renderings": []})

@@ -5049,6 +5049,7 @@ dev = [
     { name = "ruff" },
     { name = "snowflake-connector-python" },
     { name = "sverify", extra = ["all", "snowflake"] },
+    { name = "sverify-dbt" },
     { name = "sverify-fabric" },
 ]
 docs = [
@@ -5104,6 +5105,7 @@ dev = [
     { name = "snowflake-connector-python", specifier = "<5" },
     { name = "sverify", extras = ["all"], editable = "python" },
     { name = "sverify", extras = ["snowflake"], editable = "python" },
+    { name = "sverify-dbt", editable = "dbt" },
     { name = "sverify-fabric", editable = "engines/fabric" },
 ]
 docs = [{ name = "great-docs", specifier = ">=0.11.0" }]

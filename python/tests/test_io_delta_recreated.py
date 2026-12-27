@@ -10,8 +10,10 @@ from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
-from sverify.io import DeltaSink, DeltaSource
+from _engines import DUCKDB_POLARS
+from sverify.io import DeltaSink, DeltaSource, from_query
 from sverify.io._common import Contract, other_tables
+from sverify.nodes import SinkKept
 
 SCHEMA = pa.schema([("id", pa.int64()), ("amount", pa.int64())])
 
@@ -172,3 +174,40 @@ def test_a_sink_created_again_empty_is_written_in_full(lake):
     assert node.refresh().writes[0].mode == "overwrite"
     assert ids(sink) == [1, 2, 3, 4, 5, 6]
     assert node.refresh().writes[0].mode == "skipped"
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("more", [0, 1], ids=["the same version", "a higher one"])
+@pytest.mark.parametrize("lacks", [False, True], ids=["same rows", "a row less"])
+def test_a_resumed_job_goes_on_as_a_restarted_one(tmp_path, engine, more, lacks):
+    """It compares the rows of its sink with the version it resumed from, whose files went
+    with the old table. The new one has a version of that number, so its read said that
+    nothing was gone, and each refresh stopped with "No files found" until a restart."""
+    src, queried = str(tmp_path / "names"), pa.table({"k": [1, 2]})
+
+    def job():
+        events = from_query(
+            lambda since: queried if since is None else queried.slice(0, 0),
+            cursor_on="k",
+            name="events",
+            schema=queried.schema,
+        )
+        found = sv.transform()(lambda e, n: e.join(n, e.k == n.id).select("k", "amount"))
+        return found(events, DeltaSource(src, name="names")).write(DeltaSink(str(tmp_path / "out")))
+
+    def stored() -> list[int]:
+        rows = DeltaTable(str(tmp_path / "out")).to_pyarrow_table().to_pylist()
+        return sorted(r["k"] for r in rows)
+
+    create(src, [1, 2])
+    job().refresh(engine=engine)
+    node = job()
+    assert "resumed" in (node.refresh(engine=engine).nodes[0].started or "")
+    recreate(src, [1] if lacks else [2, 1], more)
+    for going in (node, job()):
+        if lacks:  # row 2 may be in the sink alone by now
+            with pytest.raises(SinkKept):
+                going.refresh(engine=engine)
+        else:
+            going.refresh(engine=engine)
+        assert stored() == [1, 2]

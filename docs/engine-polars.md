@@ -84,7 +84,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses an engine affinity that forces another engine (`pl.Config.set_engine_affinity("in-memory")`, which writes `POLARS_ENGINE_AFFINITY`), since the algorithms of float aggregates depend on it ([`SETTINGS`](../engines/polars/src/sverify_polars/__init__.py)).
+Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses an engine affinity that forces another engine (`pl.Config.set_engine_affinity("in-memory")`, which writes `POLARS_ENGINE_AFFINITY`), since the algorithms of float aggregates depend on it ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)).
 
 ## Limits
 

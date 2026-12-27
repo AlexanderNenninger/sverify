@@ -575,7 +575,7 @@ class Sink:
             "deploy. Nothing was written after that. If this job runs the newer plan, call "
             "refresh() again"
         )
-        stop._another_plan = True
+        stop._final = True
         return stop
 
     # -- the quarantine table (#184) ------------------------------------------
@@ -885,7 +885,7 @@ class Sink:
             if not self.keeps_retired or self._reads_back():
                 return False
             view._take_retention(done.retention, self.location)
-            if done.retention is None and may_have_dropped(view, self):
+            if may_have_dropped(view, self, done):
                 view.expired_rows = None  # the record can't say
             return True
         if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
@@ -1319,16 +1319,16 @@ def _refuse_over_final(
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
     can have expired their rows. The record decides (`Contract.retention`): it
-    names the last bucket final at the commit. A record written before that
-    field says nothing, so where the view drops final buckets it is refused
-    too. With `foreign`, another writer changed the sink's rows since the
+    names the last bucket final at the commit. A record of 0.11 or earlier has
+    no such field, so where the user declared a lateness it is refused too
+    (`may_have_dropped`). With `foreign`, another writer changed the sink's rows since the
     record, perhaps on purpose, and no version of the source changes that."""
     from sverify.io._source import Source
 
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not may_have_dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"

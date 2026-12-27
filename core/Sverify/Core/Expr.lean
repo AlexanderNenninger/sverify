@@ -527,7 +527,7 @@ def UnFn.apply : UnFn → Value → Value
     | none => .null
   | .structField i, .struct vs => vs.getD i .null
   | .listElement off, .list vs => Value.listElement off vs
-  | .cardinality, .list vs => .int vs.length
+  | .cardinality, .list vs => .int (Text.listCapped vs.length)
   | .flatten, v => Value.flatten v
   -- D52: a source mark is the identity.
   | .approx _, v => v
@@ -780,7 +780,7 @@ def Value.listContains : Value → Value → Value
 /-- `list_position(l, x)`, from 1 (#812). -/
 def Value.listPosition : Value → Value → Value
   | .list vs, x => match vs.findIdx? (· == x) with
-    | some i => .int (i + 1)
+    | some i => .int (Text.listCapped (i + 1))
     | none => .null
   | _, _ => .null
 

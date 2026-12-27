@@ -24,85 +24,12 @@ from typing import Any
 from ibis.backends.sql.datatypes import PySparkType
 
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting, SQLFrontEnd
-from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_spark.store import SparkStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
 ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 
-#: The settings Spark's profile assumes.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "spark.sql.ansi.enabled",
-        (True,),
-        "refuse",
-        affects="whether integer overflow, a zero divisor and a bad cast raise or give NULL or a "
-        "wrapped value (overflow, on_division_by_zero, cast_failure)",
-    ),
-    Setting(
-        "spark.sql.timestampType",
-        ("timestamp_ntz",),
-        "refuse",
-        affects="what TIMESTAMP means: an instant in the session time zone or a wall-clock time",
-    ),
-    Setting(
-        "spark.sql.session.timeZone",
-        ("utc", "etc/utc"),
-        "refuse",
-        affects="the wall clock the written SQL reads microseconds as "
-        "(`unix_micros`, `timestamp_micros`)",
-    ),
-    Setting(
-        "spark.sql.caseSensitive",
-        (True,),
-        "refuse",
-        affects="whether columns `a` and `A` are one column",
-    ),
-    Setting(
-        "spark.sql.parser.escapedStringLiterals",
-        (False,),
-        "refuse",
-        affects="how a backslash in a string literal reads",
-    ),
-    Setting(
-        "spark.sql.variable.substitute",
-        (False,),
-        "refuse",
-        affects="whether `${name}` in a string literal or a name of the written SQL is "
-        "replaced by a setting's value",
-    ),
-    Setting(
-        "spark.sql.optimizer.excludedRules",
-        ("org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints",),
-        "refuse",
-        affects="whether Spark copies a filter over a join's equality to the other input, where "
-        "it may raise on rows that the join drops",
-    ),
-    Setting(
-        "spark.sql.legacy.statisticalAggregate",
-        (False,),
-        "refuse",
-        affects="whether a sample variance, covariance or correlation of one value is NULL or NaN "
-        "(stat_degenerate)",
-        options=("stat_degenerate", "stat_algo"),
-    ),
-    Setting(
-        "spark.sql.decimalOperations.allowPrecisionLoss",
-        (True,),
-        "refuse",
-        affects="the scale of a decimal result past 38 digits (decimal_rescale)",
-        options=("decimal_rescale",),
-    ),
-    Setting(
-        "spark.sql.legacy.percentileDiscCalculation",
-        (False,),
-        "refuse",
-        affects="which value percentile_disc takes (quantile_interp)",
-        options=("quantile_interp",),
-    ),
-)
-
-#: Spark 4.3.0's defaults for the settings `SETTINGS` reads (spark-exec-settings).
+#: Spark 4.3.0's defaults for the settings its profile assumes (spark-exec-settings).
 DEFAULTS: Mapping[str, str] = {
     "spark.sql.ansi.enabled": "true",
     "spark.sql.timestampType": "TIMESTAMP_LTZ",
@@ -295,13 +222,22 @@ def _lift(query: str, schemas: Any, semantics: str) -> Any:
     return lift_spark(query, schemas, semantics)
 
 
-def _assumed(s: Setting) -> str:
-    value = s.expected[0]
-    return f"{s.name}={str(value).lower() if isinstance(value, bool) else value}"
-
-
-#: What Spark's SQL is read as (C1): the version and every setting the profile assumes.
-ASSUMES = "Spark 4.3.0 SQL under " + ", ".join(_assumed(s) for s in SETTINGS)
+#: What Spark's SQL is read as (C1): the version and every setting the profile assumes
+#: (`test_sql_lift_spark.py` compares them with the checker's).
+ASSUMES = (
+    "Spark 4.3.0 SQL under "
+    "spark.sql.ansi.enabled=true, "
+    "spark.sql.timestampType=timestamp_ntz, "
+    "spark.sql.session.timeZone=utc, "
+    "spark.sql.caseSensitive=true, "
+    "spark.sql.parser.escapedStringLiterals=false, "
+    "spark.sql.variable.substitute=false, "
+    "spark.sql.optimizer.excludedRules="
+    "org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints, "
+    "spark.sql.legacy.statisticalAggregate=false, "
+    "spark.sql.decimalOperations.allowPrecisionLoss=true, "
+    "spark.sql.legacy.percentileDiscCalculation=false"
+)
 
 
 #: Spark's runs.
@@ -322,11 +258,9 @@ PLUGIN = EnginePlugin(
     engine="spark",
     title="Spark",
     profile=Profile(
-        context_fact="spark-current-timestamp-per-query",
         translation="sverify's Spark SQL writer, with shims where Spark differs from the "
         "portable semantics, proved against Spark's facts (Rel.spark_sound) and tested against "
         "it",
-        settings=SETTINGS,
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),
@@ -341,39 +275,7 @@ PLUGIN = EnginePlugin(
         # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
         "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
     },
-    guards=(RANGE_GUARD, MIN_MOD_GUARD),
-    # `collect()`, `group_concat` (spark-string-agg), `first` and `last`
-    # (spark-first-last), and `QUANTILE_DISC` and `MODE` sorted by its value
-    # (spark-quantile, spark-first-last).
-    functions=frozenset(
-        {
-            "array_agg",
-            "quantile_disc",
-            "quantile_cont",
-            "median",
-            "mode",
-            "string_agg",
-            "first",
-            "last",
-            # `arg_min`/`arg_max`, which Lean writes as an ordered `first`.
-            "arg_min",
-            "arg_max",
-            # `[a, b, …]` of computed values: `list_prepend` chains ending in `[]`.
-            "list_prepend",
-            "covar_samp",
-            "covar_pop",
-            "corr",
-            "sverify_pair",
-            "md5",
-            "sha256",
-            "regexp_extract",
-            "regexp_replace",
-        }
-    ),
-    # The variance over a frame: Spark's own `VAR_*` and `STDDEV_*` (spark-var-stddev),
-    # and `string_agg` in the window's order (spark-string-agg).
-    window_functions=frozenset({"variance", "std_dev", "string_agg"}),
     built_for=20,
 )
 
-__all__ = ["PLUGIN", "SETTINGS"]
+__all__ = ["PLUGIN"]
