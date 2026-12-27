@@ -237,15 +237,16 @@ def test_a_divided_average_is_the_checkers_quotient() -> None:
         assert raised or q == (size if x >= 0 else -size), (x, n)
 
 
-@pytest.mark.parametrize("over", ["", " GROUP BY x"])
-def test_only_polars_plans_hold_the_divided_average(con, over: str) -> None:
+@pytest.mark.parametrize("keys", [[], ["k"]])
+def test_only_polars_plans_hold_the_divided_average(keys: list[str]) -> None:
     """Ruling 585 Q4: the plan the checker writes for an engine that selects no kind is
     as before, and Polars's, written again, is itself."""
     from sverify.engine import engine_plan
     from sverify.sql.core import to_sql
     from sverify.sql.core._base import WriterUnsupported
 
-    plan = written_plan(plan_of(con, f"SELECT AVG(x) AS r FROM w{over}"))
+    g = ibis.table({"k": "int64", "x": "decimal(10,2)"}, name="g")
+    plan = written_plan(to_substrait_json(g.group_by(keys).aggregate(r=g.x.mean())))
     for engine in ("duckdb", "spark"):
         assert "sverify_decimal_avg" not in engine_plan(plan, engine)
     divided = engine_plan(plan, "polars")
