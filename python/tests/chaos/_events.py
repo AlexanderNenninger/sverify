@@ -30,7 +30,6 @@ import json
 import shutil
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -238,9 +237,11 @@ class Timeline:
     """The last event before a refresh."""
     unsaid: bool = False
     """Whether the source dropped rows and no record of `hourly`'s table counts them yet."""
-    crashed: set[int] = field(default_factory=set)
-    """The jobs that a fault stopped since they were built."""
-    wrong: list[Violation] = field(default_factory=list)
+    over: dict[int, Literal["new", "crashed", "again"]] = field(default_factory=dict)
+    """The jobs that may compute `hourly` again, not go on from their rows, and
+    why: since their last refresh of it they were built, a fault stopped them, or
+    the source was created again."""
+    wrong: list[Exception] = field(default_factory=list)
     """What the other job stored wrong within a step of this one."""
     ends: Counter = field(default_factory=Counter)
     """How often a refresh went on or stopped, by `last`."""
@@ -355,6 +356,8 @@ class Timeline:
             shutil.rmtree(self.uri)
         else:
             self.catalog().drop_table("db.samples")
+        for job in self.jobs:
+            self.over.setdefault(job, "again")
         self._create([Sample(r.k, (r.cpu + 1) if r.cpu >= 0 else r.cpu) for r in self.rows])
         for i in range(self.columns):
             self._widen(f"note{i + 1}")
@@ -403,7 +406,7 @@ class Timeline:
         after a restart."""
         if i not in self.jobs:
             source = self.source(i)
-            self.crashed.discard(i)
+            self.over[i] = "new"
             self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
         return self.jobs[i]
 
@@ -442,10 +445,12 @@ class Timeline:
         return near
 
     def aside(self) -> Counter | None:
-        """The `k` of the rows in `kept`'s quarantine table, None where it has none."""
-        t = None if self.sink_kind in ("callback", "own") else self._table("kept_quarantine")
-        if t is None:
+        """The `k` of the rows in `kept`'s quarantine table, None where the sink has no
+        such table. It isn't there before a row is set aside."""
+        if self.sink_kind in ("callback", "own"):
             return None
+        if (t := self._table("kept_quarantine")) is None:
+            return Counter()
         return Counter({json.loads(r["row"])["k"]: r["copies"] for r in t.to_pylist()})
 
     def keeps(self, node: str) -> bool:
@@ -488,7 +493,8 @@ class Timeline:
             right.append(self.rows)
         # Nothing can read an `OwnSink`, so only its record can stop a job that
         # computes it again (ruling 573, amendment A).
-        if self.sink_kind == "own" and node == "hourly" and wrote and self.unsaid:
+        unsaid = self.unsaid and job in self.over
+        if self.sink_kind == "own" and node == "hourly" and wrote and unsaid:
             right.append(self.rows)
         aside = self.aside() if node == "kept" else None
         over = next(
@@ -508,6 +514,8 @@ class Timeline:
             self.touched.discard(node)
             if over is self.rows and self.sink_kind == "own":
                 self.expired.clear()
+            if node == "hourly" and done:
+                self.over.pop(job, None)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -714,10 +722,10 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     crashed = failed is not None and (quoted or caused_by_crash(failed) is not None)
     if failed is not None and not crashed:
         raced = fired is not None and fired.fired and fired.action == "call"
-        if not may_stop(world, failed, asked, raced, event.job in world.crashed):
+        if not may_stop(world, failed, event.job, asked, raced):
             raise failed
     if crashed:
-        world.crashed.add(event.job)
+        world.over[event.job] = "crashed"
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
     for n in asked:
@@ -765,17 +773,21 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
     """The other job refreshes the same nodes, within a step of `job`."""
     for n in asked:
         world.seen[n] = world.stored(n)  # `job` may have written it already
-        with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
+        try:
             done = world.job(1 - job)[n].refresh(engine=world.engine)
-            wrote = any(w.mode != "skipped" for w in done.writes)
-            want = world.want(n, 1 - job)
-            if not world.settle(n, 1 - job, wrote) and wrote:
-                world.wrong.append(wrong(world, n, want, f"job {1 - job} within a step of {job}"))
+        except (SinkKept, PreconditionError, ConcurrentWriteError) as e:
+            if not may_stop(world, e, 1 - job, [n], raced=True):
+                world.wrong.append(e)
+            continue
+        wrote = any(w.mode != "skipped" for w in done.writes)
+        if n in world.touched and not wrote:
+            continue  # nobody has written it since the other writer did
+        want = world.want(n, 1 - job)
+        if not world.settle(n, 1 - job, wrote):
+            world.wrong.append(wrong(world, n, want, f"job {1 - job} within a step of {job}"))
 
 
-def may_stop(
-    world: Timeline, e: BaseException, asked: list[str], raced: bool, crashed: bool
-) -> bool:
+def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], raced: bool) -> bool:
     """Whether a rule asks for the stop `e`: a row breaks a precondition; another
     job wrote the table during the refresh; or a table holds a row that can't be
     computed again (ruling 573, Q1): its source or its sink keeps rows that are
@@ -783,20 +795,22 @@ def may_stop(
     also stops, whatever the source still holds, where another writer changed a
     table of final buckets, or a new job can't read the source version that the
     table's record names (F464). Final buckets in a sink that can't be read back
-    stop it too where their rows would be replaced: the source was created again
-    or dropped a row, its record can't say whether it did, or a refresh of this
-    job stopped part-way (`crashed`)."""
+    stop a job that computes them again (`Timeline.over`): the source was created
+    again or dropped a row, the sink's record can't say whether it did, or a fault
+    stopped the job."""
     if isinstance(e, PreconditionError):
         return any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
         return raced
     if world.sink_kind == "own":
-        if "hourly" not in asked:
+        if "hourly" not in asked or job not in world.over:
             return False
         if isinstance(e, SinkKept):  # a `ValueError` too
             record = world.sink("hourly").contract()
             unknown = not record.retention or record.retention["expired"] is None
-            return unknown or (world.has_final() and (crashed or bool(world.expired)))
+            return unknown or (
+                world.has_final() and (world.over[job] == "crashed" or bool(world.expired))
+            )
         must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
         return must and world.has_final() and world.tables > 1
     return isinstance(e, SinkKept) and any(
@@ -939,7 +953,12 @@ OPEN = {
     6264: Known(
         "query",
         (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
-        lambda script, e: isinstance(e, Violation) and e.outcome == "wrong-quarantine",
+        lambda script, e: (
+            isinstance(e, Violation)
+            and e.outcome == "wrong-quarantine"
+            and Change("spoil") in script
+            and Change("correct") in script
+        ),
     ),
     6041: Known(
         "delta-polars",
