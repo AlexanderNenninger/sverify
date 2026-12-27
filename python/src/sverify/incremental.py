@@ -1297,8 +1297,8 @@ def _may_restrict(query: ir.Table | str) -> bool:
     (#5710)."""
     if not isinstance(query, str):
         return any(
-            _may_restrict(r.query)
-            if isinstance(r, ops.SQLQueryResult)
+            _may_restrict(r.query)  # type: ignore[attr-defined]
+            if isinstance(getattr(r, "query", None), str)  # a SQL step: `sverify.sql`, `.sql`
             else not isinstance(r, _NO_RESTRICTION)
             for r in query.op().find(ops.Relation)
         )

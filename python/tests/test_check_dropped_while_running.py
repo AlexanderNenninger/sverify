@@ -14,6 +14,7 @@ import pytest
 
 import sverify as sv
 from sverify import incremental, nodes
+from sverify.ibis_substrait.relations import SQLModel
 from sverify.io import DeltaSink, DeltaSource
 
 pytest.importorskip("deltalake")
@@ -148,3 +149,16 @@ def test_only_a_delta_source_under_a_filter_or_join_knows_the_change(
         assert incremental.known_changes(sql, delta) == ("#5710",), sql
     assert incremental.known_changes("SELECT sum(z) FROM (SELECT 1 AS z FROM t) q", delta) == ()
     assert incremental.known_changes(base.filter(base.id > 1), []) == ()
+
+    # A `sverify.sql` step is read by its text.
+    def step(query: str) -> Any:
+        relation: Any = base.op()
+        return SQLModel(query=query, inputs=(relation,), names=("t",), schema=base.schema())
+
+    assert (
+        incremental.known_changes(step("SELECT id, NULL::BIGINT AS b FROM t").to_expr(), delta)
+        == ()
+    )
+    assert incremental.known_changes(step("SELECT id FROM t WHERE id > 1").to_expr(), delta) == (
+        "#5710",
+    )
