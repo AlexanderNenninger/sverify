@@ -10,7 +10,7 @@ from typing import Any
 import ibis
 import pytest
 
-from sverify import _plugins, _support
+from sverify import _checker, _plugins, _support
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, dialect_of
 from sverify.sql.core import to_sql
@@ -32,13 +32,21 @@ def _plan(frame: str, fn: str = "nth_value") -> dict:
 
 
 def _refuse(monkeypatch: pytest.MonkeyPatch, refuses: dict) -> None:
-    """Install `acme`, DuckDB with the refusals `refuses`."""
+    """Install `acme`, DuckDB with the refusals `refuses`: the checker states of it what it
+    states of DuckDB."""
     found = _plugins.plugins()
     acme = dataclasses.replace(
-        found["duckdb"], engine="acme", refuses=refuses, dialect=lambda: dialect_of("duckdb")
+        found["duckdb"],
+        engine="acme",
+        refuses=refuses,
+        dialect=lambda: dialect_of("duckdb"),
     )
     assert _plugins._unknown_name(acme) is None  # noqa: SLF001
     monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "acme": acme})
+    asked = _checker.engine_entry
+    monkeypatch.setattr(
+        _checker, "engine_entry", lambda p: asked(found["duckdb"] if p is acme else p)
+    )
 
 
 @pytest.mark.parametrize(

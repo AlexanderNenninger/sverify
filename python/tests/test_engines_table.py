@@ -23,7 +23,7 @@ import pytest
 import sverify as sv
 from _default_engine import as_a_user
 from _repo import needs_repo
-from sverify import _engines, _plugins, engines, routes
+from sverify import _checker, _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
 from sverify.engines import PLUGIN_API, EnginePlugin, Runner
 from sverify.errors import EngineMissingError, PluginConflictError, UnsupportedError
@@ -149,7 +149,7 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
 
 
 @pytest.fixture
-def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
+def twin(install_plugins: Callable[..., None], state_engine: Callable[..., None]) -> EnginePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
     from sverify.sql import dialect_of
@@ -167,11 +167,9 @@ def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
             read_settings=lambda names, session: {"twin_mode": "loose"},
             restore=lambda s: f"twin.set({s.name!r})",
         ),
-        profile=replace(
-            duckdb.profile,
-            settings=(_plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
-        ),
     )
+    strict = _plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value")
+    state_engine("twin", **{**vars(_checker.engine_entry(duckdb)), "settings": (strict,)})
     install_plugins(("twin", plugin))
     return plugin
 

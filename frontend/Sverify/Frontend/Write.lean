@@ -895,12 +895,9 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
 columns for tables the parser never saw. -/
 structure Schemas where
   lookup : String → Nat → Json
-  /-- Does some entry hold the kinds a projection's source plan declares
-  (`Parse.projectKey`)? Without one, `declaredKinds` never prints a
-  projection's expressions, as `Parse.declaredProjectKinds` doesn't: the key's
-  `reprStr` at every level of every projection was most of a deep plan's
-  check (#2904). -/
-  declaresProjects : Bool := true
+  /-- Does some entry hold the kinds the source plan declares for a projection of so many
+  expressions (`Parse.declaresFor`)? Without one, `declaredKinds` never writes the key. -/
+  declaresProjects : Nat → Bool := fun _ => true
   /-- Does a 64-bit call over narrower arguments say its width (`wideArgs`)? Without, the parser
   reads it as narrow, which `Parse.Plan.writtenRoot` asks for. -/
   statesWidths : Bool := true
@@ -948,7 +945,7 @@ binding exists because an argument repeats, so each level can double them
 (#2338). -/
 def declaredKinds (schemas : Schemas) (cat : Catalog) (fuel : Nat) (below : Rel)
     (es : List Expr) : List Kind :=
-  if !schemas.declaresProjects then [] else
+  if !schemas.declaresProjects es.length then [] else
   match Parse.schemaKinds (schemas (Parse.projectKey es) 0), fuel, below with
   | [], fuel + 1, .project r ss =>
     let es' := es.map (·.subst ((List.range (r.arity cat)).map .field ++ ss))
@@ -1062,7 +1059,8 @@ def Schemas.bits (schemas : Schemas) (cat : Catalog) (r : Rel) : Widths where
       (fun ks bs es => es.map (Expr.colBits ks bs))
 
 #guard letI := Boxes.Ambient.none
-  let schemas : Schemas := { lookup := fun _ _ => Parse.nullUnionsSchema, declaresProjects := false }
+  let schemas : Schemas :=
+    { lookup := fun _ _ => Parse.nullUnionsSchema, declaresProjects := fun _ => false }
   Parse.nullUnions.all fun r => relKinds schemas (fun _ => ⟨1, []⟩) r == [.dec 9 2]
 
 /-- The expressions among which `e` chooses its value: a `CASE`'s branches, and the operands
@@ -1477,7 +1475,7 @@ def planSchemas (p : Parse.Plan) : Schemas where
   lookup t n := match p.tables.lookup t with
     | some (_, s) => s
     | none => placeholderSchema n
-  declaresProjects := p.tables.any (·.1.startsWith "$project ")
+  declaresProjects := Parse.declaresFor p.tables "$project"
 
 /-- `root` in the writer's JSON, where the parser reads it back as `root`
 (#4260). The writer guesses the kinds of what the parser never saw, such as a

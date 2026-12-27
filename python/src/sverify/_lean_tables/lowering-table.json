@@ -10421,6 +10421,15 @@
    "params": null
   },
   {
+   "construct": "UnFn.listElement",
+   "exception": false,
+   "facts": [
+    "polars-list-index"
+   ],
+   "hook": "list_element",
+   "params": null
+  },
+  {
    "construct": "UnFn.bucket",
    "exception": false,
    "facts": [

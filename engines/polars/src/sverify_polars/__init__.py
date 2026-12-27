@@ -20,22 +20,10 @@ from importlib.util import find_spec
 from typing import Any, Literal
 
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
-from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_polars.store import PolarsStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
 ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
-
-#: The settings Polars's profile assumes.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "engine_affinity",
-        ("auto", "streaming"),
-        "refuse",
-        affects="the engine a query runs on, and with it the algorithms of float aggregates "
-        "(sum_order, stat_algo); sverify runs Polars's streaming engine",
-    ),
-)
 
 #: Polars's environment variables for its settings (`pl.Config` writes them).
 _ENV = {"engine_affinity": ("POLARS_ENGINE_AFFINITY", "auto")}
@@ -225,43 +213,13 @@ PLUGIN = EnginePlugin(
     engine="polars",
     title="Polars",
     profile=Profile(
-        context_refused="polars-current-timestamp-per-query",
         floor_division=True,
         translation="sverify's Polars translation, with shims where Polars differs from the "
         "portable semantics, tested against it",
-        settings=SETTINGS,
         guard_free_theorem="Rel.polars_sound_divided",
     ),
     runner=RUNNER,
     store=PolarsStore,
-    # The variances over a frame, the grouped `var` of each frame's values, and
-    # `string_agg` in the window's order (`Windows.framewise`).
-    window_functions=frozenset({"variance", "std_dev", "string_agg"}),
-    functions=frozenset(
-        {
-            "array_agg",
-            "string_agg",
-            "first",
-            "last",
-            # `arg_min`/`arg_max`, which Lean writes as an ordered `first`.
-            "arg_min",
-            "arg_max",
-            # `[a, b, …]` of computed values: `list_prepend` chains ending in `[]`
-            # (polars-list-constructor).
-            "list_prepend",
-            "quantile_disc",
-            "quantile_cont",
-            "median",
-            "mode",
-            # `COVAR_*` and `CORR` of a pair of doubles (polars-cov, polars-corr-2).
-            "covar_samp",
-            "covar_pop",
-            "corr",
-            "sverify_pair",
-            "regexp_extract",
-            "regexp_replace",
-        }
-    ),
     # Polars has no digests or edit distance, and engine paths compute nothing in Python.
     refuses={
         **{
@@ -277,9 +235,7 @@ PLUGIN = EnginePlugin(
             ISSUE_2849,
         ),
     },
-    # The integer `%` guard (#2058) and a RANGE frame's (#5721); the date guards stay refused.
-    guards=(MIN_MOD_GUARD, RANGE_GUARD),
     built_for=20,
 )
 
-__all__ = ["PLUGIN", "SETTINGS"]
+__all__ = ["PLUGIN"]

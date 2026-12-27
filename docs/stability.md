@@ -416,8 +416,8 @@ for each engine, the versions its profile describes, the class of every
 option and its shims.
 
 Some functions only DuckDB runs so far. The other engines refuse them, as
-each engine's plugin lists them (`EnginePlugin.functions` and
-`window_functions`, read by [`_support.py`](../python/src/sverify/_support.py)).
+each engine's profile lists them (`functions` in the checker's `--options`, read
+by [`_support.py`](../python/src/sverify/_support.py)).
 The refusal names the reason or points to
 [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 

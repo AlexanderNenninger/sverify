@@ -7,6 +7,8 @@ Records every checker request a probe of the catalogue makes
 (fastest of three), and keeps those that take at least `--min-ms`, the
 slowest one per query and kind of request (its flags): the requests where a
 slower checker shows, without replaying one code path many times over.
+The catalogue's plans are shallow, so two deep ones are kept beside them
+(`deep`), where a step that walks the plan below it once too often shows.
 `python/scripts/lean/checker_speed.py` replays them against main's checker in
 CI's `checker` job. Run it again when the catalogue
 or the request format changes.
@@ -30,6 +32,52 @@ from sverify_dev import catalogue as cat
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "tests" / "checker-speed" / "requests.jsonl.gz"
+
+
+def deep() -> list[dict[str, Any]]:
+    """The `--write` of two deep plans (#6237): the state of a maintained covariance of
+    doubles, some seventy projections of up to sixty columns, and forty steps
+    that each read a column of `NULL`s."""
+    import ibis
+    import pyarrow as pa
+
+    import sverify as sv
+    from sverify.engine import plan_json_over
+    from sverify.io import StaticSource
+
+    def spread(t: Any) -> Any:
+        return t.group_by("g").aggregate(c=t.x.cov(t.y, how="sample"))
+
+    sent: list[str] = []
+    ask = _checker._Checker.ask
+
+    def recording(
+        self: Any, flags: tuple[str, ...], stdin: str, manifests: tuple[Any, ...] = ()
+    ) -> tuple[int, str, str]:
+        if tuple(flags) == ("--write",):
+            sent.append(stdin)
+        return ask(self, flags, stdin, manifests)
+
+    schema = pa.schema([("g", pa.int64()), ("x", pa.float64()), ("y", pa.float64())])
+    finite = [c.isnull() | ((c > -1e100) & (c < 1e100)) for c in (ibis._.x, ibis._.y)]
+    node = StaticSource(schema.empty_table(), name="t").pipe(
+        sv.transform(requires={"t": finite})(spread)
+    )
+    _checker._Checker.ask = recording  # type: ignore[method-assign]
+    try:
+        node.refresh(engine="duckdb")
+    finally:
+        _checker._Checker.ask = ask  # type: ignore[method-assign]
+
+    steps = "SELECT a, NULL::INTEGER AS z FROM t"
+    columns = ", ".join(f"coalesce(z, {k}) AS k{k}" for k in range(10))
+    for i in range(40):
+        steps = f"SELECT coalesce(z, a) + 1 AS a, {columns}, z FROM ({steps}) s{i}"
+    nulls = plan_json_over({"t": ibis.schema({"a": "int64"})}, steps)
+    return [
+        {"id": name, "flags": ["--write"], "stdin": stdin}
+        for name, stdin in (("deep-covariance", max(sent, key=len)), ("deep-nulls", nulls))
+    ]
 
 
 def record() -> list[dict[str, Any]]:
@@ -113,10 +161,11 @@ def main(argv: list[str] | None = None) -> int:
         if t * 1000 >= a.min_ms and t > slowest.get(key, (0.0, r))[0]:
             slowest[key] = (t, r)
     kept = [r for r in reqs if slowest.get((r["id"], " ".join(r["flags"])), (0, None))[1] is r]
+    kept += deep()
     write(a.out, kept)
     print(
         f"{len(kept)} of {len(reqs)} requests, the slowest per query and kind of at least"
-        f" {a.min_ms:g} ms; written to {a.out}"
+        f" {a.min_ms:g} ms, and the deep ones; written to {a.out}"
     )
     return 0
 
