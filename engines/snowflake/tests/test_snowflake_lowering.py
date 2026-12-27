@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import sverify_snowflake
+from _repo import needs_repo
 from sverify import _functions, _plugins, _support, black_box
 from sverify.sql.core._base import (
     FMATH,
@@ -163,6 +164,7 @@ def lean_list(name: str) -> set[str]:
     )
 
 
+@needs_repo
 @pytest.mark.parametrize(
     ("name", "calls", "writes"),
     [
