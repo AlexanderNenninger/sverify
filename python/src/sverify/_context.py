@@ -575,14 +575,11 @@ def bind(
     values: dict[str, Any] = {"now": at, "today": at.date(), **(params or {})}
     columns = []
     for f in schema:
-        if f.name in CLOCK and pa.types.is_binary(f.type):  # opaque: ruling 632
-            raise Unsupported(
-                "the query gives CURRENT_TIMESTAMP as an output, of a type sverify doesn't read, "
-                "so a run has no value for it",
-                hint="run the SQL on its own engine, or pass the time in as a column or a constant",
-                construct="function current_timestamp",
-            )
         v = values[f.name]
+        if f.name == "now" and pa.types.is_binary(f.type):
+            # Opaque (ruling 632): no step uses its value, and `Report.run` refuses it as
+            # an output, so any value that isn't NULL does.
+            v = at.isoformat().encode()
         if f.name == "now" and pa.types.is_timestamp(f.type) and f.type.tz is None:
             v = at.replace(tzinfo=None)
         columns.append(pa.array([v], type=f.type))
