@@ -603,7 +603,11 @@ keeps the two apart.
 
 `Rel.Small` (`analysis/Sverify/Analysis/Safety.lean`): every string has fewer than 2³²
 characters, every relation a window reads fewer than 2⁶² rows, and every
-relation an aggregate reads fewer than 2⁶³. It is a hypothesis of every
+relation an aggregate reads fewer than 2⁶³. Every list has fewer than 2⁶²
+elements (`Text.listCap`, `core/Sverify/Core/Text.lean`,
+[#5484](https://github.com/AlexanderNenninger/sverify/issues/5484)); the core
+caps a list's length and a position in it there, as it caps a string's at
+`Text.sizeCap`. It is a hypothesis of every
 soundness theorem over windows and aggregates, never an axiom, and no other
 size bound is assumed anywhere. [portable-semantics.md](portable-semantics.md)'s
 "Overrides" table states it. A new theorem that needs another bound adds it

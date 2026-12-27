@@ -1,0 +1,14 @@
+{
+  "id": "F623",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#5484: the size hypothesis (D27) covers lists: every list has fewer than 2^62 elements (`Text.listCap`). The core caps `cardinality` and `list_position` there, so a number one off a list's length or a position in it is proved not to overflow. Functions that build lists stay as they are.",
+  "issues": [
+    5484,
+    6245
+  ],
+  "source": "fable-ruling-623-5484-lists-have-fewer-than-2-62-elements-a-bound-of-d27s-kind-position-and-cardinality-are-capped-there.md",
+  "note": "Applies D27. Declined: 2^31 and 2^32, which some engines pass. The bound rests on each engine's own limit: DuckDB raises past 2^37 elements of any type, Spark's arrays hold fewer than 2^31, and Polars's default runtime stops below 2^32 where it builds a list. Amendments A and B (#6245) settle where an engine's own function gives a wrong length, position or element without an error: its lowering raises first or reads it another way, and the core doesn't change for it."
+}
