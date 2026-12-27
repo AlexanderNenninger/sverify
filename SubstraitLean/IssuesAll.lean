@@ -116,8 +116,8 @@ theorem Rel.viewIssue_capReads (hc : ∀ t n, caps t = some n → (cat t).rows.l
   let ⟨d, hd, out, hv, hrow⟩ := h; ⟨d, hd, out, viewAllowed_capReads hc hv, hrow⟩
 
 theorem Rel.orderAllowed_capReads_ite (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
-    (u : Bool) {r : Rel} {out : Relation} (h : (if u then r.loose else r).OrderAllowed cat out) :
-    (if u then (r.capReads caps).loose else r.capReads caps).OrderAllowed cat out := by
+    (u : Bool) {r : Rel} {out : Relation} (h : (if u then r.loose cat else r).OrderAllowed cat out) :
+    (if u then (r.capReads caps).loose cat else r.capReads caps).OrderAllowed cat out := by
   cases u
   · exact orderAllowed_capReads hc h
   · simp only [↓reduceIte, capReads_loose] at h ⊢; exact orderAllowed_capReads hc h

@@ -95,6 +95,123 @@ def test_a_sum_in_sql_is_named_by_its_measure() -> None:
     assert "$" not in report.details()
 
 
+NAMED_SUMS = {
+    # A double's SUM and AVG, where the lift guards the values under DuckDB's semantics.
+    "SELECT k, sum(a) AS s FROM t GROUP BY k": ["sum(a)"],
+    "SELECT k, avg(a) AS s FROM t GROUP BY k": ["avg(a)"],
+    "SELECT k, sum(a) OVER (PARTITION BY k ORDER BY n) AS s FROM t": ["sum(a)"],
+    "SELECT k, sum(n) OVER (PARTITION BY k ORDER BY n) AS s FROM t": ["sum(n)"],
+    # Over an aggregate of a subquery, in another column of its input or in the same one.
+    "SELECT sum(s) AS q FROM (SELECT k, sum(n) AS s FROM t GROUP BY k)": [
+        "sum(n)",
+        "sum(sum(n))",
+    ],
+    "SELECT k, sum(s) AS q FROM (SELECT k, n, sum(n) AS s FROM t GROUP BY k, n) GROUP BY k": [
+        "sum(n) or sum(sum(n))"
+    ],
+    "SELECT sum(c) AS q FROM (SELECT k, count(*) AS c FROM t GROUP BY k)": ["sum(count(*))"],
+    "SELECT k, sum(sum(n)) OVER (ORDER BY k) AS s FROM t GROUP BY k": ["sum(n)", "sum(sum(n))"],
+    # An expression: the aggregate over it, not the expression alone.
+    "SELECT sum(n * 2 + 1) AS s FROM t WHERE n BETWEEN 0 AND 9": ["sum(n * 2 + 1)"],
+    "SELECT sum(CASE WHEN k > 1 THEN n END) AS s FROM t": ["sum(CASE WHEN 1 < k THEN n END)"],
+    "SELECT sum(CASE WHEN k = 1 THEN n ELSE 0 END) AS s FROM t": [
+        "sum(CASE WHEN k = 1 THEN n ELSE 0 END)"
+    ],
+    # Sums over the same columns, told apart by their literals.
+    "SELECT sum(CASE c WHEN 'x' THEN n END), sum(CASE c WHEN 'y' THEN n END) FROM t": [
+        "sum(CASE WHEN c = 'x' THEN n END)",
+        "sum(CASE WHEN c = 'y' THEN n END)",
+    ],
+    "SELECT sum(n * 2) AS s, sum(n + 2) AS m FROM t WHERE n BETWEEN 0 AND 9": [
+        "sum(n * 2)",
+        "sum(n + 2)",
+    ],
+}
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("sql", NAMED_SUMS)
+def test_an_assumed_overflow_names_the_aggregate(sql, semantics) -> None:
+    """The checker names what a SUM adds up by its place in the plan, `$2`, and with the
+    lift's guard, `IF (a < infd) THEN a ELSE NULL`: the report names the aggregate (#6351)."""
+    t = ibis.table({"k": "int64", "a": "float64", "n": "int64", "c": "string"}, name="t")
+    r = sv.verify(
+        sql, tables={"t": t}, semantics=semantics, on_inferred="ignore", counterexamples=0
+    )
+    assert [i.shown for i in r.assumed] == NAMED_SUMS[sql]
+    assert "$" not in r.details() and "infd" not in r.details()
+
+
+NO_SUM_ADDS_IT_UP = {
+    # An operation on doubles that a MIN, a MAX or a COUNT reads, beside a SUM over its columns.
+    "SELECT k, sum(a - b) FILTER (WHERE o), min(a * b) FROM t GROUP BY k": ["sum(a - b)", "a * b"],
+    "SELECT sum(a * 2) FILTER (WHERE o), max(a * 1.5), sum(a * b) FROM t": [
+        "sum(a * 2.0)",
+        "a * 1.5",
+        "sum(a * b)",
+    ],
+    "SELECT max(a * b), count(a + 2), sum(a / 2) FROM t": ["a * b", "a + 2.0", "sum(a / 2.0)"],
+}
+
+
+@pytest.mark.parametrize("sql", NO_SUM_ADDS_IT_UP)
+def test_an_overflow_that_no_sum_adds_up_is_not_named_by_a_sum(sql) -> None:
+    t = ibis.table({"k": "int64", "a": "float64", "b": "float64", "o": "boolean"}, name="t")
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed] == NO_SUM_ADDS_IT_UP[sql]
+
+
+@pytest.mark.parametrize("text", ['a"b', "a\\b", "a\nb", "it's", "$1 THEN $0", '""'])
+def test_a_string_in_an_aggregate_reads_as_written(text) -> None:
+    """The checker's text escapes a string, and the `avg` beside it reads the same columns."""
+    t = ibis.table({"n": "int64", "c": "string"}, name="t")
+    case = "CASE WHEN c = '{}' THEN n END".format(text.replace("'", "''"))
+    sql = f"SELECT sum({case}) AS s, avg(CASE WHEN c = 'a' THEN n END) AS m FROM t"
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed if i.kind == "SUM overflow"] == [f"sum({case})"]
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize(
+    "call",
+    ["sum(a / b)", "avg(a * b)", "sum(CASE WHEN NOT(n < 3) THEN a ELSE 0.0 END)", "sum(i * 2)"],
+)
+def test_an_aggregate_reads_without_the_lift_s_own_cases(call, semantics) -> None:
+    """The lift adds a case for a NaN's sign and for the width of an INTEGER."""
+    t = ibis.table({"n": "int64", "i": "int32", "a": "float64", "b": "float64"}, name="t")
+    sql = f"SELECT {call} AS s, max(a) FROM t WHERE i BETWEEN 0 AND 9"
+    r = sv.verify(
+        sql, tables={"t": t}, semantics=semantics, on_inferred="ignore", counterexamples=0
+    )
+    assert call in [i.shown for i in r.assumed], r.assumed
+
+
+def test_an_aggregate_that_is_not_sure_is_not_named() -> None:
+    """`abs` is a case in the checker's text, and two functions read the column."""
+    t = ibis.table({"n": "int64"}, name="t")
+    r = sv.verify(
+        t.aggregate(s=t.n.abs().sum(), m=(t.n.abs() * 2).mean()),
+        requires={"t": [_.n.between(0, 9)]},
+        on_inferred="ignore",
+        counterexamples=0,
+    )
+    assert r.assumed and all(str(i.shown).startswith("an aggregate of ") for i in r.assumed)
+
+
+def test_a_sum_with_the_plan_s_own_casts_is_named_by_its_output_column() -> None:
+    t = ibis.table({"p": "decimal(15, 2)", "d": "decimal(15, 2)"}, name="t")
+    sql = "SELECT sum(p * (1 - d)) AS revenue FROM t"
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert "the column revenue" in [i.shown for i in r.assumed], r.assumed
+
+
+def test_a_sum_whose_values_have_no_name_is_named_by_its_output_column() -> None:
+    t = ibis.table({"k": "int64", "n": "int64"}, name="t")
+    top = t.group_by("k").aggregate(b=t.n.max() // t.n.min())
+    r = sv.verify(top.aggregate(q=top.b.sum()), on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed] == ["the column q"], r.assumed
+
+
 def test_aggregates_over_one_column_are_named_together() -> None:
     expr = READINGS.group_by("sensor").aggregate(
         m=READINGS.temp_c.mean(), s=READINGS.temp_c.std(), lo=READINGS.temp_c.min()
@@ -259,6 +376,52 @@ def test_route_lines_lead_with_the_class_in_plain_words() -> None:
 def test_an_observed_route_rounds_its_bound() -> None:
     obs = sv.observation.Lenses(floats=sv.within(abs=1.998402245904532e-07))
     assert routes.observed_text(obs) == "doubles within abs=2e-07"
+
+
+@pytest.mark.parametrize(
+    ("x", "digits", "shown"),
+    [
+        (1.04e-7, 2, "1.1e-07"),  # to nearest, 1e-07: below the bound
+        (2e-07, 2, "2e-07"),
+        (9.91e-3, 2, "0.01"),
+        (5.4e-7, 1, "6e-07"),
+        (0.0, 2, "0"),
+        (float("inf"), 2, "inf"),
+    ],
+)
+def test_a_shown_bound_is_never_below_the_bound(x: float, digits: int, shown: str) -> None:
+    """#6328: an upper bound is printed rounded up."""
+    up = sv.observation.rounded_up(x, digits)
+    assert up >= x and f"{up:g}" == shown
+
+
+def test_every_text_of_a_bound_rounds_up() -> None:
+    w = sv.within(abs=1.04e-7, rel=3.21e-9)
+    assert routes.observed_text(sv.observation.Lenses(floats=w)) == (
+        "doubles within abs=1.1e-07, rel=3.3e-09"
+    )
+    assert sv.observation._bound_text(sv.within(abs=1.04e-7)) == "1.1e-07"
+    assert sv.observation._bound_text(w) == "abs=1.1e-07, rel=3.3e-09"
+    assert routes._smallest({"abs": (5.4e-7, True)}) == "sv.within(abs=6e-07)"
+    shown = routes._shown_bounds({"abs": (1.1157741e-10, True), "ulps": (3.0, False)})
+    assert shown == "abs=1.11578e-10, ulps=3 (tested)"
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "cond", "says"),
+    [
+        (0, 1.0000005004, _.x <= 1.0, "x is proved to exceed 1 by at most 5.01e-07 "),
+        (0.0999999, 5, _.x >= 0.1, "x is proved to fall below 0.1 by at most 1.01e-07 "),
+    ],
+)
+def test_a_bound_missed_by_rounding_says_which_end(low, high, cond, says) -> None:
+    """The hint speaks of the end that breaks the comparison alone: `x` may be far
+    from the number on the other side (#6328)."""
+    t = ibis.table({"x": "float64"}, name="t")
+    report = sv.verify(
+        t, requires={"t": [_.x >= low, _.x <= high]}, ensures=[cond], counterexamples=0
+    )
+    assert says in report.details() and "within" not in report.details()
 
 
 # -- 1.6, 1.7: one spelling, no Lean as the subject ---------------------------

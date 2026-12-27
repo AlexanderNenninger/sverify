@@ -1,0 +1,14 @@
+{
+  "id": "F586",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4928: no manifest and no package's entry is refused because a tested or probed row names no issue. The number is one of sverify's own tracker, so the engines sverify ships owe it at their build, and reports print it for them alone. A tested row still needs its fact and stays tested.",
+  "issues": [
+    4928,
+    1131
+  ],
+  "source": "fable-ruling-586-an-outside-engines-tested-row-owes-no-tracking-issue-and-409-as-pr-6341-reads-it.md",
+  "note": "Applies the maintainer's definition of 2026-12-27 of what \"proved\" means: proofs of sverify's own code are internal, so a list of proofs still owed says nothing about an engine. The manifest's field stays in schema 1, optional. Part 2 confirms PR 6341's reading of ruling 409."
+}

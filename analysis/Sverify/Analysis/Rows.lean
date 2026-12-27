@@ -222,20 +222,22 @@ theorem sumWraps_ne_infinite {e e' : Expr}
 omit [Boxes.Ambient] in
 /-- Capping reads commutes with loosening: `FETCH` stops `Rel.loose`. -/
 theorem Rel.capReads_loose (caps : String → Option Nat) :
-    ∀ r : Rel, (r.capReads caps).loose = r.loose.capReads caps
+    ∀ r : Rel, (r.capReads caps).loose cat = (r.loose cat).capReads caps
   | .read t => by simp only [capReads, loose]; split <;> rfl
   | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
   | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
     simp only [capReads, loose]; exact capReads_loose caps r
   | .project r _ | .emit r _ => by simp only [capReads, loose, capReads_loose caps r]
-  | .cross a b | .unionAll a b | .join a b .inner _ | .join a b .left _ => by
+  | .cross a b | .unionAll a b | .join a b .inner _ => by
     simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
+  | .join a b .left _ => by
+    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
   | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
 
 theorem Rel.capReads_eval_ite (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (u : Bool) (r : Rel) :
-    (if u then (r.capReads caps).loose else r.capReads caps).eval cat =
-      (if u then r.loose else r).eval cat := by
+    (if u then (r.capReads caps).loose cat else r.capReads caps).eval cat =
+      (if u then r.loose cat else r).eval cat := by
   cases u <;> simp only [Bool.false_eq_true, ↓reduceIte, capReads_loose, capReads_eval hcap]
 
 /-- An issue of the plan is an issue of the plan with capped reads, on tables
@@ -965,7 +967,7 @@ theorem Rel.cutCols_small (h : r.Small cat) : (r.cutCols n ms).Small cat := by
   unfold Rel.cutCols; split <;> exact h
 
 omit [Boxes.Ambient] in
-theorem Rel.cutCols_loose (h : r.loose = r) : (r.cutCols n ms).loose = r.cutCols n ms := by
+theorem Rel.cutCols_loose (h : r.loose cat = r) : (r.cutCols n ms).loose cat = r.cutCols n ms := by
   unfold Rel.cutCols; split
   · rfl
   · exact h
@@ -1018,7 +1020,7 @@ theorem Rel.sumWraps_under {cat : Catalog} {e : Expr} :
 
 /-- The loose plan has the plan's `SUM`s. -/
 theorem Rel.sumWraps_loose {cat : Catalog} {e : Expr} :
-    ∀ {r : Rel} {u u' : Bool}, r.loose.HasIssue cat u (.sumWraps, e) →
+    ∀ {r : Rel} {u u' : Bool}, (r.loose cat).HasIssue cat u (.sumWraps, e) →
       r.HasIssue cat u' (.sumWraps, e)
   | .read _, _, _, h | .values _ _, _, _, h => h.elim
   | .filter r _, _, _, h | .semi r _ _ _, _, _, h => .inl (sumWraps_loose (r := r) h)
@@ -1032,11 +1034,11 @@ theorem Rel.sumWraps_loose {cat : Catalog} {e : Expr} :
   | .join a b .inner _, _, _, h =>
     h.elim (fun h => .inl (sumWraps_loose h)) fun h => .inr (.inl (sumWraps_loose h))
   | .join a b .left _, _, _, h => by
-    rcases h with (h | h) | h | h | ⟨_, _, _, _, hp⟩
+    rcases h with h | h | h | h | ⟨_, _, _, _, hp⟩
     · exact .inl (sumWraps_loose h)
     · exact .inr (.inl (sumWraps_loose h))
-    · exact .inl (sumWraps_loose h)
-    · exact .inr (.inl (sumWraps_loose h))
+    · exact h.elim
+    · exact .inr (.inl h)
     · exact absurd rfl (Expr.issues_ne_sumWraps hp)
   | .unnest r _, _, _, h => h.elim (sumWraps_loose (r := r)) (sumWraps_loose (r := r))
 
@@ -1049,7 +1051,7 @@ theorem Rel.SumsFit.of {cat : Catalog} {r s : Rel} (h : s.SumsFit cat)
   subst hi
   exact h _ (sumWraps_under (hs e (sumWraps_under hp))) rfl
 
-theorem Rel.SumsFit.loose {cat : Catalog} {r : Rel} (h : r.SumsFit cat) : r.loose.SumsFit cat :=
+theorem Rel.SumsFit.loose {cat : Catalog} {r : Rel} (h : r.SumsFit cat) : (r.loose cat).SumsFit cat :=
   h.of fun _ => sumWraps_loose
 
 omit [Boxes.Ambient] in
@@ -1089,14 +1091,16 @@ theorem Rel.cutSums_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → (r.cutSums 
 omit [Boxes.Ambient] in
 /-- Cutting `SUM`s commutes with loosening: the cut's `FETCH` stops `Rel.loose`. -/
 theorem Rel.cutSums_loose (cat : Catalog) :
-    ∀ r : Rel, (r.cutSums cat).loose = r.loose.cutSums cat
+    ∀ r : Rel, (r.cutSums cat).loose cat = (r.loose cat).cutSums cat
   | .read _ | .values _ _ | .fetch _ _ _ => rfl
   | .window _ _ _ _ | .aggregate _ _ _ => cutCols_loose rfl
   | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
     simp only [cutSums, loose]; exact cutSums_loose cat r
   | .project r _ | .emit r _ | .unnest r _ => by simp only [cutSums, loose, cutSums_loose cat r]
-  | .cross a b | .unionAll a b | .join a b .inner _ | .join a b .left _ => by
+  | .cross a b | .unionAll a b | .join a b .inner _ => by
     simp only [cutSums, loose, cutSums_loose cat a, cutSums_loose cat b]
+  | .join a b .left _ => by
+    simp only [cutSums, loose, padRow, cutSums_arity, cutSums_loose cat a, cutSums_loose cat b]
 
 /-- A row of `GROUP BY gs`: a group's key, then its measures. -/
 theorem exists_group_of_mem {gs : List Expr} {ms : List Measure} {rows : Relation} {row : Row}
@@ -1217,8 +1221,8 @@ theorem Rel.cutSums_small {cat : Catalog} (hcat : cat.WF) :
 
 theorem Rel.cutSums_eval_ite {cat : Catalog} (hcat : cat.WF) (u : Bool) {r : Rel} (hw : r.WF cat)
     (hf : r.SumsFit cat) :
-    (if u then (r.cutSums cat).loose else r.cutSums cat).eval cat =
-      (if u then r.loose else r).eval cat := by
+    (if u then (r.cutSums cat).loose cat else r.cutSums cat).eval cat =
+      (if u then r.loose cat else r).eval cat := by
   cases u
   · exact cutSums_eval hcat hw hf
   · simp only [↓reduceIte, cutSums_loose, cutSums_eval hcat (loose_wf hw) hf.loose]

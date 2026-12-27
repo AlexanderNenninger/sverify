@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import pyarrow as pa
@@ -131,9 +131,16 @@ def _key(row: Mapping[str, Any]) -> str:
     return json.dumps([_canon(v) for v in row.values()], default=str, sort_keys=True)
 
 
+def _nanoseconds(v: timedelta) -> str:
+    """A duration's nanoseconds, also of a pandas `Timedelta`, as Arrow gives some."""
+    return str(v // timedelta(microseconds=1) * 1000 + getattr(v, "nanoseconds", 0))
+
+
 def _canon(v: Any) -> Any:
     if isinstance(v, float):
         return "NaN" if v != v else v + 0.0
+    if isinstance(v, timedelta):
+        return _nanoseconds(v)
     if isinstance(v, dict):
         return {k: _canon(x) for k, x in v.items()}
     if isinstance(v, list | tuple):
@@ -294,17 +301,41 @@ def _with_weight(z: pa.Table, weight: Any) -> pa.Table:
     return z.set_column(z.num_columns - 1, WEIGHT, weight)
 
 
-def apply_keys(pool: pa.Table, keys: Sequence[Any], *, store: Store) -> _Split:
+KEY_STORED = "stored, and the source no longer returns that row"
+"""Of a key: why a row with it is refused, though no row of the source has it."""
+
+
+def stored_reason(row: Mapping[str, Any], cols: Sequence[str]) -> str:
+    """Why `row` is set aside, whose key a stored row has."""
+    return f"{_show_key(row, cols)} is already {KEY_STORED}"
+
+
+def apply_keys(
+    pool: pa.Table,
+    keys: Sequence[Any],
+    *,
+    store: Store,
+    stored: Mapping[str, pa.Table] | None = None,
+) -> _Split:
     """The rows of the consolidated weighted table `pool` whose key occurs
     on one distinct row, for each key in turn among the rows left; the
     others, with why. Identical rows count once: one copy of such a row is
     kept (a redelivered duplicate is not a second row) and the other copies
-    are set aside."""
+    are set aside. A row whose key is in `stored` (by the key's label) is set
+    aside too: the row that has it is stored, and stays (ruling 627)."""
     bad_parts: list[pa.Table] = []
     conditions: list[list[str]] = []
     reasons: list[str] = []
     ok = pool
     for k in keys:
+        if stored is not None and k._label in stored:
+            hits = store.key_indices(ok, k.cols, stored[k._label])
+            if len(hits):
+                bad = ok.take(hits)
+                bad_parts.append(bad)
+                conditions += [[k._label]] * bad.num_rows
+                reasons += [stored_reason(r, k.cols) for r in bad.to_pylist()]
+                ok = ok.filter(_call("invert", _is_in(_indices(ok.num_rows), hits)))
         once = _with_weight(ok, pa.repeat(pa.scalar(1, pa.int64()), ok.num_rows))
         distinct = store.key_counts(once, k.cols)
         if not distinct:
@@ -511,11 +542,12 @@ def split_batch(
     *,
     store: Store,
     check: RowCheck | None = None,
+    stored: Mapping[str, pa.Table] | None = None,
 ) -> Moves:
     """Split a source-level batch (`change`, a weighted table, relative to
     `kept ⊎ quarantined`) into the base table's change and the new rows set
     aside, so that afterwards the base table is `kept(S')` and the rows set
-    aside `Q(S')`."""
+    aside `Q(S')`. `stored` is for `apply_keys`."""
     at = datetime.now(UTC)
     change = store.consolidated(change)
     q = quarantined.copy()
@@ -575,7 +607,7 @@ def split_batch(
         )
         if has_negative(pool):
             raise ValueError("changes delete rows that are not in the table")
-        second = apply_keys(pool, keys, store=store)
+        second = apply_keys(pool, keys, store=store, stored=stored)
         delta = store.consolidated(second.ok, negated(old))
         # Copies that left the base table: held before, no longer kept (a
         # redelivered copy set aside beside the kept row took nothing out).
@@ -768,28 +800,47 @@ def _enc(v: Any) -> Any:
         return {_TAG: "double", "value": "NaN"}
     if isinstance(v, float) and v in (float("inf"), float("-inf")):
         return {_TAG: "double", "value": "Infinity" if v > 0 else "-Infinity"}
+    if isinstance(v, timedelta):
+        return {_TAG: "duration", "value": _nanoseconds(v)}
+    if isinstance(v, tuple):  # a map's entry
+        return {_TAG: "tuple", "value": [_enc(x) for x in v]}
     if isinstance(v, list):
         return [_enc(x) for x in v]
     if isinstance(v, dict):
-        return {k: _enc(x) for k, x in v.items()}
+        out = {k: _enc(x) for k, x in v.items()}
+        return {_TAG: "dict", "value": out} if _TAG in out else out
     return cursor_json(v)
 
 
 def _dec(v: Any) -> Any:
-    if isinstance(v, dict) and v.get(_TAG) == "double":
-        return float(v["value"])
     if isinstance(v, list):
         return [_dec(x) for x in v]
-    if isinstance(v, dict) and _TAG not in v:
+    if not isinstance(v, dict):
+        return v
+    if _TAG not in v:
         return {k: _dec(x) for k, x in v.items()}
+    kind, value = v[_TAG], v["value"]
+    if kind == "dict":
+        return {k: _dec(x) for k, x in value.items()}
+    if kind == "tuple":
+        return tuple(_dec(x) for x in value)
+    if kind == "double":
+        return float(value)
+    if kind == "duration":
+        us, ns = divmod(int(value), 1000)
+        if ns == 0:
+            return timedelta(microseconds=us)
+        import pandas as pd
+
+        return pd.Timedelta(int(value), "ns")
     return cursor_value(v)
 
 
 def encode_row(row: Mapping[str, Any]) -> str:
     """A row as the quarantine table's `row`: JSON, with the tagged encoding
     of the sink record's cursors for datetimes, dates, times, decimals and
-    bytes (`{"$cursor": "date", "value": "2026-11-05"}`), and NaN and the
-    infinities tagged "double"."""
+    bytes (`{"$cursor": "date", "value": "2026-11-05"}`), NaN and the
+    infinities tagged "double", and a duration's nanoseconds "duration"."""
     return json.dumps({k: _enc(v) for k, v in row.items()})
 
 

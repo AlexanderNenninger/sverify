@@ -124,7 +124,6 @@ from sverify.conditions import (
     expand_keys,
     freeze,
     is_identity,
-    q,
     range_conditions,
     resolve,
 )
@@ -165,6 +164,7 @@ from sverify.report import (
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
+    OWN_RAISE,
     SOURCE_THRESHOLD,
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
@@ -193,6 +193,7 @@ from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
 from sverify.report import VerificationError as _VerificationError
+from sverify.sql_lift.surface import keyed_table
 
 # The public types this module uses, under private names at run time and bare
 # in annotations, so that it re-exports none of them (#2622): import them from
@@ -223,10 +224,6 @@ _RAISES = frozenset({"ERROR", "THROW_EXCEPTION"})
 #: already (D54), which a bound or a literal operand discharges: `MIN % -1`
 #: (`MIN_MOD_GUARD`, #2058). Every other option keeps its issue there too.
 _LIFT_GUARDED = frozenset({"min_mod_neg_one"})
-
-#: The kind of an issue where an engine's own profile raises and the reference's
-#: does not (ruling 378 R1).
-OWN_RAISE = "own_raise"
 
 
 def _literal_divisors(plan: Mapping[str, Any]) -> bool:
@@ -1317,6 +1314,7 @@ def infer_bounds(
         out._rows_exact = dict.fromkeys(out._rows_exact or {}, False)
     if not out.deterministic and not isinstance(transform, str):
         out.ties = _confirmed_ties(transform, requires, out, tables, params, inputs, semantics)
+    out._settle_meaning()
     if on_inferred == "warn" and out._inferred:
         warnings.warn(
             _InferredWarning(
@@ -1686,15 +1684,45 @@ def _key_sources(
     return origins[0][0], [o[1] for o in origins if o]  # type: ignore[index]
 
 
-def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, str] | None:
+def carried(query: ir.Table, plan: str, t: str, cols: Sequence[str]) -> list[str] | None:
+    """The columns of `query` that pass the columns `cols` of the base table `t` on
+    unchanged, if each has one: by `_origin`, or by the lineage of a query in SQL
+    over base tables (`_sql_origin`). None too for several columns where its `plan`
+    reads `t` more than once: they may come from two rows of it, as in a self-join."""
+    from sverify.engine import objects
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if len(cols) > 1:
+        reads = [o["namedTable"]["names"] for o in objects(json.loads(plan)) if "namedTable" in o]
+        if sum(".".join(names) == t for names in reads) != 1:
+            return None
+    root = query.op()
+    found: dict[str, str] = {}
+    for name in query.columns:
+        if isinstance(root, SQLModel):
+            inputs = dict(zip(root.names, root.inputs, strict=True))
+            schemas = {n: r.schema for n, r in inputs.items()}
+            read = _sql_origin(root.query, name, schemas, root.dialect or SQL_DIALECT)
+            base = None if read is None else _origin(inputs[read[0]], read[1])
+        else:
+            base = _origin(root, name)
+        if base is not None and base[0] == t:
+            found.setdefault(base[1], name)
+    return [found[c] for c in cols] if found.keys() >= set(cols) else None
+
+
+def _sql_origin(
+    sql: str, col: str, schemas: Mapping[str, Any], dialect: str = SQL_DIALECT
+) -> tuple[str, str] | None:
     """The input table and column a SQL query's output column passes on
     unchanged (SQLGlot's lineage), if there is one."""
     import sqlglot.expressions as exp
-    from sqlglot.lineage import lineage
+
+    from sverify.sql_lift.surface import leaf_column, traced
 
     try:
-        schema = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
-        root = lineage(col, sql, schema=schema, dialect=SQL_DIALECT)
+        types = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
+        root = traced(col, sql, types, dialect)
         nodes = list(root.walk())
     except Exception:  # noqa: BLE001 - no lineage, no origin
         return None
@@ -1706,7 +1734,9 @@ def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, st
     if len(leaves) != 1 or not isinstance(leaves[0].source, exp.Table):
         return None
     table = leaves[0].source.name
-    return (table, leaves[0].name.split(".")[-1]) if table in schemas else None
+    names = {c.lower(): c for c in schemas.get(table, ())}
+    column = names.get(leaf_column(leaves[0]).lower())
+    return None if column is None else (table, column)
 
 
 def _key_reasons(
@@ -1955,7 +1985,8 @@ def _prove_once(
 
     def table_ref(name: str, cond: Condition) -> Transform:
         if isinstance(transform, str) and isinstance(cond, str):
-            return f"SELECT * FROM {q(name)}"
+            # The key may be a path of names, such as `shop.orders` (#6389).
+            return f"SELECT * FROM {keyed_table(name, SQL_DIALECT).sql(SQL_DIALECT)}"
         return unbound[name]
 
     def output(cond: Condition) -> Transform:
@@ -2159,6 +2190,7 @@ def _prove_once(
             "checker that matches this sverify"
         )
     meaning = out.get("meaning")
+    asked = semantics
     if semantics in _profile_requests() and (meaning or {}).get("profile") == semantics:
         # The verdict under the engine's own profile comes as `meaning` (#2545);
         # the rest of the report, and every run, is the portable route's until
@@ -2168,6 +2200,13 @@ def _prove_once(
         raise _no_profile(semantics)
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
+    # Whatever the assumed issues do, the engine's own rows meet these (ruling 631): said only
+    # under its own profile, the portable one raises there.
+    own = meaning if (meaning or {}).get("profile") == asked else None
+    without_assumed = {
+        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
+        for k in ("ensures", "keys")
+    }
     result = _result_schema(transform, schemas, semantics)
     dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"))
 
@@ -2217,6 +2256,7 @@ def _prove_once(
 
     key_open: list[str] = []
     key_allowed = [False]
+    key_without_assumed = [False]
     key_why: list[str] = []
 
     def next_key() -> tuple[bool, Counterexample | None]:
@@ -2224,6 +2264,7 @@ def _prove_once(
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
         key_allowed[0] = row.get("allowed") is True
+        key_without_assumed[0] = next(without_assumed["keys"], False)
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2234,10 +2275,12 @@ def _prove_once(
     checked = []
     for c in ensures:
         if isinstance(c, TableCondition):
-            key_allowed[0] = False
+            key_allowed[0] = key_without_assumed[0] = False
             checked.append(c._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
-                checked[-1] = replace(checked[-1], allowed=True)
+                checked[-1] = replace(
+                    checked[-1], allowed=True, without_assumed=key_without_assumed[0]
+                )
             if key_open and not checked[-1].proved:
                 checked[-1] = replace(
                     checked[-1],
@@ -2274,6 +2317,7 @@ def _prove_once(
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
                     allowed=e.get("allowed") is True,
+                    without_assumed=next(without_assumed["ensures"], False),
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -2297,9 +2341,20 @@ def _prove_once(
         c for sch in [*schemas.values(), result] for c, t in sch.items() if t.is_timestamp()
     }
 
-    def shown(e: str, measure: bool = False) -> str | None:
-        n = _user_text.named(e, transform_plan, measure, seen)
-        return None if n is None else _user_text.pretty(n, dialect, temporal, doubles)
+    def text(n: str) -> str:
+        return _user_text.pretty(n, dialect, temporal, doubles)
+
+    def shown(e: str, kind: str | None = None) -> str | None:
+        # What may leave its type is an aggregate's result, so it is named by the aggregate.
+        nan = kind == "domain error" and re.fullmatch(r"\$\d+", e)
+        if nan or kind in (SUM_OVERFLOW, INFINITE):
+            found = _user_text.aggregate(e, seen, kind != SUM_OVERFLOW, dialect, text)
+            if found is not None:
+                return found
+        n = _user_text.named(e, transform_plan, seen)
+        if n is not None and kind == SUM_OVERFLOW and not re.fullmatch(r"\$\d+", e):
+            return f"an aggregate of {text(n)}"
+        return None if n is None else text(n)
 
     def show(e: str) -> str:
         return shown(e) or e
@@ -2601,7 +2656,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind)
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
@@ -2709,8 +2764,10 @@ def rounding_hints(
 ) -> list[str]:
     """For each unproved comparison of a double column with a number that the
     column's proved bounds miss only by rounding (by at most `1e-6` of the
-    number): how much, and the `approx` that proves it."""
+    number): how far the bound passes it, and the `approx` that proves it."""
     import ibis.expr.operations as ops
+
+    from sverify.observation import rounded_up
 
     bounds = {}
     for f in facts:
@@ -2743,8 +2800,9 @@ def rounding_hints(
         excess = edge - k if above else k - edge
         if 0 < excess <= 1e-6 * max(1.0, abs(k)):
             hints.append(
-                f"{c.label} holds up to rounding: {col.name} is proved within {excess:.3g} of "
-                f"{k:g} (#85); state it as sv.approx({c.label})"
+                f"{c.label} holds up to rounding: {col.name} is proved to "
+                f"{'exceed' if above else 'fall below'} {repr(k).removesuffix('.0')} by at most "
+                f"{rounded_up(excess, 3):g} (#85); state it as sv.approx({c.label})"
             )
     return hints
 
@@ -2793,6 +2851,21 @@ def _int_bounds(facts: Sequence[dict], dtypes: Mapping[str, Any]) -> dict:
     return out
 
 
+#: The steps that pass every column on as it is. `fill_null`, `unnest` and a
+#: `.sql(...)` on a table keep a column's name and may change its values.
+_PASSES_ON = (
+    ops.Filter,
+    ops.Sort,
+    ops.Limit,
+    ops.Distinct,
+    ops.DropNull,
+    ops.DropColumns,
+    ops.Sample,
+    ops.Reference,
+    ops.AliasedRelation,
+)
+
+
 def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     """The base table and column that column `name` of relation `rel` passes
     on unchanged, if there is one."""
@@ -2803,11 +2876,16 @@ def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     values = getattr(rel, "values", None)
     if isinstance(rel, ops.Aggregate):
         values = {**rel.groups, **rel.metrics}
+    if isinstance(rel, ops.TableUnnest) and name in (rel.column_name, rel.offset):
+        return None
+    if isinstance(rel, ops.FillNull) and not (
+        isinstance(rel.replacements, Mapping) and name not in rel.replacements
+    ):
+        return None
+    if isinstance(rel, (ops.FillNull, *_PASSES_ON)):
+        return _origin(rel.parent, name)
     if values is not None:
         return _value_origin(values[name]) if name in values else None
-    parent = getattr(rel, "parent", None)
-    if parent is not None and name in parent.schema:
-        return _origin(parent, name)
     return None
 
 

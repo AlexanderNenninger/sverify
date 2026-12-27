@@ -28,6 +28,7 @@ import pytest
 from sverify import _lean_tables, _plugins
 from sverify._checker import run_checker
 from sverify._stops import INFINITE, STOPS, stop_message
+from sverify._unsupported import RANGE_GUARD
 from sverify.engine import connect, put_table, substrait_json, written_plan
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
@@ -165,6 +166,12 @@ KNOWN: dict[str, dict[tuple[str, str, str], tuple[str, str]]] = {
         ("sverify_snowflake/dialect.py", "wraps", "integer overflow"): (
             "dead",
             "the sum of the literal separator's length and 1 in Snowflake's NUMBER arithmetic",
+        ),
+    },
+    "rolling sum (range)": {
+        ("sverify/sql/core/_base.py", "raised", RANGE_GUARD): (
+            "dead",
+            "the case keeps qty within 0..1000, so the frame's bound, qty - 2, stays in an int64",
         ),
     },
     "date from columns": {

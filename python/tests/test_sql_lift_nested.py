@@ -56,6 +56,19 @@ LIST_QUERIES = [
     "SELECT a, list_append(l, a) AS x, list_prepend(a, l) AS y, array_append(l, NULL) AS z,"
     " array_prepend(0, l) AS w FROM t",
     "SELECT a, list_first(l) AS f, list_last(l) AS z FROM t",
+    # #5665: a list of only NULLs, and the empty list under a computed element, are written
+    # back untyped; they take the type of what they are joined with.
+    "SELECT a, list_append([CAST(NULL AS VARCHAR)], [NULL, 'mid'][2])[2] AS x FROM t",
+    "SELECT a, list_prepend([NULL, 'mid'][2], [CAST(NULL AS VARCHAR)])[1] AS x FROM t",
+    "SELECT a, CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] ELSE ['mid'] END AS x FROM t",
+    "SELECT a, coalesce(CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] END, ['mid']) AS x FROM t",
+    "SELECT a, list_append([[CAST(NULL AS VARCHAR)]], ['mid']) AS x FROM t",
+    # #6391: a nested list had the type of its first element, so 1.5 came back as 2.
+    "SELECT a, [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]] AS x FROM t",
+    "SELECT a, [[[CAST(NULL AS DOUBLE)]], [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]]] AS x FROM t",
+    "SELECT a, flatten([[CAST(NULL AS DATE)], [DATE '2024-01-02']])[2] = DATE '2024-01-02' AS x"
+    " FROM t",
+    "SELECT a, [[CAST(NULL AS VARCHAR)], ['mid']] AS x FROM t",
     "SELECT a, flatten([l, [a], l]) AS f, flatten([[a]]) AS g FROM t",
     # UNNEST in FROM, joined laterally (dbt-real): the select-list UNNEST, the
     # column named as DuckDB names it.
@@ -73,6 +86,41 @@ LIST_QUERIES = [
     "SELECT unnest([a, a + 1]) AS u, (SELECT max(v) FROM (SELECT unnest([10, 20]) AS v)) AS m"
     " FROM t",
 ]
+
+
+@pytest.mark.parametrize(
+    ("dtype", "value"),
+    [
+        ("DOUBLE", "1.5::DOUBLE"),
+        ("DATE", "DATE '2024-01-02'"),
+        ("TIMESTAMP", "TIMESTAMP '2024-01-02 03:00:00'"),
+    ],
+)
+@pytest.mark.parametrize(
+    "form",
+    [
+        "[{null}, [{v}]]",
+        "CASE WHEN a > 1 THEN {null} ELSE [{v}] END",
+        "coalesce(CASE WHEN a > 1 THEN {null} END, [{v}])",
+        "list_append([{null}], [{v}])",
+        "coalesce({null}[1], {v})",
+        "greatest({null}[1], {v})",
+    ],
+)
+def test_a_list_of_nulls_has_the_type_of_what_it_stands_beside(form, dtype, value):
+    """#5665, #6391: written back as a BIGINT's, it stands first here."""
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    sql = f"SELECT a, {form.format(null=f'[CAST(NULL AS {dtype})]', v=value)} AS x FROM t"
+    t = pa.table({"a": pa.array([1, 2], pa.int64())})
+    con = connect()
+    put_table(con, "t", t)
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"a": "int64"})}, "duckdb").plan)
+    native = duckdb.connect()
+    native.register("t", t)
+    got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+    want = native.sql(sql).to_arrow_table().to_pylist()
+    assert sorted(map(repr, got)) == sorted(map(repr, want))
 
 
 @pytest.mark.parametrize("sql", LIST_QUERIES)
