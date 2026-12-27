@@ -153,6 +153,8 @@ def Lowering.polarsRenderings : List Rendering :=
       facts := ["polars-string-functions-missing"], test },
     { construct := "BinFn.strRepeat", hook := "string",
       facts := ["polars-string-functions-missing"], test },
+    { construct := "UnFn.listElement", hook := "list_element", facts := ["polars-list-index"],
+      test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["polars-date-parts"], test },
     -- A double cast to a decimal: the lowering refuses it (`ftod`'s generated entry would
     -- rest on Polars's half-to-even product, ruling 278), and the run path writes the
