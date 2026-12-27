@@ -98,7 +98,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of
+from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -2590,6 +2590,15 @@ class IncrementalView:
             have = ", ".join(f"{t}@v{n}" for t, n in lineage.items())
             want = ", ".join(f"{t}@v{n}" for t, n in stored.sources.items())
             return f"stored from {want}, the pipeline holds {have}"
+        if stored.table_ids:
+            # The tables it read are the ones the pipeline holds (#5798): a source dropped and
+            # created again at the same version has the same lineage and the rows of another.
+            ids = table_ids(self.pipeline.sources, self.pipeline.table_ids, lineage)
+            for t, now in ids.items():
+                if (was := stored.table_ids.get(t)) is not None and (
+                    why := table_changed(was, now)
+                ):
+                    return why
         # Over the tables: the pipeline does not hold this view yet.
         digests: dict[str, str] = {}
         for t in self.tables:

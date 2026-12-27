@@ -88,6 +88,7 @@ except ImportError as e:
 
 from sverify import _quarantine
 from sverify._duration import Duration, duration
+from sverify._lineage import same_table
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
@@ -109,7 +110,6 @@ from sverify.io._common import (
     filter_rows,
     last_record,
     q,
-    same_table,
 )
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import ROWS_CHANGED, SinkChange, _TableSink
