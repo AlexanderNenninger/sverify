@@ -368,5 +368,5 @@ def test_a_null_struct_is_refused(dtype):
     """No column of a struct is written (#94); its NULL had lost its type (#6370)."""
     t = ibis.table({"a": "int64"}, name="t")
     report = sv.verify(t.select(o=ibis.null(dtype)))
-    with pytest.raises(sv.errors.UnsupportedError, match="NULL of a struct type"):
+    with pytest.raises(sv.errors.RouteError, match="NULL of a struct type"):
         report.to_sql("duckdb")
