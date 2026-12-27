@@ -237,7 +237,7 @@ class Timeline:
     """The last event before a refresh."""
     unsaid: bool = False
     """Whether the source dropped rows and no record of `hourly`'s table counts them yet."""
-    over: dict[int, Literal["new", "crashed", "again"]] = field(default_factory=dict)
+    anew: dict[int, Literal["new", "crashed", "again"]] = field(default_factory=dict)
     """The jobs that may compute `hourly` again, not go on from their rows, and
     why: since their last refresh of it they were built, a fault stopped them, or
     the source was created again."""
@@ -357,7 +357,7 @@ class Timeline:
         else:
             self.catalog().drop_table("db.samples")
         for job in self.jobs:
-            self.over.setdefault(job, "again")
+            self.anew.setdefault(job, "again")
         self._create([Sample(r.k, (r.cpu + 1) if r.cpu >= 0 else r.cpu) for r in self.rows])
         for i in range(self.columns):
             self._widen(f"note{i + 1}")
@@ -406,7 +406,7 @@ class Timeline:
         after a restart."""
         if i not in self.jobs:
             source = self.source(i)
-            self.over[i] = "new"
+            self.anew[i] = "new"
             self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
         return self.jobs[i]
 
@@ -493,7 +493,7 @@ class Timeline:
             right.append(self.rows)
         # Nothing can read an `OwnSink`, so only its record can stop a job that
         # computes it again (ruling 573, amendment A).
-        unsaid = self.unsaid and job in self.over
+        unsaid = self.unsaid and job in self.anew
         if self.sink_kind == "own" and node == "hourly" and wrote and unsaid:
             right.append(self.rows)
         aside = self.aside() if node == "kept" else None
@@ -515,7 +515,7 @@ class Timeline:
             if over is self.rows and self.sink_kind == "own":
                 self.expired.clear()
             if node == "hourly" and done:
-                self.over.pop(job, None)
+                self.anew.pop(job, None)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -725,7 +725,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
         if not may_stop(world, failed, event.job, asked, raced):
             raise failed
     if crashed:
-        world.over[event.job] = "crashed"
+        world.anew[event.job] = "crashed"
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
     for n in asked:
@@ -795,7 +795,7 @@ def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], race
     also stops, whatever the source still holds, where another writer changed a
     table of final buckets, or a new job can't read the source version that the
     table's record names (F464). Final buckets in a sink that can't be read back
-    stop a job that computes them again (`Timeline.over`): the source was created
+    stop a job that computes them again (`Timeline.anew`): the source was created
     again or dropped a row, the sink's record can't say whether it did, or a fault
     stopped the job."""
     if isinstance(e, PreconditionError):
@@ -803,13 +803,13 @@ def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], race
     if isinstance(e, ConcurrentWriteError):
         return raced
     if world.sink_kind == "own":
-        if "hourly" not in asked or job not in world.over:
+        if "hourly" not in asked or job not in world.anew:
             return False
         if isinstance(e, SinkKept):  # a `ValueError` too
             record = world.sink("hourly").contract()
             unknown = not record.retention or record.retention["expired"] is None
             return unknown or (
-                world.has_final() and (world.over[job] == "crashed" or bool(world.expired))
+                world.has_final() and (world.anew[job] == "crashed" or bool(world.expired))
             )
         must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
         return must and world.has_final() and world.tables > 1
