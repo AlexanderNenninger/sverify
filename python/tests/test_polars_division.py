@@ -22,7 +22,7 @@ from deltalake import DeltaTable, write_deltalake  # noqa: E402
 from sverify.io import DeltaSink, DeltaSource  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "polars_division"
-CHANGED = "sverify changed what this plan computes (#5996)"
+IDS = (1, 2, 3, 4, 6, 7, 8, 12, 13, 14)
 N = 5000
 
 
@@ -82,36 +82,67 @@ def root(tmp_path: Path) -> Path:
     return tmp_path / "t"
 
 
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("change", [None, "update", "delete"])
-def test_a_sink_from_0_12_1_is_computed_again_once(
-    nodes: Any, root: Path, engine: str, change: str | None
+#: What each node gives, by the engine and the name.
+EXACT = {
+    "quotient": {i: float(i) for i in IDS},
+    "forgets": {i: float(i) for i in IDS},
+    "share": {i: i / 49 for i in range(1, 49)},
+    "aside": {i: i * 49.0 for i in IDS if i >= 7},
+}
+
+
+@pytest.mark.parametrize("stored_on", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", ["quotient", "share", "aside"])
+def test_a_sink_from_0_12_1_is_computed_again_once_on_polars(
+    nodes: Any, root: Path, name: str, stored_on: str
 ) -> None:
-    want = {i: float(i) for i in nodes.IDS}
-    before = stored(root / "quotient")
-    assert before.keys() == want.keys() and all(before[i] != want[i] for i in want)
-    if change == "update":
-        DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
-        want[3] = 2.0
-    elif change == "delete":
-        DeltaTable(str(root / "in")).delete("i = 3")
-        del want[3]
-    (done,) = nodes.node("quotient", root).refresh(engine=engine).nodes
-    assert CHANGED in str(done.started)
-    assert stored(root / "quotient") == want
-    (done,) = nodes.node("quotient", root).refresh(engine=engine).nodes
+    """Whichever engine stored it: a record names only the last one. `share` holds a row that the
+    query leaves out (#6039); `aside` divides in the condition that sets rows aside."""
+    sink = root / nodes.place(name, stored_on)
+    assert (stored(sink) == EXACT[name]) == (stored_on == "duckdb" or name == "aside")
+    (done,) = nodes.node(name, root, stored_on=stored_on).refresh(engine="polars").nodes
+    assert "sverify changed what" in str(done.started) and "(#5996)" in str(done.started)
+    assert stored(sink) == EXACT[name]
+    (done,) = nodes.node(name, root, stored_on=stored_on).refresh(engine="polars").nodes
     assert str(done.started).startswith("resumed")
 
 
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_share_of_the_only_partition_is_computed_again_once(
-    nodes: Any, root: Path, engine: str
-) -> None:
-    """0.12.1 stored a row that the query leaves out (#6039)."""
-    assert stored(root / "share").keys() == set(range(1, 50))
-    (done,) = nodes.node("share", root).refresh(engine=engine).nodes
-    assert CHANGED in str(done.started)
-    assert stored(root / "share") == {i: i / 49 for i in range(1, 49)}
+@pytest.mark.parametrize("change", ["update", "delete"])
+def test_a_change_after_the_upgrade(nodes: Any, root: Path, change: str) -> None:
+    want = dict(EXACT["quotient"])
+    if change == "update":
+        DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
+        want[3] = 2.0
+    else:
+        DeltaTable(str(root / "in")).delete("i = 3")
+        del want[3]
+    for stored_on in DUCKDB_POLARS:
+        nodes.node("quotient", root, stored_on=stored_on).refresh(engine=stored_on)
+        assert stored(root / nodes.place("quotient", stored_on)) == want
+
+
+@pytest.mark.parametrize("name", ["quotient", "forgets", "share", "aside"])
+def test_a_sink_on_duckdb_resumes(nodes: Any, root: Path, name: str) -> None:
+    """DuckDB always divided exactly (#6034), so the node goes on, also over a source that lost
+    rows. A second run finds the same."""
+    sink = root / nodes.place(name, "duckdb")
+    for _ in range(2):
+        node = nodes.node(name, root, held=nodes.IDS[2:], stored_on="duckdb")
+        (done,) = node.refresh(engine="duckdb").nodes
+        assert str(done.started).startswith("resumed")
+        assert stored(sink) == EXACT[name]
+
+
+def test_a_sink_moved_off_polars_stops_at_a_changed_row(nodes: Any, root: Path) -> None:
+    """It resumes with Polars's quotients, and a change to one of them stops before it writes: such
+    a node goes to a new sink (ruling 574, amendment C)."""
+    before = stored(root / "quotient")
+    (done,) = nodes.node("quotient", root).refresh(engine="duckdb").nodes
+    assert str(done.started).startswith("resumed")
+    DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
+    with pytest.raises(ValueError, match="changes delete rows that are not in the inputs"):
+        nodes.node("quotient", root).refresh(engine="duckdb")
+    assert stored(root / "quotient") == before
 
 
 @pytest.mark.parametrize("below", ["", "WHERE g = 1"])
@@ -140,14 +171,14 @@ def test_a_node_that_does_not_divide_resumes(nodes: Any, root: Path, engine: str
     assert str(done.started).startswith("resumed")
 
 
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_source_that_may_forget(nodes: Any, root: Path, engine: str) -> None:
+@pytest.mark.backend("polars")
+def test_a_source_that_may_forget(nodes: Any, root: Path) -> None:
     """The refresh stops before it writes, also where the source still has every row: a division
     gives the same digits on every run, so no rounding is allowed for, and a corrected quotient
     looks like a lost row. The message names both causes."""
     before = stored(root / "forgets")
     for held in (nodes.IDS[2:], nodes.IDS):
         with pytest.raises(SinkKept, match="or a fix since sverify 0.12.1 corrects them") as e:
-            nodes.node("forgets", root, held=held).refresh(engine=engine)
+            nodes.node("forgets", root, held=held).refresh(engine="polars")
         assert e.value.rows is not None and "new sink" in str(e.value)
         assert stored(root / "forgets") == before
