@@ -2158,7 +2158,10 @@ class IcebergSink(_TableSink[Table]):
                 if broken:
                     raise breaks_constraints(self.location, contract, broken)
                 added = []
-                for f in files:
+                for f, meta in zip(files, metas, strict=True):
+                    if not meta.num_rows:  # a file DuckDB may leave optional columns in
+                        os.remove(f)
+                        continue
                     added.append(
                         _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
                     )
