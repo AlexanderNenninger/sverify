@@ -7,3 +7,5 @@ sverify leaves out a column that the query doesn't mention when a plan can't hol
 - A name written in another case, such as `U` for a column `u`: in a subquery it read a column `u` of the query around it.
 
 sverify keeps the column now. It refuses a query over a type it can't read and names the column. Such a column list or a `NATURAL JOIN` over a table with such a column is refused also where it doesn't read that column. Name the columns you need in a subquery, and write `JOIN … USING` for a `NATURAL JOIN`.
+
+With a `STRUCT` column, a column list and a `NATURAL JOIN` are proved and give the right rows on Polars. DuckDB refuses to run them ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)).

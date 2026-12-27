@@ -852,6 +852,9 @@ need in a subquery, and the join's key in `USING`:
 
 A `NATURAL JOIN` over such a subquery is still refused.
 
+With a `STRUCT` column, both forms are proved and run on Polars, but DuckDB refuses to run them ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)). The forms on the right run on both.
+On 0.12.2, `FROM z r(x, y)` over such a table could give another column's values: run such a query again.
+
 #### `lag` and `lead` with a default of another type
 
 In Ibis, `t.i.lag(1, 2.5)` over an integer column is refused, and so is an integer default over a date or a timestamp
@@ -904,7 +907,7 @@ Three more forms that Spark rejects are refused ([#3499](https://github.com/Alex
 | `(SELECT a, b FROM t) s(x)`, a list shorter than its query | `(SELECT a, b FROM t) s(x, y)` |
 | `((SELECT a FROM t) y, u) s` | `(SELECT a FROM t) y JOIN u ON true` |
 
-`row_number()` is an `INT` in Spark, so the first query is proved only with a bound on the table's rows:
+`row_number()` is an `INT` in Spark, so the query in the first row is proved only with a bound on the table's rows:
 `requires={"t": [sv.max_rows(2**31 - 1)]}`.
 
 #### An integer `RANGE` offset over a key that isn't a number or a date
@@ -958,6 +961,7 @@ since, the refresh stops with a `SinkKept` error: write the node to a new sink.
 
 Sverify reads each table and column name as it is written ([#6359](https://github.com/AlexanderNenninger/sverify/issues/6359)):
 
+- An input of `sv.sql` that you declare as `main.$o` no longer serves a query of `main.o`. Declare `main.o`.
 - `SELECT *` over a table with both `id` and `$id` returns both columns. It was proved with `id` alone. Verify and run such a query again.
 - The key of a `JOIN … USING` or a `NATURAL JOIN` keeps the case of its column: `Zq`, where it was `zq`. A sink, a contract or a reader
   sees the column under that name. To keep the earlier name, write it in the query: `SELECT Zq AS zq`.
