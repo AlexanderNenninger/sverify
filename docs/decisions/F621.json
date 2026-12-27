@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#5759: in a running job, another writer's delete of whole rows from final buckets of a sink is recorded, with a warning that counts them. An added or changed row there stops the refresh with `SinkKept`.",
+  "summary": "#5759: in a running job, another writer's delete of whole rows from final buckets of a sink is recorded, with a warning that counts them. An added or changed row there stops the refresh with `SinkKept`, and so does a change that can't be compared, as after a vacuum.",
   "issues": [
     5759,
     4595
