@@ -16,7 +16,7 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _checker, _context, report_json
+from sverify import _checker, _context, _engines, _plugins, report_json
 from sverify.incremental import IncrementalView, NotIncrementalError, Pipeline
 from sverify.io import Changes
 from sverify.plan_json import Unsupported
@@ -558,6 +558,40 @@ def _surfaces() -> dict[str, tuple[Any, Any]]:
 
 
 @needs_repo
+@pytest.mark.parametrize("order", [("lake", "abc", "spark"), ("spark", "abc", "lake")])
+def test_another_engine_on_sparks_module_decides_nothing_about_spark(order, monkeypatch):
+    """Ruling 583: `ibis.now()` on a PySpark table is Spark's to answer, in any
+    order the engines are registered in, though each of the others runs on `pyspark`
+    too and has a profile whose checker is missing."""
+    spark = _plugins.need("spark")
+    assert spark is not None and spark.profile is not None
+    records = {
+        e: spark
+        if e == "spark"
+        else _plugins.EnginePlugin(engine=e, profile=spark.profile, runner=spark.runner)
+        for e in order
+    }
+    monkeypatch.setattr(_engines, "plugins", lambda: records)
+    assert _engines._derived()["BACKENDS"]["pyspark"] == "spark"
+    del records["spark"]
+    assert _engines._derived()["BACKENDS"]["pyspark"] == "abc"
+
+    records["spark"] = spark
+    asked = []
+    monkeypatch.setattr(_engines, "BACKENDS", _engines._derived()["BACKENDS"], raising=False)
+    monkeypatch.setattr(_context, "_backend", lambda expr: "pyspark")
+    monkeypatch.setattr(
+        _checker,
+        "engine_entry",
+        lambda p: asked.append(p.engine) or _checker.EngineEntry(context_fact="spark-now"),
+    )
+    assert set(_context._clock(ibis.table({"a": "int64"}, name="t"), [], "portable")) == {
+        "now",
+        "today",
+    }
+    assert asked == ["spark"]
+
+
 def test_each_context_fact_is_its_surface_s() -> None:
     """K4: an engine reads the context with a fact, named once in its
     profile (`_checker.EngineEntry.context_fact`). Its SQL surface reads the context

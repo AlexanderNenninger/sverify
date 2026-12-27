@@ -11,6 +11,10 @@ states it:
 | `Profile.context_fact` | `EngineProfile.context`, `perStatement` |
 | `Profile.context_refused` | `EngineProfile.context`, `refused` |
 
+The packages `sverify_duckdb`, `sverify_polars`, `sverify_spark` and
+`sverify_snowflake` no longer export `SETTINGS`. Read an engine's settings with
+`sverify.engines.plan.settings_of("<engine>")`.
+
 Ship the checker or manifest with a record that has a `profile`. Where the
 checker in use doesn't know the profile, a call that needs one of these facts
 raises `sverify.errors.EngineMissingError`

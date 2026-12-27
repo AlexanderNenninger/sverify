@@ -34,7 +34,9 @@ NAMED: frozenset[str]
 #: The modules each engine needs.
 MODULES: Mapping[str, tuple[str, ...]]
 #: The engine of each Ibis backend, by the engine's name or a module it runs on
-#: (Spark's `pyspark`).
+#: (Spark's `pyspark`). Where several run on one module, it is sverify's own,
+#: else the first by name, so installing another engine changes no answer
+#: about a table on Spark (ruling 583).
 BACKENDS: Mapping[str, str]
 
 
@@ -42,13 +44,15 @@ def _derived() -> dict[str, Any]:
     """The sets above, from the registry."""
     found = plugins()
     modules = {e: p.runner.modules if p.runner else () for e, p in found.items()}
+    own = _engine_extras()
+    last_wins = sorted(found, key=lambda e: (e not in own, e), reverse=True)
     return {
         "LOCAL": tuple(e for e, p in found.items() if p.runner and p.runner.local),
         "SUPPORTED": tuple(e for e, p in found.items() if p.runner or p.dialect),
         "DIALECTS": tuple(e for e, p in found.items() if p.dialect),
         "NAMED": frozenset(found),
         "MODULES": modules,
-        "BACKENDS": {m: e for e in found for m in modules[e]} | {e: e for e in found},
+        "BACKENDS": {m: e for e in last_wins for m in modules[e]} | {e: e for e in found},
     }
 
 
