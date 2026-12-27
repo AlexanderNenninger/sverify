@@ -15,3 +15,17 @@ Ship the checker or manifest with a record that has a `profile`. Where the
 checker in use doesn't know the profile, a call that needs one of these facts
 raises `sverify.errors.EngineMissingError`
 ([#5011](https://github.com/AlexanderNenninger/sverify/issues/5011)).
+
+`verify(semantics="<engine>")` raises the same error, an `ImportError`, where the
+checker in use has no such profile. It raised a `ValueError` before, so an
+`except ValueError` around the call no longer catches it:
+
+```python
+# skip: needs an engine package without its checker
+from sverify.errors import EngineMissingError
+
+try:
+    report = sv.verify(expr, semantics="snowflake")
+except EngineMissingError as e:
+    print(e)
+```

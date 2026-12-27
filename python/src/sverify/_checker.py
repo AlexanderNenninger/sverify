@@ -775,8 +775,9 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
     """What the checker in use states of `plugin`'s engine; of an engine without
     a profile, nothing. Where that checker doesn't know the engine, the snapshot
     its package was released with answers (`_released_entry`). The entry says what
-    the engine runs and assumes and reaches no verdict and no run: those need the
-    checker itself (`need_profile`).
+    the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
+    and a refresh need the checker itself (`need_profile`); a direct
+    `sverify.engines.run`, which claims nothing about the plan, does not ask.
 
     Raises:
         EngineMissingError: The record has a profile that the checker in use
@@ -795,7 +796,7 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
 
 def need_profile(engine: str) -> None:
     """Raise `EngineMissingError` where `engine` has a profile that the checker
-    in use doesn't know: before a run, and for a verdict under its semantics."""
+    in use doesn't know: before a report's route or run, and before a refresh."""
     plugin = _plugins.find(engine)
     if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
         raise _no_profile(plugin.engine)

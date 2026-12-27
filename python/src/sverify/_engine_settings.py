@@ -26,7 +26,13 @@ from sverify._plugins import Setting
 
 
 def settings_of(engine: str) -> tuple[Setting, ...]:
-    """The settings `engine`'s profile assumes, as the checker states them."""
+    """The settings `engine`'s profile assumes, as the checker states them;
+    `()` for an engine without a profile.
+
+    Raises:
+        EngineMissingError: The engine's package is not installed, or the
+            checker in use doesn't know the profile the package names.
+    """
     p = _plugins.need(engine)
     return () if p is None else _checker.engine_entry(p).settings
 

@@ -3317,6 +3317,8 @@ class Report:
             `why`. A plan that is not proved is refused, with `why` saying so.
 
         Raises:
+            EngineMissingError: The checker in use has no profile of the
+                engine, though its package names one: a run raises too.
             EngineVersionError: The engine's version is outside its
                 profile's range (D70).
             EngineSettingsError: A setting the engine's profile depends on
@@ -3326,6 +3328,7 @@ class Report:
         from sverify import routes as _routes
 
         engine = _engines.default() if engine is None else engine
+        need_profile(_routes.engine_name(engine))
         return _routes.choose(self, engine, route, reproducible=reproducible)
 
     def _all_hints(self) -> list[str]:

@@ -190,6 +190,8 @@ def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() ->
     said = "no profile of the engine 'snowflake'"
     with pytest.raises(EngineMissingError, match=said):
         sv.verify(t.filter(t.i > 0), semantics="snowflake")  # type: ignore[arg-type]
+    with pytest.raises(EngineMissingError, match=said):
+        report.route("snowflake")
     for unverified in (False, True):
         with pytest.raises(EngineMissingError, match=said):
             report.run(con, engine="snowflake", unverified=unverified)
