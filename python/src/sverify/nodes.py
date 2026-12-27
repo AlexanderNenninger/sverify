@@ -86,6 +86,7 @@ from sverify.incremental import (
     VersionedSource,
     _as_arrow,
     _checked_text,
+    _files_gone,
     changes_of,
     forgets,
     joined_report,
@@ -816,7 +817,8 @@ class Node:
                     out.report = self._stage.refresh(versions, audit)
                 except Exception as e:
                     # It resumed, and only now reads the recorded version.
-                    if not (compares and sink is not None and _lost_version(e, leaves, sink)):
+                    pipe = self._stage.pipe
+                    if sink is None or not compares or not _lost_version(e, pipe, leaves, sink):
                         raise
                     start(gone=e)
             view = self._stage.view
@@ -1604,14 +1606,18 @@ def _may_replace(
         )
 
 
-def _lost_version(e: Exception, leaves: Sequence[Node], sink: Sink) -> bool:
+def _lost_version(e: Exception, pipe: Pipeline, leaves: Sequence[Node], sink: Sink) -> bool:
     """Whether `e` came of a source that no longer has the version `sink`
-    recorded, and not of the data or of a read that may work the next time."""
+    recorded, and not of the data or of a read that may work the next time. A table
+    that was created again may have another version of that number: then `pipe` holds
+    files of the old one."""
     from sverify.report import PostconditionError
 
     data = (SinkKept, Held, AuditError, PreconditionError, PostconditionError)
     if isinstance(e, data) or fired_check(e) is not None:
         return False
+    if any(_files_gone(pipe.con.get(t)) for t in pipe.sources):
+        return True
     try:
         stored = sink._stored()
         return stored is not None and _version_gone(leaves, stored) is not None
