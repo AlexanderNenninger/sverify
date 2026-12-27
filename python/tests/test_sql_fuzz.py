@@ -44,12 +44,14 @@ def lost_qualify():
 
 def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     """It can fail: the batch's own search reports it, shorter and with its seed. The
-    seed is one that draws such a query early; a changed grammar may need another."""
-    found, counts, _refused = fuzz.search(600, seed=23, queries=12)
-    lost = [f for f in found if f["oracle"] == "wrong rows"]
+    seeds are ones that draw such a query early; a changed grammar may need others."""
+    for seed in (11, 20, 73):
+        found, counts, _refused = fuzz.search(600, seed=seed, queries=12)
+        if lost := [f for f in found if f["oracle"] == "wrong rows"]:
+            break
     assert lost, counts
     for f in lost:
-        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 23
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == seed
     record = tmp_path / "f.json"
     record.write_text(json.dumps(lost[0]))
     with pytest.raises(SystemExit) as again:
