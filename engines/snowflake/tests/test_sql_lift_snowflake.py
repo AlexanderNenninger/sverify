@@ -16,6 +16,7 @@ import sqlglot
 import sqlglot.expressions as sge
 
 import sverify as sv
+from _sql_lift import NAME_QUERIES, ODD_NAMES, assert_names_are_only_names
 from sverify import _plugins, openlineage
 from sverify._lean_eval import lean_values, with_tables
 from sverify._unsupported import ConditionError, UnsupportedError
@@ -1066,3 +1067,13 @@ def test_a_snowflake_query_of_an_event_is_read_at_its_facets_types():
     assert list(sv.verify(_snowflake_query("NUMBER(12,2)")).output) == ["ID"]
     with pytest.raises(Unsupported, match=r"column AMOUNT .*NUMBER .*precision and scale"):
         sv.verify(_snowflake_query("NUMBER"))
+
+
+@pytest.mark.parametrize("shape", [s for s in NAME_QUERIES if s not in {"window"}])
+@pytest.mark.parametrize("name", ODD_NAMES)
+def test_an_odd_name_is_only_a_name(name: str, shape: str) -> None:
+    """SQLGlot parses the names of its schema, and read `$id` as `id` (#6359).
+    The shapes left out are refused under any name."""
+    assert_names_are_only_names(
+        lambda q, s: lift_snowflake(q, s, "portable"), "snowflake", name, shape, "decimal(38, 0)"
+    )
