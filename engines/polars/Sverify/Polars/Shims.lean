@@ -512,6 +512,24 @@ theorem decimal_div_half_away {n : Int} (hn : n ≠ 0) (x : Int) (k : Nat) :
 
 /-! ## Strings: `string_positions` -/
 
+/-- Polars's `l.list.slice(off, 1)`: the element at `off` alone, none where `off` is out of
+range (polars-list-index). -/
+def sliceOne (off : Int) (vs : List Value) : List Value :=
+  let k := if off < 0 then vs.length + off else off
+  if 0 ≤ k then (vs.drop k.toNat).take 1 else []
+
+#guard sliceOne (-1) [.int 1, .int 2] == [.int 2] && sliceOne (-3) [.int 1, .int 2] == []
+
+omit [Boxes.Ambient] in
+/-- What the Polars writer reads for an element of a list, and for the first part of a split
+(`lowering.list_element`): the first element of the slice is the list's own at `off`. -/
+theorem listElement_sliceOne (off : Int) (vs : List Value) :
+    Value.listElement 0 (sliceOne off vs) = Value.listElement off vs := by
+  unfold sliceOne Value.listElement
+  dsimp only
+  generalize (if off < 0 then (vs.length : Int) + off else off) = k
+  by_cases h : 0 ≤ k <;> simp [h, List.getD_eq_getElem?_getD, List.getElem?_drop]
+
 /-- Does `t` occur in `cs`? What `str.find` being not NULL says
 (polars-strpos-2). -/
 def occurs (t : List Char) : List Char → Bool

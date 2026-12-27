@@ -15,6 +15,7 @@ row 86's entry, with its fact.
 - P10 `any_match`/`all_match`, Kleene (polars-list-any-null)
 - P11 a double to a decimal, half away from zero (polars-decimal-casts)
 - P12 `abs` of a double, `-0.0` kept (polars-abs-zero)
+- an element of a list, by a slice (polars-list-index)
 - a time bucket in integer microseconds (polars-date-parts)"""
 
 import json
@@ -201,6 +202,28 @@ def test_p3_integer_power(b):
             continue
         got = run_plan(con, written, "polars").column("o").to_pylist()
         assert got == [want[0][0]], (b, e)
+
+
+ELEMENTS = [0, 1, 2, 3, -1, -2, -3, -4, 2**31, 2**32, -(2**32) - 1]
+
+
+@pytest.mark.parametrize(
+    ("dtype", "a", "b"),
+    [(pa.int64(), 1, 2), (pa.string(), "a", ""), (pa.list_(pa.int64()), [1, None], [])],
+)
+def test_an_element_of_a_list(dtype, a, b):
+    """`lowering.list_element`: from either end, out of range, of a NULL and an empty list, and
+    an element of an element."""
+    lists = [[a, b, a], [None], [], None, [None, b], [a, None, b], [b]]
+    t = ibis.table({"l": ibis.dtype(pa.list_(dtype))}, name="r")
+    expr = t.select(**{f"e{i}": t.l[k] for i, k in enumerate(ELEMENTS)})
+    if pa.types.is_list(dtype):
+        expr = expr.mutate(inner=t.l[-1][0], past=t.l[0][5])
+    plan = written_plan(to_substrait_json(expr))
+    lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(v,) for v in lists]})))
+    con = connect()
+    put_table(con, "r", pa.table({"l": pa.array(lists, pa.list_(dtype))}))
+    assert arrow_rows(run_plan(con, plan, "polars")) == [tuple(r) for r in lean]
 
 
 #: The ends of the reference's timestamps (D32), and instants around the epoch

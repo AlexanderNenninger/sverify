@@ -108,8 +108,15 @@ def test_the_installed_package_and_the_tutorial_run(tmp_path: Path) -> None:
     assert runs, "the tutorial runs no example"
     (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (tmp_path / "test_the_tutorial.py").write_text(
-        "from pathlib import Path\n\nfrom test_readme import run_blocks\n\n\n"
-        "def test_the_tutorial_s_examples_run():\n"
+        # The examples run with the record the reader has before the step that adds
+        # the profile: from there on Toy SQL needs its checker.
+        "from dataclasses import replace\nfrom pathlib import Path\n\n"
+        "import sverify_toysql\nfrom sverify import _plugins\n"
+        "from test_readme import run_blocks\n\n\n"
+        "def test_the_tutorial_s_examples_run(monkeypatch):\n"
+        "    record = replace(sverify_toysql.PLUGIN, profile=None)\n"
+        "    monkeypatch.setattr(sverify_toysql, 'PLUGIN', record)\n"
+        "    _plugins._changed()\n"
         f"    run_blocks(Path({str(PAGE)!r}), {runs!r})\n",
         encoding="utf-8",
     )

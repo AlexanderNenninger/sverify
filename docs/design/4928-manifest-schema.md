@@ -159,8 +159,7 @@ which the rows lack today.
 
 Which functions the engine runs that not every engine runs, as scalar,
 aggregate and window functions, and the raising guards it runs, by the
-start of their message. Today `ProfilePlugin.functions`,
-`window_functions` and `guards`.
+start of their message. Python reads them through `_checker.engine_entry`.
 
 DECIDED by the maintainer on 2026-12-22: an engine with no profile ships a
 small manifest for this. Such a manifest has `header`, `functions` and the
@@ -171,8 +170,8 @@ verdict an engine without a profile gets today (`"profile": false`).
 ### `settings`
 
 The engine settings the facts hold under: name, expected values, refuse or
-warn, what it affects, the options it changes. Today `Profile.settings` in
-Python.
+warn, what it affects, the options it changes. Python reads them through
+`_checker.engine_entry`.
 
 ### `theorems`
 

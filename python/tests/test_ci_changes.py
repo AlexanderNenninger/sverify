@@ -304,7 +304,7 @@ def test_a_release_branch_counts_as_main(changes):
 
 
 def test_the_snowflake_job_fails_without_its_checker():
-    """237 tests skip without Snowflake's checker, which must not read as a pass."""
+    """Tests skip without Snowflake's checker, which must not read as a pass."""
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}" in text
 
