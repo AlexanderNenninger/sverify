@@ -1777,8 +1777,10 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
-        if isinstance(cond, Frozen):  # what the function stated when it was read
-            key: Hashable = ("frozen", cond.expr.op())
+        if isinstance(cond, Frozen) and cond.fn is cond.expr:  # it states what it did unfrozen
+            key: Hashable = ("expr", cond.expr.op())
+        elif isinstance(cond, Frozen):  # what the function stated when it was read
+            key = ("frozen", cond.expr.op())
         elif isinstance(cond, Deferred):
             # A resolver's literals compare by Python's equality, where 2**53
             # equals 2.0**53 and True equals 1; its text keeps their types, which

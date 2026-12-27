@@ -18,6 +18,7 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
+from sverify.conditions import Frozen, condition_key, freeze
 from sverify.contracts import discharge
 from sverify.errors import ConditionError, PreconditionError, UnsupportedError
 
@@ -108,7 +109,6 @@ def test_a_reordered_table_on_a_plain_ibis_backend_is_checked_by_name():
     a named premise (ruling 482, amendment F), and reads a positional
     condition in its bound form, by name (F1): `_[0]`, bound over `s(a, b)`,
     is `a` on a table stored as `s(b, a)`."""
-    from sverify.conditions import freeze
 
     pytest.importorskip("duckdb")
     backend = ibis.duckdb.connect()
@@ -272,3 +272,11 @@ def test_a_condition_on_another_table_is_refused():
     for b in (u.b, other.b):
         with pytest.raises(ConditionError, match="belong to another relation"):
             sv.verify(t.select("b"), requires={"t": [b > 0]})
+
+
+def test_a_condition_on_the_table_itself_keeps_its_identity():
+    """A store tells the conditions that are new to it by what each states."""
+    t = ibis.table({"b": "int32"}, name="t")
+    frozen = freeze(t.b > 0, t.schema(), "t")
+    assert isinstance(frozen, Frozen)
+    assert condition_key(frozen) == condition_key(t.b > 0) != condition_key(t.b > 1)
