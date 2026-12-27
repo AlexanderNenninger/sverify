@@ -760,6 +760,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5807",
     "#5870",
     "#5677",
+    "#5710",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1223,6 +1224,9 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5870": lambda plan: False,  # the same
     # The sources know (`known_changes`): a source's `where` is no part of the plan.
     "#5677": lambda plan: False,
+    # The query and its sources know (`known_changes`): what a source read under a Delta CHECK
+    # is no part of the plan.
+    "#5710": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1244,7 +1248,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5710")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1264,13 +1268,35 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
     where = any(_has_where(s) for s in sources)
+    checks = _may_restrict(query) and any(getattr(s, "_checks_prune", False) for s in sources)
     found = {
         "#5801": file,
         "#5807": _touched.names_a_bound(query),
         "#5870": weight,
         "#5677": where,
+        "#5710": checks,
     }
     return tuple(c for c in KNOWABLE if found[c])
+
+
+_NO_RESTRICTION = (
+    ops.DatabaseTable,
+    ops.UnboundTable,
+    ops.InMemoryTable,
+    ops.Project,
+    ops.Aggregate,
+)
+"""The steps of a query that imply no predicate on a source: they keep every row of what
+they read, or group it."""
+
+
+def _may_restrict(query: ir.Table | str) -> bool:
+    """Whether a query may imply a predicate on a table it reads (`Rel.need_eval`): any other
+    step than those of `_NO_RESTRICTION` can, a filter or a join first, and SQL text is
+    not read (#5710)."""
+    if isinstance(query, str):
+        return True
+    return any(not isinstance(r, _NO_RESTRICTION) for r in query.op().find(ops.Relation))
 
 
 def _has_where(source: Any) -> bool:

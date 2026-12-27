@@ -643,6 +643,9 @@ class DeltaSource(_TableSource):
     """
 
     _hi_slack = TIMESTAMP_SLACK
+    _checks_prune = True
+    """Whether a view over this source once read less of it for a table's CHECK constraints,
+    which it kept after they were dropped (#5710); `known_changes` asks it of a stored node."""
 
     def __init__(
         self,
