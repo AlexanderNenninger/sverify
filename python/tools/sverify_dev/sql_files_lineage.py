@@ -291,7 +291,8 @@ MEANS: dict[str, dict[str, str | None]] = {
         "DATETIME": "timestamp",
     },
     "snowflake": {
-        "NUMBER": "decimal(38, 0)",
+        # Without its digits, as a catalog writes a column of any scale (ruling 577).
+        "NUMBER": None,
         "NUMBER(38,0)": "decimal(38, 0)",
         "FLOAT": "float64",
         "VARCHAR": "string",

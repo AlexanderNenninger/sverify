@@ -10,7 +10,7 @@
     "lineage requires": 18,
     "lineage requires unsupported": 0,
     "lineage types read": 110,
-    "lineage types unread": 1,
+    "lineage types unread": 0,
     "lineage types wrong": 1,
     "lineage wrong": 3,
     "sql proved": 11,
@@ -1001,9 +1001,6 @@
             "c4": "TIMESTAMP_NTZ -> timestamp(9)",
             "c5": "TIMESTAMP_LTZ -> timestamp('UTC', 9)"
           },
-          "unread": [
-            "c0"
-          ],
           "producer": "corpus/snowflake-types"
         }
       }
