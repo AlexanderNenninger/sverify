@@ -68,13 +68,15 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
+/-- Do the theorems `m` names grant anything? Only where the build that printed it checked the generated
+proofs and says which axioms they rest on, all of them within sverify's trusted base (`trustedAxioms`). -/
+def granted (m : Manifest) : Bool :=
+  m.header.generated_proofs && m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·))
+
 /-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
-nothing says that they hold: where the build that printed it did not check the generated proofs or
-does not say which axioms they rest on, and where one of those is outside sverify's trusted base
-(`trustedAxioms`). -/
+nothing says that they hold (`granted`). -/
 def capped (m : Manifest) : Manifest :=
-  if m.header.generated_proofs &&
-      m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·)) then m
+  if m.granted then m
   else
     let tested : Evidence → Evidence
       | .proved _ ids => .tested ids none
@@ -98,7 +100,8 @@ structure Loaded where
 
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
-  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view), m.claims⟩)
+  l.manifests.filterMap fun m => m.toRows.map fun rows =>
+    { rows, view := m.lowering.map (·.view), claims := m.engineClaims, kind := m.lowering.bind (·.kind?), decides := m.granted }
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
@@ -280,8 +283,7 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 /-- `m` for an engine from outside. -/
 private def asEngine (name : String) (m : Manifest) : Manifest :=
-  { m with header := { m.header with engine := name }, 
-           lowering := m.lowering.map ({ · with decisions := [] })
+  { m with header := { m.header with engine := name }
            lift := m.lift.map ({ · with ownVerdict := false }) }
 
 -- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
@@ -319,12 +321,29 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
 #guard ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
   let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
   let bare : Manifest := { kept with lowering := m.lowering.map ({ · with decisions := [] }) }
-  kept.capped.claims == e.claims && bare.capped.claims == e.claims &&
-    m.capped.claims == { e.claims with guardFree := none, marks := none } &&
-    ({ m with lowering := none } : Manifest).claims.guardFree.isNone
-#guard builtinEntries.map (fun e => (e.claims.guardFree, e.claims.marks, e.claims.exceptions.map (·.1))) ==
+  kept.capped.engineClaims == e.engineClaims && bare.capped.engineClaims == e.engineClaims &&
+    m.capped.engineClaims == { e.engineClaims with guardFree := none, marks := none } &&
+    ({ m with lowering := none } : Manifest).engineClaims.guardFree.isNone
+#guard builtinEntries.map (fun e => let c := e.engineClaims; (c.guardFree, c.marks, c.exceptions.map (·.1))) ==
   [(none, some "Rel.duckdb_marks_written", []),
    (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
+
+-- A kind that a loaded engine selects is its compiled entry's, and its yes counts only where the manifest's
+-- theorems do (ruling 585). A kind this sverify does not know is refused, and so is one whose needs the
+-- entries don't meet.
+#guard letI := Boxes.Ambient.none
+  ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
+    let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
+    let kinds (ms : List Manifest) := (Loaded.engines { manifests := ms }).map fun l => (l.kind.map (·.name), l.decides)
+    let name := e.lowered.bind fun l => l.decision.map (·.kind.name)
+    kinds [m.capped, kept.capped] == [(name, false), (name, true)]
+#guard
+  let why (kind : String) := (builtinManifests aBuild).map fun m =>
+    ({ m with lowering := m.lowering.map
+        ({ · with decisions := [⟨kind, "Rel.polars_sound_divided"⟩] }) } : Manifest).decisionProblem?.getD ""
+  let unmet := "decimal_avg_divided_first: the lowering's entries are not what the kind needs"
+  (why "no_such").all (· == "no_such: a kind this sverify does not know") &&
+    why "decimal_avg_divided_first" == [unmet, "", unmet]
 
 -- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
 -- its theorems is not capped for it.
@@ -333,7 +352,7 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
 -- `--lowering-table` prints a loaded engine's templates as it prints a compiled one's.
 #guard letI := Boxes.Ambient.none
   (builtinManifests aBuild).map (·.lowering.map (·.tableJson)) ==
-    builtinEntries.map (·.lowered.map (LoweringExport.tableJson ·.lowering))
+    builtinEntries.map (·.lowered.map (·.tableJson))
 
 -- For every function a lowering lists, the printed lowering tells the per-plan answers what the compiled one
 -- tells them, also after the manifest is read back (#5020). No scale past 38 is stated.

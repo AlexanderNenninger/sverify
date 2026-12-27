@@ -58,6 +58,11 @@ def Lowering.ExactChoice.planOf {p : Profile} {L : Lowering p} : Option L.ExactC
 def LoweredEntry.lower (l : LoweredEntry) (r : Rel) : Option Rel :=
   (l.lowering.lowerRel? (Lowering.ExactChoice.planOf l.decision r)).toOption
 
+/-- The functions an engine writes with a template, and those its kind adds to the written plan
+(`ExactKind.rows`), as `--lowering-table` prints them. -/
+def LoweredEntry.tableJson (l : LoweredEntry) : Lean.Json :=
+  .arr (LoweringExport.tableRows l.lowering ++ (l.decision.map (·.kind.rows)).getD []).toArray
+
 /-- **The plan written for an engine is lowered as it stands** (ruling 585, amendment A): the kind's rewrite
 is written before the shims, and `LoweredEntry.lower`'s own rewrite of the result changes nothing. So what
 `Engine.RunsWritten` names for the written plan is what the engine's writer renders of it. -/

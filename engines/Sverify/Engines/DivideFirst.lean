@@ -1,15 +1,15 @@
 import Sverify.Engines.WrittenPlan
 import Sverify.Analysis.ProfileImpl
+import Sverify.Frontend.Parse
 
 /-!
 # A decimal `AVG` divided first (rulings 320 (b), 323 and 355)
 
 The parser writes a decimal `AVG` as `SUM · 10⁴ ÷ COUNT` (`Parse.decimalAvgs`). An engine whose
-product of decimals has 128 bits can't form `SUM · 10⁴` for every sum. Polars never does: its writer
-calls `sverify_decimal_div(SUM, COUNT)`, which divides first. `DecimalAvg.divideFirst` writes the same
-into the plan the table lowers: with `q = SUM tdiv COUNT` and `r = SUM tmod COUNT`, the quotient is
-`q · 10⁴ + (r · 10⁴ ÷ COUNT)`. It rewrites nothing else, and gives `Rel.eval`'s rows on every
-catalog (`Rel.eval_divideFirst`).
+product of decimals has 128 bits can't form `SUM · 10⁴` for every sum. `DecimalAvg.divideFirst` writes
+the quotient divided first (`DecimalAvg.quotient`) in its place. The plan the checker writes for such an
+engine holds it (`DecimalAvg.divideFirst_written`), as `sverify_decimal_avg(SUM, COUNT)`. It rewrites
+nothing else, and gives `Rel.eval`'s rows on every catalog (`Rel.eval_divideFirst`).
 -/
 
 namespace Substrait
@@ -73,12 +73,6 @@ theorem roundDivInt?_mul_tdiv (S n : Int) (p : Nat) :
   (roundDivInt? ((6 : Int).tmod 3 * 10 ^ 2) 3).map ((6 : Int).tdiv 3 * 10 ^ 2 + ·)
 
 namespace DecimalAvg
-
-/-- `SUM · 10⁴ ÷ COUNT` on the columns `s` and `c`, divided first. -/
-def quotient (s c : Nat) : Expr :=
-  let r : Expr := .bin .dmod (.field s) (.field c)
-  let q : Expr := .bin .ddiv (.bin .dsub (.field s) r) (.field c)
-  .bin .dadd (.bin .dmul q (.lit (.int 10000))) (.bin .ddiv (.bin .dmul r (.lit (.int 10000))) (.field c))
 
 /-- Columns `s` and `c` of an aggregate with `g` keys and measures `ms` are a `SUM` and a
 `COUNT` of the same values (ruling 321, C2). -/

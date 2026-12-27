@@ -1,6 +1,7 @@
 import Lean.Elab.Term
 import Sverify.Engines.DivideFirst
 import Sverify.Engines.LoweringBounds
+import Sverify.Engines.LoweringExport
 
 /-!
 # Exactness decisions as named kinds (#5015)
@@ -30,6 +31,10 @@ structure ExactKind where
   name : String
   /-- The plan the engine lowers, of the plan as written. -/
   rewrite : Rel → Rel
+  /-- What the rewrite adds to a plan's written form that no front end writes: a function of the written
+  form with its arity, and what it computes of its arguments, for the engine's writer to render through
+  its own entries. -/
+  calls : List (String × Nat × Expr)
   /-- The rewrite gives the same rows on every catalog. -/
   same : ∀ (cat : Catalog) (r : Rel), (rewrite r).eval cat = r.eval cat
   /-- It raises nowhere the plan does not. -/
@@ -59,6 +64,11 @@ structure ExactKind where
   /-- The plan written for an engine is its own rewrite, so the engine renders it as it is. -/
   written : ∀ (t : ProfileTable) (cat : Catalog) (r : Rel),
     rewrite ((rewrite r).enginePlan t cat) = (rewrite r).enginePlan t cat
+
+/-- The kind's rows in an engine's lowering table, beside the engine's templates: `calls`, each `written`. -/
+def ExactKind.rows (k : ExactKind) : List Lean.Json :=
+  k.calls.map fun (fn, arity, e) => Lean.Json.mkObj [("fn", Lean.Json.str fn), ("arity", arity),
+    ("written", true), ("template", LoweringExport.exprJson e)]
 
 /-- The kind an engine's lowering selects, with the proof of its claim. -/
 structure Lowering.ExactChoice {p : Profile} (L : Lowering p) where
@@ -385,6 +395,7 @@ within 128 bits (rulings 296, 321 and 355). -/
 def ExactKind.decimalAvg : ExactKind where
   name := "decimal_avg_divided_first"
   rewrite := DecimalAvg.divideFirst
+  calls := [("sverify_decimal_avg", 2, DecimalAvg.quotient 0 1)]
   same := Rel.eval_divideFirst
   not_raises := Rel.not_raises_divideFirst
   needs := DecimalAvg.needs

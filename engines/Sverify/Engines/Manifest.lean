@@ -273,15 +273,22 @@ def LoweringTable.of (l : LoweredEntry) (missing : List (String × List String))
     decisions := l.decision.toList.map fun d =>
       { kind := d.kind.name, claim := reportedName d.claimName } }
 
-/-- The functions the lowering writes with a template, as `--lowering-table` prints an engine's
-(`LoweringExport.tableJson`). -/
-def LoweringTable.tableJson (l : LoweringTable) : Json :=
+/-- The kind of exactness decision a printed lowering selects, by its name (`Manifest.decisionProblem?`
+holds it to the kind's needs). Its rewrite gives the same rows whatever the engine (`ExactKind.same`), so
+it needs no proof of the engine's. -/
+def LoweringTable.kind? [Boxes.Ambient] (l : LoweringTable) : Option ExactKind :=
+  l.decisions.head?.bind fun d => ExactKind.all.find? (·.name == d.kind)
+
+/-- The functions the lowering writes with a template and those of its kind (`ExactKind.rows`), as
+`--lowering-table` prints an engine's (`LoweredEntry.tableJson`). -/
+def LoweringTable.tableJson [Boxes.Ambient] (l : LoweringTable) : Json :=
   let row (fn : String) (arity : Nat) : Form Substrait.Expr → Option Json
     | .template tmpl .. => some (Json.mkObj [("fn", Json.str fn), ("arity", arity),
         ("template", LoweringExport.exprJson tmpl)])
     | _ => none
   Json.arr ((l.un.filterMap fun (f, x) => row (LoweringExport.unName f) 1 x) ++
-    l.bin.filterMap fun (f, x) => row (LoweringExport.binName f) 2 x).toArray
+    (l.bin.filterMap fun (f, x) => row (LoweringExport.binName f) 2 x) ++
+    ((l.kind?.map (·.rows)).getD [])).toArray
 
 /-- Is the entry one the engine runs? -/
 def _root_.Substrait.Form.runs {T : Type} : Form T → Bool
@@ -586,7 +593,7 @@ end Manifest
 
 /-- **What an engine's verdict reads beside its rows** (ruling 584): the theorems by which a run there may
 leave out checks, by name, and the exceptions its writer's translation rests on. A compiled entry gives
-one (`EngineEntry.claims`), and so does a manifest (`Manifest.claims`). -/
+one (`EngineEntry.engineClaims`), and so does a manifest (`Manifest.engineClaims`). -/
 structure EngineClaims where
   /-- The theorem of `EngineEntry.guardFree`. -/
   guardFree : Option String := none
@@ -596,17 +603,15 @@ structure EngineClaims where
   exceptions : List (String × List String) := []
   deriving BEq
 
-def EngineEntry.claims (e : EngineEntry) : EngineClaims where
+def EngineEntry.engineClaims (e : EngineEntry) : EngineClaims where
   guardFree := e.guardFreeName?.map reportedName
   marks := e.marksName?.map reportedName
   exceptions := (e.lowered.map (Rendering.exceptions ·.renderings)).getD []
 
 /-- A manifest's claims, once it is `Manifest.capped`. The guard-free theorem speaks of the engine's
 lowering, so a manifest without one has none. It covers a run only of a plan that `exact_lowering` says yes
-to, by exact entries alone for a loaded engine. A kind in `lowering.decisions` would leave such a plan as it is
-(`ExactKind.fixed`), so a kind is no reason to withhold the name. A manifest from outside that selects one is
-refused at load until #5482 (`Manifest.decisionProblem?`). -/
-def Manifest.claims (m : Manifest) : EngineClaims where
+to (`LoadedEngine.exactly`). -/
+def Manifest.engineClaims (m : Manifest) : EngineClaims where
   guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
   marks := m.theorems.bind (·.marks)
   exceptions := (m.lowering.map (Rendering.exceptions ·.renderings)).getD []
@@ -617,23 +622,44 @@ structure LoadedEngine where
   rows : EngineProfile
   view : Option LoweringView
   claims : EngineClaims
+  /-- The kind the engine selects: the plan it runs is the kind's rewrite. -/
+  kind : ∀ [Boxes.Ambient], Option ExactKind := none
+  /-- Does the kind's yes count? It rests on the kind's claim, which no entry shows, so it counts only where
+  the manifest's theorems do (`Manifest.granted`, ruling 585). -/
+  decides : Bool := false
+
+/-- Is the plan lowered exactly by a loaded engine, by its exact entries or by the kind it selects? A yes is
+its compiled entry's yes (`LoadedEngine.exactly_of`). -/
+def LoadedEngine.exactly [Boxes.Ambient] (e : LoadedEngine) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
+  e.view.any fun V => r.exactOnV V || (e.decides && e.kind.any (·.decide V cat A F T r))
+
+/-- **An engine loaded from its own printed lowering says yes to no plan its compiled entry doesn't.** -/
+theorem LoadedEngine.exactly_of [Boxes.Ambient] {e : LoadedEngine} {l : LoweredEntry}
+    {missing : List (String × List String)} (hv : e.view = some (Manifest.LoweringTable.of l missing).view)
+    (hk : ∀ k, e.kind = some k → ∃ d, l.decision = some d ∧ d.kind = k)
+    {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys} {r : Rel}
+    (h : e.exactly cat A F T r = true) : l.exactly cat A F T r = true := by
+  simp only [exactly, hv, Option.any_some, Bool.or_eq_true, Bool.and_eq_true] at h
+  simp only [LoweredEntry.exactly, Bool.or_eq_true]
+  refine h.imp Manifest.LoweringTable.exactOnV_of fun ⟨_, h⟩ => ?_
+  obtain ⟨k, hk', h⟩ := (Option.any_eq_true ..).mp h
+  obtain ⟨d, hd, rfl⟩ := hk k hk'
+  exact (Option.any_eq_true ..).mpr ⟨d, hd, Manifest.LoweringTable.decide_of h⟩
 
 namespace Manifest
 
 /-- Why `m`'s decisions are refused, or none. An engine selects at most one kind, one this sverify
-knows, whose needs its own entries meet. Only the manifests the checker prints itself (`own`) may
-select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). -/
-def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option String :=
+knows, whose needs its own entries meet. -/
+def decisionProblem? (m : Manifest) : Option String :=
   letI := Boxes.Ambient.none
   match m.decisions with
   | [] => none
-  | [d] => match ExactKind.all.find? (·.name == d.kind) with
+  | [d] => match m.lowering.bind (·.kind?) with
     | none => some s!"{d.kind}: a kind this sverify does not know"
     | some k =>
-      if !m.lowering.any (k.needs ·.view) then
-        some s!"{d.kind}: the lowering's entries are not what the kind needs"
-      else if m.isOwn own then none
-      else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
+      if m.lowering.any (k.needs ·.view) then none
+      else some s!"{d.kind}: the lowering's entries are not what the kind needs"
   | ds => some s!"{ds.length} kinds: an engine selects at most one"
 
 /-- The first function of the lowering this sverify does not know, by its key. -/
@@ -699,7 +725,7 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
     throw "table: missing: a manifest with theorems has it too"
   if m.lowering.isNone && m.theorems.any (·.guardFree.isSome) then
     throw "theorems.guardFree: the theorem is about the engine's lowering, and the manifest states none"
-  if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
+  if let some why := m.decisionProblem? then throw s!"lowering.decisions: {why}"
 
 /-- Read a manifest: `decode` and `sections`. `own` are the manifests the checker prints itself. The
 checks of its claims are `Manifest.load`'s. -/
