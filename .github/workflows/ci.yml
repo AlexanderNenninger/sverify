@@ -512,15 +512,16 @@ jobs:
 
   # The tests as the Wheels workflow runs them against the installed wheel:
   # from a copy outside the repository, with only the package's extras and
-  # the test dependencies `python/scripts/release/wheel_tests.sh` lists, the fast
-  # set. A test that reads repository files without `needs_repo`, or imports
-  # a package the wheel test lacks, fails here, on its own pull request,
-  # instead of in a release's Wheels run (0.5.0, 0.6.0).
+  # the test dependencies `python/scripts/release/wheel_tests.sh` lists, one case
+  # of each test in the fast set (`EVERY_CASE` in `python/tests/_suite.py` names
+  # the exceptions); the nightly Wheels run tests every case. A test that reads
+  # repository files without `needs_repo`, or imports a package the wheel test
+  # lacks, fails here, before a release's Wheels run (0.5.0, 0.6.0).
   outside-repo:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - *checkout
       - *merge
@@ -530,7 +531,7 @@ jobs:
           python-version: "3.12"
           cache-dependency-glob: python/pyproject.toml
       - *dat-cache
-      - run: bash python/scripts/release/wheel_tests.sh --editable python --fast -n 4 --dist worksteal
+      - run: bash python/scripts/release/wheel_tests.sh --editable python --fast --one-case -n 4 --dist worksteal
 
   # The `sverify check` action (`distribution/github-action/`, #770) on its example pipelines, with the
   # PyPI release and with this checkout (editable, on the run's checker): the release does
@@ -933,14 +934,16 @@ jobs:
           if command -v rustup; then
             rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           else
-            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUSTUP_TOOLCHAIN"
+            curl -sSf --retry 5 --retry-all-errors -o "$RUNNER_TEMP/rustup-init.sh" https://sh.rustup.rs
+            sh "$RUNNER_TEMP/rustup-init.sh" -y --profile minimal --default-toolchain "$RUSTUP_TOOLCHAIN"
           fi
           export PATH="$HOME/.cargo/bin:$PATH"
           src=$RUNNER_TEMP/substrait-validator
           git init -q "$src" && cd "$src"
           git fetch -q --depth 1 https://github.com/substrait-io/substrait-validator.git "$COMMIT"
           git checkout -q FETCH_HEAD && git submodule update -q --init --depth 1
-          curl -sSLo "$RUNNER_TEMP/protoc.zip" "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-$PROTOC_ARCH.zip"
+          curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/protoc.zip" \
+            "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-$PROTOC_ARCH.zip"
           unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           PROTOC="$RUNNER_TEMP/protoc/bin/protoc" PROTOC_INCLUDE="$RUNNER_TEMP/protoc/include" \
             uvx "maturin==$MATURIN" build --release -m py/Cargo.toml -i python3.12 -o "$GITHUB_WORKSPACE/substrait-validator-wheel"

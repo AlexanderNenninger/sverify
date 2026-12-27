@@ -252,6 +252,7 @@ A sink of your own that can't be read back is written again from what its source
 
 The comparison doesn't see each purge:
 
+- A purged row and a new one can cancel out in a count or a sum. A group of 5 rows that lost one and gained one counts 5 again, and the sink keeps 5 where it should hold 6.
 - An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
 - In a source of your own that sends deletes, one of two rows with the same value may have been purged. If the other one is deleted, a distinct count or a `DISTINCT` drops the value, although the purged row had it too. A window that keeps the latest row of each key can lose one in the same way.
 - A group that a filter hid from the sink before the purge and after it isn't in either.
@@ -334,7 +335,7 @@ for use in stored.credentials():
 - `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
-- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. The nodes refreshed before that are written, and no other. Refresh again.
+- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. The nodes refreshed before that are written, and no other. Refresh again. If the message says that `refresh()` was called inside another refresh, your source's function refreshes a node that another thread is refreshing: refresh that node before or after the outer one.
 - A node that reads the source when you build it: pass `schema=` to the source.
 
 ## Next

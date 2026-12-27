@@ -560,13 +560,31 @@ def test_a_value_gives_ibis_rows(name):
     assert bag(frontend(build, VALUES)) == bag(ibis_on_duckdb(build, VALUES))
 
 
-def test_the_index_of_a_value_is_unproved():
-    """The checker knows no bounds for a position in a list (#5484)."""
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: t.a.index(3),
+        lambda t: ibis.array([1, 2, 3]).index(t.x),
+        lambda t: t.a.length() - 1,
+    ],
+    ids=["index in a column", "index in a list of the query", "length"],
+)
+def test_the_length_of_a_list_is_bounded(build):
+    """A list has fewer than 2^62 elements, so a number one off its length or a position in it
+    doesn't overflow (#5484)."""
+    t = ibis.table({"a": "array<int64>", "x": "int64"}, name="t")
+    assert sv.verify(t.select(r=build(t))).verdict == sv.Verdict.PROVED
+
+
+def test_a_condition_on_a_lists_length_narrows_it():
+    """An upper bound below 2^62 on a list's length bounds what is computed from it (#5484)."""
     t = ibis.table({"a": "array<int64>"}, name="t")
-    report = sv.verify(t.select(r=t.a.index(3)), on_inferred="ignore")
-    assert report.verdict == sv.Verdict.UNPROVED
-    assert "overflow" in str(report.errors)
-    assert sv.verify(t.select(r=t.a.concat([3]))).verdict == sv.Verdict.PROVED
+    product = t.select(r=t.a.length() * 2**40)
+    bounded = sv.verify(product, requires={"t": [_.a.length() <= 1000]})
+    assert bounded.verdict == sv.Verdict.PROVED, bounded
+    free = sv.verify(product, on_inferred="ignore")
+    assert free.verdict == sv.Verdict.UNPROVED
+    assert "overflow" in str(free.errors)
 
 
 def test_buckets_are_counted_like_ibis():

@@ -265,6 +265,15 @@ reads has fewer than `2⁶²` rows (`Rel.Small`), so `ROW_NUMBER` and the ranks
 stay below `rowCap`. -/
 def rowCap : Int := 2 ^ 62
 
+/-- **The size hypothesis for lists** (trusted, #5484): every list has fewer than `2⁶²`
+elements, more than any engine can hold. So a length or a position in a list never reaches
+`listCap`, and capping it there changes nothing; it gives the range analysis an upper bound, so
+that `list_position(l, x) - 1` is proved not to overflow. -/
+def listCap : Int := 2 ^ 62
+
+/-- A list's length or a position in it, which the size hypothesis keeps below `listCap`. -/
+def listCapped (n : Int) : Int := min n listCap
+
 /-- `substring`'s offsets and lengths stay below `substrMax` in magnitude
 (#336): the reference's choice for the option `substring_range` is `ERROR`
 for an offset outside `[-2³², 2³²)` or a length of `2³²` or more

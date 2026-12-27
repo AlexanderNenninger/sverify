@@ -102,9 +102,6 @@ theorem Rel.polars_lowered_sound {cat : Catalog} {r r' : Rel}
     r'.eval cat Profile.polars.impl = r.eval cat :=
   Lowering.lowerRel?_sound Lowering.polars_noneOnDbl hr h
 
-/-- The Polars table, exported: its entries that are not the native call. -/
-def Lowering.polarsTableJson : Lean.Json := LoweringExport.tableJson polarsOn
-
 /-- **What Polars's rendering of a function asks for** (ruling 282's C8, M4): the
 option and the behaviour its call states, written once. `round` is rendered
 `round(0, mode="half_away_from_zero")`, and `round_even` `round(0,
@@ -153,6 +150,8 @@ def Lowering.polarsRenderings : List Rendering :=
       facts := ["polars-string-functions-missing"], test },
     { construct := "BinFn.strRepeat", hook := "string",
       facts := ["polars-string-functions-missing"], test },
+    { construct := "UnFn.listElement", hook := "list_element", facts := ["polars-list-index"],
+      test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["polars-date-parts"], test },
     -- A double cast to a decimal: the lowering refuses it (`ftod`'s generated entry would
     -- rest on Polars's half-to-even product, ruling 278), and the run path writes the

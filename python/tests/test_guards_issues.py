@@ -27,6 +27,7 @@ import pytest
 
 from sverify import _lean_tables, _plugins
 from sverify._checker import run_checker
+from sverify._stops import INFINITE, STOPS, stop_message
 from sverify.engine import connect, put_table, substrait_json, written_plan
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
@@ -151,7 +152,11 @@ KNOWN: dict[str, dict[tuple[str, str, str], tuple[str, str]]] = {
             "dead",
             "the mean is over an int64 column: its values are finite, so no +inf with -inf",
         ),
-        ("sverify/sql/core/_base.py", "infinite", "overflow to infinity"): (
+        (
+            "sverify/sql/core/_base.py",
+            "infinite",
+            stop_message("overflow to infinity", "avg"),
+        ): (
             "dead",
             "the sum of at most 2**63-magnitude values per row cannot reach infinity",
         ),
@@ -246,6 +251,13 @@ def test_every_guard_site_is_reported_somewhere() -> None:
         proven |= {(f, n) for f, n, g, _ in left if KIND.get(g) in kinds}
     lost = sorted(sites - proven)
     assert not lost, f"guard sites no plan reports: {lost}"
+    # A guard at an engine's own limit has an entry in the table that the routes read (ruling 578,
+    # K2). An operation's own check is one site and keeps its kind alone as the message.
+    worded = {stop_message(*k) for k in STOPS}
+    limits = {s for full, _, _ in scans for s in full if s[2] == "infinite" or s[2] in UNISSUED}
+    bare = {(f, n) for f, n, _, message in limits if message == INFINITE}
+    assert len(bare) == 1, f"overflow checks without an entry: {sorted(bare)}"
+    assert not {s for s in limits if s[3] != INFINITE and s[3] not in worded}
 
 
 @pytest.mark.parametrize("name", WITNESSES)

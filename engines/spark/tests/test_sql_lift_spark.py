@@ -31,11 +31,12 @@ import sqlglot.expressions as sge
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
+from sverify.engines.plan import settings_of
 from sverify.plan_json import Unsupported
 from sverify.routes import _options_json
 from sverify.sql_lift import lift_table
 from sverify.testing import LeanRaised, canonical
-from sverify_spark import ASSUMES, SETTINGS
+from sverify_spark import ASSUMES
 from sverify_spark import sql as spark_sql_module
 from sverify_spark.engine import put_tables
 from sverify_spark.sql import RULES, lift_spark, spark_profile, spark_sql
@@ -373,9 +374,17 @@ def test_the_profile_is_lean_profile_spark() -> None:
 
 
 def test_the_report_names_every_setting_the_reading_assumes() -> None:
-    """C1: the front end's label names the version and each setting."""
-    for s in SETTINGS:
-        assert f"{s.name}=" in ASSUMES
+    """C1: the front end's label names the version, and each setting the checker
+    states with the value the profile holds under."""
+    settings = settings_of("spark")
+    values = [s.expected[0] for s in settings]
+    named = [str(v).lower() if isinstance(v, bool) else v for v in values]
+    pairs = [x.partition("=") for x in ASSUMES.partition(" SQL under ")[2].split(", ")]
+    listed = {name: value for name, _, value in pairs}
+    # The label spells a value as Spark does, the checker in lower case.
+    assert {k: v.lower() for k, v in listed.items()} == {
+        s.name: v for s, v in zip(settings, named, strict=True)
+    }
 
 
 @pytest.mark.parametrize("query", list(DOUBLE_QUERIES.values()), ids=list(DOUBLE_QUERIES))

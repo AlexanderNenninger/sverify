@@ -2863,13 +2863,17 @@ class IncrementalView:
         equals the table as of the cursor only under the source's
         assumption, so only the stored rows still carry what the earlier
         process read. Once per resume; the line the stage's start shows, or
-        None where the state was compared already."""
+        None where the state was compared already. Where a table's files are gone
+        there is nothing to compare with: the batch computes the view again."""
         at = self._uncompared
         if at is None:
             return None
         if self._open_engine:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
+        if gone := [t for t in self.tables if _files_gone(self.con.get(t))]:
+            at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
+            return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
         if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
@@ -4384,6 +4388,27 @@ class _Changing:
         self.pipeline.torn = self.was
 
 
+def _put_back(con: Connection, tables: Mapping[str, pa.Table | Native]) -> None:
+    """Put `tables`, which `con` held before, back. That reads the files of a `Scan`
+    again: one whose files are gone from an object store is held as one that can't be
+    read, as a local one is (#5739)."""
+    for name, table in tables.items():
+        try:
+            put_table(con, name, table)
+        except Exception:
+            if (lost := _found_lost(table)) is None:
+                raise
+            put_table(con, name, lost)
+
+
+def _found_lost(table: pa.Table | Native) -> Scan | None:
+    """`Scan._found_lost` of a table whose read failed; None also where the lookup fails."""
+    try:
+        return table._found_lost() if isinstance(table, Scan) else None
+    except Exception:  # noqa: BLE001 - the store can't be reached: the read's error stands
+        return None
+
+
 @contextmanager
 def _at_new(
     pipeline: Pipeline, new_tables: Mapping[str, pa.Table | Native], tables: Sequence[str]
@@ -4394,8 +4419,7 @@ def _at_new(
     old = {t: con.get(t) for t in tables if t in new_tables}
 
     def back() -> None:
-        for t, table in old.items():
-            put_table(con, t, table)
+        _put_back(con, old)
 
     with _Changing(pipeline, back):
         for t in old:
@@ -5626,7 +5650,25 @@ class Pipeline:
 
         With `retire` (the default), the views that retire time buckets drop
         the final ones afterwards (`retire`); a node passes False and retires
-        once its sink has written."""
+        once its sink has written.
+
+        Where a read fails since files of an object store are gone, the refresh runs
+        again as over local files that are gone (#5739)."""
+        try:
+            return self._refresh(audit, until, retire)
+        except SverifyError:
+            raise
+        except Exception:
+            found = {t: _found_lost(self.con.get(t)) for t in self.sources}
+            if self.torn or not any(found.values()):
+                raise
+            for t, lost in found.items():
+                if lost is not None:
+                    put_table(self.con, t, lost)
+            return self._refresh(audit, until, retire)
+
+    def _refresh(self, audit: bool, until: Mapping[str, int] | None, retire: bool) -> BatchRefresh:
+        """`refresh`, once."""
         self.seal()
         if audit:
             for v in self._views:
@@ -5713,7 +5755,7 @@ class Pipeline:
             scanned = isinstance(current, Scan)
             # A table held as files stays so: at `end`, it is the files of `end`.
             native = self._native(src, batch.end) if scanned and not evolved else None
-            gone = scanned and not current.readable()
+            gone = _files_gone(current)
             if batch.changes is None or gone:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
@@ -6017,8 +6059,7 @@ class Pipeline:
 
     def _restore(self, backup: tuple) -> None:
         tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
-        for t, table in tables.items():
-            put_table(self.con, t, table)
+        _put_back(self.con, tables)
         for v in self._views:
             state = views[v.name]
             v.__dict__.clear()
@@ -6327,8 +6368,7 @@ class Pipeline:
                 # Committed or not, the rows the change touches go back to
                 # the ones `_prepare` read.
                 stores[0].apply(undo)
-            for t, table in tables.items():
-                put_table(self.con, t, table)
+            _put_back(self.con, tables)
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
             self.ahead = ahead
@@ -6531,6 +6571,11 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
     return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+
+
+def _files_gone(table: object) -> bool:
+    """Whether `table` is read from files of its source that were removed since."""
+    return isinstance(table, Scan) and not table.readable()
 
 
 def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:

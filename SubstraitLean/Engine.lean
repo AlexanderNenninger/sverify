@@ -34,6 +34,7 @@ def polarsLowered : LoweredEntry where
   profile := Profile.polars
   lowering := Lowering.polars
   families := Lowering.polarsFamilies
+  coverage := polarsOn.coverage
   familiesOf := Lowering.polars_families
   renderings := Lowering.polarsRenderings
   asks := Polars.asks
@@ -45,6 +46,8 @@ def duckdbLowered : LoweredEntry where
   profile := Profile.duckdb {}
   lowering := Lowering.duckdb
   families := Lowering.duckdbFamilies
+  mark := Lowering.dtruncMark
+  coverage := duckdbOn.coverage
   familiesOf := Lowering.duckdb_families
   renderings := Lowering.duckdbRenderings
 
@@ -53,6 +56,7 @@ def sparkLowered : LoweredEntry where
   profile := Profile.spark
   lowering := Lowering.spark
   families := Lowering.sparkFamilies
+  coverage := sparkOn.coverage
   familiesOf := Lowering.spark_families
   renderings := Lowering.sparkRenderings
   refusals := Lowering.sparkRefusals

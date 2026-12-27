@@ -14,6 +14,7 @@ sverify-polars = { workspace = true }
 sverify-spark = { workspace = true }
 sverify-fabric = { workspace = true }
 sverify-snowflake = { workspace = true }
+sverify-dbt = { workspace = true }
 
 # The tasks: `poe` lists them, `poe <task>` runs one, from anywhere in the
 # repository. They run in .venv and never through `uv run`: after a pyproject
@@ -90,6 +91,15 @@ lake build substrait-check \\
   && SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
      SVERIFY_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
      uv run --locked --project python python -m sverify_dev.lean_tables --write
+"""
+
+[tool.poe.groups.lean.tasks.regen-snowflake-table]
+help = "Build Snowflake's checker and write its entry to engines/snowflake/src/sverify_snowflake/_lean_table.json; CI's `test (snowflake)` job fails while it is stale"
+shell = """
+(cd engines/snowflake && lake build) \\
+  && export SVERIFY_CHECKER="$PWD/engines/snowflake/.lake/build/bin/substrait-check-snowflake" \\
+  && SVERIFY_PREBUILT_CHECKER="$SVERIFY_CHECKER" SVERIFY_SNOWFLAKE_PREBUILT_CHECKER="$SVERIFY_CHECKER" \\
+     uv run --locked --project python python -m sverify_dev.generated --write lean-snowflake
 """
 
 [tool.poe.groups.lean.tasks.regen-trusted-base]

@@ -34,9 +34,19 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
+from sverify import (
+    _checker,
+    _context,
+    _decimals,
+    _engines,
+    _hooks,
+    _proof_env,
+    _reply,
+    _stops,
+    _store,
+)
 from sverify import observation as _observation
-from sverify._checker import decode_double, run_checker
+from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
@@ -427,6 +437,27 @@ FINITE_ASSUMED = (
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
+#: What it adds for a statistic, whose run needs more than a finite value (#5221, #6141). An issue
+#: over pairs doesn't say which statistic it is.
+_VARIANCE, _COVARIANCE, _CORR = (
+    _stops.STOPS[_stops.INFINITE, op] for op in ("variance", "covariance", "corr")
+)
+_RAISES = "or it raises (docs/float-bounds.md)"
+
+
+def _finite_assumed(issue: Issue) -> str:
+    """How a report explains `issue`, an operation it assumes stays finite."""
+    of = issue.shown or issue.expr
+    if " PAIR " in of:
+        return (
+            f"{FINITE_ASSUMED}; a run of COVAR also needs that {_COVARIANCE}, and one of CORR that "
+            f"{_CORR}, {_RAISES}"
+        )
+    # Only of a column does an issue name the statistic. The route lists the check either way.
+    if of.startswith(("var(", "std(")):
+        return f"{FINITE_ASSUMED}; its run also needs that {_VARIANCE}, {_RAISES}"
+    return FINITE_ASSUMED
+
 
 #: The kind of an operation on finite doubles that may give `±∞` (#575).
 INFINITE = issue_name("infinite")
@@ -518,7 +549,7 @@ def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
         return f"SUM of {issue.what} {_sum_assumed(issue)}"
-    return f"{issue.shown or issue.expr} {FINITE_ASSUMED}"
+    return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
 
 
 def _cause(issue: Issue) -> str:
@@ -813,9 +844,9 @@ class Verdict(StrEnum):
     PROVED = "proved"
     """Every postcondition holds on every result the portable semantics allows for the
     transformation, and no run raises (`verdict_proved_sound`), except on a check a
-    route lists (`Route.kept_checks`): an engine's own value of a double may overflow
-    where the portable semantics' does not, so a run may stop on it with the verdict
-    standing (ruling 521 T). On an engine
+    route lists (`Route.kept_checks`): an engine's arithmetic may have no value where
+    the portable semantics has one, so a run may stop on it with the verdict
+    standing (rulings 521 T and 578). On an engine
     they hold by its evidence line: that the model matches the engine, and
     that the writer computes the lowered plan, rest on tests
     (`docs/trusted-base.md`)."""
@@ -956,10 +987,12 @@ class Report:
     its expressions (ruling 226)."""
     _unchecked_on: dict | None = field(default=None, repr=False)
     """For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`),
-    the engines that read marks and keep a check the reference leaves out,
-    each with its `"marks"` and the checks it `"kept"`, by kind and operation:
-    where an operation on a double the engine rounds is not shown finite on
-    the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
+    the engines whose run may stop at a limit of the engine, each with those
+    checks (`"kept"`), by kind and operation (`Epsilon.engineStops`, #6141). An
+    engine that reads marks and keeps a check the reference leaves out has
+    `"marks"` of its own: where an operation on a double the engine rounds is
+    not shown finite there, its check stays written (`Rel.marks` with `ok`,
+    #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine with a lowering, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
@@ -1538,7 +1571,7 @@ class Report:
 
         reads = "the plan reads CURRENT_TIMESTAMP or CURRENT_DATE"
         plugin = plugins().get(d.name)
-        if plugin is None or plugin.profile is None or not plugin.profile.context_fact:
+        if plugin is None or not _checker.engine_entry(plugin).context_fact:
             raise ValueError(
                 f"{reads}, and {d.name} has no engine fact that gives them one value per "
                 "statement, so its own functions would not be the one-row input the plan was "
@@ -1867,17 +1900,21 @@ class Report:
             return None
         return marks
 
-    def _kept_checks(self, engine: str) -> tuple[str, ...]:
-        """The run-time checks `engine`'s run keeps although the reference
-        proves the operation finite, as the checker lists them (`_unchecked_on`),
-        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1). The checks of the
-        plan as written and of its rewrite together: a run runs one of them, so a route
-        may list a check the rewrite has removed."""
+    def _kept_checks(self, engine: str, *, own: bool = False) -> tuple[str, ...]:
+        """The checks `engine`'s run may stop on at a limit of the engine, where the
+        reference has a value, as the checker lists them (`_unchecked_on`) and
+        `sverify._stops` words them (#5230, #6141, rulings 521 T1 and 578). The checks of
+        the plan as written and of its rewrite together: a run runs one of them, so a
+        route may list a check the rewrite has removed. `own`: the run is under the
+        engine's own semantics."""
         kept = (
             (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
             for which in ("plan", "run")
         )
-        return tuple(dict.fromkeys(f"{k['kind']} ({k['operation']})" for ks in kept for k in ks))
+        found = dict.fromkeys((k["kind"], k["operation"]) for ks in kept for k in ks)
+        # An engine's own semantics lets an operation's infinity through (`_finite`).
+        free = {(_stops.INFINITE, op) for op in _stops.OPERATIONS} if own else set()
+        return tuple(_stops.route_line(*k) for k in found if k not in free)
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under
@@ -2505,6 +2542,7 @@ class Report:
         # `target` runs plans, a session of the caller's included; `run_engine` is its
         # engine's own name, which every lookup takes (#6016).
         run_engine = routes.engine_name(target)
+        need_profile(run_engine)
         chosen = None
         if unverified and not routes.verified(self):
             routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
@@ -3316,6 +3354,8 @@ class Report:
             `why`. A plan that is not proved is refused, with `why` saying so.
 
         Raises:
+            EngineMissingError: The checker in use has no profile of the
+                engine, though its package names one: a run raises too.
             EngineVersionError: The engine's version is outside its
                 profile's range (D70).
             EngineSettingsError: A setting the engine's profile depends on
@@ -3325,6 +3365,7 @@ class Report:
         from sverify import routes as _routes
 
         engine = _engines.default() if engine is None else engine
+        need_profile(_routes.engine_name(engine))
         return _routes.choose(self, engine, route, reproducible=reproducible)
 
     def _all_hints(self) -> list[str]:
@@ -3629,7 +3670,7 @@ class Report:
         inferred += [
             f"SUM of `{i.what}` {_sum_assumed(i)}"
             if _sum(i)
-            else f"`{i.shown or i.expr}` {FINITE_ASSUMED}"
+            else f"`{i.shown or i.expr}` {_finite_assumed(i)}"
             for i in self._assumed()
         ]
         rows += [f"| hint | {h.replace('|', '\\|')} |" for h in self._all_hints()]

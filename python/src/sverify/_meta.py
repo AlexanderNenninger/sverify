@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 23
+PROTOCOL = 25
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -52,6 +52,9 @@ PROTOCOL = 23
 #: `Store.refuse_plan` is additive: a store without it refuses no plan, as
 #: before, and a view it should have refused stops at a refresh and stores
 #: nothing wrong (#6045).
+#: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
+#: `context_fact` and `context_refused`, are gone: the engine's checker or
+#: manifest states them (`EngineEntry` in Lean, #5011).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

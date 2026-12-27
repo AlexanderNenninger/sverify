@@ -6,8 +6,8 @@
 # that read repository files must carry `needs_repo` (tests/_repo.py); a
 # test that imports a package missing below fails here.
 #
-#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--python <version>] [pytest args...]
-#   wheel_tests.sh --editable <python dir> [--fast] [--python <version>] [pytest args...]
+#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--one-case] [--python <version>] [pytest args...]
+#   wheel_tests.sh --editable <python dir> [--fast] [--one-case] [--python <version>] [pytest args...]
 #
 # The engine packages (`engines/<engine>/`, #1189) install beside sverify:
 # from their built wheels (`--engine-wheel`, one per package), or editable
@@ -17,6 +17,11 @@
 # profile. Used by `.github/workflows/wheels.yml` (the built wheel) and by
 # `outside-repo` in `.github/workflows/ci.yml` (an editable install, on every
 # pull request that changes python/), so the two can't drift apart.
+#
+# `--one-case` runs the first case of each parametrized test, and every case
+# of the few `tests/_suite.py` lists (`EVERY_CASE`). `outside-repo` passes it:
+# a test that reads the repository or lacks a package nearly always fails in
+# its first case, and the nightly Wheels run tests every case.
 set -euo pipefail
 
 # The absolute path of a file, as uv reads it: Git Bash on Windows writes
@@ -42,13 +47,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --wheel)
       install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2")
-      sources=(--no-sources-package=sverify); shift 2 ;;
+      sources=(--no-sources); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       editable=1; install+=(--with-editable "$(cd "$2" && pwd)[all]")
       for e in polars spark duckdb; do install+=(--with-editable "$here/../engines/$e"); done
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
+    --one-case) export SVERIFY_ONE_CASE=1; shift ;;
     --python) python=(--python "$2"); shift 2 ;;
     *) break ;;
   esac
@@ -135,10 +141,10 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 
 # The test dependencies the installed package doesn't bring. Add one here
 # when a test needs it, or skip the test with `pytest.importorskip`.
-# Snowflake's editable package is a workspace member, so its `sverify`
-# requirement would resolve to the workspace's `python/` (the root
-# `[tool.uv.sources]`) and clash with `--wheel`'s: `sources` drops sverify's
-# source there. `--editable` installs that same `python/` and keeps it.
+# Snowflake's editable package is a workspace member, so what it requires of
+# sverify's packages would resolve to the workspace's folders (the root
+# `[tool.uv.sources]`) and clash with `--wheel`'s and `--engine-wheel`'s:
+# `sources` drops them all there. `--editable` installs those folders and keeps them.
 # `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests, and
 # in `--wheel` mode an exported `SVERIFY_CHECKER` (the checker action sets it)
 # would replace the wheel's own checker: both are dropped.

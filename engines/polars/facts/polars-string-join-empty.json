@@ -1,0 +1,57 @@
+{
+  "id": "polars-string-join-empty",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "`str.join` of no values is the empty string, not NULL: over no rows, and over only NULLs",
+  "verdict": "No non-NULL value (no rows, only NULLs, a window of NULLs): the empty string, where the reference gives NULL",
+  "area": "aggregates",
+  "constructs": [
+    "str.join",
+    "group_by"
+  ],
+  "settings": {
+    "engine": [
+      "streaming",
+      "in-memory"
+    ]
+  },
+  "description": [
+    "`pl.col('s').str.join(sep)` (Polars's string aggregate) skips NULLs and gives the empty string where no value is left: ungrouped over no rows, ungrouped over only NULLs, a group of only NULLs (a group of no rows doesn't exist), and over a window. The same under `engine=\"in-memory\"` and `engine=\"streaming\"`. One empty string gives the empty string, so a group of only NULLs can't be told from one of empty strings."
+  ],
+  "reference": "The reference's `string_agg` of no values is NULL, as DuckDB and Spark give it (duckdb-string-agg-empty, spark-string-agg). Polars gives something else; no option states it for `agg.seq` yet, so the plan's meaning differs here (ruling 626, #6273).",
+  "status": "open",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "#6273 / ruling 626 session (homelab, Polars 2.2.0, both engines)",
+      "evidence": [
+        {
+          "sql": "pl.DataFrame({'k': [], 's': []}, schema={'k': pl.Int64, 's': pl.String}).lazy().select(pl.col('s').str.join(',')).collect(engine=E)",
+          "observed": "[{'s': ''}]"
+        },
+        {
+          "sql": "pl.DataFrame({'k': [1, 1], 's': [None, None]}, schema=…).lazy().select(pl.col('s').str.join(',')).collect(engine=E)",
+          "observed": "[{'s': ''}]"
+        },
+        {
+          "sql": "pl.DataFrame({'k': [1, 1, 2, 2], 's': [None, None, 'a', None]}, schema=…).lazy().group_by('k').agg(pl.col('s').str.join(',')).collect(engine=E)",
+          "observed": "[{'k': 1, 's': ''}, {'k': 2, 's': 'a'}]"
+        },
+        {
+          "sql": "the empty frame, .group_by('k').agg(pl.col('s').str.join(',')).collect(engine=E)",
+          "observed": "[]"
+        },
+        {
+          "sql": "pl.DataFrame({'k': [1], 's': ['']}, schema=…).lazy().select(pl.col('s').str.join(',')).collect(engine=E)",
+          "observed": "[{'s': ''}]"
+        },
+        {
+          "sql": "the only-NULLs frame, .select(pl.col('s').str.join(',').over('k')).collect(engine=E)",
+          "observed": "[{'s': ''}, {'s': ''}]"
+        }
+      ]
+    }
+  ]
+}

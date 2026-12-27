@@ -196,29 +196,11 @@ def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_pythons_record_states_what_the_manifest_does(engine: str) -> None:
-    """The functions, settings and clock of sverify's engines stand in Lean and in Python's record,
-    until Python reads them from the checker (#4928)."""
-    plugin = _plugins.plugins()[engine]
-    assert plugin.profile is not None
-    manifest = printed(engine)
-    functions, profile = manifest["functions"], plugin.profile
-    assert set(functions["extra"]) == set(plugin.functions)
-    assert set(functions["window"]) == set(plugin.window_functions)
-    assert set(functions["guards"]) == set(plugin.guards)
-    stated = [
-        (s["name"], tuple(s["expected"]), s["action"], s["affects"], tuple(s["options"]))
-        for s in manifest["settings"]
-    ]
-    assert stated == [
-        (s.name, s.expected, s.action, s.affects, s.options) for s in profile.settings
-    ]
-    context = (
-        {"perStatement": profile.context_fact}
-        if profile.context_fact
-        else {"refused": profile.context_refused}
-    )
-    assert manifest["profile"]["context"] == context
+def test_the_manifest_refuses_what_the_record_does(engine: str) -> None:
+    """A record states why its engine refuses a function (`EnginePlugin.refuses`); the
+    manifest refuses it too."""
+    plugin, manifest = _plugins.plugins()[engine], printed(engine)
+    functions = manifest["functions"]
     # A function of the model is refused by its entry in the lowering, any other by `functions`.
     refused = {name for name, _ in functions["refused"] + manifest["profile"]["missing"]}
     refused |= {
@@ -573,10 +555,10 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
+    ["floor", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
 )
 def test_a_name_the_tables_use_is_refused(name: str) -> None:
-    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
+    """`floor` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
     text = from_outside("spark", name)
     load, lowering, lift = served(
         ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")

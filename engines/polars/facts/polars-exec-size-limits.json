@@ -2,7 +2,7 @@
   "id": "polars-exec-size-limits",
   "engine": "polars",
   "engine_version": "2.2.0",
-  "title": "Size limits: decimal precision 38; strings 4 GiB - 1 (panic past it); rows 2^32 - 1 by default",
+  "title": "Size limits: decimal precision 38; strings 4 GiB - 1 (panic past it); rows and a list's elements below 2^32 by default",
   "verdict": "Decimal: at most 38 digits; a string or binary over u32::MAX bytes panics; the default runtime caps a frame at 2^32 - 1 rows",
   "area": "execution",
   "options": [
@@ -22,14 +22,14 @@
   },
   "description": [
     "`Decimal` is a 128-bit type with at most 38 digits of precision (also the default when the precision is not given) and a non-negative scale. The page does not say what an overflow does; Polars's tests pin that it raises `ComputeError: overflow in decimal …`.",
-    "Source at py-2.1.0: strings and binaries are binary views whose `length` is a `u32`. The builder asserts `bytes.len() <= u32::MAX` (`push_value_into_buffer`), so a longer value panics (a `PanicException` in Python) where it would be an error elsewhere. Lists are `ListArray<i64>`, with 64-bit offsets checked on push (`Offsets::try_push` returns an `overflow` error). Row indices are `IdxSize`, a `u32` in the default `polars-runtime-32` that `pip install polars` brings; `polars[rt64]` switches to `u64` (`bigidx`). Past 2^32 - 1 rows the default runtime reports \"Polars' maximum length reached. Consider installing 'polars[rt64]'.\", as an error at most sites and a panic at some (`expect(LENGTH_LIMIT_MSG)`).",
+    "Source at py-2.1.0: strings and binaries are binary views whose `length` is a `u32`. The builder asserts `bytes.len() <= u32::MAX` (`push_value_into_buffer`), so a longer value panics (a `PanicException` in Python) where it would be an error elsewhere. Lists are `ListArray<i64>`, with 64-bit offsets, which `Offsets::try_push` adds without a check (only 32-bit offsets give its `overflow` error). A list's elements are counted where they become a column of their own (`ChunkedArray::compute_len`): the default runtime panics there from 2^32 - 1 elements on, on an import from Arrow, in `concat_list`, in `implode` and in a group's `explode`, on both engines. Row indices are `IdxSize`, a `u32` in the default `polars-runtime-32` that `pip install polars` brings; `polars[rt64]` switches to `u64` (`bigidx`). Past 2^32 - 1 rows the default runtime reports \"Polars' maximum length reached. Consider installing 'polars[rt64]'.\", as an error at most sites and a panic at some (`expect(LENGTH_LIMIT_MSG)`).",
     "Leads: py-polars/tests/unit/datatypes/test_decimal.py for decimal overflow (polars-decimal-arith covers arithmetic).",
     "The docs are silent on the `u32` string length and the `u32` row limit of the default runtime: a docs gap.",
     "No upstream test pins a string over `u32::MAX` bytes or a list offset overflow; it may change between versions."
   ],
   "reference": "The reference caps decimals at 38 digits and raises past them; it has no limit on string, blob or list lengths.",
   "status": "open",
-  "evidence": "engine_test",
+  "evidence": "probe",
   "provenance": [
     {
       "checked_at": "2026-11-04",
@@ -64,7 +64,7 @@
         },
         {
           "url": "https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-arrow/src/offset.rs#L125-L139",
-          "note": "offset overflow is an error"
+          "note": "offset overflow is an error for 32-bit offsets only; a list's are 64-bit"
         },
         {
           "url": "https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-utils/src/index.rs#L8-L11",
@@ -118,6 +118,34 @@
         }
       ],
       "notes": "Every cited range of py-2.1.0 is the same at py-2.2.0 or moved (`datatypes/mod.rs` L251, `polars-python/Cargo.toml` L355, `test_decimal.py` L1124 and L1389, `test_iceberg.py` L8033), but two: `binview/mutable.rs` gains an `#[inline]`, its assert `bytes.len() <= u32::MAX` now at L302, and `py-polars/pyproject.toml` pins `polars-runtime-32 == 2.2.0`, with `rt64` still an extra."
+    },
+    {
+      "checked_at": "2026-12-27",
+      "method": "source-reading",
+      "checked_by": "the Lean lane (#5484)",
+      "evidence": [
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/chunkops.rs#L140-L159",
+          "note": "`compute_len` panics with `LENGTH_LIMIT_MSG` where a column has `IdxSize::MAX` values or more"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-ops/src/chunked_array/list/namespace.rs#L279-L300",
+          "note": "`list.len` casts the 64-bit length to `IdxSize` without a check of its own"
+        }
+      ],
+      "notes": "Read at tag py-2.2.0. The statement that a list's offsets are checked on push was wrong and is corrected."
+    },
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "the Lean lane (#5484; polars 2.2.0, macOS arm64)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/list_lengths.py",
+          "note": "A list of 2^32 - 2 nulls has the right length. One of 2^32 + 5 panics on import from Arrow, and one of 2^32 + 6 in `concat_list`, `explode().implode()` and a group's `explode()`, in memory and streaming."
+        }
+      ],
+      "notes": "A list that long read from a Parquet file was not tried."
     }
   ]
 }

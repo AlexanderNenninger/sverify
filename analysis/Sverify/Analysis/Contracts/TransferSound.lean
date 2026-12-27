@@ -325,14 +325,36 @@ theorem AVal.elementAbs_sound (off : Int) {a : AVal} {v : Value} (h : a.Mem v) :
     simp only [UnFn.apply, AVal.nonList_of_mem h (by simp), Bool.true_or, ↓reduceIte]
     rfl
 
+omit [Boxes.Ambient] in
+theorem Bound.mem_capLen {b : Bound} {n : Int} (h : b.Mem n) : b.capLen.Mem (Text.listCapped n) :=
+  Bound.mem_meet (Bound.mem_mapMono (fun hxy => by unfold Text.listCapped; omega) h)
+    ⟨fun _ hl => (by cases hl), fun _ hu => (by cases hu; exact Int.min_le_right _ _)⟩
+
 theorem AVal.cardAbs_sound {a : AVal} {v : Value} (h : a.Mem v) :
     a.cardAbs.Mem (UnFn.apply .cardinality v) := by
   cases v
   case list vs =>
     obtain ⟨_, hc, _⟩ := AVal.mem_list.mp h
-    exact ⟨_, rfl, Bound.mem_meet hc ⟨fun l hl => by simp [Bound.ge] at hl; simp only [NumKind.norm]; omega,
-      fun u hu => by simp [Bound.ge] at hu⟩, rfl⟩
+    exact ⟨_, rfl, Bound.mem_capLen (Bound.mem_meet hc
+      ⟨fun l hl => by simp [Bound.ge] at hl; omega, fun u hu => by simp [Bound.ge] at hu⟩), rfl⟩
   all_goals exact AVal.nonList_of_mem h (by simp)
+
+omit [Boxes.Ambient] in
+theorem AVal.positionAbs_sound {a : AVal} {v : Value} (h : a.Mem v) (w : Value) :
+    a.positionAbs.Mem (Value.listPosition v w) := by
+  cases v
+  case list vs =>
+    obtain ⟨hl, hc, _⟩ := AVal.mem_list.mp h
+    simp only [Value.listPosition]
+    split
+    · rename_i i hi
+      obtain ⟨hlt, _⟩ := List.findIdx?_eq_some_iff_getElem.mp hi
+      have hm : Bound.Mem ⟨some 1, a.card.hi⟩ (i + 1) :=
+        ⟨fun l h1 => (by cases h1; omega), fun u hu => (by have := hc.2 u hu; omega)⟩
+      exact AVal.memInt_intro (by simp only [AVal.positionAbs, hl, ↓reduceIte]) rfl
+        (Bound.mem_capLen hm)
+    · rfl
+  all_goals rfl
 
 theorem AVal.flattenAbs_sound {a : AVal} {v : Value} (h : a.Mem v) :
     a.flattenAbs.Mem (UnFn.apply .flatten v) := by
@@ -1396,7 +1418,10 @@ theorem BinFn.abs_sound (f : BinFn) {a b : AVal} {v w : Value} (ha : a.Mem v) (h
     refine BlackBox.scalarAbs_mem fun hs => ?_
     cases v <;> cases w <;> simp_all [AVal.Mem]
   case pair => exact AVal.mem_top _
-  case listFn => exact AVal.mem_top _
+  case listFn op =>
+    cases op
+    case position => exact AVal.positionAbs_sound ha w
+    all_goals exact AVal.mem_top _
   case greatest =>
     exact pickAbs_sound (fun k hx hy => by
         rw [Value.ltB_vals, apply_ite k.norm]; simpa using Bound.mem_greatest hx hy)

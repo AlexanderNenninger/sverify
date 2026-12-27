@@ -48,7 +48,9 @@ runs:
       shell: bash
       run: |
         if [ ! -x ~/.elan/bin/lake ]; then
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          # To a file: a retry into a pipe would follow the part already sent.
+          curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" \
+            https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain "$(cat lean-toolchain)"
         fi
         echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
