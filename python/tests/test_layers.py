@@ -78,6 +78,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "report_json",
             "substrait_export",
             "_substrait_shims",
+            "_substrait_ranges",
         ],
     ),
     ("transform", ["proposers", "contracts"]),
