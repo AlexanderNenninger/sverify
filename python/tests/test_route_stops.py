@@ -190,6 +190,7 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
         ("SELECT quantile_cont(d, 0.3) AS x FROM t", ["d BETWEEN 0 AND 10", sv.max_rows(1000)]),
         ("SELECT n * n AS x FROM t", ["n BETWEEN 0 AND 9000000000000000000"]),
         ("SELECT m * CAST(0.5 AS DECIMAL(2, 1)) AS x FROM t", ["m BETWEEN 0 AND 1000"]),
+        ("SELECT w > 0.0005 AS x FROM t", []),  # brought to one scale by the checker alone
     ],
     ids=[
         "capped mean",
@@ -201,6 +202,7 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
         "capped quantile",
         "bounded square",
         "bounded product",
+        "compared at one scale",
     ],
 )
 def test_a_check_that_cannot_fire_is_not_listed(sql, requires, engine):

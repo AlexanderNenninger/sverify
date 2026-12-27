@@ -192,12 +192,15 @@ def Decimal128.wideProduct : String := "decimal product past 126 bits"
 
 /-- The products of `e` that may pass `2¹²⁶ - 1` and still fit their type, by the operands'
 descriptions, NULL aside. A type of 37 digits or fewer ends below that: a larger product is an
-overflow of the reference's own. -/
+overflow of the reference's own. A side of a comparison that the parser brings to the common scale is a
+product under `UnFn.dkind`, which no engine multiplies. A cast to 38 digits at a larger scale reads as a
+product by a power of ten, as `x * 10` does, and is listed although the engine casts: only the operand's
+scale tells the two apart. -/
 def Decimal128.productStops (fs : List Fact) (env : List AVal) : Expr → List (String × String)
   | .lit _ | .field _ => []
   | .un f a =>
     let wide : Bool := match f, a with
-      | .decimal p _, .bin .dmul x y | .dkind p _, .bin .dmul x y =>
+      | .decimal p _, .bin .dmul x y =>
         38 ≤ p && match (x.absD env fs).int, (y.absD env fs).int with
           | some ⟨some l₁, some h₁⟩, some ⟨some l₂, some h₂⟩ =>
             decide (2 ^ 126 - 1 < max l₁.natAbs h₁.natAbs * max l₂.natAbs h₂.natAbs)
