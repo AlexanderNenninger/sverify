@@ -50,6 +50,42 @@ def _frames(project: Json) -> list[Json]:
     return [w for w in windows if plan_json.range_offsets(w) and len(w.get("sorts", [])) == 1]
 
 
+def _refuse_unread(plan: Json) -> None:
+    """Refuse a frame that the checker reads and `with_guards` can't guard. sverify writes
+    none, but a plan that is read back may be another's."""
+    direct = {
+        id(e["windowFunction"])
+        for r in _rels(plan["relations"], "project")
+        for e in r["project"].get("expressions", [])
+        if "windowFunction" in e
+    }
+    for w in _windows(plan["relations"]):
+        for b in ("lowerBound", "upperBound"):
+            # The checker takes the offset as 0 there.
+            if any("offsetExpr" in s for s in w.get(b, {}).values() if isinstance(s, dict)):
+                raise ValueError(
+                    "the plan has a window frame with an offsetExpr, which sverify doesn't read: "
+                    "write a constant offset as offset"
+                )
+        if id(w) not in direct and any(plan_json.range_offsets(w)):
+            raise ValueError(
+                "the plan has a window with a RANGE frame and an offset inside another "
+                "expression, whose bound sverify can't check there: compute the window in a "
+                "projection of its own"
+            )
+
+
+def _windows(node: Any) -> Iterator[Json]:
+    """The window functions in `node`."""
+    if isinstance(node, dict):
+        if isinstance(w := node.get("windowFunction"), dict):
+            yield w
+        node = list(node.values())
+    if isinstance(node, list):
+        for v in node:
+            yield from _windows(v)
+
+
 def _inputs(plan: Json) -> list[list[Ty]]:
     """The input's column types of each projection of `plan`, in the order of `_rels`."""
     from sverify.substrait_export import _Typer
@@ -84,7 +120,9 @@ def _column(rel: Json, i: int, widths: dict[int, int]) -> str | None:
 
 def with_guards(plan: Json) -> tuple[Json, list[Json]]:
     """`plan`, which has no guards, with one above each projection of windows that needs it,
-    as the frontends write it; and those frames, by key, key type and offsets."""
+    as the frontends write it; and those frames, by key, key type and offsets. ValueError
+    where a frame can't have one (`_refuse_unread`)."""
+    _refuse_unread(plan)
     if not any(_frames(r["project"]) for r in _rels(plan["relations"], "project")):
         return plan, []
     out = copy.deepcopy(plan)
@@ -110,7 +148,7 @@ def with_guards(plan: Json) -> tuple[Json, list[Json]]:
                 frame = {
                     "key": _column(project["input"], i, widths) or f"computed column {i}",
                     "type": kind,
-                    **{b: w[b] for b in ("lowerBound", "upperBound")},
+                    **{b: w[b] for b in ("lowerBound", "upperBound") if b in w},
                 }
                 if frame not in found:
                     found.append(frame)

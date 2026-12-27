@@ -139,6 +139,53 @@ def test_an_export_whose_bound_is_taken_out_reads_back_unproved(kind: str) -> No
     assert any(RANGE_GUARD in str(i) for i in again.issues), str(again)
 
 
+def _exported_window() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """An export of `COUNTED` without its bound, its one projection and that one's window."""
+    plan = json.loads(_verify(COUNTED, BOUNDS).to_substrait())
+    del plan["advancedExtensions"]["optimization"][0]["requires"]
+    [project] = [
+        r["project"]
+        for r in _substrait_ranges._rels(plan["relations"], "project")
+        if "windowFunction" in r["project"]["expressions"][0]
+    ]
+    return plan, project, project["expressions"][0]["windowFunction"]
+
+
+@pytest.mark.parametrize("bounds_type", [None, "BOUNDS_TYPE_UNSPECIFIED"])
+def test_a_frame_without_a_bounds_type_is_guarded(bounds_type: str | None) -> None:
+    """The checker and the engines' writers read it as a RANGE frame."""
+    plan, _project, window = _exported_window()
+    del window["boundsType"]
+    if bounds_type:
+        window["boundsType"] = bounds_type
+    again = sv.Report.from_substrait(json.dumps(plan))
+    assert again.verdict == "unproved"
+    assert any(RANGE_GUARD in str(i) for i in again.issues), str(again)
+
+
+@pytest.mark.parametrize("form", ["ifThen", "cast", "offsetExpr", "offsetExpr over rows"])
+def test_a_frame_that_has_no_place_for_a_guard_is_not_read(form: str) -> None:
+    plan, project, window = _exported_window()
+    [value] = project["expressions"]
+    why = "RANGE frame and an offset inside another expression"
+    if form == "ifThen":
+        yes = {"literal": {"boolean": True}}
+        null = {"literal": {"null": window["outputType"]}}
+        project["expressions"] = [{"ifThen": {"ifs": [{"if": yes, "then": value}], "else": null}}]
+    elif form == "cast":
+        cast = {"type": window["outputType"], "input": value}
+        project["expressions"] = [
+            {"cast": {**cast, "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}}
+        ]
+    else:
+        why = "offsetExpr"
+        window["lowerBound"] = {"preceding": {"offsetExpr": {"literal": {"i64": "2"}}}}
+        if form == "offsetExpr over rows":
+            window["boundsType"] = "BOUNDS_TYPE_ROWS"
+    with pytest.raises(ValueError, match=why):
+        sv.Report.from_substrait(json.dumps(plan))
+
+
 @pytest.mark.parametrize(
     "query",
     [

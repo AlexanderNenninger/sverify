@@ -680,10 +680,11 @@ def int_bounds(t: Any) -> tuple[int, int]:
 
 
 def range_offsets(frame: Json) -> list[int]:
-    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame."""
-    if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
+    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame: also
+    one without a `boundsType`, as the checker reads it (`parseFrame`)."""
+    if frame.get("boundsType") == "BOUNDS_TYPE_ROWS":
         return []
-    bounds = (frame["lowerBound"], frame["upperBound"])
+    bounds = (frame.get("lowerBound", {}), frame.get("upperBound", {}))
     return [
         int(b[s].get("offset", 0)) for b in bounds for s in ("preceding", "following") if s in b
     ]
@@ -703,7 +704,7 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     lo, hi = int_bounds(t)
     desc = "DESC" in key["direction"]
     conds = []
-    for b in (frame["lowerBound"], frame["upperBound"]):
+    for b in (frame.get("lowerBound", {}), frame.get("upperBound", {})):
         side = "preceding" if "preceding" in b else "following" if "following" in b else None
         if side is None:
             continue

@@ -10,3 +10,7 @@ check out only where the checker finds that no row can fail it, and lists the fr
 `Report.from_substrait` puts the check back. An export of such a frame without a bound on its
 key, which 0.12.1 and earlier wrote from Ibis, now reads back as not proved. Verify its query
 again with a bound, such as `requires={"t": [_.qty.between(0, 1000)]}`, and export it again.
+
+`Report.from_substrait` now refuses a plan with an `offsetExpr` in a window's frame, which it read
+as an offset of 0, and one with such a `RANGE` frame inside another expression, where the check
+has no place. sverify writes neither.
