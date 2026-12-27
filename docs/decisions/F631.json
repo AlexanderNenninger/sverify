@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "#6342: where a model's report assumes something that dbt doesn't check (`Report.assumed`: an integer `SUM` that fits its type, a double that stays finite), the model's proved tests that have a condition on its rows run in `dbt build`, on every engine. A test of the columns' names or number assumes nothing and stays skippable. The tests that run stay `proved`, of the model's SELECT, with a note that names the assumption and what rules it out.",
+  "summary": "#6342: where a model's report assumes something that dbt doesn't check (`Report.assumed`: a `SUM` that fits its type, a double that stays finite), the model's proved tests that have a condition on its rows run in `dbt build`, on every engine. A test of the columns' names or number assumes nothing and stays skippable. The tests that run stay `proved`, of the model's SELECT, with a note that names the assumption and what rules it out.",
   "issues": [
     6342
   ],
