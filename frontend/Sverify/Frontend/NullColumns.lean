@@ -258,14 +258,24 @@ def nullSubst (n : Nat) (ns : List Bool) (ks : List Kind) : List Expr :=
     if nullIn ns i && [Kind.int, .other].contains (ks.getD i .other) then .lit .null
     else .field i
 
+/-- The substitution for the columns of `r`, where one is such a NULL column. It walks the plan
+below, so a list of expressions shares it (#6237). -/
+def Rel.nullFill (cat : Catalog) (kinds : Rel → List Kind) (r : Rel) : Option (List Expr) :=
+  let ns := r.nullCols cat
+  if ns.any id then some (nullSubst (r.arity cat) ns (kinds r)) else none
+
+/-- `e` with the substitution `s`. A bare reference stays: it is the column, and the writer has
+its place there too. -/
+def Expr.fillWith (s : Option (List Expr)) (e : Expr) : Expr :=
+  match e, s with
+  | .field i, _ => .field i
+  | e, some s => e.subst s
+  | e, none => e
+
 /-- `e` over the columns of `r`, its references to such a NULL column (`nullSubst`) replaced by
-`NULL`. A bare reference stays: it is the column, and the writer has its place there too. -/
-def Rel.fill (cat : Catalog) (kinds : Rel → List Kind) (r : Rel) (e : Expr) : Expr :=
-  match e with
-  | .field i => .field i
-  | e =>
-    let ns := r.nullCols cat
-    if ns.any id then e.subst (nullSubst (r.arity cat) ns (kinds r)) else e
+`NULL`. -/
+abbrev Rel.fill (cat : Catalog) (kinds : Rel → List Kind) (r : Rel) (e : Expr) : Expr :=
+  e.fillWith (r.nullFill cat kinds)
 
 /-- **Each reference to such a NULL column becomes the `NULL`**, in every condition,
 projection, grouping and measure of the plan. A join's condition reads the columns of the
@@ -274,7 +284,9 @@ def Rel.fillNulls (cat : Catalog) (kinds : Rel → List Kind) : Rel → Rel
   | .read t => .read t
   | .values n rows => .values n rows
   | .filter r c => .filter (r.fillNulls cat kinds) (r.fill cat kinds c)
-  | .project r es => .project (r.fillNulls cat kinds) (es.map (r.fill cat kinds))
+  | .project r es =>
+    let s := r.nullFill cat kinds
+    .project (r.fillNulls cat kinds) (es.map (·.fillWith s))
   | .emit r m => .emit (r.fillNulls cat kinds) m
   | .cross a b => .cross (a.fillNulls cat kinds) (b.fillNulls cat kinds)
   | .join a b ty on =>
@@ -286,8 +298,10 @@ def Rel.fillNulls (cat : Catalog) (kinds : Rel → List Kind) : Rel → Rel
     .semi (a.fillNulls cat kinds) (b.fillNulls cat kinds) anti ((Rel.cross a b).fill cat kinds on)
   | .orderBy r keys => .orderBy (r.fillNulls cat kinds) keys
   | .distinct r => .distinct (r.fillNulls cat kinds)
-  | .aggregate r gs ms => .aggregate (r.fillNulls cat kinds) (gs.map (r.fill cat kinds))
-      (ms.map (Measure.mapExpr (r.fill cat kinds)))
+  | .aggregate r gs ms =>
+    let s := r.nullFill cat kinds
+    .aggregate (r.fillNulls cat kinds) (gs.map (·.fillWith s))
+      (ms.map (Measure.mapExpr (·.fillWith s)))
   | .unnest r c => .unnest (r.fillNulls cat kinds) c
 
 omit [Boxes.Ambient] in
@@ -321,30 +335,34 @@ theorem nullSubst_evalI {I : Impl} {n : Nat} {ns : List Bool} {ks : List Kind} {
 
 variable {kinds : Rel → List Kind} {cat : Catalog}
 
+omit [Boxes.Ambient] in
+theorem Rel.nullFill_eq {r : Rel} {s : List Expr} (h : r.nullFill cat kinds = some s) :
+    s = nullSubst (r.arity cat) (r.nullCols cat) (kinds r) := by
+  simp only [nullFill, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2.symm
+
 /-- The filled expression has the same value on the rows of the plan it reads. -/
 theorem Rel.evalI_fill {I : Impl} (hcat : cat.WF) {r : Rel} (hwf : r.WF cat) {row : Row}
     (hr : row ∈ r.eval cat I) (e : Expr) : (r.fill cat kinds e).eval row I = e.eval row I := by
-  unfold fill
+  unfold fill Expr.fillWith
   split
   · rfl
-  · simp only []
-    split
-    · rw [Expr.evalI_subst,
-        nullSubst_evalI (evalI_arity hcat hwf row hr) (nullCols_sound hcat hwf row hr)]
-    · rfl
+  · rename_i hs
+    rw [nullFill_eq hs, Expr.evalI_subst,
+      nullSubst_evalI (evalI_arity hcat hwf row hr) (nullCols_sound hcat hwf row hr)]
+  · rfl
 
 /-- It raises there where the expression does. -/
 theorem Rel.raisesOn_fill {p : Profile} (hcat : cat.WF) {r : Rel} (hwf : r.WF cat) {row : Row}
     (hr : row ∈ r.eval cat p.impl) (e : Expr) :
     (r.fill cat kinds e).RaisesOn p row ↔ e.RaisesOn p row := by
-  unfold fill
+  unfold fill Expr.fillWith
   split
   · rfl
-  · simp only []
-    split
-    · simp only [Expr.RaisesOn, Expr.evalP_subst
-        (nullSubst_evalP (evalI_arity hcat hwf row hr) (nullCols_sound hcat hwf row hr))]
-    · rfl
+  · rename_i hs
+    simp only [nullFill_eq hs, Expr.RaisesOn, Expr.evalP_subst
+      (nullSubst_evalP (evalI_arity hcat hwf row hr) (nullCols_sound hcat hwf row hr))]
+  · rfl
 
 omit [Boxes.Ambient] in
 theorem Rel.arity_fillNulls : ∀ r : Rel, (r.fillNulls cat kinds).arity cat = r.arity cat

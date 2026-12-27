@@ -2535,7 +2535,7 @@ def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
   let schemas (k : Json) : Write.Schemas :=
     { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
-      declaresProjects := false }
+      declaresProjects := fun _ => false }
   let named (k : Json) (r : Rel) : List String :=
     (sortKeyReads (schemas k) (fun _ => ⟨1, []⟩) r).map (·.2.1)
   kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
@@ -2600,7 +2600,7 @@ def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
   let schemas (k : Json) : Write.Schemas :=
     { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
-      declaresProjects := false }
+      declaresProjects := fun _ => false }
   let named (k : Json) (r : Rel) : List Read := kindReads (schemas k) (fun _ => ⟨1, []⟩) r
   let orders : List Expr := [BinFn.lt, .greatest, .least].flatMap fun f =>
     [.bin f c c, .un .isNull (.bin f c c), .hof .anyMatch (.lit (.list [])) (.bin f (.field 1) (.field 1))]
@@ -2694,7 +2694,7 @@ private def measurePlans : List (Bool × Rel) :=
   let others := [ty "i64", ty "string", list (ty "i64"), struct [ty "i64", ty "string"]]
   let keyed (t : Json) (r : Rel) : Bool :=
     doubleKeys { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])],
-                 declaresProjects := false } (fun _ => ⟨1, []⟩) r
+                 declaresProjects := fun _ => false } (fun _ => ⟨1, []⟩) r
   let plans : List (Bool × Rel) := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
   let below (p : Bool × Rel) : Bool × Rel := (p.1, .filter p.2 (.lit (.bool true)))
   relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&

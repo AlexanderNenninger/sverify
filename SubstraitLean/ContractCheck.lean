@@ -525,11 +525,11 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
   if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
   { plan with
     root := filled
-    tables := r.projections.foldl (init := plan.tables) fun tables (below, es) =>
+    -- The rewrite keeps the plan's form, so the two plans' projections pair up.
+    tables := (r.projections.zip filled.projections).foldl (init := plan.tables)
+        fun tables ((below, es), (below', es')) =>
       let ks := Write.declaredKinds ps cat 64 below es
-      let es' := es.map (below.fill cat kinds)
-      let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64
-        (below.fillNulls cat kinds) es'
+      let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64 below' es'
       if ks.isEmpty || now == ks then tables
       else match (Parse.recordKinds es' ks).run tables with
         | .ok (_, t) => t
