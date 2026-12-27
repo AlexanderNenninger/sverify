@@ -90,3 +90,26 @@ def test_a_struct_field_is_a_grouping_and_a_join_key_on_polars():
     assert sorted(map(repr, joined.to_pylist())) == sorted(
         map(repr, [{"x": 10, "y": 7}, {"x": 20, "y": 7}, {"x": 40, "y": 8}])
     )
+
+
+@pytest.mark.parametrize("how", ["inner", "left", "semi", "anti"])
+def test_a_join_on_two_elements_of_one_list_runs_as_on_duckdb(how):
+    """Polars names a join key after its root column: both elements are `l`."""
+
+    def build(t, u):
+        on = [t.l[0] == u.l[0], t.l[1] == u.l[1]]
+        joined = t.join(u, on, how=how)
+        return joined.select("x") if how in ("semi", "anti") else joined.select("x", "y")
+
+    two = pa.table(
+        {"l": pa.array([[1, None], [1, 5], [3, 3], None], pa.list_(pa.int64())), "y": [1, 2, 3, 4]}
+    )
+
+    def rows(engine):
+        con = sv.connect(engine)
+        con.put("t", DATA)
+        con.put("u", two)
+        plan = build(con.table("t"), con.table("u"))
+        return sorted(map(repr, sv.verify(plan).run(con, engine=engine).to_pylist()))
+
+    assert rows("polars") == rows("duckdb")

@@ -1901,6 +1901,14 @@ class Translator:
                 keys_r.append(pair[1])
         left = left.with_row_index(_LEFT)
         right = right.with_row_index(_RIGHT)
+        for i, (kl, kr) in enumerate(zip(keys_l, keys_r, strict=True)):
+            if not (kl.meta.is_column() and kr.meta.is_column()):
+                # Polars names a key after its root column, so `l[0] = l[0] AND l[1] = l[1]`
+                # would join on `c0` twice, and refuses an alias on a key: make each
+                # expression a column of its own first.
+                left = left.with_columns(kl.alias(f"__sv_kl{i}"))
+                right = right.with_columns(kr.alias(f"__sv_kr{i}"))
+                keys_l[i], keys_r[i] = pl.col(f"__sv_kl{i}"), pl.col(f"__sv_kr{i}")
         # Polars's own left, semi or anti join reads each input once.
         native = bool(keys_l) and not rest
         if how != "inner" and not native:
