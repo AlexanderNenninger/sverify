@@ -368,24 +368,44 @@ def _scan(t: Table, tasks: Sequence[FileScanTask]) -> pa.Table:
     return ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue()).to_table(tasks)
 
 
-def _by_id(t: Table) -> bool:
-    """Whether the Parquet field ids tell the columns apart for DuckDB: no
-    name mapping (for files without field ids), no partition fields (whose
-    values files added from elsewhere may lack), and no nested field that
-    had another name in some schema, or whose name was another field's (the
-    engines map the top-level columns by id and what is inside them by name)."""
+def _not_by_id(t: Table) -> str | None:
+    """Why the Parquet field ids don't tell the columns apart for DuckDB, or None
+    where they do: no name mapping (for files without field ids), no partition
+    fields in any spec (whose values files added from elsewhere may lack), and no
+    nested field that had another name in some schema, or whose name was another
+    field's (the engines map the top-level columns by id and what is inside them by
+    name)."""
     if t.properties.get(TableProperties.DEFAULT_NAME_MAPPING):
-        return False
+        return "the table has a default name mapping, for files without field ids"
     if any(spec.fields for spec in t.specs().values()):
-        return False
+        return "the table has or had partition fields"
     inner: set[tuple[int, int, str]] = set()
     for schema in t.metadata.schemas:
         parents, names = _index_parents(schema), index_name_by_id(schema)
         inner |= {(p, i, names[i].rsplit(".", 1)[-1]) for i, p in parents.items()}
+    nested = "a nested field had another name, or its name was another field's"
     if inner and not _whole_history(t):
-        return False
+        return f"{nested}, and the table's schema history is not all kept"
     ids, names_in = {i for _, i, _ in inner}, {(p, name) for p, _, name in inner}
-    return len(inner) == len(ids) == len(names_in)
+    return None if len(inner) == len(ids) == len(names_in) else nested
+
+
+def _by_id(t: Table) -> bool:
+    """Whether the Parquet field ids tell the columns apart for DuckDB (`_not_by_id`)."""
+    return _not_by_id(t) is None
+
+
+def _equality_dropped(t: Table, entries: Iterable[dict[str, Any]]) -> str | None:
+    """Why an equality delete can't be applied: it is on a column the table no longer has
+    (field id `i`), whose values no row carries now."""
+    have = set(_field_ids(t))
+    for e in entries:
+        d = e["data_file"]
+        if d["content"] == DataFileContent.EQUALITY_DELETES and (
+            gone := sorted(set(d["equality_ids"]) - have)
+        ):
+            return f"an equality delete is on a column the table dropped (field id {gone[0]})"
+    return None
 
 
 def _deleted_rows(io: FileIO, deletes: Iterable[str], files: Mapping[str, str]) -> pa.Table:
@@ -623,7 +643,10 @@ class IcebergSource(_TableSource):
     state was computed from; after row-level deletes or overwrites it diffs
     the data files that changed. A table dropped and created again under
     `identifier` (a new table UUID) is read in full. Equality deletes are read
-    on local or S3 Parquet files of tables without partition fields. A table
+    on local or S3 Parquet files, of a table that has no default name mapping and
+    never had partition fields, whose nested fields keep their names, and whose
+    delete keys are all columns it still has; otherwise the read raises and says
+    which. A table
     of format version 1 is refused: its snapshots carry no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
@@ -764,7 +787,14 @@ class IcebergSource(_TableSource):
             # pyiceberg reads none: the descriptor's reader does.
             snap = self._native(_version(s))
             if snap is None or not _default_reads(snap.scan):
-                raise ValueError(f"{self.identifier} has equality deletes that sverify cannot read")
+                why = (
+                    _not_by_id(t)
+                    or _equality_dropped(t, entries)
+                    or "a file is not Parquet, or is in a store the engines can't read"
+                )
+                raise ValueError(
+                    f"{self.identifier} has equality deletes that sverify cannot read: {why}"
+                )
             return snap.scan.to_arrow(), files
         if self.where is None:
             return _read(t, s), files
@@ -815,6 +845,8 @@ class IcebergSource(_TableSource):
         t = _as_of(t, s, self._ids.get(_version(s)))
         entries = _live_entries(t, s)
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
+        if _equality_dropped(t, entries) is not None:
+            return None
         if uris is None or (
             any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
         ):

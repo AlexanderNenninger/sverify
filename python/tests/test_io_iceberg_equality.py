@@ -190,3 +190,29 @@ def test_a_refresh_goes_on_where_an_old_equality_delete_file_is_gone(catalog):
     [entry] = pipe.refresh().sources
     assert "are gone" in entry.detail
     assert view.rows() == [(1,), (3,), (4,)]
+
+
+def test_an_equality_delete_on_a_dropped_column_is_refused_by_name(catalog):
+    """The key's field id has no column now: a `KeyError` from the scan's own lookup
+    before; now the refusal names it (#5929)."""
+    t = catalog.create_table("db.t", schema=rows([1]).schema)
+    t.append(rows([1, 2, 3], ["a", "b", "a"]))
+    delete_where_equal(t, ["k"], pa.table({"k": pa.array(["a"], pa.string())}))
+    with t.update_schema() as update:
+        update.delete_column("k")
+    src = IcebergSource(catalog, "db.t")
+    assert src._native() is None
+    with pytest.raises(ValueError, match="equality deletes.*dropped.*field id 2"):
+        src.snapshot()
+
+
+def test_equality_deletes_under_a_name_mapping_are_refused_with_the_reason(catalog):
+    t = catalog.create_table(
+        "db.t",
+        schema=rows([1]).schema,
+        properties={"schema.name-mapping.default": '[{"field-id": 1, "names": ["id"]}]'},
+    )
+    t.append(rows([1, 2, 3]))
+    delete_where_equal(t, ["id"], rows([2]))
+    with pytest.raises(ValueError, match="equality deletes.*default name mapping"):
+        IcebergSource(catalog, "db.t").snapshot()
