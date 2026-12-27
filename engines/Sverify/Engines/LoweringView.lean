@@ -310,7 +310,7 @@ end Manifest
 
 /-- **What an engine's verdict reads beside its rows** (ruling 584): the theorems by which a run there may
 leave out checks, by name, and the exceptions its writer's translation rests on. A compiled entry gives
-one (`EngineEntry.claims`), and so does a manifest (`Manifest.claims`). -/
+one (`EngineEntry.engineClaims`), and so does a manifest (`Manifest.engineClaims`). -/
 structure EngineClaims where
   /-- The theorem of `EngineEntry.guardFree`. -/
   guardFree : Option String := none
@@ -320,7 +320,7 @@ structure EngineClaims where
   exceptions : List (String × List String) := []
   deriving BEq
 
-def EngineEntry.claims (e : EngineEntry) : EngineClaims where
+def EngineEntry.engineClaims (e : EngineEntry) : EngineClaims where
   guardFree := e.guardFreeName?.map reportedName
   marks := e.marksName?.map reportedName
   exceptions := (e.lowered.map (Rendering.exceptions ·.renderings)).getD []
@@ -330,7 +330,7 @@ lowering, so a manifest without one has none. It covers a run only of a plan tha
 to, by exact entries alone for a loaded engine. A kind in `lowering.decisions` would leave such a plan as it is
 (`ExactKind.fixed`), so a kind is no reason to withhold the name. A manifest from outside that selects one is
 refused at load until #5482 (`Manifest.decisionProblem?`). -/
-def Manifest.claims (m : Manifest) : EngineClaims where
+def Manifest.engineClaims (m : Manifest) : EngineClaims where
   guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
   marks := m.theorems.bind (·.marks)
   exceptions := (m.lowering.map (Rendering.exceptions ·.renderings)).getD []

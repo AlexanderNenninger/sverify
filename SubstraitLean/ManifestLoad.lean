@@ -98,7 +98,7 @@ structure Loaded where
 
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
-  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view), m.claims⟩)
+  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view), m.engineClaims⟩)
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
@@ -319,10 +319,10 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
 #guard ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
   let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
   let bare : Manifest := { kept with lowering := m.lowering.map ({ · with decisions := [] }) }
-  kept.capped.claims == e.claims && bare.capped.claims == e.claims &&
-    m.capped.claims == { e.claims with guardFree := none, marks := none } &&
-    ({ m with lowering := none } : Manifest).claims.guardFree.isNone
-#guard builtinEntries.map (fun e => (e.claims.guardFree, e.claims.marks, e.claims.exceptions.map (·.1))) ==
+  kept.capped.engineClaims == e.engineClaims && bare.capped.engineClaims == e.engineClaims &&
+    m.capped.engineClaims == { e.engineClaims with guardFree := none, marks := none } &&
+    ({ m with lowering := none } : Manifest).engineClaims.guardFree.isNone
+#guard builtinEntries.map (fun e => let c := e.engineClaims; (c.guardFree, c.marks, c.exceptions.map (·.1))) ==
   [(none, some "Rel.duckdb_marks_written", []),
    (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
 

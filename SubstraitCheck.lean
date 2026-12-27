@@ -790,7 +790,7 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     IO UInt32 := do
   let own := entries.map (·.rows)
   let loadedRows := loaded.map (·.rows)
-  let claims := entries.map (fun e => (e.name, e.claims)) ++ loaded.map fun e => (e.rows.name, e.claims)
+  let claims := entries.map (fun e => (e.name, e.engineClaims)) ++ loaded.map fun e => (e.rows.name, e.claims)
   match (do
       let j ← Lean.Json.parse input
       let R ← ContractCheck.parse j
