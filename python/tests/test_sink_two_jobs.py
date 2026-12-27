@@ -13,7 +13,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _engines import DUCKDB_POLARS
+from _engines import DUCKDB_POLARS, PROFILED
 
 pytest.importorskip("deltalake")
 
@@ -426,25 +426,26 @@ def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops,
         assert len(said) == (0 if readable else 1)
 
 
+@pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("quiet", [False, True], ids=["moved on", "a quiet refresh first"])
-def test_another_jobs_commit_of_the_same_state_is_not_its_own(tmp_path, out, quiet):
+def test_another_jobs_commit_of_the_same_state_is_not_its_own(tmp_path, out, quiet, engine):
     """#5972: no write fails. The other job replaces rows that a third party
     deleted, at the versions of this job's commit and with other sums."""
-    _put(tmp_path, NEAR)
-    first, other = _job(tmp_path, out, Backwards), _job(tmp_path, out)
-    first.refresh()
+    _put(tmp_path, [(g, x) for x in (1.0, 0.5, 0.25) for g in (1, 2, 3)])
+    first, other = _job(tmp_path, out, OneStepOff), _job(tmp_path, out)
+    first.refresh(engine=engine)
     before = _rows(out)
     sink = out[0]()
     table = DeltaTable(sink.uri) if isinstance(sink, DeltaSink) else sink._open()
-    table.delete("g = 2")
-    other.refresh()
+    table.delete("g = 3")
+    other.refresh(engine=engine)
     assert _rows(out) != before, "the two jobs must differ in a sum"
     if quiet:
-        first.refresh()
+        first.refresh(engine=engine)
         assert _own(first) == _rows(out)
-    _put(tmp_path, [(1, 2.0), (3, 7.0)])
-    first.refresh()
-    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    _put(tmp_path, [(2, 2.0), (4, 7.0)])
+    first.refresh(engine=engine)
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3, 4]
     assert _rows(out) == _own(first)
 
 
