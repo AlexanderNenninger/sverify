@@ -5,6 +5,7 @@ needs what the files held (#5612, ruling 548)."""
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -81,8 +82,14 @@ class Drop:
 
 
 @pytest.fixture(params=PROFILED)
-def drop(tmp_path: Path, request: pytest.FixtureRequest) -> Drop:
-    return Drop(tmp_path, request.param)
+def engine(request: pytest.FixtureRequest) -> str:
+    """Named `engine`, so `_suite.backend` marks each case with its engine."""
+    return request.param
+
+
+@pytest.fixture
+def drop(tmp_path: Path, engine: str) -> Drop:
+    return Drop(tmp_path, engine)
 
 
 @pytest.mark.parametrize("node", [rows, counts, late, top])
@@ -614,9 +621,9 @@ class Two(Drop):
         return step(events, groups).write(DeltaSink(str(self.tmp / node.__name__)))
 
 
-@pytest.fixture(params=PROFILED)
-def two(tmp_path: Path, request: pytest.FixtureRequest) -> Two:
-    return Two(tmp_path, request.param)
+@pytest.fixture
+def two(tmp_path: Path, engine: str) -> Two:
+    return Two(tmp_path, engine)
 
 
 def stops_until_back(two: Two, node: Any, put_back: Any, missing: str) -> None:
@@ -756,13 +763,13 @@ def both(e: Any, d: Any) -> Any:
     return e.select("i", "g").union(d.select(i="j", g="g"))
 
 
-@pytest.mark.parametrize("cause", ["sverify changed", "vacuumed"])
+@pytest.mark.parametrize("cause", ["sverify changed", "vacuumed", "created again"])
 @pytest.mark.parametrize("node", [matched, both])
 def test_a_recompute_nobody_asked_for_needs_the_removed_file(
     two: Two, node: Any, cause: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The stored rows of `matched` don't show that the file is gone, and all of `both` are
-    computed again where the changes of `groups` can't be read."""
+    computed again where the changes of `groups` can't be read. Each stop names the file."""
 
     def group(j: int, g: int, mode: Any) -> None:
         schema = pa.schema([("j", pa.int64()), ("g", pa.int64())])
@@ -782,7 +789,10 @@ def test_a_recompute_nobody_asked_for_needs_the_removed_file(
     refresh()
     before = two.held(node)
     two.remove("c")
-    if cause == "vacuumed":
+    if cause == "created again":
+        shutil.rmtree(two.tmp / "deltas")
+        group(0, 0, "error")
+    elif cause == "vacuumed":
         group(0, 0, "overwrite")
         DeltaTable(two.tmp / "deltas").vacuum(0, dry_run=False, enforce_retention_duration=False)
     else:
@@ -790,8 +800,7 @@ def test_a_recompute_nobody_asked_for_needs_the_removed_file(
         monkeypatch.setattr(incremental, "MEANING_CHANGES", changes)
     with pytest.raises(SinkKept) as e:
         refresh()
-    if (node, cause) != (both, "sverify changed"):  # which names its lost rows
-        assert "c.parquet" in str(e.value) and BACK in str(e.value)
+    assert "c.parquet" in str(e.value) and BACK in str(e.value)
     assert two.held(node) == before
     two.put("c", {7: 5})
     refresh()

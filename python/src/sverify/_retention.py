@@ -31,6 +31,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -58,7 +59,7 @@ from sverify.plan_json import INSTANT_NOTE, is_utc
 from sverify.report import Condition
 
 if TYPE_CHECKING:
-    from sverify.incremental import IncrementalView
+    from sverify.incremental import IncrementalView, Stored
     from sverify.io._common import Contract
     from sverify.io._sink import Sink
 
@@ -402,21 +403,32 @@ UNCOMPARED = "its rows can't be read back, so they weren't compared"
 READ_BACK = "implement source() and set writes_atomically = True on the sink's class"
 
 
-def may_have_dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
+def before_retention(record: Contract | Stored) -> bool:
+    """Whether 0.11 or earlier wrote `record`, or nothing says which release: it
+    names no final buckets (`Contract.retention`). A later release leaves the
+    field out only where the node dropped none and declared no lateness, so its
+    record says that no row of one expired (ruling 622)."""
+    release = re.match(r"(\d+)\.(\d+)", record.sverify or "0.0")
+    old = release is None or tuple(map(int, release.groups())) < (0, 12)
+    return old and record.retention is None
+
+
+def may_have_dropped(view: IncrementalView, sink: Sink, record: Contract | Stored) -> bool:
+    """Whether 0.11 or earlier may have dropped final buckets of `view` into
+    `sink`, whose `record` doesn't say (`before_retention`): by what the user
+    declared, since 0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None and before_retention(record)
 
 
 def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
     """Refuse to replace the rows of `sink`, which keeps retired rows and can't
     be read back, where its `record` says that rows of its final buckets had
     left the sources at the last commit, or can't say: the sink has the only
-    copy of those buckets (ruling 573, amendment A). Where none had, `view` had
+    copy of those buckets (ruling 573, amendment A). A sink that can be read back
+    is compared before, by `nodes._may_replace`. Where none had, `view` had
     them all then, and a warning says what may be missing since."""
     kept = record.retention
-    if kept is None and not may_have_dropped(view, sink):
+    if kept is None and not may_have_dropped(view, sink, record):
         return
     if kept is not None and kept["expired"] == 0:
         if kept["final_through"] is not None and UNCOMPARED not in (view.resumed or ""):
@@ -437,8 +449,8 @@ def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> 
     raise SinkKept(
         f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
         "that the sources had expired. The job would replace those buckets with what is left, as "
-        f"{UNCOMPARED}. Nothing was written. Write the node to a new sink and keep this one as "
-        f"the record. To let a restarted job go on from its sink, {READ_BACK}"
+        f"{UNCOMPARED}. Nothing was written to this sink. Write the node to a new sink and "
+        f"keep this one as the record. To let a restarted job go on from its sink, {READ_BACK}"
     )
 
 

@@ -29,6 +29,7 @@ from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     DECIMAL_MOD_38,
     mod_digits,
+    stop_message,
 )
 
 try:
@@ -446,7 +447,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
         # Structs of one shape: a table's field names win over `f0`, `f1`, ….
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
-        # One scale: the larger precision holds both (`Parse.decimalPassThrough`).
+        # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
     raise Unsupported(f"{what} of {a} and {b}")
 
@@ -1712,7 +1713,7 @@ class Exprs:
         """`sverify_raise(dep, message)`: NULL, and an issue on every row where
         the call is evaluated (`Profile.reference.un (.raise m)`); an enclosing
         `CASE` restricts it to the rows that take its branch. The guards of the
-        integer `%` and of a RANGE frame are listed (`EnginePlugin.guards`)."""
+        integer `%` and of a RANGE frame are listed (`EngineEntry.guards`)."""
         dep = self(arg_js[0])
         msg = arg_js[1].get("literal", {}).get("string", "")
         # A NULL of no type: the `CASE` around it takes its other branch's.
@@ -1836,7 +1837,7 @@ class Exprs:
                 raise Unsupported(f"an element of a value of type {base.dtype}")
             off = int(le.get("offset", 0))
             inner: Any = base.dtype.inner
-            out = Val(base.expr.list.get(off, null_on_oob=True), inner, base.issues)
+            out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
         child = seg.get("structField", seg.get("listElement", {})).get("child")
@@ -1976,7 +1977,7 @@ class Exprs:
             )  # fmt: skip
             tiny = (
                 (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       "divide by a subnormal double"),)
+                       stop_message(SubnormalDivisor.issue, "divide")),)
                 if name == "divide" else ()
             )  # fmt: skip
             if name != "divide":
@@ -2115,6 +2116,8 @@ class Exprs:
                 idx = pl.coalesce(first_nan, idx)
             else:
                 idx = pl.coalesce(idx, first_nan)
+        # A plain `get`: `concat_list` raises before a chunk holds the 2³² elements that
+        # `lowering.list_element` is for (polars-list-index).
         e = pl.concat_list([v.expr.cast(t) for v in vals]).list.get(idx, null_on_oob=True)
         return Val(e, t, issues(*vals))
 

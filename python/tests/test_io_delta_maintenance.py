@@ -77,7 +77,7 @@ def test_another_writers_rows_after_the_sink_are_not_resumed_from(tmp_path):
     DeltaTable(uri).delete("customer = 'ada'")
     assert DeltaSource(uri).stored() is None
     entry = job(tmp_path, src)[1].refresh()["big"]
-    assert entry.started == "computed"
+    assert entry.started == "computed: another writer changed the table"
 
 
 def sink_rows(uri):

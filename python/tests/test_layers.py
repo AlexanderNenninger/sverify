@@ -28,6 +28,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_unsupported",
             "_fired",
             "_plan_read",
+            "_stops",
             "_user_text",
             "_vacuity",
             "_lean_tables",

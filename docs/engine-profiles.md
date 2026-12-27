@@ -27,18 +27,21 @@ agree (`Rel.duckdb_sound`).
 
 The portable semantics also makes a size hypothesis. Integers have their declared
 widths, and so do lengths, positions and ranks. The portable semantics assumes the
-bounds of [Overrides](portable-semantics.md#overrides) on strings, windows
+bounds of [Overrides](portable-semantics.md#overrides) on strings, lists, windows
 and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
 - `Text.sizeCap` caps `CHARACTER_LENGTH`, `strpos`, `levenshtein` and
   `ascii` at `2³²`, a cap no real string reaches.
+- `Text.listCap` caps `cardinality` and `list_position` at `2⁶²`, a cap no list
+  reaches.
 - `Rel.Small` is a hypothesis of `Rel.mayIssues_sound`,
   `Rel.guardFree_sound` and `Rel.duckdb_sound`.
 
 With the hypothesis, and with input columns bounded by their types, the
 range analysis proves that `ROW_NUMBER() - 1`, Ibis's `find`
-(`strpos - 1`) and sverify's floor division do not overflow. Arithmetic the
+(`strpos - 1`) and `index` (`list_position - 1`), and sverify's floor division
+do not overflow. Arithmetic the
 plan does on its own values (`amount * 2`) needs a precondition, which
 sverify infers.
 
@@ -1194,6 +1197,9 @@ matches Lean:
 Where Snowflake can't match, the plan is refused
 (`UnsupportedError`), or the query raises when it would answer differently:
 
+- `string_agg` (`LISTAGG`) is refused, by `verify` under
+  `semantics="snowflake"` too: over no values Snowflake gives an empty
+  string, where Lean gives NULL.
 - Snowflake tables have no row order, so the writer refuses Lean's list
   order (`row_ordinal`), which `rows="sequence"` asks for.
 - Under `rows="sequence"`, a window over ties is refused, unless a report

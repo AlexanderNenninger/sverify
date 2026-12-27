@@ -29,8 +29,8 @@ The action imports each target, as `sverify check` does, which runs the file's t
 2. For a dbt project among the targets, installs sverify-dbt at the same version and the `dbt-adapter`.
 3. Stops with exit code 2 if sverify is older than 0.10.0.
 4. Runs `sverify check --format sarif` once on all files, and `dbt deps`, `dbt compile` and `sverify-dbt check --format sarif` on each dbt project.
-5. Merges the logs into one SARIF run at `sarif-file`.
-6. Uploads that file to code scanning in the category `sverify`, also after a failed check, unless `upload` is `"false"`.
+5. Deletes a file that an earlier invocation left at `sarif-file`, merges the logs into one SARIF run there, and names the file in the output `sarif-file`. A check that produced no valid log writes none, and the output is empty.
+6. Uploads the file that the output names to code scanning in the category `sverify`, also after a failed check, unless `upload` is `"false"`. Without a file it uploads nothing.
 
 ## Targets
 

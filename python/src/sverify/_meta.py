@@ -52,6 +52,9 @@ PROTOCOL = 25
 #: `Store.refuse_plan` is additive: a store without it refuses no plan, as
 #: before, and a view it should have refused stops at a refresh and stores
 #: nothing wrong (#6045).
+#: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
+#: `context_fact` and `context_refused`, are gone: the engine's checker or
+#: manifest states them (`EngineEntry` in Lean, #5011).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

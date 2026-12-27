@@ -23,6 +23,8 @@ class Column:
     name: str
     data_type: str | None = None
     constraints: list[dict[str, Any]] = field(default_factory=list)
+    quoted: bool = False
+    """`quote: true`: dbt writes the name in quotes, so the engine keeps its case."""
 
 
 @dataclass
@@ -237,12 +239,13 @@ def _norm(s: str) -> str:
 @dataclass(frozen=True)
 class Hook:
     """A pre-hook or post-hook of a node: SQL dbt runs right before or after
-    the node, which may write to any relation (ruling 437)."""
+    the node, which may write to any relation (ruling 437). Or an `on-run-start`
+    or `on-run-end` hook of a project (`Project.run_hooks`)."""
 
     node: str
-    """The unique id of the node it is configured on."""
+    """The unique id of the node it is configured on, or of its operation."""
     when: str
-    """`pre-hook` or `post-hook`."""
+    """`pre-hook`, `post-hook`, `on-run-start` or `on-run-end`."""
     sql: str
     """As written, its Jinja unrendered."""
 
@@ -262,6 +265,8 @@ class Project:
     """The non-empty hooks of every node, whatever its kind or package, but
     an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
     and dbt runs no hook of its config."""
+    run_hooks: list[Hook] = field(default_factory=list)
+    """The `on-run-start` and `on-run-end` hooks, one operation each."""
     materializations: dict[str, str] = field(default_factory=dict)
     """The materializations a project or an installed package overrides, each
     with the unique id of its macro (`view`: `macro.proj.materialization_view_duckdb`):
@@ -342,7 +347,12 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             continue
         config = n.get("config") or {}
         columns = {
-            name: Column(name, c.get("data_type"), list(c.get("constraints") or []))
+            name: Column(
+                name,
+                c.get("data_type"),
+                list(c.get("constraints") or []),
+                quoted=bool(c.get("quote")),
+            )
             for name, c in (n.get("columns") or {}).items()
         }
         file = _file(n, install, meta.get("project_name"))
@@ -474,6 +484,13 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         adapter=adapter,
         dbt_version=meta.get("dbt_version") or "unknown",
         materializations=materializations,
+        run_hooks=[
+            Hook(uid, when, n["raw_code"])
+            for uid, n in manifest["nodes"].items()
+            if n["resource_type"] == "operation" and n.get("raw_code")
+            for when in ("on-run-start", "on-run-end")
+            if when in (n.get("tags") or [])
+        ],
         hooks=[
             Hook(uid, when, sql)
             for uid, n in manifest["nodes"].items()

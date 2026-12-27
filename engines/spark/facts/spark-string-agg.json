@@ -67,6 +67,29 @@
         }
       ],
       "notes": "Both ANSI settings gave the same results."
+    },
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "#6273 / ruling 626 session (homelab, pyspark 4.3.0 local[2], spark.sql.ansi.enabled true and false, same results)",
+      "evidence": [
+        {
+          "sql": "SELECT string_agg(s, ',') FROM VALUES (CAST(NULL AS STRING)), (CAST(NULL AS STRING)) AS v(s)",
+          "observed": "[(None,)]"
+        },
+        {
+          "sql": "SELECT string_agg(s, ',') FROM VALUES ('a') AS v(s) WHERE s = 'zz'",
+          "observed": "[(None,)]"
+        },
+        {
+          "sql": "SELECT k, string_agg(s, ',') FROM VALUES (1, CAST(NULL AS STRING)), (1, CAST(NULL AS STRING)), (2, 'a') AS v(k, s) GROUP BY k ORDER BY k",
+          "observed": "[(1, None), (2, 'a')]"
+        },
+        {
+          "sql": "SELECT k, string_agg(s, ',') OVER (PARTITION BY k) FROM VALUES (1, CAST(NULL AS STRING)), (1, CAST(NULL AS STRING)) AS v(k, s)",
+          "observed": "[(1, None), (1, None)]"
+        }
+      ]
     }
   ]
 }

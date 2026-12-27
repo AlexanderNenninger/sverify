@@ -8,7 +8,7 @@ a named connection of the Snowflake CLI's `~/.snowflake/config.toml`
 (`$SNOWFLAKE_CONNECTION_NAME`, else the file's default): the connector reads
 the account and the credential itself, so none passes through this code.
 A connection this module opens gets the session parameters the profile is
-stated for (`SESSION`); one the caller passes is checked against `SETTINGS`
+stated for (`SESSION`); one the caller passes is checked against the profile's settings
 and refused where it differs, as Spark's session is.
 
 Tables are temporary tables named as the plan names them: no other session
@@ -40,6 +40,7 @@ SESSION: Mapping[str, str] = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "FALSE",
     "WEEK_START": "0",
     "WEEK_OF_YEAR_POLICY": "0",
+    "ROWS_PER_RESULTSET": "0",
     "QUERY_TAG": "'sverify'",
 }
 

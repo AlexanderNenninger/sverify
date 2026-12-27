@@ -86,3 +86,16 @@ def test_the_wheels_snapshot_is_compared_before_any_test() -> None:
     gate = script.index("_lean_tables.export(flag)")
     tests = script.index("  pytest -p no:cacheprovider")
     assert script.index("env -u SVERIFY_CHECKER") < gate < tests
+
+
+@needs_repo
+def test_only_outside_repo_runs_one_case_of_each_test() -> None:
+    """The Wheels workflow runs every case against the wheel, which is what lets
+    `outside-repo` run one (`EVERY_CASE` in `_suite.py`)."""
+    passing = [
+        path.name
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if "--one-case" in line or "SVERIFY_ONE_CASE" in line
+    ]
+    assert passing == ["ci.yml"]

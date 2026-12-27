@@ -1,0 +1,95 @@
+{
+ "functions": {
+  "extra": [],
+  "guards": [
+   "Overflow in a RANGE frame bound"
+  ],
+  "refused": [
+   [
+    "sverify_raise",
+    "Snowflake's SQL of the date guards grows past what it runs: a date from columns writes 208 MB of nested CASEs"
+   ]
+  ],
+  "window": []
+ },
+ "profile": {
+  "context": {
+   "perStatement": "sf-ev-009"
+  },
+  "settings": [
+   {
+    "action": "refuse",
+    "affects": "how the written date literals are read",
+    "expected": [
+     "auto"
+    ],
+    "name": "DATE_INPUT_FORMAT",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "how the written timestamp literals are read",
+    "expected": [
+     "auto"
+    ],
+    "name": "TIMESTAMP_INPUT_FORMAT",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "how the written time literals are read",
+    "expected": [
+     "auto"
+    ],
+    "name": "TIME_INPUT_FORMAT",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "the written quoted column names",
+    "expected": [
+     false
+    ],
+    "name": "QUOTED_IDENTIFIERS_IGNORE_CASE",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "where NULLs sort in Snowflake SQL that doesn't say",
+    "expected": [
+     "last"
+    ],
+    "name": "DEFAULT_NULL_ORDERING",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "which type TIMESTAMP is in Snowflake SQL",
+    "expected": [
+     "timestamp_ntz"
+    ],
+    "name": "TIMESTAMP_TYPE_MAPPING",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "how many rows a result has at most, where 0 is no limit",
+    "expected": [
+     "0"
+    ],
+    "name": "ROWS_PER_RESULTSET",
+    "options": []
+   },
+   {
+    "action": "warn",
+    "affects": "what Snowflake computes, without a new version",
+    "expected": [
+     "none",
+     "2026_07"
+    ],
+    "name": "BEHAVIOR_CHANGE_BUNDLES",
+    "options": []
+   }
+  ]
+ }
+}

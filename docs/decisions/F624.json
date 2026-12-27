@@ -1,0 +1,13 @@
+{
+  "id": "F624",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6249: refreshes of one process that share a node or a source with a state of its own take turns. A refresh that a source's function calls inside another refresh raises ConcurrentWriteError where it would have to wait for another thread; nothing of it has run, and the outer refresh doesn't try again.",
+  "issues": [
+    6249
+  ],
+  "source": "fable-ruling-624-6249-a-refresh-inside-another-refresh-raises-where-it-would-wait-for-another-thread.md",
+  "note": "Only threads of one process, and only the inner refresh of a nested pair: a refresh at the top level waits, and nesting on one thread stays allowed, also of the same node. The outer refresh leaves what any error of a source's function leaves. Broader than needed, as waiting is safe where the other thread doesn't nest. Declined: finding cycles, a timeout, an option, and an error class of its own."
+}

@@ -73,7 +73,8 @@ def test_an_answer_without_a_key_sverify_reads_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SVERIFY_CHECKER", answering_checker(tmp_path, {"choices": {}}))
-    with pytest.raises(CheckerVersionError, match="has no observations, options, profiles"):
+    said = "has no functions, observations, options, profiles"
+    with pytest.raises(CheckerVersionError, match=said):
         _checker.keeps_nulls("duckdb", "first")
 
 
@@ -84,6 +85,7 @@ def test_a_table_without_its_agg_nulls_row_is_refused(
     DuckDB `first` as skipping NULLs and write a mask DuckDB keeps (#3843)."""
     options = {
         "choices": {"duckdb": [{"option": "overflow", "group": None}]},
+        "functions": {},
         "observations": {},
         "options": [],
         "profiles": {},
@@ -128,6 +130,7 @@ def test_an_engine_profile_without_versions_is_refused(
     of no engine has none, and needs none."""
     options = {
         "choices": {},
+        "functions": {},
         "observations": {},
         "options": [],
         "profiles": {"reference": {"engine": None}, "duckdb": profile},
@@ -142,6 +145,7 @@ def test_an_unversioned_profile_of_no_engine_is_read(
 ) -> None:
     options = {
         "choices": {},
+        "functions": {},
         "observations": {},
         "options": [],
         "profiles": {

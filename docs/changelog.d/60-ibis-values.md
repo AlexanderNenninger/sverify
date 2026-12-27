@@ -8,6 +8,4 @@ The Ibis front end reads four more forms
 - `s.split(",")`, on DuckDB;
 - `strftime` of a date, which is its midnight;
 - `a.concat(b)` and `a.index(v)` of lists, on DuckDB. `concat` is NULL where a list is,
-  and `index` counts from 0 and gives -1 where the value is missing. `index` runs only
-  with `unverified=True`: it is not proved yet
-  ([#5484](https://github.com/AlexanderNenninger/sverify/issues/5484)).
+  and `index` counts from 0 and gives -1 where the value is missing.
