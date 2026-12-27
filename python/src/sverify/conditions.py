@@ -1374,12 +1374,14 @@ class Postcondition:
     proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`),
     so it equals `proved`; an answer that does not say so leaves it false, and
     the condition then fails closed (`open_measure`)."""
-    unconditional: bool = field(default=False, repr=False, compare=False)
-    """With `proved`: it holds whatever happens at the report's assumed issues
-    (`Report.assumed`), as a key beside a sum of doubles that may overflow.
-    Known only under an engine's own semantics (`semantics="duckdb"`), for a
-    condition on the rows or a key; False where the proof relies on the
-    check of those issues, or where the checker doesn't say."""
+    without_assumed: bool = field(default=False, repr=False, compare=False)
+    """Proved without the report's assumed issues (`Report.assumed`): it holds
+    whatever happens there, as a key does beside a sum of doubles that may
+    overflow. Read it only together with `proved`; the condition still needs
+    the report's preconditions. The checker says so under an engine's own
+    semantics alone (`semantics="duckdb"`), for a condition on the rows or a
+    key. It may be False where nothing is assumed, so ask
+    `not report.assumed or p.without_assumed`."""
     depends: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     """The components of an observation the condition's value depends on,
     as the checker computes them from the columns it reads (`Expr.depends`,

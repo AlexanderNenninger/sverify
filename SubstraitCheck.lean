@@ -52,7 +52,7 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578).
-30: `meaning`'s `unconditional`, a condition or key that holds whatever the assumed issues do
+30: `meaning`'s `without_assumed`, a condition or key that holds whatever the assumed issues do
 (#6353, ruling 631). -/
 def protocol : Nat := 30
 
@@ -589,14 +589,14 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
         -- `allowed` is `proved` (`check_proved_allowed`), under the profile too.
         let v := toJson (proved && (ok || here))
         let x := (x.setObjVal! "proved" v).setObjVal! "allowed" v
-        let x := x.setObjVal! "unconditional" (toJson
+        let x := x.setObjVal! "without_assumed" (toJson
           (proved && own0 && (ok0 || (reset0 && taint.cleanFor c))))
         if proved && !ok && !here && reset then x.setObjVal! "tainted_by" (toJson (taintedBy c))
         else x)
     | .error _ => Json.arr #[]
   -- Postconditions: `contract_sound_profile`; keys: `keys_sound_profile`, which needs
   -- every allowed result to be one of an order (`Rel.closedB`). With the assumed
-  -- absorber, their siblings, on data that passes the assumed checks, which `unconditional`
+  -- absorber, their siblings, on data that passes the assumed checks, which `without_assumed`
   -- tells apart.
   return Json.mkObj [("profile", toJson name), ("ok", toJson ok),
     ("with_checks", toJson (ok && !ok0)),

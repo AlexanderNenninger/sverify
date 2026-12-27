@@ -44,7 +44,7 @@ def _rows(mode: str, out: Mapping[str, Any], key: str, count: int, at: str = "")
             raise malformed(mode, f"{where} is {_shown(r)}, not an object")
         if not isinstance(r.get("proved"), bool):
             raise malformed(mode, f"{where}.proved is {_shown(r.get('proved'))}, not a boolean")
-        for flag in ("allowed", "unconditional"):
+        for flag in ("allowed", "without_assumed"):
             if not isinstance(r.get(flag, False), bool):
                 raise malformed(mode, f"{where}.{flag} is {_shown(r[flag])}, not a boolean")
 

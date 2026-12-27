@@ -2172,8 +2172,8 @@ def _prove_once(
     # Whatever the assumed issues do, the engine's own rows meet these (ruling 631): said only
     # under its own profile, the portable one raises there.
     own = meaning if (meaning or {}).get("profile") == asked else None
-    unconditional = {
-        k: iter([_reply.is_yes(r, "unconditional") for r in (own or {}).get(k) or ()])
+    without_assumed = {
+        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
         for k in ("ensures", "keys")
     }
     result = _result_schema(transform, schemas, semantics)
@@ -2225,7 +2225,7 @@ def _prove_once(
 
     key_open: list[str] = []
     key_allowed = [False]
-    key_unconditional = [False]
+    key_without_assumed = [False]
     key_why: list[str] = []
 
     def next_key() -> tuple[bool, Counterexample | None]:
@@ -2233,7 +2233,7 @@ def _prove_once(
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
         key_allowed[0] = row.get("allowed") is True
-        key_unconditional[0] = next(unconditional["keys"], False)
+        key_without_assumed[0] = next(without_assumed["keys"], False)
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2244,10 +2244,12 @@ def _prove_once(
     checked = []
     for c in ensures:
         if isinstance(c, TableCondition):
-            key_allowed[0] = key_unconditional[0] = False
+            key_allowed[0] = key_without_assumed[0] = False
             checked.append(c._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
-                checked[-1] = replace(checked[-1], allowed=True, unconditional=key_unconditional[0])
+                checked[-1] = replace(
+                    checked[-1], allowed=True, without_assumed=key_without_assumed[0]
+                )
             if key_open and not checked[-1].proved:
                 checked[-1] = replace(
                     checked[-1],
@@ -2284,7 +2286,7 @@ def _prove_once(
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
                     allowed=e.get("allowed") is True,
-                    unconditional=next(unconditional["ensures"], False),
+                    without_assumed=next(without_assumed["ensures"], False),
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),

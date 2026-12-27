@@ -133,7 +133,7 @@ class _Checker:
         project with hooks."""
         self.unchecked: set[str] = set()
         """Unique ids of the tests whose proof assumes something that dbt does not
-        check (`Postcondition.unconditional`): they run (`_unchecked`)."""
+        check (`Postcondition.without_assumed`): they run (`_unchecked`)."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -941,7 +941,7 @@ class _Checker:
             elif not bad and not needed:
                 tr.status = "proved"
                 # The engine's rows meet it whatever an assumed issue does, or dbt runs it.
-                tr.must_run = bool(report.assumed) and not all(c.unconditional for c in checked)
+                tr.must_run = bool(report.assumed) and not all(c.without_assumed for c in checked)
             elif not bad:
                 tr.status = "not_proved"
                 tr.why = "it holds, but the model may fail without the source tests under 'needs'"

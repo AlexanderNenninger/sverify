@@ -60,7 +60,7 @@ CHANGES = {
     "null": _set("ensures", 0, "proved", to=None),
     "a key's string": _set("keys", 0, "proved", to="false"),
     "allowed": _set("ensures", 1, "allowed", to="false"),
-    "unconditional": _set("ensures", 0, "unconditional", to="false"),
+    "without_assumed": _set("ensures", 0, "without_assumed", to="false"),
     "robust": _set("robust", 0, to={"robust": "false"}),
     "no row": lambda d: d["ensures"].pop(),
     "a row too many": lambda d: d["ensures"].append(copy.deepcopy(d["ensures"][0])),
