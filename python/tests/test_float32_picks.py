@@ -7,9 +7,9 @@ FLOAT beside it.
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -19,7 +19,7 @@ from _engines import DUCKDB_POLARS, PROFILED
 from sverify._plan_read import objects
 from sverify.engine import written_plan
 from sverify.errors import UnsupportedError
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import StaticSource
 
 COLUMNS = {
     "k": pa.int64(),
@@ -245,19 +245,10 @@ def test_a_double_list_beside_a_float_goes_through_in_a_lambda_and_in_sql():
         sv.verify(f"SELECT round({element}, 2) AS r FROM t", tables=tables, on_inferred="ignore")
 
 
-#: DOUBLEs whose width the parser doesn't know: one width stands for a whole list or struct,
-#: and a constant beside a FLOAT may be either (#5859).
-UNKNOWN: dict[str, Callable[[Any], Any]] = {
-    "a struct's beside a FLOAT": lambda t: t.both.x,
-    "one beside a FLOAT": lambda t: ibis.array([ibis.literal(0.5), t.f])[1],
-}
-
-
-@pytest.mark.parametrize("name", UNKNOWN)
-def test_a_double_of_unknown_width_beside_a_float_goes_through_once_stored(name):
-    """A cast to `float64` is none in Ibis. A column of another table has a width. When the
-    parser knows one of these, turn its refusal into an acceptance."""
-    value = UNKNOWN[name](lists("both"))
+def test_a_field_of_a_struct_of_both_widths_is_refused_until_it_is_stored():
+    """One width stands for a whole list or struct, so this DOUBLE beside a FLOAT has none
+    (#5859). A cast to `float64` is none in Ibis. A column of another table has a width."""
+    value = lists("both").both.x
     for v in (value, value.cast("float64")):
         with pytest.raises(UnsupportedError, match="stored as a column of another table"):
             sv.verify(v.round(2).name("r").as_table(), on_inferred="ignore")
@@ -265,6 +256,35 @@ def test_a_double_of_unknown_width_beside_a_float_goes_through_once_stored(name)
     sv.verify(stored, on_inferred="ignore")
     after = ibis.table(ibis.schema({"f": "float32", "v": stored.schema()["v"]}), name="stored")
     sv.verify(after.select(r=after.v.round(2)), on_inferred="ignore")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("constant", [0, 0.5, -2.5, None])
+def test_a_list_of_a_float32_column_and_a_constant_it_holds(constant, engine):
+    """DuckDB makes it a list of FLOATs, which Ibis casts to DOUBLEs."""
+    data = pa.table({"f": pa.array([0.1, 2.675], pa.float32())})
+    t = ibis.table(data.schema, name="t")
+    c = ibis.null("float64") if constant is None else constant
+    first: Any = ibis.array([t.f, c, 0.25])[0]
+    query = t.select(r=first.round(6))
+    con = sv.connect(engine)
+    con.put("t", data)
+    ours = sv.verify(query, on_inferred="ignore").run(con, engine)["r"].to_pylist()
+    duck = duckdb.connect()
+    duck.register("t", data)
+    theirs = [r for (r,) in duck.execute(ibis.to_sql(query, dialect="duckdb")).fetchall()]
+    assert sorted(ours) == sorted(theirs)
+
+
+@pytest.mark.parametrize("constant", [0.1, 0.7, 16777217])
+def test_a_list_of_a_float32_column_and_a_constant_it_rounds_is_refused(constant):
+    """`[f, 0.1]` holds 0.10000000149 on DuckDB, and held 0.1 here."""
+    t = lists()
+    for query in (ibis.array([t.f, constant, 0.5]), ibis.array([0.5, constant, t.f])):
+        with pytest.raises(UnsupportedError, match="rounds to FLOAT"):
+            sv.verify(t.select(r=query[1]), on_inferred="ignore")
+    beside = ibis.array([t.f.cast("float64"), constant])
+    sv.verify(t.select(r=beside[1]), on_inferred="ignore")
 
 
 def elements() -> pa.Table:
@@ -296,17 +316,6 @@ def test_an_element_of_a_double_list_beside_a_float_gives_the_rows(name: str, en
     node = source.pipe(lambda t: DOUBLES[name](t).select(r=ibis._.v.round(2)))
     node.refresh(engine=engine)
     assert sorted(node.to_arrow()["r"].to_pylist()) == [0.12, 2.67]
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_the_way_on_that_the_refusal_names_gives_the_rows(engine: str, tmp_path: Path) -> None:
-    """One node stores the value in a table, the next computes on it."""
-    source = StaticSource(elements(), name="t")
-    stored = source.pipe(lambda t: t.select(t.f, v=UNKNOWN["one beside a FLOAT"](t)))
-    stored = stored.write(DeltaSink(str(tmp_path / "stored")))
-    after = stored.pipe(lambda t: t.select(t.f, r=t.v.round(2)))
-    after.refresh(engine=engine)
-    assert sorted(after.to_arrow().column("r").to_pylist()) == [0.1, 0.2]
 
 
 #: A literal in first position, which has no type of its own in the parser.
