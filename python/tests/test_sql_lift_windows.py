@@ -319,6 +319,43 @@ def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_doe
         run_plan(con, written_plan(plan), "duckdb")
 
 
+_BACK = "OVER (ORDER BY qty RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+_AHEAD = "OVER (ORDER BY qty RANGE BETWEEN CURRENT ROW AND 2 FOLLOWING)"
+
+
+@pytest.mark.parametrize("key", ["INTEGER", "BIGINT"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN count(*) {_BACK} END AS s FROM t",
+        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN count(*) {_AHEAD} END AS s FROM t",
+        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN min(b) {_BACK} END AS s FROM t",
+        f"SELECT id FROM t QUALIFY qty BETWEEN 0 AND 1000 AND count(*) {_BACK} > 0",
+        f"SELECT id FROM (SELECT id, count(*) {_BACK} AS s FROM t)",
+    ],
+)
+def test_a_range_frames_bound_is_checked_on_rows_whose_value_nothing_reads(key, query):
+    """#6399: DuckDB computes the bound on every row of the window, so a `CASE` around the
+    window's value doesn't rule its overflow out. A bound on the key does."""
+    import sverify as sv
+
+    tables = {"t": {"id": "BIGINT", "qty": key, "b": "BOOLEAN"}}
+    free = sv.verify(query, tables=tables)
+    assert free.verdict == "unproved" and "RANGE frame bound" in str(free), str(free)
+    bounded = sv.verify(query, tables=tables, requires={"t": ["qty BETWEEN 0 AND 1000"]})
+    assert bounded.verdict == "proved", str(bounded)
+
+
+def test_windows_over_one_range_frame_check_its_bound_once():
+    schema = {"t": ibis.schema({"id": "int64", "qty": "int64"})}
+
+    def checks(query):
+        return json.dumps(lift(query, schema).plan).count("Overflow in a RANGE frame bound")
+
+    assert checks(f"SELECT count(*) {_BACK} AS n, min(id) {_BACK} AS lo FROM t") == 1
+    assert checks(f"SELECT count(*) {_BACK} AS n, min(id) {_AHEAD} AS lo FROM t") == 2
+
+
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
     written wherever the dialect raises (`EngineEntry.guards`): DuckDB, Spark and
