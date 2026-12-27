@@ -177,7 +177,8 @@ def test_a_loaded_engine_has_the_theorems_its_manifest_names(engines) -> None:
     report = sv.verify(X.select(v=X.x * X.y + X.x / X.y), requires=BOUNDED)
     answers = report._engines or {}
     names = ("guard_free_theorem", "marks_theorem")
-    stated = {e: tuple(answers[e][n] for n in names) for e in answers}
+    # An engine whose checker isn't this one may answer from its package's record.
+    stated = {e: tuple(answers[e].get(n) for n in names) for e in answers}
     assert stated["mydb"] == stated["duckdb"] == (None, "Rel.duckdb_marks_written")
     assert stated["lazy"] == stated["polars"] == ("Rel.polars_sound_divided", None)
     assert stated["capped"] == stated["lazy_capped"] == (None, None)
