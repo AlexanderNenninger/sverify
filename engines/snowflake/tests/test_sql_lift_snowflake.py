@@ -15,7 +15,7 @@ import sqlglot
 import sqlglot.expressions as sge
 
 import sverify as sv
-from sverify import _plugins
+from sverify import _plugins, openlineage
 from sverify._lean_eval import lean_values, with_tables
 from sverify._unsupported import ConditionError
 from sverify.conditions import PreconditionError
@@ -768,3 +768,40 @@ def test_nulls_sort_as_the_largest_value(order: str, first: str) -> None:
         "snowflake"
     )
     assert ("DESC NULLS FIRST" if first == "NULL" else "ASC NULLS LAST") in sql, sql
+
+
+def _snowflake_query(amount: str) -> openlineage.Query:
+    """An event's query over a table with a column `AMOUNT` of the type `amount`."""
+    fields = [{"name": "ID", "type": "NUMBER(38,0)"}, {"name": "AMOUNT", "type": amount}]
+    event = {
+        "eventType": "COMPLETE",
+        "job": {
+            "namespace": "dbt",
+            "name": "model.shop.big",
+            "facets": {
+                "sql": {
+                    "query": "create table DB.S.big as (select id from DB.S.orders "
+                    "where amount > 0.5)",
+                    "dialect": "snowflake",
+                }
+            },
+        },
+        "inputs": [
+            {
+                "namespace": "snowflake://acct",
+                "name": "DB.S.orders",
+                "facets": {"schema": {"fields": fields}},
+            }
+        ],
+        "outputs": [{"namespace": "snowflake://acct", "name": "DB.S.big"}],
+    }
+    (query,) = openlineage.read([event]).queries()
+    return query
+
+
+def test_a_snowflake_query_of_an_event_is_read_at_its_facets_types():
+    """A `NUMBER` without its precision and scale is no type: its use is refused by the
+    column's name, never read with scale 0 (#3262)."""
+    assert list(sv.verify(_snowflake_query("NUMBER(12,2)")).output) == ["ID"]
+    with pytest.raises(Unsupported, match=r"column AMOUNT .*NUMBER .*precision and scale"):
+        sv.verify(_snowflake_query("NUMBER"))

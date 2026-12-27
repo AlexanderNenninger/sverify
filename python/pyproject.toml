@@ -198,6 +198,9 @@ dev = [
     # Snowflake's writer and runtime (`engines/snowflake/`, #3872), not in `all`:
     # its checker is a Lean build of its own, which an editable install skips.
     "sverify[snowflake]",
+    # dbt projects on Snowflake (`engines/snowflake/tests/test_snowflake_dbt.py`), which
+    # need Snowflake's checker: the `dbt` job has sverify's.
+    "sverify-dbt",
     "fakesnow>=0.13.0",
     # Reads the packages' docstrings for their reference pages
     # (`scripts/ci/docs_pages.py`); the docs group brings it through great-docs.

@@ -275,7 +275,7 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     assert t.reason == (None if status == "proved" else "profile_open"), why
 
 
-@pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
+@pytest.mark.parametrize("adapter", ["postgres", "databricks"])
 def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) -> None:
     """Databricks SQL is refused too: its defaults are not those the Spark
     profile reads Spark's SQL under."""
@@ -289,7 +289,7 @@ def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) ->
             }
         )
     )
-    with pytest.raises(sverify_dbt.ProjectError, match=f"the {adapter} adapter.*duckdb, spark"):
+    with pytest.raises(sverify_dbt.ProjectError, match=f"the {adapter} adapter.*duckdb.*, spark"):
         sverify_dbt.check(tmp_path)
 
 
@@ -355,3 +355,21 @@ def test_a_spark_expression_with_a_unary_plus_is_not_checked() -> None:
     got = _expression("c = + '1'")
     assert not got.conditions and "unary +" in (got.reason or "")
     assert _expression("a + 1 > b").conditions
+
+
+def test_a_hook_that_changes_a_setting_spark_is_read_under(tmp_path: Path) -> None:
+    root = _spark_project(tmp_path)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    config = manifest["nodes"]["model.shop.shouted"]["config"]
+    for sql, refused in [
+        ("SET spark.sql.ansi.enabled = false", True),
+        ("SET spark.sql.ansi.enabled=true", False),
+        ("SET spark.sql.shuffle.partitions=8", False),
+    ]:
+        config["pre-hook"] = [{"sql": sql}]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        stg = next(
+            m for m in sverify_dbt.check(root, counterexamples=0).models if m.name == "stg_orders"
+        )
+        assert ("sets spark.sql.ansi.enabled, and" in (stg.refused or "")) is refused, sql
