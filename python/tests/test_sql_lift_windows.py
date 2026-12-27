@@ -340,6 +340,13 @@ _IN = "qty BETWEEN 0 AND 1000"
         f"SELECT id FROM t ORDER BY CASE WHEN {_IN} THEN count(*) {_BACK} END, id",
         f"SELECT id FROM t QUALIFY {_IN} AND count(*) {_BACK} > 0",
         f"SELECT id FROM (SELECT id, count(*) {_BACK} AS s FROM t)",
+        f"SELECT id, CASE WHEN {_IN} THEN sum(id) {_BACK} END AS s FROM t",
+        f"SELECT qty, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s FROM t GROUP BY qty",
+        "SELECT id, CASE WHEN id > 9 THEN"
+        f" count(*) {_BACK.replace('qty', 'max(qty)')} END AS s FROM t GROUP BY id",
+        f"SELECT id, CASE WHEN m > 0 THEN count(*) {_BACK.replace('qty', 'm')} END AS s"
+        " FROM (SELECT id, max(qty) OVER (PARTITION BY k) AS m FROM t)",
+        f"SELECT id, s FROM (SELECT id, qty, count(*) {_BACK} AS s FROM t) WHERE {_IN}",
     ],
 )
 def test_a_range_frames_bound_is_checked_on_rows_whose_value_nothing_reads(key, query):
@@ -362,12 +369,15 @@ def test_a_range_frames_bound_is_checked_on_rows_whose_value_nothing_reads(key, 
     free = sv.verify(query, tables=tables)
     assert free.verdict == "unproved" and "RANGE frame bound" in str(free), str(free)
     end = 2 ** (31 if key == "INTEGER" else 63)
-    if "(SELECT" not in query:  # DuckDB leaves out a window whose value nothing reads
+    if not query.startswith(
+        "SELECT id FROM ("
+    ):  # DuckDB leaves out a window whose value nothing reads
         with pytest.raises(duckdb.OutOfRangeException):
             rows(query, 1, end - 1 if "FOLLOWING" in query else -end)
     bounds = [_IN, "k BETWEEN 0 AND 1000"]
     bounded = sv.verify(query, tables=tables, requires={"t": bounds})
-    assert bounded.verdict == "proved", str(bounded)
+    summed = "sum(" in query  # its total has a check of its own
+    assert bounded.verdict == ("proved_with_checks" if summed else "proved"), str(bounded)
     ok = (1, 2, 900, None, None)
     assert rows(bounded.to_sql("duckdb"), *ok) == rows(query, *ok)
 
