@@ -17,9 +17,12 @@ from __future__ import annotations
 
 import functools
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import duckdb
+if TYPE_CHECKING:
+    import duckdb
+else:
+    from sverify_duckdb.database import lazy as duckdb
 
 _CLOCK = frozenset(
     [
