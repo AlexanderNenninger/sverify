@@ -18,7 +18,7 @@ writes its SQL, without the connector. Sverify finds the package through its
 ## Snowflake SQL
 
 `sv.sql(query, dialect="snowflake")` reads a query written in Snowflake SQL
-([what it reads](https://alexandernenninger.github.io/sverify/portable-semantics.html)).
+([what it reads](https://alexandernenninger.github.io/sverify/semantics/portable-semantics.html)).
 It refuses what it can't read exactly as Snowflake does, and names the construct. It
 assumes Snowflake's defaults for the parameters the report lists, and columns without a
 collation. To check an account, run `SHOW PARAMETERS` in the session your queries use,

@@ -131,7 +131,7 @@ def test_dialect_and_semantics_are_svs(tmp_path, capsys) -> None:
     q, s = _files(tmp_path, "SELECT id FROM orders")
     assert _run(capsys, "check", q, "--schema", s, "--dialect", "duckdb")[0] == 0
     assert _run(capsys, "check", q, "--schema", s, "--semantics", "duckdb")[0] == 0
-    assert _run(capsys, "check", q, "--schema", s, "--dialect", "snowflake")[0] == 2
+    assert _run(capsys, "check", q, "--schema", s, "--dialect", "bigquery")[0] == 2
 
 
 def test_the_sql_flags_are_refused_for_a_python_file(tmp_path, capsys) -> None:
