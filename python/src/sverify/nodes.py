@@ -57,10 +57,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -1281,13 +1283,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
-
-
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1303,7 +1298,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1375,8 +1370,8 @@ def _first_line(e: Exception) -> str:
 def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     """`view` resumed from `stored`, and carries on the record's count of
     expired rows."""
-    view._refuse_other_buckets(stored)
     record = stored.retention
+    view._refuse_other_buckets(record, stored.location)
     view.expired_rows = None if record is None else record.get("expired")
     view.past_retention = record
     spec = view.retention
@@ -1396,7 +1391,7 @@ def _refuse_expired(view: IncrementalView, sink: Sink, stored: Stored, why: str)
     the sink with what is left. With no expiry the recompute is complete."""
     record = stored.retention
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1577,8 +1572,11 @@ def _may_replace(
     With `foreign`, another writer changed the sink's rows since the record, or
     the record is gone, and `stored` is None. It is None too for a sink that
     can't be read back, which is rebuilt at each restart, with a warning (ruling
-    566, amendment A3). `unread` is a table that no longer gives the version the
-    record names, so that its changes since can't be read."""
+    566, amendment A3). Whether the record of such a sink allows that is asked at
+    the write (`_retention.refuse_unread_final`), which a running job reaches too,
+    and which a restart at the recorded state never does (ruling 573, amendment E).
+    `unread` is a table that no longer gives the version the record names, so that
+    its changes since can't be read."""
     names = ", ".join(view._forgetful())
     if not sink._reads_back():
         _warn_unread(view, sink, why, names, moved)
@@ -1673,14 +1671,14 @@ def _warn_unread(view: IncrementalView, sink: Sink, why: str, names: str, moved:
     """Say that `sink`, which can't be read back, is computed again."""
     if _named_anew(view, sink.contract()) or not (names or moved):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}" if why != says else f"computed: {says}"
+    alone = why == UNCOMPARED
+    view.resumed = f"computed: {why}" + ("" if alone else f"; {UNCOMPARED}")
     lost = f" Rows that {names} no longer returns are lost from it." if names else ""
     warnings.warn(
         f"{view.name}: the sink {sink.location} is computed again from what its sources hold "
-        f"now, and a write replaces all its rows, as {
-            why if why != says else 'it is at each restart'
-        }; {says}.{lost} To keep the old rows, write the node to a new sink",
+        f"now, and a write replaces all its rows, as {'it is at each restart' if alone else why}; {
+            UNCOMPARED
+        }.{lost} To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
@@ -1878,11 +1876,12 @@ class _Stage:
             return stage
         if found is None:
             if unread is not None:
-                why = why or "its rows can't be read back, so they weren't compared"
+                why = why or UNCOMPARED
             elif (found := _last_record(sink)) is not None or _unrecorded(sink):
                 why, moved, foreign = "another writer changed the table", False, True
         if why is not None:
-            stage.view.resumed = f"computed: {why}"
+            if why != UNCOMPARED:  # `_warn_unread` says that, with its warning
+                stage.view.resumed = f"computed: {why}"
             _may_replace(
                 node,
                 leaves,

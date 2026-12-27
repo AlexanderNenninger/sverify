@@ -403,7 +403,7 @@ def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path)
 def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
     big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
     out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
-    assert out.started == "computed: its rows can't be read back, so they weren't compared"
+    assert out.started == "computed"
 
 
 def test_a_record_that_changes_while_the_rows_are_read_is_not_resumed(tmp_path):
