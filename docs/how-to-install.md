@@ -4,12 +4,17 @@
 
 ## Extras
 
-The core verifies without an engine and writes DuckDB SQL. Snowflake SQL
-needs the `snowflake` extra, which brings the `sverify-snowflake` package.
+`pip install sverify` verifies Ibis expressions without an engine. An
+engine's extra adds SQL (queries and conditions written as SQL, and
+`report.to_sql`) and the engine's own semantics, such as
+`semantics="duckdb"`. Without one, they raise `EngineMissingError`, which names
+the extra to install. An ODCS contract's rules are SQL conditions, so
+`sverify.odcs.read` works in the plain install, and verifying with its
+conditions needs `sverify[duckdb]`.
 
 | Group | Extra | Adds |
 |---|---|---|
-| Engines | `duckdb` | DuckDB, which runs plans and holds tables |
+| Engines | `duckdb` | DuckDB, which runs plans and holds tables, and its SQL |
 | | `polars` | Polars, and DuckDB with it: set `SVERIFY_ENGINE=polars` or [name the engine](how-to-engines-and-sql.md#engines-and-sql) |
 | | `spark` | Spark and its SQL; needs Java 17 or 21 |
 | | `snowflake` | Snowflake's SQL dialect and profile, and its connector |
@@ -64,8 +69,8 @@ uv or pip:
 
 ```bash
 # skip: installs software on the reader's machine
-uv add "sverify>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+uv add "sverify[duckdb]>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+pip install --pre "sverify[duckdb]" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
 ```
 
 `uv add` records the version but drops the `--find-links` page. Add the
