@@ -69,8 +69,8 @@ uv or pip:
 
 ```bash
 # skip: installs software on the reader's machine
-uv add "sverify>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+uv add "sverify[duckdb]>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+pip install --pre "sverify[duckdb]" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
 ```
 
 `uv add` records the version but drops the `--find-links` page. Add the
