@@ -16,7 +16,7 @@ import sqlglot.expressions as sge
 
 import sverify as sv
 from sverify import _plugins, openlineage
-from sverify._lean_eval import lean_values, with_tables
+from sverify._lean_eval import LeanRaised, lean_values, with_tables
 from sverify._unsupported import ConditionError, UnsupportedError
 from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
@@ -121,6 +121,28 @@ READ: dict[str, tuple[str, list[tuple]]] = {
     "no rows": (
         "SELECT COUNT(*) AS n, SUM(id) AS s FROM orders WHERE id > 9",
         [(0, None)],
+    ),
+    "arithmetic of two scales": (
+        "SELECT id + amount AS a, id - 0.25 AS b, amount * 0.19 AS c, -(amount * (1 - 0.1)) AS d"
+        " FROM orders WHERE id < 3",
+        [
+            (D("-0.50"), D("1.75"), D("-0.4750"), D("2.250")),
+            (D("2.50"), D("0.75"), D("0.2850"), D("-1.350")),
+        ],
+    ),
+    "a sum of a product": (
+        "SELECT cust, SUM(amount * (id + 1)) AS s, SUM(amount) + COUNT(*) AS t FROM orders"
+        " GROUP BY cust",
+        [(D(10), D("-4.50"), D("1.00")), (D(20), None, None), (None, D("0.25"), D("1.05"))],
+    ),
+    "a row number in arithmetic": (
+        "SELECT id * 100 + ROW_NUMBER() OVER (ORDER BY id DESC) AS k FROM orders WHERE id > 2",
+        [(D(302),), (D(401),)],
+    ),
+    # 38 digits and more after the point than Spark keeps
+    "a product at 38 digits": (
+        "SELECT id::NUMBER(38, 8) * cust AS p FROM orders WHERE id = 1",
+        [(D("10.00000000"),)],
     ),
     "a cast rounds half away from zero": (
         "SELECT amount::NUMBER(10, 1) AS a, amount::INT AS b FROM orders WHERE id <> 3",
@@ -335,7 +357,14 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT id FROM orders QUALIFY ROW_NUMBER() OVER (ORDER BY id, flag) = 1",
         "orders boolean",
     ),
-    "a sum of a scaled number": ("SELECT SUM(amount) AS s FROM orders", "not read"),
+    "a product Snowflake rounds": (
+        "SELECT amount::NUMBER(20, 8) * amount::NUMBER(20, 8) AS p FROM orders",
+        "more than 12 digits after the point",
+    ),
+    "a double in arithmetic": ("SELECT x + 1 AS v FROM raw", "add of float64"),
+    "a date in arithmetic": ("SELECT d + 1 AS v FROM orders", "add of date"),
+    "a text in arithmetic": ("SELECT '1' * id AS v FROM orders", "multiply of string"),
+    "NULL in arithmetic": ("SELECT id - NULL AS v FROM orders", "subtract of .* and null"),
     "COUNT of two columns": ("SELECT COUNT(id, cust) AS n FROM orders", "several arguments.*IFF"),
     "a CTE that reads a later one's name": (
         "WITH a AS (SELECT * FROM cust), cust AS (SELECT id FROM orders) SELECT * FROM a",
@@ -378,16 +407,49 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
         "DIV0(amount, id)",
         "AVG(id)",
         "AVG(amount)",
-        "amount * 2",
-        "id + 1",
+        "amount % 2",
     ],
 )
-def test_no_arithmetic_reaches_the_shared_lift(item: str) -> None:
+def test_no_division_reaches_the_shared_lift(item: str) -> None:
     """The shared lift divides as doubles, and Snowflake as decimals: `/` and `AVG` are
     refused by name (F577)."""
-    assert not {"Div", "Avg", "IntDiv", "Add", "Sub", "Mul", "Mod"} & (RULES.keys() | SYNTAX)
+    assert not {"Div", "Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
     with pytest.raises(Unsupported, match="is not read in Snowflake SQL yet"):
         lift_snowflake(f"SELECT {item} AS v FROM orders", SCHEMAS, "portable")
+
+
+@pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ("a + b", (15, 4)),
+        ("a - b", (15, 4)),
+        ("a * b", (22, 6)),
+        ("a + 1", (13, 2)),
+        ("a * 2", (13, 2)),
+        ("a * 0.19", (15, 4)),
+        ("i + 1", (38, 0)),
+        ("i * i", (38, 0)),
+        ("i * a", (38, 2)),
+        ("i + a", (38, 2)),
+        ("i * c", (38, 20)),
+        ("SUM(a)", (24, 2)),
+        ("SUM(a * b)", (34, 6)),
+    ],
+)
+def test_arithmetic_has_snowflakes_type(item: str, expected: tuple[int, int]) -> None:
+    types = {"a": "NUMBER(12,2)", "b": "NUMBER(10,4)", "c": "NUMBER(30,20)", "i": "NUMBER(38,0)"}
+    schemas = {"t": ibis.schema({k: SnowflakeType.from_string(v) for k, v in types.items()})}
+    t = lift_snowflake(f"SELECT {item} AS v FROM t", schemas, "portable").schema["V"]
+    assert (t.precision, t.scale) == expected
+
+
+@pytest.mark.parametrize("item", ["id + 1", "id * 10", "id + 0.5"])
+def test_arithmetic_past_38_digits_raises(item: str) -> None:
+    """The plan raises; a proof on Snowflake reads its `overflow` option."""
+    plan = lift_snowflake(f"SELECT {item} AS v FROM cust", SCHEMAS, "portable").plan
+    big = {"cust": [(D("9" * 38), "ann")]}
+    with pytest.raises(LeanRaised, match="overflow"):
+        lean_values(json.dumps(with_tables(plan, big)))
 
 
 def test_every_rule_has_a_query() -> None:

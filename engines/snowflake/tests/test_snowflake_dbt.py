@@ -212,6 +212,19 @@ def test_a_name_that_states_no_scale_is_no_answer(tmp_path: Path, name: str) -> 
     assert "write the full type in its YAML" in stg.refused
 
 
+def test_arithmetic_needs_a_bound_at_38_digits(tmp_path: Path) -> None:
+    """`id + 1` of a `NUMBER(38,0)` may have a 39th digit, unless a source test bounds it."""
+    sql = "select id + 1 as next_id, amount * 2 as twice from RAW.PUBLIC.orders"
+    tests = [_test(SRC, "not_null", c) for c in ("id", "amount")]
+    tests.append(_test(STG, "not_null", "next_id"))
+    bound = _test(SRC, "dbt_utils.accepted_range", "id", min_value=0, max_value=10**12)
+    for name, given, status in (("a", tests, "not_proved"), ("b", [*tests, bound], "proved")):
+        (tmp_path / name).mkdir()
+        model = _check(tmp_path / name, [_model("stg_orders", sql, SRC)], given)["stg_orders"]
+        assert model.refused is None
+        assert {t.label: t.status for t in model.tests} == {"not_null(next_id)": status}
+
+
 def test_the_catalogs_full_type_wins(tmp_path: Path) -> None:
     catalog = {"ID": "NUMBER(38,0)", "AMOUNT": "NUMBER(20,4)", "STATUS": "TEXT"}
     [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], catalog=catalog).values()
@@ -348,8 +361,8 @@ def test_a_contracts_text_beside_a_varchar(declared: str, met: bool | None) -> N
 @pytest.mark.parametrize(
     "test",
     [
-        # A product's scale has a limit in Snowflake, and a text is converted to a number.
-        _test(STG, "dbt_utils.expression_is_true", None, expression="amount * amount > 0"),
+        # A quotient has a scale of Snowflake's own, and a text is converted to a number.
+        _test(STG, "dbt_utils.expression_is_true", None, expression="amount / 2 > 0"),
         _test(STG, "dbt_utils.expression_is_true", None, expression="status = 1"),
         _test(STG, "accepted_values", "id", values=["1", "2"]),
     ],

@@ -34,6 +34,7 @@ from sverify.sql_lift import (
     Profile,
     SqlUnsupported,
     Surface,
+    fn,
     lift,
     literal,
     parse_schemas,
@@ -49,6 +50,9 @@ ISSUE = 3262
 
 #: The most digits a `NUMBER` has.
 MAX_DIGITS = 38
+
+#: The most digits after the point a product has, unless a factor has more.
+PRODUCT_SCALE = 12
 
 
 #: The constructs the lift reads in Snowflake's SQL, by SQLGlot node class, each with
@@ -77,6 +81,10 @@ RULES: Mapping[str, str] = {
     "Null": "sf-ev-052",
     "Boolean": "sf-ev-053",
     "Neg": "sf-ev-019",
+    # Arithmetic of numbers (`_arithmetic`)
+    "Add": "sf-ev-058",
+    "Sub": "sf-ev-058",
+    "Mul": "sf-ev-058",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -627,8 +635,8 @@ def _compares(types: Sequence[Any]) -> bool:
 
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
-    (`_cast_reads`), `SUM` is read of whole numbers, and numbers are compared where
-    their common type holds both (`_compares`)."""
+    (`_cast_reads`), `SUM` and arithmetic are read of numbers, and numbers are compared
+    where their common type holds both (`_compares`)."""
     if construct == "Column":  # `_column` says where one of another type may stand
         return True
     if not all(map(reads, [*operands, result])):
@@ -638,7 +646,9 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if construct == "Cast":
         return all(_cast_reads(t, result) for t in known)
     if construct == "Sum":
-        return all(_number(t) and _digits(t)[1] == 0 for t in operands)
+        return all(map(_number, operands))
+    if construct in ("Add", "Sub", "Mul"):
+        return len(known) == len(operands) and all(map(_number, known))
     if construct == "Neg":
         return all(map(_number, known))
     if construct == "DPipe":
@@ -754,6 +764,59 @@ def _literal(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 def _neg(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     number = isinstance(node.this, sge.Literal) and not node.this.is_string
     return (_constant if number else SHARED[sge.Neg])(lf, node, sub, scope)
+
+
+#: The arithmetic `_arithmetic` reads, by SQLGlot node class.
+_ARITHMETIC: dict[type, str] = {sge.Add: "add", sge.Sub: "subtract", sge.Mul: "multiply"}
+
+
+def _result_digits(name: str, a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int] | None:
+    """Snowflake's type of `a + b`, `a - b` and `a * b` of numbers of the types `a` and
+    `b`: the larger scale and one more integer digit, or the integer digits and the
+    scales added, with at most 38 digits. None where Snowflake rounds: a product has at
+    most 12 digits after the point (`PRODUCT_SCALE`), or a factor's own scale."""
+    (p1, s1), (p2, s2) = a, b
+    if name == "multiply":
+        if s1 + s2 > max(PRODUCT_SCALE, s1, s2):
+            return None
+        p, s = p1 + p2, s1 + s2
+    else:
+        s = max(s1, s2)
+        p = max(p1 - s1, p2 - s2) + s + 1
+    return min(p, MAX_DIGITS), s
+
+
+def _arithmetic(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`+`, `-` and `*` of numbers, as decimals of Snowflake's type (`_result_digits`), a
+    count or a row number widened to one. The plan raises past 38 digits, by the
+    `overflow` option."""
+    a, b = sub(node.this), sub(node.expression)
+    name = _ARITHMETIC[type(node)]
+    if any(e.type.is_null() or not _number(e.type) for e in (a, b)):
+        raise _refuse(
+            f"{_sql(node)}: {name} of {a.type} and {b.type} is not read in Snowflake SQL yet",
+            "write a NUMBER on both sides, or compute it in Ibis",
+            name.upper(),
+        )
+    a, b = (e if e.type.is_decimal() else lf.to(e, _widened(e)) for e in (a, b))
+    out = _result_digits(name, _digits(a.type), _digits(b.type))
+    if out is None:
+        raise _refuse(
+            f"{_sql(node)} has more than {PRODUCT_SCALE} digits after the point, which "
+            "Snowflake rounds, and is not read in Snowflake SQL yet",
+            "cast a factor to fewer digits after the point, such as NUMBER(18, 6)",
+            "MULTIPLY",
+        )
+    t = dt.Decimal(*out, nullable=True)
+    overflow = [{"name": "overflow", "preference": [lf.profile.overflow]}]
+    return E(fn(name, [a.json, b.json], t, overflow), t)
+
+
+def _widened(e: E) -> Any:
+    """The decimal an integer is: a constant's of its own digits, a count's of 19."""
+    if e.constant and e.value is not None:
+        return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
+    return dt.Decimal(*_digits(e.type), nullable=True)
 
 
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -963,6 +1026,7 @@ def _check_clock(tree: sge.Expr) -> sge.Expr:
 
 
 TRANSLATIONS: Mapping[type, Any] = {
+    **dict.fromkeys(_ARITHMETIC, _arithmetic),
     sge.Cast: _cast,
     sge.Coalesce: _coalesce,
     sge.Column: _column,
