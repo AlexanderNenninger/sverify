@@ -51,7 +51,9 @@ which unproves the whole report, a comparison of lists included (#5628, ruling 5
 engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
-`marks` is there only for an engine that reads them (#6141, ruling 578). -/
+`marks` is there only for an engine that reads them (#6141, ruling 578).25: an engine's evidence is `proved`
+where its profile carries the plan, and `tested_because` names every reason where it isn't; the
+verdict has no `exceptions` (#6093). -/
 def protocol : Nat := 25
 
 open Lean Elab in
