@@ -70,13 +70,11 @@ theorem Lowering.polars_blindNative : Lowering.polars.BlindNative :=
   ⟨fun u hu => by cases u <;> simp [Functions.Ctor.valueBlind] at hu <;> rfl,
     fun b hb => by cases b <;> simp [Functions.Ctor.valueBlind] at hb <;> rfl⟩
 
-/-- Dividing first leaves alone the written plan of a plan that reaches only native entries:
-it multiplies no decimals, so it is its own division (ruling 355, S5), and the shims and the sorts add
-nothing to divide (`DecimalAvg.divideFirst_written`). -/
-theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags = true)
-    (t : ProfileTable) (cat : Catalog) :
-    DecimalAvg.divideFirst (r.enginePlan t cat) = r.enginePlan t cat := by
-  have hr : DecimalAvg.divideFirst r = r := Rel.divideFirst_eq_self fun e he r0 => by
+/-- Dividing first leaves alone a plan that reaches only native entries: it multiplies no decimals (ruling
+355, S5). So the plan the checker writes for Polars, `(divideFirst r).enginePlan`, is the one
+`Engine.RunsWritten` names, `r.enginePlan` (ruling 585, A4). -/
+theorem Rel.divideFirst_of_leanB {r : Rel} (h : r.leanB Lowering.polarsFlags = true) :
+    DecimalAvg.divideFirst r = r := Rel.divideFirst_eq_self fun e he r0 => by
     have hl := List.all_eq_true.mp h e he
     simp only [Bool.and_eq_true] at hl
     unfold DecimalAvg.divided
@@ -86,8 +84,14 @@ theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags =
       obtain ⟨k, s, c⟩ := p
       obtain ⟨-, he⟩ := DecimalAvg.avg?_some ha
       exact absurd (Expr.noDmul_of_leanB hl.2 |>.trans he) (Expr.noDmul_ne_avg e k s c)
+
+/-- So it leaves alone that plan as it is written, whose shims and sorts add nothing to divide
+(`DecimalAvg.divideFirst_written`). -/
+theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags = true)
+    (t : ProfileTable) (cat : Catalog) :
+    DecimalAvg.divideFirst (r.enginePlan t cat) = r.enginePlan t cat := by
   have := DecimalAvg.divideFirst_written t cat r
-  rwa [hr] at this
+  rwa [Rel.divideFirst_of_leanB h] at this
 
 /-- **Branch (i) for Polars** (D77). -/
 theorem Engine.polars_soundRuns :

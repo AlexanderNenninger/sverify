@@ -65,6 +65,16 @@ structure ExactKind where
   written : ∀ (t : ProfileTable) (cat : Catalog) (r : Rel),
     rewrite ((rewrite r).enginePlan t cat) = (rewrite r).enginePlan t cat
 
+/-- **The plan written for an engine is the one its claim names**, for a plan that exact entries alone
+accept: the checker rewrites and then writes the shims, `Engine.RunsWritten` the other way round (ruling
+585, A4). -/
+theorem ExactKind.enginePlan_eq (k : ExactKind) {p : Profile} {L : Lowering p} (hn : k.needs L.view = true)
+    {r : Rel} (h : r.ExactOnB L = true) (t : ProfileTable) (cat : Catalog) :
+    (k.rewrite r).enginePlan t cat = k.rewrite (r.enginePlan t cat) := by
+  have hw := k.written t cat r
+  rw [k.fixed hn h] at hw ⊢
+  exact hw.symm
+
 /-- The kind's rows in an engine's lowering table, beside the engine's templates: `calls`, each `written`. -/
 def ExactKind.rows (k : ExactKind) : List Lean.Json :=
   k.calls.map fun (fn, arity, e) => Lean.Json.mkObj [("fn", Lean.Json.str fn), ("arity", arity),
