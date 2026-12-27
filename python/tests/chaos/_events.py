@@ -711,6 +711,7 @@ OPEN = {
             ),
         ),
     ),
+    # Another writer's delete is recorded, with a warning (ruling 621).
     5759: Known(
         "delta",
         (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
