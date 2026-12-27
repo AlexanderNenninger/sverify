@@ -29,6 +29,7 @@ from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     DECIMAL_MOD_38,
     mod_digits,
+    stop_message,
 )
 
 try:
@@ -446,7 +447,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
         # Structs of one shape: a table's field names win over `f0`, `f1`, ….
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
-        # One scale: the larger precision holds both (`Parse.decimalPassThrough`).
+        # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
     raise Unsupported(f"{what} of {a} and {b}")
 
@@ -1996,7 +1997,7 @@ class Exprs:
             )  # fmt: skip
             tiny = (
                 (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       "divide by a subnormal double"),)
+                       stop_message(SubnormalDivisor.issue, "divide")),)
                 if name == "divide" else ()
             )  # fmt: skip
             if name != "divide":

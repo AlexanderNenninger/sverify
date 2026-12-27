@@ -512,7 +512,8 @@ as its widest argument. The parser drops the cast and reads the call at 64 bits 
 def wideArgs [w : Widths] (cols : List WKind) (args : List (Expr × Json)) : List Json :=
   if !w.states then args.map (·.2) else
   let ks := cols.map WKind.toKind
-  let bits := (args.map fun (e, j) => Parse.argBits ks w.bits.get j e).foldl max 8
+  -- The functions' names tell which calls return a `FLOAT`, and an integer call has none.
+  let bits := (args.map fun (e, j) => Parse.argBits [] ks w.bits.get j e).foldl max 8
   match args.map (·.2) with
   | j :: js => (if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j) :: js
   | [] => []
@@ -1063,7 +1064,7 @@ def Schemas.bits (schemas : Schemas) (cat : Catalog) (r : Rel) : Widths where
   states := schemas.statesWidths
   bits := Thunk.mk fun _ =>
     r.bitsBy Expr.colBits true
-      (fun t n => some (schemas t (if n == 0 then (cat t).arity else n)))
+      (fun t n => some (schemas t (if n == 0 then (cat t).arity else n))) cat
       (fun r => (relKinds schemas cat r).map WKind.toKind)
       (fun ks bs es => es.map (Expr.colBits ks bs))
 
