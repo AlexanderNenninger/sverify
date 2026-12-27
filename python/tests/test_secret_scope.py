@@ -2,11 +2,12 @@
 secrets at once: DuckDB takes one secret of a scope for every read (#6238)."""
 
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from sverify_duckdb import scan as scan_module
-from sverify_duckdb.scan import attach_secret
+from sverify_duckdb.scan import attach_secret as _attach_secret
 
 
 class _Db:
@@ -17,8 +18,14 @@ class _Db:
         self.executed.append((sql, params))
 
 
+def attach_secret(db: _Db, scan: Any, name: str):
+    """`attach_secret` with a stand-in for the connection and for the scan."""
+    return _attach_secret(db, scan, name)  # pyrefly: ignore[bad-argument-type]
+
+
 def _scan(key, files=("s3://b/t/a.parquet",)):
-    options = {"AWS_ACCESS_KEY_ID": key, "AWS_SECRET_ACCESS_KEY": "x"}
+    """A scan with those credentials, or with none (the credential chain) for `key` None."""
+    options = {} if key is None else {"AWS_ACCESS_KEY_ID": key, "AWS_SECRET_ACCESS_KEY": "x"}
     return SimpleNamespace(
         files=files, equality=(), storage=SimpleNamespace(options=lambda: options)
     )
@@ -56,5 +63,21 @@ def test_another_directory_has_its_own_scope():
     db = _Db()
     attach_secret(db, _scan("one"), "s1")
     attach_secret(db, _scan("two", ("s3://b/u/a.parquet",)), "s2")
+    _release_all(["s1", "s2"])
+    assert not scan_module._HELD
+
+
+def test_a_credential_chain_scan_and_a_scan_with_a_key_hold_different_scopes():
+    db = _Db()
+    attach_secret(db, _scan(None), "s1")
+    attach_secret(db, _scan("one"), "s2")
+    _release_all(["s1", "s2"])
+    assert not scan_module._HELD
+
+
+def test_two_credential_chain_scans_share_the_default_scope():
+    db = _Db()
+    attach_secret(db, _scan(None), "s1")
+    attach_secret(db, _scan(None, ("s3://b/u/a.parquet",)), "s2")
     _release_all(["s1", "s2"])
     assert not scan_module._HELD
