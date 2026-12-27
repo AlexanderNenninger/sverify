@@ -240,19 +240,23 @@ def test_a_divided_average_is_the_checkers_quotient() -> None:
 @pytest.mark.parametrize("keys", [[], ["k"]])
 def test_only_polars_plans_hold_the_divided_average(keys: list[str]) -> None:
     """Ruling 585 Q4: the plan the checker writes for an engine that selects no kind is
-    as before, and Polars's, written again, is itself."""
+    as before. Polars's holds the quotient once, reads back as itself, and is not divided
+    again (`ExactKind.written`)."""
+    from sverify._checker import run_checker
     from sverify.engine import engine_plan
     from sverify.sql.core import to_sql
-    from sverify.sql.core._base import WriterUnsupported
+    from sverify.sql.core._base import Unsupported
 
     g = ibis.table({"k": "int64", "x": "decimal(10,2)"}, name="g")
-    plan = written_plan(to_substrait_json(g.group_by(keys).aggregate(r=g.x.mean())))
+    plan = written_plan(to_substrait_json(g.aggregate(r=g.x.mean(), by=keys)))
     for engine in ("duckdb", "spark"):
         assert "sverify_decimal_avg" not in engine_plan(plan, engine)
     divided = engine_plan(plan, "polars")
     assert divided.count('"sverify_decimal_avg') == 1
-    assert engine_plan(divided, "polars") == divided
-    with pytest.raises(WriterUnsupported, match="sverify_decimal_avg"):
+    code, again, _ = run_checker(("--write-sorts",), divided)
+    assert (code, again) == (0, divided)
+    assert engine_plan(divided, "polars").count('"sverify_decimal_avg') == 1
+    with pytest.raises(Unsupported, match="sverify_decimal_avg runs on polars only"):
         to_sql(divided, "duckdb")
 
 
