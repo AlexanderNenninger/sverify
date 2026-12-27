@@ -377,8 +377,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         typed NULLs, so plans read the table's own columns (`Rel.pruneRead`)."""
         if not isinstance(rows, Resident):
             return super().widen(rows, schema)
-        with database.shared_cursor("sverify_duckdb.store") as db:
-            types = duckdb_types(db, schema)
+        types = duckdb_types(schema)
         have = set(rows.schema.names)
         cols = ", ".join(
             f"s.{_q(f.name)}" if f.name in have else f"CAST(NULL AS {t}) AS {_q(f.name)}"
