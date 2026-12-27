@@ -192,7 +192,11 @@ also reads through Arrow:
   columns, partition columns whose type the log's values do not give
   exactly, or deletion vectors on S3;
 - a store other than S3, or an Iceberg file under `s3a://` or `s3n://`;
-- an Iceberg table whose files are not Parquet or have no field ids.
+- an Iceberg table whose files are not Parquet, or that has a name mapping
+  (`schema.name-mapping.default`) for files without field ids.
+
+A refresh raises if an Iceberg file has no field ids and the table has no
+name mapping, since nothing tells which column is which.
 
 Polars reads S3 files with the same options. It finds an Iceberg file's
 columns by field id from the file's footer, which it reads in its own

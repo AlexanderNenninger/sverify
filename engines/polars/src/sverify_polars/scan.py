@@ -25,6 +25,7 @@ import pyarrow.parquet as pq
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import fresh
+from sverify_duckdb.scan import without_ids
 
 if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
@@ -106,6 +107,8 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
         else {i: n for i, n in zip(scan.field_ids, scan.schema.names, strict=True)}
     )
     by_name = dict(zip(scan.physical or scan.schema.names, scan.schema.names, strict=True))
+    if by_id is not None and not any(_FIELD_ID in (f.metadata or {}) for f in schema):
+        raise without_ids(scan, file)
     constant = set(scan.partition_columns())
     out = {}
     for f in schema:

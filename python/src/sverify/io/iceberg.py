@@ -112,7 +112,13 @@ from sverify.io._common import (
     same_table,
 )
 from sverify.io._credentials import Access, CredentialUse, use
-from sverify.io._sink import ROWS_CHANGED, SinkChange, _TableSink
+from sverify.io._sink import (
+    ROWS_CHANGED,
+    SinkChange,
+    _TableSink,
+    breaks_constraints,
+    row_checks,
+)
 from sverify.io._storage import Storage
 from sverify.observation import Lenses
 
@@ -1998,6 +2004,13 @@ class IcebergSink(_TableSink[Table]):
 
         if local_path(t.location()) is None:
             return None
+        # A proof can rest on a source fact the files contradict (#5768).
+        # Where DuckDB cannot read a constraint, the Arrow path writes.
+        broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(contract))
+        if broken is None:
+            return None
+        if broken:
+            raise breaks_constraints(self.location, contract, broken)
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
@@ -2063,8 +2076,6 @@ class IcebergSink(_TableSink[Table]):
         written with its field ids, the table's rows deleted and the files
         appended. Raises `_NoFiles`, committing nothing, where the engine
         writes none."""
-        from sverify.report import PostconditionError
-
         contract, schema, props = change.contract, change.schema, self._props(change.contract)
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
@@ -2079,13 +2090,9 @@ class IcebergSink(_TableSink[Table]):
                 if files is None:
                     raise _NoFiles
                 metas = [pq.ParquetFile(f).metadata for f in files]
-                broken = change._nulls_broken(metas, self.location)
+                broken = change._checks_broken() | change._nulls_broken(metas, self.location)
                 if broken:
-                    raise PostconditionError(
-                        f"{self.location}: "
-                        + "; ".join(f"{n} row(s) break {k}" for k, n in broken.items())
-                        + ", which the table would promise of every row; nothing was committed"
-                    )
+                    raise breaks_constraints(self.location, contract, broken)
                 added = []
                 for f in files:
                     added.append(
@@ -2122,6 +2129,9 @@ class IcebergSink(_TableSink[Table]):
             rows = change.inserts
             deleted = sum(len(p) for p in positions.values())
             deletes = _position_deletes(t, positions, files)
+        broken = change._broken(rows)
+        if broken:
+            raise breaks_constraints(self.location, contract, broken)
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
             if found is None:
