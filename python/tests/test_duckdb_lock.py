@@ -4,9 +4,9 @@ run it while this thread holds the module's lock, inside `cursor` or
 `collect`. That deadlocked the process (tests hung in `cursor`)."""
 
 import contextlib
-import sys
 import threading
 
+from _interrupts import interrupted
 from sverify_duckdb import database
 
 
@@ -80,7 +80,7 @@ def test_an_interrupted_block_leaves_nobody_waiting():
     """#6184: Ctrl-C inside contextlib left the block's generator suspended
     with the owner's lock, for as long as the exception was held. A clean-up
     that used the same cursor then waited for itself. Interrupted here at each
-    step of contextlib and of `shared_cursor`."""
+    place of contextlib and of `shared_cursor`."""
 
     def block() -> None:
         with database.shared_cursor("test.stopped") as db:
@@ -89,7 +89,7 @@ def test_an_interrupted_block_leaves_nobody_waiting():
 
     codes = (contextlib.__file__, database.__file__)
     names = ("__enter__", "__exit__", "shared_cursor")
-    nth, stopped, free = 0, True, []
+    free: list[list[tuple[int]]] = []
 
     def clean_up() -> None:
         with database.shared_cursor("test.stopped") as db:
@@ -97,34 +97,20 @@ def test_an_interrupted_block_leaves_nobody_waiting():
             free.append(db.execute("SELECT a FROM left_over").fetchall())
             db.execute("DROP VIEW left_over")
 
-    while stopped:
-        nth += 1
-        steps, stopped = 0, False
-
-        def trace(frame, event, arg):
-            nonlocal steps
-            if frame.f_code.co_filename not in codes or frame.f_code.co_name not in names:
-                return None
-            frame.f_trace_opcodes = True
-            if event == "opcode":
-                steps += 1
-                if steps == nth:  # noqa: B023 - called within this turn of the loop
-                    raise KeyboardInterrupt
-            return trace
-
-        before = sys.gettrace()
-        sys._getframe().f_trace_opcodes = True  # Python 3.12 steps only where asked before
-        sys.settrace(trace)
+    def block_then_clean_up() -> None:
         try:
             block()
         except KeyboardInterrupt:
-            stopped = True
-            sys.settrace(before)
             # The exception is held here, as in a refresh's own clean-up.
-            assert run(clean_up), nth
-        finally:
-            sys.settrace(before)
-    assert nth > 50 and free == [[(2,)]] * (nth - 1)
+            assert run(clean_up)
+            raise
+
+    nth = 1
+    while interrupted(
+        nth, block_then_clean_up, lambda c: c.co_filename in codes and c.co_name in names
+    ):
+        nth += 1
+    assert nth > 10 and free == [[(2,)]] * (nth - 1)
     assert not database._USED
 
 

@@ -2,55 +2,14 @@
 interrupt in the standard library's own locking left the main thread waiting
 for a worker, or for itself."""
 
-import dis
-import functools
-import sys
 import threading
 import time
 
 import pytest
 
+from _interrupts import interrupted
 from sverify import _checker
 from sverify._threads import in_threads
-
-
-@functools.cache
-def names(code) -> dict[int, str]:
-    """The name of the instruction at each offset of `code`."""
-    return {i.offset: i.opname for i in dis.get_instructions(code)}
-
-
-def interrupted(nth, call, wanted) -> bool:
-    """`call`, stopped on this thread at the `nth` place where a signal can
-    arrive in the functions that `wanted(code)` accepts; False where they have
-    fewer. Python looks for one as a function starts, after a call and as a
-    loop goes back, so never between a `with` taking a C lock and its block."""
-    places, last = 0, {}
-
-    def trace(frame, event, arg):
-        nonlocal places
-        if not wanted(frame.f_code):
-            return None
-        frame.f_trace_opcodes = True
-        if event == "opcode":
-            before = last.get(frame, "RESUME")
-            last[frame] = names(frame.f_code).get(frame.f_lasti, "")
-            if before.startswith(("RESUME", "CALL", "JUMP_BACKWARD")):
-                places += 1
-                if places == nth:
-                    raise KeyboardInterrupt
-        return trace
-
-    before = sys.gettrace()
-    sys._getframe().f_trace_opcodes = True  # Python 3.12 steps only where asked before
-    sys.settrace(trace)
-    try:
-        call()
-    except KeyboardInterrupt:
-        return True
-    finally:
-        sys.settrace(before)
-    return False
 
 
 def ends(target) -> bool:
