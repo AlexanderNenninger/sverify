@@ -110,7 +110,12 @@ request (its flags) among those that take at least 5 ms: 118 of the
 catalogue's 1600 requests, from 91 queries, 91 of them `--contract`. They
 were recorded on 2026-12-12 with the fields `verify` sends today. One request
 per query and kind keeps the replay short: the 442 requests over 5 ms took
-four times as long to replay and repeat the same code paths. On a pull request that changes a Lean input, CI's `checker`
+four times as long to replay and repeat the same code paths. Two requests
+with deep plans stand beside them, since the catalogue's plans are shallow: a
+maintained covariance of doubles, and 40 steps that each read a column of
+`NULL`s. [#5903](https://github.com/AlexanderNenninger/sverify/pull/5903)
+made them 4.1 and 10.8 times as slow, and the other 118 together 1.02 times
+([#6237](https://github.com/AlexanderNenninger/sverify/issues/6237)). On a pull request that changes a Lean input, CI's `checker`
 job replays them against main's `substrait-check` and the one it just built,
 through `--serve`, interleaved request by request, five rounds, each request
 at its fastest round
