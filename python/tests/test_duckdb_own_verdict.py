@@ -810,7 +810,7 @@ def test_a_native_run_refuses_a_sum_past_64_bits(sql: str) -> None:
     ("sql", "kind", "without_assumed"),
     [
         ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DOUBLE", True),
-        ("SELECT g FROM t GROUP BY g HAVING SUM(x) > 0", "DOUBLE", False),
+        ("SELECT g FROM t GROUP BY g HAVING SUM(x) > 0", "BIGINT", False),
         ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "BIGINT", False),
         ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DECIMAL(18, 2)", False),
     ],

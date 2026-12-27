@@ -145,17 +145,17 @@ G: Tests = [("not_null", "g", {})]
 
 @pytest.mark.parametrize("adapter", ["duckdb", "spark"])
 @pytest.mark.parametrize(
-    ("sql", "skippable"),
+    ("sql", "status"),
     [
-        ("select g, sum(x) as s from o group by g", True),
-        ("select g, avg(x) as s from o group by g", True),
-        ("select g from (select g, sum(x) as s from o group by g) where s > 0", False),
-        ("select g from o group by g having sum(x) > 0", False),
+        ("select g, sum(x) as s from o group by g", "proved"),
+        ("select g, avg(x) as s from o group by g", "proved"),
+        ("select g from (select g, sum(x) as s from o group by g) where s > 0", "not_proved"),
+        ("select g from o group by g having sum(x) > 0", "not_proved"),
     ],
     ids=["sum", "avg", "filter", "having"],
 )
 def test_a_key_beside_a_sum_of_doubles_is_skipped_unless_the_sum_picks_the_rows(
-    tmp_path: Path, adapter: str, sql: str, skippable: bool
+    tmp_path: Path, adapter: str, sql: str, status: str
 ) -> None:
     """A double past its range is an infinity on both engines, as their tables say, so what
     reads neither it nor the rows it picks holds all the same."""
@@ -163,8 +163,8 @@ def test_a_key_beside_a_sum_of_doubles_is_skipped_unless_the_sum_picks_the_rows(
     result = _check(tmp_path, adapter, DOUBLES, sql, [*G, ("not_null", "x", {})], tests)
     m = result["m"]
     assert m.assumed, str(result)
-    assert [(t.status, t.skippable) for t in m.tests] == [("proved", skippable)] * 2, str(result)
-    assert ["dbt does not check" in n for n in m.notes] == [True] * (not skippable), m.notes
+    assert [(t.status, t.skippable) for t in m.tests] == [(status, status == "proved")] * 2, m
+    assert not any("dbt does not check" in n for n in m.notes), m.notes
 
 
 def test_a_test_that_reads_the_double_runs_and_its_neighbour_does_not(tmp_path: Path) -> None:
@@ -178,6 +178,21 @@ def test_a_test_that_reads_the_double_runs_and_its_neighbour_does_not(tmp_path: 
     ], str(result)
     [note] = result["m"].notes
     assert note.startswith("not_null(s): proved under an assumption that dbt does not check")
+
+
+@pytest.mark.parametrize(
+    ("adapter", "case", "sql", "column"),
+    [
+        ("spark", PRODUCT, "select a from o where a * b > 0", "a"),
+        ("duckdb", SUM, "select g from o group by g having sum(x) > 0", "g"),
+    ],
+    ids=["product", "having"],
+)
+def test_a_test_runs_where_an_assumed_value_picks_the_rows(
+    tmp_path: Path, adapter: str, case: Any, sql: str, column: str
+) -> None:
+    result = _check(tmp_path, adapter, case[0], sql, case[2], [("not_null", column, {})])
+    assert [(t.status, t.skippable) for t in result["m"].tests] == [("proved", False)], str(result)
 
 
 def test_a_key_beside_a_sum_of_integers_still_runs(tmp_path: Path) -> None:
