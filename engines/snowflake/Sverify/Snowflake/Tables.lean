@@ -227,7 +227,8 @@ theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.tabl
 /-- The session parameters Snowflake's facts hold under. The SQL sverify writes reads date and
 timestamp literals in the default input formats and quotes every identifier. It leaves neither the
 NULL placement of a sort key nor the kind of a timestamp open, but the SQL the front-end reads may
-(`ASSUMES` of the Python package). `BEHAVIOR_CHANGE_BUNDLES` is no
+(`ASSUMES` of the Python package). A limit of `ROWS_PER_RESULTSET` may cut the rows a run
+fetches (#6235). `BEHAVIOR_CHANGE_BUNDLES` is no
 parameter: it is the list of behaviour change bundles that are on, which change what an account
 computes without a new version, and an account may have any of them off. -/
 def snowflakeSettings : List EngineSetting := [
@@ -243,6 +244,8 @@ def snowflakeSettings : List EngineSetting := [
     affects := "where NULLs sort in Snowflake SQL that doesn't say" },
   { name := "TIMESTAMP_TYPE_MAPPING", expected := [.text "timestamp_ntz"]
     affects := "which type TIMESTAMP is in Snowflake SQL" },
+  { name := "ROWS_PER_RESULTSET", expected := [.text "0"]
+    affects := "how many rows a result has at most, where 0 is no limit" },
   { name := "BEHAVIOR_CHANGE_BUNDLES", expected := [.text "none", .text "2026_07"], action := .warn
     affects := "what Snowflake computes, without a new version" }]
 
