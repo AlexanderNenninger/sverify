@@ -66,7 +66,7 @@ class Table:
     def source(self) -> Any:
         from sverify.io import from_query
 
-        return from_query(self.query, cursor_on="k", name="t", schema=SCHEMA)
+        return from_query(lambda since: self.query(since), cursor_on="k", name="t", schema=SCHEMA)
 
 
 def counted(source: Any, path: Any) -> Any:
@@ -100,6 +100,43 @@ def test_threads_that_refresh_at_once_leave_every_table_right(tmp_path, nodes, e
     for node in made:
         node.refresh(engine=engine)
         assert stored(node) == len(table.rows)
+
+
+@pytest.mark.parametrize("nodes", [1, 2], ids=["one node", "a node each over one source"])
+def test_a_refresh_waits_while_another_has_read_the_source(tmp_path, nodes):
+    """In a forced order: the first has read the old rows when the second starts, which
+    without turns ends before the first goes on."""
+    table = Table()
+    source = table.source()
+    made = [counted(source, tmp_path / str(i)) for i in range(nodes)]
+    for node in made:
+        node.refresh(engine="duckdb")
+    read, has_read, second_ended = table.query, threading.Event(), threading.Event()
+    overtaken: list[bool] = []
+
+    def query(since: Any) -> pa.Table:
+        rows = read(since)
+        if not has_read.is_set():
+            has_read.set()
+            overtaken.append(second_ended.wait(2))
+        return rows
+
+    def second() -> None:
+        assert has_read.wait(10)
+        table.rows.append(5)
+        try:
+            made[-1].refresh(engine="duckdb")
+        finally:
+            second_ended.set()
+
+    table.query = query  # type: ignore[method-assign]
+    table.rows.append(4)
+    assert at_once([lambda: made[0].refresh(engine="duckdb"), second]) == []
+    assert overtaken == [False]
+    assert stored(made[-1]) == 5
+    for node in made:
+        node.refresh(engine="duckdb")
+        assert stored(node) == 5
 
 
 def test_a_refresh_that_fails_beside_others_leaves_the_next_one_right(tmp_path):
