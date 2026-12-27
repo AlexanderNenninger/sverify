@@ -154,6 +154,7 @@ def test_a_project_is_checked_at_the_yamls_types(tmp_path: Path) -> None:
     [
         (CATALOG, {}, "ID (NUMBER), AMOUNT (NUMBER)"),
         (CATALOG, {"id": "integer", "amount": "number"}, "AMOUNT (NUMBER)"),
+        (CATALOG, {"id": "bigint", "amount": "decimal"}, "AMOUNT (NUMBER)"),
         (CATALOG, {"id": "number(38,0)", "amount": "float"}, "AMOUNT (NUMBER)"),
         (CATALOG, {"id": "number(38,0)", "amount": "varchar"}, "AMOUNT (NUMBER)"),
         (None, {"id": "number(9,0)", "amount": "numeric", "status": "text"}, "AMOUNT (numeric)"),
@@ -191,6 +192,13 @@ def test_a_number_without_its_scale_may_stay_unused(tmp_path: Path) -> None:
     assert _statuses(stg) == {"accepted_values(state)": "proved"}
     [left_out] = stg.not_assumed
     assert "accepted_range(amount)" in left_out and "precision and scale" in left_out
+
+
+@pytest.mark.parametrize("name", ["int", "INTEGER", "bigint", "smallint", "tinyint", "byteint"])
+def test_an_integer_type_beside_the_catalogs_number_has_scale_0(tmp_path: Path, name: str) -> None:
+    yaml = {**YAML, "id": name}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=yaml).values()
+    assert stg.types["ID"] == "DECIMAL(38, 0)"
 
 
 def test_the_catalogs_full_type_wins(tmp_path: Path) -> None:
@@ -238,30 +246,20 @@ def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
 # -- contracts ----------------------------------------------------------------
 
 
-def test_a_contract_with_room_for_the_values_is_met(tmp_path: Path) -> None:
-    """dbt compares the kind of a column's type, and Snowflake's table has the declared one."""
-    contract = {"id": "integer", "amount": "number(38,2)", "status": "varchar(20)"}
-    down = "select max(amount) as top, count(*) as n from ANALYTICS.PUBLIC.stg_orders"
-    res = _check(
-        tmp_path,
-        [
-            _model("stg_orders", SELECT, SRC, contract=contract),
-            _model("down", down, STG, contract={"top": "number(38,2)", "n": "number(18,0)"}),
-        ],
-        [*KEYS, _test(STG, "unique", "id")],
-    )
-    assert [res[m].contract for m in ("stg_orders", "down")] == [[], []]
-    assert res["down"].types["TOP"] == "DECIMAL(38, 2)"  # as the contract's table has it
-    assert res["down"].notes == [
-        "column N: sverify does not know Snowflake's exact type for it, so it does not compare "
-        "the declared number(18,0)"
-    ]
-    [unique] = res["stg_orders"].tests
-    assert unique.skippable
+def test_a_contract_with_the_models_types_is_met(tmp_path: Path) -> None:
+    contract = {"id": "integer", "amount": "number(12,2)", "status": "varchar"}
+    model = _model("stg_orders", SELECT, SRC, contract=contract)
+    [stg] = _check(tmp_path, [model], [*KEYS, _test(STG, "unique", "id")]).values()
+    assert (stg.contract, stg.notes) == ([], [])
+    assert [t.skippable for t in stg.tests] == [True]
 
 
-def test_a_contract_that_rounds_keeps_the_tests_in_dbt_build(tmp_path: Path) -> None:
-    """`amount > 0` holds of 0.4 and not of the 0 the contract's table keeps of it."""
+@pytest.mark.parametrize("declared", ["number", "number(38,2)", "number(10,2)", "variant"])
+def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
+    tmp_path: Path, declared: str
+) -> None:
+    """dbt accepts it, and Snowflake converts the values when dbt creates the table:
+    `amount > 0` holds of 0.4 and not of a 0 kept of it. So no reader assumes the test."""
     sql = "select amount from RAW.PUBLIC.orders where amount > 0"
     above = {"min_value": 0, "inclusive": False}
     warns = _test(STG, "dbt_utils.accepted_range", "amount", **above)
@@ -269,39 +267,51 @@ def test_a_contract_that_rounds_keeps_the_tests_in_dbt_build(tmp_path: Path) -> 
     res = _check(
         tmp_path,
         [
-            _model("stg_orders", sql, SRC, contract={"amount": "number"}),
+            _model("stg_orders", sql, SRC, contract={"amount": declared}),
             _model("down", "select amount from ANALYTICS.PUBLIC.stg_orders", STG),
         ],
         [warns, _test("model.shop.down", "dbt_utils.accepted_range", "amount", **above)],
     )
     stg, down = res["stg_orders"], res["down"]
-    assert [i.problem for i in stg.contract] == [
-        "declared number, but Snowflake gives DECIMAL(12, 2)"
-    ]
+    assert stg.contract == []
     [t] = stg.tests
     assert (t.status, t.skippable) == ("proved", False)
-    assert any("Snowflake converts AMOUNT to number" in n for n in stg.notes)
-    assert down.types == {"AMOUNT": "DECIMAL(38, 0)"}
+    compared, converted = stg.notes
+    assert f"column AMOUNT: sverify does not compare the declared {declared} " in compared
+    assert f"Snowflake converts AMOUNT to {declared}" in converted
+    if declared == "variant":
+        assert "AMOUNT" in down.refused
+        return
+    # The table's column has the declared type.
+    want = {"number": "DECIMAL(38, 0)"}.get(declared, declared.upper().replace("NUMBER", "DECIMAL"))
+    assert down.types["AMOUNT"].replace(" ", "") == want.replace(" ", "")
     assert [t.status for t in down.tests] == ["not_proved"]
 
 
+def test_a_contracted_view_has_the_types_of_its_select(tmp_path: Path) -> None:
+    contract = {"id": "number(10,0)", "amount": "number(12,2)", "status": "varchar"}
+    model = _model("stg_orders", SELECT, SRC, contract=contract, materialized="view")
+    [stg] = _check(tmp_path, [model], [*KEYS, _test(STG, "unique", "id")]).values()
+    assert [t.skippable for t in stg.tests] == [True]
+
+
 @pytest.mark.parametrize(
-    ("declared", "met", "changes"),
+    ("declared", "met"),
     [
-        *(("number(12,2)", True, False), ("number(38,2)", True, False)),
-        *(("number(20,4)", True, False), ("number(10,2)", False, False)),
-        *(("number(12,1)", False, True), ("integer", False, True), ("float", False, True)),
-        *(("varchar", False, True), ("variant", None, True)),
+        *(("number(12,2)", True), ("decimal(12, 2)", True)),
+        *(("number(38,2)", None), ("number(10,2)", None), ("number(12,1)", None)),
+        *(("integer", None), ("variant", None)),
+        *(("float", False), ("varchar", False), ("date", False)),
     ],
 )
-def test_a_contracts_type_beside_the_columns(
-    declared: str, met: bool | None, changes: bool
-) -> None:
+def test_a_contracts_type_beside_the_columns(declared: str, met: bool | None) -> None:
+    """dbt refuses another kind of type. Of a number with other digits sverify can't tell
+    yet what the table holds."""
     engine = adapters.engine("snowflake")
     assert engine.create("T", {"X": "number(12,2)"}, "no table") is None
     types = engine.plan("select x from T", ["T"])
     got = engine.contract_type(declared, "select x from T", "X", types["X"])
-    assert (got.met, got.changes) == (met, changes)
+    assert (got.met, got.changes) == (met, met is not True)
 
 
 # -- the SQL of a test, and the session ---------------------------------------

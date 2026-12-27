@@ -210,6 +210,8 @@ ASSUMES = f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under " + ", ".join(
 )
 
 
+#: The integer types, each a name of `NUMBER(38,0)` (sf-ev-059): `INT`, `INTEGER`, `BIGINT`,
+#: `SMALLINT`, `TINYINT` and `BYTEINT`, which SQLGlot parses to the four below.
 def _whole(cls: Any, nullable: bool | None = None) -> dt.Decimal:
     return dt.Decimal(38, 0, nullable=nullable)
 
@@ -268,6 +270,10 @@ class SnowflakeColumn(SnowflakeType):
     """The type names of a table's columns, as a schema file or a catalog states them. A
     column of a type the front-end doesn't read is `opaque`. So is one listed as `NUMBER`
     alone: in a cast that is `NUMBER(38,0)`, but the column may have any scale."""
+
+    #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
+    #: kind of each type only, and Snowflake converts the values to the declared types.
+    _casts_contract = True
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:

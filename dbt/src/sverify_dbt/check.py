@@ -977,8 +977,8 @@ class _Checker:
             met = self.engine.contract_type(t, res.sql, c, res.types[c]).met
             if met is None:
                 res.notes.append(
-                    f"column {c}: sverify does not know {title}'s exact type for it, so it does "
-                    f"not compare the declared {t}"
+                    f"column {c}: sverify does not compare the declared {t} with the type in the "
+                    f"model's result, since it cannot tell yet what {title} makes of the values"
                 )
             elif not met:
                 issues.append(

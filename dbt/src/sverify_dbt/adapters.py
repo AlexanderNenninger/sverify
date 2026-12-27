@@ -304,11 +304,10 @@ class LiftedEngine(Engine):
         self.lift = plugin.sql.lift
         self.lifted: dict[str, Any] = {}
         """Each model's SQL, lifted, by its text."""
-        whole = self._reads("BIGINT")
-        self.one_number = whole is not None and whole.is_decimal()
-        """The engine has one type of number, and its integer types are names of it, as
-        Snowflake's `NUMBER`. dbt compares a contract's column with it by its kind, without
-        the digits, and the engine converts the values to the declared type."""
+        self.casts_contract = getattr(self.types, "_casts_contract", False)
+        """dbt compares a contract's column with the model's by the kind of its type alone,
+        and the engine converts the values to the declared type, as the engine's package
+        states of its column types (`_casts_contract`)."""
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
@@ -329,34 +328,24 @@ class LiftedEngine(Engine):
         self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None
     ) -> dict[str, Any]:
         """The lift's own types, not their names read back; or the contract's, where the
-        engine converts the values to them (`one_number`)."""
+        engine converts the values to them (`casts_contract`)."""
         lifted = self.lifted[sql].schema()
         out = {c: lifted[c].copy(nullable=True) for c in types}
-        for c, t in (declared or {}).items() if self.one_number else ():
+        for c, t in (declared or {}).items() if self.casts_contract else ():
             if c in out and t is not None:
                 out[c] = self.ddl_type(t) or t
         return out
 
     def contract_type(self, declared: str, sql: str, column: str, t: str) -> ContractType:
-        if not self.one_number:
+        if not self.casts_contract:
             return super().contract_type(declared, sql, column, t)
         want, got = self.ddl_type(declared), self.lifted[sql].schema()[column]
         if want is None or got.is_binary():
             return ContractType(None, changes=True)
-        if (number := _digits(got)) and (room := _digits(want)):
-            if room[1] < number[1]:
-                return ContractType(False, changes=True)
-            if room[0] < number[0]:  # a value that doesn't fit fails the build
-                # The lift's 64-bit integers, a `COUNT`'s for one, are no type of the engine.
-                return ContractType(None if got.is_integer() else False)
-            return ContractType(True)
-        if want.is_timestamp() and got.is_timestamp():
-            fewer = (9 if want.scale is None else want.scale) < (
-                9 if got.scale is None else got.scale
-            )
-            return ContractType(not fewer, changes=fewer)
-        same = type(want) is type(got)
-        return ContractType(same, changes=not same)
+        want, got = want.copy(nullable=True), got.copy(nullable=True)
+        numbers = _is_number(want) and _is_number(got)
+        kind = numbers or type(want) is type(got)
+        return ContractType(want == got or (None if kind else False), changes=want != got)
 
     def refuses(self, condition: Any, columns: dict[str, str]) -> str | None:
         """The front-end's own refusal of `condition`, written in the engine's SQL: a text
@@ -401,12 +390,8 @@ class LiftedEngine(Engine):
         return self.types.to_string(t)
 
 
-def _digits(t: Any) -> tuple[int, int] | None:
-    """The most digits a number of type `t` has before and after the point; None where `t` is
-    no exact number."""
-    if t.is_decimal() and t.precision is not None:
-        return t.precision - (t.scale or 0), t.scale or 0
-    return (len(str(2 ** (8 * t.nbytes - 1))), 0) if t.is_integer() else None
+def _is_number(t: Any) -> bool:
+    return t.is_decimal() or t.is_integer()
 
 
 def engine(adapter: str) -> Engine:

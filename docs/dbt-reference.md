@@ -63,14 +63,13 @@ Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing compar
 
 ### Contracts
 
-dbt-snowflake compares only the kind of a contract's type with the model's, such as number or text. Snowflake then converts the values to the declared types when dbt creates the table. Sverify-dbt therefore reads a declared number as follows:
+dbt-snowflake compares only the kind of a contract's type with the model's, such as number or text. Snowflake then converts the values to the declared types when dbt creates the table. Sverify-dbt reads a declared type as follows:
 
-- With at least the scale and the digits before the point that the model's column has, the contract is met. Models downstream read the declared type.
-- With fewer digits before the point, the contract isn't met: a value that doesn't fit fails the build.
-- With a smaller scale, the contract isn't met either, and the table may hold rounded values. The model's proved tests then hold for its SELECT only, and `dbt build` still runs them.
-- `number` alone is `NUMBER(38,0)` in a contract, since that is what the created table gets.
+- The type the model's column has meets the contract. `number` alone is `NUMBER(38,0)` in a contract, since that is what the created table gets.
+- Another kind of type is a contract issue, as it is for dbt.
+- A number with other digits isn't compared yet, and a note says so. The same goes for text with a length, such as `varchar(50)`, a timestamp with another precision, and a `COUNT`. The table may hold converted values, such as rounded ones. So the model's proved tests hold for its SELECT only: `dbt build` still runs them, and models downstream don't assume them. A type the front-end doesn't read, such as `VARIANT`, is treated alike.
 
-A note says where sverify doesn't compare a type: that of a `COUNT` with a number of fewer than 19 digits, and a type its front-end doesn't read, such as `VARIANT`.
+To let `dbt build` skip a model's proved tests, declare the model's own types. Models downstream read a contracted table at its declared types. A contracted view has its SELECT's types.
 
 A contract's column name is in upper case unless it has `quote: true`. A table with two columns whose names differ only in case is refused.
 
