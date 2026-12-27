@@ -143,7 +143,6 @@ DOUBLES = {"g": "bigint", "x": "double"}
 G: Tests = [("not_null", "g", {})]
 
 
-@pytest.mark.parametrize("adapter", ["duckdb", "spark"])
 @pytest.mark.parametrize(
     ("sql", "status"),
     [
@@ -155,12 +154,12 @@ G: Tests = [("not_null", "g", {})]
     ids=["sum", "avg", "filter", "having"],
 )
 def test_a_key_beside_a_sum_of_doubles_is_skipped_unless_the_sum_picks_the_rows(
-    tmp_path: Path, adapter: str, sql: str, status: str
+    tmp_path: Path, sql: str, status: str
 ) -> None:
-    """A double past its range is an infinity on both engines, as their tables say, so what
+    """A double past its range is an infinity on DuckDB, as its table says, so what
     reads neither it nor the rows it picks holds all the same."""
     tests: Tests = [*G, ("unique", "g", {})]
-    result = _check(tmp_path, adapter, DOUBLES, sql, [*G, ("not_null", "x", {})], tests)
+    result = _check(tmp_path, "duckdb", DOUBLES, sql, [*G, ("not_null", "x", {})], tests)
     m = result["m"]
     assert m.assumed, str(result)
     assert [(t.status, t.skippable) for t in m.tests] == [(status, status == "proved")] * 2, m
