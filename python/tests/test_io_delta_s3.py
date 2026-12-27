@@ -1,13 +1,14 @@
 """A `DeltaSink` on S3 (moto's server, `conftest.py`): writes, maintenance and
 a restart past another writer's compaction."""
 
-import io
+import os
 from datetime import timedelta
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable, write_deltalake
+from pyarrow.fs import LocalFileSystem, S3FileSystem
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
@@ -213,26 +214,25 @@ def test_a_partition_value_can_hold_any_character(tmp_path, lake, on_s3, kind, e
     check(11, 2)
 
 
+#: File names that a reader could take for a pattern, and other names that it would match.
+NAMES = ["a*b", "a[b]c", "a?b", "a#b %20", "a\\b", "a\\*b", "a*\\b", "a?*b"]
+DECOYS = ["aXb", "abc", "ab", "a\\Xb", "aXXb"]
+WINDOWS = pytest.mark.skipif(os.name == "nt", reason="Windows allows no such name")
+
+
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_name_in_s3_is_no_pattern(lake, engine):
-    """An object's key can hold `*`, `?` or `[`, and the reader opens that object only."""
-    boto3 = pytest.importorskip("boto3")
-    root, store = lake
-    options = store.options()
-    s3 = boto3.client(
-        "s3",
-        endpoint_url=options["AWS_ENDPOINT_URL"],
-        aws_access_key_id="test",
-        aws_secret_access_key="test",
-        region_name="us-east-1",
-    )
-    names = ["a*b", "a[b]c", "a?b", "a#b %20"]
-    for x, name in enumerate([*names, "a_b", "abc", "ab"]):
-        file = io.BytesIO()
-        pq.write_table(pa.table({"x": pa.array([x], pa.int64())}), file)
-        s3.put_object(Bucket=root.removeprefix("s3://"), Key=f"{name}/f", Body=file.getvalue())
+@pytest.mark.parametrize("on_s3", [True, pytest.param(False, marks=WINDOWS)], ids=["s3", "local"])
+def test_a_files_name_is_no_pattern(tmp_path, lake, on_s3, engine):
+    """A reader opens the file of that name only, in S3 and on a disk."""
+    root, store = lake if on_s3 else (str(tmp_path), None)
+    fs = S3FileSystem(**_arrow_s3(store)) if store else LocalFileSystem()
+    for x, name in enumerate([*NAMES, *DECOYS]):
+        at = f"{root}/{name}".removeprefix("s3://")
+        if not on_s3:
+            fs.create_dir(at)
+        pq.write_table(pa.table({"x": pa.array([x], pa.int64())}), f"{at}/f", filesystem=fs)
     schema = pa.schema([("x", pa.int64())])
-    for some in (names, *([n] for n in names)):
+    for some in (NAMES, *([n] for n in NAMES)):
         scan = Scan(tuple(f"{root}/{n}/f" for n in some), schema, None, None, "t", storage=store)
         if engine == "duckdb":
             from sverify_duckdb.scan import read_scan
@@ -242,5 +242,30 @@ def test_a_name_in_s3_is_no_pattern(lake, engine):
             from sverify_polars.scan import lazy_scan
 
             got = lazy_scan(scan).collect().to_arrow()
-        assert sorted(got["x"].to_pylist()) == [names.index(n) for n in some]
-        assert scan._found_lost() is None
+        assert sorted(got["x"].to_pylist()) == [NAMES.index(n) for n in some]
+        assert scan.readable() and scan._found_lost() is None
+
+
+def _arrow_s3(store):
+    options = store.options()
+    return {
+        "access_key": options["AWS_ACCESS_KEY_ID"],
+        "secret_key": options["AWS_SECRET_ACCESS_KEY"],
+        "region": options["AWS_REGION"],
+        "endpoint_override": options["AWS_ENDPOINT_URL"],
+    }
+
+
+@WINDOWS
+@pytest.mark.backend("duckdb")
+def test_a_rewritten_file_has_no_other_files_rows(tmp_path):
+    """`DeltaSink` copies a file without its deleted rows, and named by a pattern it
+    copied the rows of each file that matches."""
+    from sverify_duckdb.sink import rewrite
+
+    for x, name in enumerate([*NAMES, *DECOYS]):
+        pq.write_table(pa.table({"x": pa.array([x, 99], pa.int64())}), tmp_path / name)
+    gone = pa.table({"pos": pa.array([1], pa.int64())})
+    for x, name in enumerate(NAMES):
+        assert rewrite(str(tmp_path / name), gone, str(tmp_path / "new")) == 1
+        assert pq.read_table(tmp_path / "new")["x"].to_pylist() == [x]

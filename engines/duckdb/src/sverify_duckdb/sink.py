@@ -34,6 +34,7 @@ from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.scan import (
     ROW_NUMBER,
+    _exact,
     _q,
     attach_scan,
     duckdb_types,
@@ -143,7 +144,7 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
         name = f"__sverify_gone_{uuid.uuid4().hex}"
         db.register(name, gone)
         try:
-            source = f"read_parquet({lit(path)}"
+            source = f"read_parquet({lit(_exact(path))}"
             columns = db.execute(f"DESCRIBE SELECT * FROM {source})").fetchall()
             if any(c[0].lower() == ROW_NUMBER for c in columns):
                 # The file has a column of that name itself.

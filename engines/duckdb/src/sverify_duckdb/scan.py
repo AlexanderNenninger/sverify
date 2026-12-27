@@ -309,9 +309,12 @@ def read_scan(scan: Scan) -> pa.Table:
 
 
 def _exact(file: str) -> str:
-    """The pattern that matches only `file`. DuckDB takes a local path that exists as it
-    is, and reads `*` and `[` in an object's key as a pattern."""
-    return file if Scan.local_path(file) is not None else re.sub(r"[*[]", r"[\g<0>]", file)
+    """The pattern that matches only `file`: DuckDB reads `*`, `?` and `[` in a name as one.
+    A backslash escapes them in an object's key. A local path with a backslash is taken as
+    it is, and without one a character is escaped as a set of one."""
+    if Scan.local_path(file) is None:
+        return re.sub(r"[*?[\\]", r"\\\g<0>", file)
+    return file if "\\" in file else re.sub(r"[*?[]", r"[\g<0>]", file)
 
 
 def scan_sql(
