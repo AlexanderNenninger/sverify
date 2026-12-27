@@ -15,9 +15,10 @@ finds new ones.
 
 `SVERIFY_CHAOS_EXAMPLES` sets the budget (default 200; `poe test-chaos` runs
 2000): that many runs of the first test, and a quarter for each setting of the
-other. `SVERIFY_CHAOS_SEED` repeats a run. `--hypothesis-show-statistics` prints
-how many scripts stopped after each kind of event. CI runs the tests marked
-`in_ci`: a few fixed orders, and those of the issues that `_events` lists.
+other. `SVERIFY_CHAOS_SEED` repeats a run. A run ends by printing how many scripts
+failed as an open issue does, and how the refreshes after each kind of event ended.
+CI runs the tests marked `in_ci`: a few fixed orders, and those of the issues that
+`_events` lists.
 """
 
 from __future__ import annotations
@@ -26,13 +27,31 @@ import os
 import secrets
 import shutil
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 import pytest
-from hypothesis import HealthCheck, event, given, note, seed, settings
+from hypothesis import HealthCheck, given, note, seed, settings
 from hypothesis import strategies as st
 
-from _events import FIXED, OPEN, SAVED, SETTINGS, Timeline, events, known, play
+from _events import (
+    FIXED,
+    OPEN,
+    SAVED,
+    SETTINGS,
+    Change,
+    Known,
+    Maintain,
+    Meddle,
+    Refresh,
+    Restart,
+    Sample,
+    Timeline,
+    events,
+    known,
+    play,
+    result,
+)
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
 
@@ -109,6 +128,8 @@ def play_in(name: str, script) -> Timeline:
 def explore(scenario, name: str, max_examples: int, number: int) -> None:
     """Play random scripts, the same ones for the same `number`. One with the
     events of an open issue may fail."""
+    ends: Counter[str] = Counter()
+    scenario["ends"] = ends
 
     @seed(number)
     @settings(
@@ -127,10 +148,11 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
                     f"def test_it():\n    play_in({name!r}, {script!r})\n"
                 )
                 raise
-            event(f"known: #{issue}")
+            ends[f"script failed as #{issue} does"] += 1
         else:
-            for last, end in world.ends:
-                event(f"after {last}: {end}")
+            ends["script left every table right"] += 1
+            for (last, end), n in world.ends.items():
+                ends[f"refresh after {last}: {end}"] += n
 
     scripts()
 
@@ -154,17 +176,95 @@ def test_stored_tables_are_right_after_a_few_orders_of_events(scenario, name):
     explore(scenario, name, 8, 0)
 
 
-@pytest.mark.in_ci
-@pytest.mark.parametrize("issue", sorted(FIXED))
-def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
-    play_in(FIXED[issue].setting, FIXED[issue].script)
+def orders(issues: dict[int, Known]):
+    """The orders of events of each issue, as test cases."""
+    return pytest.mark.parametrize(
+        ("issue", "script"),
+        [
+            pytest.param(issue, list(script), id=f"{issue}-{i}" if i else str(issue))
+            for issue, k in sorted(issues.items())
+            for i, script in enumerate([k.script, *k.others])
+        ],
+    )
 
 
 @pytest.mark.in_ci
-@pytest.mark.parametrize("issue", sorted(OPEN))
-def test_the_events_of_an_open_issue_still_fail(issue):
+@orders(FIXED)
+def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
+    play_in(FIXED[issue].setting, script)
+
+
+@pytest.mark.in_ci
+@orders(OPEN)
+def test_the_events_of_an_open_issue_still_fail(issue, script):
     """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
-    script = list(OPEN[issue].script)
     with pytest.raises(Exception) as failed:  # noqa: B017, PT011
         play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("final", [True, False])
+def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(final):
+    """F464: it stops though the source has every row, and goes on without a final bucket."""
+    arrive = [Change("arrive", 3)] if final else []
+    world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
+    assert (("vacuum", "SinkKept") in world.ends) == final
+    assert world.has_final() == final
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
+    """One node's refresh reads the rows for all of the job's nodes: another
+    still gets them once the query drops them, but not after a restart."""
+    restart = [Restart()] if restarted else []
+    play_in("query", [Change("arrive", 5), Refresh(node="hourly"), *restart, Change("expire")])
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize(
+    "script",
+    [
+        # Job 0 stores `kept` without rows that only job 1 read before they expired.
+        [Change("arrive", 5), Refresh(1, "hourly"), Change("expire")],
+        # Job 0 writes `hourly`, so job 1 starts again from the records.
+        [
+            Change("arrive", 5),
+            Refresh(1, "hourly"),
+            Refresh(0, "hourly"),
+            Change("expire"),
+            Change("arrive", 2),
+        ],
+        # Another writer deletes the expired rows of `kept`.
+        [
+            Change("arrive", 3),
+            Maintain(between="compact"),
+            Change("expire"),
+            Meddle("kept"),
+            Meddle("kept"),
+        ],
+    ],
+    ids=["other-job", "started-again", "deleted"],
+)
+def test_expired_rows_of_a_query_that_no_table_has_stay_away(script):
+    play_in("query", script)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize(
+    ("where", "right"),
+    [("forgotten", True), ("read", False), ("stored", False), ("source", False)],
+)
+def test_only_a_row_that_a_job_may_have_forgotten_can_be_missing(monkeypatch, where, right):
+    """The model itself: a table without row 0 is right only if the query dropped
+    the row, no job stored it there, and another job wrote a table since it was read."""
+    old, new = Sample(0, 7), Sample(1, 14)
+    world = Timeline(Path(), "query", rows=[new], expired=[old])
+    world.read[1] = {"kept": {0: where == "read"}}
+    if where == "stored":
+        world.built_from["kept"] = {0: old}
+    if where == "source":
+        world.rows, world.expired = [old, new], []
+    monkeypatch.setattr(world, "stored", lambda node: result(node, [new]))
+    assert world.settle("kept", 1, None, True) == right

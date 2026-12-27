@@ -259,7 +259,9 @@ CODES: dict[str, str] = {
     ),
     "engine_missing": (
         "The engine the call needs is an extra that is not installed (`EngineMissingError`). "
-        "Install the extra the message names."
+        "Install the extra the message names. Or the engine's package is installed and the "
+        "checker in use has no profile of it: install the package with its checker or manifest, "
+        "or set SVERIFY_CHECKER to a checker that has the profile."
     ),
     "engine_version": (
         "The engine's version is outside the minors its profile's facts were probed at "

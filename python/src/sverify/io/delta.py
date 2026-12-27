@@ -849,9 +849,12 @@ class DeltaSource(_TableSource):
         where = f"{where_key}@v{dt.version()}"
         return Stored.of(where, where_key, c, _read(dt))
 
-    def _recorded_rows(self) -> pa.Table | None:
+    def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         last = _last_commit(self.table())
-        return None if last.record is None else self.snapshot(last.walked[-1]["version"]).table
+        if last.record is None:
+            return None
+        version = last.walked[-1]["version"]
+        return version, self.snapshot(version).table
 
     def _last_change(self) -> str:
         dt = self.table()

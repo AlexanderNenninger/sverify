@@ -34,9 +34,19 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _stops, _store
+from sverify import (
+    _checker,
+    _context,
+    _decimals,
+    _engines,
+    _hooks,
+    _proof_env,
+    _reply,
+    _stops,
+    _store,
+)
 from sverify import observation as _observation
-from sverify._checker import decode_double, run_checker
+from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
@@ -1561,7 +1571,7 @@ class Report:
 
         reads = "the plan reads CURRENT_TIMESTAMP or CURRENT_DATE"
         plugin = plugins().get(d.name)
-        if plugin is None or plugin.profile is None or not plugin.profile.context_fact:
+        if plugin is None or not _checker.engine_entry(plugin).context_fact:
             raise ValueError(
                 f"{reads}, and {d.name} has no engine fact that gives them one value per "
                 "statement, so its own functions would not be the one-row input the plan was "
@@ -2532,6 +2542,7 @@ class Report:
         # `target` runs plans, a session of the caller's included; `run_engine` is its
         # engine's own name, which every lookup takes (#6016).
         run_engine = routes.engine_name(target)
+        need_profile(run_engine)
         chosen = None
         if unverified and not routes.verified(self):
             routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
@@ -3343,6 +3354,8 @@ class Report:
             `why`. A plan that is not proved is refused, with `why` saying so.
 
         Raises:
+            EngineMissingError: The checker in use has no profile of the
+                engine, though its package names one: a run raises too.
             EngineVersionError: The engine's version is outside its
                 profile's range (D70).
             EngineSettingsError: A setting the engine's profile depends on
@@ -3352,6 +3365,7 @@ class Report:
         from sverify import routes as _routes
 
         engine = _engines.default() if engine is None else engine
+        need_profile(_routes.engine_name(engine))
         return _routes.choose(self, engine, route, reproducible=reproducible)
 
     def _all_hints(self) -> list[str]:

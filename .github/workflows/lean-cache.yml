@@ -23,6 +23,7 @@ on:
       - lean-toolchain
       - python/scripts/lean/packages.py
       - .github/actions/setup-lean/**
+      - .github/actions/snowflake-checker/**
       - .github/workflows/lean-cache.yml
   workflow_dispatch:
 
@@ -51,3 +52,16 @@ jobs:
             echo "::endgroup::"
           done
           lake -R -Kcheck_generated=true build
+
+  # Snowflake's checker, which `test (snowflake)` of ci.yml restores and otherwise
+  # builds: the action saves it. In a job of its own, since it builds the root's
+  # generated modules unchecked, which must not go into the cache above.
+  snowflake-checker:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/snowflake-checker

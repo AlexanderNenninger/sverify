@@ -495,6 +495,9 @@ class Measure:
                 .then(hi)
                 .otherwise(raw)
             )
+        # A plain `get`, `first` or `last` below, and in `neighbours`: a group's list holds
+        # one element per row, and Polars raises before a chunk of them holds the 2³² that
+        # `lowering.list_element` is for (polars-list-index).
         if self.fn == "qdisc":
             # `quantile` reads the values as doubles (polars-quantile): the
             # index is taken in integers, the sort puts NaN last (polars-nan-order).

@@ -239,11 +239,11 @@ class Dialect:
     """The engine's own function for each context column, at its native type,
     as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP",
     "timestamp[us, tz=UTC]"), ...}`): `Report.to_sql` binds the context to
-    them (ruling 395). Set only where the engine fact `Profile.context_fact`
+    them (ruling 395). Set only where the engine fact `_checker.EngineEntry.context_fact`
     names says the value is never NULL as well, as the context's knowledge
     does (ruling 391, M5). Empty: `to_sql` refuses a plan that reads the
     context for this dialect, as an out-of-tree dialect does until it brings
-    its own evidence. `Profile.context_fact` alone gates the run, which binds
+    its own evidence. That fact alone gates the run, which binds
     a literal."""
 
     not_yet: ClassVar[str] = OPEN_COVERAGE

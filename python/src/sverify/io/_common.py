@@ -904,7 +904,8 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         late = view.lateness_on
         if late is None or not any(s.keeps_retired for s in view._sinks):
             return None
-        return {"column": late, "final_through": None, "expired": 0}
+        # None after a record that couldn't say whether some were dropped and expired.
+        return {"column": late, "final_through": None, "expired": view.expired_rows}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff. A filter over the groups may have
@@ -1234,9 +1235,9 @@ class _TableSource(Pipeable, ABC):
     def snapshot(self, version: int | None = None) -> Snapshot: ...
 
     @abstractmethod
-    def _recorded_rows(self) -> pa.Table | None:
-        """The table as sverify's last commit left it, in the columns it
-        wrote; None without one."""
+    def _recorded_rows(self) -> tuple[int, pa.Table] | None:
+        """The version of sverify's last commit, and the table as it left it, in
+        the columns it wrote; None without one."""
 
     @abstractmethod
     def _last_change(self) -> str:

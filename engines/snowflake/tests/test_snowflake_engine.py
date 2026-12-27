@@ -22,7 +22,6 @@ import pytest
 def test_the_package_registers_snowflake() -> None:
     import sverify_snowflake
     from sverify.engines import plugins
-    from sverify.engines.plan import RANGE_GUARD
     from sverify_snowflake.dialect import SNOWFLAKE
 
     plugin = plugins()["snowflake"]
@@ -30,7 +29,6 @@ def test_the_package_registers_snowflake() -> None:
     assert plugin.profile is not None and plugin.runner is sverify_snowflake.RUNNER
     assert plugin.store is None  # it keeps no pipeline state
     assert plugin.dialect is not None and plugin.dialect() is SNOWFLAKE
-    assert plugin.guards == (RANGE_GUARD,)
     assert plugin.runner.fired_check is not None
 
 
