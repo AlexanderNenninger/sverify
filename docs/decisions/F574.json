@@ -1,0 +1,13 @@
+{
+  "id": "F574",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#5996: on Polars every division of doubles whose divisor may be one value is written with a divisor of the dividend's length, `x / (y * (1.0 - x.is_null().cast(Float64)))`, which divides exactly. Checks of the divisor read it as the plan has it. The bounds, the subnormal divisor's precondition and the refusal of `%` and `//` by a constant stay, and lifting them is a pull request of its own. A sink stored before is computed again once: the entry `#5996` says yes for any plan that divides doubles.",
+  "issues": [
+    5996
+  ],
+  "source": "fable-ruling-574-5996-polars-divides-by-a-scalar-exactly-through-a-full-length-divisor.md",
+  "note": "Asked by the Lean lane. It is the follow-up that F441 named, applies F432 and F544, and applies ruling 573 (P2, Q1). Two other fixes were declined: a check against a bound below the largest double stops right plans, and a refusal unless the quotient is proved finite refuses most divisions by a constant. Amendment A asked for the entry to read the engine from the record. Amendment B withdrew that: the record names only the last engine, and a sink that Polars stored and DuckDB continued holds the reciprocal's quotients. DuckDB's and Spark's sinks with such a plan are computed again once too, a price accepted. No theorem changes. No D-number."
+}

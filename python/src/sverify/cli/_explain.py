@@ -114,7 +114,9 @@ CODES: dict[str, str] = {
     ),
     "transfer": (
         'Under `semantics="substrait"`, the proof holds for the portable semantics but Substrait '
-        "allows more at some option; the report names the options."
+        "allows more at some option; the report names the options. Under an engine's own semantics "
+        '(`semantics="duckdb"`), the engine orders values, such as lists with a NULL inside, '
+        'otherwise than the plan: verify with `semantics="portable"`.'
     ),
     "floats": (
         "No engine's doubles meet the lenses' tolerance. Widen the tolerance in "
@@ -255,7 +257,7 @@ CODES: dict[str, str] = {
         "(`CheckerVersionError`). Reinstall sverify, or rebuild the checker."
     ),
     "engine_missing": (
-        "An engine the call names is an extra that is not installed (`EngineMissingError`). "
+        "The engine the call needs is an extra that is not installed (`EngineMissingError`). "
         "Install the extra the message names."
     ),
     "engine_version": (

@@ -650,7 +650,7 @@ def _two_jobs(script: list[Event]) -> bool:
     return any(
         x.job == 1 or (x.fault is not None and x.fault.does == "other_job")
         if isinstance(x, Refresh)
-        else isinstance(x, Maintain) and (x.job == 1 or x.between is not None)
+        else isinstance(x, Maintain) and x.between is not None
         for x in script
     )
 
@@ -665,6 +665,15 @@ OPEN = {
             isinstance(e, DeltaError | Violation)
             and Change("create_again") in script
             and _two_jobs(script)
+        ),
+        # The other job refreshes while this one maintains the table.
+        others=(
+            (
+                Change("create_again"),
+                Maintain(between="compact"),
+                Change("arrive", 3),
+                Refresh(0, "kept"),
+            ),
         ),
     ),
     5759: Known(
@@ -699,15 +708,6 @@ OPEN = {
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
     ),
-    5864: Known(
-        "delta",
-        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
-        lambda script, e: (
-            isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
-        ),
-        # The other job refreshes while this one maintains the table.
-        others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
-    ),
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh()),
@@ -717,6 +717,12 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    5864: Known(
+        "delta",
+        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
+        # The other job refreshes while this one maintains the table.
+        others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
+    ),
     6050: Known(
         "iceberg",
         (Change("create_again"), Change("add_column"), Refresh()),
