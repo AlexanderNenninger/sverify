@@ -30,7 +30,12 @@ theorem Engine.snowflake_lowers [Boxes.Ambient] :
 /-- Snowflake's entry for the checker. Its table says more than `Rel.AllowedI`
 reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
 join keys, where it allows both one zero, as Snowflake's groups and joins have it,
-and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`). -/
+and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`).
+
+The table's row at `agg.seq` holds only for the plans the package admits. `string_agg` over no
+values is an empty string on Snowflake and NULL in the reference, and it reads no option that
+says so. The package's `Profile.refuse_plan` refuses such a plan before the checker is asked
+(ruling 626), and this checker, asked directly, does not. -/
 def snowflake : EngineEntry :=
   { (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
       Profile.snowflake.rows with
