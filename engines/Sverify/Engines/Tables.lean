@@ -385,10 +385,11 @@ structure EngineProfile where
   is the portable route's and cites the portable verdict. No default: each engine states it. -/
   ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
-  `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
+  `exp`, `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos`, `atan`, `pow` and `atan2`, S + R in ulps, at least 0, the engine's distance from the exact value
   (from its source) plus the reference's (ruling 132). The plan's bound adds
-  twice this per call, tested and never proved. Without `sameLibm`, `logb`, `pow` and `atan2` may
+  twice this per call, tested and never proved; `exp`'s is proved, by `rule_exp`, and only up to 2.
+  Without `sameLibm`, `logb`, `pow` and `atan2` may
   be left out, and a plan that calls one then has no bound (`elemBounded`). -/
   elemUlps : List (String × Rat) := []
   /-- What reruns give at options without an observation row (ruling 291). -/

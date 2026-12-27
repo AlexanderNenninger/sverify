@@ -234,7 +234,7 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   (`rule_threshold`): a filter, `CASE` or key on it keeps the same rows;
 * `exp a`, `a ≤ ha`: `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + t)`
   (`rule_exp`): the platform's `libm` on both sides, trusted to one ulp
-  (`NativeLink.exp`);
+  (`NativeLink.exp`), or the engine's own `exp`, which its `elemUlps` states as close;
 * `+ - * /` and `sqrt` are correctly rounded on both engines, as are
   integer-to-double conversions (the characterization's round 5), so an
   operation on exact inputs is exact there, Polars's literal division aside;
@@ -260,9 +260,16 @@ def fits (x : Rat) : Bool := x ≤ 1.0e308
 `TreeSum` and Kahan's sum (`StdModel.Summed`). -/
 def provedOrders : List String := ["SEQUENTIAL", "ANY", "PAIRWISE", "SCALED_CONSTANT", "COMPENSATED"]
 
+/-- Is every behaviour `e` allows at `option` one of `known`, those a theorem covers? Not where its
+table states none: a missing fact gives no bound (ruling 409, #6327). -/
+def _root_.Substrait.EngineProfile.allowsOnly (e : EngineProfile) (group option : String)
+    (known : List String) : Bool :=
+  let stated := e.table.allows group option []
+  !stated.isEmpty && stated.all known.contains
+
 /-- Does every engine of `es` sum doubles in one of the proved orders? -/
 def ordersProved (es : List EngineProfile) : Bool :=
-  es.all fun e => (e.table.allows "agg.fsum" "sum_order" []).all (provedOrders.contains ·)
+  es.all (·.allowsOnly "agg.fsum" "sum_order" provedOrders)
 
 /-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`, `core_var_spark`,
 `core_cov_spark`, `core_corr_spark`, `core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
@@ -286,11 +293,10 @@ only tested, is not among them: its statistics' columns are tested
 (`Report.epsilon[col].proved_on`). -/
 def statsProvedOn (group : String) (es : List EngineProfile) : List String :=
   es.filterMap fun e =>
-    let algos := e.table.allows group "stat_algo" []
     let proved := match e.obs.row? group "stat_algo" with
       | some r => match r.evidence with | .proved _ _ => true | _ => false
       | none => false
-    if algos.all (provedStatAlgos.contains ·) && proved then some e.name else none
+    if e.allowsOnly group "stat_algo" provedStatAlgos && proved then some e.name else none
 
 /-- The constants of the loosest `stat_algo` the engines `es` allow for
 `group`: Schubert and Gertz's where one allows `SCHUBERT_GERTZ`, else Chan's. -/
@@ -363,11 +369,10 @@ def resultMag (env : List AVal) (e : Expr) : Option Rat :=
     | .un (.fmath .acos) _ => some 3.1415926535897936
     | _ => none
 
-/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` and `exp` have none:
-`sqrt` is correctly rounded everywhere, and `exp` has its own rule in `exprEps` (`rule_exp`, one
-ulp on each side, which Java's specification gives `exp` too), so neither reaches `opExtra`. -/
+/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` has none: it is
+correctly rounded everywhere. -/
 def elemKey : Expr → Option String
-  | .un (.fmath .sqrt) _ | .un (.fmath .exp) _ => none
+  | .un (.fmath .sqrt) _ => none
   | .un (.fmath f) _ => some f.name
   | .bin .flogb _ _ => some "logb"
   | .bin .fpow _ _ => some "pow"
@@ -549,8 +554,10 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     return (ea + 2, pa)
-  | .un (.fmath .exp) a, held => do
-    -- `rule_exp`: the platform's `libm` on both sides, one ulp each.
+  | e@(.un (.fmath .exp) a), held => do
+    -- `rule_exp`: one ulp on each side, which the engine must state: the reference's `libm`, or a
+    -- bound S + R of at most 2 ulps (`opExtra` gives twice it).
+    guard ((← opExtra es engine e) ≤ 4)
     let (ea, pa) ← exprEps es engine env cols a held
     let ha ← hiOf env a
     let u := unitRound
@@ -662,8 +669,7 @@ def windowSumAlgos : List String := ["RECOMPUTE", "TREE", "RUNNING_ADD"]
 
 /-- Does every engine sum a window's frame by one of `windowSumAlgos`? -/
 def windowSumsBounded (es : List EngineProfile) : Bool :=
-  es.all fun e =>
-    (e.table.allows "win.agg" "window_sum_algo" []).all (windowSumAlgos.contains ·)
+  es.all (·.allowsOnly "win.agg" "window_sum_algo" windowSumAlgos)
 
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
@@ -871,21 +877,16 @@ def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED
 
 /-- Are the engine's double sums trees of additions (`signKept`)? Not where its table names no
 order: a missing fact gives no bound (ruling 409). -/
-def treeSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (signKept.contains ·)
+def treeSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" signKept
 
-#guard builtinEngines.all treeSums &&
-  !(builtinEngines.map fun e => { e with table := { e.table with choices := [] } }).any treeSums
+#guard builtinEngines.all treeSums
 
 /-- The `sum_order` behaviours that `FloatBounds.StdModel.FitSum` has: a tree of additions, with a
 constant run as one product. `EXACT`, a sum rounded once, and Kahan's sum are not among them. -/
 def sizedOrders : List String := ["ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
 
 /-- Do the engine's double sums have a size (`sizeBound`)? Not where its table names no order. -/
-def sizedSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (sizedOrders.contains ·)
+def sizedSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" sizedOrders
 
 #guard builtinEngines.all sizedSums && sizedOrders.all signKept.contains
 
@@ -2336,6 +2337,18 @@ inductive WinSrc where
 -- DuckDB, Polars and Spark each sum a window's own values (duckdb-window-sum-order,
 -- polars-window-agg, spark-window-agg).
 #guard windowSumsBounded builtinEngines
+-- An engine that states nothing at these options has no bound that rests on them (#6327).
+#guard letI := Boxes.Ambient.none
+  builtinEngines.all fun e =>
+  let silent := { e with table := { e.table with choices := [] }, sameLibm := [], elemUlps := [] }
+  let env := [(Expr.lit (.float (FloatCode.ofInt 1))).absD [] []]
+  let exp (e : EngineProfile) : Option Bool :=
+    (exprEps [e] e.name env [some (0, true)] (.un (.fmath .exp) (.field 0))).map (·.2)
+  !ordersProved [silent] && !windowSumsBounded [silent] && !treeSums silent && !sizedSums silent &&
+    ["agg.var", "agg.stat"].all (fun g => (statsProvedOn g [silent]).isEmpty) &&
+    exp e == some true && exp silent == none &&
+    -- `rule_exp` allows one ulp on each side, so an engine further off has no bound.
+    exp { silent with elemUlps := [("exp", 3.5)] } == none
 
 /-- Why a window statistic of doubles, or a value computed from a window
 aggregate of doubles, has no bound, and what lifts it. -/

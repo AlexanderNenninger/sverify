@@ -267,7 +267,7 @@ def snowflakeFunctions : EngineFunctions :=
 /-- The rows as the checker would report them, before the entry: their
 well-formedness, consistency with the table, and `evidenced`. Snowflake's doubles
 are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
-in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruling 409). -/
+in ulps (ruling 132); `sqrt` is correctly rounded (`elemBounded`, ruling 409). -/
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
     reruns := Profile.snowflake.reruns,
@@ -281,9 +281,9 @@ def Profile.snowflake.rows : EngineProfile :=
       ("canon_key", .expression),
       ("null_order", .argument), ("sort on the keys", .sort)],
     sameLibm := [],
-    elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),
-      ("sin", 0.504 + 1.0), ("cos", 0.504 + 1.0), ("tan", 0.504 + 3.0), ("asin", 0.504 + 1.0),
-      ("acos", 0.5 + 1.0), ("atan", 0.504 + 1.0)] }
+    elemUlps := [("exp", 1.0 + 1.0), ("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0),
+      ("log2", 1.32 + 2.0), ("sin", 0.504 + 1.0), ("cos", 0.504 + 1.0), ("tan", 0.504 + 3.0),
+      ("asin", 0.504 + 1.0), ("acos", 0.5 + 1.0), ("atan", 0.504 + 1.0)] }
 
 theorem Profile.snowflake_rows : Profile.snowflake.rows.rowsWf ∧ Profile.snowflake.rows.consistent ∧
     Profile.snowflake.rows.evidenced ∧ Profile.snowflake.rows.tracked := by
