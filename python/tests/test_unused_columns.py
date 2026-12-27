@@ -193,3 +193,21 @@ def test_a_column_sql_reads_without_its_name_is_not_dropped(query, dtype):
     }
     with pytest.raises(Unsupported, match="column 'u' of 'z'"):
         sv.verify(query, tables=tables)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT p.k FROM p WHERE EXISTS (SELECT 1 FROM z WHERE U IS NULL)",
+        "SELECT p.k FROM p WHERE p.k IN (SELECT z.k FROM z WHERE U IS NOT NULL)",
+    ],
+)
+def test_a_name_in_another_case_keeps_its_column(query):
+    """DuckDB reads `U` as `z.u`: with that column dropped, sverify read the
+    `u` of `p`, the query around it (#6382)."""
+    tables = {
+        "z": {"k": "INTEGER", "u": "UUID", "a": "INTEGER"},
+        "p": {"k": "INTEGER", "u": "INTEGER"},
+    }
+    with pytest.raises(Unsupported, match="column 'u' of 'z'"):
+        sv.verify(query, tables=tables)
