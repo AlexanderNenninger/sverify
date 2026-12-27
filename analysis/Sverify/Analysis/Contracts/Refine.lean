@@ -175,6 +175,10 @@ def refineNum (env : List AVal) (i : Nat) (w : Value) (f : Int → Bound → Bou
 /-- A non-NULL list of `a`'s, its elements in `e` and its length in `card` (#925). -/
 def AVal.listIn (a : AVal) (e : Option AVal) (card : Bound) : AVal := { list := a.list, elems := e, card }
 
+/-- `b` for a length whose capped value (`Text.listCapped`) is at most `k`: at the cap a longer
+list has the same value. -/
+def Bound.atMostLen (b : Bound) (k : Int) : Bound := if k < Text.listCap then b.atMost k else b
+
 /-- A column whose `cardinality` is compared with the integer `w`: a non-NULL
 list, its length narrowed by `f` of `w` (#925). -/
 def refineCard (env : List AVal) (i : Nat) (w : Value) (f : Int → Bound → Bound) : List AVal :=
@@ -232,12 +236,12 @@ def Expr.refineL (env : List AVal) : Expr → List AVal
   -- `NOT (p OR q)`: neither is TRUE, so `x NOT IN ('a', 'b')` leaves the others.
   | .un .not (.bin .or p q) => (Expr.un .not q).refineL ((Expr.un .not p).refineL env)
   -- A list's length compared with an integer (#925).
-  | .bin .lt (.un .cardinality (.field i)) (.lit w) => refineCard env i w fun c => (·.atMost (c - 1))
+  | .bin .lt (.un .cardinality (.field i)) (.lit w) => refineCard env i w fun c => (·.atMostLen (c - 1))
   | .bin .lt (.lit w) (.un .cardinality (.field i)) => refineCard env i w fun c => (·.atLeast (c + 1))
   | .un .not (.bin .lt (.un .cardinality (.field i)) (.lit w)) =>
       refineCard env i w fun c => (·.atLeast c)
   | .un .not (.bin .lt (.lit w) (.un .cardinality (.field i))) =>
-      refineCard env i w fun c => (·.atMost c)
+      refineCard env i w fun c => (·.atMostLen c)
   -- `all_match(l, x -> b)` is TRUE: `l` is a list whose every element makes
   -- `b` TRUE, so what `b` says of its parameter holds of the elements (#925).
   | .hof .allMatch (.field i) b =>
@@ -528,8 +532,19 @@ theorem not_or3_true {v w : Value} (h : (UnFn.apply .not (or3 v w)).isTrue = tru
   simp [UnFn.apply, Value.isTrue]
 
 theorem card_of_int {v : Value} {x : Int} (h : UnFn.apply .cardinality v = NumKind.int.val x) :
-    ∃ vs, v = .list vs ∧ x = vs.length := by
+    ∃ vs, v = .list vs ∧ x = Text.listCapped vs.length := by
   cases v <;> simp_all [UnFn.apply, NumKind.val]
+
+omit [Boxes.Ambient] in
+theorem Bound.mem_atMostLen {b : Bound} {n k : Int} (h : b.Mem n) (hk : Text.listCapped n ≤ k) :
+    (b.atMostLen k).Mem n := by
+  unfold Bound.atMostLen
+  split
+  · exact Bound.mem_atMost h (by unfold Text.listCapped at hk; omega)
+  · exact h
+
+omit [Boxes.Ambient] in
+theorem listCapped_le (n : Int) : Text.listCapped n ≤ n := Int.min_le_left _ _
 
 omit [Boxes.Ambient] in
 theorem refineCard_sound {env : List AVal} {row : Row} {i : Nat} {w : Value}
@@ -768,27 +783,27 @@ theorem Expr.refineL_sound (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvMe
     subst hw
     obtain ⟨x, hx, hk⟩ := lt_num_right (k := .int) (by simpa [eval, List.getD_eq_getElem?_getD, NumKind.val] using ht)
     obtain ⟨vs, hv, rfl⟩ := card_of_int hx
-    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atMost hb (by simp only [NumKind.norm_int] at *; omega)⟩
+    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atMostLen hb (by simp only [NumKind.norm_int] at *; omega)⟩
   case case21 env w i =>
     refine refineCard_sound h fun c hw => ?_
     subst hw
     obtain ⟨x, hx, hk⟩ := lt_num_left (k := .int) (by simpa [eval, List.getD_eq_getElem?_getD, NumKind.val] using ht)
     obtain ⟨vs, hv, rfl⟩ := card_of_int hx
-    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atLeast hb (by simp only [NumKind.norm_int] at *; omega)⟩
+    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atLeast hb (by have := listCapped_le vs.length; simp only [NumKind.norm_int] at *; omega)⟩
   case case22 env i w =>
     refine refineCard_sound h fun c hw => ?_
     subst hw
     obtain ⟨x, hx, hk⟩ :=
       not_lt_num_right (k := .int) (by simpa [eval, List.getD_eq_getElem?_getD, NumKind.val] using ht)
     obtain ⟨vs, hv, rfl⟩ := card_of_int hx
-    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atLeast hb hk⟩
+    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atLeast hb (Int.le_trans hk (listCapped_le _))⟩
   case case23 env w i =>
     refine refineCard_sound h fun c hw => ?_
     subst hw
     obtain ⟨x, hx, hk⟩ :=
       not_lt_num_left (k := .int) (by simpa [eval, List.getD_eq_getElem?_getD, NumKind.val] using ht)
     obtain ⟨vs, hv, rfl⟩ := card_of_int hx
-    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atMost hb hk⟩
+    exact ⟨vs, by simpa [List.getD_eq_getElem?_getD] using hv, fun b hb => Bound.mem_atMostLen hb hk⟩
   case case24 env i b a ih =>
     obtain ⟨vs, hv, hall⟩ := allMatch_true (by simpa [eval, List.getD_eq_getElem?_getD] using ht)
     rw [← List.getD_eq_getElem?_getD] at hv
