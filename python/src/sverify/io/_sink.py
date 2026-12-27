@@ -867,7 +867,9 @@ class Sink:
         if kept is None:
             return
         table, before = view.con._arrow[view.name], kept.table
-        at = view, view.serial, self._synced
+        # The sink's record of this state, None where this process doesn't know that it is one.
+        base = self._base if self._written == view.serial else None
+        at = view, view.serial, None if base is None else _state_key(base)
         ours = kept.at is not None and kept.at[0] is view
         if (
             self.keeps_retired
@@ -875,7 +877,7 @@ class Sink:
             and not replaced
             and (view.retired_through is not None or view.expired_rows != 0)
         ):
-            if kept.at is not None and kept.at[2] == self._synced is not None:
+            if kept.at is not None and kept.at[2] == at[2] is not None:
                 # The readers have this state, from the view before this one.
                 kept.at, kept.other = at, None
             else:
@@ -1331,7 +1333,7 @@ class _Kept:
         self.version = 0
         self.at: tuple[IncrementalView, int, tuple | None] | None = None
         """The view whose state it holds, that state's serial, and the sink's
-        record of it (`Sink._synced`)."""
+        record of it (`_state_key`), None where that isn't known."""
         self.table: pa.Table | None = None
         self.log: ChangeLog[_Write] = ChangeLog(KEEP)
         self.other: str | None = None
