@@ -117,13 +117,14 @@ def census() -> dict[str, dict[str, Any]]:
     return {c.id: census_case(c, schemas) for c in load_cases()}
 
 
-#: A tested route's main cause, the first of its causes in this order.
+#: A tested route's main cause, the first of its causes in this order, with the issue that lifts it.
 TESTED = [
-    ("no recorded fact says", "tested: the profile states nothing for an option"),
-    ("a row of the engine's profile", "tested: a row without facts"),
-    ("a column's error bound", "tested: an error bound without a theorem"),
-    ("a guarantee reads", "tested: a guarantee by a step without a theorem (#1045)"),
-    ("a function with a domain", "tested: a domain by a step without a theorem"),
+    ("sverify has no profile", "tested: no profile of the engine here (Snowflake, #3854)"),
+    ("no recorded fact says", "tested: the profile states nothing for an option (#6362)"),
+    ("a row of the engine's profile", "tested: a row without facts (#2544)"),
+    ("a column's error bound", "tested: an error bound without a theorem (#929)"),
+    ("a guarantee reads", "tested: a guarantee by a step without a theorem (#929)"),
+    ("a function with a domain", "tested: a domain by a step without a theorem (#929)"),
 ]
 
 #: A refusal's class, by a phrase of its reason, the first that matches.
@@ -217,8 +218,7 @@ def by_pattern(results: dict[str, dict[str, Any]]) -> str:
 
 
 #: What names an exit in a refusal: an issue, an argument to pass, a rewrite
-#: or a precondition to state. A tested cause names one by an issue (the
-#: tracking issue of its row) or `sv.max_rows`.
+#: or a precondition to state. A tested cause has its issue in `TESTED`.
 EXIT = re.compile(r"#\d+|unverified=|\bsv\.\w+|engine='|state a precondition")
 
 
@@ -231,7 +231,7 @@ def unnamed(results: dict[str, dict[str, Any]]) -> list[tuple[str, str, str]]:
             if r["outcome"] == "refused" and not EXIT.search(r["reason"]):
                 out.append((cid, engine, r["reason"]))
             for cause in r.get("causes", []):
-                if not EXIT.search(cause):
+                if not any(key in cause and EXIT.search(name) for key, name in TESTED):
                     out.append((cid, engine, cause))
     return out
 
