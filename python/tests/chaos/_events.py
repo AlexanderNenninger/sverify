@@ -217,6 +217,9 @@ class Timeline:
     """The rows that the source dropped once they were final."""
     built_from: dict[str, dict[int, Sample]] = field(default_factory=dict)
     """The rows each stored table reflects, by `k`."""
+    seen: dict[str, Counter | None] = field(default_factory=dict)
+    """The rows of each stored table when it was last read: after each event that
+    may change it."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
     unread: set[str] = field(default_factory=set)
@@ -465,12 +468,11 @@ class Timeline:
         read = self.built_from.get("hourly", {}).values()
         return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
 
-    def settle(
-        self, node: str, job: int, before: Counter | None, wrote: bool, done: bool = True
-    ) -> bool:
+    def settle(self, node: str, job: int, wrote: bool, done: bool = True) -> bool:
         """Whether `node`'s table is right after `job` ran, and what it reflects
         then. Its quarantine is written first, so it's right too if the refresh is `done`."""
-        now = self.stored(node)
+        before, now = self.seen.get(node), self.stored(node)
+        self.seen[node] = now
         wrote = wrote or now != before
         right = [self.due(node, job), self.due(node, job, forgot=True)]
         # Another writer deleted each stored row that can't be computed again, so
@@ -515,6 +517,7 @@ class Timeline:
         else:
             self.catalog().load_table(f"db.{node}").delete(where)
         self.touched.add(node)
+        self.seen[node] = self.stored(node)
 
     def play(self, script: list[Event]) -> None:
         play(self, script)
@@ -674,7 +677,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     refresh succeeded."""
     nodes = world.job(event.job)
     asked = [event.node] if event.node else list(NODES)
-    before = {n: world.stored(n) for n in NODES}
+    before = world.seen.copy()
     modes: dict[str, str] = {}
     failed: BaseException | None = None
     fired = None
@@ -708,19 +711,19 @@ def refresh(world: Timeline, event: Refresh) -> bool:
             continue  # nobody has written it since the other writer did
         want = world.want(n, event.job)
         wrote = modes.get(n, "skipped") != "skipped"
-        if world.settle(n, event.job, before[n], wrote, done=failed is None):
+        if world.settle(n, event.job, wrote, done=failed is None):
             if wrote:
                 world.unread.discard(n)
             if n == "hourly" and failed is None:
                 count(world)
-        elif failed is None or (world.stored(n) or Counter()) != (before[n] or Counter()):
+        elif failed is None or (world.seen[n] or Counter()) != (before.get(n) or Counter()):
             how = "succeeded" if failed is None else f"raised {failed!r}"
             raise wrong(world, n, want, f"{event}, which {how}")
     return failed is None
 
 
 def wrong(world: Timeline, node: str, want: Counter, after: str) -> Violation:
-    now = world.stored(node) or Counter()
+    now = world.seen[node] or Counter()
     aside = f"\n  quarantined: {dict(world.aside() or {})}" if node == "kept" else ""
     return Violation(
         bag_outcome(now, want) if now != want else "wrong-quarantine",
@@ -746,12 +749,12 @@ def count(world: Timeline) -> None:
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
     """The other job refreshes the same nodes, within a step of `job`."""
     for n in asked:
-        before = world.stored(n)
+        world.seen[n] = world.stored(n)  # `job` may have written it already
         with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
             done = world.job(1 - job)[n].refresh(engine=world.engine)
             wrote = any(w.mode != "skipped" for w in done.writes)
             want = world.want(n, 1 - job)
-            if not world.settle(n, 1 - job, before, wrote) and wrote:
+            if not world.settle(n, 1 - job, wrote) and wrote:
                 world.wrong.append(wrong(world, n, want, f"job {1 - job} within a step of {job}"))
 
 
@@ -790,7 +793,7 @@ def may_stop(
 
 def maintain(world: Timeline, event: Maintain) -> None:
     for n, node in world.job(event.job).items():
-        before = world.stored(n)
+        before = world.seen.get(n)
         with Faults() as faults:
             if event.between:
                 faults.arm(
@@ -806,8 +809,7 @@ def maintain(world: Timeline, event: Maintain) -> None:
                     raise
         if world.wrong:
             raise world.wrong[0]
-        now = world.stored(n)
-        if not world.settle(n, event.job, before, False) and now != before:
+        if not world.settle(n, event.job, False) and (now := world.seen[n]) != before:
             raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
 
 
@@ -907,6 +909,17 @@ FIXED = {
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
         # The other job refreshes while this one maintains the table.
         others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
+    ),
+    5865: Known(
+        "own",
+        (
+            Change("arrive", 6),
+            Refresh(),
+            Change("expire"),
+            Refresh(),
+            Restart(),
+            Change("arrive", 1),
+        ),
     ),
     # A filter that had ruled a file out, before its columns changed names.
     5732: Known(

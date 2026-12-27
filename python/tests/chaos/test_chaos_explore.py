@@ -269,4 +269,4 @@ def test_only_a_row_that_a_job_may_have_forgotten_can_be_missing(monkeypatch, wh
     if where == "source":
         world.rows, world.expired = [old, new], []
     monkeypatch.setattr(world, "stored", lambda node: result(node, [new]))
-    assert world.settle("kept", 1, None, True) == right
+    assert world.settle("kept", 1, True) == right
