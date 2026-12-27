@@ -139,7 +139,7 @@ from. The next process replaces the table:
 write_deltalake(lake / "big", pa.table({"id": [99], "doubled": [0]}), mode="append")
 write_deltalake(lake / "orders", pa.table({"id": [4], "amount": [60]}), mode="append")
 print(process().refresh().summary())
-# big: computed, requires checked on data (2 proved from metadata), overwrite v5: +3 −0, the sink overwrote its table
+# big: computed: another writer changed the table, requires checked on data (2 proved from metadata), overwrite v5: +3 −0, the sink overwrote its table
 print(rows())
 # [{'id': 1, 'doubled': 60}, {'id': 3, 'doubled': 100}, {'id': 4, 'doubled': 120}]
 ```

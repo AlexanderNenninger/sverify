@@ -413,7 +413,8 @@ def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> 
     """Refuse to replace the rows of `sink`, which keeps retired rows and can't
     be read back, where its `record` says that rows of its final buckets had
     left the sources at the last commit, or can't say: the sink has the only
-    copy of those buckets (ruling 573, amendment A). Where none had, `view` had
+    copy of those buckets (ruling 573, amendment A). A sink that can be read back
+    is compared before, by `nodes._may_replace`. Where none had, `view` had
     them all then, and a warning says what may be missing since."""
     kept = record.retention
     if kept is None and not may_have_dropped(view, sink):
@@ -437,8 +438,8 @@ def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> 
     raise SinkKept(
         f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
         "that the sources had expired. The job would replace those buckets with what is left, as "
-        f"{UNCOMPARED}. Nothing was written. Write the node to a new sink and keep this one as "
-        f"the record. To let a restarted job go on from its sink, {READ_BACK}"
+        f"{UNCOMPARED}. Nothing was written to this sink. Write the node to a new sink and "
+        f"keep this one as the record. To let a restarted job go on from its sink, {READ_BACK}"
     )
 
 
