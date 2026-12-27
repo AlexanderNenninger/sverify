@@ -234,7 +234,7 @@ A query over a table whose owner deletes old rows no longer returns every row th
 
 A required key, `sv.unique` or `sv.key`, is checked after a restart against the rows that the source still returns and, where the node passes the key's columns on, against the rows it stored. A new row with a stored key raises or holds the batch. With `on_violation="quarantine"` the new row is set aside, and the stored one stays. If the node drops or aggregates the key's columns, or its filter left the purged row out, nothing stored shows the key, so a new row with the same key passes. If an `ensures` was proved from that key, each batch is then checked for it, and one that would break it raises `PostconditionError` and writes nothing. A key with a NULL also passes this way in a node with a join or an aggregate.
 
-A left or outer join, a top-N and an `EXCEPT` are computed again as a whole. They need every row that their stored rows came from, so they stop at any purge, and a query over a rolling window doesn't work for them.
+A left or outer join, a top-N, an `INTERSECT`, an `EXCEPT` and, in SQL, an `IN` or `EXISTS` with a subquery are computed again as a whole. An Ibis semi or anti join without its key among the node's columns is compared as a whole. They need every row that their stored rows came from, so they stop at any purge, and a query over a rolling window doesn't work for them.
 
 The first refresh after a restart that brings new rows compares the stored rows with what the view gives on the restored table. If the new rows would replace a stored row that the view no longer gives, the refresh raises `SinkKept` and writes nothing; its `rows` has some of them. Have the source return every row of a group that can still change, or declare [`arrives_within`](how-to-time-buckets.md) on it if only recent time buckets change. A total over all time needs all its rows, so its only other way on is a new sink, computed from what is left.
 
@@ -258,7 +258,7 @@ The comparison doesn't see each purge:
 - A group that a filter hid from the sink before the purge and after it isn't in either.
 - A purged row that had no match in a join, or a value that `EXCEPT` left out, has no row in the sink. If its match arrives later, the join misses it, and an anti join keeps a row that it should leave out.
 - An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
-- A join whose key isn't among the node's columns, or that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
+- An inner join whose key isn't among the node's columns, or a join that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
 - Where the plan leaves a value open, such as a tie, nothing is compared, and the report says so.
 - An engine adds doubles in an order of its own, so a sum, a mean or a statistic that sverify doesn't keep exactly can come out with other last digits. That is so beside a `min` or `max`, and in a window. Such a value counts as unchanged if it differs by less than a billionth, or by less than about 10⁻¹² of the largest double that the column is computed from. A purge that moves it by less isn't seen.
 
