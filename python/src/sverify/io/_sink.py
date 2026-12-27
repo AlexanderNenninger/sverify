@@ -21,11 +21,21 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
-from sverify._retention import SinkKept
+from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, after, expanded, split, through, weighted
+from sverify._weighted import (
+    ChangeLog,
+    _call,
+    after,
+    expanded,
+    negative,
+    split,
+    through,
+    total,
+    weighted,
+)
 from sverify.incremental import (
     Snapshot,
     SourceBatch,
@@ -367,7 +377,12 @@ class Sink:
     """Whether the sink keeps the rows a view drops from its state
     (`sverify.arrives_within`): it writes each change, and the whole table
     only when `SinkChange.replace`. A view with a sink that does not retires
-    nothing."""
+    nothing.
+
+    A sink with no `source()` can't be read back. If its sources have
+    expired rows of its final buckets, a restarted job that has something to
+    write raises `SinkKept` rather than replace them. Rows that expire while
+    the job is down are lost with that write, which warns."""
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
@@ -692,6 +707,7 @@ class Sink:
             # of a crashed one). Replace the rows (#963).
             self._written = None
         since = None if self._written is None else view.changes_since(self._written)
+        erased: str | None = None
         if since is None and self._final_elsewhere(view, done):
             raise ConcurrentWriteError(
                 f"{self.location}: another job wrote the sink during this refresh, and {view.name} "
@@ -702,11 +718,12 @@ class Sink:
             if other and done is not None:
                 # The final buckets are of the table that the source was (#5917).
                 # A restarted job asks the same.
-                from sverify.nodes import _refuse_over_final
-
                 record = Stored.of(self.location, self.location, done, pa.table({}))
                 _refuse_over_final(view, self, record, cause or "")
-            since = self._onto_retired(view, foreign)
+            since, erased = self._onto_retired(view, foreign)
+            cause = erased or cause
+        if since is None and done is not None and self.keeps_retired and not self._reads_back():
+            refuse_unread_final(view, self, done)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -752,7 +769,9 @@ class Sink:
             )
         self._wrote(view.serial, contract, None if self._seen is None else contract.cursors)
         self._pending = None  # stopped before this, the next refresh finds the commit by it
-        self._keep(view)
+        self._keep(view, replaced=change.replace)
+        if erased is not None:
+            warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         if cause is not None:
             out = replace(out, cause=cause)
         return out
@@ -863,7 +882,12 @@ class Sink:
         stored = self._stored()
         if stored is None:
             # A sink that reads back gives none where another writer changed rows.
-            return self.keeps_retired and not self._reads_back()
+            if not self.keeps_retired or self._reads_back():
+                return False
+            view._take_retention(done.retention, self.location)
+            if done.retention is None and may_have_dropped(view, self):
+                view.expired_rows = None  # the record can't say
+            return True
         if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
             return False  # written again since `done` was read
         view._take(self._change_onto(view, stored.table), stored)
@@ -879,12 +903,15 @@ class Sink:
         state = expanded(arrow_of(view.state)).cast(view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
-    def _onto_retired(self, view: IncrementalView, foreign: bool = False) -> pa.Table:
+    def _onto_retired(
+        self, view: IncrementalView, foreign: bool = False
+    ) -> tuple[pa.Table, str | None]:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
-        the state no longer holds them, and the sink keeps them (#4302). Where
-        another writer changed them (`foreign`), nobody can: the refresh stops,
-        rather than record that writer's rows as the node's (#5759)."""
+        the state no longer holds them, and the sink keeps them (#4302). With
+        `foreign`, another writer changed the sink's rows, and nobody can
+        replace those of the retired buckets: `_check_retired` stops the
+        refresh, or gives the text returned beside the change."""
         source = self.source()
         if source is None:
             raise ValueError(
@@ -893,18 +920,20 @@ class Sink:
                 "cannot be read"
             )
         rows = source.snapshot(source.latest()).table
-        if foreign:
-            self._check_retired(view, source, rows)
-        return self._change_onto(view, rows)
+        erased = self._check_retired(view, source, rows) if foreign else None
+        return self._change_onto(view, rows), erased
 
-    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> None:
-        """Raise `SinkKept` unless the retired buckets in `rows`, the table's as
-        another writer left it, are those of sverify's last commit."""
+    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> str | None:
+        """Raise `SinkKept` if the retired buckets in `rows`, the table's as
+        another writer left it, have a row that sverify's last commit lacks: the
+        record would name that writer's row as the node's (#5759). A row less is
+        no such row, and may be a person's that the user deleted for good, so the
+        refresh goes on, and this returns what to say of it (ruling 621)."""
         assert view.retention is not None
         column, last = view.retention.column, view.retired_through
         why = "changed"
         try:
-            own = source._recorded_rows()
+            version, own = source._recorded_rows()
             old, new = (
                 through(t.select(view.schema.names).cast(view.schema), column, last)
                 for t in (own, rows)
@@ -912,8 +941,16 @@ class Sink:
         except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
             why = "may have changed"
         else:
-            if not arrow_of(view._merge(weighted(old, 1), weighted(new, -1))).num_rows:
-                return
+            apart = arrow_of(view._merge(weighted(old, 1), weighted(new, -1)))
+            if not negative(apart).num_rows:
+                if not apart.num_rows:
+                    return None
+                return (
+                    f"another writer deleted {total(apart)} row(s) from final buckets of {column} "
+                    f"in the sink {self.location} after sverify's last commit, v{version}. The "
+                    f"refresh recorded the table without them, and v{version} still has them until "
+                    "its old files are removed, as by a VACUUM"
+                )
         raise SinkKept(
             f"{view.name}: another writer {why} final buckets of {column} in the sink "
             f"{self.location} after sverify's last commit (the newest: {source._last_change()}). "
@@ -922,20 +959,39 @@ class Sink:
             "or write the node to a new sink and keep this one as the record"
         )
 
-    def _keep(self, view: IncrementalView) -> None:
+    def _keep(self, view: IncrementalView, *, replaced: bool = False) -> None:
         """Hand the written state to the nodes reading the stored node, when
         they read it from this process: the change since the state they have,
-        whichever refresh wrote it."""
+        whichever refresh wrote it. `replaced`: a write just replaced all rows
+        of the sink."""
         kept = self._kept
         if kept is None:
             return
-        at, table, before = (view, view.serial), view.con._arrow[view.name], kept.table
+        table, before = view.con._arrow[view.name], kept.table
+        # The sink's record of this state, None where this process doesn't know that it is one.
+        base = self._base if self._written == view.serial else None
+        at = view, view.serial, None if base is None else _state_key(base)
+        ours = kept.at is not None and kept.at[0] is view
+        if (
+            self.keeps_retired
+            and not ours
+            and not replaced
+            and (view.retired_through is not None or view.expired_rows != 0)
+        ):
+            if kept.at is not None and kept.at[2] == at[2] is not None:
+                # The readers have this state, from the view before this one.
+                kept.at, kept.other = at, None
+            else:
+                # The sink alone has some final buckets at this state, also
+                # where the readers have an earlier one of another view (a
+                # node computed again): they would drop them from their own
+                # sinks.
+                kept.without(self.location)
+            return
         if before is None:
             kept.put(table, None, at)
             return
-        since = (
-            view.changes_since(kept.at[1]) if kept.at is not None and kept.at[0] is view else None
-        )
+        since = view.changes_since(kept.at[1]) if kept.at is not None and ours else None
         if since is None:
             since = self._change_onto(view, before)
         if not since.num_rows:
@@ -1257,6 +1313,71 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
     return gone
 
 
+def _refuse_over_final(
+    view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
+) -> None:
+    """Refuse to compute `view` again over a sink that may hold final buckets
+    (ruling 464): they may be the only copy of their history, as the source
+    can have expired their rows. The record decides (`Contract.retention`): it
+    names the last bucket final at the commit. A record written before that
+    field says nothing, so where the view drops final buckets it is refused
+    too. With `foreign`, another writer changed the sink's rows since the
+    record, perhaps on purpose, and no version of the source changes that."""
+    from sverify.io._source import Source
+
+    record = stored.retention
+    if record is not None and record.get("final_through") is None and record.get("expired") == 0:
+        return  # no bucket was final
+    if record is None and not may_have_dropped(view, sink):
+        return  # the record predates the field, and the view kept every bucket
+    if record is not None and record["final_through"] is None:
+        holds = "may hold final buckets that an earlier release dropped into it"
+    elif record is not None:
+        holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
+    else:
+        holds = "has a record that predates the field naming its final buckets, so it may hold some"
+        if (certain := _certainly_final(view, stored)) is not None:
+            holds += f" (at least those starting at or before {certain})"
+    if foreign:
+        raise SinkKept(
+            f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from it: "
+            "another writer changed its rows after sverify's last commit. Nothing was written, and "
+            "the table is as that writer left it. Computed from the source as it is now, the view "
+            "would replace those buckets, and the source may no longer have their rows. Write the "
+            "node to a new sink instead, and keep this table for its final buckets. The new sink "
+            "starts from what the source holds, without that writer's change: to delete rows for "
+            "good, delete them from the source too"
+        )
+    why = why.removeprefix("computed: ")
+    # A source with a cursor has no versions that a user could bring back.
+    cursors = all(isinstance(src, Source) for src in view.pipeline.sources.values())
+    back = "" if cursors else ", or bring back the version of the source the sink recorded"
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
+        f"it ({why}). Computed from the source as it is now, the view would replace them, "
+        "and the source may no longer have their rows. Write the node to a new sink instead, "
+        f"and keep this one as the record{back}."
+    )
+
+
+def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
+    """The start of the last stored bucket that is certainly final, from the
+    sink's rows alone: one starting at least the lateness and a bucket's width
+    before the latest stored bucket, as every row's time is at or after its
+    bucket's start. None where no stored bucket is. It can miss final buckets
+    (the watermark can run ahead of the rows the view keeps), so it names
+    buckets in a message and decides nothing."""
+    spec = view.retention
+    if spec is None or spec.column not in stored.table.column_names:
+        return None
+    column = stored.table.column(spec.column)
+    latest = _call("max", column).as_py()
+    if latest is None:
+        return None
+    final = latest - spec.lateness - spec.width
+    return final if _call("min", column).as_py() <= final else None
+
+
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     """The sources of `view` whose versions count this process's reads, and
     whose digest names what they read: those that can't restore (`Source`
@@ -1386,13 +1507,14 @@ class _Kept:
     def __init__(self, name: str):
         self.name = name
         self.version = 0
-        self.at: tuple[IncrementalView, int] | None = None
-        """The view whose state it holds, and that state's serial."""
+        self.at: tuple[IncrementalView, int, tuple | None] | None = None
+        """The view whose state it holds, that state's serial, and the sink's
+        record of it (`_state_key`), None where that isn't known."""
         self.table: pa.Table | None = None
         self.log: ChangeLog[_Write] = ChangeLog(KEEP)
         self.other: str | None = None
-        """Where another writer's rows are, ahead of this process's: read
-        from nowhere until this process writes again."""
+        """Why this process doesn't have the sink's rows: they are read from
+        nowhere until it writes them (`ahead`, `without`)."""
         self._digest: str | None = None
 
     @property
@@ -1413,7 +1535,7 @@ class _Kept:
         self,
         table: pa.Table,
         change: tuple[pa.Table, pa.Table] | None,
-        at: tuple[IncrementalView, int],
+        at: tuple[IncrementalView, int, tuple | None],
     ) -> None:
         """The next version: `table`, the state `at`, which `change` (inserts,
         deletes) made from the last, or which replaces it (None). It takes
@@ -1444,15 +1566,24 @@ class _Kept:
     def ahead(self, location: str) -> None:
         """Another writer committed newer rows to `location` than this
         process computed: the nodes reading this one have no rows to read."""
-        self.other = location
+        self.other = (
+            f"another writer is ahead of this process in {location}, "
+            "and the sink has no reader for its rows (`Sink.source`); "
+            "refresh the node again once its sources reach that writer's versions"
+        )
+
+    def without(self, location: str) -> None:
+        """This process has no row of some final buckets that `location` holds:
+        an earlier one or another job wrote them."""
+        self.other = (
+            f"the sink {location} holds final buckets that this process doesn't have, and they "
+            "can't be read back, so a node that reads it would miss them. Nothing was written "
+            f"for that node. To let it read them, {READ_BACK}; or write both nodes to new sinks"
+        )
 
     def _table(self) -> pa.Table:
         if self.other is not None:
-            raise RuntimeError(
-                f"{self.name}: another writer is ahead of this process in {self.other}, "
-                "and the sink has no reader for its rows (`Sink.source`); "
-                "refresh the node again once its sources reach that writer's versions"
-            )
+            raise RuntimeError(f"{self.name}: {self.other}")
         if self.table is None:
             raise RuntimeError(f"{self.name} has not been written yet")
         return self.table

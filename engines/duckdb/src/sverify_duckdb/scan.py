@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import functools
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -22,6 +22,7 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines.parts import fresh
+from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
@@ -195,9 +196,11 @@ def _prefix(files: tuple[str, ...]) -> str:
 
 
 def read_scan(scan: Scan) -> pa.Table:
-    """The scan's rows as an Arrow table in its schema."""
+    """The scan's rows as an Arrow table in its schema, read with the session's time zone
+    UTC, as a `where` is on every path (ruling 581, #5677)."""
     db = duckdb.connect()
     try:
+        db.execute("SET TimeZone = 'UTC'")
         attach_scan(scan, db, "t")
         return db.sql("SELECT * FROM t").to_arrow_table().cast(scan.schema)
     finally:
@@ -213,7 +216,7 @@ def scan_sql(
 ) -> str:
     """The SELECT over the scan's files: `deleted` names the registered table of
     deleted positions, `partitions` that of the partition values."""
-    types = duckdb_types(db, scan.schema)
+    types = duckdb_types(scan.schema)
     names = scan.schema.names
     if not scan.files:
         cols = ", ".join(f"CAST(NULL AS {t}) AS {_q(c)}" for c, t in zip(names, types, strict=True))
@@ -252,7 +255,7 @@ def scan_sql(
     if numbered:
         options += f", {ROW_NUMBER} = true"
     source = f"read_parquet({files}, {options})"
-    present = {r[0] for r in db.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+    present = {r[0] for r in database.fetched(db, f"DESCRIBE SELECT * FROM {source}")}
     # Each column's value, as the scan's rows have it: the partition's, the
     # file's by its physical name, or NULL. An equality delete reads these.
     values = {}
@@ -295,7 +298,7 @@ def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
 
 
 def _equality(
-    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str], path: str
+    e: EqualityDelete, schema: pa.Schema, types: Sequence[str], values: dict[str, str], path: str
 ) -> str:
     """The condition that a row of the data files `e` applies to (its file is the
     column `path`) matches none of the delete file's rows on its columns (NULLs
@@ -319,11 +322,23 @@ def _column(t: str, ref: str, present: bool) -> str:
     return f"CAST({ref} AS {t})"
 
 
-def duckdb_types(db: duckdb.DuckDBPyConnection, schema: pa.Schema) -> list[str]:
-    """The DuckDB type of each column of an Arrow table with `schema`."""
-    name = f"__sverify_schema_{uuid.uuid4().hex}"
-    db.register(name, schema.empty_table())
-    try:
-        return [r[1] for r in db.execute(f"DESCRIBE {_q(name)}").fetchall()]
-    finally:
-        db.unregister(name)
+_TYPES: dict[bytes, tuple[str, ...]] = {}
+"""`duckdb_types` by serialized schema, which has the fields' metadata too."""
+
+
+def duckdb_types(schema: pa.Schema) -> tuple[str, ...]:
+    """The DuckDB type of each column of an Arrow table with `schema`. DuckDB is
+    asked once for each schema: a source's is needed at every refresh."""
+    key = schema.serialize().to_pybytes()
+    if (types := _TYPES.get(key)) is not None:
+        return types
+    with database.shared_cursor("sverify_duckdb.scan") as db:
+        db.register("__sverify_schema", schema.empty_table())
+        try:
+            rows = db.execute("DESCRIBE __sverify_schema").fetchall()
+        finally:
+            db.unregister("__sverify_schema")
+    if len(_TYPES) >= 256:
+        _TYPES.clear()
+    _TYPES[key] = types = tuple(r[1] for r in rows)
+    return types

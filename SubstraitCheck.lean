@@ -419,7 +419,7 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
 runs, as Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 :=
   match plan.written with
-  | .ok r => printWritten plan r
+  | .ok p => printWritten p p.root
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
@@ -468,6 +468,31 @@ def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
     (Profile.substrait.table :: builtinEngines.map (·.table)).all fun u =>
       openOf listOrderOptions u == ["list_null_order"]
 
+-- What the reset of `profileMeaning` rests on where an unmodelled read has the basis
+-- "no double" (ruling 579, amendment B): each place that compares keys taints what they decide,
+-- given one tainted column (`x`, column 1 of 3) and nothing else. No theorem says so, since the
+-- model has no behaviour at an unmodelled option. A finer `Rel.taint` that breaks one of these
+-- goes to the theory advisor before the guard changes.
+#guard
+  let S : TaintSources := ⟨fun _ => false, fun m => m.fn = .mode, fun _ => false, false⟩
+  let cat : Catalog := fun _ => ⟨0, []⟩
+  let count (i : Nat) (distinct : Bool) : Measure := { fn := .count, arg := .field i, distinct }
+  let r : Rel :=
+    .aggregate (.values 2 []) [.field 0] [{ fn := .mode, arg := .field 1 }, count 0 false]
+  r.taint S cat = ⟨[false, true, false], false, false⟩ &&
+  -- A group key taints the rows, and a clean one doesn't.
+  (Rel.aggregate r [.field 1] [count 0 false]).taint S cat = ⟨[true, false], true, false⟩ &&
+  (Rel.aggregate r [.field 0] [count 2 false]).taint S cat = ⟨[false, false], false, false⟩ &&
+  -- A join's condition, and a semi join's.
+  ((Rel.join r (.values 1 []) .inner (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  ((Rel.semi r (.values 1 []) false (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  -- A `DISTINCT`.
+  ((Rel.distinct r).taint S cat).rows &&
+  -- A `COUNT(DISTINCT)` of the column taints the measure.
+  (Rel.aggregate r [] [count 1 true]).taint S cat = ⟨[true], false, false⟩ &&
+  -- A window partitioned by it taints a function that reads only clean columns.
+  (Rel.window r [1] [] [.lag 0 1 .null]).taint S cat = ⟨[false, true, false, true], false, false⟩
+
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
 310): the reference's postconditions and keys, proved under the engine's table
@@ -477,8 +502,9 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 `no double`, `non-empty`, `no list`, or `null` where none applies. An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
-proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
-(`ProfileTable.unmodelled`). A sort, or a comparison
+proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
+occurs (`Absorbers.unmodelledBasis`). A sort, or a comparison
 of lists, leaves them unproved too, where the table leaves the reference's order of what is ordered
 (`ordersOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
@@ -490,8 +516,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let os := T.untransferred u
   let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
-  -- An option `AllowedI` does not read the table at says nothing of the engine, so it
-  -- is never absorbed (ruling 289 N2): it fails closed.
+  -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
+  -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).
   let ok0 := reads.all fun (g, o, _) => (a.readBasis u g o).isSome
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
@@ -516,11 +542,21 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
     ("orders", true)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
-  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
-  -- a sort's order stay plan-wide (C1), as does a reset that is not total (C3).
+  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read
+  -- without a basis and a sort's order stay plan-wide (C1), as does a reset that is not
+  -- total (C3).
+  -- An unmodelled read's basis, "no double" (`Absorbers.unmodelledBasis`), is about the
+  -- results the reference allows. An option of `X` may give the engine another value, a double
+  -- for an integer average say, and where that value is a key the engine compares doubles
+  -- after all. `Rel.taint` covers it: a tainted key of a group, a `DISTINCT` or a join taints
+  -- the rows, so no condition is clean, and a tainted column under a window taints each of the
+  -- window's values. A condition that stays clean reads nothing such a key decides. The
+  -- `#guard`s on `Rel.taint` above pin those rules: a change that breaks one is a question for
+  -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && orders.isEmpty && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
+  let reset := !ok && orders.isEmpty &&
+    !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those

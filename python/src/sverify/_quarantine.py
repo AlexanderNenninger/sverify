@@ -191,7 +191,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     as the checks do."""
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
-    from sverify.engine import put_table
+    from sverify.engine import put_table, read_raw
     from sverify.ibis_substrait.numbers import exact_decimals
 
     n = rows.num_rows
@@ -211,7 +211,8 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
 
                 backend: Any = ibis.get_backend(table)
                 query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
-                hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
+                found = read_raw(backend, query, lambda cur: cur.to_arrow_table())
+                hit = found.column(0).combine_chunks()
             else:
                 pred: Any = exact_decimals(resolve_cond(c, table))
                 bad = table.filter(~pred.fill_null(False)).select(idx)
