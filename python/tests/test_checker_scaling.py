@@ -120,7 +120,9 @@ def test_a_wide_named_table_stays_within_its_scaling_limit(kind, limit):
     when all are over it. Measured on three GitHub runners: main takes 4.9 to
     5.5 times as long for `describe()`, 15 to 17 for the GROUP BY and 7 to 8
     for the arithmetic; 0.12.0 took 9.5 to 9.9, 58 to 64 and 57 to 59. The
-    limits, 7 and 35, lie between."""
+    limits, 7 and 35, lie between. With other work that starts and stops at
+    random, 96 runs of `describe()` on main needed at most two rounds, and
+    none of 15 rounds on 0.12.0 came under 7.9."""
     env = {**os.environ, "SVERIFY_CACHE": "off"}
     out = subprocess.run(
         [sys.executable, "-c", WIDE, kind, str(limit)],
