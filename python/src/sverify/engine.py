@@ -15,6 +15,7 @@ or the one a call names.
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
@@ -1057,7 +1058,8 @@ def _run_plan(
 ) -> pa.Table | Native:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
-    a `"marks_theorem"` for (ruling 223), whose runner takes the keyword.
+    a `"marks_theorem"` for (ruling 223). A runner that doesn't declare the
+    keyword writes every check.
     `rows` is `to_sql`'s, given only to a runner whose rows are
     `"sequence"` (`Dialect.rows`; the others number no rows): `Report.run` passes
     `"multiset"` where the result needs no ordinal (`Report._run_rows`), and
@@ -1076,7 +1078,11 @@ def _run_plan(
     # engine's own.
     session = None if isinstance(engine, str) else engine
     extra: dict[str, Any] = {}
-    if unchecked is not None and (written == plan_json or _shape(written) == _shape(plan_json)):
+    if (
+        unchecked is not None
+        and "unchecked" in inspect.signature(runner.run).parameters
+        and (written == plan_json or _shape(written) == _shape(plan_json))
+    ):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
         # has other nodes, so it runs with every check written instead. The
@@ -1111,6 +1117,18 @@ def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]
     return {k: as_secret(given.get(k, name), f"{engine}'s {k}") for k, name in takes.items()}
 
 
+def guard_free_runner(engine: str, theorem: str | None) -> Any | None:
+    """The runner of `engine` where `theorem`, the one the checker names for it
+    (`"guard_free_theorem"`), is the one its writer without the per-row checks is
+    covered by (`Profile.guard_free_theorem`), else None. An engine whose manifest
+    names a theorem and whose record names none keeps its checks."""
+    plugin = _plugins.find(engine)
+    if plugin is None or plugin.profile is None or plugin.runner is None:
+        return None
+    covered = theorem and theorem == plugin.profile.guard_free_theorem
+    return plugin.runner if covered and plugin.runner.run_tables is not None else None
+
+
 def run_guard_free(
     con: Connection,
     plan_json: str,
@@ -1134,22 +1152,15 @@ def run_guard_free(
             `theorem` is not the one that does.
     """
     plugin = _plugins.need(engine)
-    runner = plugin.runner if plugin is not None else None
-    run = runner.run_tables if runner is not None else None
-    covers = (
-        plugin.profile.guard_free_theorem
-        if plugin is not None and plugin.profile and run is not None
-        else ""
-    )
-    if run is None or not covers or theorem != covers:
+    if (runner := guard_free_runner(engine, theorem)) is None:
         raise ValueError(
             f"no theorem covers {engine}'s writer without its guards"
-            + (f" ({theorem} is not its writer's)" if theorem and covers else "")
+            + (f" ({theorem} is not its writer's)" if theorem else "")
         )
     plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return runner.run_tables(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:

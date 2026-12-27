@@ -50,6 +50,7 @@ from sverify.engine import (
     Engine,
     _run_plan,
     connection_of,
+    guard_free_runner,
     plan_json,
     raw_rows,
     read_raw,
@@ -2586,7 +2587,8 @@ class Report:
         # were checked on these tables and the plan runs by the reference's
         # translation, a guard-free plan runs without its per-row checks on an
         # engine where a theorem covers the lowering without them, as the checker
-        # names it (`"guard_free_theorem"`); the assumed issues keep theirs.
+        # (`"guard_free_theorem"`) and the engine's record both name it; the assumed
+        # issues keep theirs.
         answer = (self._engines or {}).get(run_engine) or {}
         theorem = answer.get("guard_free_theorem")
         # Short of a guard-free plan, the expressions the checker marked run
@@ -2612,7 +2614,7 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
-            and theorem is not None
+            and guard_free_runner(run_engine, theorem) is not None
         )
 
         def run_one(plan: str) -> pa.Table:

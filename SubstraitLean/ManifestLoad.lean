@@ -98,7 +98,7 @@ structure Loaded where
 
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
-  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view)⟩)
+  l.manifests.filterMap fun m => m.toRows.map (⟨·, m.lowering.map (·.view), m.claims⟩)
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
@@ -312,6 +312,19 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     proved { m with header := { m.header with generated_proofs, axioms } }.capped
   proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
     !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
+
+-- What an engine's verdict reads beside its rows is the same from its entry and from its manifest, with a
+-- decision and without one (ruling 584). A capped manifest names no theorem, and one without a lowering no
+-- guard-free one.
+#guard ((builtinManifests aBuild).zip builtinEntries).all fun (m, e) =>
+  let kept : Manifest := { m with header := { m.header with generated_proofs := true, axioms := some [] } }
+  let bare : Manifest := { kept with lowering := m.lowering.map ({ · with decisions := [] }) }
+  kept.capped.claims == e.claims && bare.capped.claims == e.claims &&
+    m.capped.claims == { e.claims with guardFree := none, marks := none } &&
+    ({ m with lowering := none } : Manifest).claims.guardFree.isNone
+#guard builtinEntries.map (fun e => (e.claims.guardFree, e.claims.marks, e.claims.exceptions.map (·.1))) ==
+  [(none, some "Rel.duckdb_marks_written", []),
+   (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
 
 -- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
 -- its theorems is not capped for it.
