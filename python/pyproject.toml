@@ -36,10 +36,6 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    # DuckDB's engine package (`engines/duckdb/`, #1189), released with sverify
-    # at its version, without DuckDB itself: it writes DuckDB's SQL, which
-    # `verify` needs. Running plans on DuckDB is the `duckdb` extra (#1288).
-    "sverify-duckdb==0.13.0.dev0",
     # The Ibis producer reads Ibis's operations and internals, so the cap is
     # the next major; the PR that moves the lock past it raises the cap, as
     # #2955 did for SQLGlot (#3582).
@@ -60,9 +56,9 @@ dependencies = [
     "substrait>=0.37.0",
 ]
 
-# `verify` and the SQL dialects (DuckDB, Snowflake, Spark) need no engine.
-# DuckDB, Polars and Spark, which run plans and hold tables, and the table
-# formats are extras (#1288).
+# `verify` of an Ibis expression needs no engine. Every engine is an extra
+# (#1288, #3396), and each engine package brings `sverify-duckdb`, which reads
+# SQL and writes DuckDB's.
 [project.optional-dependencies]
 # DuckDB is a package of its own (`engines/duckdb/`, #1189), released with
 # sverify at its version; `run` brings `duckdb`. Ibis reads and writes tables

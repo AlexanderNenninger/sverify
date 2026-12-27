@@ -1005,7 +1005,7 @@ def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
     """`stored` under the numbers its sources have now: two nodes of one job,
     refreshed apart, can record one read of a source under two versions
     (#5384, ruling 534)."""
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return stored
     numbers = dict(stored.sources)
     for leaf in leaves:
@@ -1032,7 +1032,7 @@ def _at_record(
     the node computes changed, it is computed there."""
     from sverify.io._source import Source
 
-    if (record := sink.contract()) is None:
+    if (record := sink._record()) is None:
         return None
     own: list[Node] = []
     for leaf in leaves:
@@ -1234,7 +1234,7 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     or another node of this one, refreshed apart. So the stored state is none
     of this source's (#4315, #5368). None without one, and for a version that
     the source no longer keeps, whose read fails by itself."""
-    committed = sink.contract()
+    committed = sink._record()
     if committed is None:
         return None
     for leaf in leaves:
@@ -1269,7 +1269,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
 
     ids = stored.table_ids
     if ids is None:
-        committed = sink.contract()
+        committed = sink._record()
         ids = committed.table_ids if committed is not None else None
     why = None
     for leaf in leaves:
@@ -1450,7 +1450,7 @@ def _hidden_loss(
       the source expired their rows since (`_hides_dropped`, or a query
       rewritten since, `_regrouped`, #5250)."""
     if moved:
-        record = sink.contract()
+        record = sink._record()
         cursors = record is not None and bool(record.cursors)
         old = _before_retention(stored) and (sink.keeps_retired or cursors)
         if old or _upstream_may_hold_more(leaves):
@@ -1548,7 +1548,7 @@ def _may_replace(
         _refuse_over_final(view, sink, stored, why, foreign=foreign)
     if view.context is not None:  # computed again on every run
         return
-    if stored is not None and not at_record and not foreign and _named_anew(view, sink.contract()):
+    if stored is not None and not at_record and not foreign and _named_anew(view, sink._record()):
         return
     ways = _why_only_copy(view, sink, stored, leaves, moved)
     if foreign and not ways:
@@ -2843,7 +2843,7 @@ def _upstream_may_hold_more(leaves: Sequence[Node]) -> bool:
     buckets, or `_may_hold_more`. A table of another job is a source."""
     for leaf in leaves:
         if isinstance(leaf, _Stored):
-            record = leaf.sink.contract()
+            record = leaf.sink._record()
             if (record is not None and record.retention is not None) or _may_hold_more(leaf):
                 return True
     return False
@@ -2960,10 +2960,11 @@ def _continue_versions(node: _Stored) -> None:
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         if hasattr(src, "_resume_after"):
             resumes[leaf.name] = src
-    committed = getattr(node.sink, "contract", None)
-    contract = committed() if resumes and committed is not None else None
+    contract = None
     if resumes:
-        node.sink._seen = {} if contract is None else contract.cursors
+        own = node.sink.contract()
+        node.sink._seen = {} if own is None else own.cursors
+        contract = node.sink._record(own)
     if contract is None:
         return
     cursors = getattr(contract, "cursors", {})

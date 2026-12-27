@@ -10,6 +10,8 @@ dependencies = [
     # At sverify's version (#1189; `set_version.py` bumps both), but not
     # released yet: no workflow builds or publishes it.
     "sverify==0.13.0.dev0",
+    # Reads SQL queries and conditions, without DuckDB itself (#3396).
+    "sverify-duckdb==0.13.0.dev0",
 ]
 
 # sverify finds its engines here and nowhere else (`sverify.engines`).

@@ -71,11 +71,9 @@ fi
 # (ruling 529): the writers and the SQL lift read their templates from it, so a
 # stale file would give SQL that no proof covers.
 if [ -n "$wheel" ]; then
-  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers. The engine
-  # wheels go along: sverify pins `sverify-duckdb` at its own version, which
-  # PyPI has only after the release.
+  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers.
   env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" \
-    ${engine_wheels[@]+"${engine_wheels[@]}"} python -c '
+    python -c '
 import json, subprocess, sys
 from importlib import resources
 from sverify import _lean_tables
