@@ -856,7 +856,7 @@ class DeltaSource(_TableSource):
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return replace(Stored.of(where, where_key, c, _read(dt)), commit_id=commit_id)
+        return replace(Stored.of(where, where_key, c, _read(dt)), _commit_id=commit_id)
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         last = _last_commit(self.table())

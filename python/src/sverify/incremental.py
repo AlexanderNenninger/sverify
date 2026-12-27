@@ -1520,7 +1520,7 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
-    commit_id: str | None = None
+    _commit_id: str | None = field(default=None, repr=False, compare=False)
     """The id of the commit that wrote the rows (`Sink._drawn`), or None where
     it has none."""
 

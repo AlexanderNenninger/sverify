@@ -901,7 +901,7 @@ class IcebergSource(_TableSource):
         wrote = _wrote_in(t, mine.walked[-1])
         rows = _read(t, s).select([f.name for f in wrote.fields])
         stored = Stored.of(where, self.identifier, c, rows)
-        return replace(stored, commit_id=mine.record.get(COMMIT))
+        return replace(stored, _commit_id=mine.record.get(COMMIT))
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         t = self.table()

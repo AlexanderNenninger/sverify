@@ -507,7 +507,7 @@ class Sink:
         self._view = view
         record: Any = stored or base
         self._base = None if record is None else view._as_now(record, self.keeps_retired)
-        self._base_id = _UNREAD if stored is None else stored.commit_id
+        self._base_id = _UNREAD if stored is None else stored._commit_id
         view._sinks.append(self)
         self._written, self._pending = None, None
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
