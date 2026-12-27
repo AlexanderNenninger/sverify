@@ -259,8 +259,7 @@ PLUGIN = EnginePlugin(
     title="Spark",
     profile=Profile(
         translation="sverify's Spark SQL writer, with shims where Spark differs from the "
-        "portable semantics, proved against Spark's facts (Rel.spark_sound) and tested against "
-        "it",
+        "portable semantics",
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),

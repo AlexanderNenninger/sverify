@@ -180,6 +180,11 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "tie_order", ({ ObsRow.native ["sf-ev-038", "sf-ev-035", "sf-ev-046"] with
     rerun := some { rows := .tiesPermuted, elements := .multiset },
     rerunEvidence := .probed ["sf-ev-038", "sf-ev-015"] }).tracking 3855),
+  -- `''` for no values, where the reference gives NULL. `string_agg` is the group's one function, and
+  -- `tie_order` the one option it reads, so the row stands here (#6273).
+  (some "agg.seq", "tie_order", ({ ObsRow.native ["sf-ev-016"] with
+    cls := .refused
+    note := "Snowflake's LISTAGG of no values is an empty string, where the portable semantics gives NULL: the snowflake writer does not write string_agg." }).tracking 3855),
   (none, "tie_pick", ({ ObsRow.native ["sf-ev-016"] with
     rerun := some { rows := .tiesPermuted },
     rerunEvidence := .probed ["sf-ev-016", "sf-ev-015"] }).tracking 3855),

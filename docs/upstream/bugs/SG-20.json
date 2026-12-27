@@ -1,0 +1,36 @@
+{
+  "id": "SG-20",
+  "project": "sqlglot",
+  "kind": "bug",
+  "version": "30.35.0",
+  "status": "duplicate",
+  "status_note": "Reproduces on 30.41.0, the latest release. #9685 reports it for a table's name, and its fix, the open #9689, makes a parameter or placeholder a name again. A schema's name with quotes, `\"id\"`, or with a comment or `;` still loses them there.",
+  "title": "`qualify` parses the names of its schema and its tables as SQL: the column `$id` becomes `id`",
+  "summary": "`MappingSchema` and `qualify_tables` give each name to `parse_identifier`, which parses it. `$id`, `@id`, `:id`, `\"id\"`, `'id'` and `id;` come back as `id`, so two columns of a table become one, and `SELECT *` loses a column without a word.",
+  "repro": "```python\nfrom sqlglot import parse_one\nfrom sqlglot.optimizer.qualify import qualify\nschema = {'z': {'id': 'int', '$id': 'int'}}\nqualify(parse_one('SELECT * FROM z', read='duckdb'), schema=schema, dialect='duckdb').sql('duckdb')\n# SELECT \"z\".\"id\" AS \"id\" FROM \"z\" AS \"z\"\n```",
+  "handling": "`sql_lift.surface.named_schema` normalizes the names itself and gives SQLGlot a schema it doesn't parse, for the lift and for the lineage of a query. `keyed_table` reads an input's key, and `_resolve_tables` gives a table with such a name its alias. The metamorphic test of `_sql_lift.NAME_QUERIES` checks each place a name goes.",
+  "found_by": "the SQL search with untidy column names",
+  "issues": [
+    6359
+  ],
+  "files": [
+    "python/src/sverify/sql_lift/surface.py",
+    "python/src/sverify/sql_lift/parse.py",
+    "python/src/sverify/_lineage.py",
+    "python/tests/_sql_lift.py",
+    "python/tests/test_sql_lift_name_case.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-27",
+      "against": {
+        "sqlglot": "30.41.0"
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0 (latest)"
+    }
+  ],
+  "upstream": [
+    "https://github.com/tobymao/sqlglot/issues/9685",
+    "https://github.com/tobymao/sqlglot/pull/9689"
+  ]
+}

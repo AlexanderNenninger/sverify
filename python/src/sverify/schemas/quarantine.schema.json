@@ -56,7 +56,7 @@
           "type": "string"
         },
         "row": {
-          "description": "The row as a JSON object of its columns. Datetimes, dates, times, decimals and bytes are {\"$cursor\": <type>, \"value\": <text>}, as the sink's record encodes cursors; NaN and the infinities are {\"$cursor\": \"double\", \"value\": \"NaN\" | \"Infinity\" | \"-Infinity\"}.",
+          "description": "The row as a JSON object of its columns. Datetimes, dates, times, decimals and bytes are {\"$cursor\": <type>, \"value\": <text>}, as the sink's record encodes cursors; NaN and the infinities are {\"$cursor\": \"double\", \"value\": \"NaN\" | \"Infinity\" | \"-Infinity\"}; a duration is {\"$cursor\": \"duration\", \"value\": <its nanoseconds>}; a map's entry is {\"$cursor\": \"tuple\", \"value\": [<key>, <value>]}.",
           "type": "string"
         },
         "copies": {
@@ -65,7 +65,7 @@
           "minimum": 1
         },
         "conditions": {
-          "description": "The labels of the preconditions the row breaks, as `requires` states them, or the inferred condition's SQL.",
+          "description": "The labels of the preconditions the row breaks, as `requires` states them, or the inferred condition's SQL. Empty for copies that break none any more: they leave the table once the sink is written.",
           "type": "array",
           "items": {
             "type": "string"

@@ -267,6 +267,11 @@ brings a stored node to other versions of a source than the refresh reads, and
 another node of the refresh reads that source. No node that reads the stored
 node is written then, so no result mixes two versions (#5927).
 
+If something other than sverify changes rows of a stored node's table during a
+refresh, the nodes that read it still read the version that the refresh wrote or
+found (#6272). The next refresh handles the change. A sink that keeps no
+versions, as a [custom sink](how-to-custom-io.md) may, is read as it is.
+
 Among processes that run one plan, none takes a Delta or Iceberg source back.
 If the sink's rows are from a later version of one than the process has read,
 it writes nothing and reads again. A `StaticSource` has no table id: a job that

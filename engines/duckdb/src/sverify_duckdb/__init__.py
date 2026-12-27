@@ -337,7 +337,9 @@ class DuckDBStore(WeightedSQL, Store[Any]):
                         db.unregister("__sverify_merged")
                 db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                # A Ctrl-C after the COMMIT leaves no transaction: its error would hide it.
+                with contextlib.suppress(Exception):
+                    db.execute("ROLLBACK")
                 raise
 
     def retire(self, view, column: str, cutoff: object) -> int:
@@ -410,7 +412,7 @@ PLUGIN = EnginePlugin(
     engine="duckdb",
     title="DuckDB",
     profile=Profile(
-        translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
+        translation="sverify's DuckDB lowering and SQL writer",
         refuse_plan=_refuse_round_digits,
     ),
     dialect=_dialect,

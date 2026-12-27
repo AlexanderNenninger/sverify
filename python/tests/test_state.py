@@ -92,6 +92,20 @@ def test_a_refused_merge_plan_adds_up_in_arrow():
     assert merge.refused is not None
 
 
+def test_a_store_that_refuses_the_merge_plan_adds_up_in_arrow(monkeypatch):
+    """#6024: only the SQL writer's own subclass of the error a plugin raises counted."""
+
+    def refuse(*_a, **_k):
+        raise sv.errors.UnsupportedError("can't group this column")
+
+    monkeypatch.setattr(DuckDBStore, "merge", refuse)
+    z = weighted_table({"x": [1, 1, 2]}, [1, 1, -1])
+    merge = Merger(sv.connect(), z.schema, DuckDBStore())
+    with pytest.warns(sv.errors.SverifyWarning, match="driver's memory"):
+        assert same(merge(z), consolidated(z))
+    assert merge.refused == "UnsupportedError: can't group this column"
+
+
 def test_a_merge_of_an_opaque_column_names_it_once_in_the_driver():
     """Ruling 438: D67 refuses an opaque column as a grouping key, so no plan
     is written (no checker call) and the states are added up in Arrow, said
