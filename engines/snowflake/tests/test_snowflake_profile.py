@@ -168,32 +168,51 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
-STRING_AGGS = {
-    "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
-    "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
-    "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
-    "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
-    # The issue's plan (#6273): whether it is NULL is what differs.
-    "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
+#: Per function the profile refuses, its calls: without keys, grouped, over a window, ….
+UNSTATED_CALLS = {
+    "string_agg": {
+        "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
+        "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
+        "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
+        "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
+        # The issue's plan (#6273): whether it is NULL is what differs.
+        "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
+    },
+}
+
+#: What verifies a plan under a semantics. Each asks the checker through one step
+#: (`contracts`'s `plan`), which calls `Profile.refuse_plan`.
+WAYS = {
+    "verify": lambda f, t: sv.verify(f(t), semantics="snowflake"),
+    "transform": lambda f, t: sv.transform(semantics="snowflake")(f)(t),
 }
 
 
-@pytest.mark.parametrize("name", STRING_AGGS)
-def test_string_agg_is_not_proved_under_snowflake(name: str) -> None:
-    """Snowflake's `LISTAGG` over no values is an empty string, the reference's
-    NULL. No row of the table states it, so the profile refuses the plan, and
-    the refusal names the function."""
-    expr = STRING_AGGS[name](_table())
+def test_each_function_the_profile_refuses_has_a_plan() -> None:
+    assert set(UNSTATED_CALLS) == set(sverify_snowflake.UNSTATED)
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize(("fn", "call"), [(f, c) for f, cs in UNSTATED_CALLS.items() for c in cs])
+def test_a_function_the_table_cannot_state_is_refused(fn: str, call: str, way: str) -> None:
+    """The table's row at the function holds only for the plans the profile
+    admits, so the refusal is what keeps such a plan from being proved (ruling 626)."""
     with pytest.raises(UnsupportedError) as e:
-        sv.verify(expr, semantics="snowflake")
+        WAYS[way](UNSTATED_CALLS[fn][call], _table())
+    assert sverify_snowflake.UNSTATED[fn] in str(e.value), e.value
+
+
+def test_the_refusal_of_string_agg_names_the_difference() -> None:
+    why = sverify_snowflake.UNSTATED["string_agg"]
     for words in ("string_agg", "over no values", "an empty string", "gives NULL", "'portable'"):
-        assert words in str(e.value), e.value
+        assert words in why, why
 
 
 @pytest.mark.parametrize("semantics", ["portable", "duckdb"])
 def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
     """Snowflake's refusal moves no other verdict."""
-    r = sv.verify(STRING_AGGS["is null"](_table()), semantics=semantics)
+    plan = UNSTATED_CALLS["string_agg"]["is null"](_table())
+    r = sv.verify(plan, semantics=semantics)
     assert r.verdict == sv.Verdict.PROVED, r
 
 

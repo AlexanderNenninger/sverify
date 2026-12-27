@@ -343,20 +343,27 @@ RUNNER = Runner(
 )
 
 
-def _refuse_string_agg(plan: Any) -> None:
-    """Refuse `string_agg`, grouped or over a window, under Snowflake's
-    semantics: LISTAGG over no values is an empty string, where the reference
-    gives NULL (#6273). `string_agg` reads no option for that value, so the
-    choice table can't open it. Any frontend's plan: Snowflake's `Profile.refuse_plan`."""
-    names = function_names(plan, UnsupportedError).values()
-    if any(name.partition(":")[0] == "string_agg" for name in names):
-        raise UnsupportedError(
-            "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
-            "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
-            "portable semantics gives NULL "
-            "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
-            "verify under semantics='portable' (#6273)"
-        )
+#: The functions whose value on Snowflake the choice table can't state, by Substrait
+#: name, each with the difference: the function reads no option that has the value. The
+#: table's rows for them hold only for the plans `_refuse_unstated` admits (ruling 626).
+#: `string_agg`'s is #6273.
+UNSTATED = {
+    "string_agg": (
+        "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
+        "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
+        "portable semantics gives NULL "
+        "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
+        "verify under semantics='portable' (#6273)"
+    ),
+}
+
+
+def _refuse_unstated(plan: Any) -> None:
+    """Refuse a plan that names a function of `UNSTATED`, grouped or over a
+    window, from any frontend: Snowflake's `Profile.refuse_plan`."""
+    for name in function_names(plan, UnsupportedError).values():
+        if why := UNSTATED.get(name.partition(":")[0]):
+            raise UnsupportedError(why)
 
 
 #: Where a refusal points that no issue of its own tracks.
@@ -385,7 +392,7 @@ PROFILE = EnginePlugin(
         # plans verified under this profile read `now` and `today` from the
         # context source (D80).
         context_fact="sf-ev-009",
-        refuse_plan=_refuse_string_agg,
+        refuse_plan=_refuse_unstated,
     ),
     dialect=_dialect,
     sql=FRONT_END,

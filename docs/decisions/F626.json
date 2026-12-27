@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "engines",
   "status": "in-force",
-  "summary": "#6273: under `semantics=\"snowflake\"` a plan with `string_agg`, grouped or over a window, is not proved, since Snowflake's value over no values is an empty string and the reference's is NULL. The core gets no option value and no read for it: `agg.seq` keeps `tie_order` alone.",
+  "summary": "#6273: under `semantics=\"snowflake\"` a plan with `string_agg`, grouped or over a window, is not proved, since Snowflake's value over no values is an empty string and the reference's is NULL. The core gets no option value and no read for it: `agg.seq` keeps `tie_order` alone. The table's row at `agg.seq` then holds only for the plans the package admits, which the entry and the trusted base say.",
   "issues": [
     6273
   ],
