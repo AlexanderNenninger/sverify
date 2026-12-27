@@ -44,6 +44,9 @@ Any other value, or none, compares.
 whole run. `shards.json` (`core`) and `spark_shards.json` assign the tests CI
 has timed, balanced by their durations (`sverify_dev.shard_durations`); the
 others go by a hash of the node id.
+
+`SVERIFY_ONE_CASE=1` keeps the first case of each parametrized test, and every
+case of the tests in `EVERY_CASE`: CI's `outside-repo` job sets it.
 """
 
 import hashlib
@@ -95,6 +98,8 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     for name in BACKENDS:
         config.addinivalue_line("markers", f"{name}: set from the test's backend")
+    if os.environ.get("SVERIFY_ONE_CASE"):
+        config.pluginmanager.register(_OneCase())
 
 
 #: `python/`.
@@ -210,6 +215,41 @@ def _shard(config: pytest.Config, items: list[pytest.Item]) -> None:
     keep = [item for item in items if shard(item) == i]
     config.hook.pytest_deselected(items=[item for item in items if shard(item) != i])
     items[:] = keep
+
+
+#: The tests whose first case can pass where a later one fails for want of the
+#: repository or a package, and why: `SVERIFY_ONE_CASE` keeps all their cases.
+#: Found by running the `needs_repo` tests outside the repository: of the 265
+#: that fail there, only these pass in their first case.
+EVERY_CASE = {
+    "tests/test_sql_files_lineage.py::test_a_sql_file_checks_as_the_ledger_says": (
+        "only its `catalogue:` cases read `catalogue/`"
+    ),
+    "tests/test_table_constraints.py::test_a_check_expression_is_stored_and_read_as_the_ledger_says": (
+        "@A@"
+    ),
+    "tests/test_table_constraints.py::test_a_table_reads_as_the_ledger_says": (
+        "@B@"
+    ),
+}
+
+
+class _OneCase:
+    """Keeps the first case of each test and all of `EVERY_CASE`'s."""
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_collection_modifyitems(
+        self, config: pytest.Config, items: list[pytest.Item]
+    ) -> None:
+        # Last, so the first case is one that `-m` and `-k` keep.
+        seen: set[str] = set()
+        keep, rest = [], []
+        for item in items:
+            test = item.nodeid.split("[")[0]
+            (rest if test in seen and test not in EVERY_CASE else keep).append(item)
+            seen.add(test)
+        config.hook.pytest_deselected(items=rest)
+        items[:] = keep
 
 
 def _leave_out_chaos(config: pytest.Config, items: list[pytest.Item]) -> None:
