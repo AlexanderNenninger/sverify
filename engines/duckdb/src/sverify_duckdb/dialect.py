@@ -603,17 +603,19 @@ class DuckDBDialect(Dialect):
             return f"(CASE WHEN {x} IS NULL THEN NULL ELSE list_contains({lst}, {x}) END)"
         if name == "list_position":
             lst, x = args
-            n = f"len({lst})"
-            return f"(CASE {self.past_positions(n, 'int')} ELSE list_position({lst}, {x}) END)"
+            past = self.past_positions(f"len({lst})", "list_position")
+            return f"(CASE {past} ELSE list_position({lst}, {x}) END)"
         return f"{name}({', '.join(args)})"
 
-    def past_positions(self, n: str, kind: Literal["int", "bool"]) -> str:
-        """The branch of a `CASE` of type `kind` that raises where a list of `n` elements is
+    def past_positions(self, n: str, operation: Literal["list_position", "list order"]) -> str:
+        """The branch of `operation`'s `CASE` that raises where a list of `n` elements is
         longer than `list_position` can count: it gives the position in 32 bits, a later one as
         a negative number, without an error (duckdb-list-position-32-bits, #6245)."""
         # An engine's limit, which the reference doesn't have: written with
         # `guards=False` too, as `quantile_cont`'s.
-        fail = self.raise_(f"list longer than {POSITIONS} elements", n, kind, "listPosition")
+        kind = "int" if operation == "list_position" else "bool"
+        message = stop_message("list position beyond 2^31 - 1", operation)
+        fail = self.raise_(message, n, kind, "listPosition")
         if kind == "int":  # the type `list_position` gives
             fail = f"CAST({fail} AS INTEGER)"
         return f"WHEN {n} > {POSITIONS} THEN {fail}"
@@ -643,8 +645,9 @@ class DuckDBDialect(Dialect):
             f"list_position(list_transform(range(1, {n} + 1), "
             f"lambda i: {a}[i] IS DISTINCT FROM {b}[i]), true)"
         )
+        past = self.past_positions(n, "list order")
         return (
-            f"(CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL {self.past_positions(n, 'bool')} "
+            f"(CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL {past} "
             f"WHEN {k} IS NULL THEN len({a}) < len({b}) "
             f"WHEN {a}[{k}] IS NULL OR {b}[{k}] IS NULL THEN NULL ELSE {a}[{k}] < {b}[{k}] END)"
         )

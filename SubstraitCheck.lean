@@ -823,15 +823,17 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- each engine that reads them keeps them (#5230, #6141).
     let engines := own.map (·.name)
     let reads (n : String) : Bool := entries.any fun e => e.name == n && e.marks.isSome
+    let planSchemas := (R.transform.map Write.planSchemas).getD { lookup := fun _ _ => .null }
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot reads
+            Epsilon.uncheckedOnJson own engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+              R.caps p.writtenRoot reads
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps s reads
+          Epsilon.uncheckedOnJson own engines planSchemas R.cat K.cols K.facts
+            (K.windows R.cat) R.caps s reads
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

@@ -271,6 +271,6 @@ def test_a_position_past_32_bits_raises(monkeypatch: pytest.MonkeyPatch) -> None
         ordered = writer.list_lt("a", "b")
         assert value(ordered, [5, 6, 7], [5, 7]) is True
         for sql in (position, ordered):
-            with pytest.raises(duckdb.Error, match="sverify: list longer than 2 elements") as fired:
+            with pytest.raises(duckdb.Error, match="sverify: list position beyond") as fired:
                 value(sql, [5, 6, 7], [5, 6, 7])
-            assert fired_check(fired.value) == "list longer than 2 elements"
+            assert fired_check(fired.value) == "list position beyond 2^31 - 1"
