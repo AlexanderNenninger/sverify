@@ -1081,14 +1081,32 @@ def AggFn.classPick : AggFn → Bool
   | .min | .max | .quantile false _ _ => true
   | _ => false
 
-/-- A function that selects by comparison gives one of its values, or NULL. -/
-theorem AggFn.apply_mem_of_classPick {f : AggFn} (hf : f.classPick = true) (vs : List Value) :
+/-- The aggregates that give one of their values: those that select it by comparison,
+`FIRST` and `LAST`, and `MODE`. -/
+def AggFn.selects : AggFn → Bool
+  | .pick _ | .mode => true
+  | f => f.classPick
+
+theorem AggFn.selects_of_classPick {f : AggFn} (hf : f.classPick = true) : f.selects = true := by
+  cases f <;> simp_all [selects, classPick]
+
+/-- An aggregate that selects gives one of its values, or NULL. -/
+theorem AggFn.apply_mem_of_selects {f : AggFn} (hf : f.selects = true) (vs : List Value) :
     f.apply vs ∈ vs ∨ f.apply vs = .null := by
   cases vs with
-  | nil => cases f <;> simp_all [classPick, apply]
+  | nil => cases f <;> simp_all [selects, classPick, apply]
   | cons w ws =>
     cases f with
     | min | max => exact .inl (pickFold_mem _ _ _)
+    | pick last =>
+      simp only [apply]; split
+      · exact .inl (List.getLast_mem _)
+      · exact .inl (List.mem_cons_self ..)
+    | mode =>
+      simp only [apply, modeOf]
+      rcases List.mem_cons.mp (pickFold_mem _ _ _) with h | h
+      · rw [h]; exact .inl (List.mem_cons_self ..)
+      · exact .inl (mem_dedup.mp h)
     | quantile cont num scale =>
       cases cont
       · simp only [apply, List.getD_eq_getElem?_getD]
@@ -1096,8 +1114,8 @@ theorem AggFn.apply_mem_of_classPick {f : AggFn} (hf : f.classPick = true) (vs :
         | none => exact .inr rfl
         | some v =>
           exact .inl ((List.mergeSort_perm _ _).subset (List.mem_of_getElem? h))
-      · simp [classPick] at hf
-    | _ => simp [classPick] at hf
+      · simp [selects, classPick] at hf
+    | _ => simp [selects, classPick] at hf
 
 /-- What the reference allows an aggregate to give on `vs`: its value, or for
 a function that selects by comparison (`AggFn.classPick`: `MIN`, `MAX`,
@@ -1123,7 +1141,7 @@ theorem AggFn.Picks.eq {f : AggFn} {vs : List Value} {v : Value} (h : f.Picks vs
     (hlone : ∀ w ∈ vs, w.Lone) : v = f.apply vs := by
   rcases h with h | ⟨hf, hc, -⟩
   · exact h
-  · rcases AggFn.apply_mem_of_classPick hf vs with hmem | hn
+  · rcases AggFn.apply_mem_of_selects (AggFn.selects_of_classPick hf) vs with hmem | hn
     · exact hlone _ hmem v hc
     · rw [hn] at hc ⊢
       exact Value.lone_of_ne (by simp) (by simp) (by simp) v hc
