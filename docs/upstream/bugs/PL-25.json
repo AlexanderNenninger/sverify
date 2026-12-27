@@ -1,0 +1,35 @@
+{
+  "id": "PL-25",
+  "project": "polars",
+  "kind": "bug",
+  "version": "2.2.0",
+  "status": "unverified",
+  "status_note": "Reproduced on Polars 2.2.0, the latest release on 2026-12-27; main's source has the same 32-bit count. No upstream issue found.",
+  "title": "`list.get` returns another row's element where one chunk's lists hold more than 2^32 elements",
+  "summary": [
+    "`sublist_get_indexes` (`crates/polars-compute/src/gather/sublist/list.rs`) keeps the number of elements before a row in an `IdxSize`, which is a `u32` in the default runtime, and adds each list's length to it without a check. Once the lists of one chunk hold more than 2^32 elements in all, the count wraps, and a later row gets an element of an earlier row.",
+    "`list.first` and `list.last` take the same path. There is no error. The in-memory and the streaming engine give the same wrong value. The same data in two chunks is right."
+  ],
+  "repro": "```python\nimport polars as pl, pyarrow as pa  # about 3 GB\nw, rows = 65_536, 32_770\ndef chunk(hot):\n    bits = bytearray(rows * w // 8)\n    if hot: bits[-w // 8] = 1  # the last row's first element is true\n    v = pa.Array.from_buffers(pa.bool_(), rows * w, [None, pa.py_buffer(bits)])\n    return pa.table({'l': pa.LargeListArray.from_arrays(pa.array(range(0, rows * w + 1, w), pa.int64()), v)})\ndf = pl.from_arrow(pa.concat_tables([chunk(False), chunk(True)]), rechunk=False)\nfirst = pl.col('l').list.get(0)\ndf.select(first).to_series()[-1]             # True\ndf.rechunk().select(first).to_series()[-1]   # False\n```",
+  "handling": "The Polars writer reads an element of a list, and the first part of a split, as `list.slice(k, 1).list.get(0)`, which is right on such a chunk (`list_element`, `engines/polars/src/sverify_polars/lowering.py`).",
+  "found_by": "reading Polars's source for the bound on a list's length (#5484)",
+  "facts": [
+    "polars-list-index"
+  ],
+  "issues": [
+    6251
+  ],
+  "files": [
+    "engines/polars/src/sverify_polars/lowering.py",
+    "engines/polars/tests/test_polars_renderings.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-27",
+      "against": {
+        "polars": "2.2.0"
+      },
+      "note": "In memory and streaming on Linux x86_64: 65,540 lists of 65,536 booleans in one chunk, wrong in the 4 rows past element 2^32; the same from `scan_parquet` of a file with one row group."
+    }
+  ]
+}

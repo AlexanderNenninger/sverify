@@ -192,6 +192,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Polars | `UnFn.reverse` | `reverse_chars` | [polars-reverse](../engines/polars/facts/polars-reverse.json) | the same |
 | Polars | `UnFn.ascii` | `first_code_point` | [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json) | the same |
 | Polars | `BinFn.strRepeat` | `string` | [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json) | the same |
+| Polars | `UnFn.listElement` | `list_element` | [polars-list-index](../engines/polars/facts/polars-list-index.json) | the same |
 | Polars | `UnFn.bucket` | `date_bin` | [polars-date-parts](../engines/polars/facts/polars-date-parts.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.ftod` | `double_to_decimal` | [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json) | `engines/polars/tests/test_polars_decimal.py` |
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
