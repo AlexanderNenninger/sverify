@@ -921,7 +921,8 @@ class Databases:
     def outcome(self, query: str, data: int) -> tuple[str, str]:
         """How the query fares on the data set: `right`, `refused` with sverify's
         construct, `invalid` where DuckDB rejects it, `open` where its result
-        depends on the order of the input, or a finding with its detail."""
+        depends on the order of the input, `listed` where it differs and the report
+        names a difference of the dialects, or a finding with its detail."""
         try:
             runs = [result(con.execute(query).to_arrow_table()) for con in self.duckdb[data]]
         except duckdb.Error as e:
@@ -957,6 +958,8 @@ class Databases:
                     continue
                 return self.stop(e, way)
             if wrong := differs(want, got, ordered):
+                if wrong == "wrong rows" and report.dialect_differences:
+                    return "listed", report.dialect_differences[0].key
                 return wrong, f"{way}{proved}: DuckDB {short(want)}, sverify {short(got)}"
         return ("right", "") if ran else ("refused", "at the run")
 
@@ -984,7 +987,7 @@ def short(r: Result) -> str:
 
 
 #: The outcomes that are no finding, and those that compared results.
-FINE = ("right", "refused", "invalid", "open")
+FINE = ("right", "refused", "invalid", "open", "listed")
 
 
 # --- shortening -----------------------------------------------------------------------
@@ -1125,7 +1128,9 @@ def search(
 
 
 def compared(counts: Counter[str]) -> int:
-    return sum(n for kind, n in counts.items() if kind not in ("refused", "invalid", "open"))
+    return sum(
+        n for kind, n in counts.items() if kind not in ("refused", "invalid", "open", "listed")
+    )
 
 
 def too_few(counts: Counter[str]) -> str | None:

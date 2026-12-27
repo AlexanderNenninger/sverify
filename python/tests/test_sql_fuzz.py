@@ -212,3 +212,11 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
     assert "`sql` covers sverify on DuckDB" in text and "FLOAT" in text and "Spark" in text
     assert "sql:wrong rows" in text and "`escaped-wrong-result`" in text
     assert "sverify_dev.sql_fuzz --replay" in night[0]["repro"]
+
+
+def test_a_difference_the_report_lists_is_no_finding():
+    """The order of lists with a NULL element is DuckDB's own (`list_null_order`)."""
+    table = untidy.Table((("k", "INTEGER"), ("l", "INTEGER[]")), (("1", "[NULL]"), ("2", "[1]")))
+    listed = fuzz.Databases(table)
+    assert listed.outcome("SELECT k FROM z WHERE l > [1]", 0) == ("listed", "list_null_order")
+    assert listed.outcome("SELECT k FROM z WHERE l < [1]", 0) == ("right", "")
