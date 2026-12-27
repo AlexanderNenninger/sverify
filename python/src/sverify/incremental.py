@@ -5035,12 +5035,12 @@ class Pipeline:
         q = None if q is None else q.copy()
         add = []
         for k, n in zip(keys, brought.to_pylist(), strict=True):
+            aside = 0  # of these copies; the split kept the others
             if q is not None and (e := q.entries.pop(k, None)) is not None:
-                if e.copies > more[k]:
-                    q.entries[k] = replace(e, copies=e.copies - more[k])
-                add.append(max(more[k] - n, 0))
-            else:
-                add.append(-min(n, more[k]))
+                aside = min(e.copies, more[k])
+                if e.copies > aside:
+                    q.entries[k] = replace(e, copies=e.copies - aside)
+            add.append(aside - min(n, more[k]))
         again = self.seed[t].weighted(keys, add)
         return self.store.consolidated(ch, again.cast(ch.schema)), q
 
