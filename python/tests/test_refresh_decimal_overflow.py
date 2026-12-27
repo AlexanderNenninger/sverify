@@ -182,7 +182,7 @@ def test_a_build_checks_a_decided_decimal_sum_on_the_whole_input(engine, monkeyp
     source["t"] = _decs([NINE] * 3, 9)
     out = str(node.refresh(engine=engine))
     assert issue in set().union(*checked), checked
-    words = "every input row checked: SUM of x.cast('decimal(9, 0)') fits DECIMAL(19, 0)"
+    words = "every input row checked: sum(x.cast('decimal(9, 0)')) fits DECIMAL(19, 0)"
     assert words in out, out
 
 
@@ -214,7 +214,7 @@ def test_a_38_digit_state_takes_the_whole_input_check(engine):
     assert node._stage.view.assumed != []
     source["t"] = _decs([-half, half], 28)
     out = str(node.refresh(engine=engine))
-    checked = "every input row checked: SUM of x.cast('decimal(28, 0)') fits DECIMAL(38, 0)"
+    checked = "every input row checked: sum(x.cast('decimal(28, 0)')) fits DECIMAL(38, 0)"
     assert checked in out, out
 
 
