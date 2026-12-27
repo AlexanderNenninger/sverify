@@ -121,5 +121,5 @@ BinFn.pair	rendered: pair (duckdb-list-value-null)
 BinFn.greatest	native
 BinFn.least	native
 BinFn.bbox2	native
-BinFn.listFn	rendered: list_fn (duckdb-list-contains-null)
+BinFn.listFn	rendered: list_fn (duckdb-list-contains-null, duckdb-list-position-32-bits)
 [exit 0]

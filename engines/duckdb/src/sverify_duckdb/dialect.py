@@ -38,7 +38,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from sverify.black_box import BlackBox
 from sverify.engines.plan import stop_message
@@ -137,6 +137,8 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
 #: The rows past which `quantile_disc` may not hold the position `QUANTILE_CONT` rounds to
 #: (`DuckDBDialect.quantile`).
 QUANTILE_ROWS = 10**14
+#: The last position `list_position` gives right: DuckDB counts in 32 bits (#6245).
+POSITIONS = 2**31 - 1
 
 
 @dataclass(frozen=True)
@@ -593,7 +595,24 @@ class DuckDBDialect(Dialect):
         if name == "list_contains":
             lst, x = args
             return f"(CASE WHEN {x} IS NULL THEN NULL ELSE list_contains({lst}, {x}) END)"
+        if name == "list_position":
+            lst, x = args
+            past = self.past_positions(f"len({lst})", "list_position")
+            return f"(CASE {past} ELSE list_position({lst}, {x}) END)"
         return f"{name}({', '.join(args)})"
+
+    def past_positions(self, n: str, operation: Literal["list_position", "list order"]) -> str:
+        """The branch of `operation`'s `CASE` that raises where a list of `n` elements is
+        longer than `list_position` can count: it gives the position in 32 bits, a later one as
+        a negative number, without an error (duckdb-list-position-32-bits, #6245)."""
+        # An engine's limit, which the reference doesn't have: written with
+        # `guards=False` too, as `quantile_cont`'s.
+        kind = "int" if operation == "list_position" else "bool"
+        message = stop_message("list position beyond 2^31 - 1", operation)
+        fail = self.raise_(message, n, kind, "listPosition")
+        if kind == "int":  # the type `list_position` gives
+            fail = f"CAST({fail} AS INTEGER)"
+        return f"WHEN {n} > {POSITIONS} THEN {fail}"
 
     def pair(self, a: str, b: str) -> str:
         return f"(CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL ELSE list_value({a}, {b}) END)"
@@ -615,12 +634,14 @@ class DuckDBDialect(Dialect):
         # DuckDB orders a NULL element above every value; the reference makes
         # the comparison NULL where such an element decides it. `k` is the
         # first position where the elements are distinct (NULL equals NULL).
+        n = f"least(len({a}), len({b}))"
         k = (
-            f"list_position(list_transform(range(1, least(len({a}), len({b})) + 1), "
+            f"list_position(list_transform(range(1, {n} + 1), "
             f"lambda i: {a}[i] IS DISTINCT FROM {b}[i]), true)"
         )
+        past = self.past_positions(n, "list order")
         return (
-            f"(CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL "
+            f"(CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL {past} "
             f"WHEN {k} IS NULL THEN len({a}) < len({b}) "
             f"WHEN {a}[{k}] IS NULL OR {b}[{k}] IS NULL THEN NULL ELSE {a}[{k}] < {b}[{k}] END)"
         )
