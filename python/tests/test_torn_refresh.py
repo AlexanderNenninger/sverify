@@ -358,6 +358,36 @@ def test_a_torn_node_does_not_replace_rows_that_only_its_sink_has():
     assert sink.rows == before
 
 
+@pytest.mark.parametrize("hours", [(8, 9), (0, 1, 9)], ids=["none final", "some final"])
+def test_a_torn_node_goes_on_where_its_sinks_record_counts_no_expired_row(hours):
+    """#6318: the job stopped at every refresh until it was restarted, though a
+    restarted job computes the node again from sources that still have every row."""
+    src, sink = StaticSource(samples([(h, 1) for h in hours]), name="samples"), Unread()
+    node = hourly(src).write(sink)
+    node.refresh()
+    assert sink.record.retention["expired"] == 0
+    assert (sink.record.retention["final_through"] is None) == (hours == (8, 9))
+    src.apply(Changes(inserts=samples([(10, 1)])))
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    node.refresh()
+    assert sink.rows == {T0 + timedelta(hours=h): 1 for h in (*hours, 10)}
+
+
+def test_a_torn_node_stops_where_its_source_forgets_rows():
+    """The record counts the expired rows of final buckets, not what a query dropped."""
+    held = [samples([(8, 1), (9, 1)])]
+    source = from_query(lambda _since: held[0], cursor_on="ts", name="samples")
+    sink = Unread()
+    node = hourly(source).write(sink)
+    node.refresh()
+    before = dict(sink.rows)
+    held[0] = samples([(10, 1)])
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    with pytest.raises(SinkKept, match="stopped part-way"):
+        node.refresh()
+    assert sink.rows == before
+
+
 @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2))]})
 def scaled(samples):
     largest = (samples.v * 1e300).max()
