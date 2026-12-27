@@ -18,7 +18,7 @@ def test_a_file_that_renames_a_column_is_refused_not_read_as_null(tmp_path):
     source = from_files(str(tmp_path), name="f")
     assert source.snapshot().table.num_rows == 1
     _write(tmp_path / "c.parquet", id=[2], total=[20.0])
-    with pytest.raises(ValueError, match="other columns.*missing: amount; new: total"):
+    with pytest.raises(ValueError, match="differs from the files read before.*missing: amount; new: total"):
         source.latest()
     assert source.snapshot().table.to_pylist() == [{"id": 1, "amount": 10.0}]
 
@@ -27,8 +27,74 @@ def test_a_restart_does_not_take_its_schema_from_a_file_that_sorts_first(tmp_pat
     _write(tmp_path / "z.parquet", id=[1], amount=[10.0])
     _write(tmp_path / "a.parquet", id=[2], other=[1])
     source = from_files(str(tmp_path), name="f")
-    with pytest.raises(ValueError, match="other columns"):
+    with pytest.raises(ValueError, match="differs from the files read before"):
         source.restore([str(tmp_path / "a.parquet"), str(tmp_path / "z.parquet")])
+
+
+def test_nested_fields_are_compared_too(tmp_path):
+    first = pa.table({"id": [1], "s": [{"a": 1, "amount": 1.0}]})
+    pq.write_table(first, tmp_path / "b.parquet")
+    source = from_files(str(tmp_path), name="f")
+    source.snapshot()
+    pq.write_table(pa.table({"id": [2], "s": [{"a": 1, "total": 2.0}]}), tmp_path / "c.parquet")
+    with pytest.raises(ValueError, match="struct fields missing: amount; new: total"):
+        source.latest()
+
+
+def test_a_double_in_a_file_is_not_rounded_to_the_float_of_the_first_files(tmp_path):
+    for schema in (None, pa.schema([("id", pa.int64()), ("x", pa.float32())])):
+        d = tmp_path / ("declared" if schema else "inferred")
+        d.mkdir()
+        _write(d / "b.parquet", id=pa.array([1], pa.int64()), x=pa.array([1.0], pa.float32()))
+        source = from_files(str(d), name="f", schema=schema)
+        source.snapshot()
+        _write(
+            d / "c.parquet", id=pa.array([2], pa.int64()), x=pa.array([1 + 2**-30], pa.float64())
+        )
+        with pytest.raises(ValueError, match="double read as float, which rounds it"):
+            source.latest()
+
+
+def test_a_json_file_that_leaves_out_an_optional_key_is_refused_and_read_with_a_schema(tmp_path):
+    (tmp_path / "b.json").write_text('{"id": 1, "note": "a"}\n')
+    source = from_files(str(tmp_path), format="json", name="f")
+    source.snapshot()
+    (tmp_path / "c.json").write_text('{"id": 2}\n')
+    with pytest.raises(ValueError, match="missing: note"):
+        source.latest()
+    schema = pa.schema([("id", pa.int64()), ("note", pa.string())])
+    declared = from_files(str(tmp_path), format="json", name="f", schema=schema)
+    assert declared.snapshot().table.to_pylist() == [
+        {"id": 1, "note": "a"},
+        {"id": 2, "note": None},
+    ]
+
+
+@pytest.mark.parametrize("value", ["0.10", "1e3"])
+def test_text_for_a_double_column_is_cast_as_before(value):
+    source = _Moving(pa.schema([("x", pa.float64())]), pa.table({"x": [value]}))
+    assert source.snapshot().table.to_pylist() == [{"x": float(value)}]
+
+
+def test_a_decimal_for_a_double_column_is_cast_as_before():
+    from decimal import Decimal
+
+    batch = pa.table({"x": pa.array([Decimal("12345678901234567.89")])})
+    source = _Moving(pa.schema([("x", pa.float64())]), batch)
+    assert source.snapshot().table.num_rows == 1
+
+
+def test_an_audit_gives_the_reader_a_copy_of_the_cursor():
+    source = _Moving(None, pa.table({"id": [1]}))
+    source.snapshot()
+    seen = []
+    source.reread = lambda cursor: (
+        seen.append(cursor),
+        cursor.update(offset=99),
+        pa.table({"id": [1]}),
+    )[2]
+    source._reread(source._st().version)
+    assert seen and source._st().cursor == {"offset": 10}
 
 
 def test_a_declared_schema_reads_files_that_differ(tmp_path):
@@ -89,3 +155,36 @@ def test_a_double_that_a_float_cannot_hold_is_refused_not_rounded():
     )
     with pytest.raises(ValueError, match="does not fit float"):
         source.latest()
+
+
+def test_a_job_with_a_sink_goes_on_once_the_source_gets_a_schema(tmp_path):
+    """Files that differ stop the refresh and write nothing; `schema=` is the way on."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    drop = tmp_path / "drop"
+    drop.mkdir()
+    pq.write_table(
+        pa.table({"i": pa.array([1, 2], pa.int64()), "g": pa.array([0, 0], pa.int64())}),
+        drop / "a.parquet",
+    )
+
+    def job(schema=None):
+        source = from_files(str(drop), name="events", schema=schema)
+        return source.pipe(lambda e: e.select("i", "g")).write(DeltaSink(str(tmp_path / "out")))
+
+    job().refresh(engine="duckdb")
+    pq.write_table(
+        pa.table({"i": pa.array([3], pa.int64()), "h": pa.array([1], pa.int64())}),
+        drop / "b.parquet",
+    )
+    with pytest.raises(ValueError, match="differs from the files read before"):
+        job().refresh(engine="duckdb")
+    schema = pa.schema([("i", pa.int64()), ("g", pa.int64())])
+    job(schema).refresh(engine="duckdb")
+    from deltalake import DeltaTable
+
+    rows = sorted(
+        zip(*DeltaTable(str(tmp_path / "out")).to_pyarrow_table().to_pydict().values(), strict=True)
+    )
+    assert rows == [(1, 0), (2, 0), (3, None)]

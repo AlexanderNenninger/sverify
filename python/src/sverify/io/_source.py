@@ -557,7 +557,8 @@ class Source(Pipeable, ABC):
             picked = table.select(schema.names)
             fitted = picked.cast(schema)
             for col, back, f in zip(picked.columns, fitted.columns, schema, strict=True):
-                _check_fits(col, back, f)  # Arrow rounds a double to a float without a word (#5747)
+                if pa.types.is_floating(col.type):  # text and decimals are cast as before
+                    _check_fits(col, back, f)  # Arrow rounds a double to a float (#5747)
             return fitted
         except (KeyError, ValueError, pa.ArrowException) as e:
             raise ValueError(
@@ -914,7 +915,7 @@ class Source(Pipeable, ABC):
         """For an audit: the whole table at `version`, read again."""
         st = self._st()
         assert version == st.version
-        return self._fit(self.reread(st.cursor))
+        return self._fit(self.reread(_copied(st.cursor)))
 
 
 def _copied(cursor: Any) -> Any:
@@ -1133,6 +1134,28 @@ FILES_SHOWN = 3
 STAYS = "and what was computed from them stays"
 
 
+def _drift(expected: pa.DataType, actual: pa.DataType, declared: pa.Schema | None) -> str:
+    """What differs between a column of the dataset (`expected`) and the file's (`actual`):
+    a double the dataset would read as a float, and, where no schema is declared, the
+    fields of a struct (also inside lists). The empty string where nothing does."""
+    if pa.types.is_floating(expected) and pa.types.is_floating(actual):
+        wider = actual.bit_width > expected.bit_width
+        return f"{actual} read as {expected}, which rounds it" if wider else ""
+    if pa.types.is_struct(expected) and pa.types.is_struct(actual):
+        have, want = {f.name: f.type for f in actual}, {f.name: f.type for f in expected}
+        if declared is None and set(have) != set(want):
+            missing = ", ".join(sorted(set(want) - set(have))) or "none"
+            extra = ", ".join(sorted(set(have) - set(want))) or "none"
+            return f"struct fields missing: {missing}; new: {extra}"
+        for name in have.keys() & want.keys():
+            if problem := _drift(want[name], have[name], declared):
+                return f"field {name}: {problem}"
+        return ""
+    if pa.types.is_list(expected) and pa.types.is_list(actual):
+        return _drift(expected.value_type, actual.value_type, declared)
+    return ""
+
+
 class _Files(Source):
     _adds_only = True  # files are only added
 
@@ -1186,26 +1209,42 @@ class _Files(Source):
         if not paths and schema is not None:
             return schema.empty_table()
         dataset = ds.dataset(paths, format=self.format, filesystem=fs, schema=schema)
-        if self._declared is None:
-            self._same_columns(dataset)
+        self._same_columns(dataset)
         return dataset.to_table()
 
     def _same_columns(self, dataset: Any) -> None:
-        """Refuse a file whose columns aren't those the source's schema has. Read under
-        that schema, a renamed column would be NULL and a new one dropped, without a word,
-        and a restart could take its schema from another file (#5746). Declare `schema=` to
-        read a projection of files that differ."""
-        names = set(dataset.schema.names)
-        for fragment in dataset.get_fragments():
-            have = set(fragment.physical_schema.names)
-            if have != names:
-                missing = ", ".join(sorted(names - have)) or "none"
-                extra = ", ".join(sorted(have - names)) or "none"
+        """Refuse a file that the dataset would read into other rows than it holds. Without
+        a declared `schema=`, its columns, and the fields of its structs, are those of the
+        files read before: a renamed column would be NULL and a new one dropped, and a
+        restart could take its schema from another file (#5746). Under any schema, a double
+        isn't cast to a float, which rounds it (#5747)."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        fragments = list(dataset.get_fragments())
+        with ThreadPoolExecutor(min(16, len(fragments)) or 1) as pool:
+            physical = list(pool.map(lambda f: f.physical_schema, fragments))
+        for fragment, schema in zip(fragments, physical, strict=True):
+            for column in schema:
+                if column.name not in dataset.schema.names:
+                    continue
+                kind = dataset.schema.field(column.name).type
+                if problem := _drift(kind, column.type, self._declared):
+                    raise ValueError(self._drift_message(fragment.path, column.name, problem))
+            if self._declared is None and set(schema.names) != set(dataset.schema.names):
+                missing = ", ".join(sorted(set(dataset.schema.names) - set(schema.names))) or "none"
+                extra = ", ".join(sorted(set(schema.names) - set(dataset.schema.names))) or "none"
                 raise ValueError(
-                    f"{self.name}: {fragment.path} has other columns than the files read before "
-                    f"(missing: {missing}; new: {extra}). Give the source schema= to read the "
-                    "files under a schema of your own"
+                    self._drift_message(fragment.path, "", f"missing: {missing}; new: {extra}")
                 )
+
+    def _drift_message(self, path: str, column: str, problem: str) -> str:
+        where = f"column {column} of {path}" if column else path
+        return (
+            f"{self.name}: {where} differs from the files read before ({problem}). Give the "
+            "source schema= to read the files under a schema of your own, which also reads a JSON "
+            "file that leaves out an optional key; for a double that a float column can't hold, "
+            "declare the column double"
+        )
 
     def read(self, since: Any) -> Batch | None:
         fs, paths = self._files()
@@ -1365,8 +1404,11 @@ def from_files(
         format: The files' format and suffix, as `pyarrow.dataset` names it:
             `"parquet"` (the default), `"csv"`, `"feather"`, `"json"`.
         name: The table's name in the plans that read it.
-        schema: The table's schema, if the directory may start empty.
-            Default: that of the first files.
+        schema: The table's schema, if the directory may start empty, or if the
+            files differ: without it a file with other columns than the first
+            files (also fields of a struct), such as a JSON file that leaves out
+            an optional key, raises `ValueError`, and so does a double in a file
+            where the first files had a float. Default: that of the first files.
         filesystem: A `pyarrow.fs.FileSystem` to read `path` with, such as
             one with credentials. Default: the one `path`'s URI names, with
             its default credentials (environment, profile, role).
