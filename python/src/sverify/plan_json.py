@@ -684,7 +684,9 @@ def range_offsets(frame: Json) -> list[int]:
     if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
         return []
     bounds = (frame["lowerBound"], frame["upperBound"])
-    return [int(b[s]["offset"]) for b in bounds for s in ("preceding", "following") if s in b]
+    return [
+        int(b[s].get("offset", 0)) for b in bounds for s in ("preceding", "following") if s in b
+    ]
 
 
 def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
@@ -705,7 +707,7 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
         side = "preceding" if "preceding" in b else "following" if "following" in b else None
         if side is None:
             continue
-        n = int(b[side]["offset"])
+        n = int(b[side].get("offset", 0))  # protobuf's JSON leaves out a 0
         wide = t if n <= hi else dt.int32 if n < 2**31 else dt.int64
         lo_w, hi_w = int_bounds(wide) if n < 2**63 else (-(2**127), 2**127 - 1)
         # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
