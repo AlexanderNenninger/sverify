@@ -637,6 +637,11 @@ class Confirmation:
         raise TypeError("a Confirmation is settled before its issues are pickled")
 
 
+#: The kind of an issue where an engine's own profile raises and the reference's
+#: does not (ruling 378 R1).
+OWN_RAISE = "own_raise"
+
+
 @dataclass(frozen=True)
 class Issue:
     """Something that may go wrong when the transformation runs
@@ -3090,12 +3095,16 @@ class Report:
         (`max_rows`, `references`, a runtime error, a precondition the proof
         needs) leaves the verdict unproved under every profile (#6326). The
         portable verdict beside an engine's own still counts as proved a
-        postcondition that only the engine's options leave open."""
+        postcondition that only the engine's options leave open, and passes over
+        a runtime error of the engine alone. An error only the portable profile
+        has is not listed (ruling 451)."""
         if (m := self.meaning) is None:
             return
         own = m.verdict if self._proved else Verdict.UNPROVED
         portable = m._portable and (
-            not self.needs and all(self._holds(c) or c._profile_open for c in self.ensures)
+            not self.needs
+            and all(i.kind == OWN_RAISE for i in self.errors)
+            and all(self._holds(c) or c._profile_open for c in self.ensures)
         )
         self.meaning = replace(m, verdict=own, _portable=portable)
 

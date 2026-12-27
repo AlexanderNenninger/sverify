@@ -165,6 +165,7 @@ from sverify.report import (
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
+    OWN_RAISE,
     SOURCE_THRESHOLD,
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
@@ -223,10 +224,6 @@ _RAISES = frozenset({"ERROR", "THROW_EXCEPTION"})
 #: already (D54), which a bound or a literal operand discharges: `MIN % -1`
 #: (`MIN_MOD_GUARD`, #2058). Every other option keeps its issue there too.
 _LIFT_GUARDED = frozenset({"min_mod_neg_one"})
-
-#: The kind of an issue where an engine's own profile raises and the reference's
-#: does not (ruling 378 R1).
-OWN_RAISE = "own_raise"
 
 
 def _literal_divisors(plan: Mapping[str, Any]) -> bool:
@@ -315,14 +312,6 @@ def _own_raises(
     return list(seen.values())
 
 
-def _unassumed_errors(out: Mapping[str, Any]) -> bool:
-    """Whether the checker's answer lists a runtime error that no assumed check
-    covers, as `split_assumed` keeps them."""
-    issues = out.get("issues") or ()
-    checked = {i["kind"] for i in issues if i["assumed"]}
-    return any(i["error"] and not i["assumed"] and i["rests_on"] not in checked for i in issues)
-
-
 def _own_verdict(out: dict, semantics: str) -> dict:
     """The checker's answer `out` with the verdict under `semantics`'s own
     profile in place of the portable profile's (ruling 375 S1, S4): each
@@ -378,11 +367,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         }
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
-    # A runtime error listed here is the portable profile's too, whose own list may be
-    # longer (ruling 451).
-    portable = all(
-        e.get("proved") for e in [*out["ensures"], *out["keys"]]
-    ) and not _unassumed_errors(out)
+    portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
     # Where the plan orders values as the portable profile does and this one doesn't, its
     # own rows are not this semantics': nothing is proved, a condition or none (ruling 575).
     # The checker's mark, `orders`, stays out of the report. It stands for a sort's key and a

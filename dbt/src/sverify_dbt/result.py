@@ -354,6 +354,10 @@ class CheckResult:
 
         if exit_code is None:
             exit_code = self._exit()
+        # Exit 0 says only that the gate passed. The status says what was proved, in the
+        # words of the strictest gate's exit (#6325).
+        found = exit_code or self._exit("refused")
+        status = "proved" if self.models and not found else EXIT_STATUS.get(found, "error")
 
         items = []
         for m in self.models:
@@ -367,7 +371,7 @@ class CheckResult:
             "sverify": version("sverify"),
             "command": "check",
             "exit": exit_code,
-            "status": EXIT_STATUS.get(exit_code, "error") if exit_code else _status(items, self),
+            "status": status,
             "file": self.root,
             "target": None,
             "items": items,
@@ -668,18 +672,6 @@ def _test_lines(tests: list[Suggestion], pad: str) -> list[str]:
 
 #: `status` of the JSON envelope by exit code, as `sverify check` words them.
 EXIT_STATUS = {c.value: c.status for c in ExitCode}
-
-
-def _status(items: list[dict[str, Any]], result: CheckResult) -> str:
-    """The envelope's `status` where the exit is 0, which says only that the gate
-    passed: what was proved, in the words of the exit that `--fail-on refused`
-    gives (#6325)."""
-    if not items:
-        return EXIT_STATUS[0]
-    found = {i["status"] for i in items}
-    if "not_proved" in found or result.project_tests:
-        return EXIT_STATUS[ExitCode.NOT_PROVED]
-    return EXIT_STATUS[ExitCode.UNSUPPORTED] if "refused" in found else "proved"
 
 
 def _item(m: ModelResult) -> dict[str, Any]:

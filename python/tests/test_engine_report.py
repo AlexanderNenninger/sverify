@@ -269,10 +269,11 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
         (lambda t: t.select("k"), [sv.unique("k")], False),
         (lambda t: t.select("k"), [_.k <= 9, sv.max_rows(1)], False),
         (lambda t: t.select(y=t.big + 1), [], False),  # a possible runtime error
+        (lambda t: t.agg(y=t.big.sum()), [], False),  # one a run could check on the data
         (lambda t: t.select("k").limit(1), [_.k <= 9, sv.max_rows(1)], True),
         (lambda t: t.select("k").distinct(), [sv.unique("k")], True),
     ],
-    ids=["max_rows", "unique", "one of two", "raises", "proved cap", "proved key"],
+    ids=["max_rows", "unique", "one of two", "raises", "sum", "proved cap", "proved key"],
 )
 def test_the_engine_s_verdict_counts_the_whole_report(engine, build, ensures, portable) -> None:
     """The checker's answer to `meaning` covers the row conditions alone: what is

@@ -142,7 +142,9 @@ def test_a_passed_gate_is_no_proof(monkeypatch, capsys, fail_on):
         assert _run(monkeypatch, given, "--fail-on", fail_on, "--format", "json") == 0
         doc = json.loads(capsys.readouterr().out)
         assert (doc["exit"], doc["status"]) == (0, status)
-    broken = _model("c")
+    broken, unchecked = _model("c"), _refused()
+    unchecked.enforced = True
+    assert _project(rec=unchecked).to_dict(0)["status"] == "not_proved"
     broken.contract = [ContractIssue(column="z", problem="declared int, found text")]
     assert _project(c=broken).to_dict(0)["status"] == "not_proved"
 
