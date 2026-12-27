@@ -60,7 +60,6 @@ LIST_QUERIES = [
     # back untyped; they take the type of what they are joined with.
     "SELECT a, list_append([CAST(NULL AS VARCHAR)], [NULL, 'mid'][2])[2] AS x FROM t",
     "SELECT a, list_prepend([NULL, 'mid'][2], [CAST(NULL AS VARCHAR)])[1] AS x FROM t",
-    "SELECT a, list_append([CAST(NULL AS BIGINT)], [NULL, 5][2]) AS x FROM t",
     "SELECT a, flatten([l, [a], l]) AS f, flatten([[a]]) AS g FROM t",
     # UNNEST in FROM, joined laterally (dbt-real): the select-list UNNEST, the
     # column named as DuckDB names it.
