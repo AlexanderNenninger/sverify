@@ -516,3 +516,23 @@ def test_a_sort_on_a_list_is_refused(query: str) -> None:
     # A list that isn't a sort key is still read.
     plain = sv.verify(sv.sql("SELECT k, xs FROM r ORDER BY k", tables={"r": r}))
     assert "ORDER BY" in plain.to_sql("snowflake")
+
+
+@pytest.mark.parametrize(
+    ("dtype", "why"),
+    [
+        ("array<string>", "lists are not yet supported"),
+        ("timestamp('UTC')", "a timestamp with a time zone is not yet supported"),
+        ("timestamp(9)", "a timestamp in nanoseconds is not yet supported"),
+    ],
+)
+def test_a_null_of_a_type_without_a_form_is_refused(dtype: str, why: str) -> None:
+    """The NULL was written without its type (#6370)."""
+    import ibis
+
+    import sverify as sv
+
+    t = ibis.table({"k": "int64"}, name="t")
+    report = sv.verify(t.select(o=ibis.null(dtype)))
+    with pytest.raises(sv.errors.UnsupportedError, match=why):
+        report.to_sql("snowflake")

@@ -2665,13 +2665,23 @@ def _interval_lit(j: Any) -> tuple[int, int] | None:
     return None
 
 
+def _holds_struct(ty: Any) -> bool:
+    """Whether a type is a struct, or a list of them at any depth."""
+    match _plan_read.type_kind(ty):
+        case "struct", _:
+            return True
+        case "list", elem:
+            return _holds_struct(elem)
+    return False
+
+
 def _const_literal(j: dict) -> Const:
     kind, v = _plan_read.literal(j, Unsupported)
     match kind:
         case "bool" | "str":
             return Const(kind, v, kind=kind)
         case "null":
-            if "struct" in v:
+            if _holds_struct(v):
                 raise WriterUnsupported("a NULL of a struct type has no SQL form yet (#94)")
             # Lean writes every NULL whose kind it does not know as an `i64`
             # one, so that type says nothing (an outer join's padding is one).

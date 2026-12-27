@@ -332,8 +332,6 @@ def test_a_constant_past_the_decimals_digits_is_cast_in_the_plan(value):
         "SELECT CAST(NULL AS DOUBLE[][]) AS o",
         "SELECT CASE WHEN d IS NULL THEN CAST(NULL AS BIGINT[]) END AS o FROM t",
         "SELECT DISTINCT CAST(NULL AS DATE[]) AS o FROM t",
-        "SELECT CAST(NULL AS TIMESTAMP_NS) AS o",
-        "SELECT CAST(NULL AS TIMESTAMPTZ) AS o",
     ],
 )
 def test_a_typed_null_keeps_its_type(query):
@@ -346,8 +344,29 @@ def test_a_typed_null_keeps_its_type(query):
     assert got.description == want.description
 
 
-def test_a_null_struct_is_refused():
+@pytest.mark.parametrize(
+    ("dtype", "want"),
+    [
+        ("timestamp('UTC')", "TIMESTAMP WITH TIME ZONE"),
+        ("timestamp(9)", "TIMESTAMP_NS"),
+        ("array<string>", "VARCHAR[]"),
+        ("array<array<float64>>", "DOUBLE[][]"),
+        ("array<timestamp('UTC')>", "TIMESTAMP WITH TIME ZONE[]"),
+    ],
+)
+def test_a_typed_null_of_ibis_keeps_its_type(dtype, want):
+    """Ibis writes NULLs of types that no cast in SQL gives the plan (#6370)."""
+    t = ibis.table({"a": "int64"}, name="t")
+    report = sv.verify(t.select(o=ibis.null(dtype)))
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (a BIGINT)")
+    assert str(con.execute(report.to_sql("duckdb")).description[0][1]) == want
+
+
+@pytest.mark.parametrize("dtype", ["struct<a: int64>", "array<struct<a: int64>>"])
+def test_a_null_struct_is_refused(dtype):
     """No column of a struct is written (#94); its NULL had lost its type (#6370)."""
-    report = sv.verify("SELECT CAST(NULL AS STRUCT(a INTEGER)) AS o")
+    t = ibis.table({"a": "int64"}, name="t")
+    report = sv.verify(t.select(o=ibis.null(dtype)))
     with pytest.raises(sv.errors.UnsupportedError, match="NULL of a struct type"):
         report.to_sql("duckdb")
