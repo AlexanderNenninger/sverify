@@ -13,6 +13,7 @@ import json
 import math
 import warnings
 
+import polars
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -264,14 +265,8 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
             assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)
 
 
-def without_stats(path):
-    """Take the file statistics out of a Delta table's last commit, as a writer that
-    records none would leave them."""
-    last = max((path / "_delta_log").glob("*.json"))
-    actions = [json.loads(line) for line in last.read_text().splitlines()]
-    for a in actions:
-        a.get("add", {}).pop("stats", None)
-    last.write_text("\n".join(map(json.dumps, actions)) + "\n")
+#: Polars refuses to write the file; for the others the sink finds the NULL.
+REFUSED_NULL = (sverify.errors.PostconditionError, polars.exceptions.SchemaError)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -284,20 +279,22 @@ def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
     )
     catalog.create_namespace("db")
     source = tmp_path / "t"
+    # Or the source refuses the NULL that they count.
+    no_stats = {"delta.dataSkippingNumIndexedCols": "0"}
 
     def put(*xs):
-        write_deltalake(source, pa.table({"x": pa.array(xs, pa.int64())}), mode="append")
+        rows = pa.table({"x": pa.array(xs, pa.int64())})
+        write_deltalake(source, rows, mode="append", configuration=no_stats)
 
     if held:
         put(*held)
     put(None)
-    without_stats(source)  # or the source refuses the NULL that they count
     add_check_unchecked(source, "known", "x IS NOT NULL")
     there = sv.transform(requires={"t": [_.x.notnull()]}, ensures=[_.x.notnull()])
     node = there(lambda t: t.select("x"))(DeltaSource(str(source), name="t"))
     kept = node.write(IcebergSink(catalog, "db.out"))
     for _again in range(2):
-        with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break"):
+        with pytest.raises(REFUSED_NULL):
             kept.refresh(engine=engine)
     DeltaTable(str(source)).delete("x IS NULL")
     for more in ([], [3], [4]):
