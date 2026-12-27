@@ -12,10 +12,12 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from _snowflake import snowflake_param
 from sverify import report as report_module
 from sverify.engine import written_plan
 from sverify.sql import to_sql
 from sverify_duckdb.dialect import DUCKDB
+from sverify_spark.dialect import SPARK
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -144,21 +146,26 @@ SORTED = {
 }
 
 
-@pytest.mark.parametrize("case", SORTED, ids=list(SORTED))
-def test_a_sorted_root_sorts_by_its_keys_under_a_multiset(case):
-    """Under `rows="multiset"` a root sort, or a top-N, sorts the result by its
-    own keys and numbers no rows, in every dialect (#2186, ruling 217 S3);
-    ties stay open, so on DuckDB the rows are the sequence run's up to ties."""
-    from _snowflake import SNOWFLAKE
-    from sverify_spark.dialect import SPARK
-
-    expr, key = SORTED[case]
+def _sorted_plan(expr):
     report = sv.verify(expr)
     assert report.internal_plan is not None
-    plan = written_plan(report.internal_plan)
-    for d in (x for x in (DUCKDB, SPARK, SNOWFLAKE) if x is not None):
-        sql = to_sql(plan, d, rows="multiset")
-        assert "ROW_NUMBER" not in sql.upper(), (d.name, sql)
+    return written_plan(report.internal_plan)
+
+
+@pytest.mark.parametrize("dialect", [DUCKDB, SPARK, snowflake_param()])
+@pytest.mark.parametrize("case", SORTED, ids=list(SORTED))
+def test_a_sorted_root_numbers_no_rows_under_a_multiset(case, dialect):
+    """Under `rows="multiset"` a root sort, or a top-N, sorts the result by its
+    own keys and numbers no rows, in every dialect (#2186, ruling 217 S3)."""
+    sql = to_sql(_sorted_plan(SORTED[case][0]), dialect, rows="multiset")
+    assert "ROW_NUMBER" not in sql.upper()
+
+
+@pytest.mark.parametrize("case", SORTED, ids=list(SORTED))
+def test_a_sorted_root_sorts_by_its_keys_under_a_multiset(case):
+    """Ties stay open, so on DuckDB the rows are the sequence run's up to ties."""
+    expr, key = SORTED[case]
+    plan = _sorted_plan(expr)
     import duckdb
 
     con = duckdb.connect()

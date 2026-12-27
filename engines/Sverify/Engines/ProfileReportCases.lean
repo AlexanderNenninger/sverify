@@ -1273,13 +1273,18 @@ theorem keyReads_answered : Answered keyReads := by decide +kernel
 
 omit [Boxes.Ambient] in
 theorem Measure.reads_answered (m : Measure) : Answered m.reads := by
-  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append ?_)
+  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append
+    (Answered.append ?_ ?_))
   · cases m.filter with
     | none => exact Answered.nil
     | some c => exact Expr.reads_answered c
   · unfold Measure.sortReads
     split
     · exact sortReads_answered m.sort
+    · exact Answered.nil
+  · unfold Measure.valueReads
+    split
+    · exact keyReads_answered
     · exact Answered.nil
 
 omit [Boxes.Ambient] in
@@ -1462,21 +1467,37 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
       rw [hkey haa, hkey hbb]; exact hne) (Forall2.flip hf) hk'
   exact (List.Perm.pairwise_iff (fun h e => h e.symm) hop).mp ho
 
-/-- A read's basis for the report: none at an option `AllowedI` does not read the
-engine's table at (`ProfileTable.unmodelled`), whatever the absorbers give, so it
-fails closed (ruling 289 N2). -/
-def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Option String :=
-  if u.unmodelled.contains (g, o) then none else a.basis o
+/-- The basis of a read at an option `AllowedI` does not read the engine's table at
+(`ProfileTable.unmodelled`). What the engine does there is not in the model, so no absorber
+over the model's results answers for it (ruling 289 N2), but one: an option only doubles are
+in the scope of (`doubleOptions`), in a plan in which no double occurs. Every call there is
+outside the option's scope (`Rel.not_hitsAll_of_noDouble`), and an engine's claim
+(`Engine.Runs`) at such an option is about the calls in its scope alone (ruling 579 R4). -/
+def Absorbers.unmodelledBasis (a : Absorbers) (o : String) : Option String :=
+  if a.noDouble && o ∈ doubleOptions then some "no double" else none
 
--- An unmodelled read fails closed though every absorber holds: a table whose keys
--- compare zeros as IEEE does, which `AllowedI` does not read.
+/-- A read's basis for the report: `Absorbers.basis`, and at an unmodelled option
+`Absorbers.unmodelledBasis`, so any other unmodelled read fails closed. -/
+def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Option String :=
+  if u.unmodelled.contains (g, o) then a.unmodelledBasis o else a.basis o
+
+-- A table whose keys compare zeros as IEEE does, which `AllowedI` does not read: the read has
+-- a basis where no double occurs, and fails closed where one may, whatever else holds.
 #guard letI := Boxes.Ambient.none
   let t : ProfileTable := { Profile.reference.table with choices :=
     (some "rel.keys", "zero_sign", .oneOf ["IEEE"]) :: Profile.reference.table.choices }
+  let all : Absorbers :=
+    { issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true }
   t.unmodelled.contains ("rel.keys", "zero_sign") &&
-    (({ issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true } : Absorbers).readBasis t
-      "rel.keys" "zero_sign").isNone &&
-    (({ issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true } : Absorbers).readBasis t
-      "cmp" "zero_sign") == some "no double"
+    all.readBasis t "rel.keys" "zero_sign" == some "no double" &&
+    (({ all with noDouble := false } : Absorbers).readBasis t "rel.keys" "zero_sign").isNone &&
+    all.readBasis t "cmp" "zero_sign" == some "no double"
+
+-- No other option has a basis where it is unmodelled, though every absorber holds.
+#guard
+  let all : Absorbers :=
+    { issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true }
+  (issueOptions ++ listOptions ++ ["empty_group_aggregates", "on_division_by_zero",
+    "window_sum_algo"]).all fun o => (all.unmodelledBasis o).isNone
 
 end Substrait

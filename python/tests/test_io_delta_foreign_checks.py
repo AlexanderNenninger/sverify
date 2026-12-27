@@ -12,7 +12,9 @@ from _engines import DUCKDB_POLARS
 from sverify.io import DeltaSink, StaticSource
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable, write_deltalake  # noqa: E402
+from deltalake import CommitProperties, DeltaTable, write_deltalake  # noqa: E402
+
+from sverify.io.delta import METADATA_KEY  # noqa: E402
 
 ROWS = pa.table({"x": pa.array([5], pa.int64())})
 
@@ -27,9 +29,14 @@ def anything(t):
     return t.select("x")
 
 
+@sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > -1])
+def above(t):
+    return t.select("x")
+
+
 def _job(node, uri: str, *xs: int):
     table = pa.table({"x": pa.array(xs, pa.int64())})
-    source = StaticSource(table, name="t", version=int(node is anything))
+    source = StaticSource(table, name="t", version=[positive, above, anything].index(node))
     return node(source).write(DeltaSink(uri))
 
 
@@ -99,5 +106,28 @@ def test_the_sinks_own_check_is_known_without_its_record(uri, foreign):
         with pytest.raises(ValueError, match="{'sverify_small': 'x < 10'}"):
             _job(anything, uri, 1, -1).refresh()
         return
+    _job(anything, uri, 1, -1).refresh()
+    assert _checks(uri) == {} and _held(uri) == [-1, 1]
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_the_sinks_own_check_is_known_past_an_old_maintenance_record(uri, cut):
+    """0.12.1's `maintain` beside another job recorded the contract it had read
+    before that job's write (#5766), whose check is another. With `cut`, the log
+    has lost the write itself."""
+    _job(positive, uri, 5).refresh()
+    record = DeltaSink(uri).contract()
+    assert record is not None
+    _job(above, uri, 6).refresh()
+    own = _checks(uri)
+    assert own and own != {"sverify_1": "x > 0"}
+    dt = DeltaTable(uri)
+    commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
+    dt.create_write_transaction([], "append", dt.schema(), commit_properties=commit)
+    if cut:
+        dt = DeltaTable(uri)
+        dt.create_checkpoint()
+        for v in range(dt.version()):
+            Path(uri, "_delta_log", f"{v:020d}.json").unlink()
     _job(anything, uri, 1, -1).refresh()
     assert _checks(uri) == {} and _held(uri) == [-1, 1]

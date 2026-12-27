@@ -11,7 +11,6 @@ are `sverify._parts`; this module is what Polars supplies to it
 from __future__ import annotations
 
 import contextlib
-import glob
 import os
 import threading
 from collections.abc import Iterator, Sequence
@@ -20,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
+from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import (
     MERGE_A,
     MERGE_B,
@@ -30,9 +30,10 @@ from sverify.engines.parts import (
     PartsRows,
     PartsStore,
     fresh,
-    part_glob,
+    part_files,
     probed_footer_type,
 )
+from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -75,10 +76,6 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     if not pa.types.is_floating(t):
         return e
     return pl.when(e == 0.0).then(pl.lit(0.0, pl.Float64)).otherwise(e)
-
-
-def _files(path: str) -> list[str]:
-    return sorted(glob.glob(part_glob(path)))
 
 
 class PolarsBackend(Backend):
@@ -158,7 +155,7 @@ class PolarsBackend(Backend):
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> pl.LazyFrame:
         import polars as pl
 
-        files = [f for p in parts for f in _files(p.path)]
+        files = [f for p in parts for f in part_files(p.path)]
         return pl.scan_parquet(files, glob=False).select([_col(n) for n in schema.names])
 
     def run(self, plan: str, schema: pa.Schema, a: pl.LazyFrame, b: pl.LazyFrame) -> pl.LazyFrame:
@@ -183,10 +180,11 @@ class PolarsBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         import polars as pl
 
-        lf = pl.scan_parquet(_files(path), glob=False)
+        lf = pl.scan_parquet(part_files(path), glob=False)
         if not weighted:
             return int(lf.select(pl.len()).collect().item()), None, None
-        r = lf.select(pl.len(), pl.col(WEIGHT).min(), pl.col(WEIGHT).max()).collect().row(0)
+        w = pl.col(WEIGHT)
+        r = lf.select(pl.len(), w.min().alias("low"), w.max().alias("high")).collect().row(0)
         return int(r[0]), r[1], r[2]
 
     def with_weight(self, frame: pl.LazyFrame, weight: int) -> pl.LazyFrame:
@@ -290,6 +288,30 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     def limits(cls, budget: str) -> str | None:
         # Polars has no memory cap sverify can set (#783).
         return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
+
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        # polars-elem-rounding: a power by a column has other last digits where
+        # one row is computed alone than where many are.
+        fns = function_names(plan, Unsupported)
+        for node in objects(plan.get("relations", [])):
+            call = node.get("scalarFunction")
+            if not isinstance(call, dict):
+                continue
+            name, _, sig = fns.get(call.get("functionReference", 0), "").partition(":")
+            out = call.get("outputType") or {}
+            if name != "power" or (sig and not sig.startswith("fp")) or "i64" in out:
+                continue
+            exponent = objects(call.get("arguments", [])[1:])
+            if any("selection" in x or "subquery" in x for x in exponent):
+                raise Unsupported(
+                    "power(x, y) of doubles, where the exponent y isn't a constant: Polars "
+                    "gives one row other last digits than many rows (polars-elem-rounding), so a "
+                    "refresh of a few rows can't take the stored ones back. Write the exponent as "
+                    "a constant in the call, as in x ** 3.0, or refresh the node on DuckDB or "
+                    "Spark (#6045)",
+                    construct="function power",
+                )
 
     def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a

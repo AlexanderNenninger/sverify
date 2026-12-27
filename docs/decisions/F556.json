@@ -1,0 +1,14 @@
+{
+  "id": "F556",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "A NULL has no type of its own: the written plan gives it the type of its place, and a column that is NULL by its form is written as the NULL. A NULL with a stated type keeps it, with its width, where nothing else decides, and widens no value beside it. The checker writes no expression whose branches have different types; it refuses and names the column.",
+  "issues": [
+    5630,
+    5625
+  ],
+  "source": "fable-ruling-556-5630-a-null-has-no-type-of-its-own-in-the-written-plan.md",
+  "note": "Scope: the written plan. Applies D54, D74, F543 (D5) and F544; related issues #5504, #5553, #5680."
+}

@@ -6,13 +6,14 @@ it back at the columns' width, and checked the proved query against 32 bits."""
 
 import json
 import re
+from typing import Any
 
 import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify._plan_read import function_names
+from sverify._plan_read import function_names, objects
 from sverify.engine import run_plan, written_plan
 from sverify.engines import run, run_sharded
 from sverify.errors import PreconditionError
@@ -38,6 +39,13 @@ QUERIES = {
     "product": "SELECT max(a::BIGINT * b::BIGINT) AS q FROM t",
     "count-distinct": f"SELECT count(DISTINCT {WIDE}) AS q FROM t",
     "distinct": f"SELECT DISTINCT {WIDE} AS q FROM t",
+    "quotient": "SELECT max(a::BIGINT // b) AS q FROM t",
+    "quotient-both-casts": "SELECT max(a::BIGINT // b::BIGINT) AS q FROM t",
+    "quotient-of-least": "SELECT max(least(a, b)::BIGINT // b) AS q FROM t",
+    "quotient-of-a-quotient": "SELECT min((a::BIGINT // b) // b) AS q FROM t",
+    "quotient-group-key": "SELECT a::BIGINT // b AS q, count(*) AS n FROM t GROUP BY 1",
+    "quotient-window": "SELECT a, max(a::BIGINT // b) OVER (PARTITION BY g) AS q FROM t",
+    "quotient-filter": "SELECT DISTINCT g FROM t WHERE a::BIGINT // b > 2147483647",
     "having": f"SELECT g FROM t GROUP BY g HAVING max({WIDE}) > 3000000000",
     "subquery": f"SELECT a FROM t WHERE a < (SELECT max({WIDE}) FROM t)",
     # The sum stands apart from the aggregate or window function that has the plan read again.
@@ -82,6 +90,12 @@ def rows(result):
     return sorted(tuple(r.values()) for r in result.to_pylist())
 
 
+def _proved(query: str) -> sv.Report:
+    """The report of one of `QUERIES`, whose quotients all divide by `b`."""
+    requires = {"t": [ibis._.b != 0]} if "//" in query else None
+    return sv.verify(query, tables={"t": T.schema}, requires=requires)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("name", QUERIES)
 def test_widened_arithmetic_is_not_checked_narrow(name, engine):
@@ -92,7 +106,7 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     raw = duckdb.connect()
     raw.register("t", T)
     query = QUERIES[name]
-    report = sv.verify(query, tables={"t": T.schema})
+    report = _proved(query)
     assert report.verdict in ("proved", "proved_with_checks"), report
     assert rows(report.run(con, engine)) == rows(raw.sql(query).to_arrow_table())
 
@@ -124,6 +138,9 @@ def outcome(query, table, engine):
         ("(a::BIGINT + b::BIGINT)::INTEGER", False),  # cast to their width
         ("(s + s)::INTEGER", False),  # the column's own check, under a wider cast
         ("(s + s)::BIGINT + a", False),
+        ("a::BIGINT // b", True),
+        ("a // b", False),
+        ("(a::BIGINT // b)::INTEGER", False),
     ],
 )
 def test_both_readers_of_the_written_form_agree(expression, fits, engine):
@@ -233,13 +250,63 @@ def test_an_ibis_sum_of_a_narrow_column_is_wide(column, most, engine):
     assert report.run(con, engine).to_pylist() == [{"q": most}]
 
 
-@pytest.mark.xfail(strict=True, reason="a widened division is checked narrow, #5552")
-def test_a_widened_division_is_not_checked_narrow():
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_an_ibis_floor_division_is_wide(engine):
+    """Ibis's `//` rounds down, another form of the written plan than SQL's (#5552)."""
+    pytest.importorskip(engine)
+    con = sv.connect(engine)
+    con.put("t", T)
+    t = ibis.table(T.schema, name="t")
+    wide = t.a.cast("int64") // t.b
+    kept: Any = ibis.ifelse(t.b < 5, wide, None)
+    for q in (wide.max(), kept.max()):
+        report = sv.verify(t.aggregate(q=q), requires={"t": [t.b != 0]})
+        assert report.run(con, engine).to_pylist() == [{"q": 2**31}]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_narrow_division_keeps_its_check(engine):
+    assert outcome("SELECT max(a // b) AS q FROM t", T, engine) == "stops"
+
+
+@pytest.mark.parametrize("option", ["SILENT", "SATURATE"])
+def test_wide_wrapping_arithmetic_wraps_at_64_bits(option):
+    """`overflow: SILENT` or `SATURATE`, which only a Substrait plan can state and Polars doesn't
+    run (#5552)."""
+    plan = json.loads(sv.verify(QUERIES["one-cast"], tables={"t": T.schema}).internal_plan or "")
+    names = function_names(plan)
+    calls = [c for c in objects(plan) if names.get(c.get("functionReference", -1)) == "add"]
+    assert len(calls) == 1
+    calls[0]["options"] = [{"name": "overflow", "preference": [option]}]
     con = sv.connect("duckdb")
     con.put("t", T)
-    query = "SELECT max(a::BIGINT // b::BIGINT) AS q FROM t"
-    report = sv.verify(query, tables={"t": T.schema})
-    assert rows(report.run(con, "duckdb")) == [(2**31,)]
+    assert rows(run_plan(con, written_plan(json.dumps(plan)), "duckdb")) == [(4_000_000_000,)]
+
+
+@pytest.mark.parametrize("query", ["SELECT max({}) AS q FROM u", "SELECT DISTINCT {} AS q FROM u"])
+@pytest.mark.parametrize("option", ["SILENT", "SATURATE"])
+@pytest.mark.parametrize(
+    ("expression", "exact"),
+    [("a + b", 4 * 10**9), ("m - b", -(2**31) - 2 * 10**9), ("a * b", 4 * 10**18), ("-m", 2**31)],
+)
+def test_narrow_wrapping_arithmetic_stays_narrow(query, option, expression, exact):
+    """#5893: under an aggregate the written call lost its width, and DuckDB wrapped or
+    clamped at 64 bits."""
+    schema = pa.schema([(c, pa.int32()) for c in "abm"])
+    report = sv.verify(query.format(expression), tables={"u": schema}, on_inferred="ignore")
+    plan = json.loads(report.internal_plan or "")
+    names = function_names(plan)
+    arithmetic = ("add", "subtract", "multiply", "negate")
+    calls = [c for c in objects(plan) if names.get(c.get("functionReference", -1)) in arithmetic]
+    assert len(calls) == 1 and "i32" in calls[0]["outputType"]
+    calls[0]["options"] = [{"name": "overflow", "preference": [option]}]
+    con = sv.connect("duckdb")
+    con.put("u", pa.table({"a": [2 * 10**9], "b": [2 * 10**9], "m": [-(2**31)]}, schema=schema))
+    wrapped = (exact + 2**31) % 2**32 - 2**31
+    clamped = max(-(2**31), min(2**31 - 1, exact))
+    assert rows(run_plan(con, written_plan(json.dumps(plan)), "duckdb")) == [
+        (wrapped if option == "SILENT" else clamped,)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -358,3 +425,177 @@ def test_run_sharded_takes_a_front_ends_plan():
     assert rows(run_sharded(plan, shards)) == [(4_000_000_000,)]
     with pytest.raises(Exception, match="out of range"):
         run_sharded(written_plan(plan), shards)
+
+
+#: The table of the digests below, as the releases had it: `i` is a BIGINT there.
+STORED = {"t": pa.schema([*T.schema][:-1]).append(pa.field("i", pa.int64()))}
+#: The digests that 0.12.0 and 0.12.1 store for these divisions, whose text #5552 moved.
+OLD_DIVISIONS = {
+    "quotient": "46ef880c13aa6abd27f999f028639765b9572544a68aa8dc26aad91462af63d0",
+    "quotient-both-casts": "46ef880c13aa6abd27f999f028639765b9572544a68aa8dc26aad91462af63d0",
+    "quotient-of-a-quotient": "0ee08511886b4aa7a7f3b6a71e23ad020fff29fdfdba6cae27c4d39791e1cbdd",
+    "quotient-group-key": "60933591c5f058e038108836f682001b6e58a973a677883a889523a67a48fd6a",
+    "quotient-window": "45e3a309606144feb9a99cd3e74565239ebd46a79562fa893ca4d081a7179a48",
+}
+
+
+def written(query, tables):
+    plan = sv.verify(query, tables=tables).internal_plan
+    assert plan is not None
+    return written_plan(plan)
+
+
+@pytest.mark.parametrize("name", OLD_DIVISIONS)
+def test_a_stored_division_is_computed_again(name):
+    """The text says the width now, so the record holds another plan's digest."""
+    plan = written(QUERIES[name], STORED)
+    assert unseen_changes(OLD_DIVISIONS[name], plan, "portable") is None
+
+
+def test_a_stored_ibis_division_is_computed_again():
+    t = ibis.table(T.schema, name="t")
+    plan = sv.verify(t.aggregate(q=(t.a.cast("int64") // t.b).max())).internal_plan
+    assert plan is not None
+    digest = "cffa8717f271b56e907d5ddb776fd5c32f7966d783d98d5477dd13e3636de770"
+    assert unseen_changes(digest, written_plan(plan), "portable") is None
+
+
+@pytest.mark.parametrize(
+    ("query", "digest"),
+    [
+        (
+            "SELECT max(least(a, b)::BIGINT // b) AS q FROM t",
+            "8206dbd32a6d28c4dc396d00da72e27259306b2374d80677ffca681c7ca2841a",
+        ),
+        (
+            "SELECT max(a // b) AS q FROM t",
+            "df483040f121d0fc60b1ad876b2cd5a940b38385a6651782848d40afc7563390",
+        ),
+    ],
+)
+def test_a_division_whose_text_did_not_move_resumes(query, digest):
+    """A narrow one, and one whose operand reads as 64 bits already."""
+    assert unseen_changes(digest, written(query, STORED), "portable") == ()
+
+
+def test_a_division_of_microseconds_resumes():
+    """Its casts stand for the timestamps' microseconds, as before #5552."""
+    schema = pa.schema([("p", pa.timestamp("us")), ("r", pa.timestamp("us"))])
+    plan = written("SELECT epoch_us(p) // epoch_us(r) AS q FROM d", {"d": schema})
+    digest = "727c3766a0fbfc1ee156e471d7b5636a8b81052bba4af430f796fbf0e2537a42"
+    assert unseen_changes(digest, plan, "portable") == ()
+
+
+def exported_calls(report):
+    """The functions the export of `report` declares, by compound name."""
+    plan = json.loads(report.to_substrait())
+    return {e["extensionFunction"]["name"] for e in plan["extensions"]}
+
+
+@pytest.mark.parametrize(
+    ("expression", "calls"),
+    [
+        ("a::BIGINT + b", {"add:i64_i64"}),
+        ("a::BIGINT - s", {"subtract:i64_i64"}),
+        ("s::BIGINT * i::BIGINT", {"multiply:i64_i64"}),
+        ("-(s::BIGINT)", {"negate:i64"}),
+    ],
+)
+def test_an_export_states_the_width_of_arithmetic(expression, calls):
+    """The written plan leaves the type out of 64-bit arithmetic: read by its arguments, the
+    exported call was narrow, and stopped by its own `overflow: ERROR` (#5557)."""
+    data = T.slice(2)
+    query = f"SELECT {expression} AS q FROM t"
+    plan = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    assert plan.verdict == "proved", plan
+    assert exported_calls(plan) >= calls
+    con = sv.connect()
+    con.put("t", data)
+    back = sv.Report.from_substrait(plan.to_substrait())
+    assert rows(back.run(con)) == rows(plan.run(con))
+
+
+@pytest.mark.parametrize(
+    ("expression", "calls"),
+    [
+        ("a + b", {"add:i32_i32"}),
+        ("a + s", {"add:i32_i32"}),
+        ("-s", {"negate:i16"}),
+        ("s::INTEGER + s::INTEGER", {"add:i32_i32"}),
+    ],
+)
+def test_an_export_keeps_arithmetic_at_the_columns_width(expression, calls):
+    query = f"SELECT {expression} AS q FROM t"
+    report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    assert exported_calls(report) >= calls
+
+
+def test_an_export_shifts_left_at_64_bits():
+    """SQL has no shift; `3` shifted by 31 leaves 32 bits."""
+    t = ibis.table({"s": "int16"}, name="t")
+    report = sv.verify(t.select(q=t.s.cast("int64") << 31), counterexamples=0)
+    assert report.verdict == "proved", report
+    assert "shift_left:i64_i32" in exported_calls(report)
+    con = sv.connect()
+    con.put("t", pa.table({"s": pa.array([3, -5], pa.int16())}))
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert rows(back.run(con)) == rows(report.run(con)) == [(-5 << 31,), (3 << 31,)]
+
+
+# Substrait has no `lead` with a 64-bit offset, which these queries take.
+@pytest.mark.parametrize("name", [n for n in QUERIES if not n.startswith("beside-a-window")])
+def test_an_export_read_back_gives_the_same_rows(name):
+    con = sv.connect()
+    con.put("t", T)
+    report = _proved(QUERIES[name])
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert back.verdict == report.verdict
+    assert rows(back.run(con)) == rows(report.run(con))
+
+
+@pytest.mark.parametrize(
+    ("source", "quotient", "call"),
+    [
+        ("t", "a::BIGINT // b", "divide:i64_i64"),
+        ("t", "greatest(a, b)::BIGINT // b", "divide:i64_i64"),
+        ("t", "(CASE WHEN g > 1 THEN least(a, b) ELSE a END)::BIGINT // b", "divide:i64_i64"),
+        ("(SELECT least(a, b) AS x, b FROM t) u", "x::BIGINT // b", "divide:i64_i64"),
+        ("t", "a // b", "divide:i32_i32"),
+        ("t", "least(a, b) // b", "divide:i32_i32"),
+    ],
+)
+def test_an_exported_division_has_the_width_of_the_query(source, quotient, call):
+    """The written plan casts no operand that the checker takes for 64 bits (#5552)."""
+    report = sv.verify(
+        f"SELECT max({quotient}) AS q FROM {source}",
+        tables={"t": T.schema},
+        requires={"t": [ibis._.b > 0]},
+    )
+    assert report.verdict == "proved", report
+    assert call in exported_calls(report)
+    assert sv.Report.from_substrait(report.to_substrait()).verdict == "proved"
+
+
+@pytest.mark.parametrize("field", ["f", "g"], ids=["a field", "a field's field"])
+def test_an_exported_division_of_a_struct_field(field):
+    """The checker takes a struct's field for 64 bits, and a column at its own width."""
+    t = ibis.table({"r": "struct<f: int32, s: struct<g: int32>>", "b": "int32"}, "t")
+    dividend = t.r.f if field == "f" else t.r.s.g
+    q = (dividend.cast("int64") // t.b).max()
+    report = sv.verify(t.aggregate(q=q), requires={"t": [t.b > 0]})
+    assert report.verdict == "proved", report
+    divisions = {c for c in exported_calls(report) if c.startswith("divide:")}
+    assert divisions == {"divide:i64_i64"}
+
+
+@pytest.mark.parametrize("condition", WIDE_CONDITIONS)
+def test_an_exported_precondition_on_widened_arithmetic(condition):
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.select("g"), requires={"t": [WIDE_CONDITIONS[condition]]})
+    back = sv.Report.from_substrait(report.to_substrait())
+    con = sv.connect()
+    con.put("t", T.slice(0, 1))
+    assert rows(back.run(con)) == [(1,)]
+    con.put("t", T.slice(2))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        back.run(con)

@@ -39,6 +39,7 @@ from sverify.engine import (
     writer_plan,
     written_plan,
 )
+from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, parse_plan
 from sverify.sql import to_sql as plan_sql
@@ -157,8 +158,7 @@ def test_engines_agree(con, case, data):
     results, failed, unicode = {}, set(), set()
     for engine in ("polars", "duckdb"):
         if engine in refused:
-            error = polars_engine.Unsupported if engine == "polars" else Unsupported
-            with pytest.raises(error, match=refused[engine]):
+            with pytest.raises(UnsupportedError, match=refused[engine]):
                 run_plan(con, plan, engine)
             continue
         try:
@@ -337,7 +337,6 @@ def engine_sql(case, engine: str, dialect, read: str) -> str | None:
 
 
 @needs_snowflake
-@pytest.mark.backend("snowflake")
 @pytest.mark.parametrize("case", VERIFIED, ids=lambda c: c.label)
 def test_snowflake_sql(case):
     engine_sql(case, "snowflake", SNOWFLAKE, "snowflake")

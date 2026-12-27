@@ -53,12 +53,38 @@ CASES: dict[str, tuple[pa.Table, list[int]]] = {
 #: nested keys (ruling 403, amendment D, D-3).
 FLAT = ("doubles", "strings", "two columns", "no rows")
 
+#: Values an engine's hash can take for one another, though a query tells them
+#: apart (#6086).
+ALIKE: dict[str, list[pa.Array]] = {
+    "NULL and the empty list": [pa.array([v], pa.list_(pa.int64())) for v in (None, [], [None])],
+    "where a list ends": [
+        pa.array([v], pa.list_(pa.list_(pa.int64()))) for v in ([[1], [2]], [[1, 2]], [[1, 2], []])
+    ],
+    "NULL and the empty map": [
+        pa.array([v], pa.map_(pa.int64(), pa.int64())) for v in (None, [], [(1, None)])
+    ],
+    "NULL and a struct of NULL": [
+        pa.array([v], pa.struct([("a", pa.int64())])) for v in (None, {"a": None})
+    ],
+}
+
 #: A condition in DuckDB's SQL with DuckDB's meaning, by a table and the values
 #: of `x` it keeps: NaN is above every number, `//` divides integers.
 CONDITIONS: tuple[tuple[str, pa.Table, list[object]], ...] = (
     ("x > 1", pa.table({"x": [0.5, 2.0, NAN, None]}), [2.0, NAN]),
     ("x // 2 = 1", pa.table({"x": [1, 2, 3, 4, None]}), [2, 3]),
 )
+
+NOT_ROW_LOCAL = (
+    "ts <= now()",
+    "random() < 0.5",
+    "x > avg(x) OVER ()",
+    "x = (SELECT max(x) FROM t)",
+    "my_udf_of_nobody(x) > 1",
+    "x > 0; SELECT 1",
+)
+"""A source's `where` that depends on more than the row: a clock, a random value, a
+window, a query, a name no engine lists, and text after the condition."""
 
 #: A check: the operation, what it gives, and what it should give.
 Check = tuple[str, Callable[[], object], object]
@@ -234,7 +260,9 @@ def _reads(store: Store[Any], directory: str) -> Iterator[tuple[str, Check]]:
 
 
 def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
-    """`content_digest` and `filter_rows`, each where the store gives an answer."""
+    """`content_digest` and `filter_rows`, each where the store gives an answer, and
+    `where_refusal`: a `where` that is not a fact about the row is refused, and one it
+    accepts is one `filter_rows` answers."""
     for case, (t, _) in CASES.items():
         if (digest := store.content_digest(t)) is None:
             continue
@@ -249,6 +277,10 @@ def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
             if other != t:
                 same = (lambda o=other, d=digest: store.content_digest(o) == d, False)
                 yield f"{case}, {what}", ("content_digest", *same)
+    for case, values in ALIKE.items():
+        one, *others = (store.content_digest(pa.table({"k": v})) for v in values)
+        if one is not None:
+            yield case, ("content_digest", lambda d=one, o=others: d in o, False)
     for where, t, kept in CONDITIONS:
         if store.filter_rows(t, where) is not None:
             want = (t.schema, Counter(value_key((x,)) for x in kept))
@@ -259,6 +291,17 @@ def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
                 return rows.schema, _bag(rows)
 
             yield where, ("filter_rows", got, want)
+    for where in NOT_ROW_LOCAL:
+        yield (
+            f"{where} (refused)",
+            ("where_refusal", lambda w=where: store.where_refusal(w) is not None, True),
+        )
+    for where, t, _ in CONDITIONS:
+        if store.where_refusal(where) is None:
+            yield (
+                f"{where} (accepted)",
+                ("where_refusal", lambda t=t, w=where: store.filter_rows(t, w) is not None, True),
+            )
 
 
 def problems(store: Store[Any]) -> list[str]:

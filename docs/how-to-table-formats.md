@@ -115,8 +115,11 @@ Each later refresh reads the changes from that version to the latest,
 applies them, and records the new version. For Delta the changes come from
 the Change Data Feed, and for Iceberg from the files that appends added. A
 refresh brings each node up to date upstream first, and each stored node
-commits its sink before the next node runs. A node whose refresh fails
-commits nothing, so a retry never applies a batch twice, and a failure in a
+commits its sink before the next node runs. A refresh
+that fails before its write commits nothing. One that fails after the sink
+committed (a version read that raised) leaves the commit in place, and the
+next refresh finds it and writes on from there, so a retry never applies a
+batch twice; the error is not proof that the sink is unchanged. A failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 
@@ -124,7 +127,10 @@ Where the history is gone, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta
 (CDF off, files vacuumed) it reads the whole snapshot at the new version,
 diffs it against the stored state, and recomputes the nodes that read the
-table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and
+table, so that refresh costs a full read. It recomputes the nodes that read
+the table when the difference is not empty. Where the old files are vacuumed
+and the pipeline held the table as files, there is nothing to compare with,
+and the nodes are always recomputed (#4294). `refresh(audit=True)` also compares the batch with the new snapshot and
 each node with a recompute, each before its own commit (`AuditError`).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
@@ -152,6 +158,15 @@ A Delta table's partition values come from its log. Its column mapping by
 name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
+
+An Iceberg column dropped and added again under its name, or renamed onto
+another, is another field, and the rows written before have no value in it, or
+the other column's. Nodes reading the table are then computed again, also after
+a restart, although such a change adds no snapshot. A restarted job stops with
+`SinkKept` if the sink may have the only copy of some rows. A contract recorded before
+the change no longer counts, so its conditions are checked on the data. If it
+was a sink's column that changed, the next refresh replaces the sink's rows, or
+stops in the same case.
 
 A Delta table on S3 is read with its `Storage`. An Iceberg table on S3 is
 read with the S3 options of the table's FileIO, as the catalog configures
@@ -191,12 +206,13 @@ positions in the driver. Read it on a local session, or compact the table.
 
 `requires` conditions are proved from schema nullability, Delta CHECK
 constraints and per-file statistics. The statistics are min/max of
-integers, doubles (only where the files count no NaN), dates and
-timestamps, and NULL counts. So a nullable column still proves
+integers, doubles, dates and timestamps, and NULL counts. A double's lower
+bound needs no NaN count; its upper bound needs files that count no NaN.
+Timestamps in UTC get bounds, and other zones do not. So a nullable column still proves
 `amount >= 0 OR amount IS NULL`. A batch only uses the statistics of the
 files it added.
 
-Strings, decimals and zoned timestamps get no bounds. Keys are always
+Strings, decimals and timestamps in a zone other than UTC get no bounds. Keys are always
 checked on the data, since neither format enforces them. A CHECK
 constraint the checker can't read, such as a regular expression, proves
 nothing and leaves the others in use. A precondition then checked on the
@@ -211,7 +227,18 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts.
+condition becomes a fact about every row for the contracts. The condition
+must be a fact about the row alone: a source tests each row once, as it
+arrives. These are refused:
+
+- a function that reads the clock or the connection, such as `now()` or
+  one-argument `age(ts)`, and `random()`;
+- a function DuckDB doesn't list, and a DuckDB macro that reads the clock or other rows;
+- a window, an aggregate or a subquery;
+- text after the condition.
+
+Put such a condition in the
+node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract
 
@@ -223,11 +250,23 @@ from the new table.
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's
-refresh reports "already committed". Otherwise the second raises
-`ConcurrentWriteError`, and its next refresh recovers.
+refresh reports "already committed". Otherwise the second reads the sink and
+its sources again and tries once more. It raises `ConcurrentWriteError` if
+that fails too, or if the first runs another plan.
 
-The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
-or table properties (Iceberg). The NOT NULL columns are those `ensures`
+A refresh also tries once more, and then raises the same error, if another job
+brings a stored node to other versions of a source than the refresh reads, and
+another node of the refresh reads that source. No node that reads the stored
+node is written then, so no result mixes two versions (#5927).
+
+Among processes that run one plan, none takes a Delta or Iceberg source back.
+If the sink's rows are from a later version of one than the process has read,
+it writes nothing and reads again. A `StaticSource` has no table id: a job that
+gives it other rows under a lower version replaces the sink's rows.
+
+The proved guarantees that SQL states become NOT NULL columns and CHECK
+constraints (Delta) or table properties (Iceberg). A key is recorded in the
+contract only, and `max_rows` is not recorded. The NOT NULL columns are those `ensures`
 states (`_.id.notnull()`) and those the proved report shows are never NULL
 (not nullable in `report.output`).
 
@@ -236,10 +275,14 @@ The contract is a `sverify.io.Contract`, under the key `sverify.contract`,
 in the format of
 [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json),
 which every 1.x release reads ([the formats](stability.md#the-formats)).
-A job that reads the table gets its preconditions from these records.
+A job that reads the table gets its preconditions from the table's
+constraints and statistics. It checks a key on the data, since the
+contract's record of it is descriptive.
 After the first write, `DeltaSink` MERGEs each change in one commit.
 `IcebergSink` writes each change as one snapshot of position delete files
-and a data file of the new rows. If a column is a list, struct or map, a
+and a data file of the new rows. A replacement of the whole table is a
+delete-all snapshot followed by the new rows, so the history holds an
+empty state between them. If a column is a list, struct or map, a
 change that deletes or updates a row replaces the table's rows instead.
 
 `IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")],
@@ -258,12 +301,13 @@ older versions used. `maintain()` does the same on demand.
 A batch whose data fits the old schema is read in that schema, and the
 report names the change. The data fits when the change adds columns or
 widens types whose values still fit. Otherwise the nodes reading the source
-are planned again and recomputed. A node with a contract is the exception,
-since its proof was for the old schema: `refresh` then raises `SchemaError`
-and changes nothing. A source with a declared `schema=` is stricter: any
-difference from it, an added column included, raises `SchemaError` on every
-refresh, and a column declared NOT NULL that the table allows to be NULL
-raises too.
+are planned again and recomputed. A node with a contract, that is a requirement or a guarantee, is the
+exception, since its proof was for the old schema: `refresh` then raises `SchemaError`
+and changes nothing. A source with a declared `schema=` is stricter: a
+difference in names or types from it, an added column included, raises
+`SchemaError` on every refresh, whatever the order of the columns, and a
+column declared NOT NULL that the table allows to be NULL raises too. A
+column declared nullable over a NOT NULL one is accepted.
 
 ## Using tables outside a table format
 
@@ -275,81 +319,13 @@ the nodes that read it.
 
 ## Writing your own sources and sinks
 
-A table outside Delta, Iceberg and Arrow Flight is read by a source of your
+A table outside Delta and Iceberg is read by a source of your
 own, which implements `read(since)`, and written by a sink of your own,
 which implements `write(change)` and `contract()`. The helpers
 `from_query`, `from_frame`, `from_files` and `sink_from` cover the common
 cases. [Writing your own sources and sinks](how-to-custom-io.md) shows both
 in a job that runs, with what the report assumes, the exactly-once writes,
 resuming after a restart and credentials.
-
-## Reading from Arrow Flight
-
-`sverify.io.flight.FlightSource(location, table)` reads a table of a
-numbered batch log on an Arrow Flight server (`pip install
-'sverify[flight]'`). The server keeps the log this way:
-
-- It numbers each batch it receives with `do_put`, one counter across
-  tables, and keeps the batches in order.
-- `do_get` with the ticket `{"table": t, "after": n}` streams the batches
-  numbered above `n`, each with `{"seq": s}` as app metadata. An optional
-  `"until": m` stops at `m`.
-- The stream's schema metadata names the `floor`, the lowest number the
-  server still holds. It optionally names the `log`, an identity the server
-  chose when it started.
-
-The source's cursor is `{"seq": n, "floor": f}`, with `"log": id` where the
-server names one. These are the number of the last batch read, the floor
-at that read and the log it was read from. A server that restarts and
-numbers its batches from 1 again names a new log. A source whose cursor
-names another log raises, since the batch numbers mean other batches.
-Reading the log again is a choice, made by starting the node on a new sink.
-
-A refresh appends the new batches, as they arrived and without a copy. The
-batches below the floor, which the server dropped past its retention, come
-back as deletes. So the source holds the server's window of rows. A
-restarted job resumes at the cursor its sink recorded. If the server
-dropped batches since, the job reads the whole log again.
-
-The report states what the source assumes: the server numbers batches in
-order of arrival, never changes one, drops only whole batches below its
-floor, and names a new log when it numbers batches from 1 again.
-`sverify.testing.FlightLog()` is a small in-memory server that keeps such a log
-(`keep=` batches per table, or `drop(table, below=n)`).
-[The tests](../python/tests/test_io_flight.py) run against it. With
-`schema=`, a `FlightSource` proves contracts without asking the server.
-`credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
-
-```python
-import pyarrow.flight as fl
-from sverify.io.flight import FlightSource
-from sverify.testing import FlightLog
-
-log = FlightLog(keep=10_000)  # on 127.0.0.1, at a free port
-location = f"grpc://127.0.0.1:{log.port}"
-
-
-def send(rows):
-    batch = pa.table(rows)
-    writer, _ = fl.connect(location).do_put(fl.FlightDescriptor.for_path("samples"), batch.schema)
-    writer.write_table(batch)
-    writer.close()
-
-
-@sv.transform()
-def busy(samples):
-    return samples.filter(samples.cpu > 0.5)
-
-
-send({"host": ["pi3"], "cpu": [0.75]})
-node = busy(FlightSource(location, "samples"))
-node.refresh()
-send({"host": ["nas"], "cpu": [0.9]})
-print(node.refresh())
-# busy:
-#   samples@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended to samples v1→v2, assuming the Flight server numbers batches in order of arrival, ...
-log.shutdown()
-```
 
 ## Restarting a job
 

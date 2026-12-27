@@ -50,12 +50,14 @@ from importlib.metadata import (
 )
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
 
 from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
+    FRAMELESS,
     GUARDS,
     EngineMissingError,
+    FrameKind,
     PluginConflictError,
     SverifyWarning,
 )
@@ -221,10 +223,9 @@ class Profile:
     (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
     it starts, so the package needs no checker of its own. A manifest the
     checker refuses raises `PluginConflictError` wherever the engine is used. A
-    profile names a `manifest` or a `checker`, not both. The format is a
-    preview: a manifest's proofs count as tests, sverify warns at the engine's
-    first use, and the release that completes the format refuses it. A
-    published package names a `checker`."""
+    profile names a `manifest` or a `checker`, not both. A manifest's proofs
+    count as tests where its build left generated proofs unchecked, or where
+    they rest on an axiom that sverify doesn't trust."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
@@ -454,6 +455,27 @@ class Store[S](ABC):
         Default: None."""
         return None
 
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        """Raises `sverify.errors.UnsupportedError` for a plan that this engine
+        can run and can't maintain: the engine may compute a row with other bits
+        in a refresh of a few rows than in a run over all of them, and the
+        refresh then can't take the stored row back. The message names the
+        engine fact and the ways on.
+
+        `plan` (Substrait JSON, parsed) is the one the view is maintained from, as
+        sverify holds it, or the check of a precondition that sets rows
+        aside. Sverify asks wherever a view's state is about to be kept on the
+        engine, before the view writes anything: when the view is made if the
+        engine is known then, else at its first refresh, also for a view that an
+        earlier release stored.
+
+        The answer depends on the plan alone, never on the installed engine's
+        version, a session or data. A plan the engine can't run at all is
+        `Runner.refuse_plan`'s or `EnginePlugin.refuses`'s to refuse. Default:
+        no plan is refused."""
+        return None
+
     def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
         """`error` as a `sverify.errors.MemoryLimitError` where it is this
         store's own engine running out of its memory limit, else None. `stage`
@@ -466,7 +488,8 @@ class Store[S](ABC):
         each as often as it occurs, in no order. A source whose cursors don't
         last is recognised by it after a restart, so equal digests of different
         contents would keep a wrong result: only a hash collision may give
-        them. The same contents may give another digest under another version of
+        them. A NULL list differs from an empty one, and a NULL struct from
+        one of NULLs. The same contents may give another digest under another version of
         the engine, and the source then reads as changed. None where the engine
         can't hash the table, and sverify computes a slower digest itself.
         Sverify asks only the store of the engine that reads its SQL, DuckDB's:
@@ -480,6 +503,21 @@ class Store[S](ABC):
         reads that SQL, DuckDB's. A store that can't give that meaning returns
         None and never reads the text as its own SQL. Default: None."""
         return None
+
+    def where_refusal(self, where: str) -> str | None:
+        """Why a source's `where` is not a fact about the row alone, as the
+        rest of a sentence ("reads now, the clock or the connection"), or None
+        where `where` is. A source tests each row once, as it arrives, so a
+        condition that reads the clock, a random value, a window, an aggregate
+        or another query would lose rows under a proved node (#5740). The text
+        is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store
+        of the engine that reads that SQL, DuckDB's. None only where the text is
+        one expression, every part of which depends on the row alone; the answer
+        depends on the text and the engine's built-in catalogue, never on a
+        table, a session's own macros or data, and a `where` it accepts is one
+        `filter_rows` answers. Default: a reason, since a store that doesn't
+        read the text knows nothing about it."""
+        return "is read by no installed engine, which cannot say it depends on the row alone"
 
     def in_place(self, state: object) -> bool:
         """Whether `apply` may change `state` in place: a table this store holds
@@ -738,7 +776,9 @@ class EnginePlugin:
     plan's rows depend on one, since nothing bounds the engine's doubles."""
     dialect: Callable[[], Any] | None = None
     """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
-    `Report.to_sql` write for the engine, on first use. The dialect also
+    `Report.to_sql` write for the engine, on first use, with the engine's name:
+    an engine that writes another's SQL gives
+    `dataclasses.replace(dialect, name=...)`. The dialect also
     says whether the engine keeps a result's row order (`Dialect.rows`),
     which context functions it writes natively (`Dialect.context_native`),
     and which plans its writer refuses (`Dialect.refuse_plan`), where a
@@ -762,10 +802,21 @@ class EnginePlugin:
     window_functions: frozenset[str] = frozenset()
     """The same over a window, where fewer engines run a function than as an
     aggregate."""
-    refuses: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    refuses: (
+        Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
+    ) = field(default_factory=dict)
     """The functions it refuses with a reason of their own: by plan name, the
     reason and what tracks it (an issue or an upstream bug), `""` where the
-    engine refuses the function for good."""
+    engine refuses the function for good.
+
+    A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
+    refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
+    every frame of the unit, and with ` offset` for one with a bound of n
+    `PRECEDING` or `FOLLOWING`.
+
+    A window without a frame has one too, over the whole partition where there is
+    no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
+    `lag` and `lead` read no frame, so a pair with one is an error."""
     guards: tuple[str, ...] = ()
     """Unlike `Dialect.guards`, which says whether a writer writes the run-time
     checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start
@@ -779,8 +830,7 @@ class EnginePlugin:
 
 
 class EnginePluginWarning(SverifyWarning):
-    """An entry point of `sverify.engines` did not load, or an engine's
-    manifest is of a format that is still a preview."""
+    """An entry point of `sverify.engines` did not load."""
 
 
 #: The names no plugin registers: the portable semantics, and its name
@@ -842,8 +892,15 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
 
     known = black_box.standard_names() | black_box.NAMES
     for name in ("functions", "window_functions", "refuses"):
-        if unknown := sorted(set(getattr(plugin, name)) - known):
+        keys = getattr(plugin, name)
+        if unknown := sorted({k[0] if isinstance(k, tuple) else k for k in keys} - known):
             return f"lists {name} {', '.join(map(repr, unknown))}, which sverify has no function of"
+    for key in plugin.refuses:
+        if isinstance(key, tuple) and (len(key) != 2 or key[1] not in get_args(FrameKind)):
+            kinds = ", ".join(map(repr, get_args(FrameKind)))
+            return f"lists refuses {key!r}, whose frame is none of {kinds}"
+        if isinstance(key, tuple) and key[0] in FRAMELESS:
+            return f"lists refuses {key!r}, but {key[0]} reads no frame"
     if unknown := [g for g in plugin.guards if not any(m.startswith(g) for m in GUARDS)]:
         return (
             f"lists the guards {', '.join(map(repr, unknown))}, which start no message of a "
@@ -932,6 +989,7 @@ def _changed() -> None:
     plugins.cache_clear()
     for refresh in _ON_CHANGE:
         refresh()
+    plugins()  # a record it can't use is reported here, where it is registered
 
 
 def _builtin(ep: Any) -> bool:
@@ -1273,28 +1331,33 @@ def _dialect_tables(
 
 
 def _engine_schema(table: ir.Table) -> ibis.Schema:
-    """The schema of an Ibis table with the text marked that its engine declares
-    as another type (`refuse_declared_types`), as Ibis does not say."""
+    """The schema of an Ibis table with the text and the times marked that its engine
+    declares as another type (`refuse_declared_types`), as Ibis does not say."""
     import ibis
     import ibis.expr.operations as ops
 
-    from sverify._enums import marked
+    from sverify._enums import marked, with_offsets
 
     schema, op = table.schema(), table.op()
 
-    def hidden(t: ir.Table) -> bool:
+    def hidden(base: Any, columns: Mapping[str, Any]) -> bool:
         try:
-            check_declared_types(t)
+            check_declared_types(base.copy(schema=ibis.schema(columns)).to_expr())
         except ValueError:
             return True
         return False
 
-    texts = [c for c, t in schema.items() if marked(t) != t]
-    if not texts or not hidden(table):
-        return schema
-    if isinstance(op, ops.DatabaseTable):  # of a query's columns, any may be the one
-        texts = [c for c in texts if hidden(op.copy(schema=ibis.schema({c: schema[c]})).to_expr())]
-    return ibis.schema({c: marked(t) if c in texts else t for c, t in schema.items()})
+    out = dict(schema.items())
+    for mark in (marked, with_offsets):
+        suspects = {c: t for c, t in out.items() if mark(t) != t}
+        if isinstance(op, ops.DatabaseTable):
+            found = [c for c, t in suspects.items() if hidden(op, {c: schema[c]})]
+        else:  # of a query's columns, any may be the one
+            bases: Any = op.find(ops.DatabaseTable) if suspects else []
+            read = [(b, {c: t for c, t in b.schema.items() if mark(t) != t}) for b in bases]
+            found = list(suspects) if any(cs and hidden(b, cs) for b, cs in read) else []
+        out.update({c: mark(out[c]) for c in found})
+    return ibis.schema(out)
 
 
 def input_schema(s: Any) -> ibis.Schema:
@@ -1347,14 +1410,18 @@ def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
 @functools.cache
 def declared_types(types: Any) -> Any:
     """Ibis's type mapper `types`, corrected where it reads a type's name as
-    another type: an `ENUM` is marked text (`sverify._enums`), and `DECIMAL(5)` has
-    scale 0 (IB-12)."""
-    from sverify._enums import Enum
+    another type: an `ENUM` is marked text and a `TIMETZ` a time with an offset
+    (`sverify._enums`), and `DECIMAL(5)` has scale 0 (IB-12)."""
+    from sverify._enums import Enum, ZonedTime
 
     class Declared(types):
         @classmethod
         def _from_sqlglot_ENUM(cls, *values: Any, nullable: bool | None = None) -> Any:
             return Enum(nullable=nullable is not False)
+
+        @classmethod
+        def _from_sqlglot_TIMETZ(cls, *args: Any, nullable: bool | None = None) -> Any:
+            return ZonedTime(nullable=nullable is not False)
 
         @classmethod
         def _from_sqlglot_DECIMAL(
@@ -1476,6 +1543,47 @@ def find(engine: Any) -> EnginePlugin | None:
     return found[0]
 
 
+def need(engine: Any) -> EnginePlugin | None:
+    """`find` for a call whose result depends on what the package of the
+    engine it names says (ruling 583, P1). None for the portable semantics,
+    which are no engine's, and for a session no installed engine recognises.
+
+    Raises:
+        EngineMissingError: No installed package registers the engine: the
+            call would otherwise go on with a default for what the package
+            says, such as a refusal, a setting or how `//` rounds.
+        PluginConflictError: As `find`.
+    """
+    if engine == "portable":
+        return None
+    plugin = find(engine)
+    if plugin is None and isinstance(engine, str):
+        raise not_installed(engine) or EngineMissingError(
+            f"no installed package registers the engine {engine!r}: install the one that does"
+        )
+    return plugin
+
+
+def writes(plugin: EnginePlugin) -> Any:
+    """The `Dialect` `plugin`'s SQL is written in (`EnginePlugin.dialect`), or
+    None where it writes none.
+
+    Raises:
+        PluginConflictError: The dialect is named as another engine. Its name
+            says whose settings, versions and lowering a plan written in it
+            takes, so they would be that engine's (#6025).
+    """
+    if plugin.dialect is None:
+        return None
+    dialect = plugin.dialect()
+    if dialect.name != plugin.engine:
+        raise PluginConflictError(
+            f"the engine {plugin.engine!r} writes SQL in a dialect named {dialect.name!r}: name "
+            f"it as the engine, with dataclasses.replace(dialect, name={plugin.engine!r})"
+        )
+    return dialect
+
+
 #: What a sink records about the engine and the release that wrote a state
 #: (`Contract.engine` …); a record without them reads as unknown.
 RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
@@ -1578,14 +1686,23 @@ def checker() -> tuple[Path, str] | None:
 def check_declared_types(expr: Any) -> None:
     """Refuse the base tables of Ibis expression `expr` whose backend's
     engine declares a type sverify does not model (`refuse_declared_types`).
-    Tables of sverify's own connection are Arrow and are not asked."""
+    Tables of sverify's own connection are Arrow and are not asked.
+
+    Raises:
+        EngineMissingError: The backend is one of sverify's engines whose
+            package is not installed, so nothing says which types it declares.
+        UnsupportedError: The engine declares such a type.
+    """
     import ibis.expr.operations as ops
 
     for op in expr.op().find(ops.DatabaseTable):
         backend = getattr(op, "source", None)
         if backend is None or hasattr(backend, "_sverify_connection"):
             continue
-        plugin = plugins().get(str(getattr(backend, "name", "")).lower())
+        name = str(getattr(backend, "name", "")).lower()
+        plugin = find(name)
+        if plugin is None and (missing := not_installed(name)) is not None:
+            raise missing
         runner = plugin.runner if plugin is not None else None
         if runner is not None and runner.refuse_declared_types is not None:
             runner.refuse_declared_types(backend, op)

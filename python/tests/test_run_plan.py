@@ -540,6 +540,41 @@ def test_a_full_joins_padding_has_its_own_types(engine, other):
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("groups", ["ROLLUP (s, z, u.id)", "GROUPING SETS ((s, z, u.id), ())"])
+def test_a_filter_on_a_full_join_below_grouping_sets_compares_numbers(engine, groups):
+    """It compared 9 and 10 as text and kept the other row, proved, though the result's
+    types were right (#5398)."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    t = pa.table({"id": [1, 2], "a": [9, 10], "b": [10, 9]})
+    u = pa.table({"id": [1, 2], "s": ["x", "y"], "z": ["p", "q"]})
+    c = sv.connect()
+    c.put("t", t)
+    c.put("u", u)
+    joined = "(SELECT a, b, id AS i FROM t) k FULL JOIN u ON k.i = u.id"
+    query = f"SELECT s, z, u.id FROM {joined} WHERE a < b GROUP BY {groups}"
+    report = sv.verify(query, tables={"t": t.schema, "u": u.schema})
+    assert report.verdict is sv.Verdict.PROVED
+    rows = {tuple(row.values()) for row in report.run(c, engine).to_pylist()}
+    assert ("x", "p", 1) in rows and not any("y" in row for row in rows)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_filter_on_a_full_join_below_a_rollup_runs(engine):
+    """Only one side was text, so the run stopped (#5398)."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    c = sv.connect()
+    c.put("t", pa.table({"a": [9, 10]}))
+    c.put("u", pa.table({"a": [9, 8], "s": ["x", "y"]}))
+    joined = "(SELECT a AS k FROM t) r FULL JOIN u ON u.a = r.k"
+    query = f"SELECT u.s AS o FROM {joined} WHERE k > 0 GROUP BY ROLLUP (u.s)"
+    tables = {"t": {"a": "int64"}, "u": {"a": "int64", "s": "string"}}
+    report = sv.verify(query, tables=tables)
+    assert report.verdict is sv.Verdict.PROVED
+    out = report.run(c, engine).to_pylist()
+    assert sorted(str(row["o"]) for row in out) == ["None", "None", "x"]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_a_full_join_with_a_query_of_only_nulls_keeps_its_types(engine):
     """No grouping set is needed for the clash of #5398."""
     pytest.importorskip({"spark": "pyspark"}.get(engine, engine))

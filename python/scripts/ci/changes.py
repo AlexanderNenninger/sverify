@@ -79,9 +79,15 @@ AREAS: dict[str, str] = {
     ),
     "bench": r"^python/tools/sverify_dev/bench\.py$",
     # The areas only one job, or no job but `test (core)` and `test (duckdb)`,
-    # can read.
+    # can read. Not Snowflake's packaging, which the shared environment installs.
     "snowflake": (
-        rf"^(engines/snowflake/src/sverify_snowflake/dialect\.py$|{_TESTS}/test_sql_snowflake\.py$)"
+        rf"^(engines/snowflake/(?!pyproject\.toml$|hatch_build\.py$)"
+        rf"|\.github/actions/snowflake-checker/|{_TESTS}/test_sql_snowflake\.py$)"
+    ),
+    # What `test (snowflake)` tests beside its own area and Lean: the SQL
+    # writer, and the shared lift its front-end is built on.
+    "snowflake-inputs": (
+        rf"^({_SRC}/sql(_lift)?/|engines/snowflake/|{_TESTS}/(_snowflake|test_backends)\.py$)"
     ),
     # The engine packages (#1189): their Python, tests, facts and probes.
     "spark": rf"^(engines/spark/|{_TESTS}/spark_session\.py$)",
@@ -108,10 +114,15 @@ AREAS: dict[str, str] = {
     # How `lean` sets Lean up: the action and the packages it reads.
     "lean-setup": _LEAN_SETUP,
     # What names and keys the Lean caches: a change here starts them afresh.
-    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/build-checker/",
+    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/(build|snowflake)-checker/",
     # The axioms' table and its checker, which `lean` runs (#1088).
     "trust": (
         r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"
+    ),
+    # The generated lowerings, the scripts that write them (`poe regen-lowering`) and
+    # Lean's version, since the search keeps what its tactics prove.
+    "lowerings": (
+        r"^(lean-toolchain$|engines/(duckdb|polars|spark)/Sverify/[^/]+/LoweringOn/|python/scripts/lean/RegenLowering[^/]*\.lean$)"
     ),
     "float-bounds": r"^float-bounds/",
     # float-bounds requires the core and the analysis packages.
@@ -144,8 +155,11 @@ AREAS: dict[str, str] = {
     # what the checker proves: the merge batch runs it on those.
     "dbt-inputs": r"^(docs/notebooks/08_dbt\.py|docs/how-to-dbt\.md)$",
     # Every module of the package and the engine packages, which `no-duckdb`
-    # imports, and its test.
-    "no-duckdb": rf"^({_SRC}/|engines/[^/]+/src/|{_TESTS}/test_no_duckdb\.py$)",
+    # imports, its test and its comparison of reports.
+    "no-duckdb": (
+        rf"^({_SRC}/|engines/[^/]+/src/|{_TESTS}/test_no_duckdb\.py$"
+        r"|python/scripts/ci/engine_free_reports\.py$)"
+    ),
     "evidence-inputs": (
         r"^(python/tools/sverify_dev/(ibis_replay|substrait_validator|spark_replay)\.py$"
         r"|python/tests/(ibis_replay/|substrait_validator\.json$)|engines/spark/replay/)"
@@ -182,14 +196,18 @@ _UNREAD = ("notebooks", "dbt", "template")
 #: the dependencies and CI itself.
 _SETUP = ("lock", "ci", "ci-actions")
 
-#: Job flag -> the areas it reads. `floats` also reads the core modules
-#: float-bounds imports (`float_deps`).
+#: Job flag -> the areas it reads. `floats` and `lowerings` also read the Lean
+#: files their sources import (`DEPS`).
 JOBS: dict[str, Reads | Skips] = {
     "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust", "ci")),
     "floats": Reads(("float-bounds", "float-bounds-build", "ci")),
+    "lowerings": Reads(("lowerings", "lean-setup", "ci")),
     # The `test` matrix's engines.
-    "polars": Skips(("spark", *_UNREAD)),
+    "polars": Skips(("spark", "snowflake", *_UNREAD)),
     "spark": Skips(("polars", "snowflake", *_UNREAD)),
+    "snowflake": Reads(
+        ("snowflake", "snowflake-inputs", "lean", "lean-setup", *_SETUP), batch=True
+    ),
     # The base install imports every module of sverify without DuckDB (#3396).
     "noduckdb": Reads(("no-duckdb", "packaging", *_SETUP), batch=True),
     # Gated in the merge batch: on a pull request they run only on their own
@@ -210,6 +228,7 @@ JOBS: dict[str, Reads | Skips] = {
 FLAGS = (
     "code",
     "floats",
+    "lowerings",
     "proofs",
     "replay",
     "polarsreplay",
@@ -227,13 +246,20 @@ FLAGS = (
 _IMPORT = re.compile(r"^((public|meta|private) )*import (Sverify\.[A-Za-z0-9_.]+)", re.M)
 
 
-def float_deps(root: Path = ROOT) -> set[str]:
-    """The core and analysis files float-bounds' bridge imports, transitively."""
-    todo = [
-        m.group(3)
-        for f in sorted((root / "float-bounds").rglob("*.lean"))
-        for m in _IMPORT.finditer(f.read_text())
-    ]
+def _packages(root: Path = ROOT) -> list[str]:
+    """The Lean packages: `packages` of python/scripts/lean/packages.py."""
+    path = root / "python" / "scripts" / "lean" / "packages.py"
+    spec = importlib.util.spec_from_file_location("lean_packages", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.packages(root)
+
+
+def lean_deps(sources: Iterable[Path], root: Path = ROOT) -> set[str]:
+    """The packages' files the Lean files `sources` import, transitively."""
+    packages = _packages(root)
+    todo = [m.group(3) for f in sources for m in _IMPORT.finditer(f.read_text())]
     seen: set[str] = set()
     files: set[str] = set()
     while todo:
@@ -241,17 +267,26 @@ def float_deps(root: Path = ROOT) -> set[str]:
         if module in seen:
             continue
         seen.add(module)
-        rel = None
-        for package in ("core", "analysis"):
-            candidate = f"{package}/{module.replace('.', '/')}.lean"
-            if (root / candidate).is_file():
-                rel = candidate
-        if rel is None:
-            continue
-        files.add(rel)
-        todo += [m.group(3) for m in _IMPORT.finditer((root / rel).read_text())]
+        for package in packages:
+            rel = f"{package}/{module.replace('.', '/')}.lean"
+            if (root / rel).is_file():
+                files.add(rel)
+                todo += [m.group(3) for m in _IMPORT.finditer((root / rel).read_text())]
     return files
 
+
+def float_deps(root: Path = ROOT) -> set[str]:
+    """The files float-bounds' bridge imports."""
+    return lean_deps((root / "float-bounds").rglob("*.lean"), root)
+
+
+def lowering_deps(root: Path = ROOT) -> set[str]:
+    """The files the lowerings' generator reads."""
+    return lean_deps((root / "python" / "scripts" / "lean").glob("RegenLowering*.lean"), root)
+
+
+#: The jobs that also read what their Lean sources import.
+DEPS = {"floats": float_deps, "lowerings": lowering_deps}
 
 _NAMED = re.compile(r'\bROOT((?: / "[^"/]+")+)')
 
@@ -331,9 +366,9 @@ def pull_request(
     batch = head_ref.startswith("batch/") or base_ref.startswith("release/")
     out["batch"] = batch
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}
-    deps = float_deps(root)
-    flags["floats"] = flags["floats"] or any(f in deps for f in files)
-    skip = [engine for engine in ("polars", "spark") if not flags.pop(engine)]
+    for name, deps in DEPS.items():
+        flags[name] = flags[name] or not deps(root).isdisjoint(files)
+    skip = [engine for engine in ("polars", "snowflake", "spark") if not flags.pop(engine)]
     out["matrix"] = matrix(skip, root)
     out.update(flags)
     return {k: str(v).lower() if isinstance(v, bool) else v for k, v in out.items()}
@@ -353,7 +388,7 @@ def outputs(
         print(
             f"Base is {base_ref}: static only until the pull request targets main.", file=sys.stderr
         )
-        return base | {"code": "false", "floats": "false", "upstack": "true"}
+        return base | {"code": "false", "floats": "false", "lowerings": "false", "upstack": "true"}
     return pull_request(files, head_ref, base_ref=base_ref)
 
 
@@ -378,7 +413,8 @@ def lean_inputs(root: Path = ROOT) -> list[str]:
 
 def lean_hash(extra: Iterable[str] = (), root: Path = ROOT) -> str:
     """A hash of the Lean inputs and the files `extra` names, path and bytes:
-    the key of the Lean caches (`setup-lean`, `build-checker`)."""
+    the key of the Lean caches (`setup-lean`, `build-checker`,
+    `snowflake-checker`)."""
     h = hashlib.sha256()
     for f in sorted({*lean_inputs(root), *extra}):
         if (root / f).is_file():

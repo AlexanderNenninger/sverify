@@ -13,7 +13,9 @@ import math
 import re
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal, Self
@@ -33,7 +35,7 @@ from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.ibis_substrait.numbers import exact_text
-from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
+from sverify.incremental import IncrementalView, Snapshot, SourceBatch, same_plan
 from sverify.plan_json import is_utc
 from sverify.report import Condition
 
@@ -424,6 +426,29 @@ def prune(
     return keep
 
 
+_WHERE_ADVICE = (
+    "a source tests each row once, as it arrives. Put the condition in the node's query, "
+    "which is computed on every refresh. A table built under this where lacks the rows it held "
+    "back: moving the condition computes the node again, and the refresh stops where the source "
+    "no longer has every stored row, then write the node to a new sink and keep the old table"
+)
+
+
+def refuse_row_dependent(where: str, source: str) -> None:
+    """Raise `ValueError` unless `where` is a fact about the row alone. A
+    source tests each change by itself, once, when it arrives: a condition
+    that reads the clock, a random value, a window, an aggregate or another
+    query gives another answer later, and a row filtered then is never
+    tested again, though the node is proved (#5740, ruling 565). The store of
+    the engine that reads the SQL decides (`Store.where_refusal`).
+
+    Raises:
+        EngineMissingError: That engine is not installed.
+    """
+    if (reason := sql_store().where_refusal(where)) is not None:
+        raise ValueError(f"the where of source {source!r} {reason}: {_WHERE_ADVICE}")
+
+
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (`Store.filter_rows`, of the
     engine whose SQL it is).
@@ -505,7 +530,7 @@ class Contract:
         table_ids: The id of every source table that has one (a Delta
             table's `metaData.id`), at its version in `sources`.
         fingerprints: What identifies every source that names its place
-            where it has no table id (a Flight server and table), by name.
+            where it has no table id (a server and table), by name.
     """
 
     node: str
@@ -521,9 +546,10 @@ class Contract:
     unique: list[list[str]]
     digests: dict[str, str] = field(default_factory=dict)
     """Content digest of each static table (`StaticSource`) the node read,
-    and of each source that cannot restore (`Source` without `restore`), at
-    its version in `sources`: their versions do not tell contents apart
-    across processes (#889, #965)."""
+    of each source that cannot restore (`Source` without `restore`), and of
+    each stored node whose sink cannot be read back, at its version in
+    `sources`: their versions do not tell contents apart across processes
+    (#889, #965, #6086)."""
     cursors: dict[str, Any] = field(default_factory=dict)
     """The cursor of each source the node read whose cursors last across
     processes (`sverify.io.Source.restore`), at its version in `sources`, as
@@ -535,7 +561,7 @@ class Contract:
     a state recorded from the old table is not one of the new table's."""
     fingerprints: dict[str, str] = field(default_factory=dict)
     """What identifies each source that names its place and has no table id
-    (`Source._fingerprint`: a Flight server and table). Two writers of one
+    (`Source._fingerprint`: a server and table). Two writers of one
     sink that read different sources under one name show it here; a record
     without it (written before it) names none."""
     conditions: dict[str, dict[str, str]] | None = None
@@ -657,11 +683,17 @@ class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
     read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
-    committed, and the sink keeps the other writer's state; the next refresh
-    replaces it with this process's state, or skips if the sink already holds
-    it."""
+    committed, and the sink keeps the other writer's state. Or another job
+    brought a stored node to other versions of its sources than the refresh
+    reads: no node that reads it was written. Nodes refreshed before either
+    are written, each at the refresh's versions. A refresh tries
+    twice, reading the sink and the sources again, before it raises this, but
+    once where the other state is another plan's. The next refresh writes this
+    process's state, or skips if the sink already holds it."""
 
     code = "concurrent_write"
+    _another_plan = False
+    """Whether another plan committed: the refresh doesn't try again."""
 
 
 @dataclass(kw_only=True)
@@ -820,8 +852,8 @@ def drift(committed: Contract, node: Any) -> Drift:
         "checks": [t for t in checks.values() if t not in committed.checks.values()],
         "unique": [u for u in unique if u not in committed.unique],
     }
-    plan = plan_digest(node.internal_plan, semantics=vc.semantics)
-    return Drift(weakened, added, plan != committed.plan, (committed.semantics, vc.semantics), why)
+    moved = not same_plan(committed.plan, node.internal_plan, vc.semantics)
+    return Drift(weakened, added, moved, (committed.semantics, vc.semantics), why)
 
 
 def view_contract_record(view: IncrementalView) -> Contract:
@@ -839,7 +871,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
     )
     return Contract(
         node=view.name,
-        plan=plan_digest(view.plan, semantics=view.semantics),
+        plan=view.digest,
         sources=versions,
         epoch=sum(versions.values()),
         not_null=not_null,
@@ -905,13 +937,32 @@ def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, An
     return out
 
 
+def same_table(was: str, now: str) -> bool:
+    """Whether two ids (`_TableSource._table_id`) are of one table read by one
+    `where`: they differ at most in the field ids an Iceberg id adds."""
+
+    def bare(table_id: str) -> str:
+        head, fields, rest = table_id.partition(" fields ")
+        if not fields or " " in head:  # none, or the word is in the `where`
+            return table_id
+        return head + rest[json.JSONDecoder().raw_decode(rest)[1] :]
+
+    return bare(was) == bare(now)
+
+
 def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, str]:
     """The id of every source table of `view` that has one
     (`_TableSource._table_id`), at the version `view` is at."""
     out: dict[str, str] = {}
     for t, n in versions.items():
         src = view.pipeline.sources.get(t)
-        if isinstance(src, _TableSource) and (table_id := src._table_id(n)) is not None:
+        if not isinstance(src, _TableSource):
+            continue
+        # The id the pipeline read, not the one this object remembers last: another
+        # node over it may have read the table created again since (#5729).
+        read = view.pipeline.table_ids.get(t)
+        table_id = src._named(read) if read is not None else src._table_id(n)
+        if table_id is not None:
             out[t] = table_id
     return out
 
@@ -1009,6 +1060,27 @@ def rolled_back(source: object, version: int) -> bool:
     return isinstance(source, _TableSource) and source._gone(version)
 
 
+_FLIGHT = "flight:"
+"""What the fingerprint of a `FlightSource`, which 0.13 removed (#6062), began with."""
+
+
+def refuse_removed_flight(uri: str, committed: Contract, name: str, now: str | None) -> None:
+    """Refuse a source that isn't the Flight server which `committed` read under `name`
+    (`FlightSource`, removed in 0.13, #6062): its cursor holds the server's batch numbers,
+    which no other source reads. Run before a source restores from that cursor."""
+    if committed.fingerprints.get(name, "").startswith(_FLIGHT) and not (now or "").startswith(
+        _FLIGHT
+    ):
+        raise ValueError(
+            f"{uri} holds a state of `{committed.node}` computed from the source `{name}`, "
+            "a table of an Arrow Flight server that sverify 0.12 read with `FlightSource`, "
+            "and sverify no longer has it. Its cursor holds the server's batch numbers, "
+            f"which no other source reads. Write the node to a new sink to read `{name}` "
+            "with a source of your own (a subclass of `sverify.io.Source`), or copy "
+            "`sverify/io/flight.py` of 0.12 into your project to go on with this one."
+        )
+
+
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
     """Refuse a commit over a state computed from another source. Under one
     source name, the two records read different sources where
@@ -1029,6 +1101,7 @@ def check_same_sources(uri: str, committed: Contract, contract: Contract) -> Non
 
     for t in sorted(contract.sources.keys() & committed.sources.keys()):
         was, now = named(committed, t), named(contract, t)
+        refuse_removed_flight(uri, committed, t, contract.fingerprints.get(t))
         was_id, now_id = committed.table_ids.get(t), contract.table_ids.get(t)
         fingerprints = committed.fingerprints.get(t), contract.fingerprints.get(t)
         by_fingerprint = None not in fingerprints and fingerprints[0] != fingerprints[1]
@@ -1079,6 +1152,10 @@ IDS_KEPT = 64
 """Versions whose table id a `_TableSource` remembers."""
 
 
+_READING: ContextVar[dict[str, str | None] | None] = ContextVar("sverify_reading", default=None)
+"""The id a caller read, and the id it reads now (`_TableSource.reading`)."""
+
+
 class _TableSource(Pipeable, ABC):
     """What `DeltaSource` and `IcebergSource` share: the restriction to a
     predicate (`where`, `_restricted`), the files it prunes (`_keep`), the
@@ -1095,6 +1172,8 @@ class _TableSource(Pipeable, ABC):
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
+        if where is not None:
+            refuse_row_dependent(where, name)
         self.name, self.where = name, where
         self._given = where
         """The caller's `where`, without a view's implied predicate
@@ -1107,9 +1186,9 @@ class _TableSource(Pipeable, ABC):
         reads only the rows that pass it (`_restricted`)."""
         self.skipped: list[str] = []
         """The files the last snapshot did not read."""
-        self._kept: dict[tuple[str, str], bool] = {}
-        # Whether `where` may hold in a file, by path and schema: files are
-        # immutable, so their statistics are proved about once.
+        self._kept: dict[tuple[str, str], tuple[Mapping[str, ColumnStats], bool]] = {}
+        # Whether `where` may hold in a file, by path and schema, with the
+        # statistics that decided it: they are proved about once.
         self._ids: dict[int, str] = {}
         # The table id at each version read: a table dropped and created
         # again at the same place has a new one (#516, #533).
@@ -1155,8 +1234,9 @@ class _TableSource(Pipeable, ABC):
     def snapshot(self, version: int | None = None) -> Snapshot: ...
 
     @abstractmethod
-    def _record_version(self) -> int | None:
-        """The version of the last sverify commit; None without one."""
+    def _recorded_rows(self) -> pa.Table | None:
+        """The table as sverify's last commit left it, in the columns it
+        wrote; None without one."""
 
     @abstractmethod
     def _last_change(self) -> str:
@@ -1177,23 +1257,27 @@ class _TableSource(Pipeable, ABC):
             del self._ids[min(self._ids)]
         self._ids[version] = table_id
 
-    def _table_id(self, version: int | None = None) -> str | None:
+    def _table_id(self, version: int | None = None, *, live: bool = False) -> str | None:
         """The id of the table read at `version` (default: the latest), for
         a sink to record with the version (`Contract.table_ids`); None if
         there is no table at `version`. With the caller's `where`, the id
         names it: the rows of another `where` are another source's (#3752).
         A view's implied predicate (#81) is left out: the plan, which the
-        sink records too, determines it."""
-        if version is not None and version in self._ids:
+        sink records too, determines it. `live` reads the table now, not the id
+        remembered when this process read the version: the table behind a source
+        object may have been dropped and created again since (G2, #5697)."""
+        if version is not None and version in self._ids and not live:
             table_id: str | None = self._ids[version]
         else:
             try:
                 table_id = self._id_at(version)
             except Exception:  # noqa: BLE001 - no such table or version
                 return None
-        if table_id is None or self._given is None:
-            return table_id
-        return f"{table_id} where {self._given}"
+        return None if table_id is None else self._named(table_id)
+
+    def _named(self, table_id: str) -> str:
+        """`table_id` with the caller's `where`, which names the rows read."""
+        return table_id if self._given is None else f"{table_id} where {self._given}"
 
     def _gone(self, version: int) -> bool:
         """Whether the table no longer holds `version`, which a sink
@@ -1202,10 +1286,26 @@ class _TableSource(Pipeable, ABC):
         format without rollback answers False."""
         return False
 
+    @contextmanager
+    def _reading(self, was: str | None) -> Iterator[dict[str, str | None]]:
+        """Within it, `changes` compares the id the caller read at `since`
+        (`was`) with the table's now, and tells the id it read now (`"id"`).
+        This object remembers the last read only, which another node over it
+        may have made (#5729); the context is the calling thread's."""
+        box: dict[str, str | None] = {"was": was, "id": None}
+        token = _READING.set(box)
+        try:
+            yield box
+        finally:
+            _READING.reset(token)
+
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
         table was dropped and created again since (#516, #533)."""
-        was = self._ids.get(since)
+        box = _READING.get()
+        if box is not None:
+            box["id"] = now
+        was = (box or {}).get("was") or self._ids.get(since)
         return was if was is not None and was != now else None
 
     def _restricted(self, implied: str) -> Self:
@@ -1233,11 +1333,15 @@ class _TableSource(Pipeable, ABC):
         if self.where is None:
             return set(files)
         key = str(schema)
-        new = {p: s for p, s in files.items() if (p, key) not in self._kept}
+        # A decision holds for the statistics it was made from: a table created
+        # again may give another file the same path (#5730), and a renamed Iceberg
+        # column another field the same name (#5732).
+        known = {p: k[0] for p in files if (k := self._kept.get((p, key))) is not None}
+        new = {p: s for p, s in files.items() if p not in known or known[p] != s}
         if new:
             kept = prune(new, schema, self.where, hi_slack=self._hi_slack)
-            self._kept.update({(p, key): p in kept for p in new})
-        keep = {p for p in files if self._kept[(p, key)]}
+            self._kept.update({(p, key): (s, p in kept) for p, s in new.items()})
+        keep = {p for p in files if self._kept[(p, key)][1]}
         if record:
             self.skipped = sorted(set(files) - keep)
         return keep

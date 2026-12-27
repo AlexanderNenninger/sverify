@@ -269,7 +269,7 @@ theorem Measure.reads_aggOnly {o : String} (ha : AggOnly o) (hi : o ∉ aggInter
     (hs : o ≠ "null_order" ∧ o ≠ "clustered") {m : Measure} {p : Read} (hp : p ∈ m.reads)
     (ho : p.2.1 = o) : p ∈ ctorReads (.agg m.fn) := by
   simp only [Measure.reads, List.mem_append] at hp
-  rcases hp with (hp | hp) | hp | hp
+  rcases hp with (hp | hp) | hp | hp | hp
   · exact absurd ho (Expr.reads_not_aggOnly ha hp)
   · cases hf : m.filter with
     | none => simp [hf] at hp
@@ -282,6 +282,14 @@ theorem Measure.reads_aggOnly {o : String} (ha : AggOnly o) (hi : o ∉ aggInter
     · rcases sortReads_opt hp with h | h
       · exact absurd (h.symm.trans ho) (Ne.symm hs.1)
       · exact absurd (h.symm.trans ho) (Ne.symm hs.2)
+    · simp at hp
+  -- Scalar functions meet the keys' options too, so neither is an aggregate's alone.
+  · exfalso
+    simp only [Measure.valueReads] at hp
+    split at hp
+    · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl <;> subst ho <;>
+        exact absurd (ha (.bin .eq) (by simp [optionApplies, Ctor.valueBlind])) (by simp)
     · simp at hp
 
 theorem Measure.inputs_perm' (m : Measure) {xs ys : Relation} (I : Impl) (h : xs.Perm ys) :
