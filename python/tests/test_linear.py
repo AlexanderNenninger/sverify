@@ -703,7 +703,7 @@ def test_a_decimal_avg_past_polars_limit_holds_the_node_there(engine):
         assert view(node).rows() == [("a", past)]
         return
     assert done.outcome == "held"
-    assert "decimal product past 126 bits" in done.nodes[0].held
+    assert "decimal product past 126 bits" in (done.nodes[0].held or "")
 
 
 @pytest.mark.parametrize("engine", ["polars"])
