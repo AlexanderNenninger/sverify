@@ -340,8 +340,8 @@ theorem WinFn.valueIn_hasDouble {f : WinFn} (hf : f.mayDouble = false) {pb pa : 
 
 `Rel.mayDouble` asks of a whole plan. `Rel.doubleCols` asks of each column of its result, with
 the tables' kinds at the leaves and each function's result kind (`UnFn.out`, `BinFn.out`,
-`HoFn.out`, `Measure.kindOut`, `WinFn.kindOut`) at its call. An unknown kind, a column past the
-kinds, a black box, a lambda's element and a new function count as a double. -/
+`HoFn.out`, `AggFn.out`) at its call. An unknown kind, a column past the kinds, a black box, a
+lambda's element and a new function count as a double. -/
 
 /-- What a higher-order function gives, by the function alone (`HoFn.apply_out`). -/
 def HoFn.out : HoFn → Kind
@@ -357,6 +357,15 @@ theorem HoFn.apply_out (f : HoFn) (v : Value) (p : Value → Value) :
   · exact Value.hasKind_other _
   · exact Value.hasKind_other _
 
+/-- What an aggregate gives, by the function alone. One that gives a value of its argument has the
+argument's kind (`Measure.kindOut`), so it says nothing here, and `SUM` is an integer or a
+decimal. -/
+def AggFn.out : AggFn → Kind
+  | .count | .iavg | .bit _ => .int
+  | .fsum | .avg => .float
+  | .concat _ => .str
+  | _ => .other
+
 /-- May the value of `e` hold a double, over columns of which `env` says it? -/
 def Expr.holdsDouble (env : List Bool) : Expr → Bool
   | .lit v => v.hasDouble
@@ -368,7 +377,7 @@ def Expr.holdsDouble (env : List Bool) : Expr → Bool
 
 /-- May a measure's result? -/
 def Measure.holdsDouble (env : List Bool) (m : Measure) : Bool :=
-  m.kindOut.mayDouble && (m.fn.mayDouble || m.arg.holdsDouble env)
+  m.fn.out.mayDouble && (m.fn.mayDouble || m.arg.holdsDouble env)
 
 /-- May a window function's? The value functions pass their column, and `LAG` and `LEAD` their
 default, through. -/
@@ -550,7 +559,7 @@ omit [Boxes.Ambient] in
 theorem Measure.fn_mayDouble_of_holds {env : List Bool} {m : Measure}
     (h : m.holdsDouble env = false) : m.fn.mayDouble = false := by
   rcases m with ⟨fn, arg, distinct, filter, sort⟩
-  cases fn <;> simp_all [Measure.holdsDouble, Measure.kindOut, Kind.mayDouble, AggFn.mayDouble]
+  cases fn <;> simp_all [Measure.holdsDouble, AggFn.out, Kind.mayDouble, AggFn.mayDouble]
 
 /-- What a measure picks holds no double, where its result may hold none. -/
 theorem Measure.picks_holdsDouble {env : List Bool} {m : Measure} (h : m.holdsDouble env = false)
@@ -559,12 +568,12 @@ theorem Measure.picks_holdsDouble {env : List Bool} {m : Measure} (h : m.holdsDo
   by_cases ha : m.arg.holdsDouble env = false
   · exact hp.hasDouble (Measure.fn_mayDouble_of_holds h)
       (Measure.inputs_forall fun row hrow => Expr.eval_holdsDouble (hr row hrow) ha)
-  · have hk : m.kindOut.mayDouble = false := by
+  · have hk : m.fn.out.mayDouble = false := by
       simp only [Measure.holdsDouble, Bool.and_eq_false_iff, Bool.or_eq_false_iff] at h
       exact h.resolve_right fun h => ha h.2
     generalize m.inputs rows = vs at hp
     rcases m with ⟨fn, arg, distinct, filter, sort⟩
-    cases fn <;> simp only [Measure.kindOut, Kind.mayDouble, Bool.true_eq_false] at hk
+    cases fn <;> simp only [AggFn.out, Kind.mayDouble, Bool.true_eq_false] at hk
     all_goals
       rcases hp with rfl | ⟨hc, -⟩
       · cases vs <;> simp [AggFn.apply, Value.hasDouble]
