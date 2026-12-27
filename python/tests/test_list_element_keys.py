@@ -55,6 +55,7 @@ def _lazy(build):
     con.put("t", DATA)
     con.put("u", OTHER)
     report = sv.verify(build(con.table("t"), con.table("u")))
+    assert report.internal_plan is not None
     tables = {n: con.get(n) for n in ("t", "u")}
     return to_lazy(written_plan(report.internal_plan), tables, guards=False)
 

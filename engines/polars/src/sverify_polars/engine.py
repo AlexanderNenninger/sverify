@@ -2165,8 +2165,8 @@ class Translator:
             sides.append(int(cols[0][1:]) >= n)
         if sides[0] == sides[1]:
             return None
-        l, r = (vals[0], vals[1]) if not sides[0] else (vals[1], vals[0])
-        return ordered(l.expr, l.dtype), ordered(r.expr, r.dtype)
+        first, second = (vals[1], vals[0]) if sides[0] else (vals[0], vals[1])
+        return ordered(first.expr, first.dtype), ordered(second.expr, second.dtype)
 
     def fetch(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
