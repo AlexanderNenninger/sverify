@@ -170,6 +170,11 @@ input datasets. A query is the `sql` job facet (the query and its
 facets are the tables, and `requires`, `ensures` and `counterexamples`
 work as they do for a SQL string.
 
+Sverify refuses a Snowflake query from an event
+([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)): the event may
+name a column's type without its precision and scale. Pass its text to
+`sv.sql(…, dialect="snowflake")` with the full types.
+
 ```python
 import sverify as sv
 from sverify import openlineage

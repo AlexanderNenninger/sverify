@@ -30,7 +30,6 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -64,6 +63,7 @@ from sverify._meta import fresh
 from sverify._plugins import SQL_DIALECT
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
+from sverify._threads import in_threads
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
@@ -240,15 +240,14 @@ def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]
             return None  # the log was cleaned up to here
 
     version, n = dt.version() if upto is None else min(upto, dt.version()), 1
-    with ThreadPoolExecutor(16) as pool:
-        while version >= 0:
-            batch = range(version, max(version - n, -1), -1)
-            for v, actions in zip(batch, pool.map(read, batch), strict=True):
-                if actions is None:
-                    return
-                info = next((a["commitInfo"] for a in actions if "commitInfo" in a), {})
-                yield {**info, "version": v, "actions": actions}
-            version, n = version - n, min(2 * n, 16)
+    while version >= 0:
+        batch = range(version, max(version - n, -1), -1)
+        for v, actions in zip(batch, in_threads(read, batch, 16), strict=True):
+            if actions is None:
+                return
+            info = next((a["commitInfo"] for a in actions if "commitInfo" in a), {})
+            yield {**info, "version": v, "actions": actions}
+        version, n = version - n, min(2 * n, 16)
 
 
 def _may_name(root: str, read: int, directory: str) -> bool:

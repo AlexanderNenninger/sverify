@@ -2225,7 +2225,9 @@ class IncrementalView:
         DuckDB, else in Arrow."""
         if self.context is not None:
             self.pipeline._bind_context(self, fresh=False)
-        refuse_schema(json.loads(self.plan), con, self.engine)
+        plan = json.loads(self.plan)
+        self._refuse_unmaintained(plan)
+        refuse_schema(plan, con, self.engine)
         reason = None if resume is None else self._mismatch(resume)
         note = None
         if resume is not None and reason is None:
@@ -2616,21 +2618,43 @@ class IncrementalView:
         row, and a restart establishes them again (ruling 412)."""
         out: dict[str, dict[str, str]] = {}
         opaque: list[str] = []
+        for base, c in self._setting_aside():
+            if (text := condition_text(c)) is None:
+                opaque.append(label(c))
+                # Recorded under a token of this view alone: another process's
+                # record never matches it, so its sink replaces rows another
+                # callable kept (#3688).
+                text = json.dumps(["opaque", label(c), self._token])
+            out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = "quarantine"
+        return out, sorted(set(opaque))
+
+    def _setting_aside(self) -> Iterator[tuple[str, Condition]]:
+        """Each condition that sets rows aside on a source table the view is
+        computed from, with that table."""
         for t in self.tables:
             for base in self.pipeline.lineage(t):
                 policies = self.pipeline.policies.get(base, {})
-                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
-                for c in conds:
-                    if (p := policies.get(label(c))) != "quarantine":
-                        continue
-                    if (text := condition_text(c)) is None:
-                        opaque.append(label(c))
-                        # Recorded under a token of this view alone: another
-                        # process's record never matches it, so its sink
-                        # replaces rows another callable kept (#3688).
-                        text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
-        return out, sorted(set(opaque))
+                for c in [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]:
+                    if policies.get(label(c)) == "quarantine":
+                        yield base, c
+
+    def _refuse_unmaintained(self, plan: dict) -> None:
+        """Refuse a view whose engine can't maintain its `plan`, or the check of
+        a condition that sets rows aside (`Store.refuse_plan`, #6045)."""
+        refuse = type(self.store).refuse_plan
+        try:
+            refuse(plan)
+        except UnsupportedError as e:
+            raise Unsupported(f"{self.name} can't be maintained: {e}") from e
+        for base, c in self._setting_aside():
+            for check in self._plans_of(base, c):
+                try:
+                    refuse(json.loads(check))
+                except UnsupportedError as e:
+                    raise Unsupported(
+                        f"{self.name} can't be maintained: {label(c)}, which sets rows of "
+                        f"{base} aside: {e}"
+                    ) from e
 
     def _plans_of(self, base: str, c: Condition) -> list[str]:
         """The plans that check `c` on the source table `base`. One without a

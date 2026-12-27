@@ -3,7 +3,7 @@
 Internal: not part of sverify's public API.
 
 One in-memory database serves every connection's Ibis backend, the DuckDB
-engine and the weighted-table helpers, each through a cursor of its own: a
+engine and the weighted-table helpers, each through cursors of its own: a
 cursor's registered tables, temporary tables and settings are its own. A
 database per connection would start a thread pool per connection, which
 lives until the cyclic garbage collector frees the connection (its backend
@@ -48,18 +48,10 @@ _LOCK = threading.RLock()
 _GONE: list[tuple[str, str]] = []
 
 
-class _Owner:
-    """One owner's cursor (`shared_cursor`), None until its first use, and
-    the lock it is used under."""
-
-    __slots__ = ("db", "lock")
-
-    def __init__(self) -> None:
-        self.db: duckdb.DuckDBPyConnection | None = None
-        self.lock = threading.Lock()
-
-
-_OWNERS: dict[str, _Owner] = {}
+_IDLE: dict[str, list[duckdb.DuckDBPyConnection]] = {}
+"""Each owner's cursors that nobody uses (`shared_cursor`)."""
+_USED: set[duckdb.DuckDBPyConnection] = set()
+"""The cursors in use."""
 
 
 def module() -> Any:
@@ -177,7 +169,7 @@ def cursor() -> duckdb.DuckDBPyConnection:
             _DB, _LIMIT = module().connect(config=limits()), _limit()
         _apply_limits()
         c = _DB.cursor()
-    c.execute("SET TimeZone = 'UTC'")
+        c.execute("SET TimeZone = 'UTC'")  # locked: a fork here is one during a use (`_forked`)
     return c
 
 
@@ -203,37 +195,36 @@ def _apply_limits() -> None:
 
 @contextmanager
 def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
-    """`owner`'s cursor of the process's database, used under `owner`'s lock
-    for the length of the `with` block: made at the first use, kept across
-    calls (a cursor costs a connection's setup) and dropped by `reset`, and by
-    a block that ends with an exception (it may have left a temporary name). Each
-    owner has a cursor of its own, so one owner's calls never wait on
-    another's. With `sweep`, the residents nothing refers to any more are
-    dropped first (`collect`)."""
-    own = _OWNERS.get(owner)
-    if own is None:
-        with _LOCK:
-            own = _OWNERS.setdefault(owner, _Owner())
-    with own.lock:
-        db = own.db
-        if db is None:
-            db = own.db = cursor()
-        else:
-            _apply_limits()
-        try:
-            if sweep:
-                collect(db)
-            yield db
-        except BaseException:
-            # An interrupt may land between a block's `CREATE VIEW` and the
-            # clean-up it registers after it, leaving a temporary name on the
-            # cursor that every later call would meet (#6114). The owner's
-            # lock is held, so no other thread uses the cursor: give it up,
-            # and the next call makes a new one, without the names.
-            own.db = None
-            with suppress(Exception):
-                db.close()
-            raise
+    """A cursor of the process's database for the length of the `with` block:
+    one of `owner`'s that nobody uses, or a new one. It is kept for the next
+    call (a cursor costs a connection's setup) until `reset`, or closed if
+    the block ends with an exception (it may have left a temporary name,
+    #6114). With `sweep`, the residents nothing refers to any more are dropped
+    first (`collect`).
+
+    No call waits for another. An interrupt inside contextlib leaves this
+    generator suspended for as long as the exception is held, and a clean-up
+    would wait for it forever (#6184). It only loses its cursor."""
+    idle = _IDLE.setdefault(owner, [])
+    try:
+        db = idle.pop()
+    except IndexError:
+        db = cursor()
+    else:
+        _apply_limits()
+    try:
+        _USED.add(db)
+        if sweep:
+            collect(db)
+        yield db
+    except BaseException:
+        with suppress(Exception):
+            db.close()
+        raise
+    else:
+        idle.append(db)  # to a list `reset` has dropped, if it ran meanwhile
+    finally:
+        _USED.discard(db)
 
 
 def fetched(db: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
@@ -253,8 +244,7 @@ def reset() -> None:
     invalidates a database for good, and every later query on it fails."""
     global _DB
     with _LOCK:
-        for own in _OWNERS.values():
-            own.db = None
+        _IDLE.clear()
         if _DB is not None:
             _DB.close()
         _DB = None
@@ -284,23 +274,20 @@ _INHERITED: list[Any] = []
 
 
 def _forked() -> None:
-    """In a forked child, whose locks another thread of the parent may have
-    held: a fork copies the lock and not the thread, so each starts over. A
+    """In a forked child, whose lock another thread of the parent may have
+    held: a fork copies the lock and not the thread, so it starts over. A
     database some thread was using at the fork may hold DuckDB's own locks
     too, so the child then opens a new one, without the parent's residents."""
     global _DB, _LOCK
     # Taken: by a thread that is gone here (the forking thread could take its own again).
-    busy = not _LOCK.acquire(blocking=False)
-    if not busy:
+    free = _LOCK.acquire(blocking=False)
+    if free:
         _LOCK.release()
     _LOCK = threading.RLock()
-    for own in _OWNERS.values():
-        busy = busy or own.lock.locked()
-        own.lock = threading.Lock()
-    if busy:
-        _INHERITED.extend([_DB, *(own.db for own in _OWNERS.values())])
-        for own in _OWNERS.values():
-            own.db = None
+    if _USED or not free:
+        _INHERITED.extend([_DB, *_USED, *_IDLE.values()])
+        _USED.clear()
+        _IDLE.clear()
         _DB = None
         _GONE.clear()
 
