@@ -97,7 +97,6 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _RIGHT,
     ALL_GUARDS,
     ASOF,
-    DEC_DIGITS,
     I64_MAX,
     I64_MIN,
     INSTANT,
