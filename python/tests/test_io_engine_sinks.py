@@ -225,7 +225,7 @@ def test_an_iceberg_sink_commits_no_row_that_breaks_a_promise(tmp_path, monkeypa
     add_check_unchecked(path, "positive", "x > 0")
 
     def job():
-        node = sv.transform(ensures=[_.x > 0])(lambda t: t.select("x"))
+        node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
         return node(DeltaSource(str(path), name="t")).write(IcebergSink(catalog, "db.out"))
 
     node = job()
@@ -257,7 +257,7 @@ def test_a_promise_no_engine_reads_as_sql_is_checked_by_its_plan(tmp_path, monke
     add_check_unchecked(path, "positive", "x > 0")
     monkeypatch.setattr(_sink, "breaking_rows", lambda *_a: None)
     monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
-    node = sv.transform(ensures=[_.x > 0])(lambda t: t.select("x"))
+    node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
     out = tmp_path / "out"
     kept = node(DeltaSource(str(path), name="t")).write(DeltaSink(str(out)))
     with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break x > 0"):
