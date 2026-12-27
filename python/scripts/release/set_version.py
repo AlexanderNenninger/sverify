@@ -35,13 +35,14 @@ ENGINES = ("duckdb", "polars", "spark", "snowflake")
 #: The Fabric Warehouse's package (#3016) has no extra of sverify's yet.
 PINS = {
     "python/pyproject.toml": [rf"sverify-{e}(\[[a-z]+\])?==" for e in ENGINES],
-    "dbt/pyproject.toml": ["sverify=="],
-    # Polars's and Spark's stores take DuckDB's operations that group rows
-    # (ruling 403, C-3): their `run` extras pin `sverify-duckdb[run]`.
+    "dbt/pyproject.toml": [r"sverify\[duckdb\]=="],
+    # Every engine package but DuckDB's brings `sverify-duckdb`, which reads SQL
+    # (#3396). Polars's and Spark's stores take DuckDB's operations that group
+    # rows (ruling 403, C-3), so their `run` extras pin `sverify-duckdb[run]`.
     **{
         f"engines/{e}/pyproject.toml": [
             "sverify==",
-            *([r"sverify-duckdb(\[[a-z]+\])?=="] if e in ("polars", "spark") else []),
+            *([r"sverify-duckdb(\[[a-z]+\])?=="] if e != "duckdb" else []),
         ]
         for e in (*ENGINES, "fabric")
     },

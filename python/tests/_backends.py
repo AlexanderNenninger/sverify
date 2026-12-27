@@ -10,7 +10,8 @@ runs on the runner's own Python.
 CI_TESTS: tuple[tuple[str, int], ...] = (
     ("core", 3),
     ("duckdb", 1),
-    ("polars snowflake", 1),
+    ("polars", 1),
+    ("snowflake", 1),
     ("spark", 3),
 )
 

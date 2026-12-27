@@ -792,46 +792,49 @@ def unionBits (k ka kb : Kind) (a b : Nat) : Nat :=
 
 /-- The widths of a relation's columns, `floats` as in `Measure.bits`. The kinds are computed
 only where a function that returns an argument's value asks for them, or a set operation of
-inputs of other widths. -/
-def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
+inputs of other widths. `schema` gives a table's schema by its name, and that of `VALUES` by its
+key and column count (0 for a table). -/
+def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
+    (schema : String → Nat → Option Json) (cat : Catalog) (kinds : Rel → List Kind)
     (proj : Thunk (List Kind) → List Nat → List Expr → List Nat) : Rel → List Nat
-  | .read t => match tables.lookup t with
-    | some (_, s) => schemaBits floats s
+  | .read t => match schema t 0 with
+    | some s => schemaBits floats s
     | none => []
-  | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaBits floats s
+  | .values n rows => match schema (valuesKey n rows) n with
+    | some s => schemaBits floats s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats tables proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema cat kinds proj
   | .project r es =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ proj (.mk fun _ => r.kinds tables) bs es
+      let bs := r.bitsBy eb floats schema cat kinds proj
+      bs ++ proj (.mk fun _ => kinds r) bs es
   | .emit r m =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       m.map (bs.getD · 64)
   | .cross a b | .join a b _ _ =>
-      a.bitsBy eb floats tables proj ++ b.bitsBy eb floats tables proj
+      a.bitsBy eb floats schema cat kinds proj ++ b.bitsBy eb floats schema cat kinds proj
   | .unionAll a b =>
-      let as := a.bitsBy eb floats tables proj
+      let as := a.bitsBy eb floats schema cat kinds proj
       if !floats then as else
-      let bs := b.bitsBy eb floats tables proj
+      let bs := b.bitsBy eb floats schema cat kinds proj
       if as == bs then as else
-      let ks := (Rel.unionAll a b).kinds tables
+      let ks := kinds (.unionAll a b)
       -- A column of NULLs has no kind to read, whatever width it states (`readKinds`).
-      let ka := a.readKinds tables
-      let kb := b.readKinds tables
+      let read (r : Rel) := dropNullKinds (kinds r) (r.nullCols cat)
+      let ka := read a
+      let kb := read b
       as.zipIdx.map fun (w, i) =>
         unionBits (ks.getD i .other) (ka.getD i .other) (kb.getD i .other) w (bs.getD i w)
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb floats tables proj
-      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => r.kinds tables) bs)
-  | .semi a _ _ _ => a.bitsBy eb floats tables proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
+      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => kinds r) bs)
+  | .semi a _ _ _ => a.bitsBy eb floats schema cat kinds proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb floats schema cat kinds proj
   | .unnest r c =>
-      let bs := r.bitsBy eb floats tables proj
+      let bs := r.bitsBy eb floats schema cat kinds proj
       bs.set c (if floats then elementOf (bs.getD c 64) else 64)
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb floats tables proj
-      let ks : Thunk (List Kind) := .mk fun _ => r.kinds tables
+      let bs := r.bitsBy eb floats schema cat kinds proj
+      let ks : Thunk (List Kind) := .mk fun _ => kinds r
       gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
@@ -878,9 +881,14 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
         | none => eb ks bs e
     | none => eb ks bs e
 
+/-- A table's schema, for `Rel.bitsBy`. -/
+def Tables.schema? (tables : Tables) (t : String) (_ : Nat) : Option Json :=
+  (tables.lookup t).map (·.2)
+
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits true tables (declaredProjectBits tables Expr.colBits)
+  r.bitsBy Expr.colBits true tables.schema? (tablesCatalog tables) (·.kinds tables)
+    (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
@@ -897,8 +905,8 @@ plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, 
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
 551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables
-    (declaredProjectBits tables fun _ => Expr.outBits)
+  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
+    (·.kinds tables) (declaredProjectBits tables fun _ => Expr.outBits)
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind

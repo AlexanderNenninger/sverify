@@ -75,6 +75,17 @@ CONDITIONS: tuple[tuple[str, pa.Table, list[object]], ...] = (
     ("x // 2 = 1", pa.table({"x": [1, 2, 3, 4, None]}), [2, 3]),
 )
 
+NOT_ROW_LOCAL = (
+    "ts <= now()",
+    "random() < 0.5",
+    "x > avg(x) OVER ()",
+    "x = (SELECT max(x) FROM t)",
+    "my_udf_of_nobody(x) > 1",
+    "x > 0; SELECT 1",
+)
+"""A source's `where` that depends on more than the row: a clock, a random value, a
+window, a query, a name no engine lists, and text after the condition."""
+
 #: A check: the operation, what it gives, and what it should give.
 Check = tuple[str, Callable[[], object], object]
 
@@ -249,7 +260,9 @@ def _reads(store: Store[Any], directory: str) -> Iterator[tuple[str, Check]]:
 
 
 def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
-    """`content_digest` and `filter_rows`, each where the store gives an answer."""
+    """`content_digest` and `filter_rows`, each where the store gives an answer, and
+    `where_refusal`: a `where` that is not a fact about the row is refused, and one it
+    accepts is one `filter_rows` answers."""
     for case, (t, _) in CASES.items():
         if (digest := store.content_digest(t)) is None:
             continue
@@ -278,6 +291,17 @@ def _contents(store: Store[Any]) -> Iterator[tuple[str, Check]]:
                 return rows.schema, _bag(rows)
 
             yield where, ("filter_rows", got, want)
+    for where in NOT_ROW_LOCAL:
+        yield (
+            f"{where} (refused)",
+            ("where_refusal", lambda w=where: store.where_refusal(w) is not None, True),
+        )
+    for where, t, _ in CONDITIONS:
+        if store.where_refusal(where) is None:
+            yield (
+                f"{where} (accepted)",
+                ("where_refusal", lambda t=t, w=where: store.filter_rows(t, w) is not None, True),
+            )
 
 
 def problems(store: Store[Any]) -> list[str]:

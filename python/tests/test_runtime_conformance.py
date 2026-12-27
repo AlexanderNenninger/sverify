@@ -216,6 +216,15 @@ def test_an_operation_that_raises_is_reported_beside_the_others():
     ]
 
 
+def test_a_store_that_accepts_a_where_it_cannot_filter_is_named():
+    class Accepting(Reading):
+        def where_refusal(self, where: str) -> None:
+            return None
+
+    named = _named(Accepting)
+    assert "where_refusal" in named
+
+
 def test_a_store_that_reads_no_files_passes_without_a_reader():
     assert ArrowStore.read is Store.read
     assert_store(ArrowStore)

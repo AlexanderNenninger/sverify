@@ -899,13 +899,13 @@ class IcebergSource(_TableSource):
         rows = _read(t, s).select([f.name for f in wrote.fields])
         return Stored.of(where, self.identifier, c, rows)
 
-    def _recorded_rows(self) -> pa.Table | None:
+    def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         t = self.table()
         last = _last_record(t, lambda m: m.get(APP), lambda m: True)
         if last.record is None:
             return None
         wrote = last.walked[-1]
-        return self._filter(_read(_in_schema(t, _wrote_in(t, wrote)), wrote))
+        return _version(wrote), self._filter(_read(_in_schema(t, _wrote_in(t, wrote)), wrote))
 
     def _last_change(self) -> str:
         t = self.table()

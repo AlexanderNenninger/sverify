@@ -310,8 +310,9 @@ def pytest_runtest_logstart(nodeid: str, location: tuple) -> None:
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Append each test phase's duration to `$SVERIFY_TEST_TIMINGS`, if set:
     what `sverify_dev.shard_durations` balances the shards by. Each xdist
-    worker appends its own lines."""
-    if path := os.environ.get("SVERIFY_TEST_TIMINGS"):
+    worker appends its own lines; the controller sees every report again, with
+    the worker as its `node`, and appends none (#6137)."""
+    if (path := os.environ.get("SVERIFY_TEST_TIMINGS")) and not hasattr(report, "node"):
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"test": report.nodeid, "s": round(report.duration, 4)}) + "\n")
 
