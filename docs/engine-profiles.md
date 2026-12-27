@@ -1198,6 +1198,9 @@ matches Lean:
 Where Snowflake can't match, the plan is refused
 (`UnsupportedError`), or the query raises when it would answer differently:
 
+- `string_agg` (`LISTAGG`) is refused, by `verify` under
+  `semantics="snowflake"` too: over no values Snowflake gives an empty
+  string, where Lean gives NULL.
 - Snowflake tables have no row order, so the writer refuses Lean's list
   order (`row_ordinal`), which `rows="sequence"` asks for.
 - Under `rows="sequence"`, a window over ties is refused, unless a report
