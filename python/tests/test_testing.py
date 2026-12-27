@@ -751,3 +751,18 @@ def test_two_engines_are_compared_within_the_sum_of_their_own_bounds() -> None:
     stated = observation.Lenses(floats=observation.Within(abs=0.5))
     fixed = testing._Target("t", {}, {}, "", [], [], stated, False, report)
     assert fixed.lenses_on("mydb") is stated and testing._between_runs(stated, stated) is stated
+
+
+def test_assert_contract_checks_the_postcondition_the_proof_froze():
+    """A callable postcondition that reads a variable is read once, when the
+    transform is called; changing the variable afterwards changes nothing
+    (#5978)."""
+    cutoff = {"n": 0}
+
+    @sv.transform(ensures=[lambda t: t.x > cutoff["n"]])
+    def positive(t):
+        return t.filter(t.x > 0)
+
+    node = positive(source([], {"x": "!int64"}, name="t"))
+    cutoff["n"] = 2
+    assert_contract(node, data={"t": [(1,)]}, engine="duckdb")
