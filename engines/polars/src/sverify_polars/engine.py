@@ -547,14 +547,10 @@ class Measure:
         if self.fn in _LISTED:
             return None
         if self.distinct:
-            # `dedup` by `Value` equality: one zero and one NaN for doubles.
             # Integers to be summed are widened first: `unique` must be the
             # last step before the reduction for it to stream.
-            if self.arg.dtype == pl.Float64:
-                v = _float_key(v)
-            elif self.fn in ("sum", "iavg"):
-                v = v.cast(pl.Int128)
-            v = v.unique()
+            wide = self.fn in ("sum", "iavg")
+            v = distinct_values(v.cast(pl.Int128) if wide else v, self.arg.dtype)
         if self.fn == "sum":
             total = shims.int_sum(v)
             return NativeAgg(
@@ -781,6 +777,13 @@ class WindowSpec:
     frame: tuple = (False, ("unbounded", 0), ("unbounded", 0))
     #: `STRING_AGG`'s separator.
     sep: str = ""
+
+
+def distinct_values(v: pl.Expr, dtype: DType, *, in_order: bool = False) -> pl.Expr:
+    """The values of `v`, each once (`dedup`): one zero and one NaN for doubles.
+    `in_order` keeps the first of equal values in its place."""
+    v = _float_key(v) if dtype == pl.Float64 else v
+    return v.unique(maintain_order=in_order)
 
 
 def window_frame(w: dict) -> tuple:
@@ -1656,9 +1659,7 @@ class Translator:
                 )
             v = v.drop_nulls()
             if m.distinct:
-                # The first of equal values, in order (`dedup`).
-                key = _float_key(v) if m.arg.dtype == pl.Float64 else v
-                v = key.unique(maintain_order=True)
+                v = distinct_values(v, m.arg.dtype, in_order=True)
             if m.fn == "qcont":
                 # Sorted once here, NaN last (polars-nan-order): `neighbours` reads it.
                 v = v.cast(pl.Float64).sort()

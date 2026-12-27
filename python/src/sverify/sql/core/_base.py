@@ -1169,6 +1169,13 @@ class Dialect:
         ordinal, is not needed."""
         return f"SUM({v})"
 
+    def bool_extreme(self, fn: str, v: str, over: str) -> str:
+        """`AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of
+        1 and 0, FALSE below TRUE."""
+        as_int = self.case_when(v, self.int_lit(1), self.int_lit(0))
+        inner = self.case_when(f"{v} IS NULL", self.null("int"), as_int)
+        return f"({fn}({inner}){over and ' ' + over} = {self.int_lit(1)})"
+
     def float_extreme(self, fn: str, v: str, over: str) -> str:
         """`AggFn.min`/`max` (`fn` is `MIN` or `MAX`) of the doubles of `v`, over
         the window `over` or the group: by their codes, NaN above `+∞` (#371)."""
@@ -6401,8 +6408,7 @@ class _Writer:
         # `Value.le`: strings by code point (no collation), FALSE < TRUE.
         f = "MIN" if m.fn == "min" else "MAX"
         if kind == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            return f"({f}({d.case_when(f'{v} IS NULL', d.null('int'), as_int)}) = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, "")
         if kind == "float":
             return d.float_extreme(f, v, "")
         return f"{f}({v})"
@@ -6821,9 +6827,7 @@ class _Writer:
                 return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            inner = d.case_when(f"{v} IS NULL", d.null("int"), as_int)
-            return f"({f}({inner}) {w} = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, w)
         if expr_kind(m.arg, ks) == "float":
             return d.float_extreme(f, v, w)
         return f"{f}({v}) {w}"
