@@ -40,14 +40,24 @@ class _Store:
     of the file's tail per file and run (Q3)."""
 
     def __init__(self, scan: Scan):
-        self._scan = scan
         options = {} if scan.storage is None else scan.storage.options()
         #: The options as Polars's `storage_options` (object_store's keys).
         self.options = {k.lower(): v for k, v in options.items() if k.startswith("AWS_")} or None
 
     @functools.cached_property
     def _s3(self) -> Any:
-        return self._scan.s3()
+        import pyarrow.fs as pafs
+
+        o = self.options or {}
+        endpoint = urlparse(o.get("aws_endpoint_url", ""))
+        return pafs.S3FileSystem(
+            access_key=o.get("aws_access_key_id"),
+            secret_key=o.get("aws_secret_access_key"),
+            session_token=o.get("aws_session_token"),
+            region=o.get("aws_region"),
+            endpoint_override=endpoint.netloc or None,
+            scheme=endpoint.scheme or "https",
+        )
 
     def footer(self, file: str) -> pa.Schema:
         """The Parquet schema of `file`, its field ids included."""
