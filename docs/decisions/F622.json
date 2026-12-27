@@ -1,0 +1,19 @@
+{
+  "id": "F622",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6223: a sink's record without `retention` is unknown only where 0.11 or earlier wrote it, or it names no release. One of 0.12 or later counts as no final bucket and no expired row, and a recomputation over it goes ahead. One test decides it for every sink (`_retention.before_retention`).",
+  "issues": [
+    6223
+  ],
+  "prs": [
+    6225
+  ],
+  "amends": [
+    "F464"
+  ],
+  "source": "fable-ruling-622-6225-a-record-without-retention-is-unknown-only-where-0-11-or-earlier-wrote-it.md",
+  "note": "Narrows ruling 464 B5 and ruling 518 W2 to records of 0.11, and applies ruling 518 amendment G's test. Accepted (R3): where 0.11 had dropped a bucket, `arrives_within` was removed under 0.12 and declared again, a recomputation replaces the sink, as it does for a node that never declares it again. Marking the record of the second step was declined (ruling 573 P3: nothing is added to a record's format)."
+}

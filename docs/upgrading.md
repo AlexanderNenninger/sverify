@@ -344,6 +344,10 @@ to find out beforehand: the refresh raises a `ValueError` and writes nothing.
   [soundness fixes](#soundness-fixes-and-their-evidence-0-12) gives a bucket another
   value, the wrong value stays wrong. Each refresh warns of it, and the refresh
   report and the sink's record say it (`unchecked_since`).
+- If you remove `arrives_within` from such a node, its sink follows the source from the
+  next refresh on. Declaring it again doesn't protect the earlier buckets: a change of the
+  query then replaces them
+  ([#6223](https://github.com/AlexanderNenninger/sverify/issues/6223)).
 - To get everything computed again, write the node to a new sink, and keep the old
   one as the record of the earlier buckets. The new sink starts with the buckets the
   source still has. Do the same for [the nodes that read it](#nodes-downstream-0-12).

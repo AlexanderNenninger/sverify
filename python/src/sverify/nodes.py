@@ -57,10 +57,13 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
+    before_retention,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -1159,7 +1162,7 @@ def _caught_up(
         if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
     }
     # Tables with a history serve any version: none is at another node's read.
-    if not shared or _before_retention(stored) or _upstream_may_hold_more(leaves):
+    if not shared or before_retention(stored) or _upstream_may_hold_more(leaves):
         return ""
     try:
         at = _at_record(node, leaves, engine, sink, stored, target)
@@ -1233,7 +1236,7 @@ def _refuse_forgotten(
     record's own cursors, before any newer row. Whether they could be compared,
     and agree."""
     names = view._forgetful()
-    if not names or _before_retention(stored):
+    if not names or before_retention(stored):
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
@@ -1381,30 +1384,22 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136). A record of 0.12 or
-    later without the field says that none were (#6223)."""
-    return _may_hold_final(sink, stored) and view.lateness_on is not None
-
-
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
     can have expired their rows. The record decides (`Contract.retention`): it
-    names the last bucket final at the commit. A record written before that
-    field says nothing, so where the view drops final buckets it is refused
-    too. With `foreign`, another writer changed the sink's rows since the
+    names the last bucket final at the commit. A record of 0.11 or earlier has
+    no such field, so where the user declared a lateness it is refused
+    too (`may_have_dropped`). With `foreign`, another writer changed the sink's rows since the
     record, perhaps on purpose, and no version of the source changes that."""
     from sverify.io._source import Source
 
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink, stored):
+    if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1462,7 +1457,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         unknown = None if _may_hold_final(sink, stored) else 0
         view.expired_rows = unknown if record is None else record.get("expired")
         view.past_retention = record
@@ -1476,7 +1471,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink, stored):
+        if not may_have_dropped(view, sink, stored):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1527,18 +1522,10 @@ def _rewritten(view: IncrementalView, stored: Stored) -> bool:
     return in_sql and by_time_bucket(view.plan)
 
 
-def _before_retention(stored: Stored) -> bool:
-    """Whether the record is from 0.11 or earlier, which names no final
-    buckets (`Contract.retention`)."""
-    release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
-    old = release is None or tuple(map(int, release.groups())) < (0, 12)
-    return old and stored.retention is None
-
-
 def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     """Whether `sink` keeps retired rows and its record doesn't say which
     final buckets it holds."""
-    return sink.keeps_retired and _before_retention(stored)
+    return sink.keeps_retired and before_retention(stored)
 
 
 def _named_anew(view: IncrementalView, record: Contract | None) -> bool:
@@ -1589,7 +1576,7 @@ def _check_set_aside(
     missing = view._missing(stored.table)
     reads = sorted(view.versions)
     now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
-    old = _before_retention(stored) and (
+    old = before_retention(stored) and (
         sink.keeps_retired or (record is not None and bool(record.cursors))
     )
     kept = old or (why == FIELDS_MOVED and view._forgetful()) or _upstream_may_hold_more(leaves)
@@ -1620,11 +1607,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(view, sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
