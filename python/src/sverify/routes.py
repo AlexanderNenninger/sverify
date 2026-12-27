@@ -325,11 +325,11 @@ class Route:
     Spark before sverify's own session starts, which is read back when it
     does (`sverify_spark.engine.check_pinned`)."""
     kept_checks: tuple[str, ...] = ()
-    """The run-time checks the run keeps although the reference proves the
-    operation finite, each by its kind and operation ("overflow to infinity
-    (multiply)"): the engine's own values may overflow where the reference's
-    do not, so the run may stop on one with the verdict standing (#5230,
-    ruling 521 T1)."""
+    """The checks the run may stop on at a limit of the engine, where the
+    portable semantics has a value, each by its kind, its operation and what it
+    needs of the data ("overflow to infinity (avg): every partial sum of a group stays
+    within the largest double"). The verdict stands (#5230, #6141, rulings 521
+    T1 and 578)."""
 
     @property
     def refused(self) -> bool:
@@ -1866,6 +1866,7 @@ def choose(
                 rerun_evidence=rerun_evidence,
                 unprobed_version=unprobed,
                 settings=read,
+                kept_checks=report._kept_checks(e, own=True),
             )
         seen = seen_by(report)
         v = verdict(report, e)

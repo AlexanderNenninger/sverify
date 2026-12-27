@@ -72,6 +72,15 @@
     "options": []
    },
    {
+    "action": "refuse",
+    "affects": "how many rows a result has at most, where 0 is no limit",
+    "expected": [
+     "0"
+    ],
+    "name": "ROWS_PER_RESULTSET",
+    "options": []
+   },
+   {
     "action": "warn",
     "affects": "what Snowflake computes, without a new version",
     "expected": [

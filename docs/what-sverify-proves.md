@@ -67,7 +67,9 @@ to `±∞`, `power(-inf, 0.5)`, a `MEDIAN` between `-inf` and `+inf`, and a
 constant subexpression that raises. The SQL and Ibis frontends read `p AND q` so that `q` runs only where `p` is not
 FALSE (`OR`: not TRUE), and `semantics="duckdb"` evaluates both operands
 ([errors under `AND` and `OR`](portable-semantics.md#null)). A plan proved under the portable semantics creates no NaN
-and no `±∞` its inputs did not hold.
+and no `±∞` its inputs did not hold. The verdict `proved` speaks of the portable
+semantics. A run may still stop at a limit of its engine, on a check that the
+route to that engine lists ([float bounds](float-bounds.md)).
 
 `semantics="duckdb"`, `"polars"` and `"spark"` check a plan under what that
 engine does. `semantics="substrait"` checks it under Substrait's extension

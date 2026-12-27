@@ -37,6 +37,7 @@ DEFAULTS = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "ROWS_PER_RESULTSET": "0",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
@@ -166,6 +167,29 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     t = _table()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+
+
+@pytest.mark.parametrize("kind", ["float64", "decimal(12,2)"])
+def test_a_cast_to_an_integer_is_open(kind: str) -> None:
+    """Snowflake's `CAST` rounds 0.7 to 1, where the reference truncates to 0. The SQL the
+    package writes truncates first; Snowflake's own cast does not."""
+    t = ibis.table({"v": kind}, name="t")
+    r = sv.verify(
+        t.select(n=t.v.cast("int64")),
+        requires={"t": ["v >= 0", "v < 0.75"]},
+        ensures=["n = 0"],
+        semantics="snowflake",
+    )
+    m = r.meaning
+    assert m is not None and m.semantics == "snowflake", r
+    assert m.verdict == sv.Verdict.UNPROVED and "float_to_int" in m.open, m
+
+
+def test_an_empty_list_aggregate_is_open() -> None:
+    """Snowflake's `ARRAY_AGG` of no values is `[]`, the reference's NULL."""
+    t = _ints()
+    m = _meaning(t.aggregate(a=t.i.collect()))
+    assert m.verdict == sv.Verdict.UNPROVED and "empty_group_aggregates" in m.open, m
 
 
 def test_a_sort_by_a_double_is_open() -> None:
@@ -363,6 +387,30 @@ def test_a_parameter_the_front_end_assumes_refuses_the_run(
     """Snowflake SQL is read at these parameters' defaults (F577)."""
     with pytest.raises(EngineSettingsError, match=f"{name}.*ALTER SESSION SET"):
         routes.check_settings("snowflake", {**DEFAULTS, name: value}, report._depends)
+
+
+@pytest.mark.parametrize("value", ["1000", None])
+def test_a_limit_on_the_rows_of_a_result_refuses_the_run(
+    report: sv.Report, value: str | None
+) -> None:
+    """The limit may cut the rows a run fetches (#6235), and those of `SHOW PARAMETERS`
+    too: a parameter missing there refuses the run as well. Snowflake writes the number
+    without quotes."""
+    with pytest.raises(EngineSettingsError, match="ALTER SESSION SET ROWS_PER_RESULTSET = 0`") as e:
+        routes.check_settings(
+            "snowflake", {**DEFAULTS, "ROWS_PER_RESULTSET": value}, report._depends
+        )
+    assert "sverify refuses every run" in str(e.value)
+
+
+def test_a_session_sverify_opens_has_the_profiles_parameters() -> None:
+    """Each setting a run checks, but the bundles, which no session sets."""
+    from sverify_snowflake.engine import SESSION
+
+    for s in _engine_settings.settings_of("snowflake"):
+        if s.name != "BEHAVIOR_CHANGE_BUNDLES":
+            value = SESSION[s.name].strip("'")
+            assert _engine_settings._norm(value) in s.expected, s.name
 
 
 @pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])
