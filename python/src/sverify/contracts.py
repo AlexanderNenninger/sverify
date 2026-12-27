@@ -1120,11 +1120,14 @@ def verify(
         for d in expand_keys([c])
         if not isinstance(d, _observation.Lenses)
     ]
-    if not isinstance(transform, str):
-        # A function is read once, here, over its table's schema: the proof
-        # and every later check state that value (#4325).
-        leaves = leaf_tables(transform)
-        by_input = {t: [freeze(c, leaves.get(t), t) for c in cs] for t, cs in by_input.items()}
+    # A function is read once, here, over its table's schema: the proof
+    # and every later check state that value (#4325).
+    declared = (
+        {t: input_schema(s) for t, s in (tables or {}).items()}
+        if isinstance(transform, str)
+        else leaf_tables(transform)
+    )
+    by_input = {t: [freeze(c, declared.get(t), t) for c in cs] for t, cs in by_input.items()}
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
@@ -4430,7 +4433,7 @@ class ContractedTransform:
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.
-        ensures = [freeze(c, result.schema(), "t") for c in self.ensures]
+        ensures = [freeze(c, result.schema(), None) for c in self.ensures]
         placeholders: dict[Node, tuple[str, list[Condition]]] = {}
         base: dict[str, list[Condition]] = {}
         bound_inputs: dict[str, tuple[str, ir.Table]] = {}

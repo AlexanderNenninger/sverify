@@ -210,7 +210,7 @@ def _attach_widened(
         return attach(native, db, name, table=table)
     casts = ", ".join(
         f"CAST({_q(f.name)} AS {t}) AS {_q(f.name)}"
-        for f, was, t in zip(schema, native.schema, duckdb_types(db, schema), strict=True)
+        for f, was, t in zip(schema, native.schema, duckdb_types(schema), strict=True)
         if f.type != was.type
     )
     source, kind = f"__sverify_narrow_{uuid.uuid4().hex}", "TABLE" if table else "VIEW"
@@ -294,10 +294,11 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
         q = _q(column)
         bad = f"{q} < {lo} OR {q} > {hi}"
-        count, example = db.execute(
+        ((count, example),) = database.fetched(
+            db,
             f"SELECT count(*), CAST(min({q}) FILTER (WHERE {bad}) AS VARCHAR) "
-            f"FROM {_q(name)} WHERE {bad}"
-        ).fetchall()[0]
+            f"FROM {_q(name)} WHERE {bad}",
+        )
         if count:
             raise UnsupportedError(
                 f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
@@ -324,13 +325,17 @@ class IbisTables:
 
     @property
     def backend(self) -> Any:
-        """The Ibis DuckDB backend, made with the tables put so far."""
+        """The Ibis DuckDB backend, made with the tables put so far. It is
+        held once all of them are attached: stopped before, the next use makes
+        another."""
         if self._backend is None:
             import ibis
 
-            self._backend = ibis.duckdb.from_connection(database.cursor())
+            backend: Any = ibis.duckdb.from_connection(database.cursor())
+            self._views.clear()
             for name, table in self._tables.items():
-                self._attach(name, table)
+                self._attach(backend.con, name, table)
+            self._backend = backend
         return self._backend
 
     def put(
@@ -344,24 +349,27 @@ class IbisTables:
         self._tables[name] = table
         self._calendar[name] = calendar
         if self._backend is not None:
-            self._attach(name, table)
+            self._attach(self._backend.con, name, table)
         elif isinstance(table, Native):
             self.backend  # noqa: B018 - made with this table, its rows checked over the view
 
     def drop(self, name: str) -> None:
-        """Remove table `name`; nothing happens if there is none."""
-        table = self._tables.pop(name, None)
-        self._calendar.pop(name, None)
-        if (drop := self._views.pop(name, None)) is not None:
+        """Remove table `name`; nothing happens if there is none. It is
+        forgotten last, so that a drop an interrupt stopped can run again."""
+        if (drop := self._views.get(name)) is not None:
             drop()
-        elif isinstance(table, pa.Table) and self._backend is not None:
+        elif isinstance(self._tables.get(name), pa.Table) and self._backend is not None:
             self._backend.con.unregister(name)
+        for held in (self._views, self._calendar, self._tables):
+            held.pop(name, None)
 
-    def _attach(self, name: str, table: pa.Table | Native) -> None:
-        db = self._backend.con
+    def _attach(self, db: Any, name: str, table: pa.Table | Native) -> None:
         if isinstance(table, Native):
             # A scan whose files were removed is held, but cannot be read.
             if table.readable():
+                # Noted before the view is there: left behind, it would refuse
+                # an Arrow table of this name (#6151).
+                self._views[name] = lambda: db.execute(f"DROP VIEW IF EXISTS {_q(name)}")
                 self._views[name] = attach(table, db, name)
                 _check_calendar(db, name, self._calendar.get(name, ()))
         else:
