@@ -68,6 +68,8 @@ def test_a_file_uri_on_another_host_is_no_local_path():
         ("s3://bucket/orders", "file:///elsewhere/part-3.parquet"),
         ("s3://bucket/orders", "s3://other-bucket/x.parquet"),
         ("s3://bucket/orders", "../../other-bucket/x.parquet"),
+        ("s3://bucket/orders", "%2E%2E/%2E%2E/other-bucket/x.parquet"),
+        ("s3://bucket/orders", "file:/elsewhere/part-3.parquet"),
     ],
 )
 def test_a_log_cannot_point_a_scan_outside_its_table(root, path):
@@ -92,4 +94,14 @@ def test_the_files_of_a_table_keep_their_paths():
     assert remote == {
         "p.parquet": "s3://bucket/orders/p.parquet",
         "s3://bucket/shared/q.parquet": "s3://bucket/shared/q.parquet",
+    }
+
+
+def test_an_object_is_named_by_its_key():
+    """The log and the table's URI are percent-encoded, a key isn't (#6300). A key of
+    `a%20b` is `a%2520b` in the log, and is decoded once."""
+    paths = ["k=a%2520b/p%23.parquet", "s3://bucket/my%20lake/k=%C3%BC%3F/p.parquet"]
+    assert _file_uris("s3://bucket/my%20lake/orders", paths) == {
+        paths[0]: "s3://bucket/my lake/orders/k=a%20b/p#.parquet",
+        paths[1]: "s3://bucket/my lake/k=ü?/p.parquet",
     }

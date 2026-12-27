@@ -15,6 +15,7 @@ from __future__ import annotations
 import functools
 import gc
 import hashlib
+import re
 import threading
 import uuid
 from collections.abc import Callable, Iterable, Sequence
@@ -258,7 +259,8 @@ def attach_secret(
         fields["USE_SSL"] = parsed.scheme != "http" and not _truthy(options, "AWS_ALLOW_HTTP")
         fields["URL_STYLE"] = "path"
     chain = "KEY_ID" not in fields
-    scope = _prefix(files)
+    # DuckDB looks a secret up by the pattern it lists and by each key it opens.
+    scope = _prefix((*files, *map(_exact, files)))
     if claim:
         _claim(name, scope, scan.storage, "credential_chain" if chain else fields)
     try:
@@ -306,6 +308,12 @@ def read_scan(scan: Scan) -> pa.Table:
         db.close()
 
 
+def _exact(file: str) -> str:
+    """The pattern that matches only `file`. DuckDB takes a local path that exists as it
+    is, and reads `*` and `[` in an object's key as a pattern."""
+    return file if Scan.local_path(file) is not None else re.sub(r"[*[]", r"[\g<0>]", file)
+
+
 def scan_sql(
     scan: Scan,
     db: duckdb.DuckDBPyConnection,
@@ -323,7 +331,7 @@ def scan_sql(
             file, pos = map(_q, positions)
             cols += f", CAST(NULL AS VARCHAR) AS {file}, CAST(NULL AS BIGINT) AS {pos}"
         return f"SELECT {cols} WHERE FALSE"
-    files = "[" + ", ".join(map(lit, scan.files)) + "]"
+    files = "[" + ", ".join(lit(_exact(f)) for f in scan.files) + "]"
     constant = set(scan.partition_columns())
     stored = scan.physical or tuple(names)
     path = fresh("__sverify_filename", [*names, *stored])
@@ -407,7 +415,7 @@ def _equality(
     same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
     return (
-        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
+        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(_exact(e.file))}, "
         f"{fields}, can_have_nan = true) d WHERE {same}))"
     )
 

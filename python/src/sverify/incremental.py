@@ -5426,7 +5426,9 @@ class Pipeline:
             return self._refresh(audit, until, retire)
         except SverifyError:
             raise
-        except Exception:
+        except Exception as e:
+            if fired_check(e) is not None:
+                raise
             found = {t: _found_lost(self.con.get(t)) for t in self.sources}
             if self.torn or not any(found.values()):
                 raise
