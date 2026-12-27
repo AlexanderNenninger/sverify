@@ -594,3 +594,12 @@ def test_a_whole_guarantee_added_over_expired_buckets_is_checked(tmp_path: Path,
     with pytest.raises(PostconditionError, match="max_rows"):
         job(2, sv.max_rows(2)).refresh()
     assert len(held(out)) == 3
+    # #4516: a limit that the stored rows still meet, and a later batch breaks.
+    capped = job(3, sv.max_rows(3))
+    started = str(capped.refresh().nodes[0].started)
+    assert "max_rows(3): checked on the rows each batch changes" in started
+    write_deltalake(src, at(6), mode="append")
+    for again in (capped, job(3, sv.max_rows(3))):
+        with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
+            again.refresh()
+        assert len(held(out)) == 3
