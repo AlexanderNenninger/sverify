@@ -189,9 +189,9 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
   -- The lowering refuses the casts of a double to an integer (`Snowflake.trueWhereReached`),
-  -- and the package's writer truncates before the cast.
+  -- and the package's writer truncates a double or a decimal before the cast.
   (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
-    "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
+    "the value truncated before the cast, which rounds" ["sf-ev-004", "sf-ev-057"]).tracking 3854),
   (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
   (none, "pow_one_inf", (ObsRow.native ["sf-ev-033"]).tracking 3854),
   (none, "decimal_rescale", (ObsRow.native ["sf-ev-011"]).tracking 3854),
