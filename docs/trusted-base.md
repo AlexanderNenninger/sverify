@@ -494,6 +494,15 @@ Sverify's words claim no more than these theorems give
   (`engines/spark/tests/test_sql_lift_spark.py`). The replay of Spark's
   golden files ([#2615](https://github.com/AlexanderNenninger/sverify/issues/2615))
   is their outside evidence, as the DuckDB replay is DuckDB's.
+- Snowflake's SQL (`sverify_snowflake.sql`,
+  [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)) is read by the
+  same rules, with SQLGlot's `snowflake` dialect. It is tested Python too. Each construct
+  the lift reads has an entry that states what Snowflake computes (`RULES`), and the
+  report names the versions and parameters the reading assumes. The tests compute the
+  rows with Lean's evaluator (`engines/snowflake/tests/test_sql_lift_snowflake.py`).
+  This repository's tests never run the text on Snowflake. A run on a session checks
+  the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
+  whether a column has a collation.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
