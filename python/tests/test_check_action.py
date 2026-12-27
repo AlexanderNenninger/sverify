@@ -173,9 +173,14 @@ def test_the_install_steps_pin_what_the_version_input_names(tmp_path, version, p
     (bin_dir / "python").chmod(stat.S_IRWXU)
     (tmp_path / "proj").mkdir()
     (tmp_path / "proj" / "dbt_project.yml").touch()
+    # The step installs sverify-dbt where none is on the path, as on the action's runner.
+    # The environment these tests run in has it.
+    path = [
+        d for d in os.environ["PATH"].split(os.pathsep) if not os.path.exists(f"{d}/sverify-dbt")
+    ]
     env = {
         **os.environ,
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "PATH": os.pathsep.join([str(bin_dir), *path]),
         "CALLS": str(tmp_path / "calls.log"),
         "VERSION": version,
         "EXTRAS": "",
