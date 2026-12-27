@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import ibis
 import pyarrow as pa
@@ -386,6 +387,8 @@ def test_the_route_carries_the_checker_s_evidence(con) -> None:
     assert (r.probed_version, r.issues) == ("2.1.1", (1166,))
     assert str(r).endswith("; evidence tested at 2.1.1 (facts polars-a, polars-b; #1166)")
     assert report_json.route(report_json.route_json(r)) == r
+    # Another engine's number is no issue of sverify's tracker (ruling 586).
+    assert str(replace(r, engine="mydb")).endswith("at 2.1.1 (facts polars-a, polars-b)")
 
 
 def test_a_proof_of_the_engine_s_model_names_its_facts(con) -> None:

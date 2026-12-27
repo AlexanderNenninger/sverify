@@ -42,6 +42,7 @@ def snowflake : EngineEntry :=
     lowered := some snowflakeLowered, lowers := Engine.snowflake_lowers, guardFree := none }
 
 #check_engine_profiles [snowflake]
+#guard snowflake.rows.tracked
 
 -- No row is proved (ruling 554). A row is proved only where the lowering has an entry for
 -- what the row is about, covered by `Engine.snowflake_sound`, and the SQL that runs is taken
