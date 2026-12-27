@@ -321,29 +321,55 @@ def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_doe
 
 _BACK = "OVER (ORDER BY qty RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
 _AHEAD = "OVER (ORDER BY qty RANGE BETWEEN CURRENT ROW AND 2 FOLLOWING)"
+_OTHER = "OVER (ORDER BY k RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+_IN = "qty BETWEEN 0 AND 1000"
 
 
 @pytest.mark.parametrize("key", ["INTEGER", "BIGINT"])
 @pytest.mark.parametrize(
     "query",
     [
-        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN count(*) {_BACK} END AS s FROM t",
-        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN count(*) {_AHEAD} END AS s FROM t",
-        f"SELECT id, CASE WHEN qty BETWEEN 0 AND 1000 THEN min(b) {_BACK} END AS s FROM t",
-        f"SELECT id FROM t QUALIFY qty BETWEEN 0 AND 1000 AND count(*) {_BACK} > 0",
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_AHEAD} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN min(b) {_BACK} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s,"
+        f" CASE WHEN k BETWEEN 0 AND 1000 THEN count(*) {_OTHER} END AS u FROM t",
+        f"SELECT id, {_IN} AND count(*) {_BACK} > 1 AS s FROM t",
+        f"SELECT id, qty IS NULL OR NOT ({_IN}) OR count(*) {_BACK} > 1 AS s FROM t",
+        f"SELECT id, coalesce(CASE WHEN qty < 0 THEN 0 END, count(*) {_AHEAD}) AS s FROM t",
+        f"SELECT id FROM t ORDER BY CASE WHEN {_IN} THEN count(*) {_BACK} END, id",
+        f"SELECT id FROM t QUALIFY {_IN} AND count(*) {_BACK} > 0",
         f"SELECT id FROM (SELECT id, count(*) {_BACK} AS s FROM t)",
     ],
 )
 def test_a_range_frames_bound_is_checked_on_rows_whose_value_nothing_reads(key, query):
-    """#6399: DuckDB computes the bound on every row of the window, so a `CASE` around the
-    window's value doesn't rule its overflow out. A bound on the key does."""
+    """#6399: DuckDB computes the bound on every row of the window, so a `CASE`, `AND` or `OR`
+    around the window's value doesn't rule its overflow out. A bound on the key does."""
+    import duckdb
+
     import sverify as sv
 
-    tables = {"t": {"id": "BIGINT", "qty": key, "b": "BOOLEAN"}}
+    def rows(sql, *qty):
+        con = duckdb.connect()
+        con.execute(f"CREATE TABLE t (id BIGINT, qty {key}, k BIGINT, b BOOLEAN)")
+        con.executemany(
+            "INSERT INTO t VALUES (?, ?, ?, ?)",
+            [(i, q, q if q in (None, 1, 2) else 5, True) for i, q in enumerate(qty)],
+        )
+        return sorted(map(repr, con.execute(sql).fetchall()))
+
+    tables = {"t": {"id": "BIGINT", "qty": key, "k": "BIGINT", "b": "BOOLEAN"}}
     free = sv.verify(query, tables=tables)
     assert free.verdict == "unproved" and "RANGE frame bound" in str(free), str(free)
-    bounded = sv.verify(query, tables=tables, requires={"t": ["qty BETWEEN 0 AND 1000"]})
+    end = 2 ** (31 if key == "INTEGER" else 63)
+    if "(SELECT" not in query:  # DuckDB leaves out a window whose value nothing reads
+        with pytest.raises(duckdb.OutOfRangeException):
+            rows(query, 1, end - 1 if "FOLLOWING" in query else -end)
+    bounds = [_IN, "k BETWEEN 0 AND 1000"]
+    bounded = sv.verify(query, tables=tables, requires={"t": bounds})
     assert bounded.verdict == "proved", str(bounded)
+    ok = (1, 2, 900, None, None)
+    assert rows(bounded.to_sql("duckdb"), *ok) == rows(query, *ok)
 
 
 def test_windows_over_one_range_frame_check_its_bound_once():
