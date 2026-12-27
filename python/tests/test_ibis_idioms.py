@@ -560,8 +560,15 @@ def test_a_value_gives_ibis_rows(name):
     assert bag(frontend(build, VALUES)) == bag(ibis_on_duckdb(build, VALUES))
 
 
-def test_the_index_of_a_value_is_unproved():
-    """The checker knows no bounds for a position in a list (#5484)."""
+def test_the_index_in_a_list_of_bounded_length_is_proved():
+    """A position is at most the list's length (#5484)."""
+    t = ibis.table({"a": "array<int64>"}, name="t")
+    report = sv.verify(t.select(r=t.a.index(3)), requires={"t": [_.a.length() <= 1000]})
+    assert report.verdict == sv.Verdict.PROVED, report
+
+
+def test_the_index_in_a_list_of_any_length_is_unproved():
+    """Nothing bounds the length of a list in a column."""
     t = ibis.table({"a": "array<int64>"}, name="t")
     report = sv.verify(t.select(r=t.a.index(3)), on_inferred="ignore")
     assert report.verdict == sv.Verdict.UNPROVED
