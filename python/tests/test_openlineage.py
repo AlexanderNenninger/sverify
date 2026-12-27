@@ -937,8 +937,10 @@ def test_a_warehouse_reads_its_own_type_names():
 def test_snowflake_integers_are_38_digit_decimals():
     """Every Snowflake integer type is NUMBER(38, 0), and NUMBER(p, 0) holds p
     digits: read as decimals, never as int64, so no bound is proved that a
-    value past int64 breaks (#3165). TIMESTAMP_LTZ keeps its zone."""
+    value past int64 breaks (#3165). TIMESTAMP_LTZ keeps its zone. NUMBER alone may
+    have any scale: dbt's catalog leaves it out (#3262)."""
     names = ["NUMBER", "NUMBER(18,0)", "INTEGER", "BIGINT", "NUMBER(10,2)", "TIMESTAMP_LTZ"]
+    names += ["FIXED", "NUMBER()"]
     fields = [{"name": f"c{i}", "type": t} for i, t in enumerate(names)]
     event = {
         "eventType": "COMPLETE",
@@ -949,12 +951,14 @@ def test_snowflake_integers_are_38_digit_decimals():
     }
     up = ol.read([event]).dataset("snowflake://acct", "t")
     assert [str(v) for v in up.schema.values()] == [
-        "decimal(38, 0)",
+        "unknown",
         "decimal(18, 0)",
         "decimal(38, 0)",
         "decimal(38, 0)",
         "decimal(10, 2)",
         "timestamp('UTC', 9)",
+        "unknown",
+        "unknown",
     ]
 
 
@@ -988,17 +992,6 @@ def test_a_dialect_sverify_does_not_lift_is_refused_by_name():
     (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
     with pytest.raises(UnsupportedError, match="'bigquery' SQL; sverify lifts"):
         sv.verify(dataclasses.replace(query, dialect="bigquery"))
-
-
-@needs_repo
-def test_a_snowflake_query_of_an_event_is_refused_by_name():
-    """With sverify-snowflake installed too, whose front-end reads the dialect elsewhere: a
-    facet may leave out a `NUMBER`'s scale (#3262)."""
-    (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
-    assert query.dialect == "snowflake"
-    with pytest.raises(UnsupportedError, match=r"'snowflake' SQL.* \(#3262\); sverify lifts") as e:
-        sv.verify(query)
-    assert "'snowflake'" not in str(e.value).partition("sverify lifts")[2]
 
 
 @needs_repo
