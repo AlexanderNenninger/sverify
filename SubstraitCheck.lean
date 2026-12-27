@@ -52,8 +52,9 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). -/
-def protocol : Nat := 25
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26:
+`assumed_moved` also lists a `SUM` whose operand a rounded value moves (#5615, ruling 521 AB). -/
+def protocol : Nat := 26
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
