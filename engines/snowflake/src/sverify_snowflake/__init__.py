@@ -28,7 +28,15 @@ from typing import Any
 import ibis.expr.datatypes as dt
 from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 
-from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
+from sverify.engines import (
+    EnginePlugin,
+    Profile,
+    Runner,
+    Setting,
+    SQLFrontEnd,
+    UnsupportedError,
+)
+from sverify.engines.plan import function_names
 
 __all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "checker"]
 
@@ -129,7 +137,8 @@ def _server_version(conn: Any) -> str | None:
 
 def _restore(setting: Setting) -> str:
     v = setting.expected[0]
-    value = f"'{v.upper()}'" if isinstance(v, str) else str(v).upper()
+    # Snowflake writes a number and a Boolean without quotes.
+    value = f"'{v.upper()}'" if isinstance(v, str) and not v.isdigit() else str(v).upper()
     return f"ALTER SESSION SET {setting.name} = {value}"
 
 
@@ -170,9 +179,24 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_INT = classmethod(_whole)
     _from_sqlglot_BIGINT = classmethod(_whole)
 
+    @classmethod
+    def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
+        """`CHAR` without a length is `CHAR(1)`, and `VARCHAR` without one is any text."""
+        if length is None:
+            return dt.String(length=1, nullable=nullable)
+        return cls._from_sqlglot_VARCHAR(length, nullable=nullable)
 
-#: A name of the decimal type that states no precision: SQLGlot reads it as `(38, 0)`.
-_BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
+    _from_sqlglot_NCHAR = _from_sqlglot_CHAR
+
+
+#: The names of a number that state its digits: a number with them written, or an integer
+#: type, each of which is a name of `NUMBER(38,0)` (sf-ev-059). SQLGlot parses more names to
+#: the same types, such as `FIXED`, which stands for a number of any scale.
+_FULL_NUMBER = re.compile(
+    r"(?:NUMBER|DECIMAL|NUMERIC|DEC)\s*\(\s*\d+\s*(?:,\s*\d+\s*)?\)"
+    r"|INT|INTEGER|BIGINT|SMALLINT|TINYINT|BYTEINT",
+    re.IGNORECASE,
+)
 
 
 def reads(t: Any) -> bool:
@@ -201,14 +225,20 @@ def opaque(t: Any) -> dt.DataType:
 
 class SnowflakeColumn(SnowflakeType):
     """The type names of a table's columns, as a schema file or a catalog states them. A
-    column of a type the front-end doesn't read is `opaque`. So is one listed as `NUMBER`
-    alone: in a cast that is `NUMBER(38,0)`, but the column may have any scale."""
+    column of a type the front-end doesn't read is `opaque`. So is a number whose name
+    doesn't state its digits (`_FULL_NUMBER`), such as `NUMBER` alone: in a cast that is
+    `NUMBER(38,0)`, but the column may have any scale."""
+
+    #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
+    #: kind of each type only, and Snowflake converts the values to the declared types.
+    _casts_contract = True
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
-        if _BARE_NUMBER.fullmatch(text.strip()):
-            return dt.Binary(nullable=nullable is not False)
-        return opaque(super().from_string(text, nullable))
+        got = super().from_string(text, nullable)
+        if got.is_decimal() and not _FULL_NUMBER.fullmatch(text.strip()):
+            return dt.Binary(nullable=got.nullable)
+        return opaque(got)
 
 
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
@@ -271,6 +301,29 @@ RUNNER = Runner(
 )
 
 
+#: The functions whose value on Snowflake the choice table can't state, by Substrait
+#: name, each with the difference: the function reads no option that has the value. The
+#: table's rows for them hold only for the plans `_refuse_unstated` admits (ruling 626).
+#: `string_agg`'s is #6273.
+UNSTATED = {
+    "string_agg": (
+        "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
+        "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
+        "portable semantics gives NULL "
+        "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
+        "verify under semantics='portable' (#6273)"
+    ),
+}
+
+
+def _refuse_unstated(plan: Any) -> None:
+    """Refuse a plan that names a function of `UNSTATED`, grouped or over a
+    window, from any frontend: Snowflake's `Profile.refuse_plan`."""
+    for name in function_names(plan, UnsupportedError).values():
+        if why := UNSTATED.get(name.partition(":")[0]):
+            raise UnsupportedError(why)
+
+
 #: Where a refusal points that no issue of its own tracks.
 COVERAGE = (
     "see the open coverage issues, "
@@ -292,6 +345,7 @@ PROFILE = EnginePlugin(
         versions=VERSIONS,
         version_range=VERSION_RANGE,
         translation=TRANSLATION,
+        refuse_plan=_refuse_unstated,
     ),
     dialect=_dialect,
     sql=FRONT_END,

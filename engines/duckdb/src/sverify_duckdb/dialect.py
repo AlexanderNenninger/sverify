@@ -41,6 +41,7 @@ from fractions import Fraction
 from typing import Any, ClassVar
 
 from sverify.black_box import BlackBox
+from sverify.engines.plan import stop_message
 from sverify.sql.core import (
     I64_MAX,
     I64_MIN,
@@ -60,12 +61,6 @@ def _order_by(order: Sequence[str]) -> str:
     """` ORDER BY …` of an ordered aggregate, nothing when it has no keys."""
     return f" ORDER BY {', '.join(order)}" if order else ""
 
-
-#: DuckDB's table in the checker's `--lowering-table`, by its
-#: `error_on_division_by_zero` setting: `on`, DuckDB's default and the one
-#: sverify runs DuckDB with. Under other settings DuckDB computes other
-#: values, and there is no proved table for them (#241).
-TABLE = "on"
 
 #: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
 #: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
@@ -137,6 +132,11 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
             f"CAST({xs[0]} AS {width})" if name == "Substrait.UnFn.dtrunc" else _call(name, xs)
         ),
     )
+
+
+#: The rows past which `quantile_disc` may not hold the position `QUANTILE_CONT` rounds to
+#: (`DuckDBDialect.quantile`).
+QUANTILE_ROWS = 10**14
 
 
 @dataclass(frozen=True)
@@ -300,7 +300,7 @@ class DuckDBDialect(Dialect):
             return self.int_lit(i) if -(2**63) <= i < 2**63 else _hugeint(str(i))
 
         return render(
-            fn, args, raise_, self.float_lit, int_lit, guards, consts, engine=TABLE, call=_call
+            fn, args, raise_, self.float_lit, int_lit, guards, consts, engine="duckdb", call=_call
         )
 
     # `ROUND`, `ROUND_EVEN`, `CEIL` and `ROUND(x, d)` are DuckDB's own: IEEE's zero, the
@@ -552,9 +552,12 @@ class DuckDBDialect(Dialect):
         # An engine limit the reference does not have, so a `guard_free`
         # report cannot prove it absent: it is written with `guards=False`
         # too, like integer `SUM`'s check and `finite`.
-        beyond = f"({n1} >= {10**14})"
+        beyond = f"({n1} >= {QUANTILE_ROWS})"
         raise_ = self.raise_(
-            "quantile count beyond 10^14", f"COUNT({v})", "float", "quantilePosition"
+            stop_message("quantile count beyond 10^14", "quantile_cont"),
+            f"COUNT({v})",
+            "float",
+            "quantilePosition",
         )
         return self.case_when(beyond, raise_, value)
 

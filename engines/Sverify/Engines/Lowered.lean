@@ -30,6 +30,10 @@ structure LoweredEntry where
   families : List Family
   /-- The cases are the lowering's own entries. -/
   familiesOf : ∀ [Boxes.Ambient], Family.Of families lowering
+  /-- The writer's own data on a family's template (`Family.json`). -/
+  mark : Family → Json → Json := fun _ => id
+  /-- How each construct is lowered, as the generated table lists it (`--lowering-coverage-<engine>`). -/
+  coverage : List (String × String × Nat) := []
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
   /-- What the engine's rendering of a function asks for, by the option: a call with a mode argument

@@ -4354,6 +4354,27 @@ class _Changing:
         self.pipeline.torn = self.was
 
 
+def _put_back(con: Connection, tables: Mapping[str, pa.Table | Native]) -> None:
+    """Put `tables`, which `con` held before, back. That reads the files of a `Scan`
+    again: one whose files are gone from an object store is held as one that can't be
+    read, as a local one is (#5739)."""
+    for name, table in tables.items():
+        try:
+            put_table(con, name, table)
+        except Exception:
+            if (lost := _found_lost(table)) is None:
+                raise
+            put_table(con, name, lost)
+
+
+def _found_lost(table: pa.Table | Native) -> Scan | None:
+    """`Scan._found_lost` of a table whose read failed; None also where the lookup fails."""
+    try:
+        return table._found_lost() if isinstance(table, Scan) else None
+    except Exception:  # noqa: BLE001 - the store can't be reached: the read's error stands
+        return None
+
+
 @contextmanager
 def _at_new(
     pipeline: Pipeline, new_tables: Mapping[str, pa.Table | Native], tables: Sequence[str]
@@ -4364,8 +4385,7 @@ def _at_new(
     old = {t: con.get(t) for t in tables if t in new_tables}
 
     def back() -> None:
-        for t, table in old.items():
-            put_table(con, t, table)
+        _put_back(con, old)
 
     with _Changing(pipeline, back):
         for t in old:
@@ -5007,15 +5027,17 @@ class Pipeline:
         if (beyond := self.beyond.get(t)) is None:
             return
         seed, waiting = self.seed[t], self.waiting.get(t, ())
+        if t not in self.ahead:
+            seed = seed.settled()  # the sink has the others
         repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
     def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
@@ -5486,7 +5508,25 @@ class Pipeline:
 
         With `retire` (the default), the views that retire time buckets drop
         the final ones afterwards (`retire`); a node passes False and retires
-        once its sink has written."""
+        once its sink has written.
+
+        Where a read fails since files of an object store are gone, the refresh runs
+        again as over local files that are gone (#5739)."""
+        try:
+            return self._refresh(audit, until, retire)
+        except SverifyError:
+            raise
+        except Exception:
+            found = {t: _found_lost(self.con.get(t)) for t in self.sources}
+            if self.torn or not any(found.values()):
+                raise
+            for t, lost in found.items():
+                if lost is not None:
+                    put_table(self.con, t, lost)
+            return self._refresh(audit, until, retire)
+
+    def _refresh(self, audit: bool, until: Mapping[str, int] | None, retire: bool) -> BatchRefresh:
+        """`refresh`, once."""
         self.seal()
         if audit:
             for v in self._views:
@@ -5876,8 +5916,7 @@ class Pipeline:
 
     def _restore(self, backup: tuple) -> None:
         tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
-        for t, table in tables.items():
-            put_table(self.con, t, table)
+        _put_back(self.con, tables)
         for v in self._views:
             state = views[v.name]
             v.__dict__.clear()
@@ -6186,8 +6225,7 @@ class Pipeline:
                 # Committed or not, the rows the change touches go back to
                 # the ones `_prepare` read.
                 stores[0].apply(undo)
-            for t, table in tables.items():
-                put_table(self.con, t, table)
+            _put_back(self.con, tables)
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
             self.ahead = ahead

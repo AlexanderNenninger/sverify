@@ -40,6 +40,7 @@ SESSION: Mapping[str, str] = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "FALSE",
     "WEEK_START": "0",
     "WEEK_OF_YEAR_POLICY": "0",
+    "ROWS_PER_RESULTSET": "0",
     "QUERY_TAG": "'sverify'",
 }
 

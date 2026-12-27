@@ -29,7 +29,9 @@ is applied. The error is a `VerificationError`, with the report as
   It is `proved` when all of these hold:
   - every postcondition holds, under the observation where `ensures` states
     one;
-  - no runtime error is possible;
+  - no runtime error is possible in the portable semantics. A run may still
+    stop at a limit of its engine, on a check that the route to the engine
+    lists, such as an `AVG` whose sum passes the largest double;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
   - under `semantics="substrait"`, Substrait allows nothing more than the

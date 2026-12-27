@@ -29,6 +29,7 @@ from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     DECIMAL_MOD_38,
     mod_digits,
+    stop_message,
 )
 
 try:
@@ -446,7 +447,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
         # Structs of one shape: a table's field names win over `f0`, `f1`, ….
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
-        # One scale: the larger precision holds both (`Parse.decimalPassThrough`).
+        # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
     raise Unsupported(f"{what} of {a} and {b}")
 
@@ -1171,9 +1172,20 @@ class Exprs:
         # sverify's own remainder of doubles (#256) is `modulus` on doubles.
         return "modulus" if name == "sverify_fmod" else name
 
+    def is_column(self, j: dict) -> bool:
+        """Whether a selection is a plain column of the input: not a field of a struct, an
+        element of a list (`l[0]`), a reference into an expression or an outer one."""
+        sf = j.get("directReference", {}).get("structField")
+        return (
+            sf is not None and "child" not in sf and not {"expression", "outerReference"} & j.keys()
+        )
+
     def field(self, j: dict) -> int:
-        if "child" in j["directReference"]["structField"]:
-            raise Unsupported("nested field references are not supported here")
+        """The index of the column a selection names; `Unsupported` where it isn't one."""
+        if not self.is_column(j):
+            ref = j.get("directReference", {})
+            what = "a list element" if "listElement" in ref else "a nested field or an expression"
+            raise Unsupported(f"{what} is not supported here, only a column")
         return self.field_index(j)
 
     def field_index(self, j: dict) -> int:
@@ -1976,7 +1988,7 @@ class Exprs:
             )  # fmt: skip
             tiny = (
                 (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       "divide by a subnormal double"),)
+                       stop_message(SubnormalDivisor.issue, "divide")),)
                 if name == "divide" else ()
             )  # fmt: skip
             if name != "divide":

@@ -82,6 +82,7 @@ from sverify.engines.plan import (
     avg_digits,
     function_names,
     quantile_fraction,
+    stop_message,
     sum_digits,
 )
 
@@ -601,7 +602,7 @@ class Measure:
                 aggs,
                 result,
                 ((both, DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
-                 (inf, InfiniteAggregate, f"{self.fn} overflows to infinity")),
+                 (inf, InfiniteAggregate, _overflow(self.fn))),
             )  # fmt: skip
         if self.fn == "count":
             return NativeAgg({name: v.count().cast(pl.Int64)}, r)
@@ -648,13 +649,12 @@ class Measure:
                 ((pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                  # `agg_makes_infinite`, its two halves read after the aggregation.
                  (pl.col(fin) & r.is_infinite(), InfiniteAggregate,
-                  f"{self.fn} overflows to infinity (the result, or a step of Polars's "
-                  "algorithm)"),
+                  _overflow("variance")),
                  # Finite values give no NaN in the reference; Polars's algorithm
                  # overflows to one (polars-var-bound): its limit, not an overflow
                  # of the reference's value.
                  (pl.col(fin) & r.is_nan(), VarianceNaN,
-                  f"{self.fn} of finite values: Polars's algorithm overflows to NaN")),
+                  stop_message(VarianceNaN.issue, "variance"))),
             )  # fmt: skip
         if self.fn in _PAIR_FNS:
             return self.pair_native(name)
@@ -708,9 +708,7 @@ class Measure:
                 (
                     pl.col(fin) & outside,
                     InfiniteAggregate,
-                    "corr of finite values whose spreads are outside the range "
-                    "sverify allows (about 3e-145 to 8e140 for a spread "
-                    "and for the product of both)",
+                    _overflow("corr"),
                 ),
             )
         else:
@@ -725,12 +723,13 @@ class Measure:
                 (
                     pl.col(fin) & result.is_infinite(),
                     InfiniteAggregate,
-                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
+                    _overflow("corr" if self.fn == "corr" else "covariance"),
                 ),
+                # For `corr`, whose spreads passed `spreads`, it has no way to fire.
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
-                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
+                    stop_message(VarianceNaN.issue, "covariance"),
                 ),
             ),
         )
@@ -750,6 +749,12 @@ _PAIR_FNS = frozenset({"cov_samp", "cov_pop", "corr"})
 #: The statistics, whose result is a double read from Polars's own algorithm.
 _STAT_FNS = _WINDOW_VARS | _PAIR_FNS
 _STREAMED_ONLY = frozenset({"fsum", "avg"}) | _STAT_FNS
+
+
+def _overflow(fn: str) -> str:
+    """What a run says that stops on the check of the aggregate `fn` at Polars's limit, as its
+    route lists it (`sverify._stops`)."""
+    return stop_message(InfiniteResult.issue, "sum" if fn == "fsum" else fn)
 
 
 @dataclass(frozen=True)
@@ -1113,9 +1118,7 @@ class Windows:
             self.issues.append(
                 issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
-            self.issues.append(
-                issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
-            )
+            self.issues.append(issue(some & bad, InfiniteAggregate, _overflow(f.agg)))
             return pl.when(some).then(s if f.agg == "fsum" else fdiv(s, n))
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many
@@ -1615,7 +1618,10 @@ class Translator:
         else:
             raise Unsupported("an aggregate without groupings needs measures")
         groups = [ex(g) for g in group_js]
-        fields = [ex.field(g["selection"]) if "selection" in g else -1 for g in group_js]
+        fields = [
+            ex.field(g["selection"]) if "selection" in g and ex.is_column(g["selection"]) else -1
+            for g in group_js
+        ]
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
@@ -1898,6 +1904,14 @@ class Translator:
                 keys_r.append(pair[1])
         left = left.with_row_index(_LEFT)
         right = right.with_row_index(_RIGHT)
+        for i, (kl, kr) in enumerate(zip(keys_l, keys_r, strict=True)):
+            if not (kl.meta.is_column() and kr.meta.is_column()):
+                # Polars names a key after its root column, so `l[0] = l[0] AND l[1] = l[1]`
+                # would join on `c0` twice, and refuses an alias on a key: make each
+                # expression a column of its own first.
+                left = left.with_columns(kl.alias(f"__sv_kl{i}"))
+                right = right.with_columns(kr.alias(f"__sv_kr{i}"))
+                keys_l[i], keys_r[i] = pl.col(f"__sv_kl{i}"), pl.col(f"__sv_kr{i}")
         # Polars's own left, semi or anti join reads each input once.
         native = bool(keys_l) and not rest
         if how != "inner" and not native:
@@ -2140,17 +2154,30 @@ class Translator:
     def equi_key(
         self, j: dict, ex: Exprs, dtypes: list[DType], n: int
     ) -> tuple[pl.Expr, pl.Expr] | None:
-        """`left col = right col` (either way round) of one type, as join keys."""
+        """`left = right` (either way round) of one type, as join keys: columns, or
+        expressions of them such as a list element (`l[0]`), each reading one side only.
+        An argument that may raise is no key: it is evaluated on every pair."""
         f = j.get("scalarFunction")
         if f is None or ex.function(f.get("functionReference")) != "equal":
             return None
         args = [a["value"] for a in f.get("arguments", [])]
         if len(args) != 2 or not all("selection" in a for a in args):
             return None
-        i, k = sorted(ex.field(a["selection"]) for a in args)
-        if not (i < n <= k) or dtypes[i] != dtypes[k]:
+        vals = [ex(a) for a in args]
+        if any(v.issues for v in vals) or vals[0].dtype != vals[1].dtype:
             return None
-        return ordered(pl.col(col(i)), dtypes[i]), ordered(pl.col(col(k)), dtypes[k])
+        sides = []
+        for v in vals:
+            cols = v.expr.meta.root_names()
+            if not cols or not (
+                all(int(c[1:]) < n for c in cols) or all(int(c[1:]) >= n for c in cols)
+            ):
+                return None
+            sides.append(int(cols[0][1:]) >= n)
+        if sides[0] == sides[1]:
+            return None
+        first, second = (vals[1], vals[0]) if sides[0] else (vals[0], vals[1])
+        return ordered(first.expr, first.dtype), ordered(second.expr, second.dtype)
 
     def fetch(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
