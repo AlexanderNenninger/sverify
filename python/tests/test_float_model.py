@@ -53,8 +53,9 @@ def test_absent_plan_and_the_bound_are_one_observation(con) -> None:
 
     assert absent.lenses == plan.lenses == PLAN_BOUND
     assert absent.lenses.bound == plan.lenses.bound == bound
-    assert f"floats=plan, ≤ {bound.abs:.1e}" in str(absent.lenses)
-    assert f"floats=plan, ≤ {bound.abs:.1e}" in absent.details()
+    shown = f"{sv.observation.rounded_up(bound.abs, 2):.1e}"
+    assert f"floats=plan, ≤ {shown}" in str(absent.lenses)
+    assert f"floats=plan, ≤ {shown}" in absent.details()
     assert (
         absent.verdict == sv.Verdict.PROVED
         and plan.verdict == sv.Verdict.PROVED
@@ -62,7 +63,7 @@ def test_absent_plan_and_the_bound_are_one_observation(con) -> None:
     )
     assert absent._floats_on == plan._floats_on == {}
     assert all(not ps for ps in stated._floats_on.values())
-    assert f"the plan's bound on its doubles is {bound.abs:.1e}" in stated.details()
+    assert f"the plan's bound on its doubles is {shown}" in stated.details()
 
     runs = []
     for report in (absent, plan, stated):

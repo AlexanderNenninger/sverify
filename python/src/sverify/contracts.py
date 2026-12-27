@@ -165,6 +165,7 @@ from sverify.report import (
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
+    OWN_RAISE,
     SOURCE_THRESHOLD,
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
@@ -223,10 +224,6 @@ _RAISES = frozenset({"ERROR", "THROW_EXCEPTION"})
 #: already (D54), which a bound or a literal operand discharges: `MIN % -1`
 #: (`MIN_MOD_GUARD`, #2058). Every other option keeps its issue there too.
 _LIFT_GUARDED = frozenset({"min_mod_neg_one"})
-
-#: The kind of an issue where an engine's own profile raises and the reference's
-#: does not (ruling 378 R1).
-OWN_RAISE = "own_raise"
 
 
 def _literal_divisors(plan: Mapping[str, Any]) -> bool:
@@ -1317,6 +1314,7 @@ def infer_bounds(
         out._rows_exact = dict.fromkeys(out._rows_exact or {}, False)
     if not out.deterministic and not isinstance(transform, str):
         out.ties = _confirmed_ties(transform, requires, out, tables, params, inputs, semantics)
+    out._settle_meaning()
     if on_inferred == "warn" and out._inferred:
         warnings.warn(
             _InferredWarning(
@@ -2736,8 +2734,10 @@ def rounding_hints(
 ) -> list[str]:
     """For each unproved comparison of a double column with a number that the
     column's proved bounds miss only by rounding (by at most `1e-6` of the
-    number): how much, and the `approx` that proves it."""
+    number): how far the bound passes it, and the `approx` that proves it."""
     import ibis.expr.operations as ops
+
+    from sverify.observation import rounded_up
 
     bounds = {}
     for f in facts:
@@ -2770,8 +2770,9 @@ def rounding_hints(
         excess = edge - k if above else k - edge
         if 0 < excess <= 1e-6 * max(1.0, abs(k)):
             hints.append(
-                f"{c.label} holds up to rounding: {col.name} is proved within {excess:.3g} of "
-                f"{k:g} (#85); state it as sv.approx({c.label})"
+                f"{c.label} holds up to rounding: {col.name} is proved to "
+                f"{'exceed' if above else 'fall below'} {repr(k).removesuffix('.0')} by at most "
+                f"{rounded_up(excess, 3):g} (#85); state it as sv.approx({c.label})"
             )
     return hints
 

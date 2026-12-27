@@ -357,6 +357,10 @@ class CheckResult:
 
         if exit_code is None:
             exit_code = self._exit()
+        # Exit 0 says only that the gate passed. The status says what was proved, in the
+        # words of the strictest gate's exit (#6325).
+        found = exit_code or self._exit("refused")
+        status = "proved" if self.models and not found else EXIT_STATUS.get(found, "error")
 
         items = []
         for m in self.models:
@@ -370,7 +374,7 @@ class CheckResult:
             "sverify": version("sverify"),
             "command": "check",
             "exit": exit_code,
-            "status": EXIT_STATUS.get(exit_code, "error"),
+            "status": status,
             "file": self.root,
             "target": None,
             "items": items,
