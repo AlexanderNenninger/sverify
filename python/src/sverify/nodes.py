@@ -798,9 +798,9 @@ class Node:
     ) -> StageRefresh:
         leaves = self._leaves()
         for leaf in leaves:
-            if isinstance(leaf, _Stored):
+            if isinstance(leaf, _Stored) and id(leaf) not in pins:
                 # Its stage was refreshed earlier in this call.
-                pins.setdefault(id(leaf), leaf._reader.latest())
+                pins[id(leaf)] = leaf._version_to_read(beside_sources=False)
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
@@ -973,6 +973,8 @@ class _Stored(Node):
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
         self._reader: VersionedSource = sink._source()
+        self._wrote: SinkWrite | None = None
+        """What its last refresh wrote or found; None where it was held."""
         if quarantine is True:
             raise TypeError(
                 "quarantine= takes a sink, None (a table next to the sink's) or False "
@@ -996,6 +998,12 @@ class _Stored(Node):
 
     def _query(self) -> Node:
         return self.upstream
+
+    def _version_to_read(self, *, beside_sources: bool) -> int:
+        """The version of the table that a node reads after this one's refresh."""
+        if self._wrote is None:
+            return self._reader.latest()
+        return self.sink._version_to_read(self._reader, self._wrote.contract, beside_sources)
 
 
 def _set_aside(
@@ -2660,8 +2668,10 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
-            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
-                pins[id(n)] = n.sink._own_version(entry.write.contract)
+            if isinstance(n, _Stored):
+                n._wrote = entry.write
+                if entry.write and _read_beside_its_sources(n, order):
+                    pins[id(n)] = n._version_to_read(beside_sources=True)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).

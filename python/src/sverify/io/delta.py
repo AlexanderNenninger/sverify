@@ -1386,10 +1386,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 "(https://github.com/AlexanderNenninger/sverify/issues/5503)"
             ) from e
 
-    def _version(self) -> int | None:
-        dt = self._table()
-        return None if dt is None else dt.version()
-
     def _quarantine_default(self) -> DeltaSink | None:
         if _is_catalog(self.uri):
             return None
@@ -1445,6 +1441,20 @@ class DeltaSink(_TableSink[DeltaTable]):
         # only, where `_version` would open the table again.
         table.update_incremental()
         return table.version()
+
+    def _version_of(self, table: DeltaTable) -> int:
+        return table.version()
+
+    def _since(self, reader: DeltaSource, latest: int, own: str | int) -> tuple[int | None, bool]:
+        dt, foreign = reader._at(latest), []
+        for commit in _history(dt):
+            wrote = _recorded(commit) is not None and _transaction(commit) is not None
+            if own == commit["version"] or (wrote and own == commit.get(COMMIT_KEY)):
+                version = commit["version"]
+                return version, _changed_since(dt, version, foreign, reader.table) is not None
+            if not wrote:
+                foreign.append(commit)
+        return None, True
 
     def _epoch_of(self, table: DeltaTable) -> int | None:
         return table.transaction_version(self.app_id)
