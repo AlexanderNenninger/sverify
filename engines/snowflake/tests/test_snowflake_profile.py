@@ -261,8 +261,9 @@ def test_a_sort_by_a_double_is_open() -> None:
     for key in ("x", ibis.desc("x")):
         m = _meaning(t.order_by([key, "i"]).limit(1))
         assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
-    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
-    assert "zero_sign" not in m.open, m
+    for t in (_ints(), _table()):
+        m = _meaning(t.order_by(["k", "i"]).limit(1))
+        assert "zero_sign" not in m.open, m
 
 
 @pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
@@ -284,8 +285,8 @@ _SITES = ibis.schema({"i": "int64", "x": "float64", "li": "array<int64>", "lx": 
 COMPARED = {
     "two columns": (lambda t: t.filter(t.x > t.x + 1.0), lambda t: t.filter(t.i > t.i + 1)),
     "cast": (lambda t: t.filter(t.i.cast("float64") < t.i), lambda t: t.filter(t.i * 2 < t.i)),
-    "literal": (lambda t: t.filter(t.i < 0.5), lambda t: t.filter(t.i < 1)),
-    "sort": (lambda t: t.order_by("x").limit(3), lambda t: t.order_by("i").limit(3)),
+    # Ibis writes `0.5` as a decimal.
+    "literal": (lambda t: t.filter(t.i < 1e300), lambda t: t.filter(t.i < 1)),
     "list": (lambda t: t.filter(t.lx == t.lx), lambda t: t.filter(t.li == t.li)),
     "struct": (lambda t: t.filter(t.sx == t.sx), lambda t: t.filter(t.si == t.si)),
 }
@@ -375,8 +376,8 @@ def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.Mo
     product may overflow, which no check on the data covers, so `overflow` stays open, and
     Snowflake's average of integers is no integer (`avg_int_result`)."""
 
-    def per_key(t: ibis.Table) -> ibis.Table:
-        return t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
+    def per_key(t: ibis.Table, key: str = "k") -> ibis.Table:
+        return t.group_by(key).aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
 
     def bases(m: dict) -> set[str | None]:
         return {o["basis"] for o in m["options"] if o["option"] == "zero_sign"}
@@ -400,8 +401,10 @@ def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.Mo
     assert [e["proved"] for e in m["ensures"]] == [False], m
     assert "avg_int_result" in m["ensures"][0]["tainted_by"], m
 
-    # A double in the table leaves the key open, and with it the whole plan.
-    m = _own(monkeypatch, per_key(_table()), ensures)
+    # A double in the table changes nothing (ruling 636). As the key it leaves `zero_sign` open,
+    # and with it the whole plan.
+    assert bases(_own(monkeypatch, per_key(_table()), ensures)) == {"no double"}
+    m = _own(monkeypatch, per_key(_table(), "x"), ensures)
     assert None in bases(m), m
     assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [(False, None)] * 2, m
 
