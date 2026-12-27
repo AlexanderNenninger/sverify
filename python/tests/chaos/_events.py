@@ -887,13 +887,18 @@ OPEN = {
     ),
     5812: Known(
         "delta",
-        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
-        # The same for a table created again, and for a query source that
-        # dropped rows.
+        # Rows that came before the vacuum: the change feed's files are gone too.
+        (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
+        lambda script, e: isinstance(e, PreconditionError) and "may be old rows" in str(e),
+    ),
+    # A table created again: its rows are before the old one's watermark.
+    5917: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("create_again"), Refresh()),
         lambda script, e: (
             isinstance(e, PreconditionError)
             and "arrives_within" in str(e)
-            and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
+            and Change("create_again") in script
         ),
     ),
     6275: Known(
