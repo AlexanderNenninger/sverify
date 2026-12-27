@@ -603,9 +603,8 @@ class Source(Pipeable, ABC):
         """`table` after a batch of kind `"changes"`: `deletes` removed (one
         copy each) and `inserts` added. A delete that finds no row raises, so
         the deletes a pipeline gets are rows of the table the source holds
-        (`_vouches`). A source that knows the result without the work, such
-        as `FlightSource`, overrides it, and its docstring says how its
-        deletes are vouched for."""
+        (`_vouches`). A source that knows the result without the work
+        overrides it, and its docstring says how its deletes are vouched for."""
         change = pa.concat_tables([weighted(inserts, 1), weighted(deletes, -1)])
         return _apply_change(table, change, self.name)
 
@@ -965,7 +964,7 @@ class _Query(Source):
         """The table up to a cursor of 0.11 or earlier, a value without its
         column's name, taken as `cursor_on`'s. A node of that release is
         computed again, and its stored rows are compared with this table's
-        (`_check_forgotten`), which another column's value doesn't pass."""
+        (`nodes._may_replace`), which another column's value doesn't pass."""
         try:
             return self.reread({"on": self.cursor_on, "value": value})
         except pa.ArrowException:  # a value of another type

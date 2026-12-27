@@ -17,7 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -30,7 +30,7 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _plan_read, _plugins, _stages, _support
+from sverify import _checker, _context, _engines, _plan_read, _plugins, _stages, _support
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
@@ -310,7 +310,9 @@ class Connection:
                 `Scan` of files, a table it holds), which the Ibis backend
                 views.
 
-        A table the checks refuse leaves the one already under `name` as it was.
+        A table the checks refuse leaves the one already under `name` as it was,
+        and so does an interrupt: the connection holds one of the two at every
+        moment (#6151).
         """
         if isinstance(table, Native):
             _refuse_coarse_timestamps(table.schema)
@@ -323,16 +325,27 @@ class Connection:
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
         old = self._tables.get(name)
-        self.drop(name)
+        try:
+            self._replace(name, table, tables, calendar)
+        except BaseException:
+            if old is None:
+                self.drop(name)
+            else:
+                self._tables[name] = old
+                self._replace(name, old, tables, ())  # it passed the checks before
+            raise
+
+    def _replace(
+        self, name: str, table: pa.Table | Native, tables: Any, calendar: Sequence[tuple[str, str]]
+    ) -> None:
+        """Hold `table` as `name`, here and in Ibis's `tables`, where the
+        engine checks the rows of its `calendar` columns."""
+        self._facts.pop(name, None)
+        if tables is not None and name in self._tables:
+            tables.drop(name)
         self._tables[name] = table
         if tables is not None:
-            try:
-                tables.put(name, table, calendar)  # the engine checks those columns' rows
-            except BaseException:
-                self.drop(name)
-                if old is not None:
-                    self.put(name, old)  # it passed these checks before
-                raise
+            tables.put(name, table, calendar)
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
@@ -801,11 +814,10 @@ def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
 
 
 def _ask_functions(engine: str, plan_json: str) -> str | None:
-    """`_ask` of the functions the plugin `engine` declares, for a runner
+    """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
     without a dialect; a SQL writer asks for its own (#6021)."""
     record = _plugins.plugins()[engine]
-    asked = (_support.check, record.functions, record.window_functions, record.guards)
-    asked += (tuple(record.refuses),)
+    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
     return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
 
 
@@ -1121,7 +1133,7 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    plugin = _plugins.find(engine)
+    plugin = _plugins.need(engine)
     runner = plugin.runner if plugin is not None else None
     run = runner.run_tables if runner is not None else None
     covers = (
@@ -1151,6 +1163,29 @@ def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa
         return read is not None and read(con, t, None)[0] == "native"
 
     return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
+
+
+def read_raw[T](backend: Any, sql: str, read: Callable[[Any], T]) -> T:
+    """What `read` makes of the result of `sql`, run on an Ibis backend; it reads
+    every row. Stopped before that, as by an interrupt, the result is given up:
+    DuckDB refuses every `register` on a connection with one left open (#6151)."""
+    try:
+        return read(backend.raw_sql(sql))
+    except BaseException:
+        # Some of Ibis's backends have no `con`, and only DuckDB's has an `abort`.
+        if (abort := getattr(getattr(backend, "con", None), "abort", None)) is not None:
+            abort()
+        raise
+
+
+def raw_rows(backend: Any, sql: str) -> list[dict[str, Any]]:
+    """The rows of `sql` on an Ibis backend (`read_raw`), by column name."""
+
+    def read(cur: Any) -> list[dict[str, Any]]:
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+    return read_raw(backend, sql, read)
 
 
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:

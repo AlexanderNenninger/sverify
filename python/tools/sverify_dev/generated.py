@@ -199,6 +199,12 @@ def _lean_table(flag: str) -> Callable[[], str]:
     return render
 
 
+def _snowflake_table() -> str:
+    from sverify_dev import lean_tables
+
+    return lean_tables.render(lean_tables.engine_table("snowflake"))
+
+
 def _facts(engine: str) -> Path:
     return ROOT / "engines" / engine / "facts" / "README.md"
 
@@ -225,12 +231,15 @@ TABLES = (
 LEAN_TABLES = tuple(
     Generated(f"lean-{flag}", _LEAN / f"{flag}.json", _lean_table(flag)) for flag in EXPORTS
 )
+_SNOWFLAKE = ROOT / "engines/snowflake/src/sverify_snowflake/_lean_table.json"
 _PROFILE_DIFF = ROOT / "docs" / "core-semantics.md"
 ENTRIES = {
     g.name: g
     for g in (
         *TABLES,
         *LEAN_TABLES,
+        # Written with the checker of Snowflake's package.
+        Generated("lean-snowflake", _SNOWFLAKE, _snowflake_table),
         Generated("profile-diff", _PROFILE_DIFF, _profile_diff, "substrait-diff"),
     )
 }

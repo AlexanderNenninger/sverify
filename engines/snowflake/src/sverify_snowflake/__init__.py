@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +29,8 @@ import ibis.expr.datatypes as dt
 from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 
 from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
-from sverify.engines.plan import RANGE_GUARD
 
-__all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
+__all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
 VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
@@ -42,9 +40,7 @@ VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
 #: found to change a value the profile states lowers the upper bound.
 VERSION_RANGE = (VERSIONS[0], "11.0")
 
-#: The behaviour change bundles that were enabled where the profile was checked.
-#: A bundle changes what an account computes without a new version.
-BUNDLES = ("2026_07",)
+#: Not a parameter: `engine.enabled_bundles` reads which behaviour change bundles are on.
 _BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
@@ -61,58 +57,6 @@ def checker() -> Path | None:
         if path.is_file():
             return path
     return None
-
-
-#: The session parameters a routed run checks. The SQL sverify writes reads
-#: date and timestamp literals in the default input formats and quotes every
-#: identifier; every sort key states its NULL placement, so
-#: `DEFAULT_NULL_ORDERING` only warns.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "DATE_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written date literals are read",
-    ),
-    Setting(
-        "TIMESTAMP_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written timestamp literals are read",
-    ),
-    Setting(
-        "TIME_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written time literals are read",
-    ),
-    Setting(
-        "QUOTED_IDENTIFIERS_IGNORE_CASE",
-        (False,),
-        "refuse",
-        affects="the written quoted column names",
-    ),
-    Setting(
-        "DEFAULT_NULL_ORDERING",
-        ("last",),
-        "warn",
-        affects=(
-            "the NULL placement of a key that states none, which the written SQL never leaves open"
-        ),
-    ),
-    # Not a parameter: `engine.enabled_bundles` reads it. An account may have any
-    # of `BUNDLES` disabled, or part of a release already.
-    Setting(
-        _BUNDLES_SETTING,
-        tuple(
-            ", ".join(c) or "none"
-            for n in range(len(BUNDLES) + 1)
-            for c in combinations(BUNDLES, n)
-        ),
-        "warn",
-        affects="what Snowflake computes, without a new version",
-    ),
-)
 
 
 def _run(
@@ -189,14 +133,15 @@ def _restore(setting: Setting) -> str:
     return f"ALTER SESSION SET {setting.name} = {value}"
 
 
-#: The parameters the front-end assumes (`sverify_snowflake.sql`), at their defaults. No
-#: session shows a collation: a database, a schema, a table or a column may have one, and
-#: with it text compares otherwise.
+#: What the front-end assumes (`sverify_snowflake.sql`), which a run on a session
+#: checks (`snowflakeSettings` in `Tables.lean`). No session shows a collation: a
+#: database, a schema, a table or a column may have one, and with it text compares
+#: otherwise.
 ASSUMES = (
     f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
     "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, no collation on the columns read "
-    "(DEFAULT_DDL_COLLATION unset)"
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
 
@@ -230,16 +175,40 @@ class SnowflakeType(IbisSnowflakeType):
 _BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
 
 
+def reads(t: Any) -> bool:
+    """The types of the values the front-end reads: numbers of a known scale, doubles,
+    text, booleans, dates and timestamps without a zone."""
+    if t.is_timestamp():
+        return t.timezone is None
+    if t.is_decimal():
+        return t.precision is not None
+    return (
+        t.is_integer()
+        or t.is_float64()
+        or t.is_string()
+        or t.is_boolean()
+        or t.is_date()
+        or t.is_null()
+    )
+
+
+def opaque(t: Any) -> dt.DataType:
+    """`t` as a column's type: itself, or binary where the front-end doesn't read it
+    (`reads`). A binary column is opaque (D67): the plan keeps it in its place, so every
+    other column keeps its own, and no step may use its value."""
+    return t if reads(t) else dt.Binary(nullable=t.nullable)
+
+
 class SnowflakeColumn(SnowflakeType):
     """The type names of a table's columns, as a schema file or a catalog states them. A
-    cast to `NUMBER` is one to `NUMBER(38,0)`, but a column listed as `NUMBER` may have
-    any scale: it is a decimal of unknown precision, which the lift refuses."""
+    column of a type the front-end doesn't read is `opaque`. So is one listed as `NUMBER`
+    alone: in a cast that is `NUMBER(38,0)`, but the column may have any scale."""
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
         if _BARE_NUMBER.fullmatch(text.strip()):
-            return dt.Decimal(None, None, nullable=nullable is not False)
-        return super().from_string(text, nullable)
+            return dt.Binary(nullable=nullable is not False)
+        return opaque(super().from_string(text, nullable))
 
 
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
@@ -249,8 +218,7 @@ def _lift(query: str, schemas: Any, semantics: str) -> Any:
     return lift_snowflake(query, schemas, semantics)
 
 
-#: Snowflake's SQL front-end. `PROFILE` doesn't name it yet, so no dialect, command or
-#: dbt project reads Snowflake SQL through it (#3262).
+#: Snowflake's SQL front-end (`sverify_snowflake.sql`), which needs no connection.
 FRONT_END = SQLFrontEnd("snowflake", _lift, assumes=ASSUMES, types=SnowflakeColumn)
 
 
@@ -310,12 +278,11 @@ COVERAGE = (
 )
 
 
-#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
-#: and its runner. Snowflake keeps no pipeline state, so it names no store and
-#: a refresh on it is refused by name. `to_sql` reads `context_native` from the dialect, which
-#: leaves it empty: a plan that reads the context is refused there (ruling
-#: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
-#: M5).
+#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`), its
+#: SQL front-end (`FRONT_END`) and its runner. Snowflake keeps no pipeline state, so it
+#: names no store and a refresh on it is refused by name. `to_sql` reads `context_native`
+#: from the dialect, which leaves it empty: a plan that reads the context is refused there
+#: (ruling 395), as Snowflake's functions are not stated never to be NULL (ruling 391, M5).
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
@@ -324,14 +291,10 @@ PROFILE = EnginePlugin(
         checker=checker(),
         versions=VERSIONS,
         version_range=VERSION_RANGE,
-        settings=SETTINGS,
         translation=TRANSLATION,
-        # One CURRENT_TIMESTAMP and CURRENT_DATE per statement (ruling 386 K4):
-        # plans verified under this profile read `now` and `today` from the
-        # context source (D80).
-        context_fact="sf-ev-009",
     ),
     dialect=_dialect,
+    sql=FRONT_END,
     runner=RUNNER,
     refuses={
         "sverify_raise": (
@@ -358,5 +321,4 @@ PROFILE = EnginePlugin(
             for f in ("bitwise_shift_left", "bitwise_shift_right")
         },
     },
-    guards=(RANGE_GUARD,),
 )

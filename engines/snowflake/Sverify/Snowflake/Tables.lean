@@ -59,6 +59,8 @@ def Profile.snowflake.table : ProfileTable where
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["IEEE"]),
+    -- Groups and joins hold the two zeros as one; a window's partition may not.
+    (some "rel.keys", "zero_sign", .oneOf ["IEEE", "ONE_ZERO"]),
     (none, "round_zero_sign", .oneOf ["POSITIVE"]),
     (some "fp.floor", "round_zero_sign", .oneOf ["POSITIVE", "IEEE"]),
     (some "fp.atan2", "round_zero_sign", .oneOf ["IEEE"]),
@@ -136,6 +138,12 @@ def Profile.snowflake.obs : ObsTable := [
   (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
   (some "agg.stat", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-008"]).tracking 3854),
   (none, "zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"]).tracking 3854),
+  (some "rel.sort", "zero_sign", ((ObsRow.shimmed "canon_key"
+    "a double's sort key written with one zero" ["sf-ev-047"]).valueBy
+    "Snowflake.canon_key").tracking 3854),
+  (some "rel.keys", "zero_sign", ({ ObsRow.shimmed "canon_key"
+    "a double's partition key written with one zero" ["sf-ev-047"] with
+    note := "Groups and joins by a double hold the two zeros as one natively. A window partitions by the written key, whose value `Snowflake.canon_key` proves. What runs on the engine is tested." } : ObsRow).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
@@ -191,8 +199,8 @@ def Profile.snowflake.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["sf-ev-047", "sf-ev-015"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["sf-ev-047", "sf-ev-015"],
   rerunExactOn (some "cmp") "zero_sign" ["sf-ev-047"],
-  -- A sort puts `-0.0` before `0.0` on every run. The table takes the option-wide `IEEE` there,
-  -- so a plan that sorts by a double stays open under Snowflake's semantics (#6160).
+  -- The table takes the option-wide `IEEE` at a sort, what Snowflake does. The writer's key
+  -- (`canon_key`) ties the two zeros, on every run alike (#6160).
   rerunExactOn (some "rel.sort") "zero_sign" ["sf-ev-047"],
   rerunExactOn (some "fp.arith") "zero_sign" ["sf-ev-048", "sf-ev-017"],
   rerunExactOn (some "fp.div") "zero_sign" ["sf-ev-048", "sf-ev-017"],
@@ -216,6 +224,34 @@ def Profile.snowflake.reruns : RerunTable := [
 theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.table :=
   ProfileTable.le_of_leB (by decide +kernel)
 
+/-- The session parameters Snowflake's facts hold under. The SQL sverify writes reads date and
+timestamp literals in the default input formats and quotes every identifier. It leaves neither the
+NULL placement of a sort key nor the kind of a timestamp open, but the SQL the front-end reads may
+(`ASSUMES` of the Python package). `BEHAVIOR_CHANGE_BUNDLES` is no
+parameter: it is the list of behaviour change bundles that are on, which change what an account
+computes without a new version, and an account may have any of them off. -/
+def snowflakeSettings : List EngineSetting := [
+  { name := "DATE_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written date literals are read" },
+  { name := "TIMESTAMP_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written timestamp literals are read" },
+  { name := "TIME_INPUT_FORMAT", expected := [.text "auto"]
+    affects := "how the written time literals are read" },
+  { name := "QUOTED_IDENTIFIERS_IGNORE_CASE", expected := [.flag false]
+    affects := "the written quoted column names" },
+  { name := "DEFAULT_NULL_ORDERING", expected := [.text "last"]
+    affects := "where NULLs sort in Snowflake SQL that doesn't say" },
+  { name := "TIMESTAMP_TYPE_MAPPING", expected := [.text "timestamp_ntz"]
+    affects := "which type TIMESTAMP is in Snowflake SQL" },
+  { name := "BEHAVIOR_CHANGE_BUNDLES", expected := [.text "none", .text "2026_07"], action := .warn
+    affects := "what Snowflake computes, without a new version" }]
+
+/-- The functions Snowflake runs that not every engine runs: none. -/
+def snowflakeFunctions : EngineFunctions :=
+  { guards := ["Overflow in a RANGE frame bound"]
+    refused := [("sverify_raise", "Snowflake's SQL of the date guards grows past what it runs: a date \
+      from columns writes 208 MB of nested CASEs")] }
+
 /-- The rows as the checker would report them, before the entry: their
 well-formedness, consistency with the table, and `evidenced`. Snowflake's doubles
 are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
@@ -225,8 +261,12 @@ def Profile.snowflake.rows : EngineProfile :=
     reruns := Profile.snowflake.reruns,
     alsoProbed := ["10.41.102", "10.42.104", "10.44.101", "10.44.109"],
     executes := "batch", exactRuns := none, ownVerdict := false,
+    -- One `CURRENT_TIMESTAMP` and `CURRENT_DATE` for each statement (ruling 386 K4).
+    context := some (.perStatement "sf-ev-009"),
+    functions := snowflakeFunctions, settings := snowflakeSettings,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
+      ("canon_key", .expression),
       ("null_order", .argument), ("sort on the keys", .sort)],
     sameLibm := [],
     elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),

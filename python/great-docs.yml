@@ -161,7 +161,6 @@ reference:
       - io.IcebergSource
       - io.IcebergSink
       - io.StaticSource
-      - io.FlightSource
       - io.SinkWrite
       - io.Contract
       - io.Storage
@@ -250,6 +249,8 @@ reference:
       - engines.plan.widen_tables
       - engines.plan.engine_plan
       - engines.plan.function_names
+      - engines.plan.objects
+      - engines.plan.settings_of
       - engines.plan.quantile_fraction
       - engines.plan.sum_digits
       - engines.plan.avg_digits
@@ -268,7 +269,6 @@ reference:
       - testing.cases
       - testing.source
       - testing.installed_engines
-      - testing.FlightLog
       - testing.LeanRaised
 
   - title: Command line

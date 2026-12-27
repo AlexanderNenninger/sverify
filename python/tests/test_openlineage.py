@@ -5,6 +5,7 @@ back, where only a facet sverify proves again becomes `requires`."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import textwrap
@@ -985,9 +986,19 @@ def test_a_dbt_duckdb_runs_models_and_tests_are_queries_and_prove():
 @needs_repo
 def test_a_dialect_sverify_does_not_lift_is_refused_by_name():
     (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
+    with pytest.raises(UnsupportedError, match="'bigquery' SQL; sverify lifts"):
+        sv.verify(dataclasses.replace(query, dialect="bigquery"))
+
+
+@needs_repo
+def test_a_snowflake_query_of_an_event_is_refused_by_name():
+    """With sverify-snowflake installed too, whose front-end reads the dialect elsewhere: a
+    facet may leave out a `NUMBER`'s scale (#3262)."""
+    (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
     assert query.dialect == "snowflake"
-    with pytest.raises(UnsupportedError, match="'snowflake' SQL; sverify lifts"):
+    with pytest.raises(UnsupportedError, match=r"'snowflake' SQL.* \(#3262\); sverify lifts") as e:
         sv.verify(query)
+    assert "'snowflake'" not in str(e.value).partition("sverify lifts")[2]
 
 
 @needs_repo
@@ -1231,6 +1242,20 @@ def test_a_success_that_is_not_true_is_no_pass(tmp_path):
     path.write_text(text, encoding="utf-8")
     got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
     assert got == {"a\u2028b": False, "c": True}
+
+
+def test_two_inputs_of_one_name_in_two_namespaces_are_refused():
+    """The query names a table by its name alone, so two datasets of that name
+    would overwrite each other's schema (#5975)."""
+    from sverify._unsupported import UnsupportedError
+
+    a = ol.Upstream("duckdb://a", "orders", [{"name": "id", "type": "BIGINT"}])
+    b = ol.Upstream("duckdb://b", "orders", [{"name": "id", "type": "INTEGER"}])
+    sql = "SELECT id FROM orders"
+    for inputs in ([a, b], [b, a]):
+        query = ol.Query("job", "run", sql, sql, "duckdb", inputs, None)
+        with pytest.raises(UnsupportedError, match="duckdb://a.*duckdb://b|duckdb://b.*duckdb://a"):
+            query._for_verify()
 
 
 @pytest.mark.parametrize("fmt", [ol.FACET_FORMAT + 1, "3", None])

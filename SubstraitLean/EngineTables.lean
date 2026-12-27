@@ -29,8 +29,7 @@ namespace Substrait
 
 /-! ## The settings and the functions each engine states
 
-Python's records state them too (`Profile.settings`, `EnginePlugin.functions`), until they are read
-from here (#4928); `test_manifest.py` holds the two to each other. -/
+Stated here alone: Python reads them from the checker (`_checker.engine_entry`, #5011). -/
 
 /-- The settings that DuckDB's facts hold under. -/
 def duckdbSettings : List EngineSetting := [
@@ -242,7 +241,8 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
+are in a function's group. -/
 def planOptions : List (String × String) :=
   relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
 

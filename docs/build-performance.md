@@ -110,7 +110,12 @@ request (its flags) among those that take at least 5 ms: 118 of the
 catalogue's 1600 requests, from 91 queries, 91 of them `--contract`. They
 were recorded on 2026-12-12 with the fields `verify` sends today. One request
 per query and kind keeps the replay short: the 442 requests over 5 ms took
-four times as long to replay and repeat the same code paths. On a pull request that changes a Lean input, CI's `checker`
+four times as long to replay and repeat the same code paths. Two requests
+with deep plans stand beside them, since the catalogue's plans are shallow: a
+maintained covariance of doubles, and 40 steps that each read a column of
+`NULL`s. [#5903](https://github.com/AlexanderNenninger/sverify/pull/5903)
+made them 4.1 and 10.8 times as slow, and the other 118 together 1.02 times
+([#6237](https://github.com/AlexanderNenninger/sverify/issues/6237)). On a pull request that changes a Lean input, CI's `checker`
 job replays them against main's `substrait-check` and the one it just built,
 through `--serve`, interleaved request by request, five rounds, each request
 at its fastest round
@@ -191,14 +196,14 @@ CI splits the `core` and the `spark` tests three ways each
 [`python/tests/shards.json`](../python/tests/shards.json),
 [`spark_shards.json`](../python/tests/spark_shards.json)
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
-assign each test of at least 0.05 s, and each replayed file, to a shard,
+assign each test of at least 0.2 s, and each replayed file, to a shard,
 longest first to the least loaded, from durations a CI run recorded
 (`SVERIFY_TEST_TIMINGS`, `SVERIFY_SLT_TIMINGS`); anything they don't list
 keeps the old rule, a hash of the node id or every `n`th file. When the
 shards drift apart, record a run with those variables set and run
 `python -m sverify_dev.shard_durations --tests … --spark … --slt …`.
-Every `test` job writes its timings next to the coverage data, in the
-`coverage-N` artifact of a run outside pull requests.
+Every `test` job writes its timings to the `coverage-N` artifact of a merge
+batch and of a run outside pull requests; a run on main adds the coverage data.
 
 ## CI's wall time
 

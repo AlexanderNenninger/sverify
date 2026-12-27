@@ -35,6 +35,7 @@ from sverify.io import (
     from_query,
     sink_from,
 )
+from sverify.nodes import SinkKept
 
 
 @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount > 10, _.amount.notnull()])
@@ -945,10 +946,10 @@ def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="the system sets no zone by variable")
-def test_a_sources_condition_reads_the_hosts_time_zone(monkeypatch):
-    """`filter_rows` runs on a connection of its own, as before it moved to
-    DuckDB's package. The process's database is at UTC, where this keeps both
-    rows (#5677 asks which it should be)."""
+def test_a_sources_condition_reads_utc_whatever_the_hosts_time_zone(monkeypatch):
+    """`filter_rows` runs on a connection of its own with the time zone UTC, on any host:
+    both rows are on or after midnight UTC, though one lies before it in New York
+    (#5677, ruling 581)."""
     import datetime as dt
 
     from sverify.io._common import filter_rows
@@ -959,7 +960,7 @@ def test_a_sources_condition_reads_the_hosts_time_zone(monkeypatch):
         with monkeypatch.context() as m:
             m.setenv("TZ", "America/New_York")
             time.tzset()
-            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts[1:]
+            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts
     finally:
         time.tzset()
 
@@ -1074,7 +1075,8 @@ def test_two_processes_skip_on_each_others_records_and_resume(tmp_path):
 def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_path):
     """#4320 (H5, I5, K12): the cursor no longer restores and the source is
     now empty. The first read must not take the sink's version, or the node
-    resumes over rows the source no longer has."""
+    resumes over rows the source no longer has. The sink has the only copy of
+    them, so it stays as it is (ruling 573)."""
     log = entries()
 
     def job():
@@ -1083,9 +1085,12 @@ def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_pat
 
     job().refresh()
     del log[:]  # the log was truncated to nothing: cursor 2 is gone
-    w = job().refresh().writes[0]
-    assert w.mode == "overwrite"
-    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0
+    before = DeltaTable(str(tmp_path / "big")).to_pyarrow_table()
+    assert before.num_rows > 0
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="no longer returns rows that they came from"):
+            job().refresh()
+    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table() == before
 
 
 @pytest.mark.parametrize("kind", ["append", "snapshot"])

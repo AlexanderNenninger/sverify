@@ -53,6 +53,8 @@ def dummy : EngineEntry :=
   EngineEntry.runsOn { (engine_entry% Engine.dummy_sound) with
     executes := "batch",
     shims := Profile.spark.shimCosts,
+    -- What the engine runs and assumes, which sverify reads from here alone.
+    context := sparkRows.context, functions := sparkRows.functions, settings := sparkRows.settings,
     -- Spark's doubles: Java's functions, not the reference's `libm` (`sparkRows`).
     sameLibm := [], exactRuns := none, ownVerdict := false, elemUlps := sparkRows.elemUlps }
     sparkEntry fun _ => rfl

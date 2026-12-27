@@ -16,16 +16,17 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from _default_engine import as_a_user
 from _repo import needs_repo
-from sverify import _engines, _plugins, engines, routes
+from sverify import _checker, _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
 from sverify.engines import PLUGIN_API, EnginePlugin, Runner
-from sverify.errors import PluginConflictError, UnsupportedError
+from sverify.errors import EngineMissingError, PluginConflictError, UnsupportedError
 from sverify.routes import _options_json
 from sverify.sql import DIALECTS
 
@@ -56,6 +57,17 @@ def test_semantics_are_the_checker_s_profiles() -> None:
     assert set(semantics_names()) - OWN_CHECKER == named - {"core"}
     with_profile = {e for e, p in _plugins.plugins().items() if p.profile is not None}
     assert with_profile - OWN_CHECKER == set(_checker_profiles()) - {"core", "reference"}
+
+
+def test_an_engines_semantics_need_its_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without `sverify-duckdb`, nothing refuses the plans that DuckDB's profile
+    refuses, so `verify` takes no `semantics="duckdb"` (#6015)."""
+    found = dict(_plugins.plugins())
+    monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
+    monkeypatch.setattr(_plugins, "_engine_extras", lambda: {"duckdb": "no_such_module"})
+    t = ibis.table({"a": "float64"}, name="t")
+    with pytest.raises(EngineMissingError, match=r"sverify\[duckdb\]"):
+        sv.verify(t.select(y=t.a.round(1)), semantics="duckdb")
 
 
 def test_every_engine_has_a_plugin() -> None:
@@ -137,7 +149,7 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
 
 
 @pytest.fixture
-def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
+def twin(install_plugins: Callable[..., None], state_engine: Callable[..., None]) -> EnginePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
     from sverify.sql import dialect_of
@@ -155,11 +167,9 @@ def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
             read_settings=lambda names, session: {"twin_mode": "loose"},
             restore=lambda s: f"twin.set({s.name!r})",
         ),
-        profile=replace(
-            duckdb.profile,
-            settings=(_plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
-        ),
     )
+    strict = _plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value")
+    state_engine("twin", **{**vars(_checker.engine_entry(duckdb)), "settings": (strict,)})
     install_plugins(("twin", plugin))
     return plugin
 
@@ -381,7 +391,7 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     monkeypatch.delenv(_engines.ENGINE_VARIABLE)
     monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
     no_engine = r"no engine that runs plans is installed.*sverify\[duckdb\]"
-    with pytest.raises(ValueError, match=no_engine):
+    with pytest.raises(EngineMissingError, match=no_engine):
         _engines.default()
 
 
@@ -396,7 +406,6 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     monkeypatch.setattr(_plugins, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
-    assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
     none = {"duckdb": replace(duckdb, runner=None, store=None), "substrait": found["substrait"]}
     monkeypatch.setattr(_plugins, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect

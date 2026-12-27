@@ -42,7 +42,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --wheel)
       install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2")
-      sources=(--no-sources-package=sverify); shift 2 ;;
+      sources=(--no-sources); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       editable=1; install+=(--with-editable "$(cd "$2" && pwd)[all]")
@@ -71,11 +71,9 @@ fi
 # (ruling 529): the writers and the SQL lift read their templates from it, so a
 # stale file would give SQL that no proof covers.
 if [ -n "$wheel" ]; then
-  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers. The engine
-  # wheels go along: sverify pins `sverify-duckdb` at its own version, which
-  # PyPI has only after the release.
+  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers.
   env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" \
-    ${engine_wheels[@]+"${engine_wheels[@]}"} python -c '
+    python -c '
 import json, subprocess, sys
 from importlib import resources
 from sverify import _lean_tables
@@ -137,10 +135,10 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 
 # The test dependencies the installed package doesn't bring. Add one here
 # when a test needs it, or skip the test with `pytest.importorskip`.
-# Snowflake's editable package is a workspace member, so its `sverify`
-# requirement would resolve to the workspace's `python/` (the root
-# `[tool.uv.sources]`) and clash with `--wheel`'s: `sources` drops sverify's
-# source there. `--editable` installs that same `python/` and keeps it.
+# Snowflake's editable package is a workspace member, so what it requires of
+# sverify's packages would resolve to the workspace's folders (the root
+# `[tool.uv.sources]`) and clash with `--wheel`'s and `--engine-wheel`'s:
+# `sources` drops them all there. `--editable` installs those folders and keeps them.
 # `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests, and
 # in `--wheel` mode an exported `SVERIFY_CHECKER` (the checker action sets it)
 # would replace the wheel's own checker: both are dropped.

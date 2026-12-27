@@ -1003,6 +1003,13 @@ def _scalar(t: str) -> Any:
         return dt.unknown
 
 
+#: The dialects a front-end reads whose queries sverify doesn't read from events yet, with
+#: their issue. A facet may name a Snowflake column's type without its precision and scale
+#: (`NUMBER`), which `Upstream.schema` reads as 38 digits and no scale: a wrong type for the
+#: query's table.
+_NOT_YET = {"snowflake": 3262}
+
+
 @dataclass(frozen=True)
 class Query:
     """A SQL query a job ran, with the datasets it read (`Events.queries`).
@@ -1040,16 +1047,33 @@ class Query:
         the dialect has no such name.
 
         Raises:
-            UnsupportedError: No installed package lifts the query's dialect
-                (the message names it and the dialects that are), the events
-                name no dialect, or an input has no `schema` facet.
+            UnsupportedError: No installed package lifts the query's dialect,
+                or not from events yet (`_NOT_YET`; the message names it and
+                the dialects that are lifted), the events
+                name no dialect, an input has no `schema` facet, or two inputs
+                have one name in two namespaces.
         """
         from sverify._plugins import _dialect_tables, sql_front_ends
         from sverify._unsupported import UnsupportedError
 
-        known = sorted(sql_front_ends())
+        namespaces: dict[str, str] = {}
+        for up in self.inputs:
+            if namespaces.setdefault(up.name, up.namespace) != up.namespace:
+                raise UnsupportedError(
+                    f"{self.job} reads {up.name} from two namespaces, "
+                    f"{namespaces[up.name]!r} and {up.namespace!r}: the query names a table "
+                    "by its name alone, so sverify cannot tell which schema it means; "
+                    "read one of them "
+                    "through a view of another name (`CREATE VIEW`) in the query's warehouse",
+                    construct="datasets of one name",
+                )
+        known = sorted(sql_front_ends().keys() - _NOT_YET.keys())
         if self.dialect not in known:
             shown = "names no dialect" if self.dialect is None else f"is {self.dialect!r} SQL"
+            if self.dialect in _NOT_YET:
+                shown += (
+                    f", which sverify does not read from events yet (#{_NOT_YET[self.dialect]})"
+                )
             raise UnsupportedError(
                 f"{self.job}'s query {shown}; sverify lifts {', '.join(map(repr, known))}",
                 construct=f"dialect {self.dialect}",

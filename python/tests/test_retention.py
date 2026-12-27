@@ -2,6 +2,7 @@
 every batch, and a view over time buckets of it that drops the final buckets
 from its state (`sverify._retention`, `analysis/Sverify/Analysis/Retention.lean`)."""
 
+import itertools
 import math
 import random
 import shutil
@@ -20,7 +21,7 @@ from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import recomputed
 from sverify import incremental
 from sverify._meta import WEIGHT
@@ -122,10 +123,19 @@ def test_a_long_stream_keeps_its_state_bounded(engine):
     node.refresh(engine=engine)
     bound = math.ceil(2 / 1) + 1
     sizes = []
-    # Twelve hours of samples: the state reaches its bound after three, and
-    # each later hour retires a bucket per host.
-    for minute in range(60, 60 * 12, 10):
-        src.apply(Changes(inserts=samples([("a", minute, 1), ("b", minute, 2)])))
+    # Twelve hours of samples, every ten minutes: the state reaches its bound
+    # after three, and each later hour retires a bucket per host. Spark, some
+    # 20 times slower per refresh, refreshes once an hour, on the hour, where
+    # the watermark meets a bucket's end;
+    # `test_retention_matches_a_full_recompute` refreshes its open buckets again.
+    minutes = range(60, 60 * 12, 10)
+    batch = []
+    for minute in minutes:
+        batch += [("a", minute, 1), ("b", minute, 2)]
+        if engine == "spark" and minute % 60 and minute != minutes[-1]:
+            continue
+        src.apply(Changes(inserts=samples(batch)))
+        batch = []
         entry = node.refresh(engine=engine)["hourly"]
         (report,) = entry.retention
         assert report.open <= report.bound == bound
@@ -363,10 +373,16 @@ def random_stream(seed, batches=40, expire=False):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("seed", range(4))
-@pytest.mark.parametrize("expire", [False, True])
-def test_retention_matches_a_full_recompute(seed, engine, expire):
+@pytest.mark.parametrize(
+    ("engine", "seed", "expire"),
+    [
+        *itertools.product(DUCKDB_POLARS, range(4), [False, True]),
+        # Some 20 times slower: one stream without the source's expiries, one with.
+        ("spark", 2, False),
+        ("spark", 3, True),
+    ],
+)
+def test_retention_matches_a_full_recompute(engine, seed, expire):
     first, stream = random_stream(seed, expire=expire)
     src = StaticSource(samples(first), name="samples")
     # Every row inserted, less the deletes after the watermark: what the
@@ -546,65 +562,6 @@ def test_a_pipeline_reports_retention_without_nodes():
     (r,) = report.retention
     assert (r.node, r.column, r.open, r.retired) == ("hourly", "bucket", 3, 3)
     assert "retention hourly.bucket" in str(report)
-
-
-# -- a source with its own retention ----------------------------------------------
-
-
-def flight_job(log, sink):
-    from sverify.io.flight import FlightSource
-
-    src = FlightSource(f"grpc://127.0.0.1:{log.port}", "samples", schema=SCHEMA)
-    return src.pipe(rollup()).write(sink)
-
-
-def put_hour(log, hour):
-    """One batch: both hosts' samples of hour `hour`, every 10 minutes."""
-    fl = pytest.importorskip("pyarrow.flight")
-    client = fl.connect(f"grpc://127.0.0.1:{log.port}")
-    writer, acks = client.do_put(fl.FlightDescriptor.for_path("samples"), SCHEMA)
-    rows = [(h, 60 * hour + m, m) for m in range(0, 60, 10) for h in "ab"]
-    writer.write_batch(samples(rows).to_batches()[0])
-    acks.read()
-    writer.close()
-    client.close()
-    return rows
-
-
-@pytest.mark.slow
-def test_a_flight_log_that_expires_batches():
-    pytest.importorskip("pyarrow.flight")
-    from sverify.testing import FlightLog
-
-    # The log keeps 4 one-hour batches; with 2 h of lateness, a batch
-    # expires once its hour is final.
-    log = FlightLog(keep=4)
-    try:
-        sink = Recorder()
-        node = flight_job(log, sink)
-        history = StaticSource(samples([]), name="samples")
-        for hour in range(12):
-            history.apply(Changes(inserts=samples(put_hour(log, hour))))
-            out = node.refresh()["rollup"]
-            (report,) = out.retention
-            assert report.off is None and report.open <= report.bound == 3
-            assert sink.sorted() == full(node, history)
-        assert arrivals(out).endswith("12 expired row(s) deleted from final buckets")
-    finally:
-        log.shutdown()
-    # A log that keeps 3 batches expires rows before the watermark of an
-    # hour that is still open: at 3:00 the watermark is 0:50.
-    log = FlightLog(keep=3)
-    try:
-        node = flight_job(log, Recorder())
-        for hour in range(3):
-            put_hour(log, hour)
-        node.refresh()
-        put_hour(log, 3)
-        with pytest.raises(PreconditionError, match="not final yet"):
-            node.refresh()
-    finally:
-        log.shutdown()
 
 
 # -- postconditions over the buckets the sink keeps (ruling 468) ---------------
@@ -1558,14 +1515,16 @@ def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
 
 
 def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
-    """Ruling 464 D3: a record without `retention` cannot show the sink holds
+    """Ruling 464 D3: a record of 0.11 or earlier cannot show the sink holds
     no final bucket, so a view that drops final buckets is refused."""
+    from sverify import _meta
     from sverify.io import _common
 
     out = str(tmp_path / "rollup")
     rows = [("a", m, 1) for m in range(0, 60, 10)]
     with monkeypatch.context() as m:
-        m.setattr(_common, "_retention", lambda view: None)  # an older sverify
+        m.setattr(_common, "_retention", lambda view: None)
+        m.setattr(_meta, "VERSION", "0.11.0")
         _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
     record = DeltaSource(out).contract()
     assert record is not None and record.retention is None

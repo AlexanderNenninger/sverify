@@ -25,6 +25,14 @@ SUM = R.Issue("SUM overflow", "sum(x)", True, column="x", shown="sum(x)", assume
 PROVED = Postcondition("x > 0", True, "TRUE", allowed=True)
 OPEN = Postcondition("x > 0", False, "TRUE or FALSE")
 ROUTE = Route("duckdb", "native", "portable", "w", cls="exact")
+#: An integer `+` under Substrait's semantics, as the checker answers it.
+TRANSFER = {
+    "group": "int.arith",
+    "option": "overflow",
+    "preferences": [],
+    "reference": ["ERROR"],
+    "substrait": ["ERROR", "SILENT", "SATURATE"],
+}
 
 #: A value other than the default for each field a report's JSON holds.
 POSTCONDITION = {
@@ -180,7 +188,7 @@ def _report(verdict: str) -> sv.Report:
         {},
         {"issues": [ISSUE]},
         {"needs": True},
-        {"_transfer": [{"what": "x"}]},
+        {"_transfer": [TRANSFER], "semantics": "substrait"},
         {"_floats_on": {"duckdb": ["p"]}},
         {"_profile": None},
         {"_profile": "duckdb"},

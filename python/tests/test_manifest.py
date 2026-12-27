@@ -196,29 +196,11 @@ def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_pythons_record_states_what_the_manifest_does(engine: str) -> None:
-    """The functions, settings and clock of sverify's engines stand in Lean and in Python's record,
-    until Python reads them from the checker (#4928)."""
-    plugin = _plugins.plugins()[engine]
-    assert plugin.profile is not None
-    manifest = printed(engine)
-    functions, profile = manifest["functions"], plugin.profile
-    assert set(functions["extra"]) == set(plugin.functions)
-    assert set(functions["window"]) == set(plugin.window_functions)
-    assert set(functions["guards"]) == set(plugin.guards)
-    stated = [
-        (s["name"], tuple(s["expected"]), s["action"], s["affects"], tuple(s["options"]))
-        for s in manifest["settings"]
-    ]
-    assert stated == [
-        (s.name, s.expected, s.action, s.affects, s.options) for s in profile.settings
-    ]
-    context = (
-        {"perStatement": profile.context_fact}
-        if profile.context_fact
-        else {"refused": profile.context_refused}
-    )
-    assert manifest["profile"]["context"] == context
+def test_the_manifest_refuses_what_the_record_does(engine: str) -> None:
+    """A record states why its engine refuses a function (`EnginePlugin.refuses`); the
+    manifest refuses it too."""
+    plugin, manifest = _plugins.plugins()[engine], printed(engine)
+    functions = manifest["functions"]
     # A function of the model is refused by its entry in the lowering, any other by `functions`.
     refused = {name for name, _ in functions["refused"] + manifest["profile"]["missing"]}
     refused |= {
@@ -486,6 +468,44 @@ def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
         assert json.dumps(own_part(with2, "mydb", "other")) == json.dumps(plain), query
         assert json.dumps(own_part(with2, "other")) == json.dumps(with1), query
         assert "mydb" in with1["engines"] and "other" in with2["engines"]
+
+
+def test_a_loaded_engine_gets_the_answers_of_the_entry_its_manifest_was_printed_from() -> None:
+    """Whether a plan is lowered exactly, takes the exact route and is on branch (i), read from the
+    manifest's lowering (#5020). The reasons beside the branch are explanation and may differ, but
+    a plan on branch (ii) always has one."""
+    queries = [
+        "SELECT g, n FROM t WHERE n > 3",
+        "SELECT g, COUNT(*) AS c FROM t GROUP BY g",
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT g, n % 7 AS m FROM t",
+        "SELECT g, x / 3.0 AS q FROM t",
+        "SELECT g, ROUND(x, 2) AS r FROM t",
+        "SELECT g, SQRT(ABS(x)) AS r FROM t",
+        "SELECT g, CAST(x AS BIGINT) AS i FROM t",
+    ]
+    asked = [
+        request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"])
+        | {"exact_route": True, "d77_branch": True}
+        for q in queries
+    ]
+    loaded = [from_outside(e, f"{e}_twin") for e in ENGINES]
+    seen: dict[str, set[bool]] = {"exact": set(), "route": set(), "branch": set()}
+    for query, (code, report) in zip(queries, under(loaded, *asked), strict=True):
+        assert code in (0, 4), query
+        for e in ENGINES:
+            exact, route = report["exact_lowering"], report["exact_route"]
+            own, twin = report["d77_branch"][e], report["d77_branch"][f"{e}_twin"]
+            assert exact[e] == exact[f"{e}_twin"], (query, e)
+            assert route[e] == route[f"{e}_twin"], (query, e)
+            for key in ("branch", "native_run", "double_agg"):
+                assert own[key] == twin[key], (query, e, key)
+            assert (twin["branch"] == "i") == (twin["reasons"] == []), (query, e)
+            seen["exact"].add(exact[e])
+            seen["route"].add(route[e]["route"])
+            seen["branch"].add(own["branch"] == "i")
+    assert seen["route"] == seen["branch"] == {True, False}
+    assert True in seen["exact"]
 
 
 def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() -> None:

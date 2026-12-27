@@ -27,7 +27,7 @@ lives:
 A bare name such as `"lake"` is looked up in `[tool.sverify.secrets]` of the
 project's `pyproject.toml`, or in the TOML file `SVERIFY_SECRETS` names.
 Names the configuration does not list are environment variables:
-`flight-token` reads `FLIGHT_TOKEN`. The configuration also says how OpenBao is reached, and
+`api-token` reads `API_TOKEN`. The configuration also says how OpenBao is reached, and
 what each credential may read and write:
 
 ```toml
@@ -48,7 +48,6 @@ Sources, sinks and catalogs take the names:
 - `Storage(credentials="lake")` for a table's object store. The secret's
   fields are delta-rs options.
 - A `Secret` as one option's value.
-- `FlightSource(..., credentials="flight-token")`.
 - `Lineage(url, api_key=Secret("env:LINEAGE_TOKEN"))`.
 - `credentials=` on `from_query`, `from_frame`, `from_files` and
   `sink_from`, whose function reads the value with `Secret(name).value()`.
@@ -56,8 +55,7 @@ Sources, sinks and catalogs take the names:
   `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`.
 
 A token crosses the network encrypted. Sverify refuses to send the secrets
-backend's token or `Lineage`'s API key over `http://`, and a `FlightSource`'s
-token over `grpc://`, to a host other than this machine
+backend's token or `Lineage`'s API key over `http://` to a host other than this machine
 (`sverify.errors.SecretError`); `https://` and `grpc+tls://` carry them. Inside
 a private network, `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal
 ([Environment variables](how-to-command-line.md#environment-variables)).

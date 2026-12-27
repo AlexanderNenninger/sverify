@@ -130,8 +130,13 @@ diffs it against the stored state, and recomputes the nodes that read the
 table, so that refresh costs a full read. It recomputes the nodes that read
 the table when the difference is not empty. Where the old files are vacuumed
 and the pipeline held the table as files, there is nothing to compare with,
-and the nodes are always recomputed (#4294). `refresh(audit=True)` also compares the batch with the new snapshot and
-each node with a recompute, each before its own commit (`AuditError`).
+and the nodes are always recomputed (#4294). A node that also reads a source
+whose old rows can go, such as `from_query`, then stops if a stored row isn't in
+the new result ([what a source forgets](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
+`refresh(audit=True)` also compares the batch with the new snapshot and
+each node with a recompute, each before its own commit (`AuditError`). The first audit after a restart
+compares the rows that the sink stored too. Where the files of the version they were computed from are
+gone, it can't, and the report says so; the node is recomputed from the new version.
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
 as the Parquet files of its version, with the rows that deletion vectors or
@@ -227,7 +232,18 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts.
+condition becomes a fact about every row for the contracts. The condition
+must be a fact about the row alone: a source tests each row once, as it
+arrives. These are refused:
+
+- a function that reads the clock or the connection, such as `now()` or
+  one-argument `age(ts)`, and `random()`;
+- a function DuckDB doesn't list, and a DuckDB macro that reads the clock or other rows;
+- a window, an aggregate or a subquery;
+- text after the condition.
+
+Put such a condition in the
+node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract
 
@@ -235,13 +251,21 @@ condition becomes a fact about every row for the contracts.
 store a node in one commit per state, exactly once (keyed by the source
 versions). A Delta source dropped and created again at the same path has a
 new table id, which the contract records. Its sinks are then rewritten
-from the new table.
+from the new table. If a sink holds final time buckets, the refresh stops
+with `SinkKept` instead, in a running job and after a restart, since only
+the sink may still have their rows
+([Time buckets](how-to-time-buckets.md)).
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's
 refresh reports "already committed". Otherwise the second reads the sink and
 its sources again and tries once more. It raises `ConcurrentWriteError` if
 that fails too, or if the first runs another plan.
+
+A refresh also tries once more, and then raises the same error, if another job
+brings a stored node to other versions of a source than the refresh reads, and
+another node of the refresh reads that source. No node that reads the stored
+node is written then, so no result mixes two versions (#5927).
 
 Among processes that run one plan, none takes a Delta or Iceberg source back.
 If the sink's rows are from a later version of one than the process has read,
@@ -303,84 +327,13 @@ the nodes that read it.
 
 ## Writing your own sources and sinks
 
-A table outside Delta, Iceberg and Arrow Flight is read by a source of your
+A table outside Delta and Iceberg is read by a source of your
 own, which implements `read(since)`, and written by a sink of your own,
 which implements `write(change)` and `contract()`. The helpers
 `from_query`, `from_frame`, `from_files` and `sink_from` cover the common
 cases. [Writing your own sources and sinks](how-to-custom-io.md) shows both
 in a job that runs, with what the report assumes, the exactly-once writes,
 resuming after a restart and credentials.
-
-## Reading from Arrow Flight
-
-`sverify.io.flight.FlightSource(location, table)` reads a table of a
-numbered batch log on an Arrow Flight server (`pip install
-'sverify[flight]'`). The server keeps the log this way:
-
-- It numbers each batch it receives with `do_put`, one counter across
-  tables, and keeps the batches in order.
-- `do_get` with the ticket `{"table": t, "after": n}` streams the batches
-  numbered above `n`, each with `{"seq": s}` as app metadata. An optional
-  `"until": m` stops at `m`.
-- The stream's schema metadata names the `floor`, the lowest number the
-  server still holds. It optionally names the `log`, an identity the server
-  chose when it started.
-
-The source's cursor is `{"seq": n, "floor": f}`, with `"log": id` where the
-server names one. These are the number of the last batch read, the floor
-at that read and the log it was read from. A server that restarts and
-numbers its batches from 1 again names a new log. A source whose cursor
-names another log raises, since the batch numbers mean other batches.
-Reading the log again is a choice, made by starting the node on a new sink.
-
-A refresh appends the new batches, as they arrived and without a copy. The
-batches below the floor, which the server dropped past its retention, come
-back as deletes. So the source holds the server's window of rows. A
-restarted job resumes at the cursor its sink recorded. If the server
-dropped batches since, the job reads the whole log again.
-
-The report states what the source assumes: the server numbers batches in
-order of arrival, never changes one, drops only whole batches below its
-floor, and names a new log when it numbers batches from 1 again.
-`sverify.testing.FlightLog()` is a small in-memory server that keeps such a log
-(`keep=` batches per table, or `drop(table, below=n)`).
-[The tests](../python/tests/test_io_flight.py) run against it. With
-`schema=`, a `FlightSource` proves contracts without asking the server. Without
-it, building the node reads the stream once for its schema, so a restarted job
-whose server holds no batch yet raises `ValueError`: give `schema=` to such a job.
-`credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
-
-```python
-import pyarrow.flight as fl
-from sverify.io.flight import FlightSource
-from sverify.testing import FlightLog
-
-log = FlightLog(keep=10_000)  # on 127.0.0.1, at a free port
-location = f"grpc://127.0.0.1:{log.port}"
-
-
-def send(rows):
-    batch = pa.table(rows)
-    writer, _ = fl.connect(location).do_put(fl.FlightDescriptor.for_path("samples"), batch.schema)
-    writer.write_table(batch)
-    writer.close()
-
-
-@sv.transform()
-def busy(samples):
-    return samples.filter(samples.cpu > 0.5)
-
-
-send({"host": ["pi3"], "cpu": [0.75]})
-schema = pa.schema([("host", pa.string()), ("cpu", pa.float64())])
-node = busy(FlightSource(location, "samples", schema=schema))
-node.refresh()
-send({"host": ["nas"], "cpu": [0.9]})
-print(node.refresh())
-# busy:
-#   samples@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended to samples v1→v2, assuming the Flight server numbers batches in order of arrival, ...
-log.shutdown()
-```
 
 ## Restarting a job
 

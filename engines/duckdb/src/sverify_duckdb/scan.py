@@ -13,8 +13,11 @@ from the descriptor's `partitions`, a small table joined on the file name.
 from __future__ import annotations
 
 import functools
+import gc
+import hashlib
+import threading
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -22,6 +25,7 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines.parts import fresh
+from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
@@ -58,11 +62,15 @@ def attach_scan(
     *,
     table: bool = False,
     positions: tuple[str, str] | None = None,
+    shared: bool = True,
 ) -> Callable[[], None]:
     """Make `name` a temporary view of the scan's rows in `db`, or with `table`
     a temporary table holding them (whose `rowid` numbers the rows in file
-    order). `positions` names two more columns, none of the scan's: each row's
-    file and its position there. Returns the function that drops it again."""
+    order: the files' order in `scan.files`, then each row's place in its file,
+    which a table made from a join or an anti join is ordered by, since DuckDB
+    inserts such rows in any order, #6109). `positions` names two more columns,
+    none of the scan's: each row's file and its position there. Returns the function
+    that drops it again."""
     tag = uuid.uuid4().hex
     deleted, parts = f"__sverify_deleted_{tag}", f"__sverify_partitions_{tag}"
     registered = []
@@ -73,26 +81,59 @@ def attach_scan(
     for n, t in registered:
         db.register(n, t)
     kind = "TABLE" if table else "VIEW"
-    secret = attach_secret(db, scan, f"__sverify_s3_{tag}") if scan.storage is not None else None
+    secret = (
+        attach_secret(db, scan, f"__sverify_s3_{tag}", claim=shared)
+        if scan.storage is not None
+        else None
+    )
 
     def unregister() -> None:
         for n, _ in registered:
             db.unregister(n)
         if secret is not None:
-            db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            try:
+                db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            finally:
+                _release(secret)
 
     try:
-        sql = scan_sql(scan, db, deleted, parts, positions)
+        if (
+            table
+            and positions is None
+            and (scan.deleted is not None or scan.partitions is not None or scan.equality)
+        ):
+            sql = _in_file_order(
+                scan,
+                scan_sql(
+                    scan, db, deleted, parts, (f"__sverify_file_{tag}", f"__sverify_pos_{tag}")
+                ),
+                tag,
+            )
+        else:
+            sql = scan_sql(scan, db, deleted, parts, positions)
         db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS {sql}")
     except BaseException:
         unregister()
         raise
 
     def drop() -> None:
-        db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
-        unregister()
+        try:
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+        finally:
+            unregister()
 
     return drop
+
+
+def _in_file_order(scan: Scan, sql: str, tag: str) -> str:
+    """`sql`, a scan numbered with its `positions` columns, without them and in the
+    order of `scan.files`, then of each file's rows."""
+    file, pos = f"__sverify_file_{tag}", f"__sverify_pos_{tag}"
+    files = "[" + ", ".join(map(lit, scan.files)) + "]"
+    return (
+        f"SELECT * EXCLUDE ({file}, {pos}) FROM ({sql}) "
+        f"ORDER BY list_position({files}, {file}), {pos}"
+    )
 
 
 def _store_scheme(uri: str) -> str:
@@ -139,7 +180,56 @@ def _loadable(extension: str) -> bool:
         db.close()
 
 
-def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str | None:
+#: The secrets of the database that attached scans hold, by name: the scope, the scan's
+#: `Storage` and the credentials' digest. A DuckDB secret belongs to the database, and for
+#: a path DuckDB takes the secret of the longest scope that matches it, and of two with one
+#: scope the same one every time, by its name (#6238). Scans whose scopes are one prefix of
+#: the other, and whose credentials differ, are never attached at once.
+_HELD: dict[str, tuple[str, object, str]] = {}
+#: Reentrant: a garbage collection can run a connection's finalizer, which releases, in the
+#: thread that holds it.
+_HELD_LOCK = threading.RLock()
+
+
+def _conflict(scope: str, storage: object, digest: str) -> str | None:
+    """The scope of a held secret that contains `scope` or lies in it, with other
+    credentials of another `Storage`, or None."""
+    for other, owner, held in list(_HELD.values()):
+        overlaps = scope.startswith(other) or other.startswith(scope)
+        if overlaps and held != digest and owner is not storage:
+            return other
+    return None
+
+
+def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
+    """Hold `scope` under `secret`, or refuse if a scan that is attached holds a scope
+    that contains it or that it contains, with other credentials. Scans that share one
+    `Storage` share its credentials, though its function may return new ones each time.
+    A connection that was forgotten holds its scans until Python collects it, so a
+    conflict is looked at again after one collection."""
+    digest = hashlib.sha256(repr(credentials).encode()).hexdigest()
+    with _HELD_LOCK:
+        other = _conflict(scope, storage, digest)
+        if other is not None:
+            gc.collect()
+            other = _conflict(scope, storage, digest)
+        if other is not None:
+            raise RuntimeError(
+                f"another read of {other} is using other S3 credentials for a directory that "
+                f"contains {scope} or lies in it, and DuckDB would give one read the "
+                "other's: wait until that read ends, or read it with one set of credentials"
+            )
+        _HELD[secret] = (scope, storage, digest)
+
+
+def _release(secret: str) -> None:
+    with _HELD_LOCK:
+        _HELD.pop(secret, None)
+
+
+def attach_secret(
+    db: duckdb.DuckDBPyConnection, scan: Scan, name: str, *, claim: bool = True
+) -> str | None:
     """A temporary, in-memory DuckDB secret `name` in `db` for the S3 prefix of
     the scan's files, from the scan's `storage` as it is now, or None where its
     files are local. The values are bound, never written into SQL text. The
@@ -167,16 +257,26 @@ def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str |
         fields["ENDPOINT"] = parsed.netloc or parsed.path
         fields["USE_SSL"] = parsed.scheme != "http" and not _truthy(options, "AWS_ALLOW_HTTP")
         fields["URL_STYLE"] = "path"
-    if "KEY_ID" not in fields:
-        db.execute(
-            f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, PROVIDER credential_chain)"
-        )
-        return name
-    columns = ", ".join(f"{n} ?" for n in fields)
-    db.execute(
-        f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
-        [_prefix(files), *fields.values()],
-    )
+    chain = "KEY_ID" not in fields
+    scope = _prefix(files)
+    if claim:
+        _claim(name, scope, scan.storage, "credential_chain" if chain else fields)
+    try:
+        if chain:
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} "
+                "(TYPE s3, PROVIDER credential_chain, SCOPE ?)",
+                [scope],
+            )
+        else:
+            columns = ", ".join(f"{n} ?" for n in fields)
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
+                [scope, *fields.values()],
+            )
+    except BaseException:
+        _release(name)
+        raise
     return name
 
 
@@ -195,10 +295,12 @@ def _prefix(files: tuple[str, ...]) -> str:
 
 
 def read_scan(scan: Scan) -> pa.Table:
-    """The scan's rows as an Arrow table in its schema."""
+    """The scan's rows as an Arrow table in its schema, read with the session's time zone
+    UTC, as a `where` is on every path (ruling 581, #5677)."""
     db = duckdb.connect()
     try:
-        attach_scan(scan, db, "t")
+        db.execute("SET TimeZone = 'UTC'")
+        attach_scan(scan, db, "t", shared=False)
         return db.sql("SELECT * FROM t").to_arrow_table().cast(scan.schema)
     finally:
         db.close()
@@ -213,7 +315,7 @@ def scan_sql(
 ) -> str:
     """The SELECT over the scan's files: `deleted` names the registered table of
     deleted positions, `partitions` that of the partition values."""
-    types = duckdb_types(db, scan.schema)
+    types = duckdb_types(scan.schema)
     names = scan.schema.names
     if not scan.files:
         cols = ", ".join(f"CAST(NULL AS {t}) AS {_q(c)}" for c, t in zip(names, types, strict=True))
@@ -252,7 +354,7 @@ def scan_sql(
     if numbered:
         options += f", {ROW_NUMBER} = true"
     source = f"read_parquet({files}, {options})"
-    present = {r[0] for r in db.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+    present = {r[0] for r in database.fetched(db, f"DESCRIBE SELECT * FROM {source}")}
     # Each column's value, as the scan's rows have it: the partition's, the
     # file's by its physical name, or NULL. An equality delete reads these.
     values = {}
@@ -295,7 +397,7 @@ def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
 
 
 def _equality(
-    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str], path: str
+    e: EqualityDelete, schema: pa.Schema, types: Sequence[str], values: dict[str, str], path: str
 ) -> str:
     """The condition that a row of the data files `e` applies to (its file is the
     column `path`) matches none of the delete file's rows on its columns (NULLs
@@ -319,11 +421,23 @@ def _column(t: str, ref: str, present: bool) -> str:
     return f"CAST({ref} AS {t})"
 
 
-def duckdb_types(db: duckdb.DuckDBPyConnection, schema: pa.Schema) -> list[str]:
-    """The DuckDB type of each column of an Arrow table with `schema`."""
-    name = f"__sverify_schema_{uuid.uuid4().hex}"
-    db.register(name, schema.empty_table())
-    try:
-        return [r[1] for r in db.execute(f"DESCRIBE {_q(name)}").fetchall()]
-    finally:
-        db.unregister(name)
+_TYPES: dict[bytes, tuple[str, ...]] = {}
+"""`duckdb_types` by serialized schema, which has the fields' metadata too."""
+
+
+def duckdb_types(schema: pa.Schema) -> tuple[str, ...]:
+    """The DuckDB type of each column of an Arrow table with `schema`. DuckDB is
+    asked once for each schema: a source's is needed at every refresh."""
+    key = schema.serialize().to_pybytes()
+    if (types := _TYPES.get(key)) is not None:
+        return types
+    with database.shared_cursor("sverify_duckdb.scan") as db:
+        db.register("__sverify_schema", schema.empty_table())
+        try:
+            rows = db.execute("DESCRIBE __sverify_schema").fetchall()
+        finally:
+            db.unregister("__sverify_schema")
+    if len(_TYPES) >= 256:
+        _TYPES.clear()
+    _TYPES[key] = types = tuple(r[1] for r in rows)
+    return types

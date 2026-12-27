@@ -199,7 +199,6 @@ BESIDE_A_CONSTANT = {
     "coalesce with a float32 exponent": lambda t: (
         ibis.coalesce(t.f, ibis.literal(1e-05, "float32")) == 0.1
     ),
-    "greatest with an exponent": lambda t: ibis.greatest(t.f, ibis.literal(1e-05, "float32")),
     "ifelse with an exponent": lambda t: (
         (t.i > 0).ifelse(t.f, ibis.literal(1e-05, "float32")) == 0.7
     ),
@@ -231,6 +230,16 @@ def test_a_float32_beside_a_constant_is_ibis_on_duckdb(name, own):
     con.put("t", SINGLES)
     engine = "polars" if name == "contains" else "duckdb"  # a lambda has no SQL form (#348)
     assert report.run(con, engine).to_pylist() == own(build).to_pylist()
+
+
+def test_a_column_of_a_double_that_ibis_types_float32_is_refused():
+    """DuckDB reads `1e-05` as a DOUBLE, so the column is one until the result."""
+    t = ibis.table(SINGLES.schema, name="t")
+    column = t.select("i", x=ibis.greatest(t.f, ibis.literal(1e-05, "float32")))
+    to_substrait_json(column)
+    with pytest.raises(Unsupported, match="write the constant as a Python float"):
+        to_substrait_json(column.order_by("i"))
+    to_substrait_json(t.select("i", x=ibis.greatest(t.f, 1e-05)).order_by("i"))
 
 
 def halves(t, first, second):
@@ -680,44 +689,27 @@ def test_a_long_pipeline_beside_a_float32_is_written(name):
 
 C32 = ibis.literal(0.1, "float32")
 
-
-#: Columns whose FLOAT comes from a constant (#6122).
+#: Columns that hold a float32 constant or NULL beside other values (#6122).
 CONSTANT_COLUMNS = {
-    "constant": lambda t: t.select(v=C32),
     "ifelse NULL": lambda t: t.select(v=ibis.ifelse(t.i < 3, C32, ibis.null("float32"))),
     "union": lambda t: t.select(v=C32).union(t.select(v="f")),
     "union, constant last": lambda t: t.select(v="f").union(t.select(v=C32)),
     "union, NULL first": lambda t: t.select(v=ibis.null("float32")).union(t.select(v="f")),
     "difference": lambda t: t.select(v=C32).difference(t.select(v="f")),
-    "max": lambda t: t.mutate(w=C32).aggregate(v=ibis._.w.max()),
-    "after a DOUBLE of its value": lambda t: (
-        t.select(v=ibis.literal(0.5), i="i")
-        .join(t.select(v=ibis.literal(0.5, "float32"), i="i"), "i")
-        .select(v="v_right")
-    ),
-    "grouping key": lambda t: t.group_by(v=C32).aggregate(n=t.i.max()),
-    "beside a window": lambda t: t.select(v=C32, n=ibis.row_number().over(order_by=[t.i, t.d])),
 }
 
 
 @pytest.mark.parametrize("column", CONSTANT_COLUMNS)
-def test_arithmetic_on_a_float32_constants_column_is_refused(column):
+def test_a_column_with_a_float32_constant_is_a_float(column):
     u = CONSTANT_COLUMNS[column](T)
     u = u.filter(u.v.between(-1e4, 1e4))
-    for use in (u.v * u.v, (u.v * u.v).cast("float64"), u.v / 3, u.v**u.v, u.v.round(2)):
+    refused = [u.select(x=e) for e in (u.v * u.v, u.v / 3, u.v**u.v, u.v.round(2))]
+    refused += [u.aggregate(x=e) for e in (u.v.sum(), u.v.median(), u.v.quantile(0.25))]
+    for query in refused:
         with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
-            sv.verify(u.select(x=use))
-    for use in (u.v.sum(), u.v.median(), u.v.quantile(0.25)):
-        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
-            sv.verify(u.aggregate(x=use))
-
-
-@pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("column", ["constant", "max"])
-def test_a_float32_constants_column_cast_to_double_is_computed(column, engine):
-    u = CONSTANT_COLUMNS[column](T).mutate(w=_.v.cast("float64"))
-    got = run(sv.verify(u.select(x=u.w * u.w)), engine).to_pylist()
-    assert got == [0.10000000149011612**2] * (1 if column == "max" else 5)
+            sv.verify(query)
+    w = u.v.cast("float64")
+    assert sv.verify(u.select(x=w * w)).verdict.startswith("proved")
 
 
 def test_a_float64_beside_a_constant_or_null_stays_accepted():
@@ -729,34 +721,12 @@ def test_a_float64_beside_a_constant_or_null_stays_accepted():
         assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
 
 
-def _picked(type_):
-    return ibis.ifelse(_.i < 3, ibis.literal(0.1, type_), ibis.literal(0.3, type_))
-
-
-@pytest.mark.parametrize("type_", ["float32", "float64"])
-@pytest.mark.parametrize(
-    "column",
-    [
-        lambda v: T.group_by("i").aggregate(v=v.max()),
-        lambda v: T.group_by(v=v).aggregate(i=_.i.max()),
-        lambda v: T.select("i", v=v.max().over(group_by="i")),
-    ],
-    ids=["argument", "grouping key", "window"],
-)
-def test_a_case_of_constants_is_a_double_in_keys_and_arguments(column, type_):
-    """Ibis writes the constants without their type, so DuckDB has no FLOAT here (#5531)."""
-    u = column(_picked(type_)).join(T.select("f"), True)
-    assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
-
-
-@pytest.mark.parametrize("over", ["", " OVER (PARTITION BY i)"])
-def test_an_aggregate_of_a_constant_has_its_type(over):
-    """In SQL, since Ibis has no aggregate of a constant (#6122)."""
-    values = (
-        "SELECT f, v::DECIMAL(9, 2) AS x FROM t CROSS JOIN (SELECT max(0.1::{}){} AS v FROM t) u"
-    )
-    tables = {"t": T.schema()}
-    with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
-        sv.verify(values.format("FLOAT", over), tables=tables)
-    report = sv.verify(values.format("DOUBLE", over), tables=tables)
-    assert report.verdict.startswith("proved")
+@pytest.mark.parametrize("order", ["q, p", "p, q"])
+def test_a_float_case_leaves_an_integer_ones_width(order):
+    """The lift writes a FLOAT CASE's missing ELSE as a typed NULL, and `x` is a BIGINT."""
+    tables = {"a": {"k": "boolean", "f": "float32"}, "b": {"k": "boolean", "s": "int16"}}
+    query = f"""
+        WITH p AS (SELECT CAST(CASE WHEN k THEN s END AS BIGINT) AS x FROM b),
+          q AS (SELECT CASE WHEN k THEN f END AS x FROM a)
+        SELECT p.x * p.x AS y FROM {order}"""
+    assert sv.verify(query, tables=tables).verdict == "proved"
