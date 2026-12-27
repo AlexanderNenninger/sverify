@@ -552,7 +552,9 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
   | .un (.decimal p s) (.bin .dmul a (.lit (.int n))) =>
     let wa := writeExpr cols (wkind cols a) a
     let k := (toString n).length - 1
-    if isPow10 n && (decScale? (wkind cols a)).map (· + k) == some s then castTo (decType p s) wa
+    -- A `NULL` in the place of an integer column (`Rel.fillNulls`) is cast as the column is.
+    let scale? := if a == .lit .null then some 0 else decScale? (wkind cols a)
+    if isPow10 n && scale?.map (· + k) == some s then castTo (decType p s) wa
     else callTyped (fn "multiply") [wa, writeLit .int (.int n)] (decType p s)
   | .un (.decimal p s) (.bin .dmul a b) =>
     callTyped (fn "multiply") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b] (decType p s)

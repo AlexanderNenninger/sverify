@@ -149,6 +149,19 @@ def test_a_null_in_a_union_leaves_a_decimals_precision(null: str, null_first: bo
     assert run(report, "duckdb").schema.field("c").type == TABLE.schema.field("m").type
 
 
+@pytest.mark.parametrize("null", ["NULL::INTEGER", "CASE WHEN a > 9 THEN NULL::BIGINT END"])
+@pytest.mark.parametrize("call", ["sum(v)", "avg(v)", "max(v)", "v + v"])
+def test_an_integer_null_beside_a_decimal(null: str, call: str) -> None:
+    """The lift casts the `NULL` to the decimal, and the checked plan has it in the column's place.
+    On DuckDB and Spark the SQL writer refuses that cast (#5130)."""
+    union = f"SELECT m AS v FROM t UNION ALL SELECT {null} AS v FROM t"
+    sql = f"SELECT {call} AS c FROM ({union}) u"
+    own = duckdb.connect()
+    own.register("t", TABLE)
+    out = run(sv.verify(sql, tables={"t": TABLE.schema}, on_inferred="ignore"), "polars")
+    assert rows(out) == sorted(map(repr, own.sql(sql).fetchall()))
+
+
 def test_the_product_of_a_union_has_the_columns_width() -> None:
     """It was refused for the overflow of 8 bits."""
     t = T.select("a", w=T.a * 1000)
