@@ -2,6 +2,7 @@
 sverify, and its summary of the proved dbt tests."""
 
 import importlib.util
+import json
 
 import pytest
 
@@ -149,6 +150,9 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path)
     assert (__import__("pathlib").Path(target) / "catalog.json").read_text() == '{"nodes": {}}'
 
 
+EMPTY_LOG = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "x"}}, "results": []}]}
+
+
 def _run_check(tmp_path, targets, *, stale=False):
     """The check step over dbt projects named `targets`: `bad` fails to compile, `good` is
     checked. Returns the finished process; the SARIF is `out.sarif`, the step's outputs
@@ -167,7 +171,7 @@ def _run_check(tmp_path, targets, *, stale=False):
     bin_dir.mkdir(exist_ok=True)
     for name, body in {
         "dbt": 'case "$*" in *bad*) exit 1;; esac',
-        "sverify-dbt": 'echo \'{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}\'',
+        "sverify-dbt": "echo '" + json.dumps(EMPTY_LOG) + "'",
         "python": f'exec "{sys.executable}" "$@"',
     }.items():
         (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
