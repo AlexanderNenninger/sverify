@@ -135,6 +135,8 @@ def test_the_log_shows_that_no_row_added_is_late(
     lake.vacuum()
     done = node.refresh(engine=engine, audit=audit)
     assert "trusted to be after it" in str(done)
+    record: Any = DeltaSink(lake.out).contract()
+    assert record.retention["expired"] is None  # unknown
     want = [(0, 1), (1, 1), (3, 1), (5, 1), (6, 1), (7, 1)]
     assert lake.rows() == want
     lake.vacuum()  # nothing added at all
