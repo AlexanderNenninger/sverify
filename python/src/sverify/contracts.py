@@ -94,6 +94,7 @@ from ibis.common.deferred import Deferred
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import _no_profile as _no_profile
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._plugins import (
@@ -963,7 +964,8 @@ def verify(
             transforms; an Ibis expression's own tables are found from it.
         dialect: The dialect of a SQL query, and of the type names in its
             `tables`, as `sverify.sql(dialect=)` takes it: `"duckdb"` (the
-            default), or `"spark"` with sverify-spark. The report is
+            default), `"spark"` with sverify-spark, or `"snowflake"` with
+            sverify-snowflake. The report is
             the one `sv.sql(query, dialect=..., tables=...)` gives over those
             tables. A SQL condition in `requires` or `ensures` stays
             DuckDB's SQL: it states a fact about data, and means the same
@@ -2163,10 +2165,7 @@ def _prove_once(
         # the engine runs its own semantics natively (ruling 308, V1).
         semantics = "portable"
     elif semantics in _profile_requests() and out.get("profile") != semantics:
-        raise ValueError(
-            f'the checker in use has no profile "{semantics}": install the package that '
-            "registers it (sverify.engines), or set SVERIFY_CHECKER to a checker built with it"
-        )
+        raise _no_profile(semantics)
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
     result = _result_schema(transform, schemas, semantics)

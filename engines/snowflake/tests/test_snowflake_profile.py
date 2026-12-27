@@ -17,7 +17,8 @@ from ibis import _
 
 import sverify as sv
 import sverify_snowflake
-from sverify import _engine_settings, contracts, routes
+from sverify import _checker, _engine_settings, contracts, routes
+from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -35,6 +36,7 @@ DEFAULTS = {
     "TIME_INPUT_FORMAT": "AUTO",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
+    "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
@@ -321,7 +323,6 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
 
 
 def test_the_checker_is_snowflakes() -> None:
-    from sverify import _checker
 
     assert _checker.checker_path().name == "substrait-check-snowflake"
 
@@ -339,10 +340,29 @@ def test_a_session_parameter_refuses_the_run(report: sv.Report) -> None:
         routes.check_settings("snowflake", values, report._depends)
 
 
-def test_the_null_ordering_only_warns(report: sv.Report) -> None:
-    values = {**DEFAULTS, "DEFAULT_NULL_ORDERING": "FIRST"}
-    with pytest.warns(routes.EngineSettingsWarning, match="DEFAULT_NULL_ORDERING"):
-        routes.check_settings("snowflake", values, report._depends)
+def test_the_checker_states_what_snowflake_runs() -> None:
+    """The functions, guard and clock fact stand in the Lean entry alone (#5011)."""
+    entry = _checker.engine_entry(sverify_snowflake.PROFILE)
+    assert (entry.functions, entry.window_functions) == (frozenset(), frozenset())
+    assert (entry.guards, entry.context_fact) == ((RANGE_GUARD,), "sf-ev-009")
+
+
+def test_the_snapshot_is_what_the_checker_prints() -> None:
+    from sverify_dev import generated
+
+    assert not generated.ENTRIES["lean-snowflake"].stale(), "run poe regen-snowflake-table"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("DEFAULT_NULL_ORDERING", "FIRST"), ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ")],
+)
+def test_a_parameter_the_front_end_assumes_refuses_the_run(
+    report: sv.Report, name: str, value: str
+) -> None:
+    """Snowflake SQL is read at these parameters' defaults (F577)."""
+    with pytest.raises(EngineSettingsError, match=f"{name}.*ALTER SESSION SET"):
+        routes.check_settings("snowflake", {**DEFAULTS, name: value}, report._depends)
 
 
 @pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])
@@ -353,7 +373,7 @@ def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: st
 
 
 def test_no_bundle_or_a_known_one_is_silent() -> None:
-    for enabled in ("none", *sverify_snowflake.BUNDLES):
+    for enabled in ("none", "2026_07"):
         values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
         assert _engine_settings.differences("snowflake", values) == []
 

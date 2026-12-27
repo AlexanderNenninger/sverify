@@ -20,8 +20,9 @@ A plugin is made of the parts the engine brings, each optional:
 - `runner`, a `Runner`: runs plans on the engine.
 - `store`, a `Store` subclass: keeps an incremental pipeline's state there.
 
-Beside the parts, `functions`, `window_functions`, `refuses` and `guards`
-say which functions the engine runs, whichever part runs or writes them.
+Beside the parts, `refuses` says which functions the engine refuses, and why.
+The checker states which it runs, its guards and its settings
+(`_checker.engine_entry`).
 
 One engine has one plugin, and `EnginePlugin` says what happens when
 two packages register it.
@@ -55,7 +56,6 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
 from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
     FRAMELESS,
-    GUARDS,
     EngineMissingError,
     FrameKind,
     PluginConflictError,
@@ -77,7 +77,7 @@ Finite = Literal[True, False, "aggregates"]
 
 @dataclass(frozen=True)
 class Setting:
-    """An engine setting a profile assumes (`Profile.settings`). Before a
+    """An engine setting a profile assumes, as the checker states it. Before a
     routed run, sverify reads the setting in the run's session
     (`Runner.read_settings`) and refuses or warns where its value is not one
     of `expected`: it refuses where `action` is `"refuse"`, and warns where
@@ -207,7 +207,7 @@ class Lifted:
 class Profile:
     """How the checker's profile of an engine is reached (Lean's
     `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
-    here with the versions and settings it assumes, its translation from the
+    here with the versions it assumes, its translation from the
     portable semantics and the facts the Python side reads. The portable semantics is no
     plugin's."""
 
@@ -238,8 +238,6 @@ class Profile:
     releases that hold a probed version, each from its lowest probed patch up.
     Only a profile that states `versions` states a range, and every one of them
     lies in it."""
-    settings: tuple[Setting, ...] = ()
-    """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
     """The translation from the portable profile to the engine, with what makes it
     sound, as a route line names it. Empty: no translation of its own, so a
@@ -254,17 +252,6 @@ class Profile:
     divisor's sign): under its profile, the Ibis producer writes them as the
     engine computes them (`division_type: FLOOR`), and no division hint is
     given."""
-    context_fact: str = ""
-    """The engine fact that gives `CURRENT_TIMESTAMP` and `CURRENT_DATE` one
-    value per statement (ruling 386, K4). Plans verified under its profile,
-    and Ibis tables of its backend, read them from the context source (D80,
-    `sverify._context`). Empty: no such fact, and they are refused."""
-    context_refused: str = ""
-    """The engine fact that says its Ibis backend gives each `ibis.now()` and
-    `ibis.today()` a value of its own, so the context's one value would misstate
-    a plan on it: `sverify._context.of_ibis` refuses them under this engine's
-    semantics or on its backend, citing the fact (#3239). Never set with
-    `context_fact`."""
     refuse_plan: Callable[[Any], None] | None = None
     """Raises `Unsupported` for a plan (Substrait JSON) its profile does not
     state what the engine computes for, called on every plan verified under
@@ -455,6 +442,27 @@ class Store[S](ABC):
         Default: None."""
         return None
 
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        """Raises `sverify.errors.UnsupportedError` for a plan that this engine
+        can run and can't maintain: the engine may compute a row with other bits
+        in a refresh of a few rows than in a run over all of them, and the
+        refresh then can't take the stored row back. The message names the
+        engine fact and the ways on.
+
+        `plan` (Substrait JSON, parsed) is the one the view is maintained from, as
+        sverify holds it, or the check of a precondition that sets rows
+        aside. Sverify asks wherever a view's state is about to be kept on the
+        engine, before the view writes anything: when the view is made if the
+        engine is known then, else at its first refresh, also for a view that an
+        earlier release stored.
+
+        The answer depends on the plan alone, never on the installed engine's
+        version, a session or data. A plan the engine can't run at all is
+        `Runner.refuse_plan`'s or `EnginePlugin.refuses`'s to refuse. Default:
+        no plan is refused."""
+        return None
+
     def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
         """`error` as a `sverify.errors.MemoryLimitError` where it is this
         store's own engine running out of its memory limit, else None. `stage`
@@ -482,6 +490,21 @@ class Store[S](ABC):
         reads that SQL, DuckDB's. A store that can't give that meaning returns
         None and never reads the text as its own SQL. Default: None."""
         return None
+
+    def where_refusal(self, where: str) -> str | None:
+        """Why a source's `where` is not a fact about the row alone, as the
+        rest of a sentence ("reads now, the clock or the connection"), or None
+        where `where` is. A source tests each row once, as it arrives, so a
+        condition that reads the clock, a random value, a window, an aggregate
+        or another query would lose rows under a proved node (#5740). The text
+        is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store
+        of the engine that reads that SQL, DuckDB's. None only where the text is
+        one expression, every part of which depends on the row alone; the answer
+        depends on the text and the engine's built-in catalogue, never on a
+        table, a session's own macros or data, and a `where` it accepts is one
+        `filter_rows` answers. Default: a reason, since a store that doesn't
+        read the text knows nothing about it."""
+        return "is read by no installed engine, which cannot say it depends on the row alone"
 
     def in_place(self, state: object) -> bool:
         """Whether `apply` may change `state` in place: a table this store holds
@@ -759,13 +782,6 @@ class EnginePlugin:
     """Keeps an incremental pipeline's state on the engine. None: the engine
     keeps none, and a node refreshed on it is an error. A plugin with a store
     names a runner too. `sverify.testing.assert_store` tests a store."""
-    functions: frozenset[str] = frozenset()
-    """The functions it runs that not every engine runs, by plan name
-    (`sverify._support`): a function some engine lists here runs only on the
-    engines that list them; any other runs everywhere."""
-    window_functions: frozenset[str] = frozenset()
-    """The same over a window, where fewer engines run a function than as an
-    aggregate."""
     refuses: (
         Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
     ) = field(default_factory=dict)
@@ -781,10 +797,6 @@ class EnginePlugin:
     A window without a frame has one too, over the whole partition where there is
     no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
     `lag` and `lead` read no frame, so a pair with one is an error."""
-    guards: tuple[str, ...] = ()
-    """Unlike `Dialect.guards`, which says whether a writer writes the run-time
-    checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start
-    of their message, beside the ones it runs as functions."""
     built_for: int | None = None
     """The plugin interface revision the plugin is built for: `PLUGIN_API` of
     the sverify it was written against, as a number in its source. sverify
@@ -844,32 +856,25 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
     """The first name `plugin` states that sverify does not know, as a
     refusal says it, or None (#5002): a misspelt name would otherwise never
     match. Functions are checked against the model's and Substrait's
-    (`black_box.standard_names`) and the black boxes; guards against the
-    start of a message sverify writes (`GUARDS`); a SQL dialect named other
-    than the engine, an alias, against SQLGlot's; and the options of the
-    profile's settings against the checker's tables (`_lean_tables`).
+    (`black_box.standard_names`) and the black boxes; a SQL dialect named other
+    than the engine, an alias, against SQLGlot's. The names its profile states
+    are checked where they are read (`_checker.engine_entry`).
     Whether the checker has a profile of the engine is checked where a plan
     is verified under it."""
     import sqlglot
 
-    from sverify import _lean_tables, black_box
+    from sverify import black_box
 
     known = black_box.standard_names() | black_box.NAMES
-    for name in ("functions", "window_functions", "refuses"):
-        keys = getattr(plugin, name)
-        if unknown := sorted({k[0] if isinstance(k, tuple) else k for k in keys} - known):
-            return f"lists {name} {', '.join(map(repr, unknown))}, which sverify has no function of"
+    names = {k[0] if isinstance(k, tuple) else k for k in plugin.refuses}
+    if unknown := sorted(names - known):
+        return f"lists refuses {', '.join(map(repr, unknown))}, which sverify has no function of"
     for key in plugin.refuses:
         if isinstance(key, tuple) and (len(key) != 2 or key[1] not in get_args(FrameKind)):
             kinds = ", ".join(map(repr, get_args(FrameKind)))
             return f"lists refuses {key!r}, whose frame is none of {kinds}"
         if isinstance(key, tuple) and key[0] in FRAMELESS:
             return f"lists refuses {key!r}, but {key[0]} reads no frame"
-    if unknown := [g for g in plugin.guards if not any(m.startswith(g) for m in GUARDS)]:
-        return (
-            f"lists the guards {', '.join(map(repr, unknown))}, which start no message of a "
-            f"guard sverify writes ({', '.join(map(repr, GUARDS))})"
-        )
     if plugin.sql is not None and plugin.sql.read != plugin.engine:
         # A dialect of another name is an alias, as Fabric reads `tsql`.
         try:
@@ -878,13 +883,6 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
             return (
                 f"reads the SQL dialect {plugin.sql.read!r}, neither its engine's name "
                 "nor a dialect SQLGlot knows"
-            )
-    options = {o["id"] for o in _lean_tables.export("options")["options"]}
-    for s in plugin.profile.settings if plugin.profile is not None else ():
-        if unknown := sorted(set(s.options) - options):
-            return (
-                f"has the setting {s.name!r}, whose options {', '.join(map(repr, unknown))} "
-                "the checker has no option of"
             )
     return None
 

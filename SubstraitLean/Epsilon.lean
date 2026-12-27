@@ -2533,9 +2533,11 @@ def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read
   let others : List Rel := [t, .distinct t, .window t [0] [] [.rowNumber],
     .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }]]
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := fun _ => false }
   let named (k : Json) (r : Rel) : List String :=
-    (sortKeyReads ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])], false⟩
-      (fun _ => ⟨1, []⟩) r).map (·.2.1)
+    (sortKeyReads (schemas k) (fun _ => ⟨1, []⟩) r).map (·.2.1)
   kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
     (others.flatMap below).all (named k · == [])
 
@@ -2596,9 +2598,10 @@ def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
     .semi t t false e, .aggregate t [e] [], .aggregate t [] [count e],
     .aggregate t [] [{ count zero with filter := some e }], .window t [] [] [.agg (count e) [] .all]]
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
-  let named (k : Json) (r : Rel) : List Read :=
-    kindReads ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])], false⟩
-      (fun _ => ⟨1, []⟩) r
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := fun _ => false }
+  let named (k : Json) (r : Rel) : List Read := kindReads (schemas k) (fun _ => ⟨1, []⟩) r
   let orders : List Expr := [BinFn.lt, .greatest, .least].flatMap fun f =>
     [.bin f c c, .un .isNull (.bin f c c), .hof .anyMatch (.lit (.list [])) (.bin f (.field 1) (.field 1))]
   let others : List Expr := [.bin .eq c c, .bin .lt c zero, .bin .greatest c (.lit .null), c]
@@ -2690,8 +2693,8 @@ private def measurePlans : List (Bool × Rel) :=
   let doubles := [double, list double, list (list double), struct [ty "i64", double]]
   let others := [ty "i64", ty "string", list (ty "i64"), struct [ty "i64", ty "string"]]
   let keyed (t : Json) (r : Rel) : Bool :=
-    doubleKeys ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])], false⟩
-      (fun _ => ⟨1, []⟩) r
+    doubleKeys { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])],
+                 declaresProjects := fun _ => false } (fun _ => ⟨1, []⟩) r
   let plans : List (Bool × Rel) := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
   let below (p : Bool × Rel) : Bool × Rel := (p.1, .filter p.2 (.lit (.bool true)))
   relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&

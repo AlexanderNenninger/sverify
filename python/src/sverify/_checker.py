@@ -9,27 +9,44 @@ change in any release.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import ctypes
 import functools
+import importlib.util
 import json
 import math
 import os
+import queue
 import subprocess
 import sys
 import threading
 import time
 import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
+from dataclasses import dataclass
 from fractions import Fraction
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from sverify import _lean_tables, _manifests, _plugins, _proof_cache, _proof_env, _stages
+from sverify import (
+    _lean_tables,
+    _manifests,
+    _plugins,
+    _proof_cache,
+    _proof_env,
+    _stages,
+    black_box,
+)
 from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
+from sverify._plugins import Setting
 from sverify._unsupported import (
     COVERAGE_ISSUES,
+    GUARDS,
+    EngineMissingError,
     MemoryLimitError,
+    PluginConflictError,
     SverifyError,
     UnsupportedError,
 )
@@ -351,7 +368,10 @@ class _Checker:
         # What became of `manifests`, and of the files that ended a process.
         self.loaded: dict[str, Answer] = {}
         self.fatal: dict[tuple[_Build, Handed], Answer] = {}
-        self.busy = threading.Event()
+        self.running = False  # a request
+        # Wakes the watchdog. Not an `Event`: a Ctrl-C can leave its lock held
+        # (`_threads`), and the clean-up would wait for it (#6184).
+        self.wake: queue.SimpleQueue[None] = queue.SimpleQueue()
         # Held over a memory sample and its kill, and to end a request: a
         # sample then never outlives the request it was taken in.
         self.sample = threading.Lock()
@@ -438,11 +458,13 @@ class _Checker:
         data = stdin.encode()
         cap = self.cap = memory_cap_mb()
         if cap > 0 and _RSS is not None and self.watchdog is None:
-            self.watchdog = threading.Thread(target=self._watch, daemon=True)
-            self.watchdog.start()
+            watchdog = threading.Thread(target=self._watch, daemon=True)
+            watchdog.start()
+            self.watchdog = watchdog
         self.over = None
         try:
-            self.busy.set()
+            self.running = True
+            self.wake.put(None)
             try:
                 self.proc.stdin.write(f"{flag} {len(data)}\n".encode() + data)
                 self.proc.stdin.flush()
@@ -474,22 +496,23 @@ class _Checker:
     def _done(self) -> None:
         """The request is over: the watchdog acts on it no more."""
         with self.sample:
-            self.busy.clear()
+            self.running = False
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
         assert _RSS is not None
         while True:
-            self.busy.wait()
-            time.sleep(0.1)
-            with self.sample:
-                proc, cap = self.proc, self.cap << 20
-                if not self.busy.is_set() or proc is None or cap <= 0:
-                    continue
-                rss = _RSS(proc.pid)
-                if rss is not None and rss > cap:
-                    self.over = rss
-                    proc.kill()
+            self.wake.get()
+            while self.running:
+                time.sleep(0.1)
+                with self.sample:
+                    proc, cap = self.proc, self.cap << 20
+                    if not self.running or proc is None or cap <= 0:
+                        continue
+                    rss = _RSS(proc.pid)
+                    if rss is not None and rss > cap:
+                        self.over = rss
+                        proc.kill()
 
     def close(self) -> None:
         if self.proc is not None:
@@ -499,7 +522,8 @@ class _Checker:
             # (ResourceWarning: unclosed file).
             for pipe in (self.proc.stdin, self.proc.stdout):
                 if pipe is not None:
-                    pipe.close()
+                    with contextlib.suppress(OSError):  # unsent bytes of a stopped request
+                        pipe.close()
             self.proc = None
 
     def forget(self) -> None:
@@ -599,7 +623,7 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 #: The keys of the checker's `--options` answer that sverify reads. An answer
 #: without one comes from a checker older than this sverify (#3843);
 #: `test_checker_version.py` checks them against what the checker prints.
-OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
+OPTIONS_KEYS = ("choices", "functions", "observations", "options", "profiles")
 
 
 def tables_at() -> Hashable:
@@ -721,6 +745,133 @@ def observations() -> dict[str, list[dict]]:
     `{"group", "option", "row": {"shim", "evidence", ...}}`."""
     found = _options().get("observations")
     return found if isinstance(found, dict) else {}
+
+
+@dataclass(frozen=True)
+class EngineEntry:
+    """What the checker states of an engine beside its choices (`--options`,
+    "functions" and "profiles"). The defaults are an engine's without a profile."""
+
+    functions: frozenset[str] = frozenset()
+    """The functions it runs that not every engine runs, by plan name: one of
+    `_support.EXTRAS` runs only on the engines that list it."""
+    window_functions: frozenset[str] = frozenset()
+    """The same over a window (`_support.WINDOW_EXTRAS`)."""
+    guards: tuple[str, ...] = ()
+    """The guards that raise (`sverify_raise`) it runs, by the start of their
+    message, beside the ones it runs as functions."""
+    settings: tuple[Setting, ...] = ()
+    """The settings its facts hold under, checked before a routed run."""
+    context_fact: str = ""
+    """The engine fact that gives `CURRENT_TIMESTAMP` and `CURRENT_DATE` one
+    value per statement (ruling 386, K4): its plans read them from the context
+    source (D80, `sverify._context`). Empty: they are refused."""
+    context_refused: str = ""
+    """The engine fact that says its Ibis backend gives each `ibis.now()` and
+    `ibis.today()` a value of its own (#3239)."""
+
+
+def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
+    """What the checker in use states of `plugin`'s engine; of an engine without
+    a profile, nothing. Where that checker doesn't know the engine, the snapshot
+    its package was released with answers (`_released_entry`). The entry says what
+    the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
+    and a refresh need the checker itself (`need_profile`); a direct
+    `sverify.engines.run`, which claims nothing about the plan, does not ask.
+
+    Raises:
+        EngineMissingError: The record has a profile that the checker in use
+            doesn't know, and no snapshot.
+        PluginConflictError: The checker states a function or a guard that
+            sverify does not know.
+    """
+    if _knows(plugin.engine):
+        return _entry(plugin.engine, tables_at())
+    if plugin.profile is None:
+        return EngineEntry()
+    if (released := _released_entry(plugin.engine)) is not None:
+        return released
+    raise _no_profile(plugin.engine)
+
+
+def need_profile(engine: str) -> None:
+    """Raise `EngineMissingError` where `engine` has a profile that the checker
+    in use doesn't know: before a report's route or run, and before a refresh."""
+    plugin = _plugins.find(engine)
+    if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
+        raise _no_profile(plugin.engine)
+
+
+def _knows(engine: str) -> bool:
+    found = _options()
+    return engine in found["functions"] or engine in found["profiles"]
+
+
+def _no_profile(engine: str) -> EngineMissingError:
+    return EngineMissingError(
+        f"the checker in use has no profile of the engine {engine!r}, so nothing states "
+        "which functions it runs and which settings it needs; install its package with its "
+        "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
+    )
+
+
+@functools.cache
+def _released_entry(engine: str) -> EngineEntry | None:
+    """The entry of an engine whose package is released with sverify, at its
+    version, and has a checker of its own: what that checker prints, from the
+    package's `_lean_table.json`. As `_lean_tables` for the engines sverify's own
+    checker knows, it is what there is without the checker (a checkout that hasn't
+    built it). Only a package that sverify's extras name is asked: no part of the
+    plugin API. `python -m sverify_dev.lean_tables` writes the file, and CI's
+    `test (snowflake)` compares it with the checker."""
+    module = _plugins._engine_extras().get(engine)  # noqa: SLF001
+    if module is None or importlib.util.find_spec(module) is None:
+        return None
+    file = resources.files(module).joinpath("_lean_table.json")
+    if not file.is_file():
+        return None
+    found = json.loads(file.read_text("utf-8"))
+    return _read_entry(engine, found["functions"], found["profile"])
+
+
+@functools.lru_cache(maxsize=32)
+def _entry(engine: str, at: Hashable) -> EngineEntry:
+    found = _checked_options(at)
+    return _read_entry(
+        engine, found["functions"].get(engine) or {}, found["profiles"].get(engine) or {}
+    )
+
+
+def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
+    context = profile.get("context") or {}
+    extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
+    guards = tuple(functions.get("guards", ()))
+    known = black_box.standard_names() | black_box.NAMES
+    unknown = [f"the function {n!r}" for n in sorted((extra | window) - known)]
+    unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
+    if unknown:
+        raise PluginConflictError(
+            f"the profile of the engine {engine!r} lists {', '.join(unknown)}, which sverify "
+            "does not know; state each by the name this sverify has for it"
+        )
+    settings = tuple(
+        Setting(
+            s["name"],
+            tuple(s["expected"]),
+            s["action"],
+            affects=s["affects"],
+            options=tuple(s["options"]),
+        )
+        for s in profile.get("settings") or ()
+    )
+    return EngineEntry(
+        extra,
+        window,
+        guards,
+        settings,
+        context.get("perStatement", ""),
+        context.get("refused", ""),
+    )
 
 
 #: The function group of each function whose `agg_nulls` row a writer reads.

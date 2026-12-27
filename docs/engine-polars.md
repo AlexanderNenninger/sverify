@@ -84,12 +84,13 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses an engine affinity that forces another engine (`pl.Config.set_engine_affinity("in-memory")`, which writes `POLARS_ENGINE_AFFINITY`), since the algorithms of float aggregates depend on it ([`SETTINGS`](../engines/polars/src/sverify_polars/__init__.py)).
+Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses an engine affinity that forces another engine (`pl.Config.set_engine_affinity("in-memory")`, which writes `POLARS_ENGINE_AFFINITY`), since the algorithms of float aggregates depend on it ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)).
 
 ## Limits
 
 - Polars refuses `md5`, `sha256`, `levenshtein`, `like` and `ilike`, which have no expression there ([string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json)). A plan that uses one is refused on Polars.
 - It refuses a double `%` that states `FLOOR` and the list orderings of aggregates and lists whose NULL placement differs ([realizability table](realizability.md#polars-220)).
+- A stored node on Polars can't raise a double to an exponent that isn't a constant, as in `x ** y` with a column `y`, nor set rows aside by such a condition. Polars gives a row computed alone other last digits than it has among many rows ([elem-rounding](../engines/polars/facts/polars-elem-rounding.json)), so a refresh of a few rows couldn't take the stored ones back. `x ** 3.0` is maintained, and a query that isn't stored runs either way.
 - A plan more than about 400 relations deep raises `RecursionError` in the translator ([Engines and installs](engines.md)).
 - The soundness theorem covers plans without guards.
 - The translator and the code that runs it are tested and trusted.

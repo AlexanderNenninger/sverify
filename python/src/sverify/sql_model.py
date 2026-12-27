@@ -108,8 +108,8 @@ def sql(
             the one table the keyword inputs of `pipe` leave over, as a
             source's `name` is the table it is. Default None.
         dialect: The query's SQL dialect, one an installed engine's
-            plugin reads: `"duckdb"` (the default), or `"spark"` with
-            sverify-spark.
+            plugin reads: `"duckdb"` (the default), `"spark"` with
+            sverify-spark, or `"snowflake"` with sverify-snowflake.
         semantics: `"portable"` (the default), or the dialect's engine's own
             (`"duckdb"` for `dialect="duckdb"`, `"spark"` for `"spark"`).
         tables: For the body of a transform: the Ibis tables the query

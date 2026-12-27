@@ -48,8 +48,9 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
 expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
 which unproves the whole report, a comparison of lists included (#5628, ruling 575). 22: a loaded
-engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). -/
-def protocol : Nat := 22
+engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
+division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543). -/
+def protocol : Nat := 23
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

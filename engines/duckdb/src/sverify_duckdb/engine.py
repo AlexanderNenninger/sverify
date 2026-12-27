@@ -11,18 +11,19 @@ used.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import string
 import uuid
+import weakref
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
-from sverify import _plan_read
 from sverify.engines import Finite, Native
-from sverify.engines.plan import widen_tables
+from sverify.engines.plan import objects, widen_tables
 from sverify.errors import UnsupportedError
 from sverify.sql.core import to_sql
 from sverify_duckdb import database
@@ -253,7 +254,7 @@ def _check_names(plan: str | dict, tables: Mapping[str, pa.Table | Native]) -> N
 
     if any("." in name for name in tables):
         parsed = json.loads(plan) if isinstance(plan, str) else plan
-        for o in _plan_read.objects(parsed):
+        for o in objects(parsed):
             names = o.get("namedTable", {}).get("names", ())
             if len(names) > 1 and ".".join(names) in tables:
                 raise UnsupportedError(
@@ -322,6 +323,9 @@ class IbisTables:
         self._tables: dict[str, pa.Table | Native] = {}
         self._calendar: dict[str, Sequence[tuple[str, str]]] = {}
         self._views: dict[str, Callable[[], None]] = {}
+        # A connection that goes away without a `drop` still drops its views, which
+        # release their secrets (#6238). The finalizer holds the dict, not `self`.
+        weakref.finalize(self, _drop_views, self._views)
 
     @property
     def backend(self) -> Any:
@@ -374,6 +378,14 @@ class IbisTables:
                 _check_calendar(db, name, self._calendar.get(name, ()))
         else:
             db.register(name, table)
+
+
+def _drop_views(views: dict[str, Callable[[], None]]) -> None:
+    """Drop each view of a connection that is gone, as far as the database lets it."""
+    for drop in list(views.values()):
+        with contextlib.suppress(Exception):
+            drop()
+    views.clear()
 
 
 def ibis_tables() -> IbisTables | None:

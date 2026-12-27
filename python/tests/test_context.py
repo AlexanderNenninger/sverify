@@ -5,6 +5,7 @@ it recomputes every refresh."""
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _context, report_json
+from sverify import _checker, _context, _engines, _plugins, report_json
 from sverify.incremental import IncrementalView, NotIncrementalError, Pipeline
 from sverify.io import Changes
 from sverify.plan_json import Unsupported
@@ -286,19 +287,9 @@ def test_a_leading_comment_does_not_hide_the_with() -> None:
 
 
 def test_to_sql_refuses_a_dialect_without_the_one_value_fact(
-    monkeypatch: pytest.MonkeyPatch,
+    state_engine: Callable[..., None],
 ) -> None:
-    import dataclasses
-
-    from sverify import _plugins
-
-    found = _plugins.plugins()
-    ours = found["duckdb"].profile
-    assert ours is not None
-    without = dataclasses.replace(
-        found["duckdb"], profile=dataclasses.replace(ours, context_fact="")
-    )
-    monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "duckdb": without})
+    state_engine("duckdb")
     with pytest.raises(ValueError, match="no engine fact that gives them one value per statement"):
         _bind("select 1")
 
@@ -348,8 +339,8 @@ def test_each_plugins_never_null_row_matches_its_fact() -> None:
         native = plugin.dialect().context_native if plugin.dialect else {}
         if not native:
             continue
-        assert plugin.profile is not None and plugin.profile.context_fact, name
-        fact_id = plugin.profile.context_fact
+        fact_id = _checker.engine_entry(plugin).context_fact
+        assert fact_id, name
         fact = json.loads(
             next((ROOT / "engines" / name / "facts").glob(f"{fact_id}.json")).read_text()
         )
@@ -560,34 +551,71 @@ def _surfaces() -> dict[str, tuple[Any, Any]]:
     if find_spec("sverify_spark") is not None:
         spark_sql = import_module("sverify_spark.sql")
         found["spark"] = (spark_sql.spark_sql(), spark_sql)
+    if find_spec("sverify_snowflake") is not None:
+        snowflake_sql = import_module("sverify_snowflake.sql")
+        found["snowflake"] = (snowflake_sql.snowflake_sql(), snowflake_sql)
     return found
+
+
+@pytest.mark.parametrize("order", [("lake", "abc", "spark"), ("spark", "abc", "lake")])
+def test_another_engine_on_sparks_module_decides_nothing_about_spark(order, monkeypatch):
+    """Ruling 583: `ibis.now()` on a PySpark table is Spark's to answer, in any
+    order the engines are registered in, though each of the others runs on `pyspark`
+    too and has a profile whose checker is missing."""
+    spark = _plugins.need("spark")
+    assert spark is not None and spark.profile is not None
+    records = {
+        e: spark
+        if e == "spark"
+        else _plugins.EnginePlugin(engine=e, profile=spark.profile, runner=spark.runner)
+        for e in order
+    }
+    monkeypatch.setattr(_engines, "plugins", lambda: records)
+    assert _engines._derived()["BACKENDS"]["pyspark"] == "spark"
+    del records["spark"]
+    assert _engines._derived()["BACKENDS"]["pyspark"] == "abc"
+
+    records["spark"] = spark
+    asked = []
+    monkeypatch.setattr(_engines, "BACKENDS", _engines._derived()["BACKENDS"], raising=False)
+    monkeypatch.setattr(_context, "_backend", lambda expr: "pyspark")
+    monkeypatch.setattr(
+        _checker,
+        "engine_entry",
+        lambda p: asked.append(p.engine) or _checker.EngineEntry(context_fact="spark-now"),
+    )
+    assert set(_context._clock(ibis.table({"a": "int64"}, name="t"), [], "portable")) == {
+        "now",
+        "today",
+    }
+    assert asked == ["spark"]
 
 
 @needs_repo
 def test_each_context_fact_is_its_surface_s() -> None:
-    """K4: an engine reads the context with a fact, named once on its plugin
-    (`Profile.context_fact`). Its SQL surface reads the context exactly
-    where the plugin names one, and cites that fact."""
+    """K4: an engine reads the context with a fact, named once in its
+    profile (`_checker.EngineEntry.context_fact`). Its SQL surface reads the context
+    exactly where the profile names one, and cites that fact."""
     import inspect
 
-    from sverify import _engines, _plugins
+    from sverify import _plugins
 
     surfaces = _surfaces()
-    # An engine that reads no SQL (Snowflake, #3262) has no surface to check.
-    reads_sql = {e for e in _engines.CONTEXT if _plugins.plugins()[e].sql is not None}
-    assert set(surfaces) >= reads_sql
+    reads_sql = {e: p for e, p in _plugins.plugins().items() if p.sql is not None}
+    entries = {e: _checker.engine_entry(p) for e, p in reads_sql.items()}
+    assert set(surfaces) >= {e for e, entry in entries.items() if entry.context_fact}
     for engine, (surface, module) in surfaces.items():
-        profile = _plugins.plugins()[engine].profile
-        fact = profile.context_fact if profile else ""
+        fact = entries[engine].context_fact
+        if engine == "snowflake":
+            # Its front-end refuses the current time and date for now (#3262).
+            assert surface.context is None
+            continue
         assert (surface.context is not None) == bool(fact), engine
         if fact:
             assert (ROOT / "engines" / engine / "facts" / f"{fact}.json").is_file(), fact
             assert fact in inspect.getsource(module), (engine, fact)
-        refused = profile.context_refused if profile else ""
-        assert not (fact and refused), engine
-        if refused:
-            assert (ROOT / "engines" / engine / "facts" / f"{refused}.json").is_file(), refused
-    assert set(_engines.CONTEXT_REFUSED) >= {"polars"}
+    refused = _checker.engine_entry(_plugins.plugins()["polars"]).context_refused
+    assert (ROOT / "engines" / "polars" / "facts" / f"{refused}.json").is_file(), refused
 
 
 CALLS = [pytest.param(ibis.now, "now", id="now"), pytest.param(ibis.today, "today", id="today")]

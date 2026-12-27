@@ -75,8 +75,9 @@ TOOLKIT_USE = {
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
-    # Three since #5004: `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38`,
-    # which `sverify.profiles` held.
+    # `DECIMAL_MOD_38` since #5004, which `sverify.profiles` held. `objects` since
+    # #6045: DuckDB and Polars both walk a plan's JSON (amendment J). `settings_of`
+    # since #5011: the settings the checker states.
     "sverify.engines.plan": 13,
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
@@ -107,7 +108,6 @@ PRIVATE = {
         "interval_micros",
         "literal",
         "nested_names",
-        "objects",
         "regex_groups",
         "rel_at",
         "type_kind",
@@ -117,7 +117,7 @@ PRIVATE = {
     },  # fmt: skip
     "sverify._support": {"CORR_SPREAD_MAX", "CORR_SPREAD_MIN", "check"},
     "sverify._unsupported": {"unstated_sort"},
-    "sverify.black_box": {"BlackBox", "NAMES"},
+    "sverify.black_box": {"BlackBox"},
     "sverify.plan_json": {"decimal_dtype"},
     "sverify.routes": {"_options_json"},
     # The core doesn't use `asks`, `rendered` and `round_digits` itself. They stay because they

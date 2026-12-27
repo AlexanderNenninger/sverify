@@ -169,6 +169,16 @@ def _check_case(tree: Any) -> Any:
     return tree
 
 
+def _fold_aliases(tree: Any) -> Any:
+    """Write each unquoted alias in upper case, the name Snowflake gives the column: the
+    lift names an output column as its alias is written."""
+    for node in tree.find_all(sge.Alias, sge.TableAlias):
+        for i in [node.args.get("alias")] if isinstance(node, sge.Alias) else node.columns:
+            if isinstance(i, sge.Identifier):
+                i.set("this", _name(i))
+    return tree
+
+
 def _check_ctes(tree: Any) -> Any:
     """Refuse a CTE inside a query whose WITH, or one around it, defines the same name:
     Snowflake reads the outer one there, where the standard and SQLGlot read the inner
@@ -898,8 +908,14 @@ def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     e = SHARED[sge.Column](lf, node, sub, scope)
     if reads(e.type) or _carried(node):
         return e
+    # The shared lift gives the columns of a correlated subquery's condition names of its own.
+    what = (
+        "a column in the condition of a correlated subquery"
+        if node.table in ("__inner", "__outer")
+        else f"the column {node.name} of {node.table}"
+    )
     raise _refuse(
-        f"the column {node.name} of {node.table} is of a type that is not read in Snowflake "
+        f"{what} is of a type that is not read in Snowflake "
         "SQL yet, or a NUMBER listed without its precision and scale",
         "leave the column out, or write a NUMBER in full, in a dbt project's YAML for "
         "example as `data_type: number(12,2)`",
@@ -943,6 +959,7 @@ def snowflake_sql() -> Surface:
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
+            _fold_aliases,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,

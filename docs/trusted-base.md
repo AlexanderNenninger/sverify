@@ -192,6 +192,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Polars | `UnFn.reverse` | `reverse_chars` | [polars-reverse](../engines/polars/facts/polars-reverse.json) | the same |
 | Polars | `UnFn.ascii` | `first_code_point` | [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json) | the same |
 | Polars | `BinFn.strRepeat` | `string` | [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json) | the same |
+| Polars | `UnFn.listElement` | `list_element` | [polars-list-index](../engines/polars/facts/polars-list-index.json) | the same |
 | Polars | `UnFn.bucket` | `date_bin` | [polars-date-parts](../engines/polars/facts/polars-date-parts.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.ftod` | `double_to_decimal` | [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json) | `engines/polars/tests/test_polars_decimal.py` |
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
@@ -316,7 +317,7 @@ place, and what retires it.
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
 | Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the portable profile's raises, except a raise inside a window, and one on a join pair that the key index skips | |
 | Polars's divided `AVG` | `decimal_div`, `decimal_div_half_away` | `engines/polars/src/sverify_polars/expr.py`, `shims.py` | A decimal `AVG` runs as the quotient `DecimalAvg.divideFirst` writes. The theorem (`Rel.polars_sound_divided`) is about the plan Lean rewrites, and Python computes the same quotient on its own, compared by tests (`engines/polars/tests/test_polars_decimal.py`) | The plan that runs comes from the checker, rewritten ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)) |
-| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `Profile.settings`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner, dialect and settings, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites are about its `Engine`, which its build checks (`Cited`, `EngineEntry.checkClaims`). That the functions `marks` speaks of are those the package's writer writes is taken as written | |
+| plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner and dialect, and the functions and settings its checker states, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites are about its `Engine`, which its build checks (`Cited`, `EngineEntry.checkClaims`). That the functions `marks` speaks of are those the package's writer writes is taken as written | |
 | engines | DuckDB 2.0, Polars 2.2, Spark 4.3 | | That the engine returns a result its table allows for the plan it is given (`Engine.Runs`, [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)) | Each engine's facts and replays test it |
 | Python glue | `NATIVE_VERDICT`, `EngineProfile.ownVerdict` | `python/src/sverify/plan_json.py`, `engines/Sverify/Engines/Tables.lean` | For an engine that states `ownVerdict` (DuckDB alone), a verdict under its own semantics stands for its own run. Beyond the lift's rows, that trusts that the engine reads the SQL text as sverify's parser does, and that the engine package's runner runs that text unchanged on the native route | |
 | frontends | The Ibis producer, the SQLGlot lift, the request builder | `python/src/sverify/ibis_substrait/`, `python/src/sverify/sql_lift/`, `python/src/sverify/contracts.py` | That the plan is the one the user meant | |
@@ -494,6 +495,15 @@ Sverify's words claim no more than these theorems give
   (`engines/spark/tests/test_sql_lift_spark.py`). The replay of Spark's
   golden files ([#2615](https://github.com/AlexanderNenninger/sverify/issues/2615))
   is their outside evidence, as the DuckDB replay is DuckDB's.
+- Snowflake's SQL (`sverify_snowflake.sql`,
+  [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)) is read by the
+  same rules, with SQLGlot's `snowflake` dialect. It is tested Python too. Each construct
+  the lift reads has an entry that states what Snowflake computes (`RULES`), and the
+  report names the versions and parameters the reading assumes. The tests compute the
+  rows with Lean's evaluator (`engines/snowflake/tests/test_sql_lift_snowflake.py`).
+  This repository's tests never run the text on Snowflake. A run on a session checks
+  the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
+  whether a column has a collation.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
@@ -540,8 +550,9 @@ Sverify's words claim no more than these theorems give
     around the call; `--write-engine` and `--write-sorts` read it. The plans the checker
     returns (the precondition, margin and assumed checks, a rewritten plan) are in it, so an
     engine runs them as they are. Every other command reads a front end's plan. `--shard`
-    does too, and returns the plans the shards run in the written form. A division is read
-    alike in both (`python/tests/test_widened_arithmetic.py`);
+    does too, and returns the plans the shards run in the written form. A division is as
+    wide as its arguments in both, so the written form casts the dividend of a 64-bit
+    division to `i64` where both operands are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser

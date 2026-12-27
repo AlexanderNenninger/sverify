@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
+from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import (
     MERGE_A,
     MERGE_B,
@@ -32,6 +33,7 @@ from sverify.engines.parts import (
     part_files,
     probed_footer_type,
 )
+from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -286,6 +288,30 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     def limits(cls, budget: str) -> str | None:
         # Polars has no memory cap sverify can set (#783).
         return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
+
+    @classmethod
+    def refuse_plan(cls, plan: dict) -> None:
+        # polars-elem-rounding: a power by a column has other last digits where
+        # one row is computed alone than where many are.
+        fns = function_names(plan, Unsupported)
+        for node in objects(plan.get("relations", [])):
+            call = node.get("scalarFunction")
+            if not isinstance(call, dict):
+                continue
+            name, _, sig = fns.get(call.get("functionReference", 0), "").partition(":")
+            out = call.get("outputType") or {}
+            if name != "power" or (sig and not sig.startswith("fp")) or "i64" in out:
+                continue
+            exponent = objects(call.get("arguments", [])[1:])
+            if any("selection" in x or "subquery" in x for x in exponent):
+                raise Unsupported(
+                    "power(x, y) of doubles, where the exponent y isn't a constant: Polars "
+                    "gives one row other last digits than many rows (polars-elem-rounding), so a "
+                    "refresh of a few rows can't take the stored ones back. Write the exponent as "
+                    "a constant in the call, as in x ** 3.0, or refresh the node on DuckDB or "
+                    "Spark (#6045)",
+                    construct="function power",
+                )
 
     def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a

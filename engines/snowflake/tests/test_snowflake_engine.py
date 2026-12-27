@@ -22,7 +22,6 @@ import pytest
 def test_the_package_registers_snowflake() -> None:
     import sverify_snowflake
     from sverify.engines import plugins
-    from sverify.engines.plan import RANGE_GUARD
     from sverify_snowflake.dialect import SNOWFLAKE
 
     plugin = plugins()["snowflake"]
@@ -30,7 +29,6 @@ def test_the_package_registers_snowflake() -> None:
     assert plugin.profile is not None and plugin.runner is sverify_snowflake.RUNNER
     assert plugin.store is None  # it keeps no pipeline state
     assert plugin.dialect is not None and plugin.dialect() is SNOWFLAKE
-    assert plugin.guards == (RANGE_GUARD,)
     assert plugin.runner.fired_check is not None
 
 
@@ -68,6 +66,28 @@ def test_column_types(t: pa.DataType, name: str) -> None:
     from sverify_snowflake.engine import sql_type
 
     assert sql_type(t) == name
+
+
+class _Statements:
+    """A cursor that keeps the statements it is given."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def execute(self, sql: str) -> None:
+        self.statements.append(sql)
+
+
+def test_a_binary_column_is_not_loaded() -> None:
+    from sverify_snowflake.engine import load
+
+    cur = _Statements()
+    table = pa.table({"id": [1], "v": pa.array([b"p"], pa.binary())})
+    with pytest.raises(TypeError, match="the column v of t holds binary values"):
+        load(cur, "t", table)
+    assert cur.statements == []
+    load(cur, "t", table.set_column(1, "v", pa.array(["{}"])))
+    assert "NUMBER(38,0)" in cur.statements[0] and "VARCHAR" in cur.statements[0]
 
 
 # The value pools of python/tests/test_backends.py, so the data meets the same edges.
