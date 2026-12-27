@@ -621,7 +621,7 @@ def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forg
     log += [*((True, r) for r in new), *((False, r) for r in deleted)]
     stop_between(monkeypatch, lake.job())
     if forgets:
-        purged |= {*first, *new}
+        purged |= {*first, *new} - {*deleted}  # a source can't delete a row it forgot
     for _again in range(2):
         lake.job().refresh()
         assert (lake.out(), lake.aside()) == (out, aside)
