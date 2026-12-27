@@ -596,6 +596,11 @@ or another value. -/
 def AVal.cardAbs (a : AVal) : AVal :=
   { null := a.nonList, int := some (a.card.meet (.ge 0)), nk := some .int }
 
+/-- `list_position` in a list in `a`: from 1 to the list's length, or `NULL` where nothing is
+found (#5484). -/
+def AVal.positionAbs (a : AVal) : AVal :=
+  { null := true, int := if a.list then some ⟨some 1, a.card.hi⟩ else none, nk := some .int }
+
 /-- `flatten` of a list of lists in `a`: a list of the inner lists' elements. -/
 def AVal.flattenAbs (a : AVal) : AVal := { null := a.nonList, list := a.list,
                                            elems := a.elemsOf.elems }
@@ -986,7 +991,8 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
         ff := intNe a b || (a.tt && b.ff) || (a.ff && b.tt) || strMayNe a b || same }
   -- A list, which the abstraction does not look into, or `NULL`.
   | .pair, _, _ => AVal.top
-  -- Of lists, which the abstraction does not look into (#812).
+  | .listFn .position, a, _ => a.positionAbs
+  -- The other list functions: the abstraction does not look into them (#812).
   | .listFn _, _, _ => AVal.top
   | .lt, a, b =>
       -- Two strings, lists or structs may compare either way; FALSE < TRUE.
@@ -997,6 +1003,12 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
       | some x, some y =>
         { null := a.nonInt || b.nonInt || !sameNk a b, tt := canLt x y || t, ff := canGe x y || f }
       | _, _ => { null := true, tt := t, ff := f }
+
+-- A position in a list of at most 9 elements is in [1, 9], and in a list of any length at least 1.
+#guard letI := Boxes.Ambient.none
+  let position (hi : Option Int) :=
+    (BinFn.abs (.listFn .position) { list := true, card := ⟨some 0, hi⟩ } AVal.top).int
+  position (some 9) == some ⟨some 1, some 9⟩ && position none == some ⟨some 1, none⟩
 
 omit [Boxes.Ambient] in
 theorem strMayEq_of {a b : AVal} {s : String}
