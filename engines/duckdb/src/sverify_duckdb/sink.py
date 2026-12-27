@@ -120,20 +120,48 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
 
 def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | None = None) -> int:
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
-    file `path`, in `schema`'s types. Returns the number of rows."""
+    file `path`, in `schema`'s types. Returns the number of rows.
+
+    With `field_ids`, a NOT NULL column of `schema` that holds no NULL is `required` in
+    the file, as Iceberg asks. DuckDB makes it so only where its statistics rule a NULL
+    out, and a table that held one keeps the statistics (#6414): such a file is written
+    a second time, with a filter that rules it out. A file with a NULL stays as it is,
+    for the caller to refuse."""
+    types = duckdb_types(schema)
+    cast = ", ".join(
+        f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
+    )
+    query, options = f"SELECT {cast} FROM ({sql})", "FORMAT parquet"
+    if field_ids is not None:
+        ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
+        options += f", FIELD_IDS {{{ids}}}"
     with _cursor() as db:
-        types = duckdb_types(schema)
-        cast = ", ".join(
-            f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
-        )
-        options = "FORMAT parquet"
-        if field_ids is not None:
-            ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
-            options += f", FIELD_IDS {{{ids}}}"
-        row = db.execute(
-            f"COPY (SELECT {cast} FROM ({sql})) TO {lit(path)} ({options})"
-        ).fetchall()[0]
-    return int(row[0]) if row else 0
+
+        def write(where: str = "") -> int:
+            done = db.execute(f"COPY ({query}{where}) TO {lit(path)} ({options})").fetchall()
+            return int(done[0][0]) if done else 0
+
+        rows = write()
+        if field_ids is not None and (loose := _optional(path, schema)):
+            again = write(" WHERE " + " AND ".join(f"{_q(c)} IS NOT NULL" for c in loose))
+            assert again == rows, f"{path}: {rows} rows, then {again}"
+    return rows
+
+
+def _optional(path: str, schema: pa.Schema) -> list[str]:
+    """The NOT NULL columns of `schema` that are optional in the Parquet file `path`;
+    none where its footer doesn't say that they hold no NULL."""
+    import pyarrow.parquet as pq
+
+    meta = pq.read_metadata(path)
+    held = {f.name: i for i, f in enumerate(meta.schema.to_arrow_schema()) if f.nullable}
+    loose = {f.name: held[f.name] for f in schema if not f.nullable and f.name in held}
+    for g in range(meta.num_row_groups):
+        for i in loose.values():
+            stats = meta.row_group(g).column(i).statistics
+            if stats is None or not stats.has_null_count or stats.null_count:
+                return []
+    return list(loose)
 
 
 def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | None = None) -> int:
