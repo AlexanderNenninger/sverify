@@ -42,6 +42,7 @@ from _events import (
     SAVED,
     SETTINGS,
     Change,
+    Fault,
     Known,
     Maintain,
     Meddle,
@@ -193,7 +194,8 @@ def orders(issues: dict[int, Known]):
 @pytest.mark.in_ci
 @orders(FIXED)
 def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
-    play_in(FIXED[issue].setting, script)
+    for _i in range(FIXED[issue].tries):
+        play_in(FIXED[issue].setting, script)
 
 
 @pytest.mark.in_ci
@@ -201,7 +203,8 @@ def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
 def test_the_events_of_an_open_issue_still_fail(issue, script):
     """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
     with pytest.raises(Exception) as failed:  # noqa: B017, PT011
-        play_in(OPEN[issue].setting, script)
+        for _i in range(OPEN[issue].tries):
+            play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
 
 
@@ -213,6 +216,15 @@ def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuume
     world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
     assert (("vacuum", "SinkKept") in world.ends) == final
     assert world.has_final() == final
+
+
+@pytest.mark.in_ci
+def test_a_job_that_a_fault_stopped_while_it_resumed_goes_on_at_the_next_refresh():
+    """Over final buckets the stop is a `SinkKept`, for that refresh only."""
+    fault = Fault("state.put", "after")
+    play_in(
+        "delta", [Change("arrive", 5), Refresh(), Restart(), Refresh(node="hourly", fault=fault)]
+    )
 
 
 @pytest.mark.in_ci

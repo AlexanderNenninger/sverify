@@ -709,7 +709,9 @@ def refresh(world: Timeline, event: Refresh) -> bool:
             failed = e
     if world.wrong:
         raise world.wrong[0]
-    crashed = failed is not None and caused_by_crash(failed) is not None
+    # A resume that a fault stops ends as `SinkKept` over final buckets, which quotes it.
+    quoted = isinstance(failed, SinkKept) and "injected fault" in str(failed)
+    crashed = failed is not None and (quoted or caused_by_crash(failed) is not None)
     if failed is not None and not crashed:
         raced = fired is not None and fired.fired and fired.action == "call"
         if not may_stop(world, failed, asked, raced, event.job in world.crashed):
@@ -836,12 +838,14 @@ def maintain(world: Timeline, event: Maintain) -> None:
 @dataclass(frozen=True)
 class Known:
     """The events of an issue, the setting it shows in, whether a random
-    script that failed had them too, and other orders that lead to it."""
+    script that failed had them too, other orders that lead to it, and how
+    often to play them, where they fail only now and then."""
 
     setting: str
     script: tuple[Any, ...]
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
     others: tuple[tuple[Any, ...], ...] = ()
+    tries: int = 1
 
 
 def _two_jobs(script: list[Event]) -> bool:
@@ -906,6 +910,24 @@ OPEN = {
             and "arrives_within" in str(e)
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
+    ),
+    5972: Known(
+        "delta",
+        (
+            Change("arrive", 5),
+            Maintain(1, between="vacuum"),
+            Meddle("totals"),
+            Maintain(between="compact"),
+            Change("arrive", 5),
+        ),
+        # delta-rs refuses a delete that finds no row, where a column can't be NULL.
+        lambda script, e: (
+            isinstance(e, DeltaError)
+            and "rows failed validation" in str(e)
+            and Meddle("totals") in script
+            and _two_jobs(script)
+        ),
+        tries=20,  # two of five fail: the engine adds doubles up in an order of its own
     ),
     6275: Known(
         "own",
