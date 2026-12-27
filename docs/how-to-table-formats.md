@@ -243,6 +243,11 @@ refresh reports "already committed". Otherwise the second reads the sink and
 its sources again and tries once more. It raises `ConcurrentWriteError` if
 that fails too, or if the first runs another plan.
 
+A refresh also tries once more, and then raises the same error, if another job
+brings a stored node to other versions of a source than the refresh reads, and
+another node of the refresh reads that source. No node that reads the stored
+node is written then, so no result mixes two versions (#5927).
+
 Among processes that run one plan, none takes a Delta or Iceberg source back.
 If the sink's rows are from a later version of one than the process has read,
 it writes nothing and reads again. A `StaticSource` has no table id: a job that
