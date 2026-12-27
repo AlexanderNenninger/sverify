@@ -49,10 +49,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
-- Where a vacuum removed the source files that a running job read last, only
-  the table's change feed tells an old row from a late one. If the feed can't,
-  a row before the watermark rejects the batch. Keep the source's old files
-  longer than the longest gap between refreshes.
+- Where a vacuum removed the source files that a running job read last, the
+  table's change feed tells an old row from a late one. If the feed can't, the
+  Delta log may still show that rows were only added, and none before the
+  watermark: the refresh trusts the log's file statistics and goes on.
+  Otherwise a row before the watermark rejects the batch. Keep the source's old
+  files longer than the longest gap between refreshes.
 - A bucket that ends at or before the watermark is final. A Lean theorem
   proves that no admissible batch changes a final bucket, for every measure.
   So the final buckets kept in the sink and the open ones in the state add

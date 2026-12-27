@@ -1,0 +1,13 @@
+{
+  "id": "F637",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "store",
+  "status": "in-force",
+  "summary": "#5812: after a vacuum removed the files a job last read, a refresh judges the change that the source can show. The change feed shows the change itself; else the Delta log bounds it. The job goes on where every commit since is read, none removes a file with `dataChange` true, and every file added with it has statistics with no NULL and a smallest value at or after the watermark. Anything else stops. The record's count of expired rows stays unknown.",
+  "issues": [
+    5812
+  ],
+  "source": "fable-ruling-637-5812-after-a-vacuum-a-job-goes-on-where-the-delta-log-bounds-every-row-added-since.md",
+  "note": "Asked by the store lane. Applies rulings 541 (which commits change no rows), 464 and 573, and amends none. Judging no row where the source can't say was declined: a late row in a final bucket would be dropped in silence. So was judging removed files by their largest value. Iceberg isn't covered."
+}

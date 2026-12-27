@@ -157,6 +157,9 @@ class Timeline:
     """The tables another writer changed since a job last wrote them."""
     unread: set[str] = field(default_factory=set)
     """The tables whose record names a source version that was vacuumed."""
+    rewritten: bool = False
+    """Whether a row was deleted, or a column added: after a vacuum, sverify can't tell
+    whether a row before the watermark is late (ruling 637)."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
     read: dict[int, dict[str, dict[int, bool]]] = field(default_factory=dict)
     """By job and node, the `k` of the rows that the job's query source has read
@@ -219,6 +222,7 @@ class Timeline:
     def _delete(self, gone: list[Sample]) -> None:
         if not gone:
             return
+        self.rewritten = True
         self.rows = [r for r in self.rows if r not in gone]
         where = f"k IN ({', '.join(str(r.k) for r in gone)})"
         if self.source_kind == "delta":
@@ -257,7 +261,7 @@ class Timeline:
         self._delete([r for r in self.rows if r.cpu < 0])
 
     def add_column(self) -> None:
-        self.columns += 1
+        self.columns, self.rewritten = self.columns + 1, True
         self._widen(f"note{self.columns}")
 
     def _widen(self, name: str) -> None:
@@ -624,15 +628,16 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
 
 
 def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
-    """Whether a rule asks for the stop `e`: a row breaks a precondition; another
-    job wrote the table during the refresh; or a table holds a row that can't be
+    """Whether a rule asks for the stop `e`: a row breaks a precondition, or may
+    break it after a vacuum (ruling 637); another job wrote the table during the refresh; or a table holds a row that can't be
     computed again (ruling 573, Q1): its source or its sink keeps rows that are
     gone, and a stored row isn't in the view of the source as it is now. sverify
     also stops, whatever the source still holds, where another writer changed a
     table of final buckets, or a new job can't read the source version that the
     table's record names (F464)."""
     if isinstance(e, PreconditionError):
-        return any(r.cpu < 0 for r in world.rows)
+        unknown = world.rewritten and "may be old rows" in str(e)
+        return unknown or any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
         return raced
     return isinstance(e, SinkKept) and any(
@@ -699,12 +704,6 @@ OPEN = {
         (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
         lambda script, e: isinstance(e, Violation) and Meddle("hourly") in script,
     ),
-    5812: Known(
-        "delta",
-        # Rows that came before the vacuum: the change feed's files are gone too.
-        (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
-        lambda script, e: isinstance(e, PreconditionError) and "may be old rows" in str(e),
-    ),
     # A table created again: its rows are before the old one's watermark.
     5917: Known(
         "delta",
@@ -724,6 +723,14 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    5812: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
+        # Rows that came before the vacuum: the change feed's files are gone too.
+        others=(
+            (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
+        ),
+    ),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
