@@ -161,8 +161,7 @@ def test_a_sum_stored_as_an_integer_is_a_double_again(
 def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
     nodes: Any, tmp_path: Path, engine: str, release: str
 ) -> None:
-    """The second node's plan has no product, so #5678 leaves it. It filters a Delta table, which
-    is computed again once (#5710), and gets the corrected rows."""
+    """The second node's plan has no product, so it resumes, and gets the corrected rows."""
     root, right = tmp_path / "t", 3 * Decimal("0.0555")
     shutil.copytree(DATA / f"tables-{release}", root)
     wrong = stored(root, "fees")
@@ -170,9 +169,7 @@ def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
     started, _ = refresh(nodes, root, "fees", engine)
     assert "sverify changed what this plan computes (#5678)" in started
     assert stored(root, "fees") == [{"i": 0, "fee": right}, {"i": 1, "fee": right}]
-    # A filter over a Delta table may have read it under a CHECK constraint dropped since (#5710).
-    started, _ = refresh(nodes, root, "large", engine)
-    assert "(#5710)" in started, started
+    assert refresh(nodes, root, "large", engine)[0].startswith("resumed")
     assert stored(root, "large") == stored(root, "fees")
     for name in nodes.OF_SALES:
         started, write = refresh(nodes, root, name, engine)
