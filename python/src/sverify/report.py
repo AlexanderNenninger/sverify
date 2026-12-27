@@ -66,6 +66,7 @@ from sverify.engine import (
     read_tables,
     run_guard_free,
     run_plan,
+    runs_guard_free,
     written_plan,
 )
 from sverify.observation import Lenses
@@ -196,7 +197,8 @@ class Meaning:
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
     """The verdict under that profile: PROVED where no option is `open` and
-    every postcondition holds on every result the profile allows;
+    the report is proved, every postcondition and runtime error counted (the
+    profile's proof rests on the portable one);
     PROVED_WITH_CHECKS where that rests on the issues the report assumes
     (`Report.assumed`), which the job checks on the data before it uses the
     result; UNPROVED otherwise (#4949)."""
@@ -242,19 +244,13 @@ class Meaning:
             _portable=j.get("portable"),
         )
 
-    def line(self, portable: bool) -> str:
-        """The verdict in one line, beside the portable route's (`portable`)."""
+    def line(self) -> str:
+        """The verdict in one line."""
         if self._portable is not None:
             return self._own_line()
         if self.verdict == Verdict.UNPROVED:
             return f"under {self.semantics}'s own profile: not proved{self._why}"
-        checks = self._checks
-        if portable:
-            return f"under {self.semantics}'s own profile: proved{checks}"
-        return (
-            f"under {self.semantics}'s own profile: proved{checks}, though not on the portable "
-            "route, which runs rest on"
-        )
+        return f"under {self.semantics}'s own profile: proved{self._checks}"
 
     @property
     def _why(self) -> str:
@@ -355,9 +351,9 @@ def _truncates(expr: str) -> bool:
     return any(f in expr for f in ("DATE_TRUNC_", "DAY_TRUNC_", "BUCKET_"))
 
 
-#: What `str(report)` adds to "proved" when the checker's generated proofs
-#: were not checked (`substrait-check --build`, `docs/trusted-base.md`).
-UNCHECKED_CHECKER = " by a checker whose generated proofs are unchecked"
+#: What `Report.details` says of the checker when its generated proofs were not
+#: checked (`substrait-check --build`, `docs/trusted-base.md`).
+UNCHECKED_CHECKER = "checker: a development build, which skips the check of its generated proofs"
 
 #: How a report explains a `SUM` that may overflow: an error like any other,
 #: which the job also checks while it runs.
@@ -548,7 +544,8 @@ def _margin_label(check: Mapping[str, Any]) -> str:
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
-        return f"SUM of {issue.what} {_sum_assumed(issue)}"
+        of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
+        return f"{of} {_sum_assumed(issue)}"
     return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
 
 
@@ -640,6 +637,11 @@ class Confirmation:
 
     def __getstate__(self) -> dict[str, Any]:
         raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
+#: The kind of an issue where an engine's own profile raises and the reference's
+#: does not (ruling 378 R1).
+OWN_RAISE = "own_raise"
 
 
 @dataclass(frozen=True)
@@ -1025,7 +1027,7 @@ class Report:
     _assumed_moved: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list, repr=False)
     """Under an engine's own verdict, the assumed issues whose check reads rows that the
     engine may choose otherwise in each statement, by the checker's kind and expression,
-    with the options that decide it (`assumedMoved`; ruling 521, amendment Z)."""
+    with the options that decide it (`assumedMoved`; ruling 521, amendments Z and AB)."""
     _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
@@ -1809,7 +1811,6 @@ class Report:
         Polars plans), or a check without such an input (a window's, ruling 307)."""
         from sverify import _plugins
         from sverify._margin_input import share
-        from sverify.sql.core import Unsupported
 
         plugin = _plugins.find(target)
         if (
@@ -1834,7 +1835,7 @@ class Report:
                     con, p, engine, finite=finite, tie_free=self._tie_free, rows="multiset"
                 ),
             )
-        except Unsupported:
+        except UnsupportedError:
             filled = False
         except BaseException:
             shared.drop(con)
@@ -2203,7 +2204,7 @@ class Report:
                 f"no check of the assumed precondition(s) {labels} for this report: "
                 "refused before the run"
             )
-        self._refuse_moved_rows(among)
+        self._refuse_moved_check(among)
         # The check speaks of the reference's choices (`assumedCheck_sound`):
         # where the rows below a site are open, it and the run choose their own.
         # A LIMIT, a pick or a window whose value a filter, join, group key or
@@ -2623,7 +2624,8 @@ class Report:
         # were checked on these tables and the plan runs by the reference's
         # translation, a guard-free plan runs without its per-row checks on an
         # engine where a theorem covers the lowering without them, as the checker
-        # names it (`"guard_free_theorem"`); the assumed issues keep theirs.
+        # (`"guard_free_theorem"`) and the engine's record both name it; the assumed
+        # issues keep theirs.
         answer = (self._engines or {}).get(run_engine) or {}
         theorem = answer.get("guard_free_theorem")
         # Short of a guard-free plan, the expressions the checker marked run
@@ -2649,7 +2651,7 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
-            and theorem is not None
+            and runs_guard_free(run_engine, theorem)
         )
 
         def run_one(plan: str) -> pa.Table:
@@ -2895,11 +2897,12 @@ class Report:
             stacklevel=4,
         )
 
-    def _refuse_moved_rows(self, among: Collection[tuple[str, str]] | None) -> None:
-        """Refuse a run whose check of the assumed preconditions reads rows that a rounded
-        value chose (`_assumed_moved`), on every runner alike: the check and the run each
-        round it, so the check may pass on rows the run doesn't take, and numbering the rows
-        doesn't help. `among` names the issues to look at, None for all.
+    def _refuse_moved_check(self, among: Collection[tuple[str, str]] | None) -> None:
+        """Refuse a run whose check of the assumed preconditions reads rows, or adds up
+        values, that a rounded value decided (`_assumed_moved`), on every runner alike: the
+        check and the run each round it, so the check may pass on rows or values the run
+        doesn't take, and numbering the rows doesn't help. `among` names the issues to look
+        at, None for all.
 
         Raises:
             PreconditionError: The report was not verified with `on_inferred="warn"`,
@@ -2912,9 +2915,9 @@ class Report:
             what = " or ".join(dict.fromkeys(_CHOSEN_BY.get(o, f"`{o}`") for o in options))
             why = (
                 f"the check of the assumed precondition {shown.get((kind, expr), expr)} reads "
-                f"rows that a filter, key, sort or join chose by {what} "
+                f"rows or values that depend on {what} "
                 f"({', '.join(options)}), and the check and the run each compute it, so the "
-                "check may pass on rows the run doesn't take"
+                "check may pass on rows or values the run doesn't take"
             )
             if self._on_inferred != "warn":
                 raise PreconditionError(
@@ -2940,7 +2943,7 @@ class Report:
         engine's own verdict too: the one exception to ruling 375 S5 (ruling
         521 W2). Where a filter, key or sort reads a double that the engine's
         profile leaves open, the check and the run may decide it differently;
-        such a run is refused before (`_refuse_moved_rows`, amendment Z).
+        such a run is refused before (`_refuse_moved_check`, amendment Z).
 
         Otherwise the walk (`open_choices`) words them, and tells a window whose
         value is only a value, which warns, from a choice that changes a site's
@@ -3088,6 +3091,25 @@ class Report:
         """`deterministic`, where the verdict's own profile leaves nothing open
         (`_own_open`): what a run, a route and a refusal read."""
         return self.deterministic and not self._own_open
+
+    def _settle_meaning(self) -> None:
+        """Hold `meaning` to what the report proves. The checker's answer to it
+        covers the row conditions and the keys; what is decided beside them
+        (`max_rows`, `references`, a runtime error, a precondition the proof
+        needs) leaves the verdict unproved under every profile (#6326). The
+        portable verdict beside an engine's own still counts as proved a
+        postcondition that only the engine's options leave open, and passes over
+        a runtime error of the engine alone. An error only the portable profile
+        has is not listed (ruling 451)."""
+        if (m := self.meaning) is None:
+            return
+        own = m.verdict if self._proved else Verdict.UNPROVED
+        portable = m._portable and (
+            not self.needs
+            and all(i.kind == OWN_RAISE for i in self.errors)
+            and all(self._holds(c) or c._profile_open for c in self.ensures)
+        )
+        self.meaning = replace(m, verdict=own, _portable=portable)
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
@@ -3444,8 +3466,6 @@ class Report:
 
     def __str__(self) -> str:
         lines = [self._summary]
-        if self._proved and self._generated_proofs is False:
-            lines[0] += UNCHECKED_CHECKER
         c = self._plain_contract()
         if c["guarantees"]:
             lines += ["The output guarantees:", *[f"  {g}" for g in c["guarantees"]]]
@@ -3583,11 +3603,10 @@ class Report:
     def details(self) -> str:
         """The full text of the report: the preconditions and `needs`, each
         postcondition with its status, the semantics, the evidence for each engine,
-        the manifests that engines from outside were loaded from, and the routes,
-        as an auditor reads it. `str(report)` is the contract in plain words."""
+        whether the checker is a development build, the manifests that engines from
+        outside were loaded from, and the routes, as an auditor reads it. `str(report)`
+        is the contract in plain words."""
         lines = [self._summary]
-        if self._proved and self._generated_proofs is False:
-            lines[0] += UNCHECKED_CHECKER
         needed = _labels_by_table(self.needs)
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
@@ -3615,10 +3634,12 @@ class Report:
         lines += [f"note: {n}" for n in self.notes]
         lines.append(f"semantics: {self.semantics}")
         if self.meaning is not None:
-            lines.append(self.meaning.line(self._proved))
+            lines.append(self.meaning.line())
         lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
+        if self._generated_proofs is False:
+            lines.append(UNCHECKED_CHECKER)
         lines += [
             f"manifest of {e}: {m['package'] or 'registered in code'}, seal {m['seal']}"
             for e, m in (self._checker.get("manifests") or {}).items()

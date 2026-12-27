@@ -225,7 +225,7 @@ Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 ref
 | [types/null](../replay/types__null.json) | 6 | 1 | 0 |  | 2 | 21 | 0 | lift 2 |
 | [types/numeric](../replay/types__numeric.json) | 67 | 0 | 0 |  | 314 | 37 | 0 | lift 252, tables 54 |
 | [types/string](../replay/types__string.json) | 7 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
-| [types/struct](../replay/types__struct.json) | 62 | 55 | 0 |  | 602 | 98 | 7 | lift 587, tables 12 |
+| [types/struct](../replay/types__struct.json) | 62 | 57 | 0 |  | 602 | 98 | 7 | lift 587, tables 12 |
 | [types/time](../replay/types__time.json) | 11 | 0 | 0 |  | 98 | 42 | 3 | lift 81, tables 11 |
 | [types/timestamp](../replay/types__timestamp.json) | 37 | 0 | 0 |  | 275 | 35 | 6 | lift 215, tables 34 |
 | [types/type](../replay/types__type.json) | 0 | 0 | 0 |  | 0 | 6 | 0 |  |

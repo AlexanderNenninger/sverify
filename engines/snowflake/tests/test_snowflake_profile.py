@@ -210,6 +210,18 @@ def test_the_refusal_of_string_agg_names_the_difference() -> None:
         assert words in why, why
 
 
+def test_the_table_states_the_difference_of_string_agg(tables: dict) -> None:
+    """The row says what Snowflake gives over no values, so a portable report calls no
+    route to Snowflake exact there."""
+    row = _rows(tables["choices"]["snowflake"])[("agg.seq", "tie_order")]
+    assert "an empty string" in row["note"] and "gives NULL" in row["note"], row
+    r = sv.verify(UNSTATED_CALLS["string_agg"]["global"](_table()))
+    v = (r._engines or {})["snowflake"]
+    assert v["class"] == "refused", v
+    refused = [(x["group"], x["option"]) for x in v["problems"] if x["code"] == "option_refused"]
+    assert refused == [("agg.seq", "tie_order")], v
+
+
 @pytest.mark.parametrize("semantics", ["portable", "duckdb"])
 def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
     """Snowflake's refusal moves no other verdict."""

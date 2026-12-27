@@ -14,6 +14,7 @@ from collections.abc import Mapping
 
 INFINITE = "overflow to infinity"
 NAN = "variance computed as NaN"
+POSITION = "list position beyond 2^31 - 1"
 
 _RESULT = "the engine's own result stays within the largest double"
 _SUM = "every partial sum of a group stays within the largest double"
@@ -43,6 +44,10 @@ STOPS: Mapping[tuple[str, str], str] = {
     (NAN, "covariance"): _COVARIANCE,
     ("subnormal divisor", "divide"): "the divisor is not subnormal",
     ("quantile count beyond 10^14", "quantile_cont"): "a group has at most 10^14 values",
+    **{
+        (POSITION, op): "of the lists it searches or orders, none has more than 2147483647 elements"
+        for op in ("list_position", "list order")
+    },
     # Not a check of sverify's: the engine's own error.
     ("SUM overflow", "decimal sum"): "every partial sum of a group stays within 128 bits",
 }

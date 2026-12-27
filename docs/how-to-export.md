@@ -24,7 +24,7 @@ The export handles each gap in one of these ways:
 
 | Gap | Handling |
 |---|---|
-| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12 | none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
+| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12, ST-20 | none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
 | ST-9 (rounding of doubles) | IEEE 754's default rounding, which `fp64` follows; recorded with evidence `tested` |
 | ST-3, ST-4, ST-6 | a shim, by `shims` |
 | ST-7 | none needed: the writer states every sort key's direction |
@@ -113,7 +113,7 @@ The manifest has these keys:
 | `extension_urns` | the YAMLs the plan's calls come from |
 | `semantics` | the semantics the plan was proved under |
 | `class` | `exact`, `observed` (equal up to `lenses`) or `assumed` (with annotated choices) |
-| `evidence` | `proved`, or `tested` where IEEE 754's default rounding stands in for an option |
+| `evidence` | `proved`, or `tested` where IEEE 754's default rounding stands in for an option. It speaks of the plan under the listed `assumptions`, and claims nothing about a consumer |
 | `lenses`, `lenses_components` | what the postconditions tell apart (`Report.lenses`, `sv.equivalent`) |
 | `pinned` | each pinned option, its values and the calls that state it |
 | `shims_mode` | the `shims` value of the export |

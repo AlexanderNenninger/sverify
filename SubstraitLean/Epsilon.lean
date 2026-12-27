@@ -1871,32 +1871,79 @@ def measureStops (e : EngineProfile) (m : Measure) (desc : Expr → AVal) (rows 
     | some _ => if (desc m.arg).kindOnly .int then [] else [("SUM overflow", "decimal sum")]
   | _ => []
 
+/-- Does `engine` give a position in a list in 32 bits, a later one as a negative number
+(duckdb-list-position-32-bits)? The engine that orders two lists by the position of their first
+difference does (`list_lt`). -/
+def countsIn32Bits (es : List EngineProfile) (engine : String) : Bool :=
+  (engineNamed? es engine).any fun e =>
+    (e.obs.row? "list.order" "list_null_order").any (·.shim == some "list_lt")
+
+/-- The positions of `e` that may pass `2³¹ − 1` (#6245, ruling 623): `list_position`'s, and that of
+the first difference of two lists, which is at most the shorter one's length. The writer orders two
+lists where one operand is of a list's kind (`Write.writeExpr`). `env` and `cols` describe the
+columns. -/
+def listStops (env : List AVal) (cols : List Write.WKind) : Expr → List Stop
+  | .lit _ | .field _ => []
+  | .un _ a => listStops env cols a
+  | .bin f a b =>
+    let long (e : Expr) : Bool := !(e.absD env []).card.hi.any (· < 2 ^ 31)
+    let ordered : List Stop :=
+      if [a, b].any (Write.wkind cols · matches .list _) && long a && long b
+      then [("list position beyond 2^31 - 1", "list order")] else []
+    let searched : List Stop :=
+      if long a then [("list position beyond 2^31 - 1", "list_position")] else []
+    listStops env cols a ++ listStops env cols b ++
+      match f with
+      | .listFn .position => searched
+      | .lt | .greatest | .least => ordered
+      | _ => []
+  | .ifThen c t e =>
+    listStops env cols c ++ listStops (c.refine env) cols t ++ listStops (c.refineNeg env) cols e
+  | .hof _ l b =>
+    let elem := match Write.wkind cols l with | .list k => k | _ => .other
+    listStops env cols l ++ listStops (AVal.top :: env) (elem :: cols) b
+
 /-- The checks a run of `r` on `engine` may stop on although the reference has a value there and
 that is at a limit of the engine (ruling 578): each operation that keeps its check against `±∞`
 (`engineKept`), whether the marks leave it out or not (#5425), unless the report lists it (`listed`),
-each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
-own (`measureStops`). -/
-def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
+each divisor that may be subnormal where the engine divides by its reciprocal, each position in a
+list where the engine counts in 32 bits (`listStops`), and each measure's own (`measureStops`). -/
+def engineStops (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
+    (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (listed : Issue × Expr → Bool) : Rel → List Stop
   | .read _ | .values _ _ => []
-  | .filter r c => at' r [c] ++ engineStops es engine cat A F T caps listed r
-  | .project r xs => at' r xs ++ engineStops es engine cat A F T caps listed r
+  | .filter r c => at' r [c] ++ engineStops es engine schemas cat A F T caps listed r
+  | .project r xs => at' r xs ++ engineStops es engine schemas cat A F T caps listed r
   | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
-    engineStops es engine cat A F T caps listed r
+    engineStops es engine schemas cat A F T caps listed r
   | .window r _ _ fns =>
-    measures r (WinFn.aggs fns) ++ engineStops es engine cat A F T caps listed r
+    lists r ((WinFn.aggs fns).flatMap Measure.exprs) ++ measures r (WinFn.aggs fns) ++
+      engineStops es engine schemas cat A F T caps listed r
   | .cross a b | .unionAll a b =>
-    engineStops es engine cat A F T caps listed a ++ engineStops es engine cat A F T caps listed b
+    engineStops es engine schemas cat A F T caps listed a ++
+      engineStops es engine schemas cat A F T caps listed b
   | .join a b _ c | .semi a b _ c =>
-    at' (Rel.cross a b) [c] ++ engineStops es engine cat A F T caps listed a ++
-      engineStops es engine cat A F T caps listed b
+    at' (Rel.cross a b) [c] ++ engineStops es engine schemas cat A F T caps listed a ++
+      engineStops es engine schemas cat A F T caps listed b
   | .aggregate r gs ms =>
     at' r (gs ++ ms.flatMap Measure.exprs) ++ measures r ms ++
-      engineStops es engine cat A F T caps listed r
+      engineStops es engine schemas cat A F T caps listed r
 where
   /-- The stops of the expressions `xs` over the rows of `r`. -/
-  at' (r : Rel) (xs : List Expr) : List Stop :=
+  at' (r : Rel) (xs : List Expr) : List Stop := doubles r xs ++ lists r xs
+  /-- The stops of their positions in lists. -/
+  lists (r : Rel) (xs : List Expr) : List Stop :=
+    -- `subExprs` follows no lambda.
+    if !countsIn32Bits es engine || xs.all fun x => (subExprs x).all fun
+      | .bin (.listFn .position) _ _ | .bin .lt _ _ | .bin .greatest _ _ | .bin .least _ _
+      | .hof _ _ _ => false
+      | _ => true then [] else
+    let cols := Write.relKinds schemas cat r
+    let env := r.aeval cat A F T
+    xs.flatMap (listStops env cols)
+  /-- The stops of their operations on doubles. -/
+  doubles (r : Rel) (xs : List Expr) : List Stop :=
     -- Most expressions hold no operation on doubles, and their rows need no description.
     if xs.all fun x => (subExprs x).all fun
       | .bin f _ _ => !f.makesInf
@@ -1951,24 +1998,26 @@ where
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
-/-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
-limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
-keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
-`Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
-engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
-check. -/
-def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
+/-- `"unchecked_on"` of the root `r`: for each of `engines`, judged among the profiles beside its
+name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops`), each by
+its kind and operation, and, where it keeps one the reference leaves out (`Rel.marks`, with `ok`
+taking it out), its `"marks"` as `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without
+either is left out. Only an engine with a marks theorem runs with marks (`EngineClaims.marks`, the
+flag), and the others write every check. -/
+def uncheckedOnJson (engines : List (String × List EngineProfile × Bool)) (schemas : Write.Schemas)
+    (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (r : Rel) (reads : String → Bool) : Json :=
+    (caps : String → Option Nat) (r : Rel) : Json :=
   let base := r.marks cat A F T caps false
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
-  Json.mkObj <| engines.filterMap fun engine =>
-    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
+  Json.mkObj <| engines.filterMap fun (engine, es, reads) =>
+    let listed (q : Issue × Expr) : Bool := issues.get.contains q
+    let stops := (engineStops es engine schemas cat A F T caps listed r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty
-    let marks := if reads engine && keepsMarked es engine cat A F T r base
+    let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
       some (engine, Json.mkObj (marks ++
@@ -1979,8 +2028,9 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
 #guard letI := Boxes.Ambient.none
   let v (lo hi : Float) : AVal :=
     { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
+  let schemas : Write.Schemas := { lookup := fun _ _ => .null }
   let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
-    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name
+    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name schemas
       (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
       (fun _ => false) r)
   let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)

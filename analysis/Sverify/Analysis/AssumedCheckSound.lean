@@ -64,16 +64,16 @@ projection, join-condition and aggregate clauses for the expressions they
 evaluate, without its measure clauses. -/
 def Rel.ExprIssue (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
   | _, .read _, _ | _, .values _ _, _ => False
-  | _, .filter r c, p => r.ExprIssue cat true p ∨ ∃ row ∈ r.loose.eval cat, p ∈ c.issues row
+  | _, .filter r c, p => r.ExprIssue cat true p ∨ ∃ row ∈ (r.loose cat).eval cat, p ∈ c.issues row
   | u, .project r es, p => r.ExprIssue cat u p ∨
-      ∃ row ∈ (if u then r.loose else r).eval cat, ∃ e ∈ es, p ∈ e.issues row
+      ∃ row ∈ (if u then r.loose cat else r).eval cat, ∃ e ∈ es, p ∈ e.issues row
   | u, .emit r _, p | u, .fetch r _ _, p | u, .orderBy r _, p
   | u, .distinct r, p | u, .unnest r _, p | u, .window r _ _ _, p => r.ExprIssue cat u p
   | u, .cross a b, p | u, .unionAll a b, p => a.ExprIssue cat u p ∨ b.ExprIssue cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p => a.ExprIssue cat true p ∨ b.ExprIssue cat true p ∨
-      ∃ x ∈ a.loose.eval cat, ∃ y ∈ b.loose.eval cat, p ∈ on.issues (x ++ y)
+      ∃ x ∈ (a.loose cat).eval cat, ∃ y ∈ (b.loose cat).eval cat, p ∈ on.issues (x ++ y)
   | u, .aggregate r gs ms, p => r.ExprIssue cat u p ∨
-      ∃ row ∈ (if u then r.loose else r).eval cat, ∃ e ∈ gs ++ ms.flatMap Measure.exprs,
+      ∃ row ∈ (if u then r.loose cat else r).eval cat, ∃ e ∈ gs ++ ms.flatMap Measure.exprs,
         p ∈ e.issues row
 
 /-- An expression site's issue is an issue. -/
@@ -158,15 +158,15 @@ theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : 
     · obtain ⟨s, hs, hrest⟩ := ih (u := true) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp c hi
-      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := r.loose) (List.mem_singleton_self c) hg ht
-      exact ⟨(r.loose, f), by simp [Rel.assumedSites, hf], row, hrow, hft⟩
+      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := r.loose cat) (List.mem_singleton_self c) hg ht
+      exact ⟨(r.loose cat, f), by simp [Rel.assumedSites, hf], row, hrow, hft⟩
   case project r es ih =>
     rcases h with h | ⟨row, hrow, e, he, hi⟩
     · obtain ⟨s, hs, hrest⟩ := ih (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp e hi
-      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose else r) he hg ht
-      exact ⟨((if u then r.loose else r), f),
+      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose cat else r) he hg ht
+      exact ⟨((if u then r.loose cat else r), f),
         by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf, row, hrow, hft⟩
   case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih | window ih =>
     obtain ⟨s, hs, hrest⟩ := ih (u := _) h
@@ -185,8 +185,8 @@ theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : 
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp on hi
       obtain ⟨f, hf, hft⟩ :=
-        mem_exprSite (r := .cross a.loose b.loose) (List.mem_singleton_self on) hg ht
-      exact ⟨(.cross a.loose b.loose, f),
+        mem_exprSite (r := .cross (a.loose cat) (b.loose cat)) (List.mem_singleton_self on) hg ht
+      exact ⟨(.cross (a.loose cat) (b.loose cat), f),
         by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf, x ++ y,
         by simp only [Rel.eval]; exact mem_crossRows.mpr ⟨x, hx, y, hy, rfl⟩, hft⟩
   case aggregate r _ _ ih =>
@@ -194,8 +194,8 @@ theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : 
     · obtain ⟨s, hs, hrest⟩ := ih (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp e hi
-      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose else r) he hg ht
-      exact ⟨((if u then r.loose else r), f),
+      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose cat else r) he hg ht
+      exact ⟨((if u then r.loose cat else r), f),
         by simp only [Rel.assumedSites, List.mem_append]; exact .inl (.inr hf), row, hrow, hft⟩
 
 /-! ## A `SUM`'s site

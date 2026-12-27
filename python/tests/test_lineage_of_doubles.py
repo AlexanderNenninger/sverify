@@ -9,6 +9,7 @@ import ibis
 import pytest
 
 from sverify._lineage import doubles_of
+from sverify.contracts import _key_sources
 from sverify.ibis_substrait.relations import SQLModel
 
 SCHEMA = {"k": "int64", "x": "float64", "y": "float64", "big": "float64"}
@@ -51,3 +52,13 @@ STEP: Any = SQLModel(
 )
 def test_doubles_of(query: Any, want: set[tuple[str, str]]) -> None:
     assert doubles_of(query, "m", NAMES) == want
+
+
+@pytest.mark.parametrize("name", ["$k", "@k", '"k"', "we ird", "a.b", "Mixed"])
+def test_a_name_reaches_the_trace_unparsed(name: str) -> None:
+    """SQLGlot read the column `$k` as `k`, so the bound and the advice named `k` (#6359)."""
+    quoted = '"' + name.replace('"', '""') + '"'
+    query = f"SELECT {quoted}, k FROM t"
+    assert doubles_of(query, name, {"t": ["k", name]}) == {("t", name)}
+    schemas = {"t": {"k": "int64", name: "int64"}}
+    assert _key_sources(query, [name], schemas) == ("t", [name])

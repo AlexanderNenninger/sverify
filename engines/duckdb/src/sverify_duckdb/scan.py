@@ -15,6 +15,7 @@ from __future__ import annotations
 import functools
 import gc
 import hashlib
+import re
 import threading
 import uuid
 from collections.abc import Callable, Iterable, Sequence
@@ -24,6 +25,7 @@ from urllib.parse import urlparse
 import pyarrow as pa
 
 from sverify.engines import Native, Scan
+from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import fresh
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
@@ -258,7 +260,8 @@ def attach_secret(
         fields["USE_SSL"] = parsed.scheme != "http" and not _truthy(options, "AWS_ALLOW_HTTP")
         fields["URL_STYLE"] = "path"
     chain = "KEY_ID" not in fields
-    scope = _prefix(files)
+    # DuckDB looks a secret up by the pattern it lists and by each key it opens.
+    scope = _prefix((*files, *map(_exact, files)))
     if claim:
         _claim(name, scope, scan.storage, "credential_chain" if chain else fields)
     try:
@@ -306,6 +309,16 @@ def read_scan(scan: Scan) -> pa.Table:
         db.close()
 
 
+def _exact(file: str) -> str:
+    """The pattern that matches only `file`: DuckDB reads `*`, `?` and `[` in a name as one.
+    A backslash escapes them in an object's key. A local path with a backslash is taken as
+    it is, and without one a character is escaped as a set of one. A local path with both
+    stays a pattern: DuckDB takes the backslash for `/` there."""
+    if Scan.local_path(file) is None:
+        return re.sub(r"[*?[\\]", r"\\\g<0>", file)
+    return file if "\\" in file else re.sub(r"[*?[]", r"[\g<0>]", file)
+
+
 def scan_sql(
     scan: Scan,
     db: duckdb.DuckDBPyConnection,
@@ -323,7 +336,7 @@ def scan_sql(
             file, pos = map(_q, positions)
             cols += f", CAST(NULL AS VARCHAR) AS {file}, CAST(NULL AS BIGINT) AS {pos}"
         return f"SELECT {cols} WHERE FALSE"
-    files = "[" + ", ".join(map(lit, scan.files)) + "]"
+    files = "[" + ", ".join(lit(_exact(f)) for f in scan.files) + "]"
     constant = set(scan.partition_columns())
     stored = scan.physical or tuple(names)
     path = fresh("__sverify_filename", [*names, *stored])
@@ -346,6 +359,8 @@ def scan_sql(
                 if c not in constant
             ]
         )
+        if scan.field_ids is not None:
+            _refuse_without_ids(scan, db)
     # Parquet writers leave NaN out of a double's min/max, which DuckDB trusts by
     # default (docs/upstream/bugs/DD-4.json): `can_have_nan` makes it not.
     options += ", can_have_nan = true"
@@ -396,6 +411,27 @@ def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
     return f"schema = map {{{fields}}}"
 
 
+def without_ids(scan: Scan, file: str) -> Unsupported:
+    """The refusal of a scan by field id whose `file` has none (#5922)."""
+    return Unsupported(
+        f"{scan.origin}: {file} has no Parquet field ids, so its columns can't be matched to the "
+        "table's. Rewrite the file, or, for an Iceberg table, set the property "
+        "schema.name-mapping.default to the names its files use"
+    )
+
+
+def _refuse_without_ids(scan: Scan, db: duckdb.DuckDBPyConnection) -> None:
+    """Refuse a scan by field id with a file that has none: `read_parquet`
+    would give NULL in each of its columns (#5922)."""
+    every = "[" + ", ".join(map(lit, (*scan.files, *(e.file for e in scan.equality)))) + "]"
+    bare = db.execute(
+        f"SELECT min(file_name) FROM (SELECT file_name FROM parquet_schema({every}) "
+        "GROUP BY 1 HAVING count(field_id) = 0)"
+    ).fetchall()[0][0]
+    if bare is not None:
+        raise without_ids(scan, bare)
+
+
 def _equality(
     e: EqualityDelete, schema: pa.Schema, types: Sequence[str], values: dict[str, str], path: str
 ) -> str:
@@ -407,7 +443,7 @@ def _equality(
     same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
     return (
-        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
+        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(_exact(e.file))}, "
         f"{fields}, can_have_nan = true) d WHERE {same}))"
     )
 

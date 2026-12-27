@@ -23,7 +23,7 @@ import sverify as sv
 from sverify._scan import Scan
 from sverify.incremental import Pipeline
 from sverify.io import IcebergSource
-from sverify.io.iceberg import _RowLevel
+from sverify.io.iceberg import _data_files, _RowLevel
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -44,15 +44,20 @@ def rows(ids, ks=None):
 def delete_where_equal(t, columns: list[str], keys: pa.Table) -> None:
     """Commit an equality delete file of `keys`, on `columns`."""
     by_name = {f.name: f.field_id for f in t.schema().fields}
+    commit_equality_delete(t, [by_name[c] for c in columns], keys.select(columns))
+
+
+def commit_equality_delete(t, ids: list[int], keys: pa.Table) -> None:
+    """The same, with the field id of each column of `keys`."""
     schema = pa.schema(
         [
-            pa.field(c, keys.schema.field(c).type, metadata={"PARQUET:field_id": str(by_name[c])})
-            for c in columns
+            pa.field(f.name, f.type, metadata={"PARQUET:field_id": str(i)})
+            for f, i in zip(keys.schema, ids, strict=True)
         ]
     )
     name = t.location_provider().new_data_location(f"{uuid.uuid4()}-eq-deletes.parquet")
     with t.io.new_output(name).create(overwrite=True) as f:
-        pq.write_table(keys.select(columns).cast(schema), f)
+        pq.write_table(keys.cast(schema), f)
     data = DataFile.from_args(
         content=DataFileContent.EQUALITY_DELETES,
         file_path=name,
@@ -66,13 +71,22 @@ def delete_where_equal(t, columns: list[str], keys: pa.Table) -> None:
         nan_value_counts={},
         lower_bounds={},
         upper_bounds={},
-        equality_ids=[by_name[c] for c in columns],
+        equality_ids=ids,
         spec_id=t.spec().spec_id,
     )
     with t.transaction() as tx:
         _RowLevel(
             [data], operation=Operation.OVERWRITE, transaction=tx, io=t.io, snapshot_properties={}
         ).commit()
+
+
+def rewrite_files(t, old: list[DataFile], new: pa.Table) -> None:
+    """Put `new` in place of the data files `old`, as a compaction does."""
+    with t.transaction() as tx, tx.update_snapshot().overwrite() as rewrite:
+        for f in _data_files(tx.table_metadata, new, t.io):
+            rewrite.append_data_file(f)
+        for f in old:
+            rewrite.delete_data_file(f)
 
 
 def bag(t: pa.Table) -> list[tuple]:
@@ -190,3 +204,58 @@ def test_a_refresh_goes_on_where_an_old_equality_delete_file_is_gone(catalog):
     [entry] = pipe.refresh().sources
     assert "are gone" in entry.detail
     assert view.rows() == [(1,), (3,), (4,)]
+
+
+def test_an_equality_delete_on_a_dropped_column_is_refused_by_name(catalog):
+    """The key's field id has no column now: a `KeyError` from the scan's own lookup
+    before; now the refusal names it (#5929)."""
+    t = catalog.create_table("db.t", schema=rows([1]).schema)
+    t.append(rows([1, 2, 3], ["a", "b", "a"]))
+    delete_where_equal(t, ["k"], pa.table({"k": pa.array(["a"], pa.string())}))
+    with t.update_schema() as update:
+        update.delete_column("k")
+    src = IcebergSource(catalog, "db.t")
+    assert src._native() is None
+    with pytest.raises(ValueError, match="equality deletes.*dropped.*field id 2"):
+        src.snapshot()
+
+
+@pytest.mark.parametrize("dropped", [False, True], ids=["column kept", "column dropped"])
+def test_an_equality_delete_that_applies_to_no_file_stops_nothing(catalog, dropped):
+    """An engine that rewrites data files may leave the delete file in the metadata."""
+    t = catalog.create_table("db.t", schema=rows([1]).schema)
+    t.append(rows([1, 2, 3], ["a", "b", "a"]))
+    first = [f.file for f in t.scan().plan_files()]
+    delete_where_equal(t, ["k"], pa.table({"k": pa.array(["a"], pa.string())}))
+    t.append(rows([4, 5], ["a", "c"]))
+    rewrite_files(t, first, rows([2], ["b"]))
+    if dropped:
+        with t.update_schema() as update:
+            update.delete_column("k")
+    src = IcebergSource(catalog, "db.t")
+    native = src._native()
+    assert native is not None and native.scan.equality == ()
+    assert sorted(src.snapshot().table["id"].to_pylist()) == [2, 4, 5]
+
+
+def test_an_equality_delete_on_a_nested_field_is_refused_by_name(catalog):
+    kind = pa.struct([pa.field("a", pa.int64())])
+    held = pa.table({"id": pa.array([1], pa.int64()), "s": pa.array([{"a": 1}], kind)})
+    t = catalog.create_table("db.t", schema=held.schema)
+    t.append(held)
+    inner = t.schema().find_field("s.a").field_id
+    commit_equality_delete(t, [inner], pa.table({"a": pa.array([1], pa.int64())}))
+    with pytest.raises(ValueError, match=rf"the nested field s\.a \(field id {inner}\)"):
+        IcebergSource(catalog, "db.t").snapshot()
+
+
+def test_equality_deletes_under_a_name_mapping_are_refused_with_the_reason(catalog):
+    t = catalog.create_table(
+        "db.t",
+        schema=rows([1]).schema,
+        properties={"schema.name-mapping.default": '[{"field-id": 1, "names": ["id"]}]'},
+    )
+    t.append(rows([1, 2, 3]))
+    delete_where_equal(t, ["id"], rows([2]))
+    with pytest.raises(ValueError, match="equality deletes.*default name mapping"):
+        IcebergSource(catalog, "db.t").snapshot()

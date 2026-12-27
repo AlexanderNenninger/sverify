@@ -1299,12 +1299,66 @@ def _dependencies(plan_json: str) -> list[Json]:
     return json.loads(out).get("options", [])
 
 
-def _pin(report: Report, typer: _Typer, shims: Shims) -> Handling:
-    """Pin every option the proof depends on, and account for the rest."""
+#: The mark `_project_inputs` gives a projection of a plan's copy.
+_MARK = "sverify_mark"
+
+
+def _project_inputs(plan: Json) -> list[list[Ty]]:
+    """The column types of the input of each projection of `plan` (`_substrait_ranges.Inputs`)."""
+    from sverify._substrait_ranges import rels
+
+    marked = copy.deepcopy(plan)
+    for k, r in enumerate(rels(marked["relations"], "project")):
+        r["project"][_MARK] = k
+    found: dict[int, list[Ty]] = {}
+
+    class Typer(_Typer):
+        def _rel(self, kind: str, b: Json) -> list[Ty]:
+            out = super()._rel(kind, b)
+            if _MARK in b:
+                found[b[_MARK]] = out[: len(out) - len(b.get("expressions", []))]
+            return out
+
+    Typer(marked, wrap=False).run()
+    return [found[k] for k in range(len(found))]
+
+
+def _without_guards(report: Report) -> tuple[Json, list[Json]]:
+    """`report`'s plan without the guards of its RANGE frames, and those frames, once the
+    checker's own answer has no raise left: an issue that a check of the run covers
+    (`split_assumed`) counts, since an export has no run (ruling 633 R2)."""
+    from sverify import _substrait_ranges
+    from sverify.engine import run_checker
+
+    assert report.internal_plan is not None
+    found = _substrait_ranges.without_guards(json.loads(report.internal_plan), _project_inputs)
+    if found is None:
+        raise ExportError(
+            "the plan has a RANGE frame over an integer key without the check of its bound that "
+            "this version of sverify writes",
+            hint="verify the query again and export that report",
+        )
+    if found[1]:
+        request = report._contract
+        code, out, err = run_checker(("--contract",), json.dumps(request))
+        if code not in (0, 4):
+            raise ExportError(f"substrait-check --contract failed: {err.strip()}", hint=_REBUILD)
+        issues = _reply.contract(request or {}, json.loads(out))["issues"]
+        if any(i["kind"] == "raised" for i in issues):
+            keys = " and ".join(dict.fromkeys(f["key"] for f in found[1]))
+            raise ExportError(
+                f"a RANGE frame's bound over {keys} may leave the key's type unless a check of "
+                "the run passes, which an export doesn't make",
+                hint=f"state a bound on {keys} in requires=, or {_TO_SQL}",
+            )
+    return found
+
+
+def _pin(report: Report, plan: str, typer: _Typer, shims: Shims) -> Handling:
+    """Pin every option the proof of `plan` depends on, and account for the rest."""
     from sverify import _substrait_shims, routes
     from sverify.report import INFINITE
 
-    assert report.internal_plan is not None
     calls = typer.calls
     canonical = typer.canonical
     builder = _substrait_shims.Builder(typer.plan)
@@ -1319,7 +1373,7 @@ def _pin(report: Report, typer: _Typer, shims: Shims) -> Handling:
         return applied_by[fn]
 
     h = Handling()
-    reads = _dependencies(report.internal_plan)
+    reads = _dependencies(plan)
     used = (
         {(d.get("group"), d["option"]) for d in report._depends}
         if report._depends is not None
@@ -1785,6 +1839,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
     from google.protobuf import struct_pb2
 
     from sverify import routes
+    from sverify._substrait_ranges import without_guards
     from sverify.conditions import Inferred, TableCondition, label
     from sverify.engine import written_plan
     from sverify.report import _assumption
@@ -1792,14 +1847,17 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
     if shims not in SHIMS:
         raise ValueError(f"shims must be one of {', '.join(map(repr, SHIMS))}, not {shims!r}")
     _refuse_unverified(report)
-    assert report.internal_plan is not None and report._contract is not None
-    plan = json.loads(written_plan(report.internal_plan))
+    assert report._contract is not None
+    bare, frames = _without_guards(report)
+    internal = json.dumps(bare) if frames else report.internal_plan
+    assert internal is not None
+    plan = json.loads(written_plan(internal))
     typer = _Typer(plan)
     typer.run()
     if report.semantics == "substrait":
         handling = Handling()
     elif report.semantics == "portable":
-        handling = _pin(report, typer, shims)
+        handling = _pin(report, internal, typer, shims)
         # Shims add calls: type the plan again, for their URNs and types. The
         # first pass wrapped each double operation, and the shims' doubles are
         # canonical as written (`Builder.canonical`), so this pass wraps none
@@ -1810,6 +1868,16 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             f"a plan verified with semantics={report.semantics!r} holds on that engine only; "
             "verify it with semantics='portable' or 'substrait' to export it"
         )
+    handling.unexercised += [
+        {
+            "group": "window.range",
+            "option": "overflow",
+            "gap": "ST-20",
+            **frame,
+            "why": "no row's bound leaves the key's type under the preconditions",
+        }
+        for frame in frames
+    ]
     major, minor, patch = SUBSTRAIT_VERSION
     plan["version"] = {
         "majorNumber": major,
@@ -1858,7 +1926,10 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             entry.entry.struct_value.update(_table_condition_json(cond))
         else:
             entry.kind = "row"
-            entry.plan.CopyFrom(_plan_message(_condition(next(ens_plans), checked.label)))
+            condition = next(ens_plans)
+            post = without_guards(condition, _project_inputs) if frames else (condition, [])
+            assert post is not None, "a postcondition selects from the plan itself"
+            entry.plan.CopyFrom(_plan_message(_condition(post[0], checked.label)))
         c.ensures.append(entry)
     observation = report.lenses
     manifest: Json = {
@@ -2105,6 +2176,7 @@ def _floats_component(components: Mapping[str, Any]) -> Any:
 
 def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
     """Prove a stored plan's contract again: `Report.from_substrait`."""
+    from sverify._substrait_ranges import with_guards
     from sverify._verdict import apply_open_measures, split_assumed, verdict
     from sverify.conditions import PlannedCondition, Postcondition
     from sverify.engine import run_checker
@@ -2119,7 +2191,9 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         if e.get("kind") == "row":
             p = _over(transform, _lean_plan(e["plan"]), e["text"])
             p["relations"][0]["root"]["names"] = [e["text"]]
-            ensures.append(p)
+            ensures.append(with_guards(p, _project_inputs)[0])
+    # The text has no guards, so the checker and every run of the report get them back.
+    imp = dataclasses.replace(imp, plan=with_guards(imp.plan, _project_inputs)[0])
     request = _request(imp, ensures, keys=True)
     code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
     if code not in (0, 4):
@@ -2204,7 +2278,9 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
     # The context's one row: a run binds it, as it does for `verify` (#4475).
     if (context := context_of(m)) is not None:
         report._context = context.to_pyarrow()
-    return split_assumed(report)
+    report = split_assumed(report)
+    report._settle_meaning()
+    return report
 
 
 def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json) -> Json:
