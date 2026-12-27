@@ -5047,15 +5047,17 @@ class Pipeline:
         if (beyond := self.beyond.get(t)) is None:
             return
         seed, waiting = self.seed[t], self.waiting.get(t, ())
+        if t not in self.ahead:
+            seed = seed.settled()  # the sink has the others
         repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
     def _claim_keys(self, view: IncrementalView, query: ir.Table | str, stored: pa.Table) -> None:
@@ -5100,6 +5102,8 @@ class Pipeline:
         rows = _as_arrow(self.con.get(t))
         q, beyond = self.quarantined.get(t), self.beyond.get(t, {})
         cols = {label(c): c.cols for c in self._rules(t)[1]}
+        if t not in self.ahead:
+            seed = seed.settled()  # the sink has the others
         alone = seed.repeated(cols)
         hits = {
             c: set(self.store.key_indices(rows, ks.column_names, ks).to_pylist())
