@@ -2,16 +2,18 @@
 
 import json
 import random
+import re
 from collections import Counter
 
 import duckdb
+import pyarrow as pa
 import pytest
 import sqlglot.expressions as sge
 
 import sverify as sv
 from sverify.errors import PreconditionError
 from sverify.sql_lift import toolkit
-from sverify_dev import fuzz_nightly
+from sverify_dev import fuzz_nightly, untidy
 from sverify_dev import sql_fuzz as fuzz
 
 DEDUPLICATED = (
@@ -22,7 +24,7 @@ DEDUPLICATED = (
 
 @pytest.fixture(scope="module")
 def databases():
-    return fuzz.Databases()
+    return fuzz.Databases([untidy.Table((("k", "INTEGER"),), (("1",),))])
 
 
 @pytest.fixture
@@ -43,11 +45,11 @@ def lost_qualify():
 def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     """It can fail: the batch's own search reports it, shorter and with its seed. The
     seed is one that draws such a query early; a changed grammar may need another."""
-    found, counts, _refused = fuzz.search(600, seed=86, queries=12)
+    found, counts, _refused = fuzz.search(600, seed=23, queries=12)
     lost = [f for f in found if f["oracle"] == "wrong rows"]
     assert lost, counts
     for f in lost:
-        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 86
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 23
     record = tmp_path / "f.json"
     record.write_text(json.dumps(lost[0]))
     with pytest.raises(SystemExit) as again:
@@ -55,8 +57,31 @@ def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     assert again.value.code == 1
 
 
+def test_the_search_sees_arithmetic_at_the_wrong_width():
+    """#5538: a sum of two float32 columns cast to DOUBLE, computed in single precision. Queries of
+    that form are drawn, and such a value is another one, though a double's last digits aren't."""
+    drawn = []
+    for rng in map(random.Random, range(3000)):
+        tables = fuzz.pair(rng)
+        names = [untidy.quoted(c) for t in tables for c, kind in t.kinds() if kind.role == "f"]
+        drawn.append(("|".join(map(re.escape, names)) or "(?!)", fuzz.draw(rng, tables)))
+    cast = r"(?:CAST\((?:\w+\.)?(?:{0}) AS DOUBLE\)|\(?(?:\w+\.)?(?:{0})\)?::DOUBLE)"
+    assert any(
+        re.search(f"{cast.format(names)} [-+*] {cast.format(names)}", query)
+        for names, query in drawn
+    )
+    con = duckdb.connect()
+    values = "(VALUES (0.1::FLOAT, 0.7::FLOAT)) v(f, g)"
+    wide, narrow = (
+        fuzz.result(con.execute(f"SELECT ({x})::DOUBLE AS s FROM {values}").to_arrow_table())
+        for x in ("f::DOUBLE + g::DOUBLE", "f + g")
+    )
+    assert fuzz.differs(wide, narrow, ordered=False) == "wrong rows"
+    assert fuzz.shown(0.1 + 0.2) == fuzz.shown(0.3)
+
+
 def test_the_search_finds_nothing_without_it():
-    found, counts, _refused = fuzz.search(600, seed=18, queries=100)
+    found, counts, _refused = fuzz.search(600, seed=1, queries=100)
     assert found == [] and fuzz.compared(counts) > 40
 
 
@@ -125,6 +150,21 @@ def test_too_few_comparisons_are_a_finding(monkeypatch):
     assert [f["oracle"] for f in found] == ["sparse"]
 
 
+def test_one_cause_stops_the_search_once(monkeypatch):
+    """With an odd table one bug stops every query over it."""
+    details = [
+        'run: raises KeyError: column "a"',
+        'run: raises KeyError: column "b"',
+        "run: raises X",
+    ]
+    monkeypatch.setattr(
+        fuzz.Databases, "outcome", lambda self, query, data: ("stops", details[data])
+    )
+    monkeypatch.setattr(fuzz, "shrink", lambda query, holds, seconds: query)
+    found, counts, _refused = fuzz.search(60, queries=20)
+    assert len(found) == 2 and counts["stops"] == 20
+
+
 def test_a_shortened_query_keeps_its_sorts():
     """One that loses a sort, or a key of one, has ties, and those are no finding."""
     query = "SELECT a AS o1 , c AS o2 FROM t ORDER BY a DESC , 1 , 2 LIMIT 1"
@@ -146,7 +186,7 @@ def test_a_shortened_query_keeps_its_sorts():
 def test_every_limit_and_window_drawn_has_a_sort():
     rng = random.Random(0)
     for _ in range(300):
-        query = fuzz.draw(rng)
+        query = fuzz.draw(rng, fuzz.pair(rng))
         assert fuzz.settled(fuzz.tokens(query)), query
 
 
@@ -162,7 +202,7 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
         "elapsed": 60,
         "peak_rss_mb": 1,
         "date": "2026-12-23",
-        "counts": {"cases": 900, "compared": 400, "broken": 0},
+        "counts": {"cases": 900, "compared": 400, "broken": 0, "covers": fuzz.covers("duckdb")},
     }
     (tmp_path / "batch.json").write_text(json.dumps(batch))
     finding = {"oracle": "wrong rows", "sql": "SELECT 1", "detail": "run: …", "seed": 7}
@@ -170,5 +210,38 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
     _ledger, night = fuzz_nightly.merge({}, [tmp_path], rules=[])
     text = fuzz_nightly.report(night, [batch])
     assert "- `sql` seed 7: 400 of 900\n" in text
+    assert "`sql` covers sverify on DuckDB" in text and "FLOAT" in text and "Spark" in text
     assert "sql:wrong rows" in text and "`escaped-wrong-result`" in text
     assert "sverify_dev.sql_fuzz --replay" in night[0]["repro"]
+
+
+def test_a_difference_the_report_lists_is_no_finding():
+    """The order of lists with a NULL element is DuckDB's own (`list_null_order`)."""
+    table = untidy.Table((("k", "INTEGER"), ("l", "INTEGER[]")), (("1", "[NULL]"), ("2", "[1]")))
+    listed = fuzz.Databases([table])
+    assert listed.outcome("SELECT k FROM z WHERE l > [1]", 0) == ("listed", "list_null_order")
+    assert listed.outcome("SELECT k FROM z WHERE l < [1]", 0) == ("right", "")
+
+
+def test_a_date_past_pythons_years_is_compared_as_its_number():
+    table = pa.table({"d": pa.array([0, 2**30], pa.int32()).cast(pa.date32())})
+    assert fuzz.result(table)[1] == [("0",), (str(2**30),)]
+
+
+@pytest.mark.backend("polars")
+def test_what_is_proved_runs_on_polars_too(monkeypatch):
+    """The same rows on every engine: what isn't proved isn't compared, and a wrong row is seen."""
+    table = untidy.Table((("k", "INTEGER"), ("x", "DOUBLE")), (("1", "0.5"), ("2", "NULL")))
+    databases = fuzz.Databases([table], "polars")
+    query = "SELECT x, k FROM z WHERE k > 0 ORDER BY k"
+    assert databases.outcome(query, 0) == ("right", "")
+    assert databases.outcome("SELECT CAST(x AS INTEGER) // k AS q FROM z", 0)[0] == "refused"
+    ran = []
+    run = sv.Report.run
+
+    def less(self, con, target, **kwargs):
+        ran.append(target)
+        return run(self, con, target, **kwargs).slice(1)
+
+    monkeypatch.setattr(sv.Report, "run", less)
+    assert databases.outcome(query, 0)[0] == "wrong rows" and ran == ["polars"]

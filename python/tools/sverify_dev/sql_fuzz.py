@@ -24,13 +24,20 @@ still compares enough. If fewer than `FLOOR` of the queries DuckDB runs are
 compared, that is a finding of its own (`sparse`): refusals that grow would
 otherwise empty the search without a word.
 
-A finding holds its seed, the query and a shortened one (`shrink`). A confirmed
+Two tables are fixed and tidy. Two more have odd types, values and names, and share some
+columns, so that a `NATURAL JOIN` meets them; new ones are drawn every few queries (`untidy`).
+
+`--engine polars` and `--engine spark` run what is proved on that engine instead, against the
+same answer: such a query's rows are the same on every engine.
+
+A finding holds its seed, those tables, the query and a shortened one (`shrink`). A confirmed
 wrong result gets an issue with the label `escaped-wrong-result`.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import random
 import re
@@ -38,6 +45,7 @@ import time
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -46,56 +54,99 @@ import pyarrow as pa
 
 import sverify as sv
 from sverify.errors import PreconditionError
+from sverify_dev import untidy
 
 if TYPE_CHECKING:
     from sverify_dev.fuzz import Counts
 
 Type = str
-"""`i`: an integer, `s`: text, `b`: a boolean."""
+"""`i`: an integer, `s`: text, `b`: a boolean, `r`: a double. The rest are types of the untidy
+table: `n`: an integer up to its type's limits, `f`: a float32, `m`: a decimal, and `e:` or
+`o:` with the type's name: an ENUM, and any that is only stored, compared and counted."""
 Col = tuple[str, str, Type]
-"""A column in scope: the name of its relation (or none), its own, its type."""
+"""A column in scope: the name of its relation (or none), its own as SQL writes it, its type."""
 Out = tuple[str, Type]
 
-TABLES: dict[str, list[Out]] = {
-    "t": [("a", "i"), ("b", "s"), ("c", "i")],
-    "u": [("a", "i"), ("d", "i"), ("e", "s")],
-}
-SCHEMAS = {
-    "t": {"a": "int32", "b": "string", "c": "int64"},
-    "u": {"a": "int32", "d": "int64", "e": "string"},
-}
-ARROW = {"int32": pa.int32(), "int64": pa.int64(), "string": pa.string()}
+
+def _tidy(name: str, columns: dict[str, str], *rows: tuple[str, ...]) -> untidy.Table:
+    return untidy.Table(tuple(columns.items()), rows, name)
+
+
+_T = {"a": "INTEGER", "b": "VARCHAR", "c": "BIGINT"}
+_U = {"a": "INTEGER", "d": "BIGINT", "e": "VARCHAR"}
 #: Rows with NULLs, repeated values and values the two tables share; the second set
 #: has an empty table, the third is one row each.
-DATA: list[dict[str, list[tuple]]] = [
+DATA: list[dict[str, untidy.Table]] = [
     {
-        "t": [
-            (1, "x", 10),
-            (2, "y", 20),
-            (2, "x", 30),
-            (3, None, 40),
-            (None, "z", 50),
-            (5, "y", None),
-        ],
-        "u": [(2, 5, "y"), (3, 1, "x"), (3, 4, "q"), (7, 2, None), (None, 9, "z")],
+        "t": _tidy(
+            "t",
+            _T,
+            *(("1", "'x'", "10"), ("2", "'y'", "20"), ("2", "'x'", "30")),
+            *(("3", "NULL", "40"), ("NULL", "'z'", "50"), ("5", "'y'", "NULL")),
+        ),
+        "u": _tidy(
+            "u",
+            _U,
+            *(("2", "5", "'y'"), ("3", "1", "'x'"), ("3", "4", "'q'")),
+            *(("7", "2", "NULL"), ("NULL", "9", "'z'")),
+        ),
     },
-    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": []},
-    {"t": [(2, "y", 2)], "u": [(2, 3, "y")]},
+    {
+        "t": _tidy("t", _T, ("1", "'x'", "1"), ("1", "'y'", "2"), ("NULL", "NULL", "3")),
+        "u": _tidy("u", _U),
+    },
+    {"t": _tidy("t", _T, ("2", "'y'", "2")), "u": _tidy("u", _U, ("2", "3", "'y'"))},
 ]
+#: The columns of the two, by the part they play in a query.
+TABLES: dict[str, list[Out]] = {
+    name: [(c, "s" if sql == "VARCHAR" else "i") for c, sql in table.columns]
+    for name, table in DATA[0].items()
+}
+#: The queries drawn over each pair of untidy tables.
+QUERIES = 8
 #: Bounds under which the arithmetic drawn here mostly stays in its types, so that
 #: most queries are proved.
 REQUIRES = {
     name: [f"{c} IS NULL OR {c} BETWEEN 0 AND 100" for c, ty in cols if ty == "i"]
     for name, cols in TABLES.items()
 }
+#: The doubles that comparisons use.
+REALS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.8", "1.0", "1.4"]
+
+#: What a run with no finding speaks for, printed with its counts.
+COVERS = (
+    "sverify on {engine} against DuckDB itself; columns of "
+    f"{', '.join(kind.sql for kind in untidy.KINDS)}, with NULL and the types' extreme values. "
+    "Not covered: windows over anything but integers, Ibis expressions, stored results that are "
+    "refreshed, {others}"
+)
+ENGINES = {"duckdb": "DuckDB", "polars": "Polars", "spark": "Spark"}
+
+
+def covers(engine: str) -> str:
+    others = ", ".join(name for key, name in ENGINES.items() if key != engine)
+    return COVERS.format(engine=ENGINES[engine], others=others)
+
 
 #: The least share of the queries DuckDB runs that must be compared.
 FLOOR = 0.2
 #: Fewer queries than this say nothing about the share.
 ENOUGH = 200
 
+
+def roles(table: untidy.Table) -> list[Out]:
+    """The columns of an untidy table as the grammar reads them; its key is a plain integer."""
+    key, *others = table.kinds()
+    named = [
+        (untidy.quoted(c), f"{kind.role}:{kind.sql}" if kind.role in "eo" else kind.role)
+        for c, kind in others
+    ]
+    return [(key[0], "i"), *named]
+
+
 #: How sverify refuses, by exception.
 REFUSALS = (
+    "ProducerUnsupported",
     "RouteError",
     "SqlUnsupported",
     "Unsupported",
@@ -111,9 +162,12 @@ class Grammar:
     """One random query. The methods return SQL text, those of relations and
     queries with the columns they give."""
 
-    def __init__(self, rng: random.Random) -> None:
+    def __init__(self, rng: random.Random, tables: Sequence[untidy.Table]) -> None:
         self.rng = rng
+        self.odd_tables = {untidy.quoted(table.name): roles(table) for table in tables}
+        self.tables = TABLES | self.odd_tables
         self.names = 0
+        self.helpers: set[str] = set()
         self.odd = rng.random() < 0.1
         """May the query hold constructs sverify is known to refuse?"""
         self.top = True
@@ -129,7 +183,16 @@ class Grammar:
 
     def name(self, kind: str) -> str:
         self.names += 1
+        if kind == "o" and self.p(0.04):  # an output named as one of sverify's own columns
+            helper = untidy.quoted(untidy.helper_name(self.rng))
+            if helper not in self.helpers:
+                self.helpers.add(helper)
+                return helper
         return f"{kind}{self.names}"
+
+    def table(self) -> str:
+        """A table to read: more often than not an untidy one."""
+        return self.pick(sorted(self.odd_tables if self.p(0.6) else TABLES))
 
     # Expressions
 
@@ -138,21 +201,47 @@ class Grammar:
         if not fits:
             return None
         rel, name, _ = self.pick(fits)
-        shared = sum(c[1] == name for c in scope) > 1
+        shared = sum(fold(c[1]) == fold(name) for c in scope) > 1
         return f"{rel}.{name}" if rel and (shared or self.p(0.4)) else name
 
     def literal(self, ty: Type) -> str:
+        if ty[0] in "eo":
+            kind = untidy.BY_SQL[ty[2:]]
+            return kind.literal(self.pick([*kind.plain, *kind.extreme, "NULL"]))
         return self.pick(
             {
                 "i": ["0", "1", "2", "3", "-1", "NULL"],
-                "s": ["'x'", "'y'", "''"],
+                # Texts that a cast to another type takes, in silence.
+                "s": [
+                    "'x'",
+                    "'y'",
+                    "''",
+                    "'007'",
+                    "'true'",
+                    "'2024-01-01'",
+                    "NULL",
+                    "NULL::VARCHAR",
+                ],
                 "b": ["TRUE", "FALSE", "NULL"],
+                "r": [f"{x}::DOUBLE" for x in REALS] + ["CAST(1 AS DOUBLE)", "NULL::DOUBLE"],
+                "f": ["0.5::FLOAT", "NULL::FLOAT"],
+                "m": ["0.30", "1.5", "NULL::DECIMAL(8, 2)"],
+                "n": ["1::SMALLINT", "NULL::INTEGER"],
             }[ty]
         )
+
+    def types(self, scope: Iterable[Col], often: str) -> list[Type]:
+        """The types to draw from: `often`, with doubles where a column in scope has a
+        fraction, and the columns' own, as many as the rest."""
+        own = [c[2] for c in scope if c[2] not in ("i", "s")]
+        drawn = [*own, *["r"] * any(ty in "rfmn" for ty in own)]
+        return [*often, *(drawn * len(often))[: len(often)]]
 
     def expr(self, scope: Sequence[Col], ty: Type, depth: int = 2, sub: bool = True) -> str:
         if depth <= 0 or self.p(0.3):
             found = self.column(scope, ty) if self.p(0.8) else None
+            if found is None and ty == "i":
+                found = self.widened(scope)
             return found or self.literal(ty)
         if self.p(0.12):
             return f"({self.expr(scope, ty, depth, sub)})"
@@ -163,9 +252,85 @@ class Grammar:
         if sub and ty != "b" and self.p(0.06):
             query, [(name, _)] = self.query(1, scope if self.odd else (), want=[ty])
             return f"(SELECT max({name}) FROM ({query}) AS {self.name('s')})"
-        return {"i": self.integer, "s": self.text, "b": self.condition}[ty](e, scope, sub)
+        forms = {"i": self.integer, "s": self.text, "b": self.condition, "r": self.real}
+        if ty in forms:
+            return forms[ty](e, scope, sub)
+        if ty[0] in "eo" or self.p(0.3):
+            return self.other(e, ty)
+        # A float32, a decimal or a narrow integer is a column, a literal or a cast.
+        own = {"f": "FLOAT", "m": "DECIMAL(8, 2)", "n": "SMALLINT"}[ty]
+        return (self.column(scope, ty) or self.literal(ty)) if self.p(0.7) else f"({e('r')})::{own}"
+
+    def other(self, e: Callable[..., str], ty: Type) -> str:
+        """What every type has: a choice between two values."""
+        return self.pick(
+            [
+                lambda: f"CASE WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"CASE WHEN {e('b')} THEN {e()} END",
+                lambda: f"coalesce({e()}, {e()})",
+                lambda: f"nullif({e()}, {e()})",
+                lambda: f"if({e('b')}, {e()}, {e()})",
+                lambda: f"{self.pick(['greatest', 'least'])}({e()}, {e()})",
+            ]
+        )()
+
+    def untidy(self, scope: Sequence[Col]) -> str | None:
+        """A comparison of an untidy column with a value, or a column, of another type."""
+        cols = [c for c in scope if c[2] not in ("i", "s", "b")]
+        if not cols:
+            return None
+        ty = self.pick(cols)[2]
+        x = self.column(scope, ty)
+        op = self.pick(["=", "<>", "<", "<=", ">", ">="])
+        if ty in "nfrm":
+            other = self.column(scope, self.pick("nfrmi")) or self.pick(REALS)
+            return f"{x} {op} {self.pick([*REALS, '1', '0', '100', other, other, other])}"
+        return f"{x} {op} {self.pick(untidy.BY_SQL[ty[2:]].plain)}"
+
+    def real(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        """A double: a column of any width cast to it, and arithmetic on two such."""
+
+        def wide() -> str:
+            ty = self.pick("ffffimn")
+            x = self.column(scope, ty) or e(ty)
+            return self.pick([f"{x}::DOUBLE", f"CAST({x} AS DOUBLE)", f"({x})::DOUBLE"])
+
+        def x() -> str:
+            return wide() if self.p(0.6) else e()
+
+        op = self.pick("+-*")
+        return self.pick(
+            [
+                *[lambda: f"{x()} {op} {x()}"] * 4,
+                *[lambda: f"({x()} {op} {x()})"] * 3,
+                *[wide] * 2,
+                lambda: f"{x()} / {self.pick(['2', '3.0::DOUBLE', '4'])}",
+                lambda: f"{x()} / ({x()} + 200)",
+                lambda: f"CASE WHEN {e('b')} THEN {x()} ELSE {x()} END",
+                lambda: f"coalesce({x()}, {x()})",
+                lambda: f"abs({x()})",
+                lambda: f"-({x()})",
+                lambda: f"{self.pick(['greatest', 'least'])}({x()}, {x()})",
+            ]
+        )()
+
+    def widened(self, scope: Sequence[Col]) -> str | None:
+        """Arithmetic on two narrow columns cast to BIGINT, which their own type can't hold."""
+        if (x := self.column(scope, "n")) is None:
+            return None
+        y = self.column(scope, "n")
+        cast = self.pick(["{}::BIGINT", "CAST({} AS BIGINT)"])
+        return f"({cast.format(x)} {self.pick('+-*')} {cast.format(y)})"
 
     def integer(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        if self.p(0.4) and (x := self.widened(scope)):
+            return x
+        if self.p(0.15) and (x := self.column(scope, "n")):  # beside a wider integer
+            y = e()
+            return self.pick(
+                [f"{x} + {y}", f"{x} * {y}", f"coalesce({x}, {y})", f"greatest({y}, {x})"]
+                + [f"CASE WHEN {e('b')} THEN {x} ELSE {y} END", f"sign({x})"]
+            )
         op = self.pick("+-*")
         forms = {
             "operator": lambda: f"{e()} {op} {e()}" if self.p(0.6) else f"({e()} {op} {e()})",
@@ -177,7 +342,12 @@ class Grammar:
             ),
             "case of": lambda: f"CASE {e()} WHEN {e()} THEN {e()} ELSE {e()} END",
             "cast": lambda: self.pick(
-                [f"CAST({e()} AS BIGINT)", f"({e()})::BIGINT", f"({e()})::INTEGER::BIGINT"]
+                [
+                    f"CAST({e()} AS BIGINT)",
+                    f"({e()})::BIGINT",
+                    f"({e()})::INTEGER::BIGINT",
+                    f"({e()})::{self.pick(['SMALLINT', 'INTEGER'])}",
+                ]
             ),
             "of a condition": lambda: f"({e('b')})::INTEGER",
             "try_cast": lambda: f"TRY_CAST({e('s')} AS INTEGER)",
@@ -192,12 +362,20 @@ class Grammar:
         return forms[self.pick(["operator", "operator", *forms])]()
 
     def text(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        cols = [c for c in scope if c[2] not in ("i", "s")]
+        if cols and self.p(0.25):  # any type as text
+            x = self.column(scope, self.pick(cols)[2])
+            return self.pick([f"{x}::VARCHAR", f"CAST({x} AS VARCHAR)", f"{x} || {e()}"])
         return self.pick(
             [
                 lambda: f"{e()} || {e()}",
                 lambda: f"upper({e()})",
                 lambda: f"CASE WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"CASE WHEN {e('b')} THEN {e()} WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"{self.pick(['greatest', 'least'])}({e()}, {e()})",
                 lambda: f"coalesce({e()}, {e()})",
+                lambda: f"if({e('b')}, {e()}, {e()})",
+                lambda: f"nullif({e()}, {e()})",
                 lambda: f"({e('i')})::VARCHAR",
                 lambda: f"substr({e()}, 1, 1)",
                 lambda: f"concat({e()}, {e()})",
@@ -205,15 +383,22 @@ class Grammar:
         )()
 
     def condition(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        if self.p(0.2) and (x := self.untidy(scope)):
+            return x
         op = self.pick(["=", "<>", "<", "<=", ">", ">=", "!=", "=="])
         no = self.pick(["", "NOT "])
-        ty = self.pick("iis")
+        ty = self.pick(self.types(scope, "iis"))
+        at = self.pick(self.types(scope, "i"))
 
         def among() -> str:
             return self.query(1, scope if self.odd else (), want=["i"])[0]
 
         forms: dict[str, Callable[[], str]] = {
-            "compare": lambda: f"{e(ty)} {op} {e(ty)}",
+            "compare": lambda: (
+                f"{e(ty)} {op} {self.pick(REALS)}"
+                if ty == "r" and self.p(0.5)
+                else f"{e(ty)} {op} {e(ty)}"
+            ),
             "and": lambda: f"{e()} {self.pick(['AND', 'OR'])} {e()}",
             "in parentheses": lambda: f"({e()} {self.pick(['AND', 'OR'])} {e()})",
             "not": lambda: f"NOT {e()}" if self.p(0.5) else f"NOT ({e()})",
@@ -221,10 +406,10 @@ class Grammar:
                 [f"{e(ty)} IS {no}NULL", f"({e(ty)}) ISNULL", f"({e(ty)}) NOTNULL"]
             ),
             "in": lambda: (
-                f"{e('i')} {no}IN ({', '.join(e('i') for _ in range(self.rng.randint(1, 3)))})"
+                f"{e(at)} {no}IN ({', '.join(e(at) for _ in range(self.rng.randint(1, 3)))})"
             ),
-            "between": lambda: f"{e('i')} {no}BETWEEN {e('i')} AND {e('i')}",
-            "distinct": lambda: f"{e('i')} IS {no}DISTINCT FROM {e('i')}",
+            "between": lambda: f"{e(at)} {no}BETWEEN {e(at)} AND {e(at)}",
+            "distinct": lambda: f"{e(at)} IS {no}DISTINCT FROM {e(at)}",
             "like": lambda: f"{e('s')} {no}{self.pick(['LIKE', 'ILIKE'])} {self.pick(LIKES)}",
             "is": lambda: f"({e()}) IS {no}{self.pick(['TRUE', 'FALSE'])}",
             "chain": lambda: self.pick(
@@ -267,7 +452,7 @@ class Grammar:
             at = self.rng.randint(1, outputs)
             form = self.draw(["{}", "{}", "({})", "(({}))"], ["-(-{})", "+{}"])
             return form.format(at)
-        key = self.expr(scope, self.pick("iis"), self.pick([0, 0, 1]), sub=False)
+        key = self.expr(scope, self.pick(self.types(scope, "iis")), self.pick([0, 0, 1]), sub=False)
         # A bare literal is a position, or a key DuckDB rejects.
         bare = re.fullmatch(r"[-( ]*(\d+|'\w*'|NULL)[) ]*", key)
         return (self.column(scope, "i") or "1 + 1") if bare else key
@@ -284,7 +469,8 @@ class Grammar:
             return f"OVER {self.pick(named)}"
         part = ""
         if self.p(0.5):
-            keys = [self.expr(scope, self.pick("is"), 1, False) for _ in range(self.pick([1, 2]))]
+            types = self.types(scope, "is")
+            keys = [self.expr(scope, self.pick(types), 1, False) for _ in range(self.pick([1, 2]))]
             part = f"PARTITION BY {', '.join(keys)} "
         frame = ""
         if self.p(0.25):
@@ -325,6 +511,18 @@ class Grammar:
             keys = ", ".join(self.total(scope))
             joined = [f"string_agg({x}, ',' ORDER BY {keys})"] if keys else []
             return self.draw([f"min({x})", f"max({x})"], joined) + keep
+        if ty == "r":
+            of = self.column(scope, self.pick("nfrm")) or x
+            return (
+                f"{self.pick(['sum', 'avg'])}({of})::DOUBLE{keep}"
+                if self.p(0.5)
+                else (f"{self.pick(['min', 'max'])}({x}){keep}")
+            )
+        if ty != "i":
+            return f"{self.pick(['min', 'max'])}({x}){keep}"
+        seen = self.column(scope, self.pick(self.types(scope, "i")))
+        if seen and self.p(0.25):
+            return f"count({self.pick(['', 'DISTINCT '])}{seen}){keep}"
         plain = ["count(*)", "count()", f"count({x})", f"sum({x})", f"min({x})", f"max({x})"]
         return self.pick([*plain, f"count(DISTINCT {x})", f"sum(DISTINCT {x})"]) + keep
 
@@ -368,8 +566,8 @@ class Grammar:
             rel, name = self.name("r"), self.name("k")
             call = self.draw(["range(3)", "generate_series(1, 3)"], ["unnest([1, 2, 4])"])
             return f"{call} AS {rel}({name})", [(rel, name, "i")]
-        name = self.pick(sorted(TABLES))
-        cols = TABLES[name]
+        name = self.table()
+        cols = self.tables[name]
         if self.odd and self.p(0.2):
             return f"{name} TABLESAMPLE 100%", [(name, c, ty) for c, ty in cols]
         if self.p(0.5):
@@ -395,8 +593,9 @@ class Grammar:
         self, left: str, scope: list[Col], right: str, cols: list[Col]
     ) -> tuple[str, list[Col]]:
         both = scope + cols
-        names, others = [c[1] for c in scope], [c[1] for c in cols]
+        names, others = [fold(c[1]) for c in scope], [fold(c[1]) for c in cols]
         shared = [n for n in names if names.count(n) == 1 and others.count(n) == 1]
+        written = {fold(c[1]): c[1] for c in scope}
         side = self.pick(["", "INNER ", "LEFT ", "LEFT OUTER ", "RIGHT ", "FULL ", "FULL OUTER "])
         merge = ["using", "using", "natural"] if shared else []
         kind = self.draw(["on", "on", "on", "cross", "comma", "semi", *merge], ["positional"])
@@ -405,11 +604,13 @@ class Grammar:
             keys = [self.pick(shared)] if kind == "using" else shared
             if kind == "natural" and set(names) & set(others) != set(shared):
                 kind, keys = "using", shared[:1]
-            merged: list[Col] = [("", n, next(c[2] for c in scope if c[1] == n)) for n in keys]
-            rest = [c for c in both if c[1] not in keys]
+            merged: list[Col] = [
+                ("", written[n], next(c[2] for c in scope if fold(c[1]) == n)) for n in keys
+            ]
+            rest = [c for c in both if fold(c[1]) not in keys]
             if kind == "natural":
                 return f"{left} NATURAL {side}JOIN {right}", merged + rest
-            return f"{left} {side}JOIN {right} USING ({keys[0]})", merged + rest
+            return f"{left} {side}JOIN {right} USING ({written[keys[0]]})", merged + rest
         if kind == "semi":
             return f"{left} {self.pick(['SEMI', 'ANTI'])} JOIN {right} ON {on}", scope
         word = {"cross": " CROSS JOIN", "comma": ",", "positional": " POSITIONAL JOIN"}
@@ -439,10 +640,11 @@ class Grammar:
 
     def grouped(self, scope: list[Col], types: Sequence[Type]) -> tuple[list[str], str]:
         """The items and the clauses of a grouped query."""
-        keys = {self.pick("is"): "" for _ in range(self.pick([0, 1, 2]))}
+        kinds = self.types(scope, "is")
+        keys = {self.pick(kinds): "" for _ in range(self.pick([0, 1, 2]))}
         for ty in list(keys):
             key = self.expr(scope, ty, self.pick([0, 0, 1]), False)
-            if any(re.search(rf"\b{c[1]}\b", key) for c in scope):
+            if any(re.search(rf"(?<!\w){re.escape(c[1])}(?!\w)", key) for c in scope):
                 keys[ty] = key
             else:
                 del keys[ty]
@@ -489,7 +691,8 @@ class Grammar:
         source, scope = self.joined(depth, ctes)
         reads = [*scope, *outer]
         where = f" WHERE {self.expr(reads, 'b')}" if self.p(0.45) else ""
-        types = want or [self.pick("iiis") for _ in range(self.rng.randint(1, 3))]
+        drawn = self.types(scope, "iiis")
+        types = want or [self.pick(drawn) for _ in range(self.rng.randint(1, 3))]
         outs: list[Out] = [(self.name("o"), ty) for ty in types]
         names = [c[1] for c in scope]
         distinct, below = "", list(scope)
@@ -506,7 +709,7 @@ class Grammar:
             for i, ty in enumerate(types):
                 earlier = [c for c, t in outs[:i] if t == ty]
                 if earlier and self.p(0.12):
-                    items.append(earlier[0] + (" + 1" if ty == "i" else " || 'k'"))
+                    items.append(earlier[0] + (" || 'k'" if ty == "s" else " + 1"))
                 elif ty == "i" and self.p(0.6 if named else 0.2):
                     items.append(self.window(scope, named))
                 else:
@@ -533,7 +736,7 @@ class Grammar:
         texts = []
         for _ in range(self.pick([1, 1, 2])):
             query, cols = self.query(depth - 1, ctes=ctes)
-            name = self.name("w") if self.p(0.9) else self.pick(sorted(TABLES))
+            name = self.name("w") if self.p(0.9) else self.table()
             head = name
             if cols and self.p(0.3):
                 new = [self.name("k") for _ in range(self.rng.randint(1, len(cols)))]
@@ -542,7 +745,7 @@ class Grammar:
             how = self.pick(["", "", "MATERIALIZED ", "NOT MATERIALIZED "])
             texts.append(f"{head} AS {how}({query})")
             # One that takes a table's name is written, and not read by it here.
-            if name not in TABLES:
+            if name not in self.tables:
                 ctes = [*ctes, (name, cols)]
         return f"WITH {', '.join(texts)} ", ctes
 
@@ -569,8 +772,8 @@ class Grammar:
             cols = [("col0", "i"), ("col1", "s")]
             text = "VALUES (1, 'x'), (2, 'y'), (3, NULL)" + (self.tail(cols) if self.odd else "")
         elif plain and kind < 0.34:
-            name = self.pick(sorted(TABLES))
-            cols = TABLES[name]
+            name = self.table()
+            cols = self.tables[name]
             text = f"{self.pick(['TABLE', 'FROM'])} {name}" + self.tail(cols)
         else:
             text, cols, below = self.select(depth, outer, known, want)
@@ -620,29 +823,28 @@ SET_OPERATIONS = (
 )
 
 
-def draw(rng: random.Random) -> str:
-    return Grammar(rng).query(rng.choice([0, 1, 1, 2]))[0]
+def reads(query: str, name: str) -> bool:
+    """Whether the query may name the table or column."""
+    return re.search(rf"(?<!\w){re.escape(untidy.quoted(name))}(?!\w)", query) is not None
+
+
+def fold(name: str) -> str:
+    """The name without its quotes and case: DuckDB takes two that fold alike for one."""
+    return (name[1:-1] if name.startswith('"') else name).lower()
+
+
+def pair(rng: random.Random) -> list[untidy.Table]:
+    """The untidy tables of the next queries: the second shares columns with the first."""
+    first = untidy.draw(rng)
+    return [first, untidy.beside(rng, first)]
+
+
+def draw(rng: random.Random, tables: Sequence[untidy.Table]) -> str:
+    """A query over the two tidy tables and `tables`."""
+    return Grammar(rng, tables).query(rng.choice([0, 1, 1, 2]))[0]
 
 
 # --- the comparison -------------------------------------------------------------------
-
-
-def arrow(name: str, rows: Sequence[tuple]) -> pa.Table:
-    columns = SCHEMAS[name]
-    return pa.table(
-        {c: pa.array([r[i] for r in rows], ARROW[ty]) for i, (c, ty) in enumerate(columns.items())}
-    )
-
-
-def stored(data: dict[str, list[tuple]], order: int) -> duckdb.DuckDBPyConnection:
-    """DuckDB with the tables stored, their rows shuffled with the seed `order`."""
-    con = duckdb.connect()
-    for name, rows in data.items():
-        rows = random.Random(order).sample(rows, len(rows))
-        con.register("source", arrow(name, rows))
-        con.execute(f"CREATE TABLE {name} AS SELECT * FROM source")
-        con.unregister("source")
-    return con
 
 
 def kind_of(ty: pa.DataType) -> str:
@@ -650,8 +852,14 @@ def kind_of(ty: pa.DataType) -> str:
     a HUGEINT, sverify's a BIGINT."""
     if pa.types.is_integer(ty) or pa.types.is_decimal(ty):
         return "number"
-    if pa.types.is_string(ty) or pa.types.is_large_string(ty):
+    if pa.types.is_floating(ty):
+        return "float"
+    if pa.types.is_dictionary(ty) or pa.types.is_string(ty) or pa.types.is_large_string(ty):
         return "text"
+    if pa.types.is_timestamp(ty):
+        return "instant" if ty.tz else "timestamp"
+    if pa.types.is_nested(ty):
+        return "nested"
     # DuckDB gives a bare NULL no type, and sverify an integer's.
     return "any" if pa.types.is_null(ty) else str(ty)
 
@@ -662,8 +870,28 @@ Result = tuple[list[tuple[str, str]], list[tuple[str, ...]]]
 def result(tab: pa.Table) -> Result:
     """The columns, by name and kind, and the rows as text."""
     cols = [(f.name.lower(), kind_of(f.type)) for f in tab.schema]
-    values = [tab.column(i).to_pylist() for i in range(tab.num_columns)]
-    return cols, [tuple(map(str, row)) for row in zip(*values, strict=True)]
+    values = [listed(tab.column(i)) for i in range(tab.num_columns)]
+    return cols, [tuple(map(shown, row)) for row in zip(*values, strict=True)]
+
+
+def listed(column: pa.ChunkedArray) -> list[Any]:
+    """The values; a date or timestamp past Python's years as its number."""
+    try:
+        return column.to_pylist()
+    except (OverflowError, ValueError):
+        if pa.types.is_timestamp(column.type):
+            column = column.cast(pa.timestamp("us", column.type.tz), safe=False)
+        return column.cast(
+            pa.int32() if pa.types.is_date32(column.type) else pa.int64()
+        ).to_pylist()
+
+
+def shown(x: Any) -> str:
+    """A value as text: a double to 12 digits, since a sum's last ones depend on the order of
+    its rows (float32 arithmetic differs from the eighth on), a decimal without its zeros."""
+    if isinstance(x, float):
+        return f"{x + 0.0:.12g}"
+    return f"{x.normalize():f}" if isinstance(x, Decimal) else str(x)
 
 
 def ends_ordered(query: str) -> bool:
@@ -686,21 +914,52 @@ def differs(want: Result, got: Result, ordered: bool) -> str | None:
 
 
 class Databases:
-    """DuckDB's own answer for each data set, on three orders of its rows."""
+    """DuckDB's own answer for each data set, on three orders of its rows, and sverify's on
+    `engine`."""
 
-    def __init__(self) -> None:
-        self.duckdb = [[stored(data, order) for order in range(3)] for data in DATA]
-        self.sverify = []
-        for data in DATA:
-            con = sv.connect("duckdb")
-            for name, rows in data.items():
-                con.put(name, arrow(name, rows))
-            self.sverify.append(con)
+    def __init__(self, tables: Sequence[untidy.Table], engine: str = "duckdb") -> None:
+        self.engine = engine
+        utc: dict[str, Any] = {"TimeZone": "UTC"}  # an instant's zone in a result is the session's
+        self.duckdb = [[duckdb.connect(config=utc) for order in range(3)] for data in DATA]
+        # Polars and Spark read the tables from these as well.
+        self.sverify = [sv.connect("duckdb") for data in DATA]
+        for i, data in enumerate(DATA):
+            for tidy in data.values():
+                self.store(i, tidy)
+        self.use(tables)
+
+    def store(self, data: int, table: untidy.Table) -> None:
+        """Store `table` in the data set, its rows in another order in each DuckDB, and give
+        sverify the same as Arrow holds it: an ENUM as text. One with a
+        type of its own is only read where it is stored (`to_sql`)."""
+        for order, con in enumerate(self.duckdb[data]):
+            table.create(con, random.Random(order).sample(table.rows, len(table.rows)))
+        if table.foreign:
+            return
+        stored = self.duckdb[data][0].execute(f"FROM {untidy.quoted(table.name)}")
+        arrow: Any = stored.to_arrow_table()
+        for i, field in enumerate(arrow.schema):
+            if pa.types.is_dictionary(field.type):
+                arrow = arrow.set_column(i, field.name, arrow.column(i).cast(pa.string()))
+        self.sverify[data].put(untidy.key(table.name), arrow)
+
+    def use(self, tables: Sequence[untidy.Table]) -> None:
+        """Take other untidy tables; the second data set has the first of them empty, the
+        third the second."""
+        self.tables = tables
+        for data in range(len(DATA)):
+            for i, table in enumerate(tables):
+                rows = table.rows if data != i + 1 else ()
+                self.store(data, dataclasses.replace(table, rows=rows))
+        named = {untidy.key(t.name): t for t in (*DATA[0].values(), *tables)}
+        self.schemas = {key: dict(t.columns) for key, t in named.items()}
+        self.requires = REQUIRES | {untidy.key(t.name): t.requires() for t in tables}
 
     def outcome(self, query: str, data: int) -> tuple[str, str]:
         """How the query fares on the data set: `right`, `refused` with sverify's
         construct, `invalid` where DuckDB rejects it, `open` where its result
-        depends on the order of the input, or a finding with its detail."""
+        depends on the order of the input, `listed` where it differs and the report
+        names a difference of the dialects, or a finding with its detail."""
         try:
             runs = [result(con.execute(query).to_arrow_table()) for con in self.duckdb[data]]
         except duckdb.Error as e:
@@ -710,16 +969,24 @@ class Databases:
             return "open", ""
         try:
             report = sv.verify(
-                query, tables=SCHEMAS, requires=REQUIRES, on_inferred="off", counterexamples=0
+                query,
+                tables=self.schemas,
+                requires=self.requires,
+                on_inferred="off",
+                counterexamples=0,
             )
             proved = "" if report.verdict is sv.Verdict.PROVED else ", unproved"
+            if proved and self.engine != "duckdb":
+                return "refused", "not proved, so engines may differ"
             # Only a proved plan has SQL of its own to run.
-            sql = None if proved else report.to_sql("duckdb")
+            sql = report.to_sql("duckdb") if self.engine == "duckdb" and not proved else None
         except Exception as e:
             return self.stop(e, "verify")
-        runs = {
-            "run": lambda: report.run(self.sverify[data], "duckdb", unverified=True),
-        }
+        runs = {}
+        if not any(t.foreign and reads(query, t.name) for t in self.tables):
+            runs["run"] = lambda: report.run(
+                self.sverify[data], self.engine, unverified=bool(proved)
+            )
         if sql is not None:
             runs["to_sql"] = lambda: self.duckdb[data][0].execute(sql).to_arrow_table()
         ran = False
@@ -732,6 +999,8 @@ class Databases:
                     continue
                 return self.stop(e, way)
             if wrong := differs(want, got, ordered):
+                if wrong == "wrong rows" and report.dialect_differences:
+                    return "listed", report.dialect_differences[0].key
                 return wrong, f"{way}{proved}: DuckDB {short(want)}, sverify {short(got)}"
         return ("right", "") if ran else ("refused", "at the run")
 
@@ -759,12 +1028,13 @@ def short(r: Result) -> str:
 
 
 #: The outcomes that are no finding, and those that compared results.
-FINE = ("right", "refused", "invalid", "open")
+FINE = ("right", "refused", "invalid", "open", "listed")
 
 
 # --- shortening -----------------------------------------------------------------------
 
-_TOKEN = re.compile(r"/\*.*?\*/|'[^']*'|\w+(?:\.\w+|\.\*)?|::|<>|<=|>=|!=|==|\|\||\S")
+_NAME = r'(?:\w+|"(?:[^"]|"")*")'
+_TOKEN = re.compile(rf"/\*.*?\*/|'[^']*'|{_NAME}(?:\.{_NAME}|\.\*)?|::|<>|<=|>=|!=|==|\|\||\S")
 _ENDS = {"LIMIT", "OFFSET", "FETCH", "ROWS", "RANGE", "UNION", "INTERSECT", "EXCEPT"}
 
 
@@ -840,44 +1110,67 @@ def renamed(query: str) -> str:
     return re.sub(r"\b([okrsw])\d+\b", rename, query)
 
 
+def cause(detail: str) -> str:
+    """What a stop's message says without names, numbers and texts: with an odd table, one
+    bug stops every query over it."""
+    return re.sub(r"""'[^']*'|"[^"]*"|[\w.$]*[\d$][\w.$]*""", "_", detail)[:120]
+
+
 # --- the search -----------------------------------------------------------------------
 
 
 def search(
-    budget: float, seed: int = 0, queries: int | None = None
+    budget: float, seed: int = 0, queries: int | None = None, engine: str = "duckdb"
 ) -> tuple[list[dict[str, Any]], Counter[str], Counter[str]]:
     """The findings within `budget` seconds (and `queries` queries), one for each
-    form and kind; how often each outcome came; and what was refused."""
-    rng, databases = random.Random(seed), Databases()
+    form and kind, and of the stops one for each `cause`; how often each outcome came; and
+    what was refused."""
+    rng = random.Random(seed)
+    tables = pair(rng)
+    databases = Databases(tables, engine)
     found: dict[tuple[str, str], dict[str, Any]] = {}
     counts: Counter[str] = Counter()
     refused: Counter[str] = Counter()
+    causes: set[str] = set()
     deadline = time.monotonic() + budget
     spare = budget / 4  # for shortening: a night with many findings goes on searching
     while time.monotonic() < deadline and (queries is None or counts.total() < queries):
-        query, data = draw(rng), rng.randrange(len(DATA))
+        if counts.total() % QUERIES == QUERIES - 1:
+            databases.use(tables := pair(rng))
+        query, data = draw(rng, tables), rng.randrange(len(DATA))
         kind, detail = databases.outcome(query, data)
         counts[kind] += 1
         if kind == "refused":
             refused[detail] += 1
-        if kind in FINE:
+        if kind in FINE or (kind == "stops" and cause(detail) in causes):
             continue
+        causes.add(cause(detail))
+        # DuckDB's fatal errors end every connection of the process, sverify's own too.
+        fatal = "FatalException" in detail or "InternalException" in detail
         began = time.monotonic()
-        least = shrink(
-            query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+        least = (
+            query
+            if fatal
+            else shrink(
+                query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+            )
         )
         spare -= time.monotonic() - began
         f = {
             "oracle": kind,
             "sql": renamed(least),
-            "detail": databases.outcome(least, data)[1] or detail,
+            "detail": (not fatal and databases.outcome(least, data)[1]) or detail,
             "query": query,
             "data": data,
+            "tables": [table.record() for table in tables],
             "seed": seed,
+            "engine": engine,
         }
         if (f["sql"], kind) not in found:
             print(json.dumps(f), flush=True)
         found.setdefault((f["sql"], kind), f)
+        if fatal:
+            break
     if sparse := too_few(counts):
         f = {"oracle": "sparse", "sql": "every query", "detail": sparse, "seed": seed}
         found[f["sql"], "sparse"] = f
@@ -885,7 +1178,9 @@ def search(
 
 
 def compared(counts: Counter[str]) -> int:
-    return sum(n for kind, n in counts.items() if kind not in ("refused", "invalid", "open"))
+    return sum(
+        n for kind, n in counts.items() if kind not in ("refused", "invalid", "open", "listed")
+    )
 
 
 def too_few(counts: Counter[str]) -> str | None:
@@ -900,6 +1195,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--engine", choices=ENGINES, default="duckdb", help="what sverify runs on")
     parser.add_argument("--json", type=Path, help="also write the findings here")
     parser.add_argument("--counts", type=Path, help="also write the outcomes' counts here")
     parser.add_argument("--replay", type=Path, help="run a recorded finding again; 1 if it recurs")
@@ -909,10 +1205,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         record = json.loads(args.replay.read_text())
         if record["oracle"] == "sparse":
             raise SystemExit("a search with too few comparisons has no query to replay: run it")
-        kind, detail = Databases().outcome(record["sql"], record["data"])
+        tables = [untidy.Table.read(table) for table in record["tables"]]
+        databases = Databases(tables, record["engine"])
+        kind, detail = databases.outcome(record["sql"], record["data"])
         print(kind, detail)
         raise SystemExit(kind == record["oracle"])
-    found, counts, refused = search(args.budget, args.seed)
+    found, counts, refused = search(args.budget, args.seed, engine=args.engine)
     if args.json:
         args.json.write_text(json.dumps(found, indent=1))
     if args.counts:
@@ -920,11 +1218,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             "cases": counts.total(),
             "compared": compared(counts) - counts["stops"],
             "broken": counts["stops"],
+            "covers": covers(args.engine),
         }
         args.counts.write_text(json.dumps(total))
     print(f"{counts.total()} queries, {compared(counts)} compared: {dict(counts.most_common())}")
     print(f"refused: {dict(refused.most_common(20))}")
     print(f"{len(found)} distinct finding(s)")
+    print(f"covers: {covers(args.engine)}")
 
 
 if __name__ == "__main__":
