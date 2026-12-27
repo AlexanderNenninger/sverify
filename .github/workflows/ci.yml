@@ -66,7 +66,7 @@ permissions:
 # `lean` and `float-bounds` on their inputs, `test (core)` and
 # `test (duckdb)` always, and the `test` matrix's other engines unless every
 # file it changes is one they cannot read. `test (snowflake)` runs on
-# the SQL writer, Snowflake's package and Lean, with that package's checker
+# the SQL writer, the lift, Snowflake's package and Lean, with that package's checker
 # (`.github/actions/snowflake-checker`, built only when a Lean input changed). The jobs that rarely fail where
 # `test` passes run on a pull request only when it changes their own inputs
 # (`Reads(..., batch=True)` in `JOBS`), the dependencies (`uv.lock`) or CI:

@@ -84,9 +84,10 @@ AREAS: dict[str, str] = {
         rf"^(engines/snowflake/(?!pyproject\.toml$|hatch_build\.py$)"
         rf"|\.github/actions/snowflake-checker/|{_TESTS}/test_sql_snowflake\.py$)"
     ),
-    # What `test (snowflake)` tests beside its own area and Lean: the SQL writer.
+    # What `test (snowflake)` tests beside its own area and Lean: the SQL
+    # writer, and the shared lift its front-end is built on.
     "snowflake-inputs": (
-        rf"^({_SRC}/sql/|engines/snowflake/|{_TESTS}/(_snowflake|test_backends)\.py$)"
+        rf"^({_SRC}/sql(_lift)?/|engines/snowflake/|{_TESTS}/(_snowflake|test_backends)\.py$)"
     ),
     # The engine packages (#1189): their Python, tests, facts and probes.
     "spark": rf"^(engines/spark/|{_TESTS}/spark_session\.py$)",

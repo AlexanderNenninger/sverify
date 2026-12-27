@@ -178,7 +178,7 @@ SINGLE = [
     ),
     ("python/src/sverify/io/__init__.py", "code noduckdb polars spark"),
     ("engines/snowflake/src/sverify_snowflake/dialect.py", "code noduckdb python snowflake"),
-    ("python/src/sverify/sql_lift/core.py", "code noduckdb polars replay spark"),
+    ("python/src/sverify/sql_lift/core.py", "code noduckdb polars replay snowflake spark"),
     ("python/tests/_arrow_store.py", "code polars spark"),
     ("python/tests/ibis_replay/LICENSE-ibis", "code evidence polars spark"),
     ("python/tests/spark_session.py", "code spark"),
