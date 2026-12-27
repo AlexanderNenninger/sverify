@@ -39,6 +39,7 @@ LISTS = {
     "sm": pa.struct([("n", pa.int64()), ("x", pa.list_(pa.float64()))]),
     "ms": pa.list_(pa.struct([("n", pa.int64()), ("x", pa.float64())])),
     "both": pa.struct([("x", pa.float64()), ("y", pa.float32())]),
+    "mb": pa.list_(pa.struct([("x", pa.float64()), ("y", pa.float32())])),
 }
 TABLES = {"t": pa.schema(list(COLUMNS.items()))}
 
@@ -258,6 +259,33 @@ def test_a_field_of_a_struct_of_both_widths_is_refused_until_it_is_stored():
     sv.verify(after.select(r=after.v.round(2)), on_inferred="ignore")
 
 
+def array(values: list[Any]) -> Any:
+    return ibis.array(values)
+
+
+#: The FLOAT of a struct that has a DOUBLE too, through what is built around the struct.
+MIXED: dict[str, Callable[[Any], Any]] = {
+    "in a list": lambda t: array([t.both])[0].y,
+    "in a list in a list": lambda t: array([array([t.both])])[0][0].y,
+    "mapped": lambda t: t.mb.map(lambda e: e)[0].y,
+    "mapped to a list": lambda t: t.mb.map(lambda e: array([e]))[0][0].y,
+    "filtered": lambda t: t.mb.filter(lambda e: e.x > 0)[0].y,
+    "flattened": lambda t: array([t.mb]).flatten()[0].y,
+    "collected": lambda t: t.group_by("k").agg(l=t.both.collect()).l[0].y,
+    "lists collected": lambda t: t.group_by("k").agg(l=t.mb.collect()).l[0][0].y,
+    "a stored list": lambda t: t.select(l=array([t.both])).l[0].y,
+    "unnested": lambda t: t.unnest("mb").mb.y,
+}
+
+
+@pytest.mark.parametrize("name", MIXED)
+def test_what_is_built_around_a_struct_of_both_widths_has_none_either(name):
+    """A list of such structs counted as DOUBLEs, so its FLOATs were rounded as DOUBLEs."""
+    value = MIXED[name](lists("both", "mb"))
+    with pytest.raises(UnsupportedError, match="stored as a column of another table"):
+        sv.verify(value.round(2).name("r").as_table(), on_inferred="ignore")
+
+
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("constant", [0, 0.5, -2.5, None])
 def test_a_list_of_a_float32_column_and_a_constant_it_holds(constant, engine):
@@ -285,6 +313,11 @@ def test_a_list_of_a_float32_column_and_a_constant_it_rounds_is_refused(constant
             sv.verify(t.select(r=query[1]), on_inferred="ignore")
     beside = ibis.array([t.f.cast("float64"), constant])
     sv.verify(t.select(r=beside[1]), on_inferred="ignore")
+
+
+def test_a_list_of_a_float32_column_and_a_nan_is_read():
+    t = lists()
+    sv.verify(t.select(r=ibis.array([t.f, float("nan")])[1]), on_inferred="ignore")
 
 
 def elements() -> pa.Table:

@@ -737,6 +737,12 @@ def joinBits (a b : Nat) (ca cb : Bool) : Nat :=
   if a > 100 && a == b || a == listOf 64 && cb then a
   else if b == listOf 64 && ca then b else 64
 
+/-- The width of a list of values of kind `k` and width `w`. 64 is a double's only where it is a
+`DOUBLE` for certain (`double`), and a nested value's never: a struct with a `FLOAT` and a `DOUBLE`
+has it too. -/
+def listWith (k : Kind) (w : Nat) (double : Bool) : Nat :=
+  listOf (if w > 100 || k == .float && (w != 64 || double) then w else untracked)
+
 mutual
 /-- Is the expression, if a double, a `DOUBLE` for certain over columns of widths `cols`? A
 `FLOAT` literal is not told from a `DOUBLE` one, so a literal says nothing. -/
@@ -778,8 +784,7 @@ def _root_.Substrait.Expr.bits (ks : Thunk (List Kind)) (cols : List Nat) : Expr
     let k := a.kind ks.get
     -- A constant has an integer's kind here.
     if !(k.hasWidth || !a.readsField) then 64 else
-    let w := a.bits ks cols
-    let l := listOf (if k == .float && w == 64 && !a.isDouble ks cols then untracked else w)
+    let l := listWith k (a.bits ks cols) (a.isDouble ks cols)
     if b == .lit (.list []) then l
     else joinBits l (b.bits ks cols) (!a.readsField) (!b.readsField)
   | .bin (.listFn .concat) a b =>
@@ -794,9 +799,7 @@ def _root_.Substrait.Expr.bits (ks : Thunk (List Kind)) (cols : List Nat) : Expr
     let ks' : Thunk (List Kind) := .mk fun _ => k :: ks.get
     let cols' := elementOf k (l.bits ks cols) :: cols
     let kb := b.kind ks'.get
-    let w := b.bits ks' cols'
-    if !kb.hasWidth then 64
-    else listOf (if kb == .float && w == 64 && !b.isDouble ks' cols' then untracked else w)
+    if kb.hasWidth then listWith kb (b.bits ks' cols') (b.isDouble ks' cols') else 64
   | .un (.listElement i) a => elementOf ((Expr.un (.listElement i) a).kind ks.get) (a.bits ks cols)
   | .un (.structField i) a => elementOf ((Expr.un (.structField i) a).kind ks.get) (a.bits ks cols)
   | _ => 64
@@ -830,7 +833,9 @@ def _root_.Substrait.Measure.bits (eb : ColBits) (floats : Bool) (ks : Thunk (Li
   | .quantile true _ _, _ | .bbox _, _ => if floats then untracked else 64
   -- A double constant has an integer's kind here (`Expr.kind`): its width isn't known.
   | f, .lit _ => if floats && f.selects then untracked else 64
-  | .collect, e => if floats && (e.kind ks.get).hasWidth then listOf (eb ks cols e) else 64
+  | .collect, e =>
+    let k := e.kind ks.get
+    if floats && k.hasWidth then listWith k (eb ks cols e) true else 64
   | f, e =>
     if floats && f.selects && (e.kind ks.get).hasWidth then
       eb ks cols e
@@ -1056,6 +1061,13 @@ partial def branchBits (j : Json) : Nat :=
         of l (at0 (cat a a)) == known && of l (at0 (at0 (cons a empty))) == known &&
         of struct (.un (.structField 1) a) == known && (of struct (.un (.structField 0) a)).1 == 64 &&
         of struct (at0 (.un (.structField 2) a)) == known) &&
+    -- A struct of both widths has none, and gives none to what is built around it.
+    (let struct : Kind := .struct [.float, .float]
+      let eb : ColBits := fun ks cols e => e.colBits ks cols
+      [cons a empty, .hof .transform (cons a empty) (.field 0)].all (fun e =>
+        e.bits (.pure [struct]) [64] == 64 &&
+          !(Expr.un (.structField 1) (at0 e)).isDouble (.pure [struct]) [64]) &&
+        Measure.bits eb true (.pure [struct]) [64] { fn := .collect, arg := a } == 64) &&
     -- A constant beside a `DOUBLE` is one; beside a `FLOAT` its own type would count.
     [cons half (cons (.field 0) empty), cons (.field 0) (cons half empty),
         cons (.field 0) (.lit (.list [.float 0]))].all (fun e =>

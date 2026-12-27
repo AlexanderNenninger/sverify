@@ -241,10 +241,11 @@ def _array_position(x: Exprs, op: Any) -> Json:
 
 
 def _holds_single(op: Any) -> bool:
-    """Whether `op` is a NULL, or a constant that a FLOAT holds exactly."""
+    """Whether `op` is a NULL, or a constant that a FLOAT holds exactly, a NaN too."""
     if not isinstance(op, ops.Literal):
         return bool(op.dtype.is_null())
-    return op.value is None or ctypes.c_float(op.value).value == op.value
+    v = op.value
+    return v is None or v != v or ctypes.c_float(v).value == v
 
 
 def _array(x: Exprs, op: Any) -> Json:
