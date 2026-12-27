@@ -390,23 +390,21 @@ def test_partition_values_with_awkward_characters_reach_their_rows(tmp_path):
     )
 
 
-@pytest.mark.parametrize("name", ["lake?", "lake*", "lake{1,2}"])
+@pytest.mark.parametrize("name", ["lake?", "lake*", "lake{1,2}", "lake[1]", "lake\\x"])
 def test_a_folder_named_like_a_pattern_is_read_as_itself(tmp_path, name):
-    """Hadoop reads `*`, `?` and `{` in a path as a glob: a copy of the table in a folder
-    the name matches would add its rows (#6338)."""
+    """Hadoop reads `*`, `?`, `[`, `{` and `\\` in a path as a glob: a copy of the files in a
+    folder the name matches would add its rows (#6338). The scan is built by hand, since
+    delta-rs refuses some of these names."""
     import shutil
 
-    from deltalake import write_deltalake
-
-    from sverify.io.delta import DeltaSource
-
-    table = tmp_path / name / "t"
-    write_deltalake(table, pa.table({"id": [1, 2]}))
-    for other in ("lake1", "lake2", "lake_old"):
-        shutil.copytree(tmp_path / name, tmp_path / other)
-    snap = DeltaSource(str(table))._native()
-    assert snap is not None
-    got = spark_scan(session(), snap.scan).toArrow()
+    schema = pa.schema([pa.field("id", pa.int64(), metadata={"PARQUET:field_id": "1"})])
+    folder = tmp_path / name
+    folder.mkdir()
+    pq.write_table(pa.table({"id": [1, 2]}, schema=schema), folder / "f.parquet")
+    for other in ("lake1", "lake2", "lakex", "lake_old"):
+        shutil.copytree(folder, tmp_path / other)
+    scan = Scan((str(folder / "f.parquet"),), pa.schema([("id", pa.int64())]))
+    got = spark_scan(session(), scan).toArrow()
     assert sorted(got.column("id").to_pylist()) == [1, 2]
 
 

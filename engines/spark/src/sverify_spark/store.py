@@ -40,7 +40,6 @@ from sverify.engines.parts import (
 )
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
-from sverify_spark.scan import literal_path
 
 
 def col(name: str) -> Any:
@@ -214,6 +213,8 @@ class SparkBackend(Backend):
         return part_files(directory, "part-")
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
+        from sverify_spark.scan import literal_path
+
         return self.spark.read.parquet(*[literal_path(p.path) for p in parts]).select(
             *map(col, schema.names)
         )
@@ -245,6 +246,8 @@ class SparkBackend(Backend):
         from pyspark.sql import functions as F
 
         weights = [F.min(WEIGHT), F.max(WEIGHT)] if weighted else [F.lit(None), F.lit(None)]
+        from sverify_spark.scan import literal_path
+
         df = self.spark.read.parquet(literal_path(path))
         rows, low, high = df.agg(F.count(F.lit(1)), *weights).first()
         return rows, low, high
