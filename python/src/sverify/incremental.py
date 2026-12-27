@@ -759,6 +759,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5801",
     "#5807",
     "#5870",
+    "#5677",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1220,6 +1221,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The query knows (`known_changes`): a name from a middle step isn't in the plan.
     "#5807": lambda plan: False,
     "#5870": lambda plan: False,  # the same
+    # The sources know (`known_changes`): a source's `where` is no part of the plan.
+    "#5677": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1241,7 +1244,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1251,15 +1254,31 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807). The names that this
+    the query has a column with the name of a range's bound (#5807); or a source has a
+    `where`, which is read in UTC on every path since #5677. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
-    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
+    where = any(_has_where(s) for s in sources)
+    found = {
+        "#5801": file,
+        "#5807": _touched.names_a_bound(query),
+        "#5870": weight,
+        "#5677": where,
+    }
     return tuple(c for c in KNOWABLE if found[c])
+
+
+def _has_where(source: Any) -> bool:
+    """Whether a source has a `where` of its own. A `where` is read in UTC on every path now
+    (ruling 581, #5677) and was read in the host's zone on some before: it means something
+    else, and a source's `where` is no part of the plan. A plain test on the source's
+    definition: it looks at no earlier session's zone, record or stored rows."""
+    return getattr(source, "_given", None) is not None
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
