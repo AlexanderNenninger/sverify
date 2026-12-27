@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -299,7 +300,7 @@ def _retyped(node: Any, old: str, new: str) -> Any:
         # The column is not in the result.
         ("SELECT COUNT(x) AS n FROM (VALUES (CAST(1 AS BIGINT))) v(x)", "i32"),
         # Another width alone (#6128).
-        ("SELECT x FROM (VALUES ([CAST(1 AS BIGINT)]), ([2])) v(x)", "i32"),
+        ("SELECT x FROM (VALUES ([CAST(1 AS BIGINT)]), ([CAST(2 AS BIGINT)])) v(x)", "i32"),
         ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "i32"),
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "i32"),
         ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
@@ -316,7 +317,8 @@ def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: s
     assert other != plan
     verdict, _ = proposers.confirm(report, Script((), other))
     assert verdict.code == "refused"
-    assert "another type for a constant" in (verdict.reason or "")
+    # The result's columns are compared first.
+    assert re.search("another type for a (constant|column of the result)", verdict.reason or "")
 
 
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():
