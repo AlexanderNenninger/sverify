@@ -962,18 +962,6 @@ OPEN = {
             and any(isinstance(x, Refresh) and x.fault is not None for x in script)
         ),
     ),
-    6264: Known(
-        "query",
-        (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
-        lambda script, e: (
-            isinstance(e, Violation)
-            and e.outcome == "wrong-quarantine"
-            and Change("spoil") in script
-            and (Change("correct") in script or Change("expire") in script)
-        ),
-        # The bad row leaves the source as it drops old rows, too.
-        others=((Change("spoil"), Refresh(), Change("expire"), Restart(), Refresh()),),
-    ),
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
@@ -1057,6 +1045,12 @@ FIXED = {
             Refresh(node="kept"),
             Refresh(node="totals"),
         ),
+    ),
+    6264: Known(
+        "query",
+        (Change("spoil"), Refresh(node="kept"), Change("correct"), Refresh(node="kept")),
+        # The bad row leaves the source as it drops old rows, too.
+        others=((Change("spoil"), Refresh(), Change("expire"), Restart(), Refresh()),),
     ),
 }
 
