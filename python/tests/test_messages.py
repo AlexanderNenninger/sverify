@@ -95,6 +95,79 @@ def test_a_sum_in_sql_is_named_by_its_measure() -> None:
     assert "$" not in report.details()
 
 
+NAMED_SUMS = {
+    # A double's SUM and AVG, where the lift guards the values under DuckDB's semantics.
+    "SELECT k, sum(a) AS s FROM t GROUP BY k": ["sum(a)"],
+    "SELECT k, avg(a) AS s FROM t GROUP BY k": ["avg(a)"],
+    "SELECT k, sum(a) OVER (PARTITION BY k ORDER BY n) AS s FROM t": ["sum(a)"],
+    "SELECT k, sum(n) OVER (PARTITION BY k ORDER BY n) AS s FROM t": ["sum(n)"],
+    # Over an aggregate of a subquery, in another column of its input or in the same one.
+    "SELECT sum(s) AS q FROM (SELECT k, sum(n) AS s FROM t GROUP BY k)": [
+        "sum(n)",
+        "sum(sum(n))",
+    ],
+    "SELECT k, sum(s) AS q FROM (SELECT k, n, sum(n) AS s FROM t GROUP BY k, n) GROUP BY k": [
+        "sum(n) or sum(sum(n))"
+    ],
+    "SELECT sum(c) AS q FROM (SELECT k, count(*) AS c FROM t GROUP BY k)": ["sum(count(*))"],
+    "SELECT k, sum(sum(n)) OVER (ORDER BY k) AS s FROM t GROUP BY k": ["sum(n)", "sum(sum(n))"],
+    # An expression: the aggregate over it, not the expression alone.
+    "SELECT sum(n * 2 + 1) AS s FROM t WHERE n BETWEEN 0 AND 9": ["sum(n * 2 + 1)"],
+    "SELECT sum(CASE WHEN k > 1 THEN n END) AS s FROM t": ["sum(CASE WHEN 1 < k THEN n END)"],
+    "SELECT sum(CASE WHEN k = 1 THEN n ELSE 0 END) AS s FROM t": [
+        "sum(CASE WHEN k = 1 THEN n ELSE 0 END)"
+    ],
+    # Sums over the same columns, told apart by their literals.
+    "SELECT sum(CASE c WHEN 'x' THEN n END), sum(CASE c WHEN 'y' THEN n END) FROM t": [
+        "sum(CASE WHEN c = 'x' THEN n END)",
+        "sum(CASE WHEN c = 'y' THEN n END)",
+    ],
+    "SELECT sum(n * 2) AS s, sum(n + 2) AS m FROM t WHERE n BETWEEN 0 AND 9": [
+        "sum(n * 2)",
+        "sum(n + 2)",
+    ],
+}
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("sql", NAMED_SUMS)
+def test_an_assumed_overflow_names_the_aggregate(sql, semantics) -> None:
+    """The checker names what a SUM adds up by its place in the plan, `$2`, and with the
+    lift's guard, `IF (a < infd) THEN a ELSE NULL`: the report names the aggregate (#6351)."""
+    t = ibis.table({"k": "int64", "a": "float64", "n": "int64", "c": "string"}, name="t")
+    r = sv.verify(
+        sql, tables={"t": t}, semantics=semantics, on_inferred="ignore", counterexamples=0
+    )
+    assert [i.shown for i in r.assumed] == NAMED_SUMS[sql]
+    assert "$" not in r.details() and "infd" not in r.details()
+
+
+def test_an_aggregate_that_is_not_sure_is_not_named() -> None:
+    """The checker's text has no function, and two of them read the same column and literal."""
+    t = ibis.table({"n": "int64"}, name="t")
+    r = sv.verify(
+        t.aggregate(s=(t.n * 2).sum(), m=(t.n + 2).mean()),
+        requires={"t": [_.n.between(0, 9)]},
+        on_inferred="ignore",
+        counterexamples=0,
+    )
+    assert "an aggregate of n * 2" in [i.shown for i in r.assumed], r.assumed
+
+
+def test_a_sum_with_the_plan_s_own_casts_is_named_by_its_output_column() -> None:
+    t = ibis.table({"p": "decimal(15, 2)", "d": "decimal(15, 2)"}, name="t")
+    sql = "SELECT sum(p * (1 - d)) AS revenue FROM t"
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert "the column revenue" in [i.shown for i in r.assumed], r.assumed
+
+
+def test_a_sum_whose_values_have_no_name_is_named_by_its_output_column() -> None:
+    t = ibis.table({"k": "int64", "n": "int64"}, name="t")
+    top = t.group_by("k").aggregate(b=t.n.max() // t.n.min())
+    r = sv.verify(top.aggregate(q=top.b.sum()), on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed] == ["the column q"], r.assumed
+
+
 def test_aggregates_over_one_column_are_named_together() -> None:
     expr = READINGS.group_by("sensor").aggregate(
         m=READINGS.temp_c.mean(), s=READINGS.temp_c.std(), lo=READINGS.temp_c.min()
