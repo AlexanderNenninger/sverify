@@ -1292,11 +1292,31 @@ they read, or group it."""
 
 def _may_restrict(query: ir.Table | str) -> bool:
     """Whether a query may imply a predicate on a table it reads (`Rel.need_eval`): any other
-    step than those of `_NO_RESTRICTION` can, a filter or a join first, and SQL text is
-    not read (#5710)."""
-    if isinstance(query, str):
+    step than those of `_NO_RESTRICTION` can, a filter or a join first. SQL text is read for
+    the steps that filter, join or combine rows; one that does not parse counts as yes
+    (#5710)."""
+    if not isinstance(query, str):
+        return any(not isinstance(r, _NO_RESTRICTION) for r in query.op().find(ops.Relation))
+    try:
+        tree = sg.parse_one(query, read="duckdb")
+    except sg.errors.SqlglotError:
         return True
-    return any(not isinstance(r, _NO_RESTRICTION) for r in query.op().find(ops.Relation))
+    return any(_restricts(n) for n in tree.walk())
+
+
+def _restricts(node: Any) -> bool:
+    """Whether a step of a SQL text may keep fewer rows than it reads: a condition, a join, a
+    set operation, a subquery in a predicate or a projection, a pivot or a lateral."""
+    exp = sg.exp
+    if isinstance(
+        node,
+        (exp.Where, exp.Join, exp.Having, exp.Qualify, exp.SetOperation, exp.Exists)
+        + (exp.Pivot, exp.Lateral),
+    ):
+        return True
+    if isinstance(node, exp.In):
+        return node.args.get("query") is not None
+    return isinstance(node, exp.Subquery) and not isinstance(node.parent, (exp.From, exp.Join))
 
 
 def _has_where(source: Any) -> bool:

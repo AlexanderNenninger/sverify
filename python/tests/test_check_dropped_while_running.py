@@ -114,9 +114,10 @@ def test_a_sink_written_with_the_restriction_is_computed_again_once(
         old.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
         old.setattr(incremental, "KNOWABLE", incremental.KNOWABLE[:-1])
         incremental._changes_of.cache_clear()
-        _job(orders, limits, out).refresh(engine=engine)
+        running = _job(orders, limits, out)
+        running.refresh(engine=engine)
         _drop_and_add(limits)
-        _job(orders, limits, out).refresh(engine=engine)
+        running.refresh(engine=engine)
         assert _rows(out) == [(3, 30)]  # id 1 is missing
     incremental._changes_of.cache_clear()
     started = str(_job(orders, limits, out).refresh(engine=engine).nodes[0].started)
@@ -135,5 +136,15 @@ def test_only_a_delta_source_under_a_filter_or_join_knows_the_change(
     base = ibis.table({"id": "int64"}, name="t")
     assert incremental.known_changes(base.filter(base.id > 1), delta) == ("#5710",)
     assert incremental.known_changes(base.select("id"), delta) == ()
-    assert incremental.known_changes("SELECT id FROM t", delta) == ("#5710",)
+    assert incremental.known_changes("SELECT id FROM t WHERE id > 1", delta) == ("#5710",)
+    assert incremental.known_changes("SELECT id, NULL::BIGINT AS b FROM t", delta) == ()
+    for sql in (
+        "SELECT t.id FROM t JOIN u ON t.id = u.id",
+        "SELECT id FROM t WHERE id IN (SELECT id FROM u)",
+        "SELECT id FROM t UNION SELECT id FROM u",
+        "SELECT id, (SELECT max(id) FROM u) AS m FROM t",
+        "SELECT (((",  # does not parse
+    ):
+        assert incremental.known_changes(sql, delta) == ("#5710",), sql
+    assert incremental.known_changes("SELECT sum(z) FROM (SELECT 1 AS z FROM t) q", delta) == ()
     assert incremental.known_changes(base.filter(base.id > 1), []) == ()
