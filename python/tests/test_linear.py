@@ -706,6 +706,46 @@ def test_a_decimal_avg_past_polars_limit_holds_the_node_there(engine):
     assert "decimal product past 126 bits" in done.nodes[0].held
 
 
+@pytest.mark.parametrize("engine", ["polars"])
+@pytest.mark.parametrize("audit", [False, True])
+def test_a_batch_that_takes_a_decimal_avg_past_polars_limit(audit, engine, tmp_path):
+    """A batch finishes from the group's sum and count (`sverify_decimal_div`), which have no
+    such limit: the node goes on with the exact average, also in a restarted job. An audited
+    refresh runs the query itself, so it holds the node and the table stays (#5482)."""
+    from decimal import Decimal as D
+
+    from deltalake import DeltaTable
+
+    from sverify.io import DeltaSink
+
+    schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(34, 2))])
+    limit, wide = 2**126 // 10**4, 10**34 - 1
+
+    def amount(units):
+        return table_of([("a", D(f"{units}e-2"))], schema)
+
+    src = StaticSource(amount(limit), name="amounts")
+    path = str(tmp_path / "means")
+
+    def job():
+        means = src.pipe(lambda t: t.group_by("host").aggregate(mean=t.amount.mean()))
+        return means.write(DeltaSink(path))
+
+    def stored():
+        return DeltaTable(path).to_pyarrow_table().to_pylist()
+
+    node = job()
+    assert node.refresh(engine=engine).outcome == "ok"
+    src.apply(Changes(inserts=amount(wide)))
+    outcome, units = ("held", 2 * limit) if audit else ("ok", limit + wide)
+    assert node.refresh(engine=engine, audit=audit).outcome == outcome
+    # The average of two values, whose sum is even.
+    assert units % 2 == 0
+    assert stored() == [{"host": "a", "mean": D(f"{units // 2}e-2")}]
+    assert job().refresh(engine=engine, audit=audit).outcome == outcome
+    assert stored() == [{"host": "a", "mean": D(f"{units // 2}e-2")}]
+
+
 def test_an_integer_avg_is_left_to_touched_groups():
     src = StaticSource(samples([("a", 1, 5)]), name="samples")
     node = src.pipe(lambda t: t.group_by("host").aggregate(m=t.cpu.mean()))

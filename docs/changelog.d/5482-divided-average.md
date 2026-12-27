@@ -7,6 +7,8 @@ Polars now holds the quotient, and the engine renders the checker's steps
 
 An average of a `DECIMAL` with 34 digits whose size passes about 8.5 · 10³³ in units of its last place now raises on
 Polars, where the proof stops. It gave the value before. Averages of up to 33 digits aren't affected.
+A refresh that computes such an average from its rows holds the node. A batch that takes a stored group's average past the
+limit still stores the exact value, unless the refresh is audited, which holds the node.
 
 The route to Polars lists that check (`Route.kept_checks`), and the same one for a product of decimals that may pass
 2^126 - 1, about 8.5 · 10³⁷, in units of its last place. The run already stopped there, and its error now names the limit
