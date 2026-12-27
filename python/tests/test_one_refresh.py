@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import os
 import random
+import signal
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -326,6 +329,47 @@ def test_an_interrupt_leaves_no_turn_behind():
         assert at_once([lambda: alone([b, a], lambda: None, Stuck)]) == []
         assert _threads._MINE.turns == ()
     assert nth > 20
+
+
+INTERRUPTED = """
+import os, random, signal, threading, time
+from sverify import _threads
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+def watch():
+    seen = -1
+    while seen != turns:
+        seen = turns
+        time.sleep(5)
+    os._exit(3)
+
+a, b, turns = object(), object(), 0
+signal.signal(signal.SIGALRM, interrupt)
+threading.Thread(target=watch, daemon=True).start()
+end = time.monotonic() + 2
+while time.monotonic() < end:
+    try:
+        try:
+            signal.setitimer(signal.ITIMER_REAL, random.uniform(5e-6, 6e-5))
+            while True:
+                turns += 1
+                inner = lambda: _threads.alone([a, b], lambda: None, Exception)
+                _threads.alone([a], inner, Exception)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    except KeyboardInterrupt:
+        pass
+os._exit(_threads._CLAIMING.locked())
+"""
+
+
+@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
+@pytest.mark.skipif(sys.version_info[:2] == (3, 14), reason="Python 3.14 loses any `with lock`")
+def test_signals_at_any_time_leave_no_turn_behind():
+    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock."""
+    assert subprocess.run([sys.executable, "-c", INTERRUPTED], timeout=60).returncode == 0
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork here")

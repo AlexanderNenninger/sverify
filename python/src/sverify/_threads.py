@@ -12,6 +12,7 @@ import os
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
+from operator import methodcaller
 
 
 def in_threads[T, R](fn: Callable[[T], R], items: Sequence[T], workers: int) -> Iterator[R]:
@@ -84,15 +85,19 @@ def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], 
     each other in a circle. A turn inside another turn of its thread shares that one's
     objects. It can't wait for further ones, as the outer turn holds some meanwhile, so
     where another thread has one it raises `refusal()`, and `fn` doesn't run.
-    The locks are taken and freed in C: an interrupt leaves none behind (#6184)."""
+
+    An interrupt leaves no lock behind (#6184): under `_CLAIMING` no loop runs in Python,
+    where one can skip the end of a `with` on 3.13. On 3.14 one can skip it for any
+    `with lock`, here and elsewhere."""
     outer: tuple[threading.Lock, ...] = getattr(_MINE, "turns", ())
+    # What this thread's outer turns hold, only this thread changes.
+    free = {i for i in map(id, over) if _TURNS.get(i) not in outer}
     turn = threading.Lock()
     with turn:
         while True:
             with _CLAIMING:
-                free = [id(o) for o in over if _TURNS.get(id(o)) not in outer]
-                held = (t for i in free if (t := _TURNS.get(i)) is not None and t.locked())
-                if (other := next(held, None)) is None:
+                turns = filter(None, map(_TURNS.get, free))
+                if (other := next(filter(methodcaller("locked"), turns), None)) is None:
                     _TURNS.update(dict.fromkeys(free, turn))
                     break
             if outer:
@@ -104,6 +109,5 @@ def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], 
             return fn()
         finally:
             _MINE.turns = outer
-            with _CLAIMING:
-                for i in free:
-                    _TURNS.pop(i, None)
+            for i in free:  # still this turn's: another thread waits for it to end
+                _TURNS.pop(i, None)
