@@ -88,6 +88,41 @@ LIST_QUERIES = [
 ]
 
 
+@pytest.mark.parametrize(
+    ("dtype", "value"),
+    [
+        ("DOUBLE", "1.5::DOUBLE"),
+        ("DATE", "DATE '2024-01-02'"),
+        ("TIMESTAMP", "TIMESTAMP '2024-01-02 03:00:00'"),
+    ],
+)
+@pytest.mark.parametrize(
+    "form",
+    [
+        "[{null}, [{v}]]",
+        "CASE WHEN a > 1 THEN {null} ELSE [{v}] END",
+        "coalesce(CASE WHEN a > 1 THEN {null} END, [{v}])",
+        "list_append([{null}], [{v}])",
+        "coalesce({null}[1], {v})",
+        "greatest({null}[1], {v})",
+    ],
+)
+def test_a_list_of_nulls_has_the_type_of_what_it_stands_beside(form, dtype, value):
+    """#5665, #6391: written back as a BIGINT's, it stands first here."""
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    sql = f"SELECT a, {form.format(null=f'[CAST(NULL AS {dtype})]', v=value)} AS x FROM t"
+    t = pa.table({"a": pa.array([1, 2], pa.int64())})
+    con = connect()
+    put_table(con, "t", t)
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"a": "int64"})}, "duckdb").plan)
+    native = duckdb.connect()
+    native.register("t", t)
+    got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+    want = native.sql(sql).to_arrow_table().to_pylist()
+    assert sorted(map(repr, got)) == sorted(map(repr, want))
+
+
 @pytest.mark.parametrize("sql", LIST_QUERIES)
 def test_lists_lift_as_duckdb_reads_them(sql):
     from sverify._lean_eval import inline_tables, lean_values

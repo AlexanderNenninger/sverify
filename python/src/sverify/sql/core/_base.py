@@ -2129,6 +2129,23 @@ def _says_nothing(e: Expr) -> bool:
     return False
 
 
+def _typed(e: Expr, k: Kind) -> Expr:
+    """`e`, of which `_says_nothing` holds, with NULLs of the kind that makes it a `k`. No cast
+    does it on every engine: Spark casts no list of BIGINTs to one of dates."""
+    match e:
+        case Lit():
+            return replace(e, kind=k)
+        case Un(op="list_elem" | "flatten", arg=a):
+            return replace(e, arg=_typed(a, Lst(k)))
+        case Bin(op="list_prepend", left=a, right=b) if isinstance(k, Lst) and k.elem:
+            return replace(e, left=_typed(a, k.elem), right=_typed(b, k))
+        case Bin(op="list_concat", left=a, right=b):
+            return replace(e, left=_typed(a, k), right=_typed(b, k))
+        case If(then=a, orelse=b):
+            return replace(e, then=_typed(a, k), orelse=_typed(b, k))
+    return e
+
+
 def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
     """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
     return other() if k == "other" else _widest(k, other)
@@ -7002,8 +7019,8 @@ class _Writer:
         def kind(x: Expr) -> Kind | None:
             return expr_kind(x, cols)
 
-        if ctx is not None and _says_nothing(e) and (own := kind(e)) not in (None, ctx):
-            return d.cast(go(e, own), ctx)
+        if ctx and _innermost(ctx) and _says_nothing(e) and kind(e) not in (None, ctx):
+            e = _typed(e, ctx)
         match e:
             case Lit():
                 return self.lit(e, ctx)
