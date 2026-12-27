@@ -1,0 +1,3 @@
+### A node doesn't take in what another writer commits during the refresh
+
+If something other than sverify, such as a manual `DELETE`, changed a stored node's table right after sverify had written it, a node that reads it took the change in during the same refresh, and the report said nothing. The next refresh repaired both tables. The reading node now reads the version that the refresh itself wrote or found ([#6272](https://github.com/AlexanderNenninger/sverify/issues/6272)). If that version is already gone, the refresh runs once more and then raises `ConcurrentWriteError`. This holds for `DeltaSink` and `IcebergSink`; a sink that keeps no versions is read as it is.

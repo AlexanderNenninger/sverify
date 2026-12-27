@@ -335,6 +335,31 @@ def test_sink_from_writes_each_state_once():
     assert written[0].schema.field("amount").nullable is False
 
 
+def test_a_callback_that_raised_gets_the_rows_again():
+    """#5761: it had stored the rows of the failed refresh, and the source went back to
+    the rows before, so it was never called again."""
+    held, fail = [], [False]
+
+    def save(table):
+        held[:] = table["id"].to_pylist()
+        if fail[0]:
+            raise OSError("connection reset after the commit")
+
+    src = payments_source()
+    node = big(src).write(sink_from(save, name="big"))
+    node.refresh()
+    src.apply(Changes(inserts=[(3, 3, 50)]))
+    fail[0] = True
+    with pytest.raises(OSError, match="after the commit"):
+        node.refresh()
+    assert sorted(held) == [1, 3]
+    fail[0] = False
+    src.apply(Changes(deletes=[(3, 3, 50)]))
+    assert node.refresh().writes[0].mode == "overwrite"
+    assert held == [1]
+    assert node.refresh().writes[0].mode == "skipped"
+
+
 def test_a_sink_of_its_own_gets_the_change(tmp_path):
     src = payments_source()
     sink = ParquetSink(tmp_path / "big.parquet")

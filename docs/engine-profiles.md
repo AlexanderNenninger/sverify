@@ -438,6 +438,8 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
+`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
+
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
 value the portable semantics chose.

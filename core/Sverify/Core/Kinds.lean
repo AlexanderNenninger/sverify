@@ -682,24 +682,61 @@ theorem Expr.kindT_sound : ∀ {e : Expr} {env : List Kind} {row : Row} {t : KT}
 
 /-! ## Kinds of relations -/
 
-/-- The kind of a measure's result, where the function alone says it (`SUM`
-is an integer or a decimal at its argument's scale, so it says nothing). -/
-def Measure.kindOut (m : Measure) : Kind :=
+/-- The kind of the column `e` over columns of kinds `env`, unknown where it is not
+well-kinded. -/
+def Expr.columnKind (env : List Kind) (e : Expr) : Kind := ((e.kindT env).map KT.toKind).getD .other
+
+theorem Expr.columnKind_sound {env : List Kind} {row : Row} (hr : Row.HasKinds env row) (e : Expr) :
+    (e.eval row).hasKind (e.columnKind env) = true := by
+  unfold columnKind
+  cases h : e.kindT env with
+  | none => simp
+  | some t => exact Expr.kindT_sound hr h
+
+/-- The kind of a measure's result over columns of kinds `env`: the function's own, or its
+argument's where it gives one of its values (`SUM` is an integer or a decimal at its
+argument's scale, so it says nothing). -/
+def Measure.kindOut (env : List Kind) (m : Measure) : Kind :=
   match m.fn with
   | .count | .iavg | .bit _ => .int
   | .fsum | .avg => .float
   | .concat _ => .str
-  | _ => .other
+  | f => if f.selects then m.arg.columnKind env else .other
 
-theorem Measure.eval_kindOut (m : Measure) (rows : Relation) :
-    (m.eval rows).hasKind m.kindOut = true := by
-  unfold Measure.eval Measure.kindOut
-  rcases m with ⟨fn, arg, distinct, filter, sort⟩
-  cases fn <;> simp only
-  all_goals first
-    | exact Value.hasKind_other _
-    | (generalize Measure.inputs _ _ = vs
-       cases vs <;> simp [AggFn.apply, Value.hasKind])
+/-- An aggregate gives a value of its measure's kind on values of its argument's. -/
+theorem Measure.apply_kindOut {env : List Kind} {m : Measure} {vs : List Value}
+    (hvs : ∀ v ∈ vs, v.hasKind (m.arg.columnKind env) = true) :
+    (m.fn.apply vs).hasKind (m.kindOut env) = true := by
+  by_cases hs : m.fn.selects = true
+  · have : m.kindOut env = m.arg.columnKind env := by
+      unfold kindOut; split <;> simp_all [AggFn.selects]
+    rw [this]
+    rcases AggFn.apply_mem_of_selects hs vs with h | h
+    · exact hvs _ h
+    · rw [h]; exact Value.hasKind_null _
+  · unfold kindOut
+    split <;> rename_i hf
+    all_goals first
+      | (simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact Value.hasKind_other _)
+      | (rw [hf]; cases vs <;> simp [AggFn.apply, Value.hasKind])
+
+theorem Measure.inputs_columnKind {env : List Kind} {rows : Relation}
+    (hr : ∀ row ∈ rows, Row.HasKinds env row) (m : Measure) :
+    ∀ v ∈ m.inputs rows, v.hasKind (m.arg.columnKind env) = true := fun _ hv => by
+  obtain ⟨-, row, hrow, rfl⟩ := Measure.mem_inputs hv
+  exact Expr.columnKind_sound (hr row hrow) _
+
+theorem Measure.eval_kindOut {env : List Kind} {rows : Relation}
+    (hr : ∀ row ∈ rows, Row.HasKinds env row) (m : Measure) :
+    (m.eval rows).hasKind (m.kindOut env) = true := by
+  have hs : ∀ row ∈ rows.mergeSort (sortLe m.sort), Row.HasKinds env row :=
+    fun row h => hr row (List.mem_mergeSort.mp h)
+  unfold Measure.eval
+  split
+  case h_5 => exact Measure.apply_kindOut (Measure.inputs_columnKind hr m)
+  all_goals
+    rename_i hf
+    rw [← hf]; exact Measure.apply_kindOut (Measure.inputs_columnKind hs m)
 
 /-- Does the aggregate take an argument of kind `t`? One that computes with its
 values takes their kind only: it would skip a value of another kind, and `SUM` of
@@ -719,21 +756,54 @@ the argument? -/
 def Measure.wk (env : List Kind) (m : Measure) : Bool :=
   (m.arg.kindT env).any m.fn.takes && m.filter.all fun c => (c.kindT env).isSome
 
-def WinFn.kindOut : WinFn → Kind
+/-- The kind of a window function's column over columns of kinds `env`. The functions that
+read a column of another row give that column's kind, `LAG` and `LEAD` where their default
+has it too. -/
+def WinFn.kindOut (env : List Kind) : WinFn → Kind
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ => .int
   | .percentRank _ | .cumeDist _ => .float
-  | .agg m _ _ => m.kindOut
-  | _ => .other
+  | .agg m _ _ => m.kindOut env
+  | .lag c _ d | .lead c _ d => if d.hasKind (env.getD c .other) then env.getD c .other else .other
+  | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => env.getD c .other
 
 def WinFn.wk (env : List Kind) : WinFn → Bool
   | .agg m _ _ => m.wk env
   | _ => true
 
-theorem WinFn.value_kindOut (part : List Nat) (before after : List Row) (x : Row) (f : WinFn) :
-    (f.value part before after x).hasKind f.kindOut = true := by
-  unfold WinFn.value
-  cases f <;> simp only [WinFn.valueIn, WinFn.kindOut, floatRatio] <;>
-    first | exact Value.hasKind_other _ | exact Measure.eval_kindOut _ _ | (try split) <;> rfl
+theorem WinFn.valueIn_kindOut {env : List Kind} {pb pa : List Row} {x : Row}
+    (hr : ∀ row ∈ pb ++ x :: pa, Row.HasKinds env row) (f : WinFn) :
+    (f.valueIn pb x pa).hasKind (f.kindOut env) = true := by
+  have hcol : ∀ (o : Option Row) (c : Nat) (d : Value), d.hasKind (env.getD c .other) = true →
+      (∀ y ∈ o, y ∈ pb ++ x :: pa) →
+      (o.elim d (·.getD c .null)).hasKind (env.getD c .other) = true := fun o c d hd ho => by
+    cases o with
+    | none => exact hd
+    | some y => exact hr y (ho y rfl) c
+  have hfr : ∀ {fr : Frame} {sort : List SortKey} {y : Row}, y ∈ fr.rows sort pb x pa →
+      y ∈ pb ++ x :: pa := Frame.mem_rows
+  cases f with
+  | lag c k d | lead c k d =>
+    simp only [valueIn, kindOut]
+    split
+    · refine hcol _ _ _ ‹_› fun y hy => ?_
+      have := List.mem_of_getElem? hy
+      simp only [List.mem_cons, List.mem_reverse] at this
+      rcases this with h | h <;> simp [h]
+    · exact Value.hasKind_other _
+  | firstValue c sort fr => exact hcol _ _ _ (Value.hasKind_null _) fun y hy => hfr (List.mem_of_head? hy)
+  | lastValue c sort fr =>
+    exact hcol _ _ _ (Value.hasKind_null _) fun y hy => hfr (List.mem_of_getLast? hy)
+  | nthValue c n sort fr =>
+    exact hcol _ _ _ (Value.hasKind_null _) fun y hy => hfr (List.mem_of_getElem? hy)
+  | agg m sort fr => exact Measure.eval_kindOut (fun row h => hr row (hfr h)) m
+  | _ => simp only [valueIn, kindOut, floatRatio] <;> (try split) <;> rfl
+
+theorem WinFn.value_kindOut {env : List Kind} {part : List Nat} {before after : List Row} {x : Row}
+    (hr : ∀ row ∈ before ++ x :: after, Row.HasKinds env row) (f : WinFn) :
+    (f.value part before after x).hasKind (f.kindOut env) = true :=
+  WinFn.valueIn_kindOut (fun row h => hr row (by
+    simp only [List.mem_append, List.mem_cons, List.mem_filter] at h ⊢
+    rcases h with ⟨h, -⟩ | h | ⟨h, -⟩ <;> simp [h])) f
 
 /-- The kinds of a list of expressions, if all are well-kinded. -/
 def Expr.kindsT (env : List Kind) : List Expr → Option (List KT)
@@ -767,10 +837,10 @@ def Rel.inferKinds (cat : Catalog) (tk : String → List Kind) : Rel → Option 
   | .unionAll a b => (a.inferKinds cat tk).bind fun ka =>
       (b.inferKinds cat tk).map fun kb => List.zipWith Kind.join ka kb
   | .window r _ _ fns => (r.inferKinds cat tk).bind fun ks =>
-      if fns.all (·.wk ks) then some (ks ++ fns.map WinFn.kindOut) else none
+      if fns.all (·.wk ks) then some (ks ++ fns.map (·.kindOut ks)) else none
   | .aggregate r gs ms => (r.inferKinds cat tk).bind fun ks =>
       (Expr.kindsT ks gs).bind fun ts =>
-        if ms.all (·.wk ks) then some (ts.map KT.toKind ++ ms.map Measure.kindOut) else none
+        if ms.all (·.wk ks) then some (ts.map KT.toKind ++ ms.map (·.kindOut ks)) else none
   | .unnest r c => (r.inferKinds cat tk).map fun ks =>
       ks.set c (match ks.getD c .other with | .list k => k | _ => .other)
 
@@ -796,6 +866,16 @@ private def ktk : String → List Kind := fun _ => [.float, .time, .list .int]
   (Rel.aggregate (.read "t") [] [{ fn := f, arg := .field c }]).inferKinds kcat ktk == none
 #guard (Rel.aggregate (.read "t") [] [{ fn := .fsum, arg := .field 0 }]).inferKinds kcat ktk ==
   some [.float]
+-- A function that gives one of its argument's values has the argument's kind, `LAG` where its
+-- default has it too (#6148).
+#guard (Rel.aggregate (.read "t") [] [{ fn := .min, arg := .field 1 }, { fn := .mode, arg := .field 0 },
+  { fn := .max, arg := .bin .fadd (.field 0) (.field 0) }]).inferKinds kcat ktk == some [.time, .float, .float]
+#guard (Rel.window (.read "t") [] [] [.lag 1 1 .null, .lead 0 1 (.float 0), .lag 0 1 (.str ""),
+  .firstValue 2 [] ⟨false, .unboundedPreceding, .preceding 0⟩]).inferKinds kcat ktk ==
+  some [.float, .time, .list .int, .time, .float, .other, .list .int]
+-- So a sum of the previous row's timestamp is refused.
+#guard (Rel.aggregate (.window (.read "t") [] [] [.lag 1 1 .null]) []
+  [{ fn := .sum, arg := .field 3 }]).inferKinds kcat ktk == none
 -- A lambda's body reads its element (field 0) and the row (from field 1, D28).
 #guard (Rel.project (.read "t")
     [.hof .transform (.field 2) (.bin .fadd (.un .itof (.field 0)) (.field 1))]).inferKinds kcat ktk ==
@@ -1055,23 +1135,25 @@ theorem Rel.kinds_sound {cat : Catalog} {tk : String → List Kind} (hcat : cat.
     simp only [inferKinds, Option.bind_eq_some_iff] at h
     obtain ⟨ks', h', hc⟩ := h
     split at hc <;> simp only [Option.some.injEq, reduceCtorEq] at hc; subst hc
-    obtain ⟨_, x, _, _, hx, rfl⟩ := mem_windowEval hr
+    obtain ⟨_, x, _, he, hx, rfl⟩ := mem_windowEval hr
     refine (kinds_sound hcat hk hwf.1 h' x hx).append (fun i => ?_)
       ((inferKinds_length hwf.1 h').trans (eval_arity hcat hwf.1 x hx).symm)
     simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
     cases fns[i]? with
     | none => simp
-    | some f => exact WinFn.value_kindOut _ _ _ _ f
+    | some f =>
+      exact WinFn.value_kindOut (fun y hy => kinds_sound hcat hk hwf.1 h' y
+        (List.mem_mergeSort.mp (he ▸ hy))) f
   | .aggregate r gs ms, ks, hwf, h, row, hr => by
     simp only [inferKinds, Option.bind_eq_some_iff] at h
     obtain ⟨ks', h', ts, hts, hc⟩ := h
     split at hc <;> simp only [Option.some.injEq, reduceCtorEq] at hc; subst hc
-    obtain ⟨k, grp, rfl, _, hk'⟩ := mem_aggregateEval hr
-    have hm : Row.HasKinds (ms.map Measure.kindOut) (ms.map (·.eval grp)) := fun i => by
+    obtain ⟨k, grp, rfl, hgrp, hk'⟩ := mem_aggregateEval hr
+    have hm : Row.HasKinds (ms.map (·.kindOut ks')) (ms.map (·.eval grp)) := fun i => by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
       cases ms[i]? with
       | none => simp
-      | some m => exact Measure.eval_kindOut m grp
+      | some m => exact Measure.eval_kindOut (fun y hy => kinds_sound hcat hk hwf.1 h' y (hgrp y hy)) m
     rcases hk' with ⟨rfl, rfl⟩ | ⟨x, hx, rfl⟩
     · have : ts = [] := by simpa [Expr.kindsT] using hts.symm
       subst this
