@@ -10,7 +10,7 @@ import datetime as dt
 import json
 import math
 import random
-from decimal import ROUND_FLOOR, localcontext
+from decimal import ROUND_FLOOR, Context, localcontext
 from decimal import Decimal as D
 from typing import Any
 
@@ -18,9 +18,16 @@ import ibis
 import pyarrow as pa
 import pytest
 
+from _pipelines import (
+    CHECKS,
+    assert_reference_raises,
+    check_plan,
+    match_counts,
+    values_under,
+)
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import written_plan
-from sverify.ibis_substrait import to_substrait
+from sverify.ibis_substrait import to_substrait, to_substrait_json
 from sverify.routes import EngineSettingsError
 from sverify.sql import Unsupported
 from sverify.sql.core import Dec
@@ -89,8 +96,9 @@ PARTS = [
 
 def test_date_part_is_the_references() -> None:
     """`date_part`'s hooks: `dow` from `dayofweek`, the week and day of the
-    year, and the second, millisecond and microsecond from `extract(SECOND)`."""
-    ts = T.ts
+    year, and the second, millisecond and microsecond from `extract(SECOND)`.
+    A DATE's parts go through them too."""
+    ts, day = T.ts, T.ts.date()
     _agree(
         T.select(
             "i",
@@ -100,6 +108,9 @@ def test_date_part_is_the_references() -> None:
             s=ts.second(),
             ms=ts.millisecond(),
             us=ts.microsecond(),
+            day_dow=day.day_of_week.index(),
+            day_doy=day.day_of_year(),
+            day_w=day.week_of_year(),
         ),
         "t",
         _instants(PARTS),
@@ -130,6 +141,8 @@ def _truncations() -> ibis.Table:
 
 def test_date_trunc_is_the_references() -> None:
     _agree(_truncations(), "t", _instants(EDGES))
+    days = {f"d{n}": T.ts.date().truncate(u) for n, u in enumerate(UNITS[:5])}
+    _agree(T.select("i", **days), "t", _instants(EDGES))
 
 
 def test_date_trunc_reads_no_session_time_zone() -> None:
@@ -283,15 +296,16 @@ def test_a_quotient_past_the_renderings_bounds_is_refused(k: Dec) -> None:
 
 
 def _agree_by_row(columns: dict[str, pa.DataType], rows: list[tuple], build: Any) -> None:
-    """Spark's column `o` of `build(r)` over `rows` is the reference's, row by
-    row `i`; doubles to the six decimals `lean_values` prints."""
+    """Spark's column `o` of `build(r)`, a table or a plan's text, over `rows` is the
+    reference's, row by row `i`; doubles to the six decimals `lean_values` prints."""
     spark = spark_engine.session()
     schema = {"i": pa.int64(), **columns}
     full = [(i, *row) for i, row in enumerate(rows)]
     arrays = {n: pa.array([row[k] for row in full], t) for k, (n, t) in enumerate(schema.items())}
     spark_engine.put_tables({"r": pa.table(arrays)}, spark)
     r = ibis.table(pa.schema(list(schema.items())), name="r")
-    plan = written_plan(json.dumps(to_substrait(build(r))))
+    built = build(r)
+    plan = written_plan(built if isinstance(built, str) else json.dumps(to_substrait(built)))
     rows_ = sorted(spark.sql(to_sql(plan, SPARK)).collect(), key=lambda x: x.i)
     got = [_code(row.o) for row in rows_]
     want = [
@@ -480,3 +494,177 @@ def test_substring_from_a_start_below_one(length: int | None) -> None:
         rows,
         lambda r: r.select("i", o=r.s.substr(r.a - 1, length)),
     )
+
+
+# -- functions the writer composes, or checks beside the engine's own call -----
+
+
+@pytest.mark.parametrize("bits", [32, 16, 8])
+def test_a_narrowing_try_cast_is_null_outside_the_width(bits: int) -> None:
+    top = 2 ** (bits - 1)
+    values = [None, 0, top - 1, top, -top, -top - 1, 2**63 - 1, -(2**63)]
+    _agree_by_row(
+        {"x": pa.int64()},
+        [(v,) for v in values],
+        lambda r: r.select("i", o=r.x.try_cast(f"int{bits}")),
+    )
+
+
+#: Texts with a match at either end, more than one, none, and a final line break, before
+#: which Java's `$` also matches (spark-regex).
+SEARCHED = [None, "", "ab", "aXb", "b", "xyz", "a\n", "b\n", "abab", "a\r"]
+
+
+@pytest.mark.parametrize("pattern", ["b", "(a)(X)?b", "^$", "b$", "a."])
+def test_a_regular_expressions_match_counts_its_groups(pattern: str) -> None:
+    _agree_by_row(
+        {"s": pa.string()},
+        [(s,) for s in SEARCHED],
+        lambda r: match_counts(to_substrait_json(r.select("i", o=r.s.re_search(pattern)))),
+    )
+
+
+@pytest.mark.parametrize(
+    ("pattern", "group"), [("(a)(X)?b", 0), ("(a)(X)?b", 2), ("b$", 0), ("a", 3)]
+)
+def test_a_match_that_is_not_there_is_empty_text(pattern: str, group: int) -> None:
+    """A group past the pattern's raises in Spark's own `regexp_extract` (spark-regex)."""
+    _agree_by_row(
+        {"s": pa.string()},
+        [(s,) for s in SEARCHED],
+        lambda r: r.select("i", o=r.s.re_extract(pattern, group)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("pattern", "replacement"), [("b", "-"), ("(a)(X)?", r"[\2|\1]"), ("b$", "$1"), ("a", "")]
+)
+def test_a_replaced_match_is_the_references(pattern: str, replacement: str) -> None:
+    _agree_by_row(
+        {"s": pa.string()},
+        [(s,) for s in SEARCHED],
+        lambda r: r.select("i", o=r.s.re_replace(pattern, replacement)),
+    )
+
+
+@pytest.mark.parametrize("every", [False, True])
+def test_the_first_match_alone_or_every_match_is_replaced(every: bool) -> None:
+    """Ibis always replaces every match, so the plan without the flag is its plan less the
+    last argument."""
+
+    def build(r: Any) -> str:
+        doc = json.loads(to_substrait_json(r.select("i", o=r.s.re_replace("(a)(b)?", r"\2\1-"))))
+        (call,) = [
+            e["scalarFunction"]
+            for rel in values_under(doc, "project")
+            for e in rel["expressions"]
+            if "scalarFunction" in e
+        ]
+        assert len(call["arguments"]) == 4
+        if not every:
+            call["arguments"].pop()
+        return json.dumps(doc)
+
+    _agree_by_row({"s": pa.string()}, [(s,) for s in SEARCHED], build)
+
+
+def test_ilike_folds_case_and_reads_a_trailing_backslash_as_itself() -> None:
+    subjects = [None, "", "a", "A\\", "aB", "a\nB", "%", "a_b"]
+    patterns = [None, "a", "A%", "a\\", "%b", "a\\%", "\\%", "A\\_B", "_"]
+    _agree_by_row(
+        {"s": pa.string(), "p": pa.string()},
+        [(s, p) for s in subjects for p in patterns],
+        lambda r: r.select("i", o=r.s.ilike(r.p)),
+    )
+
+
+def test_repeat_reads_a_negative_count_as_zero() -> None:
+    rows = [(s, n) for s in (None, "", "ab", "é") for n in (None, -(2**63), -1, 0, 1, 3)]
+    _agree_by_row(
+        {"s": pa.string(), "n": pa.int64()},
+        [*rows, ("", 2**63 - 1)],
+        lambda r: r.select("i", o=r.s.repeat(r.n)),
+    )
+
+
+def test_logb_is_the_quotient_of_two_logarithms() -> None:
+    values = [None, 5e-324, 0.5, 2.0, 10.0, 1e308]
+    _agree_by_row(
+        {"b": pa.float64(), "x": pa.float64()},
+        [(b, x) for b in values for x in [*values, 1.0]],
+        lambda r: r.select("i", o=r.x.log(r.b)),
+    )
+
+
+def test_the_days_between_two_dates() -> None:
+    days = [
+        None,
+        dt.date(1, 1, 1),
+        dt.date(1969, 12, 31),
+        dt.date(1970, 1, 1),
+        dt.date(9999, 12, 31),
+    ]
+    _agree_by_row(
+        {"a": pa.date32(), "b": pa.date32()},
+        [(a, b) for a in days for b in days],
+        lambda r: r.select("i", o=r.a.delta(r.b, unit="day")),
+    )
+
+
+@pytest.mark.parametrize(("p", "s"), [(10, 2), (34, 0), (37, 10)])
+def test_a_decimals_negation_and_size_are_exact(p: int, s: int) -> None:
+    """`-x` rounds past 34 digits, so a wider one is `0 - x` (spark-decimal-negate)."""
+    top = D(10**p - 1).scaleb(-s, context=Context(prec=60))
+    values = [None, top, top.copy_negate(), D(1).scaleb(-s), D(0).scaleb(-s)]
+    for build in (lambda r: -r.d, lambda r: r.d.abs()):
+        _agree_by_row(
+            {"d": pa.decimal128(p, s)},
+            [(v,) for v in values],
+            lambda r, f=build: r.select("i", o=f(r)),
+        )
+
+
+def test_a_remainder_by_minus_one_is_zero() -> None:
+    """The writer gives a divisor of -1 a branch of its own, for the engines whose
+    `MIN % -1` raises; Spark's is 0 as well (spark-int-modulus)."""
+    values = [None, 0, 1, -1, 7, -7, 2**63 - 1, -(2**63)]
+    _agree_by_row(
+        {"a": pa.int64(), "b": pa.int64()},
+        [(a, b) for a in values for b in values if b != 0],
+        lambda r: r.select("i", o=r.a % r.b),
+    )
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_a_check_raises_where_the_reference_does(check: str) -> None:
+    """Each check the writer holds beside a call (`CHECKS`) raises one step past its bound, where
+    the reference raises. The values are Spark's
+    own SQL, since Python has no such date."""
+    plan, arrow, values = check_plan(check)
+    spark = spark_engine.session()
+    for value in values:
+        assert_reference_raises(plan, value)
+        if pa.types.is_timestamp(arrow):
+            x = f"CAST(timestamp_micros({value}) AS TIMESTAMP_NTZ)"
+        elif pa.types.is_date(arrow):
+            x = f"date_from_unix_date({value})"
+        else:
+            x = f"'{value}'" if arrow == pa.string() else f"CAST({value} AS BIGINT)"
+        spark.sql(f"SELECT CAST(0 AS BIGINT) AS i, {x} AS x").createOrReplaceTempView("r")
+        with pytest.raises(Exception, match="sverify: "):
+            spark.sql(to_sql(written_plan(plan), SPARK)).collect()
+
+
+def test_the_calendar_functions_of_a_date_inside_the_range() -> None:
+    """At the reference's first and last day, each checked function gives its value."""
+    days = [
+        None,
+        dt.date(1, 1, 1),
+        dt.date(1969, 12, 31),
+        dt.date(2024, 2, 29),
+        dt.date(9999, 12, 31),
+    ]
+    for build in (lambda d: d.cast("timestamp"), lambda d: d.day_of_year()):
+        _agree_by_row(
+            {"d": pa.date32()}, [(d,) for d in days], lambda r, f=build: r.select("i", o=f(r.d))
+        )

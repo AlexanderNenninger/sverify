@@ -59,8 +59,9 @@ def _(mo):
 
     The project reads a source table, `orders`. Its tests say what you know
     of the data: the keys are never NULL, the order id is unique, and a
-    status is one of three. A model, `orders_by_customer`, totals each
-    customer's orders and tests its own result:
+    status is one of three. Two models read it, and each tests its own result.
+    `stg_orders` drops the returned orders, and `orders_by_customer` totals
+    each customer's orders:
     """)
     return
 
@@ -68,10 +69,14 @@ def _(mo):
 @app.cell
 def _(Path, dbtRunner, tempfile, textwrap):
     project = Path(tempfile.mkdtemp()) / "shop"
-    MODEL = textwrap.dedent("""\
-        select customer_id, count(*) as orders, sum(amount) as revenue
+    STAGING = textwrap.dedent("""\
+        select order_id, customer_id, amount
         from {{ source('app', 'orders') }}
         where status <> 'returned'
+        """)
+    MODEL = textwrap.dedent("""\
+        select customer_id, count(*) as orders, sum(amount) as revenue
+        from {{ ref('stg_orders') }}
         group by customer_id
         """)
     SOURCES = textwrap.dedent("""\
@@ -99,6 +104,12 @@ def _(Path, dbtRunner, tempfile, textwrap):
     MODELS = textwrap.dedent("""\
         version: 2
         models:
+          - name: stg_orders
+            columns:
+              - name: order_id
+                data_tests: [not_null, unique]
+              - name: customer_id
+                data_tests: [not_null]
           - name: orders_by_customer
             columns:
               - name: customer_id
@@ -115,7 +126,8 @@ def _(Path, dbtRunner, tempfile, textwrap):
             f"    dev: {{type: duckdb, path: '{project}/shop.duckdb', threads: 1}}\n"
         ),
         "models/sources.yml": SOURCES,
-        "models/orders_by_customer.yml": MODELS,
+        "models/models.yml": MODELS,
+        "models/stg_orders.sql": STAGING,
         "models/orders_by_customer.sql": MODEL,
     }
 
@@ -135,10 +147,10 @@ def _(Path, dbtRunner, tempfile, textwrap):
 @app.cell(hide_code=True)
 def _(FILES, mo):
     mo.md(f"""
-    The model's tests, `models/orders_by_customer.yml`:
+    The models' tests, `models/models.yml`:
 
     ```yaml
-    {FILES["models/orders_by_customer.yml"].replace(chr(10), chr(10) + "    ")}
+    {FILES["models/models.yml"].replace(chr(10), chr(10) + "    ")}
     ```
 
     The source's tests, `models/sources.yml`, say what you know of `orders`. Its
@@ -165,10 +177,16 @@ def _(FILES, compile_project, project, sverify_dbt):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Three of the model's tests are proved. `customer_id` is the grouping
-    key, so `unique` holds whatever the data is. `not_null` follows from the
-    source's test. `orders` is a count, never NULL. A proved test holds on
-    every run whose inputs pass their tests, so `dbt build` may leave it out.
+    The three tests of `stg_orders` are proved. Each follows from the source's
+    test, since a filter adds no row. They hold on every run whose inputs pass
+    their tests, so `dbt build` may leave them out.
+
+    Three tests of `orders_by_customer` are proved too. `customer_id` is the
+    grouping key, so `unique` holds whatever the data is. `not_null` follows
+    from the test on `stg_orders`. `orders` is a count, never NULL. But
+    `dbt build` still runs these three, and the note says why: the proof assumes
+    that `sum(amount)` fits a 64-bit integer. DuckDB's `SUM` returns a `HUGEINT`
+    past that and doesn't raise, and dbt doesn't check it.
 
     `not_null(revenue)` is not proved. The report says why with a
     counterexample: a customer whose only order has no amount. A `SUM` of
@@ -176,8 +194,8 @@ def _(mo):
 
     ## 3. Fix the model, and prove it again
 
-    There are two ways out: a `not_null` test on the source's `amount`, or a
-    model that never returns NULL. Take the second:
+    There are two ways out: a `not_null` test on `amount` in `stg_orders`,
+    or a model that never returns NULL. Take the second:
     """)
     return
 
@@ -197,11 +215,10 @@ def _(FILES, MODEL, compile_project, project, sverify_dbt):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    All four tests hold on every run now. The report keeps one line of
-    caution: `sum(amount)` can overflow a 64-bit integer. DuckDB's `SUM`
-    returns a `HUGEINT` and does not raise there. The proof holds only while
-    the amounts keep the sum within 64 bits, so keep a test or a bound on
-    `amount`.
+    All four tests of `orders_by_customer` are proved now, as long as the
+    sum fits 64 bits. dbt keeps running them until tests rule the overflow
+    out: a range on `amount` (`dbt_utils.accepted_range`) and a cap on the
+    number of rows (`dbt_expectations.expect_table_row_count_to_be_between`).
 
     ## 4. Leave the proved tests out of the build
 
@@ -222,8 +239,9 @@ def _(fixed, project):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `dbt build --exclude selector:sverify_proved` runs the models and the tests
-    sverify-dbt couldn't prove. The tests the build leaves out can't fail
+    `dbt build --exclude selector:sverify_proved` runs the models and every
+    other test: the ones sverify-dbt couldn't prove, and those whose proof
+    assumes something. The tests the build leaves out can't fail
     while the tests upstream pass, because `dbt build` skips the models downstream
     of a failing test.
 

@@ -696,7 +696,7 @@ _TAKES_DECIMALS = (
 
 
 def in_doubles(op: Any) -> Any:
-    """`op` with each operand that is a decimal to DuckDB and a float64 to Ibis
+    """`op` with each operand that is a decimal to DuckDB and a float to Ibis
     cast to the double, as DuckDB does for a function of doubles. The operations
     of `_TAKES_DECIMALS` keep theirs."""
     if isinstance(op, _TAKES_DECIMALS):
@@ -706,7 +706,7 @@ def in_doubles(op: Any) -> Any:
         if isinstance(a, tuple):
             return tuple(map(double, a))
         if isinstance(a, ops.Value) and a.dtype.is_floating() and exact(a).is_decimal():
-            return ops.Cast(a, a.dtype)
+            return ops.Cast(a, dt.float64)
         return a
 
     args = [double(a) for a in op.__args__]

@@ -192,8 +192,8 @@ theorem contValue_mayList (num scale : Nat) (s : List Value) : (contValue num sc
 
 theorem AggFn.apply_mayList {f : AggFn} (hf : f.makesList = false) {vs : List Value}
     (hvs : ∀ v ∈ vs, v.mayList = false) : (f.apply vs).mayList = false := by
-  by_cases hc : f.classPick = true
-  · rcases AggFn.apply_mem_of_classPick hc vs with h | h
+  by_cases hc : f.selects = true
+  · rcases AggFn.apply_mem_of_selects hc vs with h | h
     · exact hvs _ h
     · rw [h]; rfl
   · cases vs with
@@ -202,20 +202,11 @@ theorem AggFn.apply_mayList {f : AggFn} (hf : f.makesList = false) {vs : List Va
       cases f with
       | sum =>
         simp only [AggFn.apply, sumOf]; split <;> (try split) <;> simp [Value.mayList]
-      | pick last =>
-        simp only [AggFn.apply]; split
-        · exact hvs _ (List.getLast_mem _)
-        · exact hvs _ (List.mem_cons_self ..)
-      | mode =>
-        simp only [AggFn.apply, modeOf]
-        rcases List.mem_cons.mp (pickFold_mem _ _ _) with h | h
-        · rw [h]; exact hvs _ (List.mem_cons_self ..)
-        · exact hvs _ (mem_dedup.mp h)
       | var => exact varOf_mayList ..
       | cov => exact covOf_mayList ..
       | corr => exact corrOf_mayList ..
-      | quantile cont _ _ => cases cont <;> simp_all [AggFn.classPick, AggFn.apply, contValue_mayList]
-      | _ => simp_all [AggFn.apply, AggFn.makesList, AggFn.classPick, Value.mayList]
+      | quantile cont _ _ => cases cont <;> simp_all [AggFn.selects, AggFn.apply, contValue_mayList]
+      | _ => simp_all [AggFn.apply, AggFn.makesList, AggFn.selects, Value.mayList]
 
 /-- A pick of an aggregate without lists is none. -/
 theorem AggFn.Picks.mayList {f : AggFn} (hf : f.makesList = false) {vs : List Value}
