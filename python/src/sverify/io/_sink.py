@@ -859,8 +859,13 @@ class Sink:
         wrote or read. Where two computations of a state can differ, or two
         engines made them, only the same commit has the same rows (#5896,
         #5972). A sink that alone holds retired rows and can't be read back
-        can't be replaced, so there the state is enough, as in `_takes`."""
+        can't be replaced, so there the state is enough, as in `_takes`. A source
+        table dropped and created again has the same versions with other rows, so
+        its id is compared too (#5731)."""
         if done is None or known is None or _state_key(done) != _state_key(known):
+            return False
+        ids = known.table_ids or {}
+        if any(ids.get(t, i) != i for t, i in (done.table_ids or {}).items()):
             return False
         if self.keeps_retired and not self._reads_back():
             return True
@@ -1680,6 +1685,7 @@ class _FnSink(Sink):
         since = view.changes_since(held[1]) if held and held[0] is view else None
         same = since is not None and not since.num_rows
         if not same:
+            self._handed = None  # if `fn` raises, it may hold these rows or the last ones
             self.fn(change.table)
         self._handed = view, view.serial
         return SinkWrite(

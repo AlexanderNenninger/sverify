@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
-from deltalake.exceptions import CommitFailedError, DeltaError
+from deltalake.exceptions import CommitFailedError
 from deltalake.schema import Field, PrimitiveType
 from hypothesis import strategies as st
 from ibis import _
@@ -693,45 +693,11 @@ def _two_jobs(script: list[Event]) -> bool:
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
-    5731: Known(
-        "delta",
-        (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
-        lambda script, e: (
-            isinstance(e, DeltaError | Violation)
-            and Change("create_again") in script
-            and _two_jobs(script)
-        ),
-        # The other job refreshes while this one maintains the table.
-        others=(
-            (
-                Change("create_again"),
-                Maintain(between="compact"),
-                Change("arrive", 3),
-                Refresh(0, "kept"),
-            ),
-        ),
-    ),
     # Another writer's delete is recorded, with a warning (ruling 621).
     5759: Known(
         "delta",
         (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
         lambda script, e: isinstance(e, Violation) and Meddle("hourly") in script,
-    ),
-    5761: Known(
-        "callback",
-        (
-            Change("arrive", 1),
-            Refresh(fault=Fault("callback.save", "after")),
-            Change("take_back"),
-            Refresh(),
-        ),
-        lambda script, e: (
-            isinstance(e, Violation)
-            and any(
-                isinstance(x, Refresh) and x.fault is not None and x.fault.point == "callback.save"
-                for x in script
-            )
-        ),
     ),
     5812: Known(
         "delta",
@@ -753,6 +719,28 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    5731: Known(
+        "delta",
+        (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
+        # The other job refreshes while this one maintains the table.
+        others=(
+            (
+                Change("create_again"),
+                Maintain(between="compact"),
+                Change("arrive", 3),
+                Refresh(0, "kept"),
+            ),
+        ),
+    ),
+    5761: Known(
+        "callback",
+        (
+            Change("arrive", 1),
+            Refresh(fault=Fault("callback.save", "after")),
+            Change("take_back"),
+            Refresh(),
+        ),
+    ),
     5864: Known(
         "delta",
         (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
