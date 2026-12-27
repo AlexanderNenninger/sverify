@@ -45,6 +45,24 @@ class Backwards(DeltaSource):
         return replace(snap, table=rows.take(list(reversed(range(rows.num_rows)))))
 
 
+class OneStepOff(DeltaSource):
+    """The same table, each 0.5 read as a hair more but in group 1, so that every other
+    sum differs, as adding in another order can make it. How an engine adds is chance:
+    with three threads, Polars gave both jobs equal sums in 60 of 60 groups."""
+
+    def _native(self, version=None):
+        return None
+
+    def snapshot(self, version=None):
+        snap = super().snapshot(version)
+        x = [
+            r["x"] + 2**-52 if r["x"] == 0.5 and r["g"] != 1 else r["x"]
+            for r in snap.table.to_pylist()
+        ]
+        at = snap.table.schema.get_field_index("x")
+        return replace(snap, table=snap.table.set_column(at, "x", pa.array(x, pa.float64())))
+
+
 def _put(tmp_path, rows):
     table = pa.table(
         {
@@ -137,15 +155,17 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
 @pytest.mark.parametrize("landed", [False, True], ids=["another job's", "its own"])
+@pytest.mark.parametrize("changed", [1, 2], ids=["same row", "other row"])
 def test_a_commit_after_a_failed_write_may_be_another_jobs(
-    tmp_path, out, monkeypatch, landed, batch_first, engine
+    tmp_path, out, monkeypatch, changed, landed, batch_first, engine
 ):
     """The sink holds the state of the write that raised (#5896). The job can't tell whose
-    commit that is, and the rows of the two differ, though both run on one engine."""
-    # Polars adds in another order at each run, so a few groups alone might agree.
-    groups = range(1, 61)
-    _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in groups])
-    late = _job(tmp_path, out, Backwards)
+    commit that is, and the rows of the two differ, though both run on one engine. The
+    next batch changes a group whose row is the same in both, or one that isn't."""
+    # These add up exactly in any order, for both jobs.
+    groups = range(1, 6)
+    _put(tmp_path, [(g, x) for x in (1.0, 0.5, 0.25) for g in groups])
+    late = _job(tmp_path, out, OneStepOff)
     kind = type(late.sink)
     write = kind.write
 
@@ -159,12 +179,14 @@ def test_a_commit_after_a_failed_write_may_be_another_jobs(
         late.refresh(engine=engine)
     if not landed:
         _job(tmp_path, out).refresh(engine=engine)
-        assert _own(late) != _rows(out), "the two jobs must differ in a sum"
+        pairs = list(zip(_own(late), _rows(out), strict=True))
+        assert [a[0] for a, b in pairs if a[1] != b[1]] == [2, 3, 4, 5]
+        assert all(a[2] == b[2] for a, b in pairs)
     if not batch_first:
         assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
         assert _own(late) == _rows(out)
-    for g in (61, 62):
-        _put(tmp_path, [(1, 2.0), (g, 7.0)])
+    for g in (6, 7):
+        _put(tmp_path, [(changed, 2.0), (g, 7.0)])
         late.refresh(engine=engine)
         assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
         assert _rows(out) == _own(late)
