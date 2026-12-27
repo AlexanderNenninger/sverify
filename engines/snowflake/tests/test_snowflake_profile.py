@@ -276,6 +276,33 @@ def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str
         assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
 
 
+_SITES = ibis.schema({"i": "int64", "x": "float64", "li": "array<int64>", "lx": "array<float64>",
+                      "si": "struct<a: int64>", "sx": "struct<a: float64>"})  # fmt: skip
+
+#: A plan that compares a double (read, made by a cast or a literal, or held in a list or a
+#: struct), beside the same one over integers.
+COMPARED = {
+    "two columns": (lambda t: t.filter(t.x > t.x + 1.0), lambda t: t.filter(t.i > t.i + 1)),
+    "cast": (lambda t: t.filter(t.i.cast("float64") < t.i), lambda t: t.filter(t.i * 2 < t.i)),
+    "literal": (lambda t: t.filter(t.i < 0.5), lambda t: t.filter(t.i < 1)),
+    "sort": (lambda t: t.order_by("x").limit(3), lambda t: t.order_by("i").limit(3)),
+    "list": (lambda t: t.filter(t.lx == t.lx), lambda t: t.filter(t.li == t.li)),
+    "struct": (lambda t: t.filter(t.sx == t.sx), lambda t: t.filter(t.si == t.si)),
+}
+
+
+@pytest.mark.parametrize(("double", "integer"), COMPARED.values(), ids=COMPARED)
+def test_a_double_that_is_compared_leaves_zero_sign_open(double, integer) -> None:
+    """Ruling 636: each site that may meet a double keeps `zero_sign` open, and the same site
+    over integers has the basis `no double`, in one table with both."""
+    con = sv.connect()
+    con.create("t", _SITES, [])
+    m = _meaning(double(con.table("t")))
+    assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
+    m = _meaning(integer(con.table("t")))
+    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+
+
 KEYED = {
     "group": lambda t, c: t.group_by(c).aggregate(n=t.i.count()),
     "distinct": lambda t, c: t.select(c).distinct(),

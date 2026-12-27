@@ -296,29 +296,22 @@ def test_a_double_that_nothing_compares_leaves_the_verdict_as_without_it(plan, e
     assert r.meaning.open == bare.meaning.open, (r.meaning, bare.meaning)
 
 
-_XS = ibis.schema({"k": "int64", "x": "float64", "l": "array<float64>",
-                   "s": "struct<a: int64, b: float64>"})  # fmt: skip
-
-#: A double at a site: read as such, made by a cast or a literal, or held in a list or struct.
-_COMPARED = {
-    "two doubles": lambda t: t.filter(t.x > t.x + 1.0),
-    "cast": lambda t: t.filter(t.k.cast("float64") < t.k),
-    "literal": lambda t: t.filter(t.k < 0.5),
-    "max": lambda t: t.aggregate(m=t.x.max()),
-    "min": lambda t: t.group_by("k").aggregate(m=t.x.min()),
-    "sort": lambda t: t.order_by("x").limit(3),
-    "list": lambda t: t.filter(t.l < t.l),
-    "struct": lambda t: t.filter(t.s < t.s),
+_EXTREMES = {
+    "max": lambda t, c: t.aggregate(m=t[c].max()),
+    "min": lambda t, c: t.group_by("k").aggregate(m=t[c].min()),
 }
 
 
-@pytest.mark.parametrize("plan", _COMPARED.values(), ids=_COMPARED)
-def test_a_double_that_is_compared_gives_no_basis(plan) -> None:
-    """At such a site no option has the basis `no double` that the plan reads there."""
+@pytest.mark.parametrize("plan", _EXTREMES.values(), ids=_EXTREMES)
+def test_a_max_of_a_double_leaves_nan_order_open(plan) -> None:
+    """Polars's `MAX` and `MIN` ignore `NaN`: open over a double, `no double` over an integer
+    beside it. Snowflake's tests have the comparisons, keys and sorts (`zero_sign`)."""
     pytest.importorskip("sverify_polars")
-    r = sv.verify(plan(ibis.table(_XS, name="t")), semantics="polars")
-    assert r.meaning is not None, str(r)
-    assert r.meaning.bases.get("zero_sign") != "no double", r.meaning
+    t = ibis.table(SCHEMA, name="t")
+    m = sv.verify(plan(t, "x"), semantics="polars").meaning
+    assert m is not None and "nan_order" in m.open and "nan_order" not in m.bases, m
+    m = sv.verify(plan(t, "i"), semantics="polars").meaning
+    assert m is not None and "nan_order" not in m.open and m.bases["nan_order"] == "no double", m
 
 
 def test_the_shim_of_an_integer_max_no_longer_hides_the_tolerance_of_an_average() -> None:
