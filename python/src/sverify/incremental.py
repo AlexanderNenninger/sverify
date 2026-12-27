@@ -4704,9 +4704,10 @@ class Pipeline:
         self.beyond: dict[str, dict[str, int]] = {}
         """Of those, the copies that a source which forgets rows no longer returned
         on the first load (`_take_back`)."""
-        self.ahead: set[str] = set()
+        self.ahead: dict[str, int] = {}
         """The sources for which the quarantine table is of a later state than the
-        one resumed, until a batch brings them further (`_brought_again`)."""
+        one resumed, with that state's version, until a batch brings them further
+        (`_brought_again`)."""
         self.waiting: dict[str, set[str]] = {}
         """The rows of `beyond` that only the next batch judges."""
         self.stored_keys: dict[str, dict[str, pa.Table]] = {}
@@ -5045,12 +5046,13 @@ class Pipeline:
         forgot, of which the split has just kept one in its place."""
         if (beyond := self.beyond.get(t)) is None:
             return
-        seed, waiting, labels = self.seed[t], self.waiting.get(t, ()), {label(k) for k in keys}
+        seed, waiting = self.seed[t], self.waiting.get(t, ())
+        repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
                 q.entries[k] = e
-            elif have < e.copies and labels & set(e.conditions):
+            elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
                 q.entries[k] = e
@@ -5061,21 +5063,26 @@ class Pipeline:
         where its source forgot them and the view passes the key on (ruling 627):
         from here on, a new row with such a key breaks the condition."""
         for t in [t for t in view.requires if t in self.sources and forgets(self.sources[t])]:
+            known: dict[str, pa.Table] = {}
+            schema = _as_arrow(self.con.get(t)).schema
             for c in self._rules(t)[1]:
                 cols = carried(query, t, c.cols) if isinstance(query, ir.Table) else None
                 if cols is None:
                     self.unanswered.setdefault(t, set()).add(label(c))
                     continue
-                rows = _as_arrow(self.con.get(t))
-                schema = pa.schema([rows.schema.field(k) for k in c.cols])
-                keys = stored.select(cols).rename_columns(list(c.cols)).cast(schema)
+                as_source = pa.schema([schema.field(k) for k in c.cols])
+                keys = stored.select(cols).rename_columns(list(c.cols)).cast(as_source)
                 if '"join"' in view.plan or '"aggregate"' in view.plan:
                     keys = keys.drop_null()  # an outer join or a ROLLUP writes NULLs of its own
-                rows = self._aside_again(t, label(c), rows, keys)
-                have = self.store.key_indices(keys, c.cols, rows)
+                known[label(c)] = keys
+            for key in known:
+                self._aside_again(t, key, known)
+            rows = _as_arrow(self.con.get(t))
+            for key, keys in known.items():
+                have = self.store.key_indices(keys, keys.column_names, rows)
                 gone = keys.filter(_call("invert", _is_in(_indices(keys.num_rows), have)))
                 if gone.num_rows:
-                    self.stored_keys.setdefault(t, {})[label(c)] = gone
+                    self.stored_keys.setdefault(t, {})[key] = gone
             if silent := self.unanswered.get(t):
                 self.preconditions = [
                     replace(p, source=f"{p.source}, {STILL_RETURNED}")
@@ -5084,45 +5091,62 @@ class Pipeline:
                     for p in self.preconditions
                 ]
 
-    def _aside_again(self, t: str, key: str, rows: pa.Table, stored: pa.Table) -> pa.Table:
-        """`rows`, the table of `t`, without those that an earlier run set aside for
-        a key in `stored`: the source returns such a row alone, once it has forgotten
-        the stored one."""
+    def _aside_again(self, t: str, key: str, stored: Mapping[str, pa.Table]) -> None:
+        """Set aside again the rows of `t` that an earlier run set aside, where the
+        source forgot the stored row with the same `key` and so returns them alone.
+        `stored` has the stored rows' keys, by label."""
         if (seed := self.seed.get(t)) is None:
-            return rows
+            return
+        rows = _as_arrow(self.con.get(t))
         q, beyond = self.quarantined.get(t), self.beyond.get(t, {})
-        found = {}
-        for i in self.store.key_indices(rows, stored.column_names, stored).to_pylist():
-            k = _quarantine._key(rows.slice(i, 1).to_pylist()[0])
+        cols = {label(c): c.cols for c in self._rules(t)[1]}
+        alone = seed.repeated(cols)
+        hits = {
+            c: set(self.store.key_indices(rows, ks.column_names, ks).to_pylist())
+            for c, ks in stored.items()
+        }
+        found: dict[int, tuple[str, _quarantine.Entry]] = {}
+        for i in sorted(hits[key]):
+            row = rows.slice(i, 1).to_pylist()[0]
+            k = _quarantine._key(row)
             e = seed.entries.get(k)
-            if e is None or key not in e.conditions or e.version > self.versions[t]:
+            if e is None or e.version > self.versions[t]:
                 continue
+            if not cols.keys() & set(e.conditions):
+                continue  # let go: it passes the row rules that set it aside
+            if t in self.ahead and k not in alone and KEY_STORED not in e.reason:
+                # The batch that was lost set aside every copy, for a clash: also the
+                # stored one, if the row is the one stored.
+                e = replace(e, copies=e.copies - all(i in at for at in hits.values()))
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
-            if returned <= e.copies:
-                found[i] = k
-                beyond[k] = e.copies - returned
-                if not beyond[k]:
-                    del beyond[k]
+            if returned > e.copies:
+                continue
+            if key not in e.conditions:
+                why = _quarantine.stored_reason(row, stored[key].column_names)
+                e = replace(e, conditions=[key], reason=why)
+            found[i] = k, e
+            beyond[k] = e.copies - returned
+            if not beyond[k]:
+                del beyond[k]
         if not found:
-            return rows
-        self._judge(t, [seed.entries[k] for k in found.values()])
+            return
+        self._judge(t, [e for _k, e in found.values()])
         if q is not None:
-            q.entries |= {k: seed.entries[k] for k in found.values()}
+            q.entries |= dict(found.values())
         mine = _is_in(_indices(rows.num_rows), pa.array(list(found), pa.int64()))
-        rows = rows.filter(_call("invert", mine))
-        put_table(self.con, t, rows)
-        return rows
+        put_table(self.con, t, rows.filter(_call("invert", mine)))
 
-    def lets_go(self) -> bool:
-        """Whether a row that the source no longer returns left the quarantine for
-        the node on the first load. Its table is then written after the sink: a
-        stop in between leaves the row in both, not in neither."""
-        return any(
-            t not in self.quarantined or k not in self.quarantined[t].entries
-            for t, more in self.beyond.items()
-            for k in more
-        )
+    def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
+        """The rows set aside, and those of `before`, the quarantine table's rows, that
+        no longer are, from sources that forget rows. The table keeps such a row until
+        the sink is written: a stop in between leaves it in both, not in neither."""
+        out = dict(self.quarantined)
+        for t, old in before.items():
+            if t in self.sources and forgets(self.sources[t]):
+                now = self.quarantined.get(t) or Quarantined(old.schema)
+                out[t] = now.with_more(old)
+        return out
 
     def _brought_again(self, t: str, ch: pa.Table) -> tuple[pa.Table, Quarantined | None]:
         """The change `ch`, the first after a stop between the quarantine's
@@ -5941,7 +5965,8 @@ class Pipeline:
         if t in self.ahead:
             for k, e in moves.quarantined.entries.items():
                 if (old := self.seed[t].entries.get(k)) is not None:
-                    moves.quarantined.entries[k] = replace(e, version=old.version, at=old.at)
+                    e = replace(e, version=min(old.version, version), at=old.at)
+                    moves.quarantined.entries[k] = e
         return moves
 
     def _reading(self, tables: set[str]) -> list[IncrementalView]:
@@ -6280,7 +6305,7 @@ class Pipeline:
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
-        aside, ahead = dict(self.quarantined), set(self.ahead)
+        aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
             n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
@@ -6318,7 +6343,7 @@ class Pipeline:
             )
             self.latest.update(pending.latest)
             self.quarantined.update(pending.quarantined)
-            self.ahead -= set(pending.versions)
+            self.ahead = {t: v for t, v in self.ahead.items() if t not in pending.versions}
             for name, n in pending.expired.items():
                 known = views[name].expired_rows
                 views[name].expired_rows = None if known is None or n is None else known + n

@@ -849,20 +849,20 @@ class Node:
         stage = self._stage
         if out.report is not None:
             out.quarantine += out.report.quarantine
-        held, last = stage.pipe.quarantined, False
+        held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
         if target is not None and (held or stage.pipe.seed):
             # Without a rule that sets rows aside, those of an earlier one leave the table.
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
-            if not (last := stage.aside_written is None and stage.pipe.lets_go()):
-                _write_quarantine(self, stage, target)
+            before = stage.pipe.seed if stage.aside_held is None else stage.aside_held
+            _write_quarantine(self, stage, target, stage.pipe.with_let_go(before))
         if sink is not None:
             out.write = sink._commit()
             _log.info("%s: committed %s", self.name, _write_text(out.write))
-        if target is not None and last:
-            _write_quarantine(self, stage, target)
+        if target is not None and stage.aside_held is not None:
+            _write_quarantine(self, stage, target, held)
         # Durable now: a rebuild starts from these versions, so the sources
         # can drop the changes before them (`Pipeline.release`).
         stage.pipe.release()
@@ -1763,9 +1763,9 @@ class _Stage:
         self.restarts: dict[str, int] = {}
         """`_restarts` of its sources when it was built."""
         self.aside: tuple[pa.Table, dict[str, Any]] | None = None
-        """The node's quarantine table and its record as an earlier run left them."""
-        self.aside_written: dict[str, Any] | None = None
-        """The record of the last quarantine this stage wrote, or found written."""
+        """The node's quarantine table and its record, as last read or written."""
+        self.aside_held: dict[str, Quarantined] | None = None
+        """The rows that this stage last wrote there, or found there."""
 
     @staticmethod
     def build(
@@ -2707,21 +2707,21 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
     return f"a run-time check fired: {check}{why}; nothing was committed, {at}"
 
 
-def _write_quarantine(node: Node, stage: _Stage, target: Sink) -> None:
-    """Write the rows the stage sets aside to `target`, when they changed:
-    the quarantine table matches the node's state, by its epoch. The first write
-    of a job compares the rows as well: other conditions, or another writer, may
-    have left others under the same record (#4314)."""
-    name, versions, written = node.name, stage.view.versions, stage.aside_written
+def _write_quarantine(
+    node: Node, stage: _Stage, target: Sink, held: Mapping[str, Quarantined]
+) -> None:
+    """Write the rows `held` to `target`, unless it has them under the record of the
+    node's state, by its epoch. The rows are compared as well: other conditions, or
+    another writer, may have left others under the same record (#4314)."""
+    name = node.name
+    versions = {**stage.view.versions, **stage.pipe.ahead}
     record = _quarantine.record(name, sum(versions.values()), versions)
-    if written == record or (written is not None and not stage.pipe.quarantined):
+    before, at = stage.aside or (None, None)
+    if held == stage.aside_held and (at == record or not stage.pipe.quarantined):
         return  # the second: emptied, and nothing sets rows aside
-    rows = _quarantine.table_rows(name, stage.pipe.quarantined)
-    if written is None and stage.aside is not None:
-        before, at = stage.aside
-        if at == record and _quarantine.same_rows(before, rows):
-            stage.aside_written = record
-            return
+    rows, stage.aside_held = _quarantine.table_rows(name, held), dict(held)
+    if before is not None and at == record and _quarantine.same_rows(before, rows):
+        return
     if (why := _not_ours(node, target)) is not None:
         raise ValueError(
             f"{name}: the quarantine table can't go to {target.location}, which holds another "
@@ -2730,7 +2730,7 @@ def _write_quarantine(node: Node, stage: _Stage, target: Sink) -> None:
             "rows in memory, or move that table away"
         )
     target._write_quarantine(rows, record)
-    stage.aside_written = record
+    stage.aside = rows, record
 
 
 def _not_ours(node: Node, target: Sink) -> str | None:
@@ -2757,11 +2757,14 @@ def _seed(
             continue
         q = pipe.seed.setdefault(src, Quarantined(pipe.con.schema(src)))
         row = _quarantine.decode_row(r["row"])
-        if resume is not None and max(at.get(src, 0), r["source_version"]) > pipe.versions[src]:
+        state, now = at.get(src, r["source_version"]), pipe.versions[src]
+        if resume is not None and state > now:
             # Written before the sink, and the job stopped between the two.
-            pipe.ahead.add(src)
+            pipe.ahead[src] = now = state
+        # A job that stopped may have counted further than this one.
+        version = min(r["source_version"], state, now)
         q.entries[_quarantine._key(row)] = _quarantine.Entry(
-            row, r["copies"], r["conditions"], r["reason"], r["source_version"], r["quarantined_at"]
+            row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
     return read
 
