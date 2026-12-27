@@ -13,6 +13,7 @@ from the descriptor's `partitions`, a small table joined on the file name.
 from __future__ import annotations
 
 import functools
+import gc
 import hashlib
 import threading
 import uuid
@@ -163,20 +164,34 @@ _HELD: dict[str, tuple[str, object, str]] = {}
 _HELD_LOCK = threading.RLock()
 
 
+def _conflict(scope: str, storage: object, digest: str) -> str | None:
+    """The scope of a held secret that contains `scope` or lies in it, with other
+    credentials of another `Storage`, or None."""
+    for other, owner, held in list(_HELD.values()):
+        overlaps = scope.startswith(other) or other.startswith(scope)
+        if overlaps and held != digest and owner is not storage:
+            return other
+    return None
+
+
 def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
     """Hold `scope` under `secret`, or refuse if a scan that is attached holds a scope
     that contains it or that it contains, with other credentials. Scans that share one
-    `Storage` share its credentials, though its function may return new ones each time."""
+    `Storage` share its credentials, though its function may return new ones each time.
+    A connection that was forgotten holds its scans until Python collects it, so a
+    conflict is looked at again after one collection."""
     digest = hashlib.sha256(repr(credentials).encode()).hexdigest()
     with _HELD_LOCK:
-        for other, owner, held in _HELD.values():
-            overlaps = scope.startswith(other) or other.startswith(scope)
-            if overlaps and held != digest and owner is not storage:
-                raise RuntimeError(
-                    f"another read of {other} is using other S3 credentials for a directory that "
-                    f"contains {scope} or lies in it, and DuckDB would give one read the "
-                    "other's: wait until that read ends, or read it with one set of credentials"
-                )
+        other = _conflict(scope, storage, digest)
+        if other is not None:
+            gc.collect()
+            other = _conflict(scope, storage, digest)
+        if other is not None:
+            raise RuntimeError(
+                f"another read of {other} is using other S3 credentials for a directory that "
+                f"contains {scope} or lies in it, and DuckDB would give one read the "
+                "other's: wait until that read ends, or read it with one set of credentials"
+            )
         _HELD[secret] = (scope, storage, digest)
 
 

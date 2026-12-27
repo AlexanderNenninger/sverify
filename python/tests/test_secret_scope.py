@@ -173,3 +173,35 @@ def test_a_connection_that_goes_away_without_a_drop_releases_its_views():
         del tables
         gc.collect()
         assert not scan_module._HELD
+
+
+def test_a_forgotten_connection_that_is_not_collected_yet_does_not_block_a_claim():
+    """A connection in a reference cycle is freed by the collector only: a conflict
+    with it is looked at again after one collection."""
+    import gc
+
+    from sverify_duckdb.engine import IbisTables
+
+    db = _Db()
+    gc.disable()
+    try:
+        tables = IbisTables()
+        tables.cycle = tables  # pyrefly: ignore[missing-attribute]
+        tables.put("t", _Native("one", db))
+        del tables
+        assert scan_module._HELD
+        scan_module._release(_attach(db, _scan("two")))
+    finally:
+        gc.enable()
+    assert not scan_module._HELD
+
+
+def test_a_live_connection_still_blocks_a_claim_after_the_collection():
+    from sverify_duckdb.engine import IbisTables
+
+    db = _Db()
+    tables = IbisTables()
+    tables.put("t", _Native("one", db))
+    with pytest.raises(RuntimeError, match="other S3 credentials"):
+        _attach(db, _scan("two"))
+    tables.drop("t")
