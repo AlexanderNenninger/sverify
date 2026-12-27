@@ -172,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870"),
+        *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870", "#5677"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -376,7 +376,9 @@ def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> N
     q = _T.mutate(n=ibis.null())
     plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
     assert plan.internal_plan is not None
-    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
+    # As the query states it: the checker writes the `NULL` in the column's place (#5630).
+    assert "#5504" in incremental.changes_of(plan.internal_plan)
+    assert "#5504" not in incremental.changes_of(incremental.written_plan(plan.internal_plan))
 
 
 @pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])

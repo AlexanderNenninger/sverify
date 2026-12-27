@@ -327,11 +327,11 @@ def Absorbers.basisAssumed (a : Absorbers) (assumed : Bool) (o : String) : Optio
   | some b => some b
   | none => if assumed && o ∈ issueOptions then some assumedBasis else none
 
-/-- `Absorbers.readBasis` with the assumed absorber: none at an option the
+/-- `Absorbers.readBasis` with the assumed absorber, which gives no basis at an option the
 model does not read the engine's table at (ruling 289 N2). -/
 def Absorbers.readBasisAssumed (a : Absorbers) (u : ProfileTable) (assumed : Bool) (g o : String) :
     Option String :=
-  if u.unmodelled.contains (g, o) then none else a.basisAssumed assumed o
+  if u.unmodelled.contains (g, o) then a.unmodelledBasis o else a.basisAssumed assumed o
 
 section
 variable {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}

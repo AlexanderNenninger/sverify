@@ -47,8 +47,9 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
 expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
-which unproves the whole report, a comparison of lists included (#5628, ruling 575). -/
-def protocol : Nat := 21
+which unproves the whole report, a comparison of lists included (#5628, ruling 575). 22: a loaded
+engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). -/
+def protocol : Nat := 22
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -418,7 +419,7 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
 runs, as Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 :=
   match plan.written with
-  | .ok r => printWritten plan r
+  | .ok p => printWritten p p.root
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
@@ -467,6 +468,31 @@ def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
     (Profile.substrait.table :: builtinEngines.map (·.table)).all fun u =>
       openOf listOrderOptions u == ["list_null_order"]
 
+-- What the reset of `profileMeaning` rests on where an unmodelled read has the basis
+-- "no double" (ruling 579, amendment B): each place that compares keys taints what they decide,
+-- given one tainted column (`x`, column 1 of 3) and nothing else. No theorem says so, since the
+-- model has no behaviour at an unmodelled option. A finer `Rel.taint` that breaks one of these
+-- goes to the theory advisor before the guard changes.
+#guard
+  let S : TaintSources := ⟨fun _ => false, fun m => m.fn = .mode, fun _ => false, false⟩
+  let cat : Catalog := fun _ => ⟨0, []⟩
+  let count (i : Nat) (distinct : Bool) : Measure := { fn := .count, arg := .field i, distinct }
+  let r : Rel :=
+    .aggregate (.values 2 []) [.field 0] [{ fn := .mode, arg := .field 1 }, count 0 false]
+  r.taint S cat = ⟨[false, true, false], false, false⟩ &&
+  -- A group key taints the rows, and a clean one doesn't.
+  (Rel.aggregate r [.field 1] [count 0 false]).taint S cat = ⟨[true, false], true, false⟩ &&
+  (Rel.aggregate r [.field 0] [count 2 false]).taint S cat = ⟨[false, false], false, false⟩ &&
+  -- A join's condition, and a semi join's.
+  ((Rel.join r (.values 1 []) .inner (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  ((Rel.semi r (.values 1 []) false (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  -- A `DISTINCT`.
+  ((Rel.distinct r).taint S cat).rows &&
+  -- A `COUNT(DISTINCT)` of the column taints the measure.
+  (Rel.aggregate r [] [count 1 true]).taint S cat = ⟨[true], false, false⟩ &&
+  -- A window partitioned by it taints a function that reads only clean columns.
+  (Rel.window r [1] [] [.lag 0 1 .null]).taint S cat = ⟨[false, true, false, true], false, false⟩
+
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
 310): the reference's postconditions and keys, proved under the engine's table
@@ -476,8 +502,9 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 `no double`, `non-empty`, `no list`, or `null` where none applies. An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
-proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
-(`ProfileTable.unmodelled`). A sort, or a comparison
+proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
+occurs (`Absorbers.unmodelledBasis`). A sort, or a comparison
 of lists, leaves them unproved too, where the table leaves the reference's order of what is ordered
 (`ordersOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
@@ -489,8 +516,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let os := T.untransferred u
   let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
-  -- An option `AllowedI` does not read the table at says nothing of the engine, so it
-  -- is never absorbed (ruling 289 N2): it fails closed.
+  -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
+  -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).
   let ok0 := reads.all fun (g, o, _) => (a.readBasis u g o).isSome
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
@@ -515,11 +542,21 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
     ("orders", true)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
-  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
-  -- a sort's order stay plan-wide (C1), as does a reset that is not total (C3).
+  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read
+  -- without a basis and a sort's order stay plan-wide (C1), as does a reset that is not
+  -- total (C3).
+  -- An unmodelled read's basis, "no double" (`Absorbers.unmodelledBasis`), is about the
+  -- results the reference allows. An option of `X` may give the engine another value, a double
+  -- for an integer average say, and where that value is a key the engine compares doubles
+  -- after all. `Rel.taint` covers it: a tainted key of a group, a `DISTINCT` or a join taints
+  -- the rows, so no condition is clean, and a tainted column under a window taints each of the
+  -- window's values. A condition that stays clean reads nothing such a key decides. The
+  -- `#guard`s on `Rel.taint` above pin those rules: a change that breaks one is a question for
+  -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && orders.isEmpty && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
+  let reset := !ok && orders.isEmpty &&
+    !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
@@ -645,7 +682,7 @@ structure EnginePass where
 
 /-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
 def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
-    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) : EnginePass :=
+    (report : ContractCheck.Report) (entryOf : String → Option EngineEntry) : EnginePass :=
   -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
   let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
   -- Per engine, whether filters, keys and sorts keep the same rows under ε.
@@ -658,7 +695,7 @@ def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.
     -- The margin checks of threshold filters on double sums (#929).
     margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    engines := (Realize.enginesJson es P rowsExact report robust epsilon loweredOf).toOption.getD []
+    engines := (Realize.enginesJson es P rowsExact report robust epsilon entryOf).toOption.getD []
     -- A decision on a marked value (D52, ruling 104): an error issue.
     source := (EngineRobust.sourceIssues es P name).toOption.getD [] }
 
@@ -726,9 +763,9 @@ sverify's own engines are judged without the loaded ones, so a manifest changes 
 that doesn't hold on it (`EnginePass.lost`). The report as a whole speaks for sverify's engines, and for
 the loaded one its request names as `"profile"`. -/
 def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
-    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) :
+    (report : ContractCheck.Report) (entryOf : String → Option EngineEntry) :
     EnginePass × EnginePass :=
-  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report loweredOf
+  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report entryOf
   let base := pass none
   let passes := loaded.map fun e => (e.name, pass (some e.name))
   let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind (passes.lookup ·)).getD base
@@ -748,11 +785,11 @@ def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
-def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input : String) :
+def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : String) :
     IO UInt32 := do
   let own := entries.map (·.rows)
-  let loweredOf (engine : String) : Option LoweredEntry :=
-    (entries.find? (·.name == engine)).bind (·.lowered)
+  let loadedRows := loaded.map (·.rows)
+  let entryOf (engine : String) : Option EngineEntry := entries.find? (·.name == engine)
   match (do
       let j ← Lean.Json.parse input
       let R ← ContractCheck.parse j
@@ -772,7 +809,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
     -- The profile it was checked under (`underProfile`), and the options
     -- the transformation meets (#444).
     let depends := (Epsilon.depends P).toOption.getD Lean.Json.null
-    let (wide, each) := enginePasses own loaded P report loweredOf
+    let (wide, each) := enginePasses own loadedRows P report entryOf
     let robust := wide.robust
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
@@ -780,7 +817,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
     -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (own.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
+    let markEngines := (entries.filter (·.marks.isSome)).map (·.name)
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
@@ -836,11 +873,11 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
       | some ds => base.setObjVal! "run_plan_reads"
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
-    match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
+    match underProfile (own ++ loadedRows) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K report e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep ++
+              Epsilon.ownIssuesJson (speaksFor own loadedRows (some e.name)) e P X rep ++
                 Epsilon.assumedMovedJson R K e.table X
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
@@ -958,7 +995,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
-    run := contract entries src.loaded.rows },
+    run := contract entries src.loaded.engines },
   { flag := "--confirm", group := .check, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },
@@ -1178,23 +1215,31 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 -- This repository's engines: their rows, and the theorems their entries name.
 #check_engine_profiles builtinEntries
 
--- An entry's names must be theorems, and its decision's must state the claim of the kind.
-/-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
+-- An entry's names must be theorems, and each must state its field's claim of the entry's engine.
+/-- error: polars: exactRuns: Substrait.Profile.polars is no theorem -/
 #guard_msgs in
-#check_engine_profiles [{ polarsEntry with
-  lowered := some { polarsLowered with guardFree := some ``Profile.polars }
-  lowers := Engine.polars_lowers }]
-/-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
+#check_engine_profiles [{ polarsEntry with exactRuns := some ``Profile.polars }]
+/-- error: polars: exactRuns: Substrait.ContractCheck.keys_polars_runs_exact does not state the field's claim of this engine -/
+#guard_msgs in
+#check_engine_profiles [{ polarsEntry with exactRuns := some ``ContractCheck.keys_polars_runs_exact }]
+/-- error: polars: exactRuns: Substrait.ContractCheck.verified_spark_runs_exact does not state the field's claim of this engine -/
+#guard_msgs in
+#check_engine_profiles [{ polarsEntry with exactRuns := some ``ContractCheck.verified_spark_runs_exact }]
+/-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state the field's claim of this engine -/
 #guard_msgs in
 #check_engine_profiles [{ polarsEntry with
   lowered := some { polarsLowered with
     decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } }
-  lowers := Engine.polars_lowers }]
+  lowers := Engine.polars_lowers, guardFree := none }]
 
 -- An entry lowers as its engine does: Polars's lowering without its kind is not Polars's.
 #guard_msgs (drop info) in
 #check_failure ({ polarsEntry with
-  lowered := some { polarsLowered with decision := none }, lowers := Engine.polars_lowers } : EngineEntry)
+  lowered := some { polarsLowered with decision := none }, lowers := Engine.polars_lowers
+  guardFree := none } : EngineEntry)
+-- The theorem by which Polars's writer drops guards is none for Spark's.
+#guard_msgs (drop info) in
+#check_failure ({ sparkEntry with guardFree := polarsEntry.guardFree } : EngineEntry)
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics

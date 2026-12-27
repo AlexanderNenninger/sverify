@@ -51,6 +51,8 @@ from sverify.engine import (
     _run_plan,
     connection_of,
     plan_json,
+    raw_rows,
+    read_raw,
     read_tables,
     run_guard_free,
     run_plan,
@@ -503,7 +505,7 @@ def _rows_open(target: str) -> bool:
     own and the run each pick their own (ruling 463)."""
     from sverify import _plugins
 
-    runner = _plugins.find(target)
+    runner = _plugins.need(target)
     return runner is not None and _engines.rows(runner) == "multiset"
 
 
@@ -959,7 +961,7 @@ class Report:
     where an operation on a double the engine rounds is not shown finite on
     the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
-    """Per engine whose generated table has a one-sided entry, whether the
+    """Per engine with a lowering, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs
     it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None
     where the checker wrote none (an older one)."""
@@ -4205,9 +4207,8 @@ def violations(
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
         # On the backend's own connection: Ibis 12's `backend.sql` asks DuckDB 2
         # for the query's schema with a method it no longer has.
-        # `raw_sql` returns the connection itself: fetch every row, so that it
-        # is free for the next query, and leave it open.
-        return int(backend.raw_sql(query).fetchall()[0][0])
+        # `raw_sql` returns the connection itself, which stays open.
+        return read_raw(backend, query, lambda cur: int(cur.fetchall()[0][0]))
     holds = exact_decimals(resolve(cond, table))
     count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
     return _count(count)
@@ -4657,14 +4658,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             query = (
                 f'SELECT * FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE) LIMIT {limit}'
             )
-            # Fetch every row, as `violations` does, so that the connection
-            # is free for the next query (DuckDB 2 refuses work on a
-            # connection with a result left unread).
             import pyarrow
 
-            cur = backend.raw_sql(query)
-            names = [d[0] for d in cur.description]
-            rows = [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+            rows = raw_rows(backend, query)
             return pyarrow.Table.from_pylist(rows, schema=table.schema().to_pyarrow())
         bad = table.filter(~exact_decimals(resolve(cond, table)).fill_null(ibis.literal(False)))
         return bad.limit(limit).to_pyarrow()

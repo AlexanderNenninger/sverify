@@ -39,7 +39,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
 
 from sverify import _meta, _reply
-from sverify._plan_read import function_names
+from sverify._plan_read import column_names, function_names
 from sverify._unsupported import SverifyError
 from sverify._verdict import contract_facts, contract_request
 from sverify.plan_json import field_ref
@@ -2259,17 +2259,25 @@ def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str
     or a row precondition with more than one output (the proof assumes each,
     a run checks the first) (#4475)."""
     columns = {t: list(cs) for t, cs in stated.items()}
+    nested: dict[str, list[str]] = {}
     plans = [imp.plan, *(r["plan"] for r in imp.requires if r.get("kind") == "row")]
     for plan in plans:
         for read in _reads(plan):
             table = ".".join(read.get("namedTable", {}).get("names", []))
-            names = list(read.get("baseSchema", {}).get("names", []))
+            schema = read.get("baseSchema", {})
+            names = column_names(schema)
             if not table:
                 continue
             if columns.setdefault(table, names) != names:
                 raise ValueError(
                     f"the plan reads table {table!r} as columns {names}, and its sverify "
                     f"contract states {columns[table]}"
+                )
+            every = list(schema.get("names", []))  # the fields of its structs too
+            if nested.setdefault(table, every) != every:
+                raise ValueError(
+                    f"the plans read table {table!r} under different names: {nested[table]} "
+                    f"and {every}"
                 )
     for r in imp.requires:
         if r.get("kind") == "row":

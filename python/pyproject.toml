@@ -84,8 +84,6 @@ snowflake = ["sverify-snowflake[run]==0.13.0.dev0"]
 delta = ["deltalake>=1.6.6"]
 # `sql-sqlite` opens a local catalog (`IcebergSink(catalog="sqlite:///...")`).
 iceberg = ["pyiceberg[pyarrow,sql-sqlite]>=0.12.0"]
-# `sverify.io.flight`: pyarrow built with Flight, as the PyPI wheels are.
-flight = ["pyarrow>=26.0.0"]
 # `sverify.testing` and its pytest plugin; the plugin is registered without it.
 testing = ["hypothesis>=6.170.14", "pytest>=9.2.0"]
 # `sverify.openlineage` with the OpenLineage client's own configuration (#792);
@@ -99,7 +97,7 @@ secrets-aws = ["boto3>=1.35"]
 secrets-gcp = ["google-cloud-secret-manager>=2.20"]
 secrets-azure = ["azure-identity>=1.17", "azure-keyvault-secrets>=4.8"]
 secrets-keychain = ["keyring>=25"]
-all = ["sverify[duckdb,polars,spark,delta,iceberg,flight,testing,odcs,openlineage]"]
+all = ["sverify[duckdb,polars,spark,delta,iceberg,testing,odcs,openlineage]"]
 
 # The command line (`sverify.cli`, #744).
 [project.scripts]
