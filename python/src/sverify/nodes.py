@@ -851,8 +851,9 @@ class Node:
             out.quarantine += out.report.quarantine
         held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
-        if target is not None and held:
-            out.quarantine_table = target.location
+        if target is not None and (held or stage.pipe.seed):
+            # Without a rule that sets rows aside, those of an earlier one leave the table.
+            out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
             beside = isinstance(self, _Stored) and self._quarantine_beside
@@ -1876,7 +1877,7 @@ class _Stage:
         bound: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
         if (prov := _lookup(root)) is not None:
             _register(bound.op(), prov)
-        _seed(pipe, target)
+        _seed(pipe, node, target, resume)
         name = node.name
         view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
@@ -2710,6 +2711,8 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool, besid
     if getattr(stage, "_quarantine_written", None) == record:
         return
     rows = _quarantine.table_rows(name, stage.pipe.quarantined)
+    if not stage.pipe.quarantined and getattr(stage, "_quarantine_written", None) is not None:
+        return  # emptied, and nothing sets rows aside
     if first:
         read = target._read_quarantine()
         if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
@@ -2727,19 +2730,28 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool, besid
     stage._quarantine_written = record  # type: ignore[attr-defined]
 
 
-def _seed(pipe: Pipeline, target: Sink | None) -> None:
+def _seed(pipe: Pipeline, node: Node, target: Sink | None, resume: Stored | None) -> None:
     """Rows an earlier run set aside, read back from `target`, so that the
-    first load keeps when and at which version they were set aside."""
+    first load keeps when and at which version they were set aside, and the rows
+    themselves where the source no longer returns them (ruling 625)."""
     read = target._read_quarantine() if target is not None else None
-    if read is None:
+    if target is None or read is None:
         return
-    rows, _ = read
+    found = target._found_quarantine()
+    beside = isinstance(node, _Stored) and node._quarantine_beside
+    if found is not None and _quarantine.not_ours(found, node.name, beside) is not None:
+        return  # another node's, which the write refuses to replace
+    rows, record = read
+    at = record.get("sources", {})
     for r in rows.to_pylist():
         src = r["source"]
         if src not in pipe.sources:
             continue
         q = pipe.seed.setdefault(src, Quarantined(pipe.con.schema(src)))
         row = _quarantine.decode_row(r["row"])
+        if resume is not None and max(at.get(src, 0), r["source_version"]) > pipe.versions[src]:
+            # Written before the sink, and the job stopped between the two.
+            pipe.ahead.add(src)
         q.entries[_quarantine._key(row)] = _quarantine.Entry(
             row, r["copies"], r["conditions"], r["reason"], r["source_version"], r["quarantined_at"]
         )
