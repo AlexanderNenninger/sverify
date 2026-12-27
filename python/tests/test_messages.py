@@ -142,16 +142,60 @@ def test_an_assumed_overflow_names_the_aggregate(sql, semantics) -> None:
     assert "$" not in r.details() and "infd" not in r.details()
 
 
+NO_SUM_ADDS_IT_UP = {
+    # An operation on doubles that a MIN, a MAX or a COUNT reads, beside a SUM over its columns.
+    "SELECT k, sum(a - b) FILTER (WHERE o), min(a * b) FROM t GROUP BY k": ["sum(a - b)", "a * b"],
+    "SELECT sum(a * 2) FILTER (WHERE o), max(a * 1.5), sum(a * b) FROM t": [
+        "sum(a * 2.0)",
+        "a * 1.5",
+        "sum(a * b)",
+    ],
+    "SELECT max(a * b), count(a + 2), sum(a / 2) FROM t": ["a * b", "a + 2.0", "sum(a / 2.0)"],
+}
+
+
+@pytest.mark.parametrize("sql", NO_SUM_ADDS_IT_UP)
+def test_an_overflow_that_no_sum_adds_up_is_not_named_by_a_sum(sql) -> None:
+    t = ibis.table({"k": "int64", "a": "float64", "b": "float64", "o": "boolean"}, name="t")
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed] == NO_SUM_ADDS_IT_UP[sql]
+
+
+@pytest.mark.parametrize("text", ['a"b', "a\\b", "a\nb", "it's", "$1 THEN $0", '""'])
+def test_a_string_in_an_aggregate_reads_as_written(text) -> None:
+    """The checker's text escapes a string, and the `avg` beside it reads the same columns."""
+    t = ibis.table({"n": "int64", "c": "string"}, name="t")
+    case = "CASE WHEN c = '{}' THEN n END".format(text.replace("'", "''"))
+    sql = f"SELECT sum({case}) AS s, avg(CASE WHEN c = 'a' THEN n END) AS m FROM t"
+    r = sv.verify(sql, tables={"t": t}, on_inferred="ignore", counterexamples=0)
+    assert [i.shown for i in r.assumed if i.kind == "SUM overflow"] == [f"sum({case})"]
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize(
+    "call",
+    ["sum(a / b)", "avg(a * b)", "sum(CASE WHEN NOT(n < 3) THEN a ELSE 0.0 END)", "sum(i * 2)"],
+)
+def test_an_aggregate_reads_without_the_lift_s_own_cases(call, semantics) -> None:
+    """The lift adds a case for a NaN's sign and for the width of an INTEGER."""
+    t = ibis.table({"n": "int64", "i": "int32", "a": "float64", "b": "float64"}, name="t")
+    sql = f"SELECT {call} AS s, max(a) FROM t WHERE i BETWEEN 0 AND 9"
+    r = sv.verify(
+        sql, tables={"t": t}, semantics=semantics, on_inferred="ignore", counterexamples=0
+    )
+    assert call in [i.shown for i in r.assumed], r.assumed
+
+
 def test_an_aggregate_that_is_not_sure_is_not_named() -> None:
-    """The checker's text has no function, and two of them read the same column and literal."""
+    """`abs` is a case in the checker's text, and two functions read the column."""
     t = ibis.table({"n": "int64"}, name="t")
     r = sv.verify(
-        t.aggregate(s=(t.n * 2).sum(), m=(t.n + 2).mean()),
+        t.aggregate(s=t.n.abs().sum(), m=(t.n.abs() * 2).mean()),
         requires={"t": [_.n.between(0, 9)]},
         on_inferred="ignore",
         counterexamples=0,
     )
-    assert "an aggregate of n * 2" in [i.shown for i in r.assumed], r.assumed
+    assert r.assumed and all(str(i.shown).startswith("an aggregate of ") for i in r.assumed)
 
 
 def test_a_sum_with_the_plan_s_own_casts_is_named_by_its_output_column() -> None:

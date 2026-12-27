@@ -83,6 +83,12 @@ class _Call:
     """Whether its result is a double, None where the plan doesn't say."""
     out: Any
     """The column it computes (`_Slot`), None for a call inside an expression."""
+    guarded: bool
+    """Whether the plan has the lift's guard around `arg`."""
+    text: str | None
+    """`arg` as Lean prints it (`_lean`), None where that isn't known."""
+    reads: frozenset[int]
+    """The input columns `arg` reads."""
 
 
 Seen = list[tuple[list[Any], set[int], list[_Call], set[tuple[int | str | None, ...]]]]
@@ -185,6 +191,107 @@ def _windows(node: Any) -> list[dict]:
     return own + [w for v in node.values() for w in _windows(v)]
 
 
+#: The operators and functions `_lean` prints, by Substrait's name: for doubles, the
+#: arithmetic has a dot after it.
+_LEAN_ARITH = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/", "modulus": "%"}
+_LEAN_BINARY = {"equal": "=", "lt": "<", "and": "AND", "or": "OR"}
+_LEAN_UNARY = {"not": "NOT", "is_null": "IS_NULL", "char_length": "LENGTH"}
+
+_QUOTED = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+
+
+def _lean(e: Any, fns: Mapping[int, str]) -> str | None:
+    """An expression of the plan as `Expr.render` prints it, None where this doesn't know.
+    It is only compared with the checker's text, so a form it gets wrong matches nothing."""
+    if not isinstance(e, dict):
+        return None
+    if "selection" in e:
+        return None if (f := _field(e)) is None else f"${f}"
+    if isinstance(lit := e.get("literal"), dict):
+        return _lean_literal(lit)
+    if isinstance(cast := e.get("cast"), dict):
+        inner, to = cast.get("input"), cast.get("type") or {}
+        x = _lean(inner, fns)
+        if x is not None and "fp64" in to:
+            return f"DOUBLE({x})"
+        return x if "literal" in (inner or {}) and not to.keys().isdisjoint(_INTS) else None
+    if isinstance(cases := e.get("ifThen"), dict):
+        out = _lean(cases.get("else"), fns)
+        for c in reversed(cases.get("ifs") or []):
+            test, then = _lean(c.get("if"), fns), _lean(c.get("then"), fns)
+            if test is None or then is None or out is None:
+                return None
+            out = f"IF {test} THEN {then} ELSE {out}"
+        return out
+    if isinstance(among := e.get("singularOrList"), dict):
+        x = _lean(among.get("value"), fns)
+        options = [_lean(o, fns) for o in among.get("options") or []]
+        if x is None or None in options:
+            return None
+        return _folded("OR", [f"({x} = {o})" for o in options])
+    if not isinstance(fn := e.get("scalarFunction"), dict):
+        return None
+    name = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
+    texts = [_lean((a or {}).get("value"), fns) for a in fn.get("arguments") or []]
+    args = [t for t in texts if t is not None]
+    if len(args) != len(texts):
+        return None
+    kind = next(iter(fn.get("outputType") or {}), "")
+    if len(args) == 1:
+        if name == "negate":
+            return f"{'-.' if kind == 'fp64' else '-'}({args[0]})"
+        if name == "is_not_null":
+            return f"NOT(IS_NULL({args[0]}))"
+        return f"{op}({args[0]})" if (op := _LEAN_UNARY.get(name)) else None
+    if name in ("and", "or"):
+        return _folded(_LEAN_BINARY[name], args)
+    if len(args) != 2:
+        return None
+    a, b = args
+    if name == "gt":
+        return f"({b} < {a})"
+    if name in ("gte", "lte", "not_equal"):
+        x = {"gte": f"({a} < {b})", "lte": f"({b} < {a})", "not_equal": f"({a} = {b})"}[name]
+        return f"NOT({x})"
+    if name == "coalesce":
+        return f"IF NOT(IS_NULL({a})) THEN {a} ELSE {b}"
+    if (op := _LEAN_BINARY.get(name)) is not None:
+        return f"({a} {op} {b})"
+    if (op := _LEAN_ARITH.get(name)) is None:
+        return None
+    if kind in _INTS and kind != "i64":
+        return f"WRAP{kind[1:]}(({a} {op} {b}))"
+    return f"({a} {op}{'.' if kind == 'fp64' else ''} {b})"
+
+
+def _folded(op: str, args: list[str]) -> str | None:
+    """`((a op b) op c)`."""
+    if not args:
+        return None
+    out = args[0]
+    for x in args[1:]:
+        out = f"({out} {op} {x})"
+    return out
+
+
+def _lean_literal(lit: Mapping[str, Any]) -> str | None:
+    """A literal as `Value.render` prints it, None for a kind this doesn't know."""
+    if (n := _int_text(lit)) is not None:
+        return n
+    if "null" in lit:
+        return "NULL"
+    if isinstance(b := lit.get("boolean"), bool):
+        return "true" if b else "false"
+    if isinstance(t := lit.get("string"), str):
+        return '"' + "".join(_QUOTED.get(c, c) for c in t) + '"'
+    if (v := lit.get("fp64")) is None:
+        return None
+    f = float(v)
+    if math.isnan(f):
+        return "NaNd"
+    return f"{f}d" if math.isinf(f) else f"{f:.6f}d"
+
+
 #: The arithmetic a column computed on the way is shown as, in Lean's notation
 #: (`pretty` turns it into the user's): the same for integers and doubles.
 _ARITH = {"add": "+", "subtract": "-", "multiply": "*"}
@@ -250,8 +357,13 @@ def columns(
             return None
         base = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
         kind = next(iter(fn.get("outputType") or {}), None)
-        arg = _unguarded((args[0] or {}).get("value"), fns)
-        return _Call(base, arg, None if kind is None else kind.startswith("fp"), out)
+        written = (args[0] or {}).get("value")
+        arg = _unguarded(written, fns)
+        reads: set[int] = set()
+        _refs(arg, reads)
+        double = None if kind is None else kind.startswith("fp")
+        guarded = arg is not written
+        return _Call(base, arg, double, out, guarded, _lean(arg, fns), frozenset(reads))
 
     def record(inp: list[Any] | None, exprs: Any, calls: Iterable[_Call | None] = ()) -> None:
         reads: set[int] = set()
@@ -348,7 +460,8 @@ def columns(
             return emit(rel, keys + slots)
         # Windows, unnests, extensions: their expressions are read, but what
         # they output is not followed.
-        record(inp, {k: v for k, v in rel.items() if k != "input"})
+        windows = [call(w, None) for w in rel.get("windowFunctions") or []]
+        record(inp, {k: v for k, v in rel.items() if k != "input"}, windows)
         return None
 
     text = json.dumps(plan)
@@ -450,10 +563,18 @@ _SPECIALS = re.compile(
 )
 
 #: A conditional around what an aggregate adds up.
-_IF = re.compile(r"IF \((?P<test>.+)\) THEN (?P<then>.+) ELSE (?P<no>.+)")
+_IF = re.compile(r"IF (?P<test>.+) THEN (?P<then>.+) ELSE (?P<no>.+)")
 
 #: What only the plan writes: a type in a function's name, a conditional, a special double.
-_INTERNAL = re.compile(r"\w*DECIMAL_\d|\bIF \(|\binfd\b|\bNaNd\b|\$\d")
+_INTERNAL = re.compile(r"\w*DECIMAL_\d|\bIF |\binfd\b|\bNaNd\b|\$\d")
+
+
+#: What the lift writes before an operation on doubles whose NaN has another sign or cause in
+#: the engine: `IF ((a = infd) …) THEN NaNd ELSE a / b`.
+_NAN_CASE = re.compile(r"IF \((?:(?! THEN ).)*\binfd\b(?:(?! THEN ).)*\) THEN NaNd ELSE (?P<x>.+)")
+
+#: A string literal as Lean prints it.
+_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
 def aggregate(
@@ -468,43 +589,65 @@ def aggregate(
     plan's order: the checker gives their issues once. One that can't be written so, or whose
     columns have no name, is named by the output's column it feeds. `double` says whether the
     issue is about doubles, and `text` prints an expression whose columns are named. None where
-    nothing names one of them."""
-    if m := _GUARD.fullmatch(expr):
-        expr = _strip(m["x"])
-    fields = sorted(int(i) for i in _FIELD.findall(expr))
+    it isn't sure that an aggregate adds this up, or which function it has."""
+    guard = _GUARD.fullmatch(expr)
+    if guard:
+        expr = guard["x"]
+    # A string may hold anything, also `$1` or ` THEN `: it is out of the way until the end.
+    strings = [m[0] for m in _STRING.finditer(expr)]
+    plain = _STRING.sub('""', expr)
+    fields = {int(i) for i in _FIELD.findall(plain)}
     bare = _FIELD.fullmatch(expr) is not None
-    if not fields or " PAIR " in expr:
+    if not fields or " PAIR " in plain:
         return None
-
-    def adds(c: _Call) -> bool:
-        if c.fn in _NO_OVERFLOW or (c.fn == "sum" and c.double is (not double)):
-            return False
-        if bare:
-            return _field(c.arg) == fields[0]
-        return _reads_of(c.arg) == fields and all(x in expr for x in _constants(c.arg))
-
+    calls = [
+        (names, c)
+        for names, _reads, cs, _pairs in seen
+        for c in cs
+        if c.fn not in _NO_OVERFLOW
+        and not (c.fn == "sum" and c.double is (not double))
+        and (c.guarded or not guard)
+    ]
+    of = [(ns, c) for ns, c in calls if (_field(c.arg) in fields if bare else c.text == expr)]
+    if not of and not bare:
+        # An operation on doubles may overflow without a SUM; a SUM's issue, or the lift's
+        # guard, comes from an aggregate. It is one that reads these columns.
+        if double and not guard:
+            return None
+        of = [(ns, c) for ns, c in calls if c.reads == fields]
+        if len({c.fn for _, c in of}) > 1 and any(c.arg != of[0][1].arg for _, c in of):
+            return None
+    while m := _NAN_CASE.fullmatch(plain):
+        plain = m["x"]
+    plain = _drop_implicit_casts(plain, _WRAP)
+    kept = strings[len(strings) - plain.count('""') :] if plain.count('""') else []
     found: list[str] = []
-    of: list[_Call] = []
-    by_column = False
-    for names, _reads, calls, _pairs in seen:
-        for c in filter(adds, calls):
-            own = None
-            if all(i < len(names) and _name(names[i]) is not None for i in fields):
-                inner = _FIELD.sub(lambda m, ns=names: str(_name(ns[int(m[1])])), expr)
-                own = f"{_AGG_NAMES.get(c.fn, c.fn)}({_case(inner, dialect, text)})"
-            if (own is None or _INTERNAL.search(own)) and isinstance(c.out, _Slot) and c.out.name:
-                own, by_column = f"the column {c.out.name}", True
-            if own is None:
-                return None
-            found.append(own)
-            of.append(c)
-    # Two expressions may read the same columns, `n * 2` and `n + 2`. Which aggregate adds up
-    # this one is then not sure, and matters where they differ in more than their text.
-    differ = not bare and any(c.arg != of[0].arg for c in of)
-    if differ and (by_column or len({c.fn for c in of}) > 1):
-        return None
+    for names, c in of:
+        own = None
+        if all(i < len(names) and _name(names[i]) is not None for i in fields):
+            inner = _FIELD.sub(lambda m, ns=names: str(_name(ns[int(m[1])])), plain)
+            own = f"{_AGG_NAMES.get(c.fn, c.fn)}({_case(inner, dialect, text)})"
+        if (own is None or _INTERNAL.search(own)) and isinstance(c.out, _Slot) and c.out.name:
+            if any(c.arg != d.arg for _, d in of):
+                return None  # which of them feeds this column isn't sure
+            own = f"the column {c.out.name}"
+        if own is None:
+            return None
+        found.append(own)
     out = " or ".join(dict.fromkeys(found))
-    return (_sql_avg(out) if dialect == "sql" else out) or None
+    if dialect == "sql":
+        out = _sql_avg(out)
+    quoted = iter(kept * max(1, len(set(found))))
+    return re.sub('""', lambda _: _string(next(quoted, '""'), dialect), out) or None
+
+
+def _string(s: str, dialect: Dialect) -> str:
+    """A string literal of Lean's as the user writes it."""
+    if dialect == "ibis":
+        return s
+    plain = {v: k for k, v in _QUOTED.items()}
+    s = re.sub(r"\\.", lambda m: plain.get(m[0], m[0]), s[1:-1])
+    return "'" + s.replace("'", "''") + "'"
 
 
 def _sql_avg(s: str) -> str:
@@ -512,41 +655,16 @@ def _sql_avg(s: str) -> str:
     return re.sub(r"\bmean\(", "avg(", s)
 
 
-def _reads_of(e: Any) -> list[int]:
-    """The input columns an expression reads, one as often as it does, in order."""
-    if isinstance(e, list):
-        return sorted(i for v in e for i in _reads_of(v))
-    if not isinstance(e, dict):
-        return []
-    if "selection" in e:
-        return [] if (f := _field(e)) is None else [f]
-    return sorted(i for v in e.values() for i in _reads_of(v))
-
-
-def _constants(e: Any) -> list[str]:
-    """The integer and string literals of an expression, as Lean prints them."""
-    if isinstance(e, list):
-        return [x for v in e for x in _constants(v)]
-    if not isinstance(e, dict):
-        return []
-    if isinstance(lit := e.get("literal"), dict):
-        n = _int_text(lit)
-        texts = [n, lit.get("string"), lit.get("varChar")]
-        return [x for x in texts if isinstance(x, str)]
-    return [x for v in e.values() for x in _constants(v)]
-
-
 def _case(e: str, dialect: Dialect, text: Callable[[str], str]) -> str:
     """`text(e)`, with a conditional as the user writes it."""
     m = _IF.fullmatch(e)
-    if m is None or e.count("IF (") > 1 or e.count(" THEN ") > 1:
+    if m is None or e.count("IF ") > 1 or e.count(" THEN ") > 1:
         return text(e)
-    test, then = text(m["test"]), text(m["then"])
+    test, then = re.sub(r"\bNOT\(\(([^()]*)\)\)", r"NOT(\1)", text(m["test"])), text(m["then"])
     no = None if m["no"] == "NULL" else text(m["no"])
     if dialect == "ibis":
         return f"ibis.cases(({test}, {then}){'' if no is None else f', else_={no}'})"
-    case = f"CASE WHEN {test} THEN {then}{'' if no is None else f' ELSE {no}'} END"
-    return re.sub(r'"([^"\\\']*)"', r"'\1'", case)
+    return f"CASE WHEN {test} THEN {then}{'' if no is None else f' ELSE {no}'} END"
 
 
 #: Aggregates that cannot leave their argument's range.
@@ -585,10 +703,14 @@ def _decimal(dialect: Dialect, x: str, p: str, s: str) -> str:
 _IMPLICIT_CAST = re.compile(r"\b(?:DOUBLE|AS_DECIMAL_\d+_\d+)\(")
 
 
-def _drop_implicit_casts(s: str) -> str:
+#: An operation's result at its type's width, which an aggregate's name leaves out.
+_WRAP = re.compile(r"\bWRAP\d+\(")
+
+
+def _drop_implicit_casts(s: str, cast: re.Pattern[str] = _IMPLICIT_CAST) -> str:
     """`s` without the casts the user did not write (`DOUBLE(x)`,
     `AS_DECIMAL_p_s(x)`), whatever the argument holds: `DOUBLE(sum(x))` too."""
-    while m := _IMPLICIT_CAST.search(s):
+    while m := cast.search(s):
         depth = 1
         i = m.end()
         while i < len(s) and depth:
