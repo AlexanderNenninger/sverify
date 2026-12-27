@@ -3920,7 +3920,9 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       if e == .lit .null && old.isSome && single != was then none'
       else Json.mkObj [("fp32", none')]
     else
-      let n := ((old.bind intTagBits?).map (max · (d.getD b))).or
+      -- A bare column is read at its own width where that is wider (`declaredProjectBits`).
+      let least := d.getD (if e matches .field _ then 0 else b)
+      let n := ((old.bind intTagBits?).map (max · least)).or
         (if e == .lit .null && old.isSome then none else own e d b)
       n.elim none' fun n => Json.mkObj [(intTagFor n, none')]
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
