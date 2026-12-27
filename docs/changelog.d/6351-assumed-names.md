@@ -1,0 +1,3 @@
+### An assumed overflow is named by its aggregate
+
+A report and `sverify-dbt` name an assumed overflow by the aggregate that may overflow ([#6351](https://github.com/AlexanderNenninger/sverify/issues/6351)): `sum(a)`, `avg(a)`, `sum(n * 2 + 1)`, `sum(sum(n))` over a subquery's `sum(n)`. Some were named by the checker's own expression, `$2` or `IF (a < infd) THEN a ELSE NULL`, and a window's by its column alone. Where the values have no name, or only the plan's own casts would show, the report gives the output's column that they feed (`the column revenue`). `Issue.shown` changes with it, so an overflow of a `SUM` over an expression reads `sum(b * 2)`, no longer `b * 2`. For SQL the name is `avg`, no longer `mean`.
