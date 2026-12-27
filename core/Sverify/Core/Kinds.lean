@@ -1145,36 +1145,39 @@ def WinFn.opaqueFree (env : List Kind) : WinFn → Bool
   | .rowNumber | .ntile _ => true
 
 /-- The first use of an opaque column the plan makes beyond carrying it, named
-for the refusal (D67), or `none`. -/
+for the refusal (D67), or `none`. A relation's kinds are worked out once, by `on`: named in a
+test of each expression, they walked the whole plan below it for every one (#6267). -/
 def Rel.opaqueUse? (cat : Catalog) (tk : String → List Kind) : Rel → Option String
   | .read _ | .values _ _ => none
-  | .filter r c => r.opaqueUse? cat tk <|> check (c.opaqueFree (kinds r)) "a filter on it"
+  | .filter r c => r.opaqueUse? cat tk <|> on (kinds r) (c.opaqueFree ·) "a filter on it"
   | .project r es => r.opaqueUse? cat tk <|>
-    check (es.all (·.carries (kinds r))) "a function, comparison, CASE or cast of it"
+    on (kinds r) (fun ks => es.all (·.carries ks)) "a function, comparison, CASE or cast of it"
   | .emit r _ | .fetch r _ _ => r.opaqueUse? cat tk
   | .cross a b => a.opaqueUse? cat tk <|> b.opaqueUse? cat tk
-  | .join a b _ on | .semi a b _ on => a.opaqueUse? cat tk <|> b.opaqueUse? cat tk <|>
-    check (on.opaqueFree (kinds a ++ kinds b)) "a join condition on it"
+  | .join a b _ c | .semi a b _ c => a.opaqueUse? cat tk <|> b.opaqueUse? cat tk <|>
+    on (kinds a ++ kinds b) (c.opaqueFree ·) "a join condition on it"
   -- An opaque column meets only an opaque one, so `Kind.join` never makes it
   -- unknown.
   | .unionAll a b => a.opaqueUse? cat tk <|> b.opaqueUse? cat tk <|>
-    check ((List.zipWith (fun x y => x.isOpaque == y.isOpaque) (kinds a) (kinds b)).all id)
+    on (List.zipWith (fun x y => x.isOpaque == y.isOpaque) (kinds a) (kinds b)) (·.all id)
       "a UNION ALL of it with another type"
   | .window r part sort fns => r.opaqueUse? cat tk <|>
-    check (part.all (fun c => !((kinds r).getD c .other).isOpaque) &&
-      sort.all (fun k => !((kinds r).getD k.col .other).isOpaque) &&
-      fns.all (·.opaqueFree (kinds r))) "a window partition, order or function of it"
+    on (kinds r) (fun ks => part.all (fun c => !(ks.getD c .other).isOpaque) &&
+      sort.all (fun k => !(ks.getD k.col .other).isOpaque) &&
+      fns.all (·.opaqueFree ks)) "a window partition, order or function of it"
   | .orderBy r keys => r.opaqueUse? cat tk <|>
-    check (keys.all fun k => !((kinds r).getD k.col .other).isOpaque) "ORDER BY it"
-  | .distinct r => r.opaqueUse? cat tk <|> check (!(kinds r).any Kind.isOpaque) "DISTINCT over it"
+    on (kinds r) (fun ks => keys.all fun k => !(ks.getD k.col .other).isOpaque) "ORDER BY it"
+  | .distinct r => r.opaqueUse? cat tk <|>
+    on (kinds r) (fun ks => !ks.any Kind.isOpaque) "DISTINCT over it"
   | .aggregate r gs ms => r.opaqueUse? cat tk <|>
-    check (gs.all (·.opaqueFree (kinds r)) && ms.all (·.opaqueFree (kinds r)))
+    on (kinds r) (fun ks => gs.all (·.opaqueFree ks) && ms.all (·.opaqueFree ks))
       "a grouping key or an aggregate of it"
   | .unnest r c => r.opaqueUse? cat tk <|>
-    check (!((kinds r).getD c .other).isOpaque) "UNNEST of it"
+    on (kinds r) (fun ks => !(ks.getD c .other).isOpaque) "UNNEST of it"
 where
   kinds (r : Rel) : List Kind := (r.inferKinds cat tk).getD []
-  check (ok : Bool) (use : String) : Option String := if ok then none else some use
+  on {α : Type} (a : α) (ok : α → Bool) (use : String) : Option String :=
+    if ok a then none else some use
 
 /-- Does the plan use its opaque columns only by carrying them (D67)? -/
 def Rel.opaqueOk (cat : Catalog) (tk : String → List Kind) (r : Rel) : Bool :=
