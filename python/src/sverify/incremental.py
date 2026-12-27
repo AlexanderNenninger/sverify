@@ -5012,6 +5012,16 @@ class Pipeline:
                 q.entries[k] = e
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
+    def lets_go(self) -> bool:
+        """Whether a row that the source no longer returns left the quarantine for
+        the node on the first load. Its table is then written after the sink: a
+        stop in between leaves the row in both, not in neither."""
+        return any(
+            t not in self.quarantined or k not in self.quarantined[t].entries
+            for t, more in self.beyond.items()
+            for k in more
+        )
+
     def _brought_again(self, t: str, ch: pa.Table) -> tuple[pa.Table, Quarantined | None]:
         """The change `ch`, the first after a stop between the quarantine's
         write and the sink's, and the rows set aside before it. It may bring rows

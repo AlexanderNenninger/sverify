@@ -315,6 +315,29 @@ def stopped(tmp_path, monkeypatch) -> Callable[..., Lake]:
     return run
 
 
+def test_a_failed_write_loses_no_row_that_the_new_rules_let_pass(tmp_path, monkeypatch) -> None:
+    """The quarantine table lets the only copy go once the sink has it."""
+    lake = aside_then_forgotten(tmp_path, (2, 2, -1), (3, 3, -9))
+    rules = _.v > -5, sv.unique("id")
+    with monkeypatch.context() as m:
+
+        def stop(*_args: Any, **_kw: Any) -> None:
+            raise OSError("stopped")
+
+        m.setattr(DeltaSink, "_write", stop)
+        with pytest.raises(OSError, match="stopped"):
+            lake.job(*rules).refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1})
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write_quarantine", stop)
+        with pytest.raises(OSError, match="stopped"):
+            lake.job(*rules).refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2], {2: 1, 3: 1})
+    for _again in range(2):
+        lake.job(*rules).refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {3: 1})
+
+
 BATCHES = {
     "a bad row": [(2, 2, -1)],
     "a second row of a key": [(2, 1, 5)],
