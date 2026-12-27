@@ -10,4 +10,5 @@ exponent, as in `x ** 3.0`, or DuckDB or Spark. A query that isn't stored runs a
 
 An engine plugin's `Store` has a new optional class method for this, `refuse_plan(plan)`: it raises
 `UnsupportedError` for a plan that the engine can run and can't maintain. By default it refuses
-nothing, and `PLUGIN_API` stays 20.
+nothing, and `PLUGIN_API` stays 20. `sverify.engines.plan` has a new function,
+`objects`, which lists the JSON objects of a plan at any depth.
