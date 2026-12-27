@@ -6,8 +6,8 @@
 # that read repository files must carry `needs_repo` (tests/_repo.py); a
 # test that imports a package missing below fails here.
 #
-#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--python <version>] [pytest args...]
-#   wheel_tests.sh --editable <python dir> [--fast] [--python <version>] [pytest args...]
+#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--one-case] [--python <version>] [pytest args...]
+#   wheel_tests.sh --editable <python dir> [--fast] [--one-case] [--python <version>] [pytest args...]
 #
 # The engine packages (`engines/<engine>/`, #1189) install beside sverify:
 # from their built wheels (`--engine-wheel`, one per package), or editable
@@ -17,6 +17,11 @@
 # profile. Used by `.github/workflows/wheels.yml` (the built wheel) and by
 # `outside-repo` in `.github/workflows/ci.yml` (an editable install, on every
 # pull request that changes python/), so the two can't drift apart.
+#
+# `--one-case` runs the first case of each parametrized test, and every case
+# of the few `tests/_suite.py` lists (`EVERY_CASE`). `outside-repo` passes it:
+# a test that reads the repository or lacks a package nearly always fails in
+# its first case, and the nightly Wheels run tests every case.
 set -euo pipefail
 
 # The absolute path of a file, as uv reads it: Git Bash on Windows writes
@@ -49,6 +54,7 @@ while [ $# -gt 0 ]; do
       for e in polars spark duckdb; do install+=(--with-editable "$here/../engines/$e"); done
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
+    --one-case) export SVERIFY_ONE_CASE=1; shift ;;
     --python) python=(--python "$2"); shift 2 ;;
     *) break ;;
   esac
