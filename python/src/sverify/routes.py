@@ -282,10 +282,11 @@ class Route:
     in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by
     `Report.run`: the in-memory engine's facts hold for those."""
     lenses: Lenses | None = None
-    """For an `"observed"` route: the observation up to which the engine's
-    result equals one the portable semantics allows, the coarsest over the options
-    the proof depends on (rows as a multiset, a tolerance on doubles from
-    the plan's bound, …). None for the other classes."""
+    """The observation up to which the engine's result equals one the
+    portable semantics allows, the coarsest over the options the proof
+    depends on (rows as a multiset, a tolerance on doubles from the plan's
+    bound, …). Set for an `"observed"` route, and for a `"shim"` route where
+    another option leaves such a difference; None where no option does."""
     bound_proved: bool | None = None
     """Whether the tolerance in `observation` rests on a bound Lean proves
     (`Report._epsilon`); False where it rests on a test; None without one."""
@@ -342,8 +343,12 @@ class Route:
         out = self.cls or _KIND_TEXT.get(self.taken, self.taken)
         if self.cls == "shim" and self.shim_texts:
             out += f" ({'; '.join(dict.fromkeys(self.shim_texts))})"
-        if self.cls == "observed" and self.lenses is not None:
-            out += f": {observed_text(self.lenses)}"
+        if self.lenses is not None:
+            seen = observed_text(self.lenses)
+            if self.cls == "observed":
+                out += f": {seen}"
+            elif seen != "equal":
+                out += f"; {seen}"
         if self.evidence:
             out += "; evidence " + evidence_text(self, self.engine)
         if self.exact_run:
