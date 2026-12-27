@@ -1216,8 +1216,10 @@ def test_an_engine_whose_checker_is_missing_answers_nothing(
     checker answers for that engine raises the same error. Listing the record, and a refusal
     on another engine, work."""
     from sverify import _context, _support
+    from sverify.sql import dialect_of
 
-    install_plugins(("dummy", DUMMY), ("bare", EnginePlugin(engine="bare", built_for=PLUGIN_API)))
+    bare = EnginePlugin(engine="bare", dialect=lambda: dialect_of("duckdb"), built_for=PLUGIN_API)
+    install_plugins(("dummy", DUMMY), ("bare", bare))
     said = "the checker in use has no profile of the engine 'dummy'"
     for ask in (
         lambda: _engine_settings.settings_of("dummy"),

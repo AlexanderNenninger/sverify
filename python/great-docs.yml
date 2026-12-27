@@ -249,6 +249,7 @@ reference:
       - engines.plan.widen_tables
       - engines.plan.engine_plan
       - engines.plan.function_names
+      - engines.plan.settings_of
       - engines.plan.quantile_fraction
       - engines.plan.sum_digits
       - engines.plan.avg_digits

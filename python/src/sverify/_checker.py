@@ -777,7 +777,7 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
         return EngineEntry()
     raise EngineMissingError(
         f"the checker in use has no profile of the engine {plugin.engine!r}, so nothing states "
-        "which functions it runs and which settings it needs: install its package with its "
+        "which functions it runs and which settings it needs; install its package with its "
         "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
     )
 
@@ -796,7 +796,7 @@ def _entry(engine: str, at: Hashable) -> EngineEntry:
     if unknown:
         raise PluginConflictError(
             f"the profile of the engine {engine!r} lists {', '.join(unknown)}, which sverify "
-            "does not know"
+            "does not know; state each by the name this sverify has for it"
         )
     settings = tuple(
         Setting(
