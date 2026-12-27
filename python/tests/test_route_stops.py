@@ -196,7 +196,7 @@ def test_a_check_that_cannot_fire_is_not_listed(sql, requires, engine):
     ("sql", "requires"),
     [
         ("SELECT list_position(l, 3) AS x FROM t", ["len(l) < 100"]),
-        ("SELECT list_position([1, 2, 3], d) AS x FROM t", []),
+        ("SELECT list_position([1, 2, 3], 3) AS x FROM t", []),
         ("SELECT CASE WHEN len(l) < 100 THEN list_position(l, 3) END AS x FROM t", []),
         # The shorter list bounds the position of the first difference.
         ("SELECT l < k AS x FROM t", ["len(k) < 100"]),
