@@ -2091,6 +2091,14 @@ def _widest(k: Any, other: Callable[[], Any]) -> Any:
     return k
 
 
+def _untyped_list(e: Expr) -> bool:
+    """Whether `e` is a list literal with no value but NULLs, which the checker writes
+    back as BIGINT's (`Write.writeValue`: its kind is of the first element, and a NULL
+    says nothing), whatever type the plan gave it (#5665): the kind of what it is
+    joined with is its own."""
+    return isinstance(e, Lit) and isinstance(e.value, tuple) and all(v is None for v in e.value)
+
+
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
     match e:
         case DecOp(p=p, s=sc):
@@ -2113,8 +2121,14 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
             return k.elem if isinstance(k, Lst) else None
         case Bin(op="list_prepend", left=x, right=lst):
             k = expr_kind(lst, cols)
-            return k if isinstance(k, Lst) and k.elem is not None else Lst(expr_kind(x, cols))
+            if isinstance(k, Lst) and k.elem is not None and not _untyped_list(lst):
+                return k
+            return Lst(expr_kind(x, cols))
         case Bin(op="list_concat", left=a, right=b):
+            for side in (a, b):
+                k = expr_kind(side, cols)
+                if isinstance(k, Lst) and k.elem is not None and not _untyped_list(side):
+                    return k
             k = expr_kind(a, cols)
             return k if isinstance(k, Lst) and k.elem is not None else expr_kind(b, cols)
         case Un(op="add_months", param=k):
@@ -6892,6 +6906,8 @@ class _Writer:
         if v is None:
             return d.null(k or ctx)
         if isinstance(k, Lst):
+            if isinstance(ctx, Lst) and ctx.elem is not None and _untyped_list(lit):
+                k = ctx
             return d.list_lit([self.lit(Lit(x, k.elem), k.elem) for x in v], k)
         match k:
             case "bool":

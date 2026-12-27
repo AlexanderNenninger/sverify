@@ -56,6 +56,11 @@ LIST_QUERIES = [
     "SELECT a, list_append(l, a) AS x, list_prepend(a, l) AS y, array_append(l, NULL) AS z,"
     " array_prepend(0, l) AS w FROM t",
     "SELECT a, list_first(l) AS f, list_last(l) AS z FROM t",
+    # #5665: a list of only NULLs, and the empty list under a computed element, are written
+    # back untyped; they take the type of what they are joined with.
+    "SELECT a, list_append([CAST(NULL AS VARCHAR)], [NULL, 'mid'][2])[2] AS x FROM t",
+    "SELECT a, list_prepend([NULL, 'mid'][2], [CAST(NULL AS VARCHAR)])[1] AS x FROM t",
+    "SELECT a, list_append([CAST(NULL AS BIGINT)], [NULL, 5][2]) AS x FROM t",
     "SELECT a, flatten([l, [a], l]) AS f, flatten([[a]]) AS g FROM t",
     # UNNEST in FROM, joined laterally (dbt-real): the select-list UNNEST, the
     # column named as DuckDB names it.
