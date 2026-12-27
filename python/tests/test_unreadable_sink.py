@@ -4,6 +4,7 @@ nodes that read the stored one (#5865, #5873)."""
 
 from __future__ import annotations
 
+import shutil
 import warnings
 from collections import Counter
 from dataclasses import replace
@@ -224,6 +225,42 @@ def test_a_restart_with_no_final_bucket_computes_the_sink_again(tmp_path):
     job.put(5)
     job.start()[0].refresh()
     assert job.stored() == [(4, 1), (5, 2)]
+
+
+def _create_again(job: Job, *hours: int) -> None:
+    shutil.rmtree(job.source)
+    job.put(*hours)
+
+
+@pytest.mark.parametrize("hours", [(5, 5), (5, 6), (5, 9), (6,)], ids=str)
+def test_a_running_job_goes_on_where_no_bucket_was_final_and_its_source_is_new(tmp_path, hours):
+    """#6275: it stopped with a `ValueError` over final buckets that the sink didn't have."""
+    job = Job(tmp_path)
+    job.put(5)
+    _node, reads, _sink = job.start()
+    reads.refresh()
+    assert job.held["record"].retention["final_through"] is None
+    _create_again(job, *hours)
+    reads.refresh()
+    want = sorted(Counter(hours).items())
+    assert job.copied() == job.stored() == want
+    job.put(9)
+    reads.refresh()
+    want = sorted(Counter([*hours, 9]).items())
+    assert job.copied() == job.stored() == want
+
+
+def test_a_running_job_stops_over_final_buckets_where_its_source_is_new(tmp_path):
+    job = Job(tmp_path)
+    job.put(0, 1, 5)
+    node, _reads, _sink = job.start()
+    node.refresh()
+    want = job.stored()
+    _create_again(job, 5, 6)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="final buckets"):
+            node.refresh()
+        assert job.stored() == want
 
 
 @pytest.mark.parametrize("record", ["counted", "0.11's"])

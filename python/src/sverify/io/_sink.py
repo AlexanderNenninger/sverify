@@ -940,15 +940,19 @@ class Sink:
 
     def _onto_retired(
         self, view: IncrementalView, foreign: bool = False
-    ) -> tuple[pa.Table, str | None]:
+    ) -> tuple[pa.Table | None, str | None]:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
-        the state no longer holds them, and the sink keeps them (#4302). With
+        the state no longer holds them, and the sink keeps them (#4302). None
+        for a sink without a `source()` where no bucket had rows to drop: the
+        state has every row, and replaces the sink's (#6275). With
         `foreign`, another writer changed the sink's rows, and nobody can
         replace those of the retired buckets: `_check_retired` stops the
         refresh, or gives the text returned beside the change."""
         source = self.source()
         if source is None:
+            if not view.retired_rows:
+                return None, None
             raise ValueError(
                 f"{self.location}: the sink must be rewritten, and {view.name} retired the "
                 f"buckets through {view.retired_through}, which only the sink holds and it "

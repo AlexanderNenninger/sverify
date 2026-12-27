@@ -2911,6 +2911,12 @@ def _may_hold_more(node: Node) -> bool:
         view = node._stage.view
         if view._retires() or view.past_retention is not None:
             return True
+    return _inputs_may_lack(leaves)
+
+
+def _inputs_may_lack(leaves: Sequence[Node]) -> bool:
+    """Whether `leaves` may no longer give rows that a node was computed from: a
+    source forgets rows, or `_upstream_may_hold_more`."""
     if any(isinstance(leaf, _Source) and forgets(leaf.source) for leaf in leaves):
         return True
     return _upstream_may_hold_more(leaves)
@@ -3003,17 +3009,29 @@ def _drop(node: Node, why: str) -> None:
     node._stage = None  # last: stopped before it, the node is dropped again
 
 
+def _loses_rows(node: _Stored, view: IncrementalView) -> bool:
+    """Whether `node`, computed again as a restarted job would, may lose rows that
+    its sink alone has. Of the sink's final buckets its record says whether the
+    sources had expired rows; the write asks the same (`refuse_unread_final`)."""
+    from sverify._retention import may_have_expired
+
+    sink = node.sink
+    if not sink.keeps_retired or sink._reads_back() or (record := sink.contract()) is None:
+        return False
+    return may_have_expired(view, sink, record) or _inputs_may_lack(node._leaves())
+
+
 def _drop_torn(order: Sequence[Node]) -> None:
     """Drop the state of every node of `order` that a step left part-way done
     (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again.
 
     Raises:
-        SinkKept: The sink may have the only copy of some rows (`_only_copy`).
+        SinkKept: The sink may have the only copy of some rows (`_loses_rows`).
     """
     for n in order:
         if n._stage is None or not n._stage.pipe.torn:
             continue
-        if isinstance(n, _Stored) and _only_copy(n):
+        if isinstance(n, _Stored) and _loses_rows(n, n._stage.view):
             raise SinkKept(
                 f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
                 f"the sink {n.sink.location} holds. Nothing was written: the sink keeps retired "

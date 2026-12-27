@@ -420,6 +420,14 @@ def may_have_dropped(view: IncrementalView, sink: Sink, record: Contract | Store
     return sink.keeps_retired and view.lateness_on is not None and before_retention(record)
 
 
+def may_have_expired(view: IncrementalView, sink: Sink, record: Contract) -> bool:
+    """Whether the sources had expired rows of `sink`'s final buckets at the commit
+    of `record`, which counts them, or can't say (ruling 573, amendment A)."""
+    if record.retention is None:
+        return may_have_dropped(view, sink, record)
+    return record.retention["expired"] != 0
+
+
 def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
     """Refuse to replace the rows of `sink`, which keeps retired rows and can't
     be read back, where its `record` says that rows of its final buckets had
@@ -428,10 +436,12 @@ def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> 
     is compared before, by `nodes._may_replace`. Where none had, `view` had
     them all then, and a warning says what may be missing since."""
     kept = record.retention
-    if kept is None and not may_have_dropped(view, sink, record):
-        return
-    if kept is not None and kept["expired"] == 0:
-        if kept["final_through"] is not None and UNCOMPARED not in (view.resumed or ""):
+    if not may_have_expired(view, sink, record):
+        if (
+            kept is not None
+            and kept["final_through"] is not None
+            and UNCOMPARED not in (view.resumed or "")
+        ):
             warnings.warn(
                 f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
                 f"buckets of {kept['column']} too, as {UNCOMPARED}. Rows of those buckets that "
