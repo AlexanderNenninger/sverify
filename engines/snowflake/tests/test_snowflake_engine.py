@@ -534,5 +534,5 @@ def test_a_null_of_a_type_without_a_form_is_refused(dtype: str, why: str) -> Non
 
     t = ibis.table({"k": "int64"}, name="t")
     report = sv.verify(t.select(o=ibis.null(dtype)))
-    with pytest.raises(sv.errors.UnsupportedError, match=why):
+    with pytest.raises(sv.errors.RouteError, match=why):
         report.to_sql("snowflake")
