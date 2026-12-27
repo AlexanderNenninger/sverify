@@ -3843,14 +3843,17 @@ reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, 
 cast's 64 bits then hold for both: too wide for the column (#6186). A `FLOAT` stays one
 beside a `DOUBLE` of the same constant, whose value alone doesn't tell them apart; a `NULL`
 has no value to round, so another type beside it leaves none, and its entry is kept where
-it states the default too: a later `NULL`'s type would be taken for its own. -/
+it states the default too: a later `NULL`'s type would be taken for its own. A `FLOAT`
+column's expression needs no entry, and an integer's of the same form would lose its width to
+one (`CASE WHEN k THEN f END`). -/
 def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : List Json)
     (es : List Expr) : P Unit := do
   let key := projectBitsKey es
   let prev := ((← get).lookup key).map fun (_, s) => columnTypes s
+  let floats := Thunk.pure (bits.map fun _ => Kind.float)
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     -- A `NULL` alone in its column has the width its type states (ruling 556).
-    (e, statesFloat fns j && !e.isDouble bits,
+    (e, statesFloat fns j && !e.isDouble bits && e.colBits floats bits != 32,
       (((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
       min 64 (e.colBits (.pure []) bits))
   if prev.isNone && !es.contains (.lit .null) &&
@@ -3889,6 +3892,23 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       bits a [cast, (w, column)] .float w == some [w] &&
         bits a [(w, column), cast] .float w == some [w] &&
         bits a [(w, column), cast] .int 32 == some [64]
+
+-- `CASE WHEN k THEN f END` of a `FLOAT`, whose `ELSE` the SQL lift writes as `NULL::fp32`, takes
+-- no width from `CAST(CASE WHEN k THEN s END AS BIGINT)` of a `SMALLINT` after it.
+#guard letI := Boxes.Ambient.none
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let typedNull (t : String) := o "literal" (o "null" (o t (Json.mkObj [])))
+  let case_ (t : String) := o "ifThen" (Json.mkObj
+    [("ifs", Json.arr #[o "then" (o "selection" (Json.mkObj []))]), ("else", typedNull t)])
+  let wide := o "cast" (Json.mkObj [("type", o "i64" (Json.mkObj [])), ("input", case_ "i16")])
+  let e : Expr := .ifThen (.field 0) (.field 1) (.lit .null)
+  match (do recordDeclaredBits [] [64, 32] [case_ "fp32"] [e]
+            recordDeclaredBits [] [64, 16] [wide] [e] : P Unit).run [] with
+  | .ok (_, tables) =>
+    let bits (k : Kind) (w : Nat) :=
+      declaredProjectBits tables Expr.colBits (.pure [.bool, k]) [64, w] [e]
+    bits .int 16 == [64] && bits .float 32 == [32]
+  | .error _ => false
 
 -- A `FLOAT` constant is one beside a `DOUBLE` of its value in either order, and says nothing of
 -- a `DOUBLE` column's or an integer's expression (#6122).
