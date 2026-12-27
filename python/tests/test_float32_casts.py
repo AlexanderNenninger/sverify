@@ -116,7 +116,7 @@ NO_FLOAT = {
     "a list and a value of its element type, never two numbers": "list_contains list_position "
     "list_prepend",
     "no argument, or a constant": "cume_dist dense_rank ntile percent_rank rank row_number",
-    "nothing in a plan: the checker's own": "nanvl sverify_decimal_div sverify_pair "
+    "nothing in a plan: the checker's own": "nanvl sverify_decimal_avg sverify_decimal_div sverify_pair "
     "sverify_raise sverify_split_first",
     "a FLOAT, for a list, which has no cast to DOUBLE": "array_agg",
     "a value that may hold a double, until #348": "list_contains list_position",

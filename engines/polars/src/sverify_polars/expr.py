@@ -640,6 +640,22 @@ def decimal_div(a: Val, b: Val, p: int, s: int) -> Val:
     return Val(pl.when(n == 0).then(None).otherwise(out.expr), out.dtype, out.issues)
 
 
+def decimal_avg(
+    a: Val, b: Val, p: int, s: int, bind: Callable[[pl.Expr], pl.Expr] = lambda e: e
+) -> Val:
+    """`AVG` of decimals, a `SUM` by its `COUNT` at four more decimal places, as the
+    checker divides it (`DecimalAvg.quotient`): its steps on the unscaled values, each by
+    Polars's own entry (`lowering.render_written`). NULL for a count of 0."""
+    raised: list[pl.Expr] = []
+    n = b.expr.cast(pl.Int128)
+    # Polars fails the query at a remainder by zero, and gives NULL by NULL.
+    n = pl.when(n == 0).then(None).otherwise(n)
+    u = lowering.render_written(
+        "sverify_decimal_avg", (unscaled(a), n), lambda _, rows: raised.append(rows), bind
+    )
+    return fit_decimal(u, p, s, "AVG", a, b, bad=pl.any_horizontal(raised).fill_null(False))
+
+
 def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     """`a % b` of decimals at scale `s` (`BinFn.dmod`, D62): the remainder with
     the dividend's sign, on the unscaled values at that scale. Polars's `%`
@@ -1447,6 +1463,10 @@ class Exprs:
                 if dp is None or ds is None or ds < s1:
                     raise Unsupported("sverify_decimal_div needs a DECIMAL type of a larger scale")
                 return decimal_div(a, b, dp, ds)
+            case "sverify_decimal_avg", [a, b], [(_, s1), _] if b.dtype == pl.Int64:
+                if dp is None or ds != s1 + 4:
+                    raise Unsupported("sverify_decimal_avg needs a DECIMAL type of scale s + 4")
+                return decimal_avg(a, b, dp, s1 + 4, self.bind)
             case (("equal" | "lt"), [a, b], _):
                 # Polars compares decimals of any scales, and with integers,
                 # exactly (polars-decimal-compare).

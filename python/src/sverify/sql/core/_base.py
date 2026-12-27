@@ -4314,6 +4314,12 @@ class _Parser:
                         "sverify_decimal_div needs a DECIMAL type of a larger scale"
                     )
                 return DecOp("div", (a, b), declared.p, declared.s)
+            case "sverify_decimal_avg", _, _:
+                raise WriterUnsupported(
+                    "this SQL writer has no form of sverify_decimal_avg, the divided AVG of a "
+                    "decimal that the checker writes for an engine whose manifest selects "
+                    "decimal_avg_divided_first"
+                )
             case _, [a, b], _ if name in _COMPARISONS:
                 # SQL compares decimals of any scales, and with integers, exactly.
                 return _call(name, [a, b])

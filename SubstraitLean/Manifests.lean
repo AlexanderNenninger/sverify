@@ -229,7 +229,8 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     !{ m with header := { m.header with versions := ["0"] } }.isOwn (fun _ => own)
 
 -- Polars selects a kind of exactness decision, and an engine from outside may (ruling 585). A manifest that
--- selects two kinds, one unknown, or one whose needs its entries don't meet is refused.
+-- selects two kinds, one unknown, one whose needs its entries don't meet, or one whose functions the
+-- engine doesn't list is refused.
 #guard (builtinManifests noBuild).map (·.decisions) ==
   [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
 #guard
@@ -245,7 +246,8 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
         { l with bin := l.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
       why m == "" && why { m with header := { m.header with engine := "other" } } == "" &&
         has (why (asks [d, d])) "2 kinds" && has (why (asks [⟨"x", d.claim⟩])) "x: a kind" &&
-        has (why exact) "not what the kind needs"
+        has (why exact) "not what the kind needs" &&
+        has (why { m with functions := {} }) "sverify_decimal_avg, which functions.extra does not list"
     | _ => why m == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.

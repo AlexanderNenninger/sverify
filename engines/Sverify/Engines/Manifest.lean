@@ -650,7 +650,7 @@ theorem LoadedEngine.exactly_of [Boxes.Ambient] {e : LoadedEngine} {l : LoweredE
 namespace Manifest
 
 /-- Why `m`'s decisions are refused, or none. An engine selects at most one kind, one this sverify
-knows, whose needs its own entries meet. -/
+knows, whose needs its own entries meet, and lists the functions its plans then hold among those it runs. -/
 def decisionProblem? (m : Manifest) : Option String :=
   letI := Boxes.Ambient.none
   match m.decisions with
@@ -658,8 +658,10 @@ def decisionProblem? (m : Manifest) : Option String :=
   | [d] => match m.lowering.bind (·.kind?) with
     | none => some s!"{d.kind}: a kind this sverify does not know"
     | some k =>
-      if m.lowering.any (k.needs ·.view) then none
-      else some s!"{d.kind}: the lowering's entries are not what the kind needs"
+      if !m.lowering.any (k.needs ·.view) then
+        some s!"{d.kind}: the lowering's entries are not what the kind needs"
+      else (k.calls.find? fun (fn, _) => !m.functions.extra.contains fn).map fun (fn, _) =>
+        s!"{d.kind}: the engine's plans hold {fn}, which functions.extra does not list"
   | ds => some s!"{ds.length} kinds: an engine selects at most one"
 
 /-- The first function of the lowering this sverify does not know, by its key. -/
