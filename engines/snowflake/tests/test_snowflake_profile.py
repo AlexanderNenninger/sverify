@@ -245,12 +245,16 @@ def test_a_session_parameter_refuses_the_run(report: sv.Report) -> None:
 
 
 def test_the_checker_states_what_snowflake_runs() -> None:
-    """The functions, guard and clock fact stand in the Lean entry alone (#5011). The
-    core's tests take these two lists without the checker (`test_support.py`,
-    `test_sql_lift_windows.py`)."""
+    """The functions, guard and clock fact stand in the Lean entry alone (#5011)."""
     entry = _checker.engine_entry(sverify_snowflake.PROFILE)
     assert (entry.functions, entry.window_functions) == (frozenset(), frozenset())
     assert (entry.guards, entry.context_fact) == ((RANGE_GUARD,), "sf-ev-009")
+
+
+def test_the_snapshot_is_what_the_checker_prints() -> None:
+    from sverify_dev import generated
+
+    assert not generated.ENTRIES["lean-snowflake"].stale(), "run poe regen-snowflake-table"
 
 
 def test_the_null_ordering_only_warns(report: sv.Report) -> None:

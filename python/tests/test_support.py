@@ -12,13 +12,6 @@ from sverify import _checker, _lean_tables, _support, _unsupported, black_box
 from sverify.sql import Unsupported
 
 
-@pytest.fixture(autouse=True)
-def snowflake_lists_nothing(state_engine: Callable[..., None]) -> None:
-    """Snowflake runs only the functions every engine runs. Its package's checker says
-    so (`test_snowflake_profile.py`), which these tests go without."""
-    state_engine("snowflake")
-
-
 def test_rows_are_functions_lean_writes() -> None:
     """Each function a plugin refuses (`EnginePlugin.refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every

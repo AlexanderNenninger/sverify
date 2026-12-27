@@ -50,6 +50,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engine_settings, _engines, _hooks, _quarantine, _stages, _store
+from sverify._checker import need_profile
 from sverify._cursor import UNRECORDED
 from sverify._fired import fired_check
 from sverify._meta import fresh
@@ -3011,6 +3012,7 @@ def _route(
 
     report = prov.report
     e = routes.engine_name(engine)
+    need_profile(e)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
     if (unverified or warns) and not routes.verified(report):
         routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import atexit
 import ctypes
 import functools
+import importlib.util
 import json
 import math
 import os
@@ -22,6 +23,7 @@ import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -762,31 +764,75 @@ class EngineEntry:
 
 def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
     """What the checker in use states of `plugin`'s engine; of an engine without
-    a profile, nothing.
+    a profile, nothing. Where that checker doesn't know the engine, the snapshot
+    its package was released with answers (`_released_entry`). The entry says what
+    the engine runs and assumes and reaches no verdict and no run: those need the
+    checker itself (`need_profile`).
 
     Raises:
-        EngineMissingError: The record has a profile the checker in use doesn't
-            know, so nothing says what the engine runs or assumes.
+        EngineMissingError: The record has a profile that the checker in use
+            doesn't know, and no snapshot.
         PluginConflictError: The checker states a function or a guard that
             sverify does not know.
     """
-    found = _options()
-    if plugin.engine in found["functions"] or plugin.engine in found["profiles"]:
+    if _knows(plugin.engine):
         return _entry(plugin.engine, tables_at())
     if plugin.profile is None:
         return EngineEntry()
-    raise EngineMissingError(
-        f"the checker in use has no profile of the engine {plugin.engine!r}, so nothing states "
+    if (released := _released_entry(plugin.engine)) is not None:
+        return released
+    raise _no_profile(plugin.engine)
+
+
+def need_profile(engine: str) -> None:
+    """Raise `EngineMissingError` where `engine` has a profile that the checker
+    in use doesn't know: before a run, and for a verdict under its semantics."""
+    plugin = _plugins.find(engine)
+    if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
+        raise _no_profile(plugin.engine)
+
+
+def _knows(engine: str) -> bool:
+    found = _options()
+    return engine in found["functions"] or engine in found["profiles"]
+
+
+def _no_profile(engine: str) -> EngineMissingError:
+    return EngineMissingError(
+        f"the checker in use has no profile of the engine {engine!r}, so nothing states "
         "which functions it runs and which settings it needs; install its package with its "
         "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
     )
 
 
+@functools.cache
+def _released_entry(engine: str) -> EngineEntry | None:
+    """The entry of an engine whose package is released with sverify, at its
+    version, and has a checker of its own: what that checker prints, from the
+    package's `_lean_table.json`. As `_lean_tables` for the engines sverify's own
+    checker knows, it is what there is without the checker (a checkout that hasn't
+    built it). Only a package that sverify's extras name is asked: no part of the
+    plugin API. `python -m sverify_dev.lean_tables` writes the file, and CI's
+    `test (snowflake)` compares it with the checker."""
+    module = _plugins._engine_extras().get(engine)  # noqa: SLF001
+    if module is None or importlib.util.find_spec(module) is None:
+        return None
+    file = resources.files(module).joinpath("_lean_table.json")
+    if not file.is_file():
+        return None
+    found = json.loads(file.read_text("utf-8"))
+    return _read_entry(engine, found["functions"], found["profile"])
+
+
 @functools.lru_cache(maxsize=32)
 def _entry(engine: str, at: Hashable) -> EngineEntry:
     found = _checked_options(at)
-    functions = found["functions"].get(engine) or {}
-    profile = found["profiles"].get(engine) or {}
+    return _read_entry(
+        engine, found["functions"].get(engine) or {}, found["profiles"].get(engine) or {}
+    )
+
+
+def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     context = profile.get("context") or {}
     extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
     guards = tuple(functions.get("guards", ()))

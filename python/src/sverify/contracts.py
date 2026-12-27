@@ -94,6 +94,7 @@ from ibis.common.deferred import Deferred
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import _no_profile as _no_profile
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._plugins import (
@@ -2160,10 +2161,7 @@ def _prove_once(
         # the engine runs its own semantics natively (ruling 308, V1).
         semantics = "portable"
     elif semantics in _profile_requests() and out.get("profile") != semantics:
-        raise ValueError(
-            f'the checker in use has no profile "{semantics}": install the package that '
-            "registers it (sverify.engines), or set SVERIFY_CHECKER to a checker built with it"
-        )
+        raise _no_profile(semantics)
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
     result = _result_schema(transform, schemas, semantics)

@@ -168,8 +168,35 @@ def test_semantics_needs_a_checker_with_the_profile(installed: None) -> None:
     con.put("t", pa.table({"i": [1, 2]}))
     t = con.table("t")
     # The checker in use is sverify's own, which has no profile "dummy".
-    with pytest.raises(ValueError, match='no profile "dummy".*SVERIFY_CHECKER'):
+    said = "no profile of the engine 'dummy'.*SVERIFY_CHECKER"
+    with pytest.raises(EngineMissingError, match=said):
         sv.verify(t.filter(t.i > 0), semantics="dummy")  # type: ignore[arg-type]
+
+
+@needs_repo
+def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() -> None:
+    """With sverify's own checker, what `sverify-snowflake`'s was released with
+    (`_checker._released_entry`) is enough to write SQL; its semantics and a run
+    need that package's checker."""
+    pytest.importorskip("sverify_snowflake")
+    if _checker._knows("snowflake"):
+        pytest.skip("the checker in use is Snowflake's")
+    assert _checker._released_entry("snowflake") is not None
+    con = sv.connect()
+    con.put("t", pa.table({"i": [1, 2]}))
+    t = con.table("t")
+    report = sv.verify(t.filter(t.i > 0))
+    assert "SELECT" in report.to_sql("snowflake")
+    said = "no profile of the engine 'snowflake'"
+    with pytest.raises(EngineMissingError, match=said):
+        sv.verify(t.filter(t.i > 0), semantics="snowflake")  # type: ignore[arg-type]
+    for unverified in (False, True):
+        with pytest.raises(EngineMissingError, match=said):
+            report.run(con, engine="snowflake", unverified=unverified)
+
+
+def test_only_a_package_sverify_names_has_a_released_snapshot() -> None:
+    assert _checker._released_entry("dummy") is None
 
 
 def _toy_lift(query, schemas, semantics):

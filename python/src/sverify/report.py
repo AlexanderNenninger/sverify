@@ -36,7 +36,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import _checker, _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
-from sverify._checker import decode_double, run_checker
+from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
@@ -2503,6 +2503,7 @@ class Report:
         # `target` runs plans, a session of the caller's included; `run_engine` is its
         # engine's own name, which every lookup takes (#6016).
         run_engine = routes.engine_name(target)
+        need_profile(run_engine)
         chosen = None
         if unverified and not routes.verified(self):
             routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
