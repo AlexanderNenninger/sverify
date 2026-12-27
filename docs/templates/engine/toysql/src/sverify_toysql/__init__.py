@@ -39,13 +39,15 @@ PLUGIN = EnginePlugin(
     runner=RUNNER,
     store=DUCKDB.store,
     built_for=BUILT_FOR,
-    # DuckDB's profile, so its settings and refusals hold here too: Toy SQL
-    # runs on DuckDB (#4277). Only the checker, the version and the
-    # translation are Toy SQL's own.
+    # DuckDB's profile, so its refusals hold here too: Toy SQL runs on DuckDB
+    # (#4277). Its checker states its settings and functions, so without the
+    # checker it has no profile.
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
+        checker=CHECKER,
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
-    ),
+    )
+    if CHECKER.is_file()
+    else None,
 )

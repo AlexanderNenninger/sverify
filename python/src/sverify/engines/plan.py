@@ -23,6 +23,8 @@ this form:
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
+* `settings_of` lists the settings the engine's profile holds under
+  (`sverify.engines.Setting`), as the checker states them.
 * `asof_joins` lists the as-of joins of such a plan, for a translation that
   runs each as the engine's own as-of join (a SQL writer does so itself).
 
@@ -34,7 +36,7 @@ For an engine that reads the plan itself, outside SQL:
 * `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
   types of `SUM`, `AVG` and `%`, as `(precision, scale)`.
 * `MIN_MOD_GUARD` and `RANGE_GUARD` are the messages of the guards an engine
-  lists (`EnginePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
+  lists (its profile's `functions.guards`), and `DECIMAL_MOD_38` the model's refusal of a
   decimal `%` past 38 digits, which an engine's own refusal repeats.
 """
 
@@ -50,6 +52,7 @@ from sverify._plan_read import function_names, objects, quantile_fraction
 from sverify._unsupported import DECIMAL_MOD_38, MIN_MOD_GUARD, RANGE_GUARD
 
 if TYPE_CHECKING:
+    from sverify._engine_settings import settings_of
     from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
     from sverify.incremental import delta_plans
     from sverify.sql.core import asof_joins
@@ -59,6 +62,7 @@ if TYPE_CHECKING:
 # types) does not load them.
 _LAZY = {
     "engine_plan": "sverify.engine",
+    "settings_of": "sverify._engine_settings",
     "read_tables": "sverify.engine",
     "substrait_json": "sverify.engine",
     "written_plan": "sverify.engine",
@@ -171,6 +175,7 @@ __all__ = [
     "quantile_fraction",
     "read_tables",
     "rename_tables",
+    "settings_of",
     "substrait_json",
     "widen_tables",
     "to_sql",

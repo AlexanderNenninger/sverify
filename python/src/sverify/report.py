@@ -34,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
+from sverify import _checker, _context, _decimals, _engines, _hooks, _proof_env, _reply, _store
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -1536,7 +1536,7 @@ class Report:
 
         reads = "the plan reads CURRENT_TIMESTAMP or CURRENT_DATE"
         plugin = plugins().get(d.name)
-        if plugin is None or plugin.profile is None or not plugin.profile.context_fact:
+        if plugin is None or not _checker.engine_entry(plugin).context_fact:
             raise ValueError(
                 f"{reads}, and {d.name} has no engine fact that gives them one value per "
                 "statement, so its own functions would not be the one-row input the plan was "

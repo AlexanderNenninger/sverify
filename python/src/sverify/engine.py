@@ -30,7 +30,7 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _plan_read, _plugins, _stages, _support
+from sverify import _checker, _context, _engines, _plan_read, _plugins, _stages, _support
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
@@ -801,11 +801,10 @@ def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
 
 
 def _ask_functions(engine: str, plan_json: str) -> str | None:
-    """`_ask` of the functions the plugin `engine` declares, for a runner
+    """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
     without a dialect; a SQL writer asks for its own (#6021)."""
     record = _plugins.plugins()[engine]
-    asked = (_support.check, record.functions, record.window_functions, record.guards)
-    asked += (tuple(record.refuses),)
+    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
     return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
 
 

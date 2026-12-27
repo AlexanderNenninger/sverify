@@ -11,7 +11,12 @@ VERSION = "0.1.0"
 
 
 def run_toysql(
-    con: Any, plan_json: str, session: Any, *, credentials: Mapping[str, Any], **run: Any
+    con: Any,
+    plan_json: str,
+    session: Any,
+    *,
+    credentials: Mapping[str, Any],
+    **run: Any,
 ) -> Any:
     """Runs a plan on Toy SQL's engine, over the tables of `con`.
 

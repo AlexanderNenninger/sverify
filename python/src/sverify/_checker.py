@@ -20,16 +20,29 @@ import threading
 import time
 import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
+from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _lean_tables, _manifests, _plugins, _proof_cache, _proof_env, _stages
+from sverify import (
+    _lean_tables,
+    _manifests,
+    _plugins,
+    _proof_cache,
+    _proof_env,
+    _stages,
+    black_box,
+)
 from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
+from sverify._plugins import Setting
 from sverify._unsupported import (
     COVERAGE_ISSUES,
+    GUARDS,
+    EngineMissingError,
     MemoryLimitError,
+    PluginConflictError,
     SverifyError,
     UnsupportedError,
 )
@@ -599,7 +612,7 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 #: The keys of the checker's `--options` answer that sverify reads. An answer
 #: without one comes from a checker older than this sverify (#3843);
 #: `test_checker_version.py` checks them against what the checker prints.
-OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
+OPTIONS_KEYS = ("choices", "functions", "observations", "options", "profiles")
 
 
 def tables_at() -> Hashable:
@@ -721,6 +734,88 @@ def observations() -> dict[str, list[dict]]:
     `{"group", "option", "row": {"shim", "evidence", ...}}`."""
     found = _options().get("observations")
     return found if isinstance(found, dict) else {}
+
+
+@dataclass(frozen=True)
+class EngineEntry:
+    """What the checker states of an engine beside its choices (`--options`,
+    "functions" and "profiles"). The defaults are an engine's without a profile."""
+
+    functions: frozenset[str] = frozenset()
+    """The functions it runs that not every engine runs, by plan name: one of
+    `_support.EXTRAS` runs only on the engines that list it."""
+    window_functions: frozenset[str] = frozenset()
+    """The same over a window (`_support.WINDOW_EXTRAS`)."""
+    guards: tuple[str, ...] = ()
+    """The guards that raise (`sverify_raise`) it runs, by the start of their
+    message, beside the ones it runs as functions."""
+    settings: tuple[Setting, ...] = ()
+    """The settings its facts hold under, checked before a routed run."""
+    context_fact: str = ""
+    """The engine fact that gives `CURRENT_TIMESTAMP` and `CURRENT_DATE` one
+    value per statement (ruling 386, K4): its plans read them from the context
+    source (D80, `sverify._context`). Empty: they are refused."""
+    context_refused: str = ""
+    """The engine fact that says its Ibis backend gives each `ibis.now()` and
+    `ibis.today()` a value of its own (#3239)."""
+
+
+def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
+    """What the checker in use states of `plugin`'s engine; of an engine without
+    a profile, nothing.
+
+    Raises:
+        EngineMissingError: The record has a profile the checker in use doesn't
+            know, so nothing says what the engine runs or assumes.
+        PluginConflictError: The checker states a function or a guard that
+            sverify does not know.
+    """
+    found = _options()
+    if plugin.engine in found["functions"] or plugin.engine in found["profiles"]:
+        return _entry(plugin.engine, tables_at())
+    if plugin.profile is None:
+        return EngineEntry()
+    raise EngineMissingError(
+        f"the checker in use has no profile of the engine {plugin.engine!r}, so nothing states "
+        "which functions it runs and which settings it needs: install its package with its "
+        "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
+    )
+
+
+@functools.lru_cache(maxsize=32)
+def _entry(engine: str, at: Hashable) -> EngineEntry:
+    found = _checked_options(at)
+    functions = found["functions"].get(engine) or {}
+    profile = found["profiles"].get(engine) or {}
+    context = profile.get("context") or {}
+    extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
+    guards = tuple(functions.get("guards", ()))
+    known = black_box.standard_names() | black_box.NAMES
+    unknown = [f"the function {n!r}" for n in sorted((extra | window) - known)]
+    unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
+    if unknown:
+        raise PluginConflictError(
+            f"the profile of the engine {engine!r} lists {', '.join(unknown)}, which sverify "
+            "does not know"
+        )
+    settings = tuple(
+        Setting(
+            s["name"],
+            tuple(s["expected"]),
+            s["action"],
+            affects=s["affects"],
+            options=tuple(s["options"]),
+        )
+        for s in profile.get("settings") or ()
+    )
+    return EngineEntry(
+        extra,
+        window,
+        guards,
+        settings,
+        context.get("perStatement", ""),
+        context.get("refused", ""),
+    )
 
 
 #: The function group of each function whose `agg_nulls` row a writer reads.

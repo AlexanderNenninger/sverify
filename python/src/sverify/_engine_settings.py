@@ -10,9 +10,8 @@ reads the settings the plan will run under and compares them with the
 profile's: a setting a choice-table row depends on refuses the run, one
 that only changes behaviour sverify does not rely on warns.
 
-Each engine's plugin (`sverify.engines`) states its settings, reads them
-and says how to put one back; `sverify._builtin` has sverify's own, with
-what each engine's check covers.
+The checker states each engine's settings (`_checker.engine_entry`); its plugin
+(`sverify.engines.Runner`) reads them and says how to put one back.
 """
 
 from __future__ import annotations
@@ -22,14 +21,14 @@ from collections.abc import Iterator, Mapping
 from contextvars import ContextVar
 from typing import Any
 
-from sverify import _plugins
+from sverify import _checker, _plugins
 from sverify._plugins import Setting
 
 
 def settings_of(engine: str) -> tuple[Setting, ...]:
-    """The settings `engine`'s profile assumes (its plugin's)."""
+    """The settings `engine`'s profile assumes, as the checker states them."""
     p = _plugins.need(engine)
-    return () if p is None or p.profile is None else p.profile.settings
+    return () if p is None else _checker.engine_entry(p).settings
 
 
 def _norm(v: Any) -> Any:

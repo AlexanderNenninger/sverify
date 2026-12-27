@@ -344,23 +344,26 @@ PLUGIN = EnginePlugin(
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
+        checker=CHECKER,
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
-    ),
+    )
+    if CHECKER.is_file()
+    else None,
 )
 ```
 
-Restart Python, and the plugin has a profile:
+The checker states which functions the engine runs and which settings its facts hold under, so the plugin has a profile only where the checker is built. Restart Python, and list the settings:
 
 ```python
-from sverify import engines
+# skip: needs the checker the Lean package builds
+from sverify.engines.plan import settings_of
 
-print(engines.plugins()["toysql"].profile.translation)
-# DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB
+print(settings_of("toysql")[0].name)
+# default_null_order
 ```
 
-With the checker in place, verify under the engine's own semantics. CI runs this step in the Outside engine workflow, which builds the checker (`test_toysql_is_proved_under_its_own_profile`):
+Then verify under the engine's own semantics. CI runs this step in the Outside engine workflow, which builds the checker (`test_toysql_is_proved_under_its_own_profile`):
 
 ```python
 # skip: needs the checker the Lean package builds

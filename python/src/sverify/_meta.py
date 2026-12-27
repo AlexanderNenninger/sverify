@@ -47,6 +47,9 @@ PROTOCOL = 22
 #: releases that hold a probed version, as before (#2051).
 #: `Dialect.canon_key` is additive: a dialect without it writes its sort and
 #: partition keys as before (#6160).
+#: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
+#: `context_fact` and `context_refused`, are gone: the engine's checker or
+#: manifest states them (`EngineEntry` in Lean, #5011).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

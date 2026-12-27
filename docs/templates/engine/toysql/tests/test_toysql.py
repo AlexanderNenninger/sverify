@@ -14,6 +14,7 @@ import pyarrow as pa
 import pytest
 import sverify as sv
 from sverify import engines
+from sverify.engines.plan import settings_of
 from sverify.errors import SecretError, UnsupportedError
 from sverify_toysql import CHECKER
 from sverify_toysql.dialect import lift_toysql
@@ -75,13 +76,20 @@ def test_the_profile_names_its_checker_once_it_is_built() -> None:
     assert checker() == ((CHECKER, "toysql") if CHECKER.exists() else None)
 
 
+def test_toysql_has_no_profile_without_its_checker() -> None:
+    """The checker states what the engine runs and assumes, so the record names a
+    profile only where the checker is built."""
+    assert (engines.plugins()["toysql"].profile is not None) == CHECKER.is_file()
+
+
+@needs_checker
 def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     """Toy SQL runs on DuckDB, so DuckDB's assumed settings and its refusal
     of a plan it can't state hold under `"toysql"` too (#4277)."""
     toysql = engines.plugins()["toysql"].profile
     duckdb = engines.plugins()["duckdb"].profile
     assert toysql is not None and duckdb is not None
-    assert toysql.settings == duckdb.settings and toysql.settings
+    assert settings_of("toysql") == settings_of("duckdb") != ()
     assert toysql.refuse_plan is duckdb.refuse_plan is not None
 
 
@@ -107,7 +115,10 @@ def test_toysql_is_proved_under_its_own_profile() -> None:
     )
     report = sv.verify(step, tables=SCHEMAS, semantics="toysql")
     assert report.meaning is not None
-    assert (report.meaning.semantics, report.meaning.verdict) == ("toysql", sv.Verdict.PROVED)
+    assert (report.meaning.semantics, report.meaning.verdict) == (
+        "toysql",
+        sv.Verdict.PROVED,
+    )
 
 
 @needs_checker
