@@ -3902,7 +3902,9 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     -- A `NULL` alone in its column has the width its type states (ruling 556).
     (e, statesFloat fns j && !e.isDouble bits && e.colBits floats bits != 32,
-      (((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
+      match (field? j "literal").bind (field? · "null") with
+      | some ty => intTagBits? ty
+      | none => declaredIntBits? j,
       min 64 (e.colBits (.pure []) bits))
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
@@ -3943,7 +3945,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   bits a [cast, (64, column)] .int 32 == some [64] &&
     bits a [cast, (32, column)] .int 32 == some [64] &&
     [[(64, column), (16, middle)], [(16, middle), (64, column)]].all (fun ps =>
-      bits a ps .int 64 == some [untracked] && bits a ps .int 16 == some [32]) &&
+      bits a ps .int 64 == some [64] && bits a ps .int 16 == some [32]) &&
     [[(64, lit "i8")], [(64, lit "i8"), (64, lit "i8")]].all
       (bits (.lit (.int 1)) · .int 64 == some [8]) &&
     [[(64, lit "i8"), (64, lit "i64")], [(64, lit "i64"), (64, lit "i8")]].all
@@ -3990,6 +3992,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
     bits one [lit "fp64"] [] [] == some [64] &&
     bits (.lit .null) [typedNull "fp32"] [] [] == some [32] &&
     bits (.lit .null) [typedNull "i32"] [] [] == some [32] &&
+    bits (.lit .null) [typedNull "fp64"] [] [] == some [64] &&
     ["fp32", "i32"].all (fun t => ["i64", "fp64"].all fun u =>
       [[typedNull t, typedNull u], [typedNull u, typedNull t]].all
         (bits (.lit .null) · [] [] == some [64])) &&
