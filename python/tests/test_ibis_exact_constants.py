@@ -447,7 +447,7 @@ def test_a_float32_constant_in_nested_branches_is_a_float32(outer, inner):
     query = t.select("k", q=NESTED[outer](t, NESTED[inner](t, K)))
     con, duck = sv.connect(), ibis.duckdb.connect()
     con.put("t", data)
-    duck.create_table("t", data)
+    duck.create_table("t", ibis.memtable(data))
     ours = sv.verify(query, on_inferred="ignore").run(con, "duckdb")
     theirs = duck.to_pyarrow(query)
     assert ours.schema.field("q").type == theirs.schema.field("q").type == pa.float32()
