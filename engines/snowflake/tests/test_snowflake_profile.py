@@ -18,6 +18,7 @@ from ibis import _
 import sverify as sv
 import sverify_snowflake
 from sverify import _checker, _engine_settings, contracts, routes
+from sverify.engines import UnsupportedError
 from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
@@ -37,6 +38,7 @@ DEFAULTS = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "ROWS_PER_RESULTSET": "0",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
@@ -166,6 +168,54 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     t = _table()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+
+
+#: Per function the profile refuses, its calls: without keys, grouped, over a window, ….
+UNSTATED_CALLS = {
+    "string_agg": {
+        "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
+        "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
+        "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
+        "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
+        # The issue's plan (#6273): whether it is NULL is what differs.
+        "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
+    },
+}
+
+#: What verifies a plan under a semantics. Each asks the checker through one step
+#: (`contracts`'s `plan`), which calls `Profile.refuse_plan`.
+WAYS = {
+    "verify": lambda f, t: sv.verify(f(t), semantics="snowflake"),
+    "transform": lambda f, t: sv.transform(semantics="snowflake")(f)(t),
+}
+
+
+def test_each_function_the_profile_refuses_has_a_plan() -> None:
+    assert set(UNSTATED_CALLS) == set(sverify_snowflake.UNSTATED)
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize(("fn", "call"), [(f, c) for f, cs in UNSTATED_CALLS.items() for c in cs])
+def test_a_function_the_table_cannot_state_is_refused(fn: str, call: str, way: str) -> None:
+    """The table's row at the function holds only for the plans the profile
+    admits, so the refusal is what keeps such a plan from being proved (ruling 626)."""
+    with pytest.raises(UnsupportedError) as e:
+        WAYS[way](UNSTATED_CALLS[fn][call], _table())
+    assert sverify_snowflake.UNSTATED[fn] in str(e.value), e.value
+
+
+def test_the_refusal_of_string_agg_names_the_difference() -> None:
+    why = sverify_snowflake.UNSTATED["string_agg"]
+    for words in ("string_agg", "over no values", "an empty string", "gives NULL", "'portable'"):
+        assert words in why, why
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
+    """Snowflake's refusal moves no other verdict."""
+    plan = UNSTATED_CALLS["string_agg"]["is null"](_table())
+    r = sv.verify(plan, semantics=semantics)
+    assert r.verdict == sv.Verdict.PROVED, r
 
 
 @pytest.mark.parametrize("kind", ["float64", "decimal(12,2)"])
@@ -386,6 +436,30 @@ def test_a_parameter_the_front_end_assumes_refuses_the_run(
     """Snowflake SQL is read at these parameters' defaults (F577)."""
     with pytest.raises(EngineSettingsError, match=f"{name}.*ALTER SESSION SET"):
         routes.check_settings("snowflake", {**DEFAULTS, name: value}, report._depends)
+
+
+@pytest.mark.parametrize("value", ["1000", None])
+def test_a_limit_on_the_rows_of_a_result_refuses_the_run(
+    report: sv.Report, value: str | None
+) -> None:
+    """The limit may cut the rows a run fetches (#6235), and those of `SHOW PARAMETERS`
+    too: a parameter missing there refuses the run as well. Snowflake writes the number
+    without quotes."""
+    with pytest.raises(EngineSettingsError, match="ALTER SESSION SET ROWS_PER_RESULTSET = 0`") as e:
+        routes.check_settings(
+            "snowflake", {**DEFAULTS, "ROWS_PER_RESULTSET": value}, report._depends
+        )
+    assert "sverify refuses every run" in str(e.value)
+
+
+def test_a_session_sverify_opens_has_the_profiles_parameters() -> None:
+    """Each setting a run checks, but the bundles, which no session sets."""
+    from sverify_snowflake.engine import SESSION
+
+    for s in _engine_settings.settings_of("snowflake"):
+        if s.name != "BEHAVIOR_CHANGE_BUNDLES":
+            value = SESSION[s.name].strip("'")
+            assert _engine_settings._norm(value) in s.expected, s.name
 
 
 @pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])

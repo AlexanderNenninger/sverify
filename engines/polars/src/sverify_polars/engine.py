@@ -82,6 +82,7 @@ from sverify.engines.plan import (
     avg_digits,
     function_names,
     quantile_fraction,
+    stop_message,
     sum_digits,
 )
 
@@ -601,7 +602,7 @@ class Measure:
                 aggs,
                 result,
                 ((both, DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
-                 (inf, InfiniteAggregate, f"{self.fn} overflows to infinity")),
+                 (inf, InfiniteAggregate, _overflow(self.fn))),
             )  # fmt: skip
         if self.fn == "count":
             return NativeAgg({name: v.count().cast(pl.Int64)}, r)
@@ -648,13 +649,12 @@ class Measure:
                 ((pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                  # `agg_makes_infinite`, its two halves read after the aggregation.
                  (pl.col(fin) & r.is_infinite(), InfiniteAggregate,
-                  f"{self.fn} overflows to infinity (the result, or a step of Polars's "
-                  "algorithm)"),
+                  _overflow("variance")),
                  # Finite values give no NaN in the reference; Polars's algorithm
                  # overflows to one (polars-var-bound): its limit, not an overflow
                  # of the reference's value.
                  (pl.col(fin) & r.is_nan(), VarianceNaN,
-                  f"{self.fn} of finite values: Polars's algorithm overflows to NaN")),
+                  stop_message(VarianceNaN.issue, "variance"))),
             )  # fmt: skip
         if self.fn in _PAIR_FNS:
             return self.pair_native(name)
@@ -708,9 +708,7 @@ class Measure:
                 (
                     pl.col(fin) & outside,
                     InfiniteAggregate,
-                    "corr of finite values whose spreads are outside the range "
-                    "sverify allows (about 3e-145 to 8e140 for a spread "
-                    "and for the product of both)",
+                    _overflow("corr"),
                 ),
             )
         else:
@@ -725,12 +723,13 @@ class Measure:
                 (
                     pl.col(fin) & result.is_infinite(),
                     InfiniteAggregate,
-                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
+                    _overflow("corr" if self.fn == "corr" else "covariance"),
                 ),
+                # For `corr`, whose spreads passed `spreads`, it has no way to fire.
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
-                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
+                    stop_message(VarianceNaN.issue, "covariance"),
                 ),
             ),
         )
@@ -750,6 +749,12 @@ _PAIR_FNS = frozenset({"cov_samp", "cov_pop", "corr"})
 #: The statistics, whose result is a double read from Polars's own algorithm.
 _STAT_FNS = _WINDOW_VARS | _PAIR_FNS
 _STREAMED_ONLY = frozenset({"fsum", "avg"}) | _STAT_FNS
+
+
+def _overflow(fn: str) -> str:
+    """What a run says that stops on the check of the aggregate `fn` at Polars's limit, as its
+    route lists it (`sverify._stops`)."""
+    return stop_message(InfiniteResult.issue, "sum" if fn == "fsum" else fn)
 
 
 @dataclass(frozen=True)
@@ -1113,9 +1118,7 @@ class Windows:
             self.issues.append(
                 issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
-            self.issues.append(
-                issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
-            )
+            self.issues.append(issue(some & bad, InfiniteAggregate, _overflow(f.agg)))
             return pl.when(some).then(s if f.agg == "fsum" else fdiv(s, n))
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many

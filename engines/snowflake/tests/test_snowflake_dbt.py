@@ -1,0 +1,424 @@
+"""dbt projects on Snowflake, checked by sverify-dbt through this package's front-end
+(#3262): made-up `manifest.json` and `catalog.json` files, no dbt and no account."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+sverify_dbt = pytest.importorskip("sverify_dbt")
+
+from sverify_dbt import adapters  # noqa: E402
+
+V12 = "https://schemas.getdbt.com/dbt/manifest/v12.json"
+SRC, STG = "source.shop.raw.orders", "model.shop.stg_orders"
+
+#: The columns as dbt-snowflake's catalog lists them: names in upper case, no scale.
+CATALOG = {"ID": "NUMBER", "AMOUNT": "NUMBER", "STATUS": "TEXT", "PLACED_AT": "TIMESTAMP_NTZ"}
+YAML = {"id": "number(38,0)", "amount": "number(12,2)", "status": None}
+
+
+def _columns(types: dict[str, Any]) -> dict[str, Any]:
+    return {c: t if isinstance(t, dict) else {"data_type": t} for c, t in types.items()}
+
+
+def _test(on: str, kind: str, column: str | None = None, **kwargs: Any) -> dict[str, Any]:
+    ns, _, base = kind.rpartition(".")
+    return {
+        "resource_type": "test",
+        "name": f"{base}_{column}",
+        "attached_node": on,
+        "column_name": column,
+        "depends_on": {"nodes": [on], "macros": [f"macro.{ns or 'dbt'}.test_{base}"]},
+        "test_metadata": {"name": base, "namespace": ns or None, "kwargs": kwargs},
+        "config": {},
+    }
+
+
+def _model(name: str, sql: str, *reads: str, **kw: Any) -> dict[str, Any]:
+    contract = kw.pop("contract", None)
+    config = {"materialized": kw.pop("materialized", "table")}
+    if contract is not None:
+        config["contract"] = {"enforced": True}
+    return {
+        "resource_type": "model",
+        "name": name,
+        "original_file_path": f"models/{name}.sql",
+        "relation_name": f"ANALYTICS.PUBLIC.{name}",
+        "compiled_code": sql,
+        "depends_on": {"nodes": list(reads)},
+        "config": config,
+        "columns": _columns(contract or {}),
+        **kw,
+    }
+
+
+def _check(
+    root: Path,
+    models: list[dict[str, Any]],
+    tests: list[dict[str, Any]] = [],  # noqa: B006
+    *,
+    yaml: dict[str, Any] = YAML,
+    catalog: dict[str, str] | None = CATALOG,
+    nodes: dict[str, Any] | None = None,
+) -> Any:
+    """What `sverify-dbt check` says of a project with one source, `raw.orders`, and `models`,
+    by model name."""
+    source = {
+        "resource_type": "source",
+        "name": "orders",
+        "source_name": "raw",
+        "relation_name": "RAW.PUBLIC.orders",
+        "columns": _columns(yaml),
+    }
+    manifest = {
+        "metadata": {
+            "dbt_schema_version": V12,
+            "adapter_type": "snowflake",
+            "project_name": "shop",
+        },
+        "nodes": {f"model.shop.{m['name']}": m for m in models}
+        | {f"test.shop.{i}": t for i, t in enumerate(tests)}
+        | (nodes or {}),
+        "sources": {SRC: source},
+    }
+    target = root / "target"
+    target.mkdir()
+    (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    if catalog is not None:
+        columns = {
+            c: {"name": c, "type": t, "index": i} for i, (c, t) in enumerate(catalog.items())
+        }
+        (target / "catalog.json").write_text(
+            json.dumps({"nodes": {}, "sources": {SRC: {"columns": columns}}}), encoding="utf-8"
+        )
+    return {m.name: m for m in sverify_dbt.check(root, counterexamples=0).models}
+
+
+SELECT = "select id, amount, status from RAW.PUBLIC.orders where amount > 0"
+KEYS = [_test(SRC, "not_null", "id"), _test(SRC, "unique", "id")]
+
+
+def _statuses(model: Any) -> dict[str, str]:
+    return {t.label: t.status for t in model.tests}
+
+
+def test_a_project_is_checked_at_the_yamls_types(tmp_path: Path) -> None:
+    """The catalog lists each number as NUMBER; the YAML has its precision and scale."""
+    res = _check(
+        tmp_path,
+        [
+            _model("stg_orders", SELECT, SRC),
+            _model(
+                "totals",
+                "select status, count(*) as n from ANALYTICS.PUBLIC.stg_orders group by status",
+                STG,
+            ),
+        ],
+        [
+            *KEYS,
+            _test(STG, "not_null", "id"),
+            _test(STG, "unique", "id"),
+            _test(STG, "dbt_utils.accepted_range", "amount", min_value=0, inclusive=False),
+            _test(STG, "dbt_utils.expression_is_true", None, expression="amount >= 0.01"),
+            _test(STG, "not_null", "status"),
+            _test("model.shop.totals", "unique", "status"),
+            _test("model.shop.totals", "dbt_utils.accepted_range", "n", min_value=1),
+        ],
+    )
+    stg, totals = res["stg_orders"], res["totals"]
+    assert (stg.refused, totals.refused) == (None, None)
+    assert stg.types == {"ID": "DECIMAL(38, 0)", "AMOUNT": "DECIMAL(12, 2)", "STATUS": "VARCHAR"}
+    assert _statuses(stg) == {
+        "not_null(id)": "proved",
+        "unique(id)": "proved",
+        "dbt_utils.accepted_range(amount)": "proved",
+        "dbt_utils.expression_is_true(amount >= 0.01)": "proved",
+        "not_null(status)": "not_proved",
+    }
+    assert _statuses(totals) == {
+        "unique(status)": "proved",
+        "dbt_utils.accepted_range(n)": "proved",
+    }
+
+
+# -- a number without its scale -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("catalog", "yaml", "listed"),
+    [
+        (CATALOG, {}, "ID (NUMBER), AMOUNT (NUMBER)"),
+        (CATALOG, {"id": "integer", "amount": "number"}, "AMOUNT (NUMBER)"),
+        (CATALOG, {"id": "bigint", "amount": "decimal"}, "AMOUNT (NUMBER)"),
+        (CATALOG, {"id": "number(38,0)", "amount": "float"}, "AMOUNT (NUMBER)"),
+        (CATALOG, {"id": "number(38,0)", "amount": "varchar"}, "AMOUNT (NUMBER)"),
+        (None, {"id": "number(9,0)", "amount": "numeric", "status": "text"}, "AMOUNT (numeric)"),
+    ],
+)
+def test_a_number_without_its_scale_is_refused_by_name(
+    tmp_path: Path, catalog: Any, yaml: Any, listed: str
+) -> None:
+    """Never NUMBER(38,0): a value 0.5 would be read as a whole number."""
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", SELECT, SRC)], catalog=catalog, yaml=yaml
+    ).values()
+    assert stg.refused == (
+        "sverify cannot check it: it uses AMOUNT of source('raw', 'orders'), whose type is given "
+        "without precision and scale; write the full type in its YAML, such as `data_type: "
+        "number(12,2)`, also where catalog.json lists the column. Columns of source('raw', "
+        f"'orders') without them: {listed}"
+    )
+
+
+def test_a_number_without_its_scale_may_stay_unused(tmp_path: Path) -> None:
+    """A staging model's first CTE selects every column of its source."""
+    sql = (
+        "with orders as (select * from RAW.PUBLIC.orders), renamed as (select status as state, "
+        "placed_at from orders) select * from renamed"
+    )
+    tests = [
+        _test(SRC, "dbt_utils.accepted_range", "amount", min_value=0),
+        _test(SRC, "accepted_values", "status", values=["open", "paid"]),
+        _test(STG, "accepted_values", "state", values=["open", "paid"]),
+    ]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml={}).values()
+    assert stg.refused is None
+    assert stg.types == {"STATE": "VARCHAR", "PLACED_AT": "TIMESTAMP(9)"}
+    assert _statuses(stg) == {"accepted_values(state)": "proved"}
+    [left_out] = stg.not_assumed
+    assert "accepted_range(amount)" in left_out and "precision and scale" in left_out
+
+
+@pytest.mark.parametrize("name", ["int", "INTEGER", "bigint", "smallint", "tinyint", "byteint"])
+def test_an_integer_type_beside_the_catalogs_number_has_scale_0(tmp_path: Path, name: str) -> None:
+    yaml = {**YAML, "id": name}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=yaml).values()
+    assert stg.types["ID"] == "DECIMAL(38, 0)"
+
+
+@pytest.mark.parametrize(
+    "name", ["fixed", "int8", "int64", "long", "hugeint", "number()", "numeric", "dec"]
+)
+def test_a_name_that_states_no_scale_is_no_answer(tmp_path: Path, name: str) -> None:
+    """SQLGlot parses each to the type of a number with scale 0."""
+    yaml = {**YAML, "id": name}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=yaml).values()
+    assert "it uses ID of" in stg.refused
+    assert "write the full type in its YAML" in stg.refused
+
+
+def test_the_catalogs_full_type_wins(tmp_path: Path) -> None:
+    catalog = {"ID": "NUMBER(38,0)", "AMOUNT": "NUMBER(20,4)", "STATUS": "TEXT"}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], catalog=catalog).values()
+    assert stg.types["AMOUNT"] == "DECIMAL(20, 4)"
+
+
+@pytest.mark.parametrize(
+    ("t", "incomplete"),
+    [
+        *(("NUMBER", True), ("decimal", True), ("NUMBER(12,2)", False), ("number(12)", False)),
+        *(("INTEGER", False), ("TEXT", False), ("TIMESTAMP_NTZ", False), ("FLOAT", False)),
+        *(("VARIANT", False), ("BINARY", False), ("TIMESTAMP_LTZ", False), ("no type", False)),
+    ],
+)
+def test_the_types_that_lack_their_digits(t: str, incomplete: bool) -> None:
+    assert adapters.engine("snowflake").incomplete(t) is incomplete
+
+
+# -- names --------------------------------------------------------------------
+
+
+def test_columns_that_differ_in_case_are_refused(tmp_path: Path) -> None:
+    sql = "select status from RAW.PUBLIC.orders"
+    res = _check(tmp_path, [_model("stg_orders", sql, SRC)], catalog={**CATALOG, "id": "TEXT"})
+    assert "differ only in case" in res["stg_orders"].refused
+
+
+def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
+    sql = 'select id, amount as "amt" from RAW.PUBLIC.orders'
+    contract: dict[str, Any] = {
+        "id": "number(38,0)",
+        "amt": {"data_type": "number(12,2)", "quote": True},
+    }
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    [stg] = _check(tmp_path / "a", [_model("stg_orders", sql, SRC, contract=contract)]).values()
+    assert stg.contract == []
+    contract["amt"] = "number(12,2)"
+    [stg] = _check(tmp_path / "b", [_model("stg_orders", sql, SRC, contract=contract)]).values()
+    assert [i.column for i in stg.contract] == ["AMT", "amt"]
+
+
+# -- contracts ----------------------------------------------------------------
+
+
+def test_a_contract_with_the_models_types_is_met(tmp_path: Path) -> None:
+    contract = {"id": "integer", "amount": "number(12,2)", "status": "varchar"}
+    model = _model("stg_orders", SELECT, SRC, contract=contract)
+    [stg] = _check(tmp_path, [model], [*KEYS, _test(STG, "unique", "id")]).values()
+    assert (stg.contract, stg.notes) == ([], [])
+    assert [t.skippable for t in stg.tests] == [True]
+
+
+@pytest.mark.parametrize("declared", ["number", "number(38,2)", "number(10,2)", "variant"])
+def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
+    tmp_path: Path, declared: str
+) -> None:
+    """dbt accepts it, and Snowflake converts the values when dbt creates the table:
+    `amount > 0` holds of 0.4 and not of a 0 kept of it. So no reader assumes the test."""
+    sql = "select amount from RAW.PUBLIC.orders where amount > 0"
+    above = {"min_value": 0, "inclusive": False}
+    warns = _test(STG, "dbt_utils.accepted_range", "amount", **above)
+    warns["config"] = {"severity": "warn"}  # so that only its proof could make it hold
+    res = _check(
+        tmp_path,
+        [
+            _model("stg_orders", sql, SRC, contract={"amount": declared}),
+            _model("down", "select amount from ANALYTICS.PUBLIC.stg_orders", STG),
+        ],
+        [warns, _test("model.shop.down", "dbt_utils.accepted_range", "amount", **above)],
+    )
+    stg, down = res["stg_orders"], res["down"]
+    assert stg.contract == []
+    [t] = stg.tests
+    assert (t.status, t.skippable) == ("proved", False)
+    compared, converted = stg.notes
+    assert f"column AMOUNT: sverify does not compare the declared {declared} " in compared
+    assert f"Snowflake converts AMOUNT to {declared}" in converted
+    if declared == "variant":
+        assert "AMOUNT" in down.refused
+        return
+    # The table's column has the declared type.
+    want = {"number": "DECIMAL(38, 0)"}.get(declared, declared.upper().replace("NUMBER", "DECIMAL"))
+    assert down.types["AMOUNT"].replace(" ", "") == want.replace(" ", "")
+    assert [t.status for t in down.tests] == ["not_proved"]
+
+
+def test_a_contracted_view_has_the_types_of_its_select(tmp_path: Path) -> None:
+    contract = {"id": "number(10,0)", "amount": "number(12,2)", "status": "varchar"}
+    model = _model("stg_orders", SELECT, SRC, contract=contract, materialized="view")
+    [stg] = _check(tmp_path, [model], [*KEYS, _test(STG, "unique", "id")]).values()
+    assert [t.skippable for t in stg.tests] == [True]
+
+
+@pytest.mark.parametrize(
+    ("declared", "met"),
+    [
+        *(("number(12,2)", True), ("decimal(12, 2)", True)),
+        *(("number(38,2)", None), ("number(10,2)", None), ("number(12,1)", None)),
+        *(("integer", None), ("variant", None)),
+        *(("float", False), ("varchar", False), ("date", False)),
+    ],
+)
+def test_a_contracts_type_beside_the_columns(declared: str, met: bool | None) -> None:
+    """dbt refuses another kind of type. Of a number with other digits sverify can't tell
+    yet what the table holds."""
+    engine = adapters.engine("snowflake")
+    assert engine.create("T", {"X": "number(12,2)"}, "no table") is None
+    types = engine.plan("select x from T", ["T"])
+    got = engine.contract_type(declared, "select x from T", "X", types["X"])
+    assert (got.met, got.changes) == (met, met is not True)
+
+
+@pytest.mark.parametrize(
+    ("declared", "met"),
+    [
+        *(("varchar", True), ("text", True), ("string", True), ("char varying", True)),
+        *(("char", None), ("character", None), ("nchar", None)),
+        *(("char(1)", None), ("varchar(50)", None)),
+    ],
+)
+def test_a_contracts_text_beside_a_varchar(declared: str, met: bool | None) -> None:
+    """`CHAR` alone is `CHAR(1)`."""
+    engine = adapters.engine("snowflake")
+    assert engine.create("T", {"X": "varchar"}, "no table") is None
+    types = engine.plan("select x from T", ["T"])
+    got = engine.contract_type(declared, "select x from T", "X", types["X"])
+    assert (got.met, got.changes) == (met, met is not True)
+
+
+# -- the SQL of a test, and the session ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        # A product's scale has a limit in Snowflake, and a text is converted to a number.
+        _test(STG, "dbt_utils.expression_is_true", None, expression="amount * amount > 0"),
+        _test(STG, "dbt_utils.expression_is_true", None, expression="status = 1"),
+        _test(STG, "accepted_values", "id", values=["1", "2"]),
+    ],
+)
+def test_a_condition_the_front_end_refuses_is_not_checked(tmp_path: Path, test: Any) -> None:
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], [test]).values()
+    [t] = stg.tests
+    assert t.status == "not_checked"
+    assert "sverify does not read it as Snowflake's SQL" in t.why
+
+
+@pytest.mark.parametrize(
+    ("sql", "changed"),
+    [
+        ("alter session set default_null_ordering = 'FIRST'", "DEFAULT_NULL_ORDERING"),
+        ("alter session unset TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_TYPE_MAPPING"),
+        ("alter schema s set default_ddl_collation = 'en-ci'", "DEFAULT_DDL_COLLATION"),
+        ("alter session set timestamp_type_mapping = 'timestamp_ntz', query_tag = 'dbt'", None),
+        ("grant usage on schema s to role r", None),
+    ],
+)
+@pytest.mark.parametrize("place", ["on-run-start", "pre-hook"])
+def test_a_hook_that_changes_an_assumed_parameter(
+    tmp_path: Path, sql: str, changed: str | None, place: str
+) -> None:
+    model = _model("stg_orders", SELECT, SRC)
+    nodes = {}
+    if place == "pre-hook":
+        model["config"]["pre-hook"] = [{"sql": sql}]
+    else:
+        nodes["operation.shop.shop-on-run-start-0"] = {
+            "resource_type": "operation",
+            "name": "shop-on-run-start-0",
+            "raw_code": sql,
+            "tags": [place],
+        }
+    [stg] = _check(tmp_path, [model], nodes=nodes).values()
+    if changed is None:
+        assert stg.refused is None
+    else:
+        assert f"the {place} of " in stg.refused and f"sets {changed}, and" in stg.refused
+
+
+# -- the reference page -------------------------------------------------------
+
+PAGE = Path(__file__).parents[3] / "docs" / "dbt-reference.md"
+
+
+@pytest.mark.skipif(not PAGE.is_file(), reason="needs the repository's docs")
+def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
+    """On DuckDB, whose information_schema has the same columns; the two filters that name
+    Snowflake's schema and type are DuckDB's here."""
+    import duckdb
+    import yaml
+
+    match = re.search(r"```sql\n(SELECT.*?)```", PAGE.read_text(encoding="utf-8"), re.DOTALL)
+    assert match is not None
+    query = match[1]
+    for snowflake, duck in [
+        ("'PUBLIC'", "'main'"),
+        ("'ORDERS'", "'orders'"),
+        ("data_type = 'NUMBER'", "data_type LIKE 'DECIMAL%'"),
+    ]:
+        assert snowflake in query
+        query = query.replace(snowflake, duck)
+    con = duckdb.connect()
+    con.execute("CREATE TABLE orders (id DECIMAL(38, 0), status VARCHAR, amount DECIMAL(12, 2))")
+    printed = "\n".join(row[0] for row in con.execute(query).fetchall())
+    columns = {c["name"]: c["data_type"] for c in yaml.safe_load(printed)}
+    assert columns == {"id": "number(38,0)", "amount": "number(12,2)"}
+    [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=columns).values()
+    assert stg.types["AMOUNT"] == "DECIMAL(12, 2)"

@@ -442,7 +442,9 @@ So the lift of DuckDB's SQL with `semantics="duckdb"` states it exactly. A
 `SUM` or `AVG` is the exception: DuckDB's running sum overflows where the
 exact sum does not (`avg(1e308, 1e308)` is `inf`). Under
 `semantics="duckdb"` its overflow stays a listed issue, checked on the
-data, and the check also tests the total for NaN where no input is NaN
+data, unless the columns' ranges keep the exact result finite. The verdict is
+then `proved`, and the route lists the check its run may still stop on
+([report](report.md)). The check also tests the total for NaN where no input is NaN
 ([#2057](https://github.com/AlexanderNenninger/sverify/issues/2057)).
 Substrait's YAMLs leave it unspecified ([ST-9](upstream/bugs/ST-9.json),
 [no overflow to infinity](decisions.md#d38-no-operation-on-finite-doubles-overflows-to-infinity)).

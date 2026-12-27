@@ -11,7 +11,7 @@ import ibis
 import pytest
 
 import sverify_dbt
-from sverify_dbt import mapping
+from sverify_dbt import adapters, mapping
 from sverify_dbt.manifest import Test
 
 # The Spark front-end comes with `sverify-spark` (the dev group installs it).
@@ -275,7 +275,7 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     assert t.reason == (None if status == "proved" else "profile_open"), why
 
 
-@pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
+@pytest.mark.parametrize("adapter", ["postgres", "databricks"])
 def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) -> None:
     """Databricks SQL is refused too: its defaults are not those the Spark
     profile reads Spark's SQL under."""
@@ -289,7 +289,7 @@ def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) ->
             }
         )
     )
-    with pytest.raises(sverify_dbt.ProjectError, match=f"the {adapter} adapter.*duckdb, spark"):
+    with pytest.raises(sverify_dbt.ProjectError, match=f"the {adapter} adapter.*duckdb.*, spark"):
         sverify_dbt.check(tmp_path)
 
 
@@ -355,3 +355,63 @@ def test_a_spark_expression_with_a_unary_plus_is_not_checked() -> None:
     got = _expression("c = + '1'")
     assert not got.conditions and "unary +" in (got.reason or "")
     assert _expression("a + 1 > b").conditions
+
+
+def test_a_hook_that_changes_a_setting_spark_is_read_under(tmp_path: Path) -> None:
+    root = _spark_project(tmp_path)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    config = manifest["nodes"]["model.shop.shouted"]["config"]
+    for sql, refused in [
+        ("SET spark.sql.ansi.enabled = false", True),
+        ("SET spark.sql.ansi.enabled=true", False),
+        ("SET spark.sql.shuffle.partitions=8", False),
+    ]:
+        config["pre-hook"] = [{"sql": sql}]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        stg = next(
+            m for m in sverify_dbt.check(root, counterexamples=0).models if m.name == "stg_orders"
+        )
+        assert ("sets spark.sql.ansi.enabled, and" in (stg.refused or "")) is refused, sql
+
+
+@pytest.mark.parametrize(
+    ("sql", "zone", "others"),
+    [
+        ("SET TIME ZONE 'Europe/Berlin'", True, False),
+        ("set time zone /* ours */ local", True, False),
+        ("SET TIME ZONE INTERVAL '1' HOUR", True, False),
+        ("SET TIME ZONE 'UTC'", False, False),
+        ("SET spark.sql.session.timeZone = Europe/Berlin", True, False),
+        ("RESET spark.sql.session.timeZone", True, False),
+        ("RESET", True, True),
+        ("ANALYZE TABLE t COMPUTE STATISTICS; reset; -- all", True, True),
+        ("INSERT INTO log SELECT 'reset'", False, False),
+    ],
+)
+def test_the_settings_a_hook_changes_without_their_names(
+    sql: str, zone: bool, others: bool
+) -> None:
+    changed = adapters.engine("spark").changed_settings(sql)
+    assert ("spark.sql.session.timeZone" in changed) is zone
+    assert ("spark.sql.ansi.enabled" in changed) is others
+
+
+@pytest.mark.parametrize("on", ["source.shop.raw.orders", "model.shop.stg_orders"])
+def test_an_argument_that_does_not_parse_leaves_the_other_tests(tmp_path: Path, on: str) -> None:
+    """The one argument mapped as it is written, `value`: in Spark's backticks it is no SQL
+    in the conditions' dialect."""
+    root = _spark_project(tmp_path)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    kind = "dbt_expectations.expect_column_value_lengths_to_equal"
+    manifest["nodes"]["test.shop.long"] = _test("long", on, kind, "status", value="`id`")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    stg = next(
+        m for m in sverify_dbt.check(root, counterexamples=0).models if m.name == "stg_orders"
+    )
+    assert stg.refused is None
+    tests = {t.name: t for t in stg.tests}
+    assert tests["not_null_id"].status == "proved"
+    if on == "model.shop.stg_orders":
+        assert tests["long"].status != "proved"
