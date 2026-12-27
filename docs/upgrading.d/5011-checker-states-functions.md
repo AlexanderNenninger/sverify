@@ -11,7 +11,7 @@ states it:
 | `Profile.context_fact` | `EngineProfile.context`, `perStatement` |
 | `Profile.context_refused` | `EngineProfile.context`, `refused` |
 
-Give the record a `profile` only where its checker or manifest is there. With a
-profile that the checker in use doesn't know, a call that names the engine
+Ship the checker or manifest with a record that has a `profile`. Where the
+checker in use doesn't know the profile, a call that needs one of these facts
 raises `sverify.errors.EngineMissingError`
 ([#5011](https://github.com/AlexanderNenninger/sverify/issues/5011)).

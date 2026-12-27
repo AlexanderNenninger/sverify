@@ -344,16 +344,14 @@ PLUGIN = EnginePlugin(
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER,
+        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
-    )
-    if CHECKER.is_file()
-    else None,
+    ),
 )
 ```
 
-The checker states which functions the engine runs and which settings its facts hold under, so the plugin has a profile only where the checker is built. Restart Python, and list the settings:
+The checker states which functions the engine runs and which settings its facts hold under, and sverify reads both from it. From this step on, a call that needs them raises `EngineMissingError` where the checker isn't there. Restart Python, and list the settings:
 
 ```python
 # skip: needs the checker the Lean package builds
@@ -451,6 +449,7 @@ It runs the operations that group, match and read rows on small tables with NaN,
 - An `EnginePluginWarning` that the entry point did not load: the plugin raised on import. The warning names the error.
 - An `EnginePluginWarning` that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
+- `EngineMissingError: the checker in use has no profile of the engine 'toysql'`: the record names a profile, and its checker isn't beside the module. Build the checker and copy it there ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.
 
 ## Next

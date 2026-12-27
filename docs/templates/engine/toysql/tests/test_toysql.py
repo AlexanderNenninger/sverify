@@ -56,6 +56,7 @@ def test_toysql_is_proved_under_the_portable_semantics() -> None:
     ]
 
 
+@needs_checker
 def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     con = sv.connect("toysql")  # type: ignore[arg-type]
     con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
@@ -69,17 +70,15 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_profile_names_its_checker_once_it_is_built() -> None:
-    """Until then sverify's own checker answers, so installing the package
-    leaves the portable semantics as they were."""
+    """Until then sverify's own checker answers for the portable semantics, and a
+    call that asks what Toy SQL runs or assumes raises."""
     from sverify._plugins import checker
+    from sverify.errors import EngineMissingError
 
     assert checker() == ((CHECKER, "toysql") if CHECKER.exists() else None)
-
-
-def test_toysql_has_no_profile_without_its_checker() -> None:
-    """The checker states what the engine runs and assumes, so the record names a
-    profile only where the checker is built."""
-    assert (engines.plugins()["toysql"].profile is not None) == CHECKER.is_file()
+    if not CHECKER.exists():
+        with pytest.raises(EngineMissingError, match="no profile of the engine 'toysql'"):
+            settings_of("toysql")
 
 
 @needs_checker
