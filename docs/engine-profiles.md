@@ -27,18 +27,21 @@ agree (`Rel.duckdb_sound`).
 
 The portable semantics also makes a size hypothesis. Integers have their declared
 widths, and so do lengths, positions and ranks. The portable semantics assumes the
-bounds of [Overrides](portable-semantics.md#overrides) on strings, windows
+bounds of [Overrides](portable-semantics.md#overrides) on strings, lists, windows
 and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
 - `Text.sizeCap` caps `CHARACTER_LENGTH`, `strpos`, `levenshtein` and
   `ascii` at `2³²`, a cap no real string reaches.
+- `Text.listCap` caps `cardinality` and `list_position` at `2⁶²`, a cap no list
+  reaches.
 - `Rel.Small` is a hypothesis of `Rel.mayIssues_sound`,
   `Rel.guardFree_sound` and `Rel.duckdb_sound`.
 
 With the hypothesis, and with input columns bounded by their types, the
 range analysis proves that `ROW_NUMBER() - 1`, Ibis's `find`
-(`strpos - 1`) and sverify's floor division do not overflow. Arithmetic the
+(`strpos - 1`) and `index` (`list_position - 1`), and sverify's floor division
+do not overflow. Arithmetic the
 plan does on its own values (`amount * 2`) needs a precondition, which
 sverify infers.
 
@@ -155,7 +158,7 @@ The search tests each candidate on sample arguments under both profiles. A
 tactic proves the first candidate that passes for all arguments, and the
 search adds it as a declaration, so the kernel checks it. A construct with
 no entry shows as `missing` in the coverage report
-(`substrait-check --lowering-coverage`), recorded in the golden test
+(`substrait-check --lowering-coverage-duckdb`), recorded in the golden test
 `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It

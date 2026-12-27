@@ -182,9 +182,6 @@ def Lowering.sparkStated (c : String) : Bool :=
 
 #guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage Lowering.sparkStated
 
-/-- The Spark table, exported: its entries that are not the native call. -/
-def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn
-
 /-- Why Spark's lowering has no entry for a function (`LoweredEntry.refusals`). -/
 def Lowering.sparkRefusals : List (Functions.Ctor × String) :=
   [(.bin .fpow, "Java's power is within an ulp of C's, and not the same value (spark-ulp-libm)"),

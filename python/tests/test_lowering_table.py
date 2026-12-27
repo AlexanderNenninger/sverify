@@ -14,7 +14,7 @@ import pytest
 
 from sverify.sql import lowering
 from sverify_dev import probe
-from sverify_duckdb.dialect import TABLE, DuckDBDialect
+from sverify_duckdb.dialect import DuckDBDialect
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -61,7 +61,7 @@ def test_the_table_covers_the_probed_differences():
     # Every function DuckDB computes differently has a template (FACTS R15);
     # exp and atan, which DuckDB computes as the reference does, have none.
     assert {"fadd", "fdiv", "fmod", "fpow", "imod", "fmath:sqrt", "bit:bitwise_shift_left"} <= found
-    assert lowering.table(TABLE).get("fmath:exp") is None
+    assert lowering.table("duckdb").get("fmath:exp") is None
 
 
 @pytest.mark.parametrize("p", CASES, ids=lambda p: p.construct.format(*p.args))
@@ -115,7 +115,7 @@ def test_every_guard_is_on_the_outer_else_chain():
     # `Expr.keepGuards` (none kept), which `Rel.duckdb_guardFree_sound`
     # proves sound, leaves out those of the outer `ELSE` chain. They are the
     # same SQL while every guard sits there.
-    for fn, t in lowering.table(TABLE).items():
+    for fn, t in lowering.table("duckdb").items():
         assert all(_raise_arms(t, True)), fn
 
 
