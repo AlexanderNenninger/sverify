@@ -3834,7 +3834,8 @@ column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, 
 reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
 cast's 64 bits then hold for both: too wide for the column (#6186). A `FLOAT` stays one
 beside a `DOUBLE` of the same constant, whose value alone doesn't tell them apart; a `NULL`
-has no value to round, so another type beside it leaves none. -/
+has no value to round, so another type beside it leaves none, and its entry is kept where
+it states the default too: a later `NULL`'s type would be taken for its own. -/
 def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : List Json)
     (es : List Expr) : P Unit := do
   let key := projectBitsKey es
@@ -3844,7 +3845,8 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
     (e, statesFloat fns j && !e.isDouble bits,
       (((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
       min 64 (e.colBits (.pure []) bits))
-  if prev.isNone && widths.all (fun (_, single, d, b) => !single && d.all (· == b)) then return
+  if prev.isNone && !es.contains (.lit .null) &&
+    widths.all (fun (_, single, d, b) => !single && d.all (· == b)) then return
   let none' := Json.mkObj []
   let types := widths.zipIdx.map fun ((e, single, d, b), i) =>
     let old := prev.map fun ts => (ts[i]?).getD none'
@@ -3898,8 +3900,10 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       (bits one · [] [] == some [32]) &&
     bits one [lit "fp64"] [] [] == some [64] &&
     bits (.lit .null) [typedNull "fp32"] [] [] == some [32] &&
-    [[typedNull "fp32", typedNull "i64"], [typedNull "i64", typedNull "fp32"]].all
-      (bits (.lit .null) · [] [] == some [64]) &&
+    bits (.lit .null) [typedNull "i32"] [] [] == some [32] &&
+    ["fp32", "i32"].all (fun t => ["i64", "fp64"].all fun u =>
+      [[typedNull t, typedNull u], [typedNull u, typedNull t]].all
+        (bits (.lit .null) · [] [] == some [64])) &&
     bits most [greatest (lit "fp32")] [.float] [element] == some [32] &&
     bits most [greatest (lit "fp32")] [.float] [64] == some [64]
 
