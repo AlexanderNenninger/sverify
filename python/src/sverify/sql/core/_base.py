@@ -1848,7 +1848,7 @@ def kinds(r: Rel) -> list[Kind | None]:
             if not any(isinstance(k, Dec) for k in ks):
                 return ks
             arms = zip(ks, *map(kinds, xs[1:]), strict=True)
-            return [functools.reduce(_widest, column) for column in arms]
+            return [functools.reduce(lambda k, o: _widest(k, lambda: o), c) for c in arms]
         case Unnest(input=i, col=c):
             ks = kinds(i)
             k = ks[c]
@@ -1884,7 +1884,7 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
             arms = zip(*map(lean_kinds, xs), strict=True)
-            return [functools.reduce(_wider, column) for column in arms]
+            return [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in arms]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
@@ -2068,7 +2068,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case Bin(op="greatest" | "least", left=a, right=b):
             if isinstance(a, Lit) or isinstance(b, Lit):
                 return _or_kind(b, a, cols) if isinstance(a, Lit) else _or_kind(a, b, cols)
-            return _wider(lean_expr_kind(a, cols), lean_expr_kind(b, cols))
+            return _wider(lean_expr_kind(a, cols), lambda: lean_expr_kind(b, cols))
         case Bin(op="add" | "sub" | "mul", left=a, right=b):
             return lean_expr_kind(b if isinstance(a, Lit) else a, cols)
         case Bin(op=op) if op in BIN_KINDS:
@@ -2080,20 +2080,24 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=Un(op="raise"), orelse=o):
             return lean_expr_kind(o, cols)
         case If(then=t, orelse=o):
-            return _wider(lean_expr_kind(t, cols), lean_expr_kind(o, cols))
+            k = lean_expr_kind(t, cols)
+            if k == "other":
+                return lean_expr_kind(o, cols)
+            return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
-def _widest(k: Any, o: Any) -> Any:
-    """The kind of a value that is one of two, of kinds `k` and `o`: `k`, and of two
-    decimals of one scale the one with more digits (#2693, #6309)."""
-    if isinstance(k, Dec) and isinstance(o, Dec) and o.s == k.s:
+def _widest(k: Any, other: Callable[[], Any]) -> Any:
+    """The kind of a value that is one of two: the first's, `k`, and of two decimals of one
+    scale the one with more digits (#2693, #6309). `other` gives the second's, asked for only
+    beside a decimal: a long `CASE` would be walked at each of its levels."""
+    if isinstance(k, Dec) and isinstance(o := other(), Dec) and o.s == k.s:
         return Dec(max(k.p, o.p), k.s)
     return k
 
 
-def _wider(k: LeanKind, o: LeanKind) -> LeanKind:
-    """`widerKind`: `_widest`, or `o` where `k` says nothing, as a NULL does (#6190)."""
-    return o if k == "other" else _widest(k, o)
+def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
+    """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
+    return other() if k == "other" else _widest(k, other)
 
 
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
@@ -2141,8 +2145,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin(op="mul", left=a, right=b):
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op="greatest" | "least", left=a, right=b):
-            ka, kb = expr_kind(a, cols), expr_kind(b, cols)
-            return _widest(ka, kb) if ka else kb
+            k = expr_kind(a, cols)
+            return _widest(k, lambda: expr_kind(b, cols)) if k else expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
         case Bin(op="pair"):
@@ -2153,7 +2157,7 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
             return "bool"
         case If(then=t, orelse=o):
             kt = expr_kind(t, cols)
-            return _widest(kt, expr_kind(o, cols)) if kt else expr_kind(o, cols)
+            return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
 
 
 # --------------------------------------------------------------------------
