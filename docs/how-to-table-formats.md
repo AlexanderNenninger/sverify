@@ -115,8 +115,11 @@ Each later refresh reads the changes from that version to the latest,
 applies them, and records the new version. For Delta the changes come from
 the Change Data Feed, and for Iceberg from the files that appends added. A
 refresh brings each node up to date upstream first, and each stored node
-commits its sink before the next node runs. A node whose refresh fails
-commits nothing, so a retry never applies a batch twice, and a failure in a
+commits its sink before the next node runs. A refresh
+that fails before its write commits nothing. One that fails after the sink
+committed (a version read that raised) leaves the commit in place, and the
+next refresh finds it and writes on from there, so a retry never applies a
+batch twice; the error is not proof that the sink is unchanged. A failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 
@@ -124,7 +127,10 @@ Where the history is gone, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta
 (CDF off, files vacuumed) it reads the whole snapshot at the new version,
 diffs it against the stored state, and recomputes the nodes that read the
-table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and
+table, so that refresh costs a full read. It recomputes the nodes that read
+the table when the difference is not empty. Where the old files are vacuumed
+and the pipeline held the table as files, there is nothing to compare with,
+and the nodes are always recomputed (#4294). `refresh(audit=True)` also compares the batch with the new snapshot and
 each node with a recompute, each before its own commit (`AuditError`).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
@@ -200,12 +206,13 @@ positions in the driver. Read it on a local session, or compact the table.
 
 `requires` conditions are proved from schema nullability, Delta CHECK
 constraints and per-file statistics. The statistics are min/max of
-integers, doubles (only where the files count no NaN), dates and
-timestamps, and NULL counts. So a nullable column still proves
+integers, doubles, dates and timestamps, and NULL counts. A double's lower
+bound needs no NaN count; its upper bound needs files that count no NaN.
+Timestamps in UTC get bounds, and other zones do not. So a nullable column still proves
 `amount >= 0 OR amount IS NULL`. A batch only uses the statistics of the
 files it added.
 
-Strings, decimals and zoned timestamps get no bounds. Keys are always
+Strings, decimals and timestamps in a zone other than UTC get no bounds. Keys are always
 checked on the data, since neither format enforces them. A CHECK
 constraint the checker can't read, such as a regular expression, proves
 nothing and leaves the others in use. A precondition then checked on the
@@ -241,8 +248,9 @@ If the sink's rows are from a later version of one than the process has read,
 it writes nothing and reads again. A `StaticSource` has no table id: a job that
 gives it other rows under a lower version replaces the sink's rows.
 
-The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
-or table properties (Iceberg). The NOT NULL columns are those `ensures`
+The proved guarantees that SQL states become NOT NULL columns and CHECK
+constraints (Delta) or table properties (Iceberg). A key is recorded in the
+contract only, and `max_rows` is not recorded. The NOT NULL columns are those `ensures`
 states (`_.id.notnull()`) and those the proved report shows are never NULL
 (not nullable in `report.output`).
 
@@ -251,10 +259,14 @@ The contract is a `sverify.io.Contract`, under the key `sverify.contract`,
 in the format of
 [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json),
 which every 1.x release reads ([the formats](stability.md#the-formats)).
-A job that reads the table gets its preconditions from these records.
+A job that reads the table gets its preconditions from the table's
+constraints and statistics. It checks a key on the data, since the
+contract's record of it is descriptive.
 After the first write, `DeltaSink` MERGEs each change in one commit.
 `IcebergSink` writes each change as one snapshot of position delete files
-and a data file of the new rows. If a column is a list, struct or map, a
+and a data file of the new rows. A replacement of the whole table is a
+delete-all snapshot followed by the new rows, so the history holds an
+empty state between them. If a column is a list, struct or map, a
 change that deletes or updates a row replaces the table's rows instead.
 
 `IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")],
@@ -273,12 +285,13 @@ older versions used. `maintain()` does the same on demand.
 A batch whose data fits the old schema is read in that schema, and the
 report names the change. The data fits when the change adds columns or
 widens types whose values still fit. Otherwise the nodes reading the source
-are planned again and recomputed. A node with a contract is the exception,
-since its proof was for the old schema: `refresh` then raises `SchemaError`
-and changes nothing. A source with a declared `schema=` is stricter: any
-difference from it, an added column included, raises `SchemaError` on every
-refresh, and a column declared NOT NULL that the table allows to be NULL
-raises too.
+are planned again and recomputed. A node with a contract, that is a requirement or a guarantee, is the
+exception, since its proof was for the old schema: `refresh` then raises `SchemaError`
+and changes nothing. A source with a declared `schema=` is stricter: a
+difference in names or types from it, an added column included, raises
+`SchemaError` on every refresh, whatever the order of the columns, and a
+column declared NOT NULL that the table allows to be NULL raises too. A
+column declared nullable over a NOT NULL one is accepted.
 
 ## Using tables outside a table format
 
@@ -332,7 +345,9 @@ floor, and names a new log when it numbers batches from 1 again.
 `sverify.testing.FlightLog()` is a small in-memory server that keeps such a log
 (`keep=` batches per table, or `drop(table, below=n)`).
 [The tests](../python/tests/test_io_flight.py) run against it. With
-`schema=`, a `FlightSource` proves contracts without asking the server.
+`schema=`, a `FlightSource` proves contracts without asking the server. Without
+it, building the node reads the stream once for its schema, so a restarted job
+whose server holds no batch yet raises `ValueError`: give `schema=` to such a job.
 `credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
 
 ```python
@@ -357,7 +372,8 @@ def busy(samples):
 
 
 send({"host": ["pi3"], "cpu": [0.75]})
-node = busy(FlightSource(location, "samples"))
+schema = pa.schema([("host", pa.string()), ("cpu", pa.float64())])
+node = busy(FlightSource(location, "samples", schema=schema))
 node.refresh()
 send({"host": ["nas"], "cpu": [0.9]})
 print(node.refresh())

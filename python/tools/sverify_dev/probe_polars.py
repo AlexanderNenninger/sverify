@@ -1027,6 +1027,20 @@ _MATERIALIZED_DIVISOR = (
 )
 
 
+#: Quotients that differ from IEEE's (0) for sverify's form of a division, and whether plain `/`
+#: gives any (True, so the shape does reach the reciprocal), by how the divisor is held.
+_EXACT_DIVISION = (
+    "(lambda x: {k: [f(sum(g != w for g, w in zip(t.select(q).to_series(),"
+    " [None if v is None else v / 49.0 for v in x], strict=True))) for f, q in ("
+    "(int, pl.col('x') / (d * (1.0 - pl.col('x').is_null().cast(pl.Float64)))),"
+    " (bool, pl.col('x') / d))] for t in (df(x=x),) for k, d, t in ("
+    "('lit', pl.lit(49.0), t), ('with_lit', pl.col('w'), t.with_columns(w=pl.lit(49.0))),"
+    "('max_lit', pl.col('w').max(), t.with_columns(w=pl.lit(49.0))))})"
+    "([None if i % 11 == 3 else 49.0 * i for i in range(3000)])"
+)
+_EXACT_DIVISION_NO_NULL = _EXACT_DIVISION.replace("range(3000)", "range(3)")
+
+
 #: Observations for `engine_diff` alone: where the streaming engine's source
 #: reads differently from the in-memory one's (facts polars-sum-float,
 #: -var-std, -first-last, -sort-stability, -exec-when-eager,
@@ -1099,6 +1113,12 @@ STREAMING_OBSERVATIONS: list[Observation] = [
     _o("s-materialized-divisor", "doubles", _MATERIALIZED_DIVISOR),
     _o("s-materialized-divisor-1t", "doubles", _MATERIALIZED_DIVISOR, POLARS_MAX_THREADS="1"),
     _o("s-materialized-divisor-small", "doubles", _MATERIALIZED_DIVISOR, **SMALL),
+    # sverify's form gives every divisor the dividend's length (polars-exact-division),
+    # also where no value is NULL (one row in eleven is here, none in the three-row frame).
+    _o("s-exact-division", "doubles", _EXACT_DIVISION),
+    _o("s-exact-division-1t", "doubles", _EXACT_DIVISION, POLARS_MAX_THREADS="1"),
+    _o("s-exact-division-no-null", "doubles", _EXACT_DIVISION_NO_NULL, POLARS_MAX_THREADS="1"),
+    _o("s-exact-division-small", "doubles", _EXACT_DIVISION, **SMALL),
     _o("s-cov-decimal", "aggregates",
        "df(x=([Decimal('1.00'), Decimal('2.50'), Decimal('4.00')], pl.Decimal(10, 2)),"
        " y=([Decimal('1.00'), Decimal('2.00'), Decimal('4.50')], pl.Decimal(10, 2)))"
