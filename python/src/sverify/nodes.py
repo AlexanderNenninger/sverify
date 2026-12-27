@@ -3316,7 +3316,7 @@ def _with_chain(
     amendments B and C): the worst class over the chain; `bound_proved`
     where every report with a bound has it proved; the shims, facts and
     warnings each once. The evidence is the checker's rule over the chain's
-    `verdicts`, as for one plan (`_evidence`). Where a fused report is observed, the coarsest
+    `verdicts`, as for one plan (`_evidence`). Where a fused report has lenses, the coarsest
     lenses over the chain and no bound: a fused report's bound is its own
     plan's, and the steps after it read that value (D3)."""
     from sverify.routes import CLASSES
@@ -3326,7 +3326,7 @@ def _with_chain(
     for name, r in fused:
         if r.taken is not None and r.taken != own.taken:
             notes.append(f"{name} takes the route {r.taken}")
-        if r.cls == "observed":
+        if r.lenses is not None:
             notes.append(
                 f"{name} is within its own plan's bound of the portable value; "
                 "the steps after it read that value"
@@ -3347,8 +3347,8 @@ def _with_chain(
         kept_checks=tuple(dict.fromkeys(c for r in routes for c in r.kept_checks)),
         warnings=tuple(dict.fromkeys(notes)),
     )
-    observed = [r.lenses for r in routes if r.cls == "observed" and r.lenses is not None]
-    if any(r.cls == "observed" for _, r in fused) and observed:
+    observed = [r.lenses for r in routes if r.lenses is not None]
+    if any(r.lenses is not None for _, r in fused):
         lenses = observed[0]
         for other in observed[1:]:
             lenses = _coarsest(lenses, other)
