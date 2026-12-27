@@ -30,6 +30,7 @@ import sqlglot as sg
 import sqlglot.expressions as sge
 
 from _repo import needs_repo
+from _sql_lift import NAME_QUERIES, ODD_NAMES, assert_names_are_only_names
 from sverify._lean_eval import lean_values, with_tables
 from sverify.engines.plan import settings_of
 from sverify.plan_json import Unsupported
@@ -2218,3 +2219,11 @@ def test_a_timestamp_declared_by_its_name_is_in_microseconds() -> None:
         " AND n = CAST(d AS TIMESTAMP_NTZ) AND CAST(z AS TIMESTAMP_LTZ) = z"
     )
     assert lift_spark(query, {"t": schema}).schema["q"] == ibis.dtype("timestamp(6)")
+
+
+@pytest.mark.parametrize("shape", [s for s in NAME_QUERIES if s not in {"exclude"}])
+@pytest.mark.parametrize("name", ODD_NAMES)
+def test_an_odd_name_is_only_a_name(name: str, shape: str) -> None:
+    """SQLGlot parses the names of its schema, and read `$id` as `id` (#6359).
+    The shapes left out are refused under any name."""
+    assert_names_are_only_names(lambda q, s: lift_spark(q, s, "portable"), "spark", name, shape)
