@@ -963,7 +963,8 @@ def verify(
             transforms; an Ibis expression's own tables are found from it.
         dialect: The dialect of a SQL query, and of the type names in its
             `tables`, as `sverify.sql(dialect=)` takes it: `"duckdb"` (the
-            default), or `"spark"` with sverify-spark. The report is
+            default), `"spark"` with sverify-spark, or `"snowflake"` with
+            sverify-snowflake. The report is
             the one `sv.sql(query, dialect=..., tables=...)` gives over those
             tables. A SQL condition in `requires` or `ensures` stays
             DuckDB's SQL: it states a fact about data, and means the same

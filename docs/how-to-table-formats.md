@@ -130,7 +130,10 @@ diffs it against the stored state, and recomputes the nodes that read the
 table, so that refresh costs a full read. It recomputes the nodes that read
 the table when the difference is not empty. Where the old files are vacuumed
 and the pipeline held the table as files, there is nothing to compare with,
-and the nodes are always recomputed (#4294). `refresh(audit=True)` also compares the batch with the new snapshot and
+and the nodes are always recomputed (#4294). A node that also reads a source
+whose old rows can go, such as `from_query`, then stops if a stored row isn't in
+the new result ([what a source forgets](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
+`refresh(audit=True)` also compares the batch with the new snapshot and
 each node with a recompute, each before its own commit (`AuditError`).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
@@ -227,7 +230,18 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts.
+condition becomes a fact about every row for the contracts. The condition
+must be a fact about the row alone: a source tests each row once, as it
+arrives. These are refused:
+
+- a function that reads the clock or the connection, such as `now()` or
+  one-argument `age(ts)`, and `random()`;
+- a function DuckDB doesn't list, and a DuckDB macro that reads the clock or other rows;
+- a window, an aggregate or a subquery;
+- text after the condition.
+
+Put such a condition in the
+node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract
 
@@ -235,7 +249,10 @@ condition becomes a fact about every row for the contracts.
 store a node in one commit per state, exactly once (keyed by the source
 versions). A Delta source dropped and created again at the same path has a
 new table id, which the contract records. Its sinks are then rewritten
-from the new table.
+from the new table. If a sink holds final time buckets, the refresh stops
+with `SinkKept` instead, in a running job and after a restart, since only
+the sink may still have their rows
+([Time buckets](how-to-time-buckets.md)).
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's

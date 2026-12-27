@@ -19,7 +19,8 @@ def interrupted(nth: int, call: Callable[[], Any], wanted: Callable[[CodeType], 
     fewer. Not in one that C code calls back: DuckDB raises an error of its own there.
 
     The places are the starts and ends of functions and the ends of C calls. A
-    signal arrives at those too: never between two bytecode steps without a call.
+    signal arrives at those too, and where a loop goes back, which isn't a place
+    here: a function whose loop calls nothing needs `sys.monitoring`'s `JUMP`.
     A trace of each step (`f_trace_opcodes`) would stop there as well, and in a
     CI shard under coverage it crashes CPython 3.12.16: `sys_trace_instruction_func`
     calls a trace function that is gone (#6177)."""

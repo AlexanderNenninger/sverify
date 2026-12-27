@@ -2171,6 +2171,9 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
+        self.computed_for: str | None = None
+        """Why it was computed again over the state a sink stored; None where
+        it resumed or a sink stored none."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2188,6 +2191,9 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self._by_row_from: str | None = None
+        """The same for a view that only a recompute can lose rows of: each row
+        comes from one input row, and a batch replaces none (`_refuse_recomputed`)."""
         self.by_row = False
         """Each row that a batch adds or removes is compared too, not only the
         groups, partitions and join keys it touches: the batch may bring back a
@@ -2219,7 +2225,9 @@ class IncrementalView:
         DuckDB, else in Arrow."""
         if self.context is not None:
             self.pipeline._bind_context(self, fresh=False)
-        refuse_schema(json.loads(self.plan), con, self.engine)
+        plan = json.loads(self.plan)
+        self._refuse_unmaintained(plan)
+        refuse_schema(plan, con, self.engine)
         reason = None if resume is None else self._mismatch(resume)
         note = None
         if resume is not None and reason is None:
@@ -2247,6 +2255,7 @@ class IncrementalView:
             result, first = self._first_run()
             result = self._retyped(result)
         if resume is not None and reason is not None:
+            self.computed_for = reason
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
@@ -2609,21 +2618,43 @@ class IncrementalView:
         row, and a restart establishes them again (ruling 412)."""
         out: dict[str, dict[str, str]] = {}
         opaque: list[str] = []
+        for base, c in self._setting_aside():
+            if (text := condition_text(c)) is None:
+                opaque.append(label(c))
+                # Recorded under a token of this view alone: another process's
+                # record never matches it, so its sink replaces rows another
+                # callable kept (#3688).
+                text = json.dumps(["opaque", label(c), self._token])
+            out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = "quarantine"
+        return out, sorted(set(opaque))
+
+    def _setting_aside(self) -> Iterator[tuple[str, Condition]]:
+        """Each condition that sets rows aside on a source table the view is
+        computed from, with that table."""
         for t in self.tables:
             for base in self.pipeline.lineage(t):
                 policies = self.pipeline.policies.get(base, {})
-                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
-                for c in conds:
-                    if (p := policies.get(label(c))) != "quarantine":
-                        continue
-                    if (text := condition_text(c)) is None:
-                        opaque.append(label(c))
-                        # Recorded under a token of this view alone: another
-                        # process's record never matches it, so its sink
-                        # replaces rows another callable kept (#3688).
-                        text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
-        return out, sorted(set(opaque))
+                for c in [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]:
+                    if policies.get(label(c)) == "quarantine":
+                        yield base, c
+
+    def _refuse_unmaintained(self, plan: dict) -> None:
+        """Refuse a view whose engine can't maintain its `plan`, or the check of
+        a condition that sets rows aside (`Store.refuse_plan`, #6045)."""
+        refuse = type(self.store).refuse_plan
+        try:
+            refuse(plan)
+        except UnsupportedError as e:
+            raise Unsupported(f"{self.name} can't be maintained: {e}") from e
+        for base, c in self._setting_aside():
+            for check in self._plans_of(base, c):
+                try:
+                    refuse(json.loads(check))
+                except UnsupportedError as e:
+                    raise Unsupported(
+                        f"{self.name} can't be maintained: {label(c)}, which sets rows of "
+                        f"{base} aside: {e}"
+                    ) from e
 
     def _plans_of(self, base: str, c: Condition) -> list[str]:
         """The plans that check `c` on the source table `base`. One without a
@@ -2798,6 +2829,8 @@ class IncrementalView:
             rows = fitted(stored.select(self.schema.names), self.schema)
         except pa.ArrowException:
             return stored
+        if any(rows[f.name].null_count for f in self.schema if not f.nullable):
+            return stored  # Spark's merge raises on a NULL that the column can't hold now
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
         return expanded(positive(self._differing_by_more(arrow_of(rest))))
 
@@ -2840,7 +2873,8 @@ class IncrementalView:
             return None
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
-            return None  # each row comes from one input row, and none is replaced
+            self._by_row_from = location
+            return None
         if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
@@ -2937,6 +2971,20 @@ class IncrementalView:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
         self._refuse_rows(rows)
+
+    def _refuse_recomputed(self) -> None:
+        """`_refuse_lost` before a batch computes the whole view again, which
+        replaces every stored row, also where each comes from one input row (#6197)."""
+        if self._by_row_from is None:
+            self._refuse_lost()
+        elif (why := self._incomparable()) is not None:
+            self.differs = f"computed again; stored rows not compared, {why}"
+        else:
+            self._lost_from = self._by_row_from
+            try:
+                self._refuse_lost()
+            finally:
+                self._lost_from = None  # other batches replace no row
 
     def _refuse_rows(self, rows: pa.Table) -> None:
         """Refuse a change that touches the stored rows `rows`, which differ
@@ -5904,7 +5952,7 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                v._refuse_lost()
+                v._refuse_recomputed()
                 result, g = v._recomputed(new_tables)
                 if v._build_only:
                     # A recompute checked what only a build checks too

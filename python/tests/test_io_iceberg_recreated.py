@@ -187,7 +187,7 @@ def test_a_record_of_0_11_stops_once_at_a_rolled_back_source(lake, kept, tmp_pat
         delta().refresh()
     rollback(cat, 2)  # ids 1-3
     if kept:
-        with pytest.raises(ValueError, match="and orders is at v2. Nothing was written"):
+        with pytest.raises(ValueError, match=r"and orders is at v2\). Nothing was written"):
             delta().refresh()
     else:
         delta().refresh()

@@ -182,7 +182,7 @@ from deltalake import DeltaTable
 rollup.refresh()
 DeltaTable("lake/samples").delete("host = 'b' and ts < '2026-11-03 02:00:00'")
 DeltaTable("lake/hourly").delete("host = 'b' and hour < '2026-11-03 02:00:00'")
-rollup.refresh()  # the same node object
+rollup.refresh()  # the same node object; it warns that rows of final buckets are gone
 left = DeltaTable("lake/hourly").to_pyarrow_table().to_pylist()
 print(sorted(r["hour"].hour for r in left if r["host"] == "b"))
 # [2, 3, 4]
@@ -198,3 +198,9 @@ rows don't come back, and the other rows in the final buckets stay. In a bucket
 that is still open, a row that you delete only in the sink does come back, so
 delete it from the source too. The deleted rows stay in the tables' earlier
 versions until a `VACUUM`.
+
+The refresh warns how many rows are gone from final buckets, whoever deleted
+them. If that was a mistake, read the rows from the table's earlier version and
+write them elsewhere: the next refresh raises `SinkKept` if you restore the
+table to that version. It also does if someone added a row to a final bucket or
+changed one there.

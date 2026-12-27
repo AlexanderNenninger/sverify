@@ -54,6 +54,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_store",
             "_parts",
             "_hooks",
+            "_threads",
             "_pipe",
             "_plugins",
         ],
