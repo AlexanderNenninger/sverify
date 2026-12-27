@@ -1712,7 +1712,7 @@ class Exprs:
         """`sverify_raise(dep, message)`: NULL, and an issue on every row where
         the call is evaluated (`Profile.reference.un (.raise m)`); an enclosing
         `CASE` restricts it to the rows that take its branch. The guards of the
-        integer `%` and of a RANGE frame are listed (`EnginePlugin.guards`)."""
+        integer `%` and of a RANGE frame are listed (`EngineEntry.guards`)."""
         dep = self(arg_js[0])
         msg = arg_js[1].get("literal", {}).get("string", "")
         # A NULL of no type: the `CASE` around it takes its other branch's.

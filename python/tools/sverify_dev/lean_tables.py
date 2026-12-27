@@ -17,6 +17,10 @@ after a change to one of the tables. Both go through the registry of generated
 text (`sverify_dev.generated`, its `lean-tables` group), where
 `python -m sverify_dev.generated --check lean-tables` does the same.
 `tests/test_functions.py` runs the comparison against the checker the tests use.
+
+Snowflake's package has a checker of its own, so its entry is a file of that
+package, `_lean_table.json` (the entry `lean-snowflake`; `poe regen-snowflake-table`
+writes it, and `test_snowflake_profile.py` compares it).
 """
 
 from __future__ import annotations
@@ -41,6 +45,17 @@ def export(flag: str, checker: Path | None = None) -> Any:
         timeout=60,
     )
     return json.loads(out.stdout)
+
+
+def engine_table(engine: str) -> dict:
+    """What the checker states of `engine` that `sverify._checker.EngineEntry` holds:
+    the snapshot of an engine package with a checker of its own."""
+    options = export("options")
+    profile = options["profiles"][engine]
+    return {
+        "functions": options["functions"][engine],
+        "profile": {k: profile[k] for k in ("context", "settings")},
+    }
 
 
 def render(table: Any) -> str:
