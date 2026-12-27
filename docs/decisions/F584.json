@@ -1,0 +1,13 @@
+{
+  "id": "F584",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5020: a loaded engine's `guard_free_theorem` and `marks_theorem` are the ones its manifest names, read after `Manifest.capped`, and `unchecked_on` lists it as it lists a compiled engine. One view gives them for both (`EngineClaims`). A manifest that names `theorems.guardFree` without a `lowering` is refused.",
+  "issues": [
+    5020
+  ],
+  "source": "fable-ruling-584-5020-a-loaded-engines-guard-free-and-marks-theorems-are-passed-on.md",
+  "note": "Adds no kind of trust: an uncapped manifest already grants an exact run, and a build prints either name only with a proof of the claim (`Cited`). R3 first withheld the guard-free theorem where the lowering has `decisions`; amendment A of the same day passes it on, since `ExactKind.fixed` leaves alone a plan that exact entries alone accept. No new name in the plugin API: the record's `guard_free_theorem` and the runner's `unchecked` keyword stay the package's own statements."
+}

@@ -158,7 +158,7 @@ def test_the_rows_near_a_batch_decide_as_the_whole_state_does(engine):
 
 
 KEPT = {
-    "rules": (lambda t: t.filter(_.id > 1), "ran its delta rules: the rules are proved, the code"),
+    "rules": (lambda t: t.filter(_.id > 1), "ran its delta rules on the changes"),
     "groups": (lambda t: t.group_by("id").agg(n=t.count()), "updated its state per group"),
     "touched": (lambda t: t.group_by("id").agg(x=t.lo.nunique()), "computed the groups the batch"),
     "whole": (lambda t: t.agg(x=t.lo.nunique()), "computed it again in full and stored the diff"),
@@ -167,7 +167,7 @@ KEPT = {
 
 @pytest.mark.parametrize("name", KEPT)
 def test_an_audits_error_says_how_the_view_was_kept(monkeypatch, name):
-    """#5882: only delta rules are proved, and the changes were compared before the views."""
+    """#5882: the changes were compared before the views."""
     body, says = KEPT[name]
     source = StaticSource(rows_of([(7, 1, 5), (8, 1, 5)]), name="t")
     node = sv.transform(on_inferred="ignore")(body)(source)
@@ -177,5 +177,5 @@ def test_an_audits_error_says_how_the_view_was_kept(monkeypatch, name):
     with pytest.raises(AuditError, match="differs from its recomputation; nothing") as e:
         node.refresh(audit=True)
     assert says in str(e.value)
-    assert ("are proved" in str(e.value)) == (name == "rules")
+    assert "proved" not in str(e.value)
     assert "earlier refresh without an audit" in str(e.value)

@@ -141,3 +141,33 @@ def test_a_union_with_grouping_sets_keeps_its_bigint(query, engine):
     out = report.run(con, engine)
     assert out.schema.field("o").type == pa.int64()
     assert max(v for v in out["o"].to_pylist() if v is not None) >= 3_999_999_999_999_999_999
+
+
+WIDTHS = {
+    "column": ("a", "CAST(a AS BIGINT)", 4_000_000_000_000_000_000),
+    "constant": ("CAST(100 AS TINYINT)", "CAST(100 AS BIGINT)", 10_000),
+    "case": (
+        "CASE WHEN z > 0 THEN CAST(100 AS TINYINT) ELSE CAST(50 AS TINYINT) END",
+        "CASE WHEN z > 0 THEN CAST(100 AS BIGINT) ELSE CAST(50 AS BIGINT) END",
+        10_000,
+    ),
+}
+
+
+@pytest.mark.parametrize("wide_first", [True, False])
+@pytest.mark.parametrize("name", list(WIDTHS))
+def test_two_subqueries_with_equal_expressions_keep_the_wider_integer(name, wide_first):
+    # The two projections read the same in the model and share one recorded width (#6186).
+    narrow, wide, product = WIDTHS[name]
+    parts = [
+        f"(SELECT {wide} AS n, z + 1 AS y FROM t) p",
+        f"(SELECT {narrow} AS m, z + 1 AS w FROM t) q",
+    ]
+    query = f"SELECT n * n AS r FROM {' CROSS JOIN '.join(parts if wide_first else parts[::-1])}"
+    report = sv.verify(query, tables={"t": {"a": "int32", "z": "int64"}}, on_inferred="ignore")
+    con = sv.connect()
+    rows = {"a": pa.array([2_000_000_000], pa.int32()), "z": [1]}
+    con.put("t", pa.table(rows))
+    out = report.run(con, "duckdb")
+    assert out.schema.field("r").type == pa.int64()
+    assert out["r"].to_pylist() == [product]

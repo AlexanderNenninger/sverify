@@ -38,20 +38,20 @@ inputs:
     description: For a dbt project, dbt's --profiles-dir (default the project's directory when it holds profiles.yml, else dbt's own).
     default: ""
   selectors:
-    description: For a dbt project, write the selector sverify_proved (the proved tests) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary.
+    description: For a dbt project, write the selector sverify_proved (the proved tests that dbt may skip) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary.
     default: "true"
 outputs:
   exit-code:
     description: The worst exit code of the targets (0 proved, 1 not proved, 2 usage, 3 unsupported, then the refusal, budget, quarantine, hold and error codes (4 to 8) `sverify check --help` lists for the installed version).
     value: ${{ steps.check.outputs.exit-code }}
   sarif-file:
-    description: The SARIF file.
-    value: ${{ inputs.sarif-file }}
+    description: The SARIF file; empty when no target produced a valid log, so that an earlier run's file at that path is not mistaken for this one's.
+    value: ${{ steps.check.outputs.sarif-file }}
   selectors-file:
     description: The selectors.yml of each dbt project checked with selectors, separated by spaces.
     value: ${{ steps.check.outputs.selectors-file }}
   proved-tests:
-    description: The dbt tests proved in the dbt projects, which `dbt build --exclude selector:sverify_proved` skips.
+    description: The number of proved dbt tests that `dbt build --exclude selector:sverify_proved` skips.
     value: ${{ steps.check.outputs.proved-tests }}
 runs:
   using: composite
@@ -129,6 +129,7 @@ runs:
         done
         [ $((${#files[@]} + ${#projects[@]})) -gt 0 ] || { echo "::error::targets is empty"; exit 2; }
         parts="$(mktemp -d)"
+        rm -f "$SARIF_FILE" # one that an earlier invocation left is not this check's
         logs=()
         worst=0
         if [ "${#files[@]}" -gt 0 ]; then
@@ -207,6 +208,8 @@ runs:
             with open(out, "w", encoding="utf-8") as f:
                 json.dump(merge_sarif(merged), f, indent=2)
         PY
+        # The upload takes the file from this output: only a file written here is one.
+        [ -f "$SARIF_FILE" ] && echo "sarif-file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
         if [ "${#selectors[@]}" -gt 0 ]; then
           python "$GITHUB_ACTION_PATH/dbt_summary.py" "${selectors[@]}" >> "$GITHUB_STEP_SUMMARY"
           echo "selectors-file=${selectors[*]}" >> "$GITHUB_OUTPUT"
@@ -215,8 +218,8 @@ runs:
         echo "exit-code=$worst" >> "$GITHUB_OUTPUT"
         exit "$worst"
     - name: Upload the SARIF
-      if: always() && inputs.upload == 'true' && hashFiles(inputs.sarif-file) != ''
+      if: always() && inputs.upload == 'true' && steps.check.outputs.sarif-file != ''
       uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
       with:
-        sarif_file: ${{ inputs.sarif-file }}
+        sarif_file: ${{ steps.check.outputs.sarif-file }}
         category: sverify

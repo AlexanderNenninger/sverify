@@ -259,6 +259,12 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     | .ok _ => false
     | .error e => e.startsWith "lowering: missing"
 
+-- A guard-free theorem speaks of the engine's lowering, so a manifest that names one states it.
+#guard (builtinManifests noBuild).all fun m =>
+  match Manifest.read { m with lowering := none, lift := none }.print.compress with
+  | .ok _ => (m.theorems.bind (·.guardFree)).isNone
+  | .error e => e.startsWith "theorems.guardFree: " && (m.theorems.bind (·.guardFree)).isSome
+
 -- A function the engine does not have is refused in the lowering too, and a file that says otherwise
 -- is refused.
 #guard (builtinManifests noBuild).map (fun m => (m.profile.map (·.missing.length)).getD 0) == [0, 5, 0]
