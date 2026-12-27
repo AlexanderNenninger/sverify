@@ -1,15 +1,16 @@
 """Nodes that a narrow change of meaning touches, and others, over sinks that
-sverify 0.12.0 and 0.12.1 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0`
+sverify 0.12.0, 0.12.1 and 0.12.2 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0`
 with that release and deltalake writes `tables-0.12.0/` beside this file, and the same
-with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
-goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
+with 0.12.1, which has #5538's fix without its entry, and with 0.12.2, which has the fixes
+and entries of #5538, #5543, #5504, #5678 and #6056; tests/test_narrow_changes.py goes on
+from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
 float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
-Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504), also
-beside a column of NULLs (#5630). On every engine, a refresh by either rounded the sum of
-a decimal product (#5678). On DuckDB and Spark, both rounded the sum of a double
-constant's column to an integer (#6056). `ratio` has a division that a cast widens, whose
-written plan reads otherwise since #5552. `python -I nodes.py 0.12.1 filled width` writes
-only these nodes, over the tables that are there."""
+Spark, 0.12.0 and 0.12.1 stored the text '007' beside a NULL as the number 7 (#5504), and
+all three do so beside a column of NULLs (#5630). On every engine, a refresh by the first
+two rounded the sum of a decimal product (#5678). On DuckDB and Spark, they rounded the
+sum of a double constant's column to an integer (#6056). `ratio` has a division that a cast
+widens, whose written plan reads otherwise since #5552. `python -I nodes.py 0.12.1 filled width`
+writes only these nodes, over the tables that are there."""
 
 import shutil
 import sys
