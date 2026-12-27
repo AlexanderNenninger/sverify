@@ -13,6 +13,8 @@ from the descriptor's `partitions`, a small table joined on the file name.
 from __future__ import annotations
 
 import functools
+import hashlib
+import threading
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
@@ -80,7 +82,10 @@ def attach_scan(
         for n, _ in registered:
             db.unregister(n)
         if secret is not None:
-            db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            try:
+                db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
+            finally:
+                _release(secret)
 
     try:
         sql = scan_sql(scan, db, deleted, parts, positions)
@@ -140,6 +145,41 @@ def _loadable(extension: str) -> bool:
         db.close()
 
 
+#: The scopes that attached scans hold a secret for: the credentials' digest and the
+#: number of holders. A DuckDB secret belongs to the database, and of two with one scope
+#: DuckDB takes the same one for every read, by its name (#6238): scans of other
+#: credentials never hold the same scope at once.
+_HELD: dict[str, list] = {}
+_HELD_BY: dict[str, str] = {}
+_HELD_LOCK = threading.Lock()
+
+
+def _claim(secret: str, scope: str, credentials: object) -> None:
+    """Hold `scope` under `secret` for `credentials`, or refuse if a scan that is
+    attached holds it for others."""
+    digest = hashlib.sha256(repr(credentials).encode()).hexdigest()
+    with _HELD_LOCK:
+        held = _HELD.get(scope)
+        if held is not None and held[0] != digest:
+            raise RuntimeError(
+                f"another read of {scope or 'the default scope'} is using other S3 credentials "
+                "for the same directory, and DuckDB would give one read the other's: "
+                "wait until that read ends, or read the directory with one set of credentials"
+            )
+        _HELD.setdefault(scope, [digest, 0])[1] += 1
+        _HELD_BY[secret] = scope
+
+
+def _release(secret: str) -> None:
+    with _HELD_LOCK:
+        scope = _HELD_BY.pop(secret, None)
+        if scope is None:
+            return
+        _HELD[scope][1] -= 1
+        if _HELD[scope][1] == 0:
+            del _HELD[scope]
+
+
 def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str | None:
     """A temporary, in-memory DuckDB secret `name` in `db` for the S3 prefix of
     the scan's files, from the scan's `storage` as it is now, or None where its
@@ -168,16 +208,23 @@ def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str |
         fields["ENDPOINT"] = parsed.netloc or parsed.path
         fields["USE_SSL"] = parsed.scheme != "http" and not _truthy(options, "AWS_ALLOW_HTTP")
         fields["URL_STYLE"] = "path"
-    if "KEY_ID" not in fields:
-        db.execute(
-            f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, PROVIDER credential_chain)"
-        )
-        return name
-    columns = ", ".join(f"{n} ?" for n in fields)
-    db.execute(
-        f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
-        [_prefix(files), *fields.values()],
-    )
+    chain = "KEY_ID" not in fields
+    scope = "" if chain else _prefix(files)
+    _claim(name, scope, "credential_chain" if chain else fields)
+    try:
+        if chain:
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, PROVIDER credential_chain)"
+            )
+        else:
+            columns = ", ".join(f"{n} ?" for n in fields)
+            db.execute(
+                f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
+                [scope, *fields.values()],
+            )
+    except BaseException:
+        _release(name)
+        raise
     return name
 
 
