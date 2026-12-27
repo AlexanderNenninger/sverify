@@ -858,6 +858,8 @@ def kind_of(ty: pa.DataType) -> str:
         return "text"
     if pa.types.is_timestamp(ty):
         return "instant" if ty.tz else "timestamp"
+    if pa.types.is_time(ty):  # in microseconds or nanoseconds, by the engine
+        return "time"
     if pa.types.is_nested(ty):
         return "nested"
     # DuckDB gives a bare NULL no type, and sverify an integer's.

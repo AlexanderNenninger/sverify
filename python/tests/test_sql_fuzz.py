@@ -223,6 +223,15 @@ def test_a_difference_the_report_lists_is_no_finding():
     assert listed.outcome("SELECT k FROM z WHERE l < [1]", 0) == ("right", "")
 
 
+def test_a_time_in_another_unit_is_the_same():
+    """Polars gives a TIME in nanoseconds."""
+    ours, duckdbs = (
+        fuzz.result(pa.table({"t": pa.array([36_000 * unit, None], pa.time64(name))}))
+        for name, unit in (("ns", 10**9), ("us", 10**6))
+    )
+    assert fuzz.differs(duckdbs, ours, ordered=True) is None
+
+
 def test_a_date_past_pythons_years_is_compared_as_its_number():
     table = pa.table({"d": pa.array([0, 2**30], pa.int32()).cast(pa.date32())})
     assert fuzz.result(table)[1] == [("0",), (str(2**30),)]
