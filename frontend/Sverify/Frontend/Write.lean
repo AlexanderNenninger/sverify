@@ -498,9 +498,42 @@ def inOptions (v : Expr) (acc : List Value) : Expr → Option (List Value)
   | .bin .eq v' (.lit o) => if v' == v then some (o :: acc) else none
   | _ => none
 
+/-- The integer width of each input column as the parser reads it back
+(`Schemas.bits`), worked out only where an expression's text needs it. -/
+class Widths where
+  bits : Thunk (List Nat)
+  /-- `Schemas.statesWidths`. -/
+  states : Bool := true
+
+/-- The arguments `args` of a 64-bit call whose text alone doesn't say so, the first cast to
+`BIGINT` where the parser would read them all as narrower (`Parse.argBits`): a call is as wide
+as its widest argument. The parser drops the cast and reads the call at 64 bits (#5552, ruling
+543 D1). A cast that can't fail states no failure behaviour. -/
+def wideArgs [w : Widths] (cols : List WKind) (args : List (Expr × Json)) : List Json :=
+  if !w.states then args.map (·.2) else
+  let ks := cols.map WKind.toKind
+  let bits := (args.map fun (e, j) => Parse.argBits ks w.bits.get j e).foldl max 8
+  match args.map (·.2) with
+  | j :: js => (if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j) :: js
+  | [] => []
+
+/-- A call of integers at width `n` with `overflow` = `pref` over `args`. A narrow one declares its
+width as its output type, since a reader without the columns' types takes 64 bits (#5893); a wide
+one says it in its arguments (`wideArgs`). -/
+def fitCall [Widths] (cols : List WKind) (anchor : Nat) (n : IntWidth) (pref : String)
+    (args : List (Expr × Json)) : Json :=
+  let args := args.map fun (x, j) => (x, fitArg n x j)
+  if n.bits < 64 then
+    callTypedOpt anchor (args.map (·.2))
+      (obj [(Parse.intTagFor n.bits, obj [("nullability", "NULLABILITY_NULLABLE")])]) "overflow" pref
+  else callOpt anchor (wideArgs cols args) "overflow" pref
+
 /-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
-at the top should be written as. -/
-def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
+at the top should be written as. `narrow`: `e` is a division under `UnFn.wrap`, checked at its
+operands' width, which its text leaves out where a `CASE` stands around it. -/
+def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow : Bool := false) :
+    Json :=
+  match e with
   | .lit v => writeLit ctx v
   | .field i => obj [("selection", obj [
       ("directReference", obj [("structField", obj [("field", toJson i)])]),
@@ -644,14 +677,13 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
   | .un (.wrap n) (.bin f x y) => checkedNarrow n
     (call (BinFn.anchor f) [narrowLit n x (writeExpr cols .int x), narrowLit n y (writeExpr cols .int y)])
   | .un (.wrap n) (.un .neg x) => checkedNarrow n (call (fn "negate") [narrowLit n x (writeExpr cols .int x)])
-  | .un (.wrap _) a => writeExpr cols ctx a
+  | .un (.wrap _) a => writeExpr cols ctx a (narrow := true)
   -- `overflow` = `SILENT` or `SATURATE` (#241): the arithmetic at the width,
   -- with the option; the parser reads it back as the same `fit`.
-  | .un (.fit m w) (.bin .dsub (.lit (.int 0)) x) =>
-    callOpt (fn "negate") [fitArg w x (writeExpr cols .int x)] "overflow" m.name
-  | .un (.fit m w) (.bin f x y) =>
-    callOpt (BinFn.anchor f) [fitArg w x (writeExpr cols .int x), fitArg w y (writeExpr cols .int y)]
-      "overflow" m.name
+  | .un (.fit m n) (.bin .dsub (.lit (.int 0)) x) =>
+    fitCall cols (fn "negate") n m.name [(x, writeExpr cols .int x)]
+  | .un (.fit m n) (.bin f x y) =>
+    fitCall cols (BinFn.anchor f) n m.name [(x, writeExpr cols .int x), (y, writeExpr cols .int y)]
   | .un .widen a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr cols .float a)])]
   | .un (.atUtc inst) a =>
     obj [("cast", obj [("type", kindType (if inst then .timeTz else .time)),
@@ -745,6 +777,9 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
     | .dateAdd => match b with
       | .lit (.int k) => call (fn "add") [writeExpr cols .date a, writeInterval (k * Time.usPerDay)]
       | _ => call (fn "add") [writeExpr cols .date a, call (fn "multiply") [writeExpr cols .int b, writeInterval Time.usPerDay]]
+    | .idiv =>
+      let args := [(a, writeExpr cols ka a), (b, writeExpr cols kb b)]
+      call (BinFn.anchor f) (if narrow then args.map (·.2) else wideArgs cols args)
     | .dateDiff => call (fn "date_diff") [writeExpr cols .date a, writeExpr cols .date b]
     -- `WRAP_FROM_END` is what a plan without the option means.
     | .substr n wrap =>
@@ -830,25 +865,29 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
   -- with the option the plan stated. Polars runs them as its own `//` and
   -- `%`; the SQL writer computes them in truncating operations.
   | .ifThen c t e =>
-    let dflt := caseChain (writeExpr cols .bool c) (writeExpr cols ctx t) (writeExpr cols ctx e)
+    let dflt := caseChain (writeExpr cols .bool c) (writeExpr cols ctx t narrow)
+      (writeExpr cols ctx e narrow)
     match c, t with
     | .bin .lt a (.lit (.int 0)), .ifThen (.bin .lt (.lit (.int 0)) b) _ _ =>
       let ka := if isConst a then wkind cols b else wkind cols a
       let kb := if isConst b then wkind cols a else wkind cols b
-      let args := [writeExpr cols ka a, writeExpr cols kb b]
+      let args := [(a, writeExpr cols ka a), (b, writeExpr cols kb b)]
       if Expr.ifThen c t e == Expr.floorDivOf a b then
-        callOpt (BinFn.anchor .idiv) args "division_type" "FLOOR"
+        callOpt (BinFn.anchor .idiv) (if narrow then args.map (·.2) else wideArgs cols args)
+          "division_type" "FLOOR"
       else if Expr.ifThen c t e == Expr.floorModOf a b then
-        callOpt (BinFn.anchor .imod) args "division_type" "FLOOR"
+        callOpt (BinFn.anchor .imod) (args.map (·.2)) "division_type" "FLOOR"
       else dflt
     | _, _ => dflt
   | .hof f l b =>
     let kl := wkind cols l
     let elem := match kl with | .list k => k | _ => .other
+    let inner : Widths := { w with
+      bits := l.paramBits (cols.map WKind.toKind) w.bits.get elem.toKind :: w.bits.get }
     let lam := obj [("lambda", obj [
       ("parameters", obj [("types", Json.arr #[kindType elem.toKind]),
         ("nullability", "NULLABILITY_REQUIRED")]),
-      ("body", closeRefs 0 (writeExpr (elem :: cols) (wkind (elem :: cols) b) b))])]
+      ("body", closeRefs 0 (writeExpr (w := inner) (elem :: cols) (wkind (elem :: cols) b) b))])]
     call (HoFn.anchor f) [writeExpr cols kl l, lam]
 
 /-- `baseSchema` of each table: the parsed one, or a placeholder of `i64`
@@ -861,9 +900,11 @@ structure Schemas where
   `reprStr` at every level of every projection was most of a deep plan's
   check (#2904). -/
   declaresProjects : Bool := true
+  /-- Does a 64-bit call over narrower arguments say its width (`wideArgs`)? Without, the parser
+  reads it as narrow, which `Parse.Plan.writtenRoot` asks for. -/
+  statesWidths : Bool := true
 
 instance : CoeFun Schemas (fun _ => String → Nat → Json) := ⟨Schemas.lookup⟩
-
 
 def placeholderSchema (n : Nat) : Json :=
   obj [("names", Json.arr ((List.range n).map fun i => toJson s!"c{i}").toArray),
@@ -1007,6 +1048,18 @@ def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.unionAll a b) | r@(.cross a b) | r@(.join a b _ _) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
 
+/-- The width of each column of `r` as the parser reads the written plan. A width that only the
+source plan declares (`Parse.projectBitsKey`), as for `CAST(a AS BIGINT) AS x`, isn't in the
+text and doesn't count. -/
+@[instance_reducible]
+def Schemas.bits (schemas : Schemas) (cat : Catalog) (r : Rel) : Widths where
+  states := schemas.statesWidths
+  bits := Thunk.mk fun _ =>
+    r.bitsBy Expr.colBits true
+      (fun t n => some (schemas t (if n == 0 then (cat t).arity else n)))
+      (fun r => (relKinds schemas cat r).map WKind.toKind)
+      (fun ks bs es => es.map (Expr.colBits ks bs))
+
 #guard letI := Boxes.Ambient.none
   let schemas : Schemas := { lookup := fun _ _ => Parse.nullUnionsSchema, declaresProjects := false }
   Parse.nullUnions.all fun r => relKinds schemas (fun _ => ⟨1, []⟩) r == [.dec 9 2]
@@ -1086,7 +1139,7 @@ def mixedRefusal? (schemas : Schemas) (cat : Catalog) (root : Rel) : Option Stri
       GREATEST, LEAST, LAG or LEAD has it beside {ty}: give it that type where it is made, for example \
       CAST(NULL AS VARCHAR) for text"
 
-def writeSortKey (cols : List WKind) (k : SortKey) : Json :=
+def writeSortKey [Widths] (cols : List WKind) (k : SortKey) : Json :=
   let dir : Json := if k.clustered then "SORT_DIRECTION_CLUSTERED"
     else if k.nullsOpen && !k.desc then "SORT_DIRECTION_UNSPECIFIED"
     else match k.desc, k.firstNulls with
@@ -1104,7 +1157,7 @@ def writeBound : FrameBound → Json
 
 /-- A measure's argument. A decimal `SUM`'s is marked by `UnFn.decimal` at
 its own type (`Parse.parseMeasure`), which the parser adds again (#27). -/
-def measureArg (cols : List WKind) (m : Measure) : Json :=
+def measureArg [Widths] (cols : List WKind) (m : Measure) : Json :=
   match m.fn, m.arg with
   | .sum, .un (.decimal p s) x =>
     if wkind cols x == .dec p s then writeExpr cols (wkind cols x) x
@@ -1142,7 +1195,7 @@ def _root_.Substrait.Rel.windowFiltersWritable : Rel → Bool
     fns.all fun | .agg m _ _ => (windowSkip? m).isSome | _ => true
 
 /-- A window function over input columns of kinds `cols`. -/
-def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f : WinFn) : Json :=
+def writeWindow [Widths] (cols : List WKind) (part : List Nat) (sort : List SortKey) (f : WinFn) : Json :=
   let col (i : Nat) := writeExpr cols .other (.field i)
   let (anchor, args, fr) : Nat × List Json × Frame := match f with
     | .rowNumber => (fn "row_number", [], .all)
@@ -1186,7 +1239,7 @@ def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f :
       | _ => [])))]
 
 /-- An `AggregateRel` measure over input columns of kinds `cols`. -/
-def writeMeasure (cols : List WKind) (m : Measure) : Json :=
+def writeMeasure [Widths] (cols : List WKind) (m : Measure) : Json :=
   let arg := measureArg cols m
   let measure := obj [
     ("functionReference", toJson (AggFn.anchor m.fn)),
@@ -1215,7 +1268,7 @@ def writeMeasure (cols : List WKind) (m : Measure) : Json :=
 
 /-- An `AggregateRel` of the written input `input`, whose columns have kinds
 `ks`. -/
-def aggregateJson (input : Json) (ks : List WKind) (gs : List Expr)
+def aggregateJson [Widths] (input : Json) (ks : List WKind) (gs : List Expr)
     (ms : List Measure) (out : Option (List Nat)) : Json :=
   let agg := withCommon "aggregate" [
     ("input", input),
@@ -1269,6 +1322,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
     match decimalAvgsOf gs.length ms qs m with
     | some (ms', m') =>
       let (j, kr) := writeRelKinds schemas cat [] r' none
+      letI := schemas.bits cat r'
       let kp := kindsOver schemas cat p (kindsOver schemas cat a kr []) []
       (aggregateJson j kr gs ms' (some (match out with
           | none => m'
@@ -1299,9 +1353,11 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
           valuesLit (tys.getD i i64Type) v).toArray)]).toArray)])] out,
       (Parse.schemaKinds s).map .ofKind)
   | .filter r c, out =>
+    letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "filter" [("input", j), ("condition", writeExpr ks .bool c)] out, ks)
   | .project r es, out =>
+    letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat (hint.take (r.arity cat)) r none
     let pks := projKinds schemas cat r ks es
     (withCommon "project" [
@@ -1314,6 +1370,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
     let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "cross" [("left", ja), ("right", jb)] out, ka ++ kb)
   | .join a b ty on, out =>
+    letI := schemas.bits cat (.cross a b)
     let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
     let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "join" [
@@ -1339,6 +1396,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("inputs", Json.arr #[ja, jb]),
       ("op", "SET_OP_UNION_ALL")] out, kindsOver schemas cat r ka kb)
   | .semi a b anti on, out =>
+    letI := schemas.bits cat (.cross a b)
     let (ja, ka) := writeRelKinds schemas cat hint a none
     let (jb, kb) := writeRelKinds schemas cat [] b none
     (withCommon "join" [
@@ -1346,11 +1404,13 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("expression", writeExpr (ka ++ kb) .bool on),
       ("type", if anti then "JOIN_TYPE_LEFT_ANTI" else "JOIN_TYPE_LEFT_SEMI")] out, ka)
   | .orderBy r keys, out =>
+    letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "sort" [("input", j), ("sorts", Json.arr (keys.map (writeSortKey ks)).toArray)] out,
       ks)
   -- Grouping by every column, with no measures.
   | .distinct r, out =>
+    letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "aggregate" [
       ("input", j),
@@ -1359,6 +1419,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("groupings", Json.arr #[obj [("expressionReferences",
         Json.arr ((List.range ks.length).map toJson).toArray)]])] out, ks)
   | r@(.aggregate r' gs ms), out =>
+    letI := schemas.bits cat r'
     let (j, ks) := writeRelKinds schemas cat [] r' none
     (aggregateJson j ks gs ms out, kindsOver schemas cat r ks [])
   | r@(.unnest r' c), out =>
@@ -1368,6 +1429,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("detail", obj [("@type", "type.googleapis.com/sverify.Unnest"), ("column", toJson c)])] out,
       kindsOver schemas cat r ks [])
   | r@(.window r' part sort fns), out =>
+    letI := schemas.bits cat r'
     let (j, ks) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
     (withCommon "project" [
       ("input", j),
@@ -1433,7 +1495,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
 
 -- 64-bit arithmetic over narrower columns reads back as it was in `--write-engine`, wherever
 -- it stands: the engines' plan was checked at the columns' width (#5543). Narrow arithmetic
--- keeps its check.
+-- keeps its check, which a `CASE` around it has inside, on the division (#5552).
 #guard letI := Boxes.Ambient.none
   let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
   let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b", "c"]),
@@ -1445,17 +1507,34 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
     .bin .add (.bin .imod a b) b, .bin .mul (Expr.floorModOf a b) a, .bin .add (.field 2) a,
     .ifThen (.bin .lt a b) sum (.lit (.int 0)), .un (.wrap 32) sum, .un (.wrap 16) (.un .neg b),
     .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) (.bin .add (.un (.wrap 32) sum) b)]
+  -- Every form of a division, 64-bit and checked at its operands' width (#5552).
+  let nullOnZero := Parse.divByZero "NULL" false
+  let divs : List Expr := [.bin .idiv a b, Expr.floorDivOf a b, nullOnZero (.bin .idiv) a b,
+    nullOnZero Expr.floorDivOf a b]
+  let c : Expr := .field 2
+  let es := es ++ divs ++ [.un (.wrap 32) (Expr.floorDivOf a b), .un (.narrow 32) (.bin .idiv b b),
+    nullOnZero (.bin .idiv) (nullOnZero (.bin .idiv) a b) b,
+    nullOnZero (.bin .idiv) a c, nullOnZero (.bin .idiv) c a, nullOnZero (.bin .idiv) a (.lit (.int 2)),
+    .bin .imod a b, Expr.floorModOf a b, nullOnZero Expr.floorModOf a b,
+    .un (.fit .silent .i64) (.bin .dadd a a), .un (.fit .silent .i32) (.bin .dadd a a),
+    .un (.fit .saturate .i64) (.bin .dmul a b), .un (.fit .saturate .i32) (.bin .dmul a b),
+    .un (.fit .silent .i16) (.bin .dsub (.lit (.int 0)) b), .un (.fit .saturate .i64) (.bin .dsub (.lit (.int 0)) a)]
+  let inside (n : Nat) (div : Expr → Expr → Expr) (x y : Expr) : Expr × Expr :=
+    (.un (.wrap n) (nullOnZero div x y), nullOnZero (fun x y => .un (.wrap n) (div x y)) x y)
+  let checked := inside 32 (.bin .idiv) a b
+  let es := es.map (fun e => (e, e)) ++ [checked, inside 32 Expr.floorDivOf a b,
+    (nullOnZero (.bin .idiv) checked.1 b, nullOnZero (.bin .idiv) checked.2 b), inside 16 (.bin .idiv) b b, inside 32 (.bin .idiv) (.un (.wrap 32) (.bin .idiv a b)) b]
   let t : Rel := .read "t"
   let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
-  let back (r : Rel) (n : Nat) : Bool :=
-    match Parse.parsePlan (writePlan schemas cat r (List.replicate n "q")).compress true with
-    | .ok p => p.root == r
-    | .error _ => false
-  es.all fun e =>
-    back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
-    back (.aggregate t [e] [{ fn := .count, arg := a }]) 2 &&
-    back (.emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) 1 &&
-    back (.filter t (.bin .lt e (.lit (.int 5)))) 3
+  es.all fun (e, e') =>
+    let back (n : Nat) (plan : Expr → Rel) : Bool :=
+      match Parse.parsePlan (writePlan schemas cat (plan e) (List.replicate n "q")).compress true with
+      | .ok p => p.root == plan e'
+      | .error _ => false
+    back 1 (fun e => .aggregate t [] [{ fn := .max, arg := e }]) &&
+    back 2 (fun e => .aggregate t [e] [{ fn := .count, arg := a }]) &&
+    back 1 (fun e => .emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) &&
+    back 3 (fun e => .filter t (.bin .lt e (.lit (.int 5))))
 
 -- A cast around 64-bit arithmetic keeps its own width as the only check (ruling 543). `wrap n` and
 -- `narrow n` of a sum have one text, which reads as `wrap n` over operands of `n` bits and as
@@ -1479,9 +1558,10 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
     reads (narrow 32 a) (wrap 32 a) && reads (wrap 32 b) (narrow 32 b) &&
     reads (narrow 32 (wrap 16 b)) (wrap 16 b)
 
-/-- Does writing `p.root` and parsing it back give the same plan? -/
-def roundtrips (p : Parse.Plan) : Bool :=
-  let json := writePlan (planSchemas p) p.catalog p.root p.names
+/-- Does writing `p.root` and parsing it back give the same plan? With `statesWidths` false, also
+where no call says that it is wider than its arguments. -/
+def roundtrips (p : Parse.Plan) (statesWidths : Bool := true) : Bool :=
+  let json := writePlan { planSchemas p with statesWidths } p.catalog p.root p.names
   match Parse.parsePlan json.compress with
   | .ok p' => p'.root == p.root && p'.names == p.names
   | .error _ => false
@@ -1527,7 +1607,7 @@ open Lean (Json)
 
 /-- A window measure written and parsed back. -/
 private def windowBack (f : WinFn) : Parse.J (List WinFn) := do
-  let some w := (writeWindow [.int] [] [] f).getObjVal? "windowFunction" |>.toOption
+  let some w := (letI : Widths := { bits := [64] }; writeWindow [.int] [] [] f).getObjVal? "windowFunction" |>.toOption
     | throw "no windowFunction"
   let (_, _, fs, _) ← Parse.parseWindow functions [.int] [] w
   return fs

@@ -232,7 +232,18 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts.
+condition becomes a fact about every row for the contracts. The condition
+must be a fact about the row alone: a source tests each row once, as it
+arrives. These are refused:
+
+- a function that reads the clock or the connection, such as `now()` or
+  one-argument `age(ts)`, and `random()`;
+- a function DuckDB doesn't list, and a DuckDB macro that reads the clock or other rows;
+- a window, an aggregate or a subquery;
+- text after the condition.
+
+Put such a condition in the
+node's query, which is computed on every refresh.
 
 ### Writing a sink that carries the contract
 
