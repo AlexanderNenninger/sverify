@@ -1238,8 +1238,14 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 #guard_msgs (drop info) in
 #check_failure ({ sparkEntry with guardFree := polarsEntry.guardFree } : EngineEntry)
 
--- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
-#guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics
+-- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what each entry states.
+/-- error: polars: ownVerdict: true, and ContractCheck.liftedSemantics doesn't list it -/
+#guard_msgs in
+#check_engine_profiles [{ polarsEntry with ownVerdict := true }]
+/-- error: duckdb: ownVerdict: false, and ContractCheck.liftedSemantics lists it -/
+#guard_msgs in
+#check_engine_profiles [{ duckdbEntry with ownVerdict := false }]
+#guard ContractCheck.liftedSemantics.all fun n => builtinEntries.any (·.name == n)
 
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
 def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do

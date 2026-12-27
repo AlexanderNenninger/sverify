@@ -538,6 +538,26 @@ def EngineEntry.checkClaims (e : EngineEntry) (list : Lean.Expr) (i : Nat) : Ter
         (mkApp3 (mkConst ``EngineEntry.At) (mkConst claim) list (toExpr i)) do
       throwError "{e.name}: {field}: {n} does not state the field's claim of this engine"
 
+/-- Where `e` and `lifted`, the engines whose SQL is read under a verdict of their own
+(`ContractCheck.liftedSemantics`), disagree on `e`, or none. A request is read by the list, since
+`ContractCheck` imports no engine. -/
+def EngineEntry.verdictProblem? (e : EngineEntry) (lifted : List String) : Option String :=
+  match e.ownVerdict, lifted.contains e.name with
+  | true, false => some s!"{e.name}: ownVerdict: true, and ContractCheck.liftedSemantics doesn't list it"
+  | false, true => some s!"{e.name}: ownVerdict: false, and ContractCheck.liftedSemantics lists it"
+  | _, _ => none
+
+open Lean Elab Command Meta in
+/-- `ContractCheck.liftedSemantics`, by its name: that file is not below this one. -/
+unsafe def evalLiftedUnsafe : TermElabM (List String) := do
+  unless (← getEnv).contains `Substrait.ContractCheck.liftedSemantics do
+    throwError "import SubstraitLean.ContractCheck, which lists the engines with a verdict of their own"
+  evalExpr (List String) (mkApp (mkConst ``List [.zero]) (mkConst ``String))
+    (mkConst `Substrait.ContractCheck.liftedSemantics)
+
+@[inherit_doc evalLiftedUnsafe, implemented_by evalLiftedUnsafe]
+opaque evalLifted : Lean.Elab.TermElabM (List String)
+
 open Lean Elab Command Meta in
 /-- `#check_engine_profiles es`: fail the build unless the theorems the rows
 of every engine of `es` name exist (in `Substrait` or at the root, or
@@ -546,7 +566,8 @@ of every engine of `es` name exist (in `Substrait` or at the root, or
 and tracked (the reruns' evidence and the reruns table included, #4277), with a bound, none negative, on every elementary function of one argument (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
 The theorems the entry names beside it (`EngineEntry.cited`) are held to `untrustedSound` too, those
 without a proof in the entry must state their field's claim of it (`EngineEntry.checkClaims`), and so is
-every proof the entries hold.
+every proof the entries hold. An entry's `ownVerdict` must be what `ContractCheck.liftedSemantics` says of it
+(`EngineEntry.verdictProblem?`, ruling 584's amendment B).
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -557,7 +578,9 @@ elab "#check_engine_profiles " t:term : command => do
     let e ← instantiateMVars e
     return (← evalEngines e, e)
   let env ← getEnv
+  let lifted ← liftTermElabM evalLifted
   for (e, i) in es.zipIdx do
+    if let some why := e.verdictProblem? lifted then throwError why
     if let some why := untrustedSound env e.rows.name e.soundName then throwError why
     liftTermElabM (e.checkClaims list i)
     for (_, n) in e.cited do
