@@ -18,6 +18,7 @@ engine gives for the SQL as the front-end reads it.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 from dataclasses import dataclass
@@ -41,6 +42,16 @@ if TYPE_CHECKING:
 #: The dialect of the SQL conditions `sv.verify` reads (`requires`,
 #: `ensures`): DuckDB's, whatever the transformation's.
 CONDITIONS = "duckdb"
+
+#: The SQL that gives the run's start as a constant, with the values dbt renders
+#: `run_started_at` and its date to. A hint names the first time and the first date
+#: that the adapter's front-end reads (`Engine.clock_hint`, rulings 385 and 632).
+RUN_STARTED = {
+    "{{ run_started_at }}": "2026-01-02 03:04:05.678901+00:00",
+    "{{ run_started_at.date() }}": "2026-01-02",
+}
+RUN_TIMES = ("'{{ run_started_at }}'::timestamptz", "TIMESTAMP '{{ run_started_at }}'")
+RUN_DATES = ("'{{ run_started_at.date() }}'::date",)
 
 
 def plugin(adapter: str) -> EnginePlugin:
@@ -100,6 +111,35 @@ class Engine:
         strategy = Dialect.get_or_raise(self.dialect).normalization_strategy
         self.upper = strategy is NormalizationStrategy.UPPERCASE
         """The engine keeps an unquoted name in upper case, as Snowflake does."""
+        self._lift = plugin.sql.lift
+
+    def carries(self, sql: str, inputs: list[str], table: str, column: str) -> bool:
+        """Whether an output of `sql` is `column` of `table`, whose type lacks its digits
+        (`incomplete`). DuckDB's types never do."""
+        return False
+
+    @functools.cached_property
+    def clock_hint(self) -> str:
+        """What a refusal of a clock function (`CURRENT_TIME`, `TRANSACTION_TIMESTAMP()`)
+        says to do instead, in dbt's terms: dbt renders the run's start, or a var, as a
+        constant. Only forms this adapter's front-end reads are named."""
+        time = next(filter(self._constant, RUN_TIMES), None)
+        date = next(filter(self._constant, RUN_DATES), None)
+        forms = [f"`{time}` (the run's start, in UTC)"] if time else []
+        if date:
+            forms.append(f"`{date}` ({'its date' if time else 'the date the run started, in UTC'})")
+        written = f"write {', '.join(forms)} or a" if forms else "write a"
+        return f"{written} `{{{{ var() }}}}`, which dbt compiles to a constant"
+
+    def _constant(self, form: str) -> bool:
+        """Whether the front-end reads `form` as dbt renders it."""
+        for jinja, value in RUN_STARTED.items():
+            form = form.replace(jinja, value)
+        try:
+            self._lift(f"SELECT {form} AS {self.name('x')}", {}, self.semantics)
+        except UnsupportedError:
+            return False
+        return True
 
     def name(self, name: str, *, quoted: bool = False) -> str:
         """The name the engine gives a table or column the project calls `name`."""
@@ -337,6 +377,14 @@ class LiftedEngine(Engine):
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
+
+    def carries(self, sql: str, inputs: list[str], table: str, column: str) -> bool:
+        """Whether an output of `sql`, which `plan` read, is `column` of `table`, one of a
+        type the front-end doesn't read: as a text column it changes the output's type."""
+        schemas = {n: self.tables[n].schema() for n in inputs}
+        types = {**schemas[table], column: ibis.dtype("string")}
+        got = self.lift(sql, {**schemas, table: ibis.schema(types)}, self.semantics).schema
+        return got != self.lifted[sql].schema()
 
     def built(
         self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None

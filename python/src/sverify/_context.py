@@ -214,8 +214,13 @@ class ClockRange(Stated):
 
 
 def clock_ranges(context: ibis.Schema | None) -> list[ClockRange]:
-    """The clock's range on each clock column `context` holds (ruling 448)."""
-    return [ClockRange(c, context[c]) for c in CLOCK if context is not None and c in context]
+    """The clock's range on each clock column `context` holds (ruling 448). An opaque
+    `now` (ruling 632) has none: nothing computes with it."""
+    return [
+        ClockRange(c, context[c])
+        for c in CLOCK
+        if context is not None and c in context and not context[c].is_binary()
+    ]
 
 
 def stated(
@@ -570,6 +575,13 @@ def bind(
     values: dict[str, Any] = {"now": at, "today": at.date(), **(params or {})}
     columns = []
     for f in schema:
+        if f.name in CLOCK and pa.types.is_binary(f.type):  # opaque: ruling 632
+            raise Unsupported(
+                "the query gives CURRENT_TIMESTAMP as an output, of a type sverify doesn't read, "
+                "so a run has no value for it",
+                hint="run the SQL on its own engine, or pass the time in as a column or a constant",
+                construct="function current_timestamp",
+            )
         v = values[f.name]
         if f.name == "now" and pa.types.is_timestamp(f.type) and f.type.tz is None:
             v = at.replace(tzinfo=None)

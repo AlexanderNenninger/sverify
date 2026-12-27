@@ -1773,6 +1773,7 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
     its own hint (`UnsupportedError.reads_clock`, #3681)."""
     from sverify.errors import UnsupportedError
 
+    from sverify_dbt import adapters
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
@@ -1781,7 +1782,7 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
         hint="its own hint",
         why=f"{construct} is not supported",
     )
-    got = _refusal(e)
+    got = _refusal(e, adapters.engine("duckdb"))
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock
 
 
@@ -1790,12 +1791,13 @@ def test_a_refusal_is_worded_from_its_fields_not_its_message() -> None:
     that says something else is never read."""
     from sverify.errors import UnsupportedError
 
+    from sverify_dbt import adapters
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
         "function f is not supported yet; message words", why="the reason", hint="the exit"
     )
-    assert _refusal(e) == "sverify cannot check it: the reason; the exit"
+    assert _refusal(e, adapters.engine("duckdb")) == "sverify cannot check it: the reason; the exit"
 
 
 #: A seed `ids` (typed, its `id` tested not_null) and a model `m` reading it,

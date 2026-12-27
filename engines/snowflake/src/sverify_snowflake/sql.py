@@ -40,6 +40,7 @@ from sverify.sql_lift import (
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify.sql_lift.surface import CONTEXT
 from sverify_snowflake import SnowflakeType, opaque, reads
 
 __all__ = ["RULES", "lift_snowflake", "snowflake_sql"]
@@ -111,6 +112,14 @@ SYNTAX = frozenset(
         *("Paren", "With", "CTE", "DataType", "DataTypeParam"),
     }
 )
+
+#: The clock's types, for one value per statement (sf-ev-009). `CURRENT_TIMESTAMP`, with
+#: its other names `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, is a `TIMESTAMP_LTZ`,
+#: which the front-end doesn't read: an opaque column that a SELECT may only give as an
+#: output (ruling 632). `SYSDATE()` is a clock of another type and is refused.
+CONTEXT_TYPES: Mapping[str, Any] = {"now": dt.Binary(), "today": dt.date}
+#: The table that holds them, in the upper case of an unquoted name.
+CLOCK_TABLE = CONTEXT.upper()
 
 #: The predicates that bind looser than a comparison, which SQLGlot binds tighter:
 #: written beside one without parentheses, they are refused.
@@ -887,8 +896,8 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 
 def _carried(node: Any) -> bool:
     """Whether the column `node` only passes through: an output, by its name or a `*`, of
-    a SELECT that another one reads by name. A DISTINCT compares its outputs, and so may a
-    set operation."""
+    the query or of a SELECT that another one reads by name. A DISTINCT compares its
+    outputs, and so may a set operation."""
     item = node.parent if isinstance(node.parent, sge.Alias) else node
     select = item.parent
     if not isinstance(select, sge.Select) or item.arg_key != "expressions":
@@ -899,15 +908,24 @@ def _carried(node: Any) -> bool:
     if isinstance(around, sge.Subquery):
         around = around.parent
         return isinstance(around, sge.From | sge.Join)
-    return isinstance(around, sge.CTE | sge.Exists)
+    return around is None or isinstance(around, sge.CTE | sge.Exists)
 
 
 def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
-    """A column. One of a type the front-end doesn't read keeps its place, and any use of
-    its value is refused, the query's own output included."""
+    """A column. One of a type the front-end doesn't read keeps its place, also as an
+    output of the query, and any use of its value is refused."""
     e = SHARED[sge.Column](lf, node, sub, scope)
     if reads(e.type) or _carried(node):
         return e
+    if node.table == CLOCK_TABLE:
+        raise SqlUnsupported(
+            "CURRENT_TIMESTAMP is not read here: its value is not read in Snowflake SQL yet, so "
+            "only a query, a CTE or a subquery in FROM may give it as an output column",
+            hint="pass the time in as a column or a constant",
+            issue=ISSUE,
+            construct="function current_timestamp",
+            sql="CURRENT_TIMESTAMP",
+        )
     # The shared lift gives the columns of a correlated subquery's condition names of its own.
     what = (
         "a column in the condition of a correlated subquery"
@@ -917,10 +935,20 @@ def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     raise _refuse(
         f"{what} is of a type that is not read in Snowflake "
         "SQL yet, or a NUMBER listed without its precision and scale",
-        "leave the column out, or write a NUMBER in full, in a dbt project's YAML for "
+        "only give it as an output, or write a NUMBER in full, in a dbt project's YAML for "
         "example as `data_type: number(12,2)`",
         "COLUMN",
     )
+
+
+def _check_clock(tree: sge.Expr) -> sge.Expr:
+    """`NOW()` is no function of Snowflake's, though the shared lift reads it."""
+    for node in tree.find_all(sge.Anonymous):
+        if node.name.lower() == "now":
+            raise _refuse(
+                "Snowflake has no function NOW()", "write CURRENT_TIMESTAMP()", "function now"
+            )
+    return tree
 
 
 TRANSLATIONS: Mapping[type, Any] = {
@@ -956,9 +984,11 @@ def snowflake_sql() -> Surface:
         partial_sums=_partial_sums,
         translations=TRANSLATIONS,
         issue=ISSUE,
+        context=CONTEXT_TYPES,
         checks=(_check_tokens,),
         rewrites=(
             _check_case,
+            _check_clock,
             _fold_aliases,
             _check_ctes,
             _bind_aliases,

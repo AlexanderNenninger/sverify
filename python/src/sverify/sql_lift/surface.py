@@ -230,7 +230,9 @@ class Surface:
             and `CURRENT_DATE` one value per statement or query (DuckDB's,
             Spark's): the lift reads them from the one-row input
             `sverify_context`, and `rules` need not name them. None refuses
-            them.
+            them. A `now` of a type the front-end doesn't read is `binary`, an
+            opaque column (D67): a SELECT may give it as an output, and every
+            other use is refused (`parse._join_context`, ruling 632).
         zone_exit: What a refusal of a timestamp beside one with a time zone says
             to write instead, where the dialect has no `x AT TIME ZONE 'UTC'`;
             None names that.
@@ -438,7 +440,8 @@ def _from_context(node: sge.Expr) -> sge.Expr:
     its one row wherever the function stands: in a filter, an aggregate's
     select list or a subquery alike. It is `max` of the column, an aggregate
     without groups, which the checker knows has one row; the context's one
-    row makes it the value (`LIMIT 1` would leave the row open)."""
+    row makes it the value (`LIMIT 1` would leave the row open). An opaque
+    column has no `max`: `parse._join_context` reads it from a cross join."""
     col = context_column(node)
     if col is None:
         return node

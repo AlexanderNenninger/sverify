@@ -282,8 +282,8 @@ REFUSED: dict[str, tuple[str, str]] = {
         "no ORDER BY",
     ),
     "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
-    "a zoned column": ("SELECT tz FROM raw", "the column TZ of RAW"),
-    "a zoned column in a star": ("SELECT * FROM raw", "the column TZ of RAW"),
+    "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
+    "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
     "a text beside a number": ("SELECT id FROM orders WHERE id = status", "not supported"),
     "a text with a length": ("SELECT status::VARCHAR(1) AS s FROM orders", "longer than the type"),
@@ -491,7 +491,7 @@ def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     """A cast to `NUMBER` has scale 0, but a column listed as one may have any (F577).
     The refusal says what to write."""
     with pytest.raises(Unsupported, match=r"the column C of T is .*`data_type: number\(12,2\)`"):
-        sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
+        sv.verify("SELECT MAX(c) AS m FROM t", tables={"t": {"c": name}}, dialect="snowflake")
 
 
 def test_a_double_is_compared_and_grouped() -> None:
@@ -542,11 +542,21 @@ LEFT_ALONE = {
     "a union of names": "SELECT a, b FROM t UNION SELECT b, a FROM u",
 }
 
+#: Queries that give one as an output, with the outputs that are one.
+CARRIED = {
+    "a name": ("SELECT v FROM t", "V"),
+    "another name": ("SELECT v AS p, a FROM t WHERE a > 0", "P"),
+    "a star": ("SELECT * FROM t", "V"),
+    "a star through CTEs": (
+        "WITH s AS (SELECT * FROM t), r AS (SELECT * FROM s) SELECT r.* FROM r",
+        "V",
+    ),
+    "a join": ("SELECT t.v, u.v AS p FROM t LEFT JOIN u ON t.a = u.a", "VP"),
+    "a sort by another column": ("SELECT v FROM t ORDER BY a LIMIT 1", "V"),
+}
+
 #: Queries that use one.
 USED = {
-    "a name": "SELECT v FROM t",
-    "a star": "SELECT * FROM t",
-    "a star through CTEs": "WITH s AS (SELECT * FROM t), r AS (SELECT * FROM s) SELECT r.* FROM r",
     "IS NULL": "SELECT a FROM t WHERE v IS NULL",
     "through a CTE": "WITH s AS (SELECT v AS p, a FROM t) SELECT a FROM s WHERE p = 1",
     "a cast": "SELECT v::VARCHAR AS c FROM t",
@@ -590,6 +600,15 @@ def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str
 
 
 @pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", CARRIED)
+def test_a_column_not_read_may_be_an_output(name: str, place: str) -> None:
+    """It is an opaque column of the result (D67), and every other keeps its type."""
+    query, opaque = CARRIED[name]
+    schema = lift_snowflake(query, _placed(place, "VARIANT"), "portable").schema
+    assert {c.upper() for c, t in schema.items() if t.is_binary()} - {"W"} == set(opaque)
+
+
+@pytest.mark.parametrize("place", PLACES)
 @pytest.mark.parametrize("name", USED)
 def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
     for listed in ("VARIANT", "NUMBER"):
@@ -609,7 +628,7 @@ def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
     schemas = _placed("middle", listed)
     lift_snowflake("SELECT b FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
-        lift_snowflake("SELECT v FROM t", schemas, "portable")
+        lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
 
 
 @pytest.mark.parametrize("listed", ["json", "decimal", "timestamp('UTC')", "time", "array<int64>"])
@@ -617,7 +636,142 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
     schemas = {"t": ibis.schema({"v": listed, "a": "int64"})}
     lift_snowflake("SELECT a FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
-        lift_snowflake("SELECT v FROM t", schemas, "portable")
+        lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+
+
+# -- the clock (ruling 632) ---------------------------------------------------
+
+STAMPS = ["CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "GETDATE()", "LOCALTIMESTAMP"]
+
+
+@pytest.mark.parametrize("stamp", [*STAMPS, "LOCALTIMESTAMP()", "SYSTIMESTAMP()"])
+def test_the_clock_is_an_opaque_output(stamp: str) -> None:
+    lifted = lift_snowflake(f"SELECT id, {stamp} AS at FROM orders", SCHEMAS, "portable")
+    assert lifted.schema["AT"].is_binary()
+    assert lifted.context is not None and set(lifted.context) == {"now", "today"}
+
+
+STAMPED = {
+    "a load stamp": (
+        "WITH r AS (SELECT *, CURRENT_TIMESTAMP() AS at FROM cust) SELECT * FROM r",
+        1,
+    ),
+    "two in one SELECT": ("SELECT id, GETDATE() AS a, CURRENT_TIMESTAMP AS b FROM cust", 1),
+    "one in each of two CTEs": (
+        "WITH a AS (SELECT id, GETDATE() AS x FROM cust), b AS (SELECT id, GETDATE() AS y "
+        "FROM orders) SELECT a.id, x, y FROM a JOIN b ON a.id = b.id",
+        2,
+    ),
+    "beside a join": (
+        "SELECT o.id, GETDATE() AS at FROM orders o LEFT JOIN cust c ON o.cust = c.id "
+        "ORDER BY o.id LIMIT 3",
+        1,
+    ),
+    "beside a window": (
+        "SELECT id, GETDATE() AS at, ROW_NUMBER() OVER (PARTITION BY cust ORDER BY id) AS r "
+        "FROM orders",
+        1,
+    ),
+    "above an aggregate": (
+        "WITH s AS (SELECT cust, COUNT(*) AS n FROM orders GROUP BY cust) "
+        "SELECT *, GETDATE() AS at FROM s",
+        1,
+    ),
+    "without a FROM": ("SELECT CURRENT_TIMESTAMP() AS at", 1),
+}
+
+
+@pytest.mark.parametrize("name", STAMPED)
+def test_the_clocks_row_is_joined_once_to_each_select(name: str) -> None:
+    query, reads = STAMPED[name]
+    plan = json.dumps(lift_snowflake(query, SCHEMAS, "portable").plan)
+    assert plan.count('"names": ["sverify_context"]') == reads
+    assert '"max"' not in plan
+
+
+COMPARED = {
+    "a filter": "SELECT id FROM orders WHERE CURRENT_TIMESTAMP() > CURRENT_TIMESTAMP()",
+    "a cast": "SELECT CURRENT_TIMESTAMP()::DATE AS d FROM orders",
+    "a function": "SELECT COALESCE(CURRENT_TIMESTAMP(), NULL) AS d FROM orders",
+    "an aggregate": "SELECT MAX(CURRENT_TIMESTAMP()) AS d FROM orders",
+    "a grouped SELECT": (
+        "SELECT cust, COUNT(*) AS n, CURRENT_TIMESTAMP() AS at FROM orders GROUP BY cust"
+    ),
+    "beside an aggregate": "SELECT COUNT(*) AS n, CURRENT_TIMESTAMP() AS at FROM orders",
+    "DISTINCT": "SELECT DISTINCT id, CURRENT_TIMESTAMP() AS at FROM orders",
+    "UNION ALL": (
+        "SELECT id, CURRENT_TIMESTAMP() AS at FROM orders "
+        "UNION ALL SELECT id, CURRENT_TIMESTAMP() AS at FROM cust"
+    ),
+    "a scalar subquery": "SELECT id, (SELECT CURRENT_TIMESTAMP()) AS at FROM orders",
+    "IN": "SELECT id FROM orders WHERE id IN (SELECT CURRENT_TIMESTAMP())",
+    "SYSDATE": "SELECT id, SYSDATE() AS at FROM orders",
+    "a precision": "SELECT id, CURRENT_TIMESTAMP(3) AS at FROM orders",
+}
+
+
+@pytest.mark.parametrize("name", COMPARED)
+def test_another_use_of_the_clock_is_refused(name: str) -> None:
+    with pytest.raises(Unsupported, match="is not read") as e:
+        lift_snowflake(COMPARED[name], SCHEMAS, "portable")
+    assert e.value.reads_clock
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "WITH s AS (SELECT id, GETDATE() AS at FROM orders) SELECT id FROM s WHERE at > at",
+        "WITH s AS (SELECT id, GETDATE() AS at FROM orders) SELECT at, COUNT(*) FROM s GROUP BY at",
+        "SELECT id, GETDATE() AS at FROM orders ORDER BY at",
+    ],
+)
+def test_a_stamp_is_carried_and_never_used(query: str) -> None:
+    with pytest.raises(Unsupported, match=r"the column AT of S |AT orders \S*binary values"):
+        lift_snowflake(query, SCHEMAS, "portable")
+
+
+def test_snowflake_has_no_now() -> None:
+    with pytest.raises(Unsupported, match=r"no function NOW\(\)"):
+        lift_snowflake("SELECT id, NOW() AS at FROM orders", SCHEMAS, "portable")
+
+
+def test_a_stamp_keeps_the_key_and_is_never_null() -> None:
+    report = sv.verify(
+        "WITH r AS (SELECT *, CURRENT_TIMESTAMP() AS _loaded_at FROM t) SELECT * FROM r",
+        tables={"t": {"id": "INT"}},
+        requires={"t": [sv.unique("id"), "id IS NOT NULL"]},
+        ensures=[sv.unique("id"), "_loaded_at IS NOT NULL"],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    assert [c.portable for c in report.ensures] == [True, True]
+
+
+def test_a_run_has_no_value_for_a_stamp() -> None:
+    report = sv.verify(
+        "SELECT id, CURRENT_TIMESTAMP() AS at FROM t",
+        tables={"t": {"id": "INT"}},
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    con = sv.connect()
+    con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
+    with pytest.raises(Unsupported, match="a run has no value for it"):
+        report.run(con)
+
+
+def test_the_date_is_read_in_the_clocks_range() -> None:
+    report = sv.verify(
+        "SELECT id, CURRENT_DATE AS d FROM t WHERE day <= CURRENT_DATE()",
+        tables={"t": {"id": "INT", "day": "DATE"}},
+        ensures=["d IS NOT NULL", "d >= DATE '1900-01-01'"],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    assert report.verdict == "proved"
+    # The timestamp has no range: nothing computes with it.
+    assert "now >=" not in report.details()
+    assert "today >= DATE '1900-01-01'" in report.details()
 
 
 @pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])

@@ -81,6 +81,10 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 Arithmetic, sums of numbers with a scale, most window functions, text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
+A model may stamp its rows with `current_timestamp()`, `getdate()` or `localtimestamp`. The stamp is an output only: a test that compares it isn't checked, and a model that filters on it, casts it or sorts by it is refused. A model that groups its rows takes the stamp in a `SELECT` after the grouping. `current_date` is read as a date. `sysdate()` is refused.
+
+A model may also pass on a column of a type sverify doesn't read, such as `VARIANT` or `TIMESTAMP_LTZ`.
+
 ## How a project becomes contracts
 
 Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sverify.verify`'s query over its `ref`s and `source`s, under the engine's profile ([adapters](#adapters)). The column types of a `ref` or `source` come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A seed's columns are those of its CSV, so it needs a type for each of them. Each version of a versioned model is an input of its own. A model's own types are the engine's types for its SQL. A date or timestamp a model reads is taken to lie in the portable profile's dates, 0001-01-01 to 9999-12-31 ([temporal](portable-semantics.md#temporal)); dbt reads the inputs, so nothing checks it.

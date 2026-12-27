@@ -291,7 +291,8 @@ def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
     assert f"column AMOUNT: sverify does not compare the declared {declared} " in compared
     assert f"Snowflake converts AMOUNT to {declared}" in converted
     if declared == "variant":
-        assert "AMOUNT" in down.refused
+        assert down.refused is None
+        assert [t.status for t in down.tests] == ["not_checked"]
         return
     # The table's column has the declared type.
     want = {"number": "DECIMAL(38, 0)"}.get(declared, declared.upper().replace("NUMBER", "DECIMAL"))
@@ -422,3 +423,42 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
     assert columns == {"id": "number(38,0)", "amount": "number(12,2)"}
     [stg] = _check(tmp_path, [_model("stg_orders", SELECT, SRC)], yaml=columns).values()
     assert stg.types["AMOUNT"] == "DECIMAL(12, 2)"
+
+
+# -- the clock ----------------------------------------------------------------
+
+
+def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
+    """The stamp reaches the model's readers through each `select *` (ruling 632)."""
+    stamped = (
+        "with renamed as (select id, amount, current_timestamp() as _loaded_at "
+        "from RAW.PUBLIC.orders) select * from renamed"
+    )
+    down = "model.shop.down"
+    res = _check(
+        tmp_path,
+        [
+            _model("stg_orders", stamped, SRC),
+            _model("down", "select * from ANALYTICS.PUBLIC.stg_orders", STG),
+        ],
+        [
+            *KEYS,
+            *(_test(on, kind, "id") for on in (STG, down) for kind in ("not_null", "unique")),
+            *(_test(on, "not_null", "_loaded_at") for on in (STG, down)),
+        ],
+    )
+    for model in res.values():
+        assert model.refused is None
+        assert _statuses(model) == {
+            "not_null(id)": "proved",
+            "unique(id)": "proved",
+            "not_null(_loaded_at)": "proved",
+        }
+
+
+def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: Path) -> None:
+    sql = "select id from RAW.PUBLIC.orders where placed_at < current_timestamp()"
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)]).values()
+    assert "CURRENT_TIMESTAMP() is not read here" in stg.refused
+    assert "'{{ run_started_at.date() }}'::date" in stg.refused
+    assert "timestamptz" not in stg.refused  # the front-end refuses it
