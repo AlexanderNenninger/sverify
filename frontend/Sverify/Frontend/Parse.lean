@@ -3793,8 +3793,9 @@ nothing (#1934, #1968). Projections with the same
 expressions share an entry, which has the widest integer of them: a `BIGINT` read as an
 `INTEGER` overflows too soon, and an `INTEGER` read as a `BIGINT` has its value (#5988,
 #6186). So a `BIGINT` constant is recorded too where the plan has a narrower one
-(`narrowMark`), which may follow with the same value. A `FLOAT` stays one beside a `DOUBLE` of the same constant, whose value alone doesn't tell
-them apart; a `NULL` has no value to round, so another type beside it leaves none. -/
+(`narrowMark`), which may follow with the same value. A `FLOAT` stays one beside a `DOUBLE`
+of the same constant, whose value alone doesn't tell them apart; a `NULL` has no value to
+round, so another type beside it leaves none. -/
 def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : List Json)
     (es : List Expr) : P Unit := do
   let key := projectBitsKey es
