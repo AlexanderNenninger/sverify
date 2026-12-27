@@ -252,6 +252,26 @@ def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
 
 
 @pytest.mark.in_ci
+@pytest.mark.parametrize(
+    "fault",
+    [Fault("delta.committed", "before", 3), Fault("cursor.record", "before")],
+    ids=["sink", "cursor"],
+)
+def test_the_quarantine_keeps_the_rows_of_a_refresh_that_never_reached_the_sink(fault):
+    """The bad row is set aside, and a fault stops the refresh before `kept` is written
+    with the good rows. The source drops the bad row, and the quarantine keeps it."""
+    play_in(
+        "query",
+        [
+            Change("arrive", 2),
+            Change("spoil"),
+            Change("arrive", 1),
+            Refresh(node="kept", fault=fault),
+        ],
+    )
+
+
+@pytest.mark.in_ci
 @pytest.mark.parametrize("restarted", [False, True])
 def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
     """One node's refresh reads the rows for all of the job's nodes: another

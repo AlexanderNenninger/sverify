@@ -521,6 +521,10 @@ class Timeline:
                 )
                 if done:
                     self.anew.pop(job, None)
+        elif aside and not done and now == before:
+            # It stopped between its two writes, so only the quarantine has the new rows.
+            bad = {r.k: r for r in right[0] if r.cpu < 0 and r.k in aside}
+            self.built_from.setdefault(node, {}).update(bad)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
