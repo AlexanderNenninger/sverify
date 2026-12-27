@@ -1171,9 +1171,20 @@ class Exprs:
         # sverify's own remainder of doubles (#256) is `modulus` on doubles.
         return "modulus" if name == "sverify_fmod" else name
 
+    def is_column(self, j: dict) -> bool:
+        """Whether a selection is a plain column of the input: not a field of a struct, an
+        element of a list (`l[0]`), a reference into an expression or an outer one."""
+        sf = j.get("directReference", {}).get("structField")
+        return (
+            sf is not None and "child" not in sf and not {"expression", "outerReference"} & j.keys()
+        )
+
     def field(self, j: dict) -> int:
-        if "child" in j["directReference"]["structField"]:
-            raise Unsupported("nested field references are not supported here")
+        """The index of the column a selection names; `Unsupported` where it isn't one."""
+        if not self.is_column(j):
+            ref = j.get("directReference", {})
+            what = "a list element" if "listElement" in ref else "a nested field or an expression"
+            raise Unsupported(f"{what} is not supported here, only a column")
         return self.field_index(j)
 
     def field_index(self, j: dict) -> int:

@@ -1615,7 +1615,10 @@ class Translator:
         else:
             raise Unsupported("an aggregate without groupings needs measures")
         groups = [ex(g) for g in group_js]
-        fields = [ex.field(g["selection"]) if "selection" in g else -1 for g in group_js]
+        fields = [
+            ex.field(g["selection"]) if "selection" in g and ex.is_column(g["selection"]) else -1
+            for g in group_js
+        ]
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
@@ -2145,7 +2148,9 @@ class Translator:
         if f is None or ex.function(f.get("functionReference")) != "equal":
             return None
         args = [a["value"] for a in f.get("arguments", [])]
-        if len(args) != 2 or not all("selection" in a for a in args):
+        if len(args) != 2 or not all(
+            "selection" in a and ex.is_column(a["selection"]) for a in args
+        ):
             return None
         i, k = sorted(ex.field(a["selection"]) for a in args)
         if not (i < n <= k) or dtypes[i] != dtypes[k]:
