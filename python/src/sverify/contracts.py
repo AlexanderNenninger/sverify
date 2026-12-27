@@ -124,7 +124,6 @@ from sverify.conditions import (
     expand_keys,
     freeze,
     is_identity,
-    q,
     range_conditions,
     resolve,
 )
@@ -194,6 +193,7 @@ from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
 from sverify.report import VerificationError as _VerificationError
+from sverify.sql_lift.surface import keyed_table
 
 # The public types this module uses, under private names at run time and bare
 # in annotations, so that it re-exports none of them (#2622): import them from
@@ -1684,7 +1684,36 @@ def _key_sources(
     return origins[0][0], [o[1] for o in origins if o]  # type: ignore[index]
 
 
-def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, str] | None:
+def carried(query: ir.Table, plan: str, t: str, cols: Sequence[str]) -> list[str] | None:
+    """The columns of `query` that pass the columns `cols` of the base table `t` on
+    unchanged, if each has one: by `_origin`, or by the lineage of a query in SQL
+    over base tables (`_sql_origin`). None too for several columns where its `plan`
+    reads `t` more than once: they may come from two rows of it, as in a self-join."""
+    from sverify.engine import objects
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if len(cols) > 1:
+        reads = [o["namedTable"]["names"] for o in objects(json.loads(plan)) if "namedTable" in o]
+        if sum(".".join(names) == t for names in reads) != 1:
+            return None
+    root = query.op()
+    found: dict[str, str] = {}
+    for name in query.columns:
+        if isinstance(root, SQLModel):
+            inputs = dict(zip(root.names, root.inputs, strict=True))
+            schemas = {n: r.schema for n, r in inputs.items()}
+            read = _sql_origin(root.query, name, schemas, root.dialect or SQL_DIALECT)
+            base = None if read is None else _origin(inputs[read[0]], read[1])
+        else:
+            base = _origin(root, name)
+        if base is not None and base[0] == t:
+            found.setdefault(base[1], name)
+    return [found[c] for c in cols] if found.keys() >= set(cols) else None
+
+
+def _sql_origin(
+    sql: str, col: str, schemas: Mapping[str, Any], dialect: str = SQL_DIALECT
+) -> tuple[str, str] | None:
     """The input table and column a SQL query's output column passes on
     unchanged (SQLGlot's lineage), if there is one."""
     import sqlglot.expressions as exp
@@ -1693,7 +1722,7 @@ def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, st
 
     try:
         types = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
-        root = traced(col, sql, types, SQL_DIALECT)
+        root = traced(col, sql, types, dialect)
         nodes = list(root.walk())
     except Exception:  # noqa: BLE001 - no lineage, no origin
         return None
@@ -1956,7 +1985,8 @@ def _prove_once(
 
     def table_ref(name: str, cond: Condition) -> Transform:
         if isinstance(transform, str) and isinstance(cond, str):
-            return f"SELECT * FROM {q(name)}"
+            # The key may be a path of names, such as `shop.orders` (#6389).
+            return f"SELECT * FROM {keyed_table(name, SQL_DIALECT).sql(SQL_DIALECT)}"
         return unbound[name]
 
     def output(cond: Condition) -> Transform:
@@ -2821,6 +2851,21 @@ def _int_bounds(facts: Sequence[dict], dtypes: Mapping[str, Any]) -> dict:
     return out
 
 
+#: The steps that pass every column on as it is. `fill_null`, `unnest` and a
+#: `.sql(...)` on a table keep a column's name and may change its values.
+_PASSES_ON = (
+    ops.Filter,
+    ops.Sort,
+    ops.Limit,
+    ops.Distinct,
+    ops.DropNull,
+    ops.DropColumns,
+    ops.Sample,
+    ops.Reference,
+    ops.AliasedRelation,
+)
+
+
 def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     """The base table and column that column `name` of relation `rel` passes
     on unchanged, if there is one."""
@@ -2831,11 +2876,16 @@ def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     values = getattr(rel, "values", None)
     if isinstance(rel, ops.Aggregate):
         values = {**rel.groups, **rel.metrics}
+    if isinstance(rel, ops.TableUnnest) and name in (rel.column_name, rel.offset):
+        return None
+    if isinstance(rel, ops.FillNull) and not (
+        isinstance(rel.replacements, Mapping) and name not in rel.replacements
+    ):
+        return None
+    if isinstance(rel, (ops.FillNull, *_PASSES_ON)):
+        return _origin(rel.parent, name)
     if values is not None:
         return _value_origin(values[name]) if name in values else None
-    parent = getattr(rel, "parent", None)
-    if parent is not None and name in parent.schema:
-        return _origin(parent, name)
     return None
 
 

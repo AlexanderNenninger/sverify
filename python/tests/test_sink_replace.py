@@ -262,3 +262,51 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
             if fmt == "delta":  # as Delta's JSON writes them
                 values = [_bound(v, t) for v in values]
             assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)
+
+
+#: Who refuses the NULL of a column that the source declares without: the sink, or the
+#: engine itself.
+REFUSED_NULL = {
+    "duckdb": "1 row.s. break",
+    "polars": "nullable is false",
+    "spark": "EXPRESSION_ENCODING_FAILED",
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("held", [[1, 2], []], ids=["beside rows", "alone"])
+def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
+    """#6414: DuckDB wrote `x` as an optional column, as its table had held a NULL, and
+    pyiceberg refused the file of each refresh until the job was restarted."""
+    catalog = SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}/warehouse"
+    )
+    catalog.create_namespace("db")
+    source = tmp_path / "t"
+    # Or the source refuses the NULL that they count.
+    no_stats = {"delta.dataSkippingNumIndexedCols": "0"}
+
+    def put(*xs):
+        rows = pa.table({"x": pa.array(xs, pa.int64())})
+        write_deltalake(source, rows, mode="append", configuration=no_stats)
+
+    if held:
+        put(*held)
+    put(None)
+    add_check_unchecked(source, "known", "x IS NOT NULL")
+    there = sv.transform(requires={"t": [_.x.notnull()]}, ensures=[_.x.notnull()])
+    node = there(lambda t: t.select("x"))(DeltaSource(str(source), name="t"))
+    kept = node.write(IcebergSink(catalog, "db.out"))
+    for _again in range(2):
+        with pytest.raises(Exception, match=REFUSED_NULL[engine]):
+            kept.refresh(engine=engine)
+    DeltaTable(str(source)).delete("x IS NULL")
+    for more in ([], [3], [4]):
+        if more:
+            put(*more)
+        held = held + more
+        kept.refresh(engine=engine)
+        table = catalog.load_table("db.out")
+        assert sorted(table.scan().to_arrow()["x"].to_pylist()) == held
+        assert all(f.file.record_count for f in table.scan().plan_files())
+    assert table.schema().find_field("x").required

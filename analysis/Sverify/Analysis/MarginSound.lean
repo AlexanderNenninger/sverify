@@ -1706,8 +1706,8 @@ theorem Rel.marks_measure_finite {cat : Catalog} (hcat : cat.WF) {A : String →
       (m.fn = .avg → m.inputs grp ≠ [] → ∀ b c, AvgOrder b (m.inputs grp) c → IsFin (canon c)) := by
   simp only [Rel.marks, Marks.slots, List.mem_append, List.mem_map] at hi
   have hok : i ∈ okMeasures ms fun m => m.finiteAnyOrder
-      (·.absD ((if u then r.loose else r).aeval cat A F T true)
-        ((if u then r.loose else r).facts cat F T)) (r.capReads caps).maxRows := by
+      (·.absD ((if u then r.loose cat else r).aeval cat A F T true)
+        ((if u then r.loose cat else r).facts cat F T)) (r.capReads caps).maxRows := by
     rcases hi with h | ⟨j, hj, e⟩
     · split at h <;> simp at h
     · rw [Nat.add_right_cancel e] at hj; exact hj

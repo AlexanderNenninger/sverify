@@ -21,9 +21,16 @@
 # homelab` lists holders and waiters. The chaos run (prefix `substrait-chaos`,
 # below) takes no slot.
 #
-# The poe tasks default to `qa`. Each run clones into its own
+# The poe tasks default to `qa`. Each run has a directory of its own,
 # /tmp/<prefix>-<uuid>, which is deleted at exit, also on failure, and the
-# exit status of the run is passed through.
+# exit status of the run is passed through. `repo` in it is the clone, and
+# `tmp` takes the temporary files of Python (TMPDIR) and of Spark's JVM, which
+# doesn't read TMPDIR: a process that is killed leaves nothing in /tmp (#6412).
+# They lie side by side, so that no test's folder is inside a git checkout. The
+# paths are short: a Unix socket's may have 107 characters, and `tmp` takes 60.
+#
+# Cached answers of other checker builds in ~/.cache/sverify go by themselves
+# (`_proof_cache.KEEP_DAYS`).
 #
 # The environment can change the defaults:
 #
@@ -295,6 +302,7 @@ else
   slots_acquire "$id" "$slots" "$wait_max" "$branch" "${HOMELAB_SESSION:-}" "poe ${tasks[*]}" || exit $?
 fi
 dir=/tmp/$prefix-$id
+export TMPDIR=$dir/tmp SPARK_SUBMIT_OPTS="${SPARK_SUBMIT_OPTS:-} -Djava.io.tmpdir=$dir/tmp"
 unit=
 child=
 trap 'slots_release; rm -rf "$dir"' EXIT
@@ -302,6 +310,8 @@ trap 'slots_release; rm -rf "$dir"' EXIT
 # (`setsid`): the trap kills its whole group, so no build outlives the run.
 trap 'slots_release; [ -n "$unit" ] && systemctl --user stop "$unit" 2>/dev/null
   [ -n "$child" ] && kill -TERM -- "-$child" 2>/dev/null; exit 143' TERM HUP INT
+
+mkdir -p "$dir/tmp" || exit 1
 
 # Whether a user scope's MemoryMax reaches its cgroup (the memory controller
 # is delegated to the user's systemd).
@@ -344,9 +354,9 @@ capped() {
   return $status
 }
 
-git clone -q --branch "$branch" https://github.com/AlexanderNenninger/sverify.git "$dir" \
+git clone -q --branch "$branch" https://github.com/AlexanderNenninger/sverify.git "$dir/repo" \
   || exit 1
-cd "$dir" || exit 1
+cd "$dir/repo" || exit 1
 
 # One cache per toolchain: `<cache_root>/<toolchain>` is a symlink to the
 # snapshot it currently names, so replacing it is a single rename.

@@ -279,9 +279,9 @@ arguments and filters like a projection's, and its `SUM`s and aggregates of
 doubles per group; a window's per frame. -/
 def Rel.assumedSites (cat : Catalog) (p : Issue × Expr) : Bool → Rel → List Site
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => r.assumedSites cat p true ++ exprSite p r.loose [c]
+  | _, .filter r c => r.assumedSites cat p true ++ exprSite p (r.loose cat) [c]
   | u, .project r es =>
-    r.assumedSites cat p u ++ exprSite p (if u then r.loose else r) es
+    r.assumedSites cat p u ++ exprSite p (if u then r.loose cat else r) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     r.assumedSites cat p u
   | u, .window r part sort fns =>
@@ -289,10 +289,10 @@ def Rel.assumedSites (cat : Catalog) (p : Issue × Expr) : Bool → Rel → List
   | u, .cross a b | u, .unionAll a b => a.assumedSites cat p u ++ b.assumedSites cat p u
   | _, .join a b _ on | _, .semi a b _ on =>
     a.assumedSites cat p true ++ b.assumedSites cat p true ++
-      exprSite p (.cross a.loose b.loose) [on]
+      exprSite p (.cross (a.loose cat) (b.loose cat)) [on]
   | u, .aggregate r gs ms =>
     r.assumedSites cat p u ++
-      exprSite p (if u then r.loose else r) (gs ++ ms.flatMap Measure.exprs) ++
+      exprSite p (if u then r.loose cat else r) (gs ++ ms.flatMap Measure.exprs) ++
       aggSites p r (r.arity cat) gs ms
 
 /-- A site as one row: `1` where its condition holds on some row, else `0`
