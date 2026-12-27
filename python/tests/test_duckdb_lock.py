@@ -131,3 +131,49 @@ def test_reset_during_a_block_drops_its_cursor_too():
         database.reset()
     with database.shared_cursor("test.reset") as b:
         assert b is not a and b.execute("SELECT 1").fetchall() == [(1,)]
+
+
+def test_the_check_before_a_write_reads_its_rows_beside_another_thread(monkeypatch):
+    """The rows are registered on one cursor, and read on it: where another thread had it
+    by then, the check found no table, and the Delta sink wrote without it."""
+    import pyarrow as pa
+
+    from sverify_duckdb import sink
+
+    others, taken = [], sink._cursor
+
+    def another_thread_is_first():
+        other = taken()
+        other.__enter__()
+        others.append(other)
+        return taken()
+
+    with taken():  # one is there to be taken
+        pass
+    monkeypatch.setattr(sink, "_cursor", another_thread_is_first)
+    try:
+        rows = pa.table({"a": [1, -1, 2]})
+        assert sink.breaking_rows(rows, {"positive": "a > 0"}) == {"positive": 1}
+    finally:
+        for other in others:
+            other.__exit__(None, None, None)
+
+
+def test_a_cursor_is_made_under_the_lock(monkeypatch):
+    """So that a fork meanwhile gives the child a database of its own (`_forked`)."""
+    free = []
+
+    class Made:
+        def cursor(self):
+            return self
+
+        def execute(self, sql):
+            def try_it():
+                free.append(database._LOCK.acquire(blocking=False))
+
+            assert run(try_it)
+
+    monkeypatch.setattr(database, "_DB", Made())
+    monkeypatch.setattr(database, "_LIMIT", database._limit())
+    database.cursor()
+    assert free == [False]

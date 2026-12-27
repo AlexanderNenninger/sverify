@@ -169,7 +169,7 @@ def cursor() -> duckdb.DuckDBPyConnection:
             _DB, _LIMIT = module().connect(config=limits()), _limit()
         _apply_limits()
         c = _DB.cursor()
-    c.execute("SET TimeZone = 'UTC'")
+        c.execute("SET TimeZone = 'UTC'")  # locked: a fork here is one during a use (`_forked`)
     return c
 
 
