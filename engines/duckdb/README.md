@@ -10,9 +10,9 @@ database. The SQL comes from a lowering whose entries are proved against a
 model of DuckDB's functions. The writer that prints it is tested
 ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
-`pip install sverify` installs this package without DuckDB, so that `verify`
-can write DuckDB's SQL. `pip install 'sverify[duckdb]'` adds DuckDB to run
-plans (`sverify-duckdb[run]`). Sverify finds the package through its
+`pip install 'sverify[duckdb]'` installs this package with DuckDB, to run
+plans (`sverify-duckdb[run]`). `sverify-duckdb` alone reads and writes DuckDB's
+SQL without DuckDB, and the other engine packages bring it for that. Sverify finds the package through its
 `EnginePlugin` in the entry-point group `sverify.engines`.
 
 The directory is one engine package of #1189:
