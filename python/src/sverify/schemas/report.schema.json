@@ -634,6 +634,10 @@
                   "description": "Proved on every result the portable semantics allows, whichever values the plan's open measures take. Absent: false.",
                   "type": "boolean"
                 },
+                "unconditional": {
+                  "description": "It holds whatever happens at the report's assumed issues, under the engine's own semantics (Postcondition.unconditional). Absent: false.",
+                  "type": "boolean"
+                },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
                   "type": "boolean"

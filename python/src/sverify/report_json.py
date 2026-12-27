@@ -354,6 +354,7 @@ def checked_json(c: Postcondition) -> Json:
             **({"raises": list(c._raises)} if c._raises else {}),
             **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
             **({"allowed": True} if c.allowed else {}),
+            **({"unconditional": True} if c.unconditional else {}),
             "checked": c.checked,
             **({"robust": True, "robust_on": list(c.robust_on)} if c.robust else {}),
             "ignores": list(c.ignores),
@@ -409,6 +410,7 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         _raises=tuple(p.get("raises", ())),
         _open_measure=p.get("open_measure"),
         allowed=p.get("allowed", False),
+        unconditional=p.get("unconditional", False),
         robust=p.get("robust", False),
         robust_on=tuple(p.get("robust_on", ())),
     )

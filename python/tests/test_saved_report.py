@@ -46,6 +46,7 @@ POSTCONDITION = {
     "reads": ("x",),
     "robust": True,
     "allowed": False,
+    "unconditional": True,
     "depends": ("floats",),
     "approx": True,
     "nullable": ("x",),
