@@ -153,6 +153,9 @@ the quarantine table while the job isn't running.
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
 longer returns. The new row is then set aside alone, and the stored one stays.
+If a job stopped between its two writes, the quarantine table can list the
+stored row too, although the sink still has it. Compare the two tables by the
+key, and delete such a row from the quarantine table while the job isn't running.
 
 ## Reading outcomes and alerts
 

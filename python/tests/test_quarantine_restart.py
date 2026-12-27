@@ -613,7 +613,7 @@ LOST = {
 @pytest.mark.parametrize("forgets", [False, True])
 @pytest.mark.parametrize("case", LOST)
 def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forgets) -> None:
-    """#6265: the quarantine table had the batch already, and the next job reads it again."""
+    """The quarantine table had the batch already, and the next job reads it again (#6265)."""
     first, new, deleted, out, aside = LOST[case]
     lake, log, purged = Lake(tmp_path), [(True, r) for r in first], set[Row]()
     lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
@@ -625,6 +625,32 @@ def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forg
     for _again in range(2):
         lake.job().refresh()
         assert (lake.out(), lake.aside()) == (out, aside)
+
+
+@pytest.mark.parametrize("restarts", [False, True])
+def test_a_stop_may_list_a_row_that_the_sink_has(tmp_path, monkeypatch, restarts) -> None:
+    """Ruling 625, amendment A: the job knew row 1, which the source had purged, and set
+    it aside with row 2 for their key. It stopped before the sink's write, so the sink
+    keeps row 1. Row 1 is never stored a second time, also once row 2 is deleted."""
+    lake, purged = Lake(tmp_path), set[Row]()
+    log: list[tuple[bool, Row]] = [(True, (1, 1, 5))]
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    job = lake.job()
+    job.refresh()
+    purged.add((1, 1, 5))
+    log.append((True, (2, 1, 6)))
+    stop_between(monkeypatch, job)
+    job = lake.job()
+    for _again in range(2):
+        job.refresh()
+        assert (lake.out(), lake.aside()) == ([1], {1: 1, 2: 1})
+    log.append((False, (2, 1, 6)))
+    for _again in range(3):
+        if restarts:
+            job = lake.job()
+        job.refresh()
+        assert lake.out() == [1]
+        assert 2 not in lake.aside()
 
 
 @pytest.mark.parametrize("version", ["0.8.0", "0.11.0", "0.12.0"])
@@ -850,7 +876,7 @@ def test_the_sink_never_has_a_key_twice(tmp_path_factory, steps) -> None:
         aside = set(lake.aside_rows())
         assert {*out, *aside} == seen
         stopped = stopped or stops > 0
-        assert stopped or not aside & set(out)  # after a stop, a row may be in both (#6265)
+        assert stopped or not aside & set(out)  # F625, amendment A
         if forget:
             lake.held = lake.held[len(lake.held) // 2 :]
 
