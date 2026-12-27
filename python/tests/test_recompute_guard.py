@@ -1,7 +1,8 @@
 """Every path on which a node is computed again over what its sink stores, beside
 a source that no longer returns some old rows (rulings 566 and 573).
 `nodes._may_replace` decides them all by one rule: a stored row that the result
-lacks stops the refresh, whoever caused the recompute."""
+lacks stops the refresh, whoever caused the recompute. For a sink that can't be
+read back the record decides, at the write (`_retention.refuse_unread_final`)."""
 
 from __future__ import annotations
 
@@ -34,10 +35,13 @@ from sverify.io import (
     from_frame,
     from_query,
 )
+from sverify.io import _sink as writes
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+import test_unreadable_sink as unread  # noqa: E402
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -319,6 +323,89 @@ def test_a_sink_that_cannot_be_read_back_warns_at_each_restart(tmp_path, asked) 
             report = job.refresh()
         assert "weren't compared" in str(report.nodes[0].started)
     assert len(asked) == 2
+
+
+def another_jobs_commit(job: unread.Job, _: Any) -> None:
+    other = job.start()[0]
+    other.refresh()
+    job.put(5)
+    assert other.refresh().writes[0].mode == "update"
+    job.put(6)
+
+
+def source_created_again(job: unread.Job, _: Any) -> None:
+    shutil.rmtree(job.source)
+    for hour in (5, 5, 6):
+        job.put(hour)
+
+
+def write_failed(job: unread.Job, node: Any) -> None:
+    """The sink refused the write before, so the next one replaces every row."""
+    job.put(6)
+    with pytest.MonkeyPatch.context() as patch:
+
+        def busy(*_: Any) -> None:
+            raise ConcurrentWriteError("busy")
+
+        patch.setattr(unread.Own, "write", busy)
+        with pytest.raises((ValueError, ConcurrentWriteError)):  # it tries again by itself
+            node.refresh()
+
+
+@pytest.fixture
+def asked_at_write(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The sinks that `refuse_unread_final` was asked about."""
+    seen: list[str] = []
+    guard = writes.refuse_unread_final
+
+    def ask(view: IncrementalView, sink: Sink, record: Contract) -> None:
+        seen.append(sink.location)
+        guard(view, sink, record)
+
+    monkeypatch.setattr(writes, "refuse_unread_final", ask)
+    return seen
+
+
+def test_a_restart_keeps_final_buckets_that_cannot_be_read_back(tmp_path, asked_at_write) -> None:
+    job = unread._expired_job(tmp_path)
+    before = job.stored()
+    asked_at_write.clear()
+    job.put(6)
+    for again in range(2):
+        with pytest.raises(SinkKept, match="counts 1 of their rows.* written to this sink"):
+            job.start()[0].refresh()
+        assert (job.stored(), len(asked_at_write)) == (before, again + 1)
+
+
+@pytest.mark.parametrize("interrupted", [True, False])
+@pytest.mark.parametrize("cause", [another_jobs_commit, source_created_again, write_failed])
+def test_a_running_job_keeps_final_buckets_that_cannot_be_read_back(
+    tmp_path, asked_at_write, cause, interrupted: bool
+) -> None:
+    """It has to replace every row of the sink, whose record counts an expired
+    row (ruling 573, amendment E). A job that dropped its final buckets stops
+    before. One interrupted between its commit and that has them no less gone."""
+    job = unread._expired_job(tmp_path)
+    node, _reads, _sink = job.start()
+    with pytest.MonkeyPatch.context() as patch:
+        if interrupted:
+
+            def stop(_: Any) -> None:
+                raise KeyboardInterrupt
+
+            patch.setattr(incremental.Pipeline, "retire", stop)
+            with pytest.raises(KeyboardInterrupt):
+                node.refresh()
+        else:
+            node.refresh()
+    cause(job, node)
+    before = job.stored()
+    asked_at_write.clear()
+    for _again in range(2):
+        with pytest.raises(SinkKept if interrupted else (ValueError, ConcurrentWriteError)):
+            node.refresh()
+        assert job.stored() == before and (0, 1) in before
+    assert bool(asked_at_write) == interrupted
 
 
 @pytest.mark.parametrize("purge", [False, True])
