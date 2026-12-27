@@ -49,8 +49,10 @@ functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' 
 expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
 which unproves the whole report, a comparison of lists included (#5628, ruling 575). 22: a loaded
 engine's exact lowering, exact route and branch, and `exact_lowering` names DuckDB (#5020). 23: a
-division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543). -/
-def protocol : Nat := 23
+division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
+24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
+`marks` is there only for an engine that reads them (#6141, ruling 578). -/
+def protocol : Nat := 24
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -817,17 +819,19 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
-    -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (entries.filter (·.marks.isSome)).map (·.name)
+    -- The checks each engine may stop on at a limit of its own, and the marks of the two roots, as
+    -- each engine that reads them keeps them (#5230, #6141).
+    let engines := own.map (·.name)
+    let reads (n : String) : Bool := entries.any fun e => e.name == n && e.marks.isSome
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot
+            Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps
+              p.writtenRoot reads
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson own engines R.cat K.cols K.facts (K.windows R.cat) R.caps s reads
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source
@@ -1020,26 +1024,25 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
   entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
 
-/-- `--lowering-table`: DuckDB's templates, and each other engine's under its name, the loaded ones'
-beside the built-in ones'. -/
-def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
-  let own := ((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
-      Lowering.sparkTableJson)
-    |>.setObjVal! "polars_asks" (Lean.toJson (Polars.asks.map Manifest.Ask.of))
+/-- `--lowering-table`: DuckDB's templates, and each other engine's under its name: those of
+`entries`, then the loaded ones'. -/
+def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
+  let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
+      (asks : List Manifest.Ask) : Lean.Json :=
+    let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
+      |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
+    if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
+  let duckdb := Lowering.duckdbTableJson
     |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
-    |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
-    |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
     |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
-    |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
-    |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
+  -- DuckDB's stand under the setting they are for (`Lowering.duckdbTableJson`).
+  let own := (entries.filter (·.name != "duckdb")).foldl (fun j e => match e.lowered with
+    | none => j
+    | some l => put j e.name (LoweringExport.tableJson l.lowering) (Family.json l.families) l.renderings
+        (l.asks.map Manifest.Ask.of)) duckdb
   loaded.foldl (fun j m => match m.lowering with
     | none => j
-    | some l =>
-      let e := m.header.engine
-      j.setObjVal! e l.tableJson
-        |>.setObjVal! s!"{e}_families" (Family.json l.families)
-        |>.setObjVal! s!"{e}_renderings" (Rendering.json l.renderings)
-        |>.setObjVal! s!"{e}_asks" (Lean.toJson l.asks)) own
+    | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -1060,7 +1063,7 @@ def served (entries : List EngineEntry) (src : ManifestSource) : List (String ×
       | some e => j.setObjVal! e.name
           (e.realizabilityJson (m.theorems.map (·.sound)) (m.theorems.map (·.side)))
       | none => j) (realizabilityJson entries)),
-   ("--lowering-table", table fun _ => loweringTableJson src.loaded.manifests),
+   ("--lowering-table", table fun _ => loweringTableJson entries src.loaded.manifests),
    ("--lift-table", table fun _ => liftTable src.loaded.manifests),
    ("--transfer", transfer es)]
 
@@ -1127,7 +1130,7 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
-  let keys := readKeys ++ match loweringTableJson with
+  let keys := readKeys ++ match loweringTableJson entries with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let answers ← texts.mapM fun text => do
@@ -1302,8 +1305,8 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
-     "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
-     (loweringTableJson []).compress ++ "\n",
+     "the DuckDB lowering's templates and each other engine's under its name, as JSON (#241, #271)" fun _ =>
+     (loweringTableJson entries).compress ++ "\n",
    prints "--family-samples" .diagnostics
      "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
      (Lean.Json.mkObj (entries.filterMap fun e => e.lowered.map fun l =>
