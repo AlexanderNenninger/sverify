@@ -426,6 +426,29 @@ def prune(
     return keep
 
 
+_WHERE_ADVICE = (
+    "a source tests each row once, as it arrives. Put the condition in the node's query, "
+    "which is computed on every refresh. A table built under this where lacks the rows it held "
+    "back: moving the condition computes the node again, and the refresh stops where the source "
+    "no longer has every stored row, then write the node to a new sink and keep the old table"
+)
+
+
+def refuse_row_dependent(where: str, source: str) -> None:
+    """Raise `ValueError` unless `where` is a fact about the row alone. A
+    source tests each change by itself, once, when it arrives: a condition
+    that reads the clock, a random value, a window, an aggregate or another
+    query gives another answer later, and a row filtered then is never
+    tested again, though the node is proved (#5740, ruling 565). The store of
+    the engine that reads the SQL decides (`Store.where_refusal`).
+
+    Raises:
+        EngineMissingError: That engine is not installed.
+    """
+    if (reason := sql_store().where_refusal(where)) is not None:
+        raise ValueError(f"the where of source {source!r} {reason}: {_WHERE_ADVICE}")
+
+
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (`Store.filter_rows`, of the
     engine whose SQL it is).
@@ -1154,6 +1177,8 @@ class _TableSource(Pipeable, ABC):
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
+        if where is not None:
+            refuse_row_dependent(where, name)
         self.name, self.where = name, where
         self._given = where
         """The caller's `where`, without a view's implied predicate

@@ -37,20 +37,30 @@ if TYPE_CHECKING:
 #: `ensures`): DuckDB's, whatever the transformation's.
 CONDITIONS = "duckdb"
 
+#: The adapters sverify-dbt doesn't check yet although a plugin reads their SQL. Snowflake's
+#: catalog, column names and session parameters need rules of their own first (#3262).
+NOT_YET = {"snowflake": 3262}
+
 
 def plugin(adapter: str) -> EnginePlugin:
     """The installed engine plugin whose SQL front-end reads `adapter`'s SQL.
 
     Raises:
-        ProjectError: No installed plugin reads it; the message names those
-            that do.
+        ProjectError: No installed plugin reads it, or sverify-dbt doesn't check
+            its projects yet (`NOT_YET`); the message names those it reads.
     """
-    found = {p.sql.read: p for p in plugins().values() if p.sql is not None}
+    found = {
+        p.sql.read: p for p in plugins().values() if p.sql is not None and p.sql.read not in NOT_YET
+    }
     if adapter not in found:
+        why = (
+            f"which sverify-dbt does not check yet (#{NOT_YET[adapter]})"
+            if adapter in NOT_YET
+            else "and no installed sverify profile reads its SQL"
+        )
         raise ProjectError(
-            f"the project uses the {adapter} adapter, and no installed sverify profile reads its "
-            f"SQL; sverify-dbt reads the adapters {', '.join(sorted(found))}, and a profile "
-            "plugin adds others (#2450)"
+            f"the project uses the {adapter} adapter, {why}; sverify-dbt reads the adapters "
+            f"{', '.join(sorted(found))}, and a profile plugin adds others (#2450)"
         )
     return found[adapter]
 

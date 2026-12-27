@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 22
+PROTOCOL = 23
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -43,6 +43,8 @@ PROTOCOL = 22
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
 #: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
+#: `Store.where_refusal` is additive, asked only of DuckDB's store: a store
+#: without it refuses every `where` of a source, the conservative reading (#5740).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
 #: `Dialect.canon_key` is additive: a dialect without it writes its sort and
