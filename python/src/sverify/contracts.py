@@ -1685,7 +1685,30 @@ def _key_sources(
     return origins[0][0], [o[1] for o in origins if o]  # type: ignore[index]
 
 
-def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, str] | None:
+def carried(query: ir.Table, t: str, cols: Sequence[str]) -> list[str] | None:
+    """The columns of `query` that pass the columns `cols` of the base table `t` on
+    unchanged, if each has one: by `_origin`, or by the lineage of a query in SQL
+    over base tables (`_sql_origin`)."""
+    from sverify.ibis_substrait.relations import SQLModel
+
+    root = query.op()
+    found: dict[str, str] = {}
+    for name in query.columns:
+        if isinstance(root, SQLModel):
+            inputs = dict(zip(root.names, root.inputs, strict=True))
+            schemas = {n: r.schema for n, r in inputs.items()}
+            read = _sql_origin(root.query, name, schemas, root.dialect or SQL_DIALECT)
+            base = None if read is None else _origin(inputs[read[0]], read[1])
+        else:
+            base = _origin(root, name)
+        if base is not None and base[0] == t:
+            found.setdefault(base[1], name)
+    return [found[c] for c in cols] if found.keys() >= set(cols) else None
+
+
+def _sql_origin(
+    sql: str, col: str, schemas: Mapping[str, Any], dialect: str = SQL_DIALECT
+) -> tuple[str, str] | None:
     """The input table and column a SQL query's output column passes on
     unchanged (SQLGlot's lineage), if there is one."""
     import sqlglot.expressions as exp
@@ -1693,7 +1716,7 @@ def _sql_origin(sql: str, col: str, schemas: Mapping[str, Any]) -> tuple[str, st
 
     try:
         schema = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
-        root = lineage(col, sql, schema=schema, dialect=SQL_DIALECT)
+        root = lineage(col, sql, schema=schema, dialect=dialect)
         nodes = list(root.walk())
     except Exception:  # noqa: BLE001 - no lineage, no origin
         return None

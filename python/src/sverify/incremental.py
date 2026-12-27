@@ -108,7 +108,7 @@ from sverify._plan_read import (
     unread_last,
     without_last,
 )
-from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
+from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
@@ -126,6 +126,8 @@ from sverify._weighted import (
     WEIGHT,
     ChangeLog,
     _call,
+    _indices,
+    _is_in,
     beyond_rounding,
     concat,
     deleted_count,
@@ -145,6 +147,7 @@ from sverify._weighted import (
 from sverify.conditions import (
     ON_DATA,
     ROWS_SHOWN,
+    STILL_RETURNED,
     ArrivesWithin,
     AuditError,
     Discharged,
@@ -164,6 +167,7 @@ from sverify.contracts import (
     _computes_doubles,
     _mentioned_names,
     audited,
+    carried,
     discharge,
     register_facts,
     register_view,
@@ -2244,6 +2248,7 @@ class IncrementalView:
             schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
             self._lost_types = not schema.equals(given)
             result = fitted(resume.table.select(schema.names), schema)
+            self.pipeline._claim_keys(self, query, result)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
                 self.unchecked_since = resume.retention.get("unchecked_since")
@@ -4675,6 +4680,11 @@ class Pipeline:
         one resumed, until a batch brings them further (`_brought_again`)."""
         self.waiting: dict[str, set[str]] = {}
         """The rows of `beyond` that only the next batch judges."""
+        self.stored_keys: dict[str, dict[str, pa.Table]] = {}
+        """By source and label of a required key, the keys of stored rows that a
+        source which forgets rows no longer returns (`_claim_keys`)."""
+        self.unanswered: dict[str, set[str]] = {}
+        """By source, the labels of its keys that the stored rows don't have."""
 
     @_on_own_store
     def source(self, name: str, source: VersionedSource, *, version: int | None = None) -> ir.Table:
@@ -4961,8 +4971,13 @@ class Pipeline:
             n = sum(e.copies for e in bad)
             labels = sorted({c for e in bad for c in e.conditions if policies.get(c) == policy})
             conds = [c for c in self.requires.get(t, []) if label(c) in labels]
+            why = (
+                f": a key is already {KEY_STORED}"
+                if any(KEY_STORED in e.reason for e in bad)
+                else ""
+            )
             error = PreconditionError(
-                f"{n} row(s) of {t} violate {', '.join(labels)}"
+                f"{n} row(s) of {t} violate {', '.join(labels)}{why}"
                 f"{ROWS_ASIDE if policy == 'error' else ''}",
                 source=t,
                 condition=conds[0] if len(conds) == 1 else None,
@@ -5011,6 +5026,64 @@ class Pipeline:
                     continue  # the sink still has it
                 q.entries[k] = e
                 beyond[k] = beyond.get(k, 0) + e.copies - have
+
+    def _claim_keys(self, view: IncrementalView, query: ir.Table | str, stored: pa.Table) -> None:
+        """Count the keys of the rows that `view` resumed from (`stored`) as present,
+        where its source forgot them and the view passes the key on (ruling 627):
+        from here on, a new row with such a key breaks the condition."""
+        for t in [t for t in view.requires if t in self.sources and forgets(self.sources[t])]:
+            for c in self._rules(t)[1]:
+                cols = carried(query, t, c.cols) if isinstance(query, ir.Table) else None
+                if cols is None:
+                    self.unanswered.setdefault(t, set()).add(label(c))
+                    continue
+                rows = _as_arrow(self.con.get(t))
+                schema = pa.schema([rows.schema.field(k) for k in c.cols])
+                keys = stored.select(cols).rename_columns(list(c.cols)).cast(schema)
+                if '"join"' in view.plan or '"aggregate"' in view.plan:
+                    keys = keys.drop_null()  # an outer join or a ROLLUP writes NULLs of its own
+                rows = self._aside_again(t, label(c), rows, keys)
+                have = self.store.key_indices(keys, c.cols, rows)
+                gone = keys.filter(_call("invert", _is_in(_indices(keys.num_rows), have)))
+                if gone.num_rows:
+                    self.stored_keys.setdefault(t, {})[label(c)] = gone
+            if silent := self.unanswered.get(t):
+                self.preconditions = [
+                    replace(p, source=f"{p.source}, {STILL_RETURNED}")
+                    if p.table == t and p.condition in silent
+                    else p
+                    for p in self.preconditions
+                ]
+
+    def _aside_again(self, t: str, key: str, rows: pa.Table, stored: pa.Table) -> pa.Table:
+        """`rows`, the table of `t`, without those that an earlier run set aside for
+        a key in `stored`: the source returns such a row alone, once it has forgotten
+        the stored one."""
+        if (seed := self.seed.get(t)) is None:
+            return rows
+        q, beyond = self.quarantined.get(t), self.beyond.get(t, {})
+        found = {}
+        for i in self.store.key_indices(rows, stored.column_names, stored).to_pylist():
+            k = _quarantine._key(rows.slice(i, 1).to_pylist()[0])
+            e = seed.entries.get(k)
+            if e is None or key not in e.conditions or e.version > self.versions[t]:
+                continue
+            aside = q.entries[k].copies if q is not None and k in q.entries else 0
+            returned = 1 + aside - beyond.get(k, 0)
+            if returned <= e.copies:
+                found[i] = k
+                beyond[k] = e.copies - returned
+                if not beyond[k]:
+                    del beyond[k]
+        if not found:
+            return rows
+        self._judge(t, [seed.entries[k] for k in found.values()])
+        if q is not None:
+            q.entries |= {k: seed.entries[k] for k in found.values()}
+        mine = _is_in(_indices(rows.num_rows), pa.array(list(found), pa.int64()))
+        rows = rows.filter(_call("invert", mine))
+        put_table(self.con, t, rows)
+        return rows
 
     def lets_go(self) -> bool:
         """Whether a row that the source no longer returns left the quarantine for
@@ -5421,10 +5494,27 @@ class Pipeline:
                 )
             for c in conds:
                 if isinstance(c, TableCondition):
-                    found += filter(
-                        None, [c._check_batch(t, inserts, new_tables[t], store=self.store)]
-                    )
+                    if isinstance(c, Unique):
+                        self._refuse_stored(t, c, inserts)
+                    p = c._check_batch(t, inserts, new_tables[t], store=self.store)
+                    if p is not None and label(c) in self.unanswered.get(t, ()):
+                        p = replace(p, source=f"{p.source}, {STILL_RETURNED}")
+                    found += [] if p is None else [p]
         return found
+
+    def _refuse_stored(self, t: str, c: Unique, inserts: pa.Table) -> None:
+        """Raise if `inserts` has a key that a stored row has (`stored_keys`)."""
+        stored = self.stored_keys.get(t, {}).get(label(c))
+        if stored is None or not inserts.num_rows:
+            return
+        if len(hits := self.store.key_indices(inserts, stored.column_names, stored)):
+            raise PreconditionError(
+                f"{len(hits)} inserted row(s) of {t} violate {label(c)}: a key is already "
+                f"{KEY_STORED}{ROWS_ASIDE}",
+                source=t,
+                condition=c,
+                rows=inserts.take(hits[:ROWS_SHOWN]),
+            )
 
     @_on_own_store
     def apply(self, changes: Mapping[str, Changes]) -> None:
@@ -5816,6 +5906,7 @@ class Pipeline:
             version,
             store=self.store,
             check=self._row_check(t),
+            stored=self.stored_keys.get(t),
         )
         self._judge(t, moves.set_aside)
         if t in self.ahead:

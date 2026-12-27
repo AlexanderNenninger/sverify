@@ -147,6 +147,10 @@ does. If you change the rules, it's judged by the new ones like any other row,
 and goes to the node if it passes. To remove a row for good, delete it from
 the quarantine table while the job isn't running.
 
+After a restart, a new row can have the [key of a stored
+row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
+longer returns. The new row is then set aside alone, and the stored one stays.
+
 ## Reading outcomes and alerts
 
 `Refresh.outcome` gives a job its exit code. It is `"ok"`, `"quarantined"`
