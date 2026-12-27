@@ -12,8 +12,8 @@ own (`batch`):
   on a local Spark session instead;
 - `decisions`: `sverify_dev.decision_fuzz`, plans that decide on a rounded
   double `SUM` or `AVG`, against their exact rows on DuckDB and Polars;
-- `sql`: `sverify_dev.sql_fuzz`, random DuckDB SQL text, against DuckDB running it as
-  written. The report says how many queries it compared, and too few is a finding;
+- `sql`: `sverify_dev.sql_fuzz`, random DuckDB SQL text over tables of odd types, values
+  and names (`sverify_dev.untidy`), against DuckDB running it as written. The report says how many queries it compared, and too few is a finding;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
