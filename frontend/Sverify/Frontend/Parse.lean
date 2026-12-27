@@ -3773,6 +3773,15 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
+/-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
+(ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
+partial def nullBits? (j : Json) : Option Nat :=
+  if let some i := field? j "ifThen" then do
+    let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
+    let bs ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM nullBits?
+    return bs.foldl max 0
+  else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+
 /-- Record the integer widths a projection's source plan declares where
 `Expr.colBits` gives another (`projectBitsKey`): a `TINYINT` constant is 8
 bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
@@ -3786,8 +3795,7 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   let key := projectBitsKey es
   let prev := (← get).lookup key
   let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
-    -- A `NULL` alone in its column has the width its type states (ruling 556).
-    ((((field? j "literal").bind (field? · "null")).bind intTagBits?).or (declaredIntBits? j),
+    ((nullBits? j).or (declaredIntBits? j),
       min 64 (e.colBits (.pure []) bits))
   let ds := widths.map fun (d, b) => d.filter (· != b)
   if prev.isNone && ds.all (·.isNone) then return

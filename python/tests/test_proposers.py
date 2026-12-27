@@ -266,6 +266,15 @@ def test_a_plan_that_reads_its_table_with_another_schema_is_refused(change: str,
     assert "reads table t with another schema" in (verdict.reason or "")
 
 
+def _retyped_type(ty: Any, old: str, new: str) -> Any:
+    """The type `ty` with each `old` in it made `new`, a list's elements' among them."""
+    if isinstance(ty, list):
+        return [_retyped_type(t, old, new) for t in ty]
+    if not isinstance(ty, dict):
+        return ty
+    return {new if k == old else k: _retyped_type(v, old, new) for k, v in ty.items()}
+
+
 def _retyped(node: Any, old: str, new: str) -> Any:
     """`node` with each `old` type of a typed `NULL` or a virtual table's schema made `new`."""
     if isinstance(node, list):
@@ -273,13 +282,13 @@ def _retyped(node: Any, old: str, new: str) -> Any:
     if not isinstance(node, dict):
         return node
 
-    def swap(ty: dict) -> dict:
-        return {new if k == old else k: v for k, v in ty.items()}
-
-    out = {k: swap(v) if k == "null" else _retyped(v, old, new) for k, v in node.items()}
+    out = {
+        k: _retyped_type(v, old, new) if k == "null" else _retyped(v, old, new)
+        for k, v in node.items()
+    }
     if "virtualTable" in out:
         struct = out["baseSchema"]["struct"]
-        out["baseSchema"]["struct"] = {**struct, "types": [swap(t) for t in struct["types"]]}
+        out["baseSchema"]["struct"] = {**struct, "types": _retyped_type(struct["types"], old, new)}
     return out
 
 
@@ -289,6 +298,10 @@ def _retyped(node: Any, old: str, new: str) -> Any:
         ("SELECT x FROM (VALUES (CAST(1 AS BIGINT)), (2)) v(x)", "i32"),
         # The column is not in the result.
         ("SELECT COUNT(x) AS n FROM (VALUES (CAST(1 AS BIGINT))) v(x)", "i32"),
+        # Another width alone (#6128).
+        ("SELECT x FROM (VALUES ([CAST(1 AS BIGINT)]), ([2])) v(x)", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "i32"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "i32"),
         ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "string"),
     ],
