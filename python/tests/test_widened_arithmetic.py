@@ -576,6 +576,18 @@ def test_an_exported_division_has_the_width_of_the_query(source, quotient, call)
     assert sv.Report.from_substrait(report.to_substrait()).verdict == "proved"
 
 
+@pytest.mark.parametrize("field", ["f", "g"], ids=["a field", "a field's field"])
+def test_an_exported_division_of_a_struct_field(field):
+    """The checker takes a struct's field for 64 bits, and a column at its own width."""
+    t = ibis.table({"r": "struct<f: int32, s: struct<g: int32>>", "b": "int32"}, "t")
+    dividend = t.r.f if field == "f" else t.r.s.g
+    q = (dividend.cast("int64") // t.b).max()
+    report = sv.verify(t.aggregate(q=q), requires={"t": [t.b > 0]})
+    assert report.verdict == "proved", report
+    divisions = {c for c in exported_calls(report) if c.startswith("divide:")}
+    assert divisions == {"divide:i64_i64"}
+
+
 @pytest.mark.parametrize("condition", WIDE_CONDITIONS)
 def test_an_exported_precondition_on_widened_arithmetic(condition):
     t = ibis.table(T.schema, name="t")

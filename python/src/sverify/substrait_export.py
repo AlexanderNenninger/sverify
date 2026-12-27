@@ -852,10 +852,12 @@ class _Typer:
                 else Ty("struct", tuple(cols))
             )
             ref = sel.get("directReference")
+            of_row = "expression" not in sel  # the next step picks a column of the row
             while ref:
                 if "structField" in ref:
                     sf = ref["structField"]
                     t = t.params[int(sf.get("field", 0))]
+                    t = t if of_row else _taken_wide(t)
                     ref = sf.get("child")
                 elif "listElement" in ref:
                     t = _taken_wide(t.params[0])
@@ -865,6 +867,7 @@ class _Typer:
                         f"cannot read the reference {sorted(ref)}",
                         hint=_MALFORMED,
                     )
+                of_row = False
             return t
         if "literal" in e:
             return _literal(e["literal"])
