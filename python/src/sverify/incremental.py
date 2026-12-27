@@ -2803,8 +2803,10 @@ class IncrementalView:
             return None
         try:
             rows = fitted(stored.select(self.schema.names), self.schema)
-        except (pa.ArrowException, ValueError):  # a NULL that the column can't hold now, too
+        except pa.ArrowException:
             return stored
+        if any(rows[f.name].null_count for f in self.schema if not f.nullable):
+            return stored  # Spark's merge raises on a NULL that the column can't hold now
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
         return expanded(positive(self._differing_by_more(arrow_of(rest))))
 
