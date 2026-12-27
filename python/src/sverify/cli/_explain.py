@@ -168,7 +168,7 @@ CODES: dict[str, str] = {
     ),
     "inline_credentials": (
         "A source or sink holds credentials as values (`storage_options` with literal "
-        "keys, `FlightSource(token=)`), which travel with every object holding them. "
+        "keys), which travel with every object holding them. "
         'Name them instead: `Storage(credentials="lake")`, `Secret("env:NAME")`, '
         "or leave them to the store's default chain."
     ),
@@ -229,8 +229,9 @@ CODES: dict[str, str] = {
         "refreshed incrementally. Recompute it, or rewrite the step the message names."
     ),
     "concurrent_write": (
-        "Another process committed to the sink while this refresh wrote it "
-        "(`ConcurrentWriteError`). Nothing was committed; the next refresh recovers."
+        "Another process committed to the sink while this refresh wrote it, or read it for "
+        "another node (`ConcurrentWriteError`). The nodes refreshed before that are written, "
+        "and no other. The next refresh recovers."
     ),
     "sink_kept": (
         "A refresh would replace rows that the sink may hold the only copy of "

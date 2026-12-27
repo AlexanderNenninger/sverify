@@ -191,14 +191,14 @@ CI splits the `core` and the `spark` tests three ways each
 [`python/tests/shards.json`](../python/tests/shards.json),
 [`spark_shards.json`](../python/tests/spark_shards.json)
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
-assign each test of at least 0.05 s, and each replayed file, to a shard,
+assign each test of at least 0.2 s, and each replayed file, to a shard,
 longest first to the least loaded, from durations a CI run recorded
 (`SVERIFY_TEST_TIMINGS`, `SVERIFY_SLT_TIMINGS`); anything they don't list
 keeps the old rule, a hash of the node id or every `n`th file. When the
 shards drift apart, record a run with those variables set and run
 `python -m sverify_dev.shard_durations --tests … --spark … --slt …`.
-Every `test` job writes its timings next to the coverage data, in the
-`coverage-N` artifact of a run outside pull requests.
+Every `test` job writes its timings to the `coverage-N` artifact of a merge
+batch and of a run outside pull requests; a run on main adds the coverage data.
 
 ## CI's wall time
 

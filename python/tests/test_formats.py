@@ -1010,11 +1010,11 @@ def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) ->
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-@pytest.mark.parametrize("how", ["sql", "join"])
+@pytest.mark.parametrize("how", ["sql", "join", "column"])
 def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, tmp_path) -> None:
-    """#5250: three changes in the step of the upgrade. The new query says
-    nothing of the buckets that the old one dropped into the sink. Since 0.12
-    the record does, and the SQL is the same plan."""
+    """#5250: three changes in the step of the upgrade, or two with a new column.
+    The new query says nothing of the buckets that the old one dropped into the
+    sink. Since 0.12 the record does, and the SQL is the same plan."""
     formats = pytest.importorskip("sverify_dev.formats")
     sv = formats.sv
     _, job, stored = _restart(version, "hourly", tmp_path)
@@ -1033,7 +1033,12 @@ def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, t
         hosts = samples.select("host").distinct()
         return formats.by_hour(samples.semi_join(hosts, "host"))
 
-    node = {"sql": in_sql, "join": with_a_join}[how]
+    @sv.transform(requires={"samples": formats._SAMPLES[1:]})
+    def with_a_column(samples):  # the stored rows can't be compared with these
+        hours = samples.group_by(["host", samples.ts.truncate("h").name("bucket")])
+        return hours.aggregate(n=samples.count(), cpu=samples.cpu.sum(), most=samples.cpu.max())
+
+    node = {"sql": in_sql, "join": with_a_join, "column": with_a_column}[how]
     if version in RECORDED and how == "sql":
         assert str(_entry(job(node)).started).startswith("resumed from")
         assert stored()[0] == before[0]
@@ -1299,10 +1304,6 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     drops = name in formats.RESTART and name != "totals"
     assert (before[1].retention is not None) == drops
     entry = _entry(job(nodes[name]))
-    if name == "by_day":  # it divides, and the entry counts on every engine
-        assert "sverify changed what this plan computes (#5996)" in str(entry.started)
-        assert len(stored()[0]) == len(before[0])
-        before, entry = stored(), _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
     assert stored() == before
     later = formats.samples([1000], name in formats.LOADED)

@@ -200,6 +200,8 @@ If two processes may refresh one sink, make `write` fail for the one that commit
 
 A node with a time bucket can drop final buckets from its state ([Time buckets](how-to-time-buckets.md)). It does so only when every sink keeps those rows after the node drops them: a sink that writes each change and the whole table only on `replace`. Such a sink sets the class attribute `keeps_retired = True`. `JsonLinesSink` writes `table` every time, so it would lose the retired rows and keeps the default, False.
 
+If a restarted job can't read the sink's rows back ([Resuming after a restart](#resuming-after-a-restart)), it computes the node again and replaces the whole table. It raises `SinkKept` instead if the contract says that the sources have expired rows of final buckets, since the sink then has the only copy. Rows that expire while the job is down aren't in the contract: they are lost from the sink, and the refresh warns. A node that reads the stored one gets its rows from the running job. After a restart its refresh raises an error if the job doesn't have every final bucket, and writes nothing. To let a restarted job go on from the sink, implement `source()` and set `writes_atomically = True`.
+
 ## Resuming after a restart
 
 A sink records each source's version and cursor in its contract. A restarted job builds the same nodes again. For each source that implements `restore(cursor)`, sverify asks it for the whole table as of the recorded cursor, and the next read starts there with `read(cursor)`:
@@ -330,7 +332,7 @@ for use in stored.credentials():
 - `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
-- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. Nothing was written. Refresh again.
+- `ConcurrentWriteError`: another process committed to the sink first, at both tries of the refresh, or with another plan. The nodes refreshed before that are written, and no other. Refresh again.
 - A node that reads the source when you build it: pass `schema=` to the source.
 
 ## Next
