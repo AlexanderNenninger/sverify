@@ -31,7 +31,7 @@ promise ([Stability in 1.x](stability.md#engines)).
 ```bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'          # DuckDB: runs plans, holds tables, incremental maintenance
-pip install sverify                    # verify, contracts, DuckDB SQL (no engine runs plans)
+pip install sverify                    # verify Ibis expressions and their contracts, without SQL
 pip install 'sverify[polars]'          # and Polars
 pip install 'sverify[spark]'           # and Spark (needs Java 17 or 21)
 pip install 'sverify[snowflake]'       # and Snowflake SQL and its profile
@@ -43,9 +43,12 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
   package carries the engine's plugin, its dialect where it has one, and
   its facts. Its `[run]` extra brings the runtime: `duckdb`, `polars` and
   `numpy`, or `pyspark`.
-- `sverify` itself brings `sverify-duckdb` without DuckDB, so it writes
-  DuckDB's SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel
-  holds the checker as a native binary.
+- `sverify` itself brings no engine package. It verifies Ibis expressions;
+  a SQL query or a condition written as SQL raises an error that names what
+  to install. It brings Ibis, PyArrow and SQLGlot, and its wheel holds the
+  checker as a native binary.
+- Every other engine package depends on `sverify-duckdb` without its `run`
+  extra. It is there as the reader of SQL and brings no DuckDB.
 - `sverify[duckdb]` adds DuckDB, which runs plans and is also sverify's
   table store. `sverify[polars]` and `sverify[spark]` install the engine's
   package with its runtime.

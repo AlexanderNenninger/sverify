@@ -140,7 +140,9 @@ Sverify writes ODCS v3.2.0 (its `apiVersion`), and the tests validate
 every export against that release's JSON schema
 ([tests/standards/](../python/tests/standards/odcs-json-schema-v3.2.0.json),
 [test_odcs.py](../python/tests/test_odcs.py)). YAML needs PyYAML:
-`pip install 'sverify[odcs]'`. JSON needs nothing.
+`pip install 'sverify[odcs]'`. JSON needs nothing. The conditions
+`odcs.read` gives are SQL, so verifying with them needs an engine's extra,
+such as `sverify[duckdb]`.
 
 Sverify reads the standard's own published examples, the 42 contracts of
 ODCS v3.2.0's `docs/examples`
