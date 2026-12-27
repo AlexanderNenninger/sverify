@@ -14,6 +14,7 @@ sverify-polars = { workspace = true }
 sverify-spark = { workspace = true }
 sverify-fabric = { workspace = true }
 sverify-snowflake = { workspace = true }
+sverify-dbt = { workspace = true }
 
 # The tasks: `poe` lists them, `poe <task>` runs one, from anywhere in the
 # repository. They run in .venv and never through `uv run`: after a pyproject
