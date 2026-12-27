@@ -391,7 +391,7 @@ example : ∃ p, Rel.looseGapPlan.HasIssue Rel.looseGapCat false p := by
   have hrow : [Value.int 1, .null, .null] ∈ ((Rel.join (.read "a")
       (.filter (.read "b") (.bin .lt (.lit (.int 0)) (.field 1))) .left
       (.bin .eq (.field 0) (.field 1))).loose Rel.looseGapCat).eval Rel.looseGapCat := by
-    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, crossRows, Expr.eval, Value.isTrue]
+    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, crossRows]
   have hne : Rel.looseGapCond.issues [.int 1, .null, .null] ≠ [] := by
     simp [Rel.looseGapCond, Expr.issues, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue,
       UnFn.issue, BinFn.apply, UnFn.apply, Value.isTrue, BinFn.infIssue, UnFn.infIssue]

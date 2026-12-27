@@ -301,6 +301,7 @@ theorem Rel.viewIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Strin
     r.viewIssues c A F T = r.viewIssues cat A F T := by
   funext e; simp only [viewIssues, viewEnv_congr h A F T, viewFacts_congr h F T]
 
+omit [Boxes.Ambient] in
 /-- `Rel.loose` reads the catalog's arities alone. -/
 theorem Rel.loose_congr (h : ∀ t, (c t).arity = (cat t).arity) :
     ∀ r : Rel, r.loose c = r.loose cat
