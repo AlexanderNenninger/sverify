@@ -4,12 +4,14 @@ the eval and round-trip checks, the semantics' casts, and the refusals."""
 import datetime as dt_
 import json
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+import sverify as sv
 from _sql_lift import SCHEMAS, TABLES
 from sverify.engine import run_checker
 from sverify.plan_json import Unsupported as Refused
@@ -315,3 +317,37 @@ def test_a_constant_past_the_decimals_digits_is_cast_in_the_plan(value):
     `InvalidOperation`."""
     got = lift(f"SELECT CAST({value} AS DECIMAL(10, 2)) AS v FROM orders", SCHEMAS)
     assert '"cast"' in json.dumps(got.plan)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT CAST(NULL AS DATE) + 1 AS o",
+        "SELECT 1 + CAST(NULL AS DATE) AS o",
+        "SELECT CAST(NULL AS DATE) - 1 AS o",
+        "SELECT CAST(NULL AS DATE) + INTERVAL 1 DAY AS o",
+        "SELECT d AS o FROM t UNION ALL SELECT CAST(NULL AS DATE) + 1",
+        "SELECT CASE WHEN d > DATE '2025-01-01' THEN d ELSE CAST(NULL AS DATE) + 1 END AS o FROM t",
+        "SELECT CAST(NULL AS VARCHAR[]) AS o",
+        "SELECT CAST(NULL AS DOUBLE[][]) AS o",
+        "SELECT CASE WHEN d IS NULL THEN CAST(NULL AS BIGINT[]) END AS o FROM t",
+        "SELECT DISTINCT CAST(NULL AS DATE[]) AS o FROM t",
+        "SELECT CAST(NULL AS TIMESTAMP_NS) AS o",
+        "SELECT CAST(NULL AS TIMESTAMPTZ) AS o",
+    ],
+)
+def test_a_typed_null_keeps_its_type(query):
+    """A table stored from the result had a TIMESTAMP, or DuckDB's type "NULL" (#6370)."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT DATE '2024-01-01' AS d")
+    report = sv.verify(query, tables={"t": {"d": "DATE"}})
+    assert report.verdict == sv.Verdict.PROVED
+    want, got = (con.execute(q) for q in (query, report.to_sql("duckdb")))
+    assert got.description == want.description
+
+
+def test_a_null_struct_is_refused():
+    """No column of a struct is written (#94); its NULL had lost its type (#6370)."""
+    report = sv.verify("SELECT CAST(NULL AS STRUCT(a INTEGER)) AS o")
+    with pytest.raises(sv.errors.UnsupportedError, match="NULL of a struct type"):
+        report.to_sql("duckdb")

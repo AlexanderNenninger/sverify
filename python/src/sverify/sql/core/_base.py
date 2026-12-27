@@ -2671,6 +2671,8 @@ def _const_literal(j: dict) -> Const:
         case "bool" | "str":
             return Const(kind, v, kind=kind)
         case "null":
+            if "struct" in v:
+                raise WriterUnsupported("a NULL of a struct type has no SQL form yet (#94)")
             # Lean writes every NULL whose kind it does not know as an `i64`
             # one, so that type says nothing (an outer join's padding is one).
             k = _type_kinds(v)[1]
