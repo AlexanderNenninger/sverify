@@ -215,14 +215,15 @@ theorem Rel.allowed_kinds {cat : Catalog} {tk : String → List Kind} (hcat : ca
     rcases List.mem_append.mp (ho.mem_iff.mp hr) with hr | hr
     · exact Row.HasKinds.zipJoin (.inl (allowed_kinds hcat hk hwf.1 ha hx row hr))
     · exact Row.HasKinds.zipJoin (.inr (allowed_kinds hcat hk hwf.2.1 hb hy row hr))
-  | .window r _ _ fns, ks, hwf, h, _, ⟨i, hi, s, hs, _, o, ho, hw⟩, row, hr => by
+  | .window r part _ fns, ks, hwf, h, _, ⟨i, hi, s, hs, _, o, ho, hw⟩, row, hr => by
     simp only [inferKinds, Option.bind_eq_some_iff] at h
     obtain ⟨ks', h', hc⟩ := h
     split at hc <;> simp only [Option.some.injEq, reduceCtorEq] at hc; subst hc
     obtain ⟨b, x, a, vs, he, rfl, hv⟩ := mem_windowRowsWith hw (ho.mem_iff.mp hr)
     have hx : x ∈ i := hs.mem_iff.mp (by simp only [List.nil_append] at he; rw [he]; simp)
-    have hp : ∀ y ∈ b.filter (samePart _ x) ++ x :: a.filter (samePart _ x), Row.HasKinds ks' y :=
-      fun y hy => allowed_kinds hcat hk hwf.1 h' hi y (hs.mem_iff.mp (by
+    have hp : ∀ y ∈ b.filter (samePart part x) ++ x :: a.filter (samePart part x),
+        Row.HasKinds ks' y := fun y hy =>
+      allowed_kinds hcat hk hwf.1 h' hi y (hs.mem_iff.mp (by
         simp only [List.nil_append] at he
         simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy
         rw [he]; rcases hy with ⟨h, -⟩ | h | ⟨h, -⟩ <;> simp [h]))

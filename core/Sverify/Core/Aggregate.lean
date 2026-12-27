@@ -1087,6 +1087,7 @@ def AggFn.selects : AggFn → Bool
   | .pick _ | .mode => true
   | f => f.classPick
 
+omit [Boxes.Ambient] in
 theorem AggFn.selects_of_classPick {f : AggFn} (hf : f.classPick = true) : f.selects = true := by
   cases f <;> simp_all [selects, classPick]
 
