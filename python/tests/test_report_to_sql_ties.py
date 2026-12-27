@@ -12,13 +12,13 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _snowflake import needs_snowflake
+from _snowflake import snowflake_param
 from sverify.errors import RouteError
 
 T = ibis.table({"k": "int64", "qty": "int64"}, name="t")
 QUERY = "select k, row_number() over (partition by k order by qty) as rn from t"
 DATA = pa.table({"k": [1, 1, 1, 2], "qty": [5, 5, 5, 7]})
-DIALECTS = ["duckdb", pytest.param("snowflake", marks=needs_snowflake), "spark"]
+DIALECTS = ["duckdb", snowflake_param("snowflake"), "spark"]
 
 
 @pytest.fixture(scope="module")

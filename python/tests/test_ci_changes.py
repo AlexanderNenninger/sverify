@@ -25,11 +25,10 @@ def changes():
 
 def jobs(outputs: dict[str, str]) -> str:
     """The outputs that are true, with the `test` matrix's engines as
-    `polars` and `spark`, sorted: what a row of `SINGLE` records."""
+    `polars`, `snowflake` and `spark`, sorted: what a row of `SINGLE` records."""
     on = {k for k, v in outputs.items() if v == "true"}
     m = json.loads(outputs["matrix"])
-    if "polars snowflake" in m["backends"]:
-        on.add("polars")
+    on |= {"polars", "snowflake"} & set(m["backends"])
     if any(i["backends"] == "spark" for i in m.get("include", [])):
         on.add("spark")
     return " ".join(sorted(on))
@@ -39,7 +38,7 @@ def jobs(outputs: dict[str, str]) -> str:
 #: but the Lean ones.
 _SETUP_CHANGE = (
     "action bench code dbt dbtreplay evidence noduckdb notebooks polars polarsreplay python"
-    " replay spark template"
+    " replay snowflake spark template"
 )
 
 #: A pull request into main that changes one file -> the jobs it runs. One
@@ -53,7 +52,10 @@ SINGLE = [
         ".github/actions/checker/action.yml",
         _SETUP_CHANGE,
     ),
-    (".github/actions/setup-lean/action.yml", "code floats lowerings polars proofs spark"),
+    (
+        ".github/actions/setup-lean/action.yml",
+        "code floats lowerings polars proofs snowflake spark",
+    ),
     (
         ".github/actions/setup-uv/action.yml",
         _SETUP_CHANGE,
@@ -64,23 +66,23 @@ SINGLE = [
     ),
     (".pre-commit-hooks.yaml", "action code polars spark"),
     (".python-version", "code noduckdb polars python spark"),
-    ("Main.lean", "code polars proofs spark"),
+    ("Main.lean", "code polars proofs snowflake spark"),
     ("README.md", "code"),
     (
         "SubstraitLean/ContractCheck.lean",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
     (
         "analysis/Sverify/Analysis/Contracts.lean",
-        "code floats lowerings polars proofs spark",
+        "code floats lowerings polars proofs snowflake spark",
     ),
     (
         "analysis/lake-manifest.json",
-        "code floats polars proofs spark",
+        "code floats polars proofs snowflake spark",
     ),
     (
         "analysis/lakefile.toml",
-        "code floats polars proofs spark",
+        "code floats polars proofs snowflake spark",
     ),
     ("dbt/.gitignore", "code dbt dbtreplay"),
     ("docs/comparison.md", "ledger"),
@@ -108,11 +110,11 @@ SINGLE = [
     ("engines/polars/LICENSE", "code polars"),
     (
         "engines/polars/Sverify/Polars.lean",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
     (
         "engines/polars/lake-manifest.json",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
     ("engines/polars/replay/README.md", "ledger polarsreplay"),
     ("engines/polars/replay/expr__test_exprs.json", "ledger polarsreplay"),
@@ -132,7 +134,7 @@ SINGLE = [
         "code polars",
     ),
     ("engines/spark/LICENSE", "code spark"),
-    ("engines/spark/Sverify/Spark.lean", "code proofs spark"),
+    ("engines/spark/Sverify/Spark.lean", "code proofs snowflake spark"),
     ("engines/spark/facts/spark-calendar-range.json", "ledger"),
     ("engines/spark/pyproject.toml", "code noduckdb python spark"),
     ("engines/spark/replay/LICENSE-spark", "evidence ledger"),
@@ -142,26 +144,26 @@ SINGLE = [
     ),
     (
         "engines/substrait/lakefile.toml",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
     ("float-bounds/FloatBounds.lean", "code floats polars spark"),
     ("float-bounds/lakefile.toml", "code floats polars spark"),
     (
         "frontend/Sverify/Frontend.lean",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
     (
         "frontend/lake-manifest.json",
-        "code polars proofs spark",
+        "code polars proofs snowflake spark",
     ),
-    ("frontend/lakefile.toml", "code polars proofs spark"),
-    ("lean-toolchain", "code floats lowerings polars proofs spark"),
-    ("engines/spark/Sverify/Spark/LoweringOn/Bits.lean", "code lowerings proofs spark"),
+    ("frontend/lakefile.toml", "code polars proofs snowflake spark"),
+    ("lean-toolchain", "code floats lowerings polars proofs snowflake spark"),
+    ("engines/spark/Sverify/Spark/LoweringOn/Bits.lean", "code lowerings proofs snowflake spark"),
     ("python/scripts/lean/RegenLift.lean", "code polars spark"),
     ("python/scripts/lean/RegenLoweringSpark.lean", "code lowerings polars spark"),
     ("python/scripts/lean/checker_speed.py", "code polars proofs spark"),
     ("python/scripts/lean/check_source_hashes.sh", "code polars proofs spark"),
-    ("python/scripts/lean/packages.py", "code lowerings polars proofs spark"),
+    ("python/scripts/lean/packages.py", "code lowerings polars proofs snowflake spark"),
     (
         "python/src/sverify/__init__.py",
         "code noduckdb polars spark",
@@ -175,14 +177,17 @@ SINGLE = [
         "code noduckdb polars spark",
     ),
     ("python/src/sverify/io/__init__.py", "code noduckdb polars spark"),
-    ("engines/snowflake/src/sverify_snowflake/dialect.py", "code noduckdb polars python"),
-    ("python/src/sverify/sql_lift/core.py", "code noduckdb polars replay spark"),
+    ("engines/snowflake/src/sverify_snowflake/dialect.py", "code noduckdb python snowflake"),
+    ("python/src/sverify/sql_lift/core.py", "code noduckdb polars replay snowflake spark"),
     ("python/tests/_arrow_store.py", "code polars spark"),
     ("python/tests/ibis_replay/LICENSE-ibis", "code evidence polars spark"),
     ("python/tests/spark_session.py", "code spark"),
     ("python/tests/test_no_duckdb.py", "code noduckdb polars spark"),
     ("python/scripts/ci/engine_free_reports.py", "code noduckdb polars spark"),
-    ("python/tests/test_sql_snowflake.py", "code polars"),
+    ("python/tests/test_sql_snowflake.py", "code snowflake"),
+    ("python/src/sverify/sql/__init__.py", "code noduckdb polars snowflake spark"),
+    (".github/actions/snowflake-checker/action.yml", "code snowflake"),
+    ("engines/snowflake/Sverify/Snowflake/Tables.lean", "code proofs snowflake"),
     ("python/tools/sverify_dev/__init__.py", "code polars spark"),
     ("python/tools/sverify_dev/bench.py", "bench code polars spark"),
     (
@@ -197,7 +202,7 @@ SINGLE = [
     ("catalogue/backend_semantics.py", "code notebooks"),
     ("dbt/examples/shop/dbt_project.yml", "action code dbt dbtreplay"),
     ("python/scripts/ci/dbt_replay_crashed.py", "code dbt dbtreplay"),
-    ("tests/contracts/int_division.json", "code polars proofs spark"),
+    ("tests/contracts/int_division.json", "code polars proofs snowflake spark"),
     (
         "python/tools/sverify_dev/trusted_base.py",
         "code polars proofs spark",
@@ -274,7 +279,7 @@ def test_the_lean_caches_key_on_the_lean_inputs(changes):
     assert not any(f.startswith(("float-bounds/", "python/", ".lake/")) for f in inputs)
     action = ".github/actions/build-checker/action.yml"
     assert changes.lean_hash([action]) != changes.lean_hash()
-    for name in ("build-checker", "setup-lean"):
+    for name in ("build-checker", "setup-lean", "snowflake-checker"):
         text = (ROOT / ".github" / "actions" / name / "action.yml").read_text(encoding="utf-8")
         assert "changes.py --lean-hash" in text and "*.lean" not in text, name
     assert f"--lean-hash {action}" in (ROOT / action).read_text(encoding="utf-8")
@@ -298,11 +303,17 @@ def test_a_release_branch_counts_as_main(changes):
     assert jobs(out) == jobs(changes.outputs("pull_request", "main", "batch/1", ["README.md"]))
 
 
+def test_the_snowflake_job_fails_without_its_checker():
+    """237 tests skip without Snowflake's checker, which must not read as a pass."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}" in text
+
+
 def test_a_merge_batch_runs_every_gate(changes):
     out = changes.outputs("pull_request", "main", "batch/1211", ["README.md"])
     assert jobs(out) == (
         "action batch bench code dbt dbtreplay evidence noduckdb notebooks polarsreplay python"
-        " replay template"
+        " replay snowflake template"
     )
 
 
@@ -313,8 +324,8 @@ def test_batch_gated_jobs_wait_for_the_batch(changes):
     path = ["python/src/sverify/engine.py"]
     feature = changes.outputs("pull_request", "main", "feature", path)
     batch = changes.outputs("pull_request", "main", "batch/1211", path)
-    assert {name for name in gated if batch[name] == "true"} == gated
-    assert {name for name in gated if feature[name] == "true"} == {"noduckdb"}
+    assert gated <= set(jobs(batch).split())
+    assert gated & set(jobs(feature).split()) == {"noduckdb"}
 
 
 def test_a_stacked_pull_request_runs_static_only(changes):
@@ -331,7 +342,7 @@ def test_a_stacked_pull_request_runs_static_only(changes):
 def test_main_runs_everything_unless_tested(changes):
     out = changes.outputs("push", "", "", [])
     assert set(changes.FLAGS) <= {k for k, v in out.items() if v == "true"}
-    assert jobs(out).endswith("polars polarsreplay proofs python replay spark template")
+    assert jobs(out).endswith("polars polarsreplay proofs python replay snowflake spark template")
     tested = changes.outputs("push", "", "", [], tested=True)
     assert jobs(tested) == ""
     assert tested["matrix"] == '{"backends":["duckdb"]}'

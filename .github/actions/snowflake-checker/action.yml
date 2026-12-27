@@ -1,0 +1,61 @@
+name: Use Snowflake's checker
+description: >-
+  substrait-check-snowflake (`engines/snowflake/`, sverify's checker with
+  Snowflake's entry added) from the cache keyed on every Lean input, or built
+  with lake on a miss, with its theorems' axioms checked. The editable installs
+  of sverify and sverify-snowflake link it without running lake.
+runs:
+  using: composite
+  steps:
+    # The key: the Lean inputs (python/scripts/ci/changes.py's `LEAN`, which
+    # holds engines/snowflake's) and this action. So a change to neither
+    # builds nothing.
+    - id: key
+      shell: bash
+      env:
+        KEY: substrait-check-snowflake-${{ runner.os }}-${{ runner.arch }}
+      run: |
+        hash=$(python3 python/scripts/ci/changes.py --lean-hash .github/actions/snowflake-checker/action.yml)
+        echo "key=$KEY-$hash" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: engines/snowflake/.lake/build/bin/substrait-check-snowflake
+        key: ${{ steps.key.outputs.key }}
+    # Main's lake cache holds the root's packages, which this one requires by path.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/setup-lean
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Build the checker
+      shell: bash
+      working-directory: engines/snowflake
+      run: lake build --wfail
+    # Every theorem the profile and the engine rest on, without `sorry`.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Check the theorems' axioms
+      shell: bash
+      working-directory: engines/snowflake
+      run: |
+        lake build Sverify.Snowflake.Axioms 2>&1 | tee build.txt
+        # lake replays the imported modules' output too (the root's, whose
+        # generated proofs a plain build leaves unchecked): keep this
+        # module's own messages, each up to the next message.
+        awk '/^(info|warning|error): /{keep = index($0, "Sverify/Snowflake/Axioms.lean:") > 0}
+             /^(ℹ|✔|⚠|✖|Build completed)/{keep = 0} keep' build.txt > axioms.txt
+        test "$(grep -cE "(depends on axioms|does not depend on any axioms)" axioms.txt)" -eq 10
+        if grep -q sorryAx axioms.txt; then echo "::error::a Snowflake theorem rests on sorryAx"; exit 1; fi
+    - name: Run the checker
+      shell: bash
+      run: |
+        bin="$PWD/engines/snowflake/.lake/build/bin/substrait-check-snowflake"
+        "$bin" --options | jq -e '.profiles.snowflake and .choices.snowflake' > /dev/null
+        "$bin" --realizability | jq -e '.snowflake.theorem' > /dev/null
+        touch "$bin" # the cache restores its old time, and sverify warns on a checker older than its sources
+        echo "SVERIFY_PREBUILT_CHECKER=$bin" >> "$GITHUB_ENV"
+        echo "SVERIFY_SNOWFLAKE_PREBUILT_CHECKER=$bin" >> "$GITHUB_ENV"
+    # Saved only once the checks above passed: a hit skips them.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: engines/snowflake/.lake/build/bin/substrait-check-snowflake
+        key: ${{ steps.key.outputs.key }}
