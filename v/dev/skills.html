@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -333,7 +333,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span>             <span class="co"># DuckDB runs plans; contracts, views</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>                <span class="co"># Polars, Spark, Delta, Iceberg, Flight and the rest</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>                <span class="co"># Polars, Spark, Delta, Iceberg and the rest</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>DuckDB (the default), Polars (streaming) and Spark 4.3 run plans, each with a</span>
@@ -958,143 +958,135 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-126"><a href="#cb4-126" aria-hidden="true" tabindex="-1"></a>  <span class="in">`sverify.io.VersionedSource`</span> protocol instead (<span class="in">`schema`</span>, <span class="in">`latest`</span>,</span>
 <span id="cb4-127"><a href="#cb4-127" aria-hidden="true" tabindex="-1"></a>  <span class="in">`snapshot`</span>, <span class="in">`changes`</span>), building its results with <span class="in">`Snapshot`</span> and</span>
 <span id="cb4-128"><a href="#cb4-128" aria-hidden="true" tabindex="-1"></a>  <span class="in">`SourceBatch.unchanged`</span>, <span class="in">`.from_changes`</span> and <span class="in">`.from_snapshot`</span>.</span>
-<span id="cb4-129"><a href="#cb4-129" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>An Arrow Flight server is a source already:</span>
-<span id="cb4-130"><a href="#cb4-130" aria-hidden="true" tabindex="-1"></a>  <span class="in">`sverify.io.flight.FlightSource(location, "samples")`</span> (the <span class="in">`flight`</span> extra)</span>
-<span id="cb4-131"><a href="#cb4-131" aria-hidden="true" tabindex="-1"></a>  reads the batches appended since the last refresh, assuming the server</span>
-<span id="cb4-132"><a href="#cb4-132" aria-hidden="true" tabindex="-1"></a>  numbers them in order of arrival. <span class="in">`schema=`</span> proves contracts without asking</span>
-<span id="cb4-133"><a href="#cb4-133" aria-hidden="true" tabindex="-1"></a>  the server, and <span class="in">`credentials=`</span> sends them (a bearer token, for one). Without</span>
-<span id="cb4-134"><a href="#cb4-134" aria-hidden="true" tabindex="-1"></a>  <span class="in">`schema=`</span>, building the node reads the stream once for its schema, and a server</span>
-<span id="cb4-135"><a href="#cb4-135" aria-hidden="true" tabindex="-1"></a>  that holds no batch yet raises <span class="in">`ValueError`</span>: give <span class="in">`schema=`</span> to a restartable job.</span>
-<span id="cb4-136"><a href="#cb4-136" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-137"><a href="#cb4-137" aria-hidden="true" tabindex="-1"></a><span class="fu">## A sink: `write(change)`, and `contract()` for exactly once</span></span>
-<span id="cb4-138"><a href="#cb4-138" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-139"><a href="#cb4-139" aria-hidden="true" tabindex="-1"></a><span class="in">`Sink.write`</span> gets a <span class="in">`SinkChange`</span>: <span class="in">`inserts`</span> and <span class="in">`deletes`</span> since the last</span>
-<span id="cb4-140"><a href="#cb4-140" aria-hidden="true" tabindex="-1"></a>write (Arrow tables), or with <span class="in">`replace`</span> the whole <span class="in">`table`</span>, and the</span>
-<span id="cb4-141"><a href="#cb4-141" aria-hidden="true" tabindex="-1"></a><span class="in">`contract`</span> to record. sverify skips a state whose <span class="in">`contract.epoch`</span> the sink</span>
-<span id="cb4-142"><a href="#cb4-142" aria-hidden="true" tabindex="-1"></a>has already committed, unless another plan committed it (<span class="in">`contract.plan`</span></span>
-<span id="cb4-143"><a href="#cb4-143" aria-hidden="true" tabindex="-1"></a>differs) or it was computed from other tables (a source dropped and created</span>
-<span id="cb4-144"><a href="#cb4-144" aria-hidden="true" tabindex="-1"></a>again: a lower version, or another id in <span class="in">`contract.table_ids`</span>): then it</span>
-<span id="cb4-145"><a href="#cb4-145" aria-hidden="true" tabindex="-1"></a>hands <span class="in">`write`</span> the whole table with <span class="in">`replace`</span>. <span class="in">`contract()`</span> reads the last contract back from the</span>
-<span id="cb4-146"><a href="#cb4-146" aria-hidden="true" tabindex="-1"></a>sink, so that holds across restarts too; without it, sverify remembers for</span>
-<span id="cb4-147"><a href="#cb4-147" aria-hidden="true" tabindex="-1"></a>the life of the process. If two processes may refresh the same sink, make</span>
-<span id="cb4-148"><a href="#cb4-148" aria-hidden="true" tabindex="-1"></a><span class="in">`write`</span> fail for the second one to commit: raise</span>
-<span id="cb4-149"><a href="#cb4-149" aria-hidden="true" tabindex="-1"></a><span class="in">`sverify.errors.ConcurrentWriteError`</span> when the sink no longer holds what</span>
-<span id="cb4-150"><a href="#cb4-150" aria-hidden="true" tabindex="-1"></a><span class="in">`contract()`</span> returned. If the sink then holds the state this refresh was</span>
-<span id="cb4-151"><a href="#cb4-151" aria-hidden="true" tabindex="-1"></a>writing, the refresh reports it as already committed; otherwise the error</span>
-<span id="cb4-152"><a href="#cb4-152" aria-hidden="true" tabindex="-1"></a>reaches the caller, and the next refresh writes the whole table.</span>
+<span id="cb4-129"><a href="#cb4-129" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-130"><a href="#cb4-130" aria-hidden="true" tabindex="-1"></a><span class="fu">## A sink: `write(change)`, and `contract()` for exactly once</span></span>
+<span id="cb4-131"><a href="#cb4-131" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-132"><a href="#cb4-132" aria-hidden="true" tabindex="-1"></a><span class="in">`Sink.write`</span> gets a <span class="in">`SinkChange`</span>: <span class="in">`inserts`</span> and <span class="in">`deletes`</span> since the last</span>
+<span id="cb4-133"><a href="#cb4-133" aria-hidden="true" tabindex="-1"></a>write (Arrow tables), or with <span class="in">`replace`</span> the whole <span class="in">`table`</span>, and the</span>
+<span id="cb4-134"><a href="#cb4-134" aria-hidden="true" tabindex="-1"></a><span class="in">`contract`</span> to record. sverify skips a state whose <span class="in">`contract.epoch`</span> the sink</span>
+<span id="cb4-135"><a href="#cb4-135" aria-hidden="true" tabindex="-1"></a>has already committed, unless another plan committed it (<span class="in">`contract.plan`</span></span>
+<span id="cb4-136"><a href="#cb4-136" aria-hidden="true" tabindex="-1"></a>differs) or it was computed from other tables (a source dropped and created</span>
+<span id="cb4-137"><a href="#cb4-137" aria-hidden="true" tabindex="-1"></a>again: a lower version, or another id in <span class="in">`contract.table_ids`</span>): then it</span>
+<span id="cb4-138"><a href="#cb4-138" aria-hidden="true" tabindex="-1"></a>hands <span class="in">`write`</span> the whole table with <span class="in">`replace`</span>. <span class="in">`contract()`</span> reads the last contract back from the</span>
+<span id="cb4-139"><a href="#cb4-139" aria-hidden="true" tabindex="-1"></a>sink, so that holds across restarts too; without it, sverify remembers for</span>
+<span id="cb4-140"><a href="#cb4-140" aria-hidden="true" tabindex="-1"></a>the life of the process. If two processes may refresh the same sink, make</span>
+<span id="cb4-141"><a href="#cb4-141" aria-hidden="true" tabindex="-1"></a><span class="in">`write`</span> fail for the second one to commit: raise</span>
+<span id="cb4-142"><a href="#cb4-142" aria-hidden="true" tabindex="-1"></a><span class="in">`sverify.errors.ConcurrentWriteError`</span> when the sink no longer holds what</span>
+<span id="cb4-143"><a href="#cb4-143" aria-hidden="true" tabindex="-1"></a><span class="in">`contract()`</span> returned. If the sink then holds the state this refresh was</span>
+<span id="cb4-144"><a href="#cb4-144" aria-hidden="true" tabindex="-1"></a>writing, the refresh reports it as already committed; otherwise the error</span>
+<span id="cb4-145"><a href="#cb4-145" aria-hidden="true" tabindex="-1"></a>reaches the caller, and the next refresh writes the whole table.</span>
+<span id="cb4-146"><a href="#cb4-146" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-147"><a href="#cb4-147" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb4-148"><a href="#cb4-148" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
+<span id="cb4-149"><a href="#cb4-149" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb4-150"><a href="#cb4-150" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-151"><a href="#cb4-151" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Contract, Sink, StaticSource</span>
+<span id="cb4-152"><a href="#cb4-152" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-153"><a href="#cb4-153" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-154"><a href="#cb4-154" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
-<span id="cb4-155"><a href="#cb4-155" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
-<span id="cb4-156"><a href="#cb4-156" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
-<span id="cb4-157"><a href="#cb4-157" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-158"><a href="#cb4-158" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Contract, Sink, StaticSource</span>
-<span id="cb4-159"><a href="#cb4-159" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-160"><a href="#cb4-160" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-161"><a href="#cb4-161" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> JsonLines(Sink):</span>
-<span id="cb4-162"><a href="#cb4-162" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Each state as a JSON lines file, with the contract beside it."""</span></span>
-<span id="cb4-163"><a href="#cb4-163" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-164"><a href="#cb4-164" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, path):</span>
-<span id="cb4-165"><a href="#cb4-165" aria-hidden="true" tabindex="-1"></a>        <span class="bu">super</span>().<span class="fu">__init__</span>(Path(path).stem, location<span class="op">=</span><span class="bu">str</span>(path))</span>
-<span id="cb4-166"><a href="#cb4-166" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.path <span class="op">=</span> Path(path)</span>
-<span id="cb4-167"><a href="#cb4-167" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.record <span class="op">=</span> <span class="va">self</span>.path.with_suffix(<span class="st">".contract.json"</span>)</span>
-<span id="cb4-168"><a href="#cb4-168" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-169"><a href="#cb4-169" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> contract(<span class="va">self</span>, version<span class="op">=</span><span class="va">None</span>):</span>
-<span id="cb4-170"><a href="#cb4-170" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> <span class="va">self</span>.record.exists():</span>
-<span id="cb4-171"><a href="#cb4-171" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="va">None</span></span>
-<span id="cb4-172"><a href="#cb4-172" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Contract.from_json(<span class="va">self</span>.record.read_text())</span>
-<span id="cb4-173"><a href="#cb4-173" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-174"><a href="#cb4-174" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> write(<span class="va">self</span>, change):</span>
-<span id="cb4-175"><a href="#cb4-175" aria-hidden="true" tabindex="-1"></a>        rows <span class="op">=</span> change.table.to_pylist()</span>
-<span id="cb4-176"><a href="#cb4-176" aria-hidden="true" tabindex="-1"></a>        <span class="co"># The old contract goes first: after a crash between the two writes there is</span></span>
-<span id="cb4-177"><a href="#cb4-177" aria-hidden="true" tabindex="-1"></a>        <span class="co"># none, and the next refresh writes the whole file.</span></span>
-<span id="cb4-178"><a href="#cb4-178" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.record.unlink(missing_ok<span class="op">=</span><span class="va">True</span>)</span>
-<span id="cb4-179"><a href="#cb4-179" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.path.write_text(<span class="st">""</span>.join(json.dumps(r) <span class="op">+</span> <span class="st">"</span><span class="ch">\n</span><span class="st">"</span> <span class="cf">for</span> r <span class="kw">in</span> rows))</span>
-<span id="cb4-180"><a href="#cb4-180" aria-hidden="true" tabindex="-1"></a>        <span class="co"># The contract goes last and whole: a partial file would fail every `contract()`.</span></span>
-<span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a>        tmp <span class="op">=</span> <span class="va">self</span>.record.with_suffix(<span class="st">".tmp"</span>)</span>
-<span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a>        tmp.write_text(change.contract.to_json())</span>
-<span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a>        tmp.replace(<span class="va">self</span>.record)</span>
-<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"ts"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"events"</span>)</span>
-<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a>stored <span class="op">=</span> big(orders).write(JsonLines(<span class="st">"big.jsonl"</span>))</span>
-<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(stored.refresh().writes[<span class="dv">0</span>])</span>
-<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a><span class="co"># big from events@v0: overwrite, 1 row(s) written, 0 deleted</span></span>
-<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(big(orders).write(JsonLines(<span class="st">"big.jsonl"</span>)).refresh().writes[<span class="dv">0</span>])  <span class="co"># a restarted job</span></span>
-<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a><span class="co"># big from events@v0: already committed</span></span>
-<span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`sink_from(fn, name=...)`</span> hands the whole table to <span class="in">`fn`</span> whenever it</span>
-<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a>  changes: `node.write(sink_from(lambda t: t.to_pandas().to_csv("out.csv"),</span>
-<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a>  name="out"))`.</span>
-<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`change.schema`</span> has the columns the node proves NOT NULL as not nullable.</span>
-<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>  Store <span class="in">`change.contract.checks`</span> as constraints where the target has them.</span>
-<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Nodes reading a stored node read what this process wrote, with its exact</span>
-<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a>  changes; override <span class="in">`source()`</span> to have them read the sink instead.</span>
-<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A restarted job computes a custom sink's node again, and <span class="in">`contract()`</span> only</span>
-<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a>  decides whether the write is skipped. To resume from the sink instead,</span>
-<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a>  implement <span class="in">`contract()`</span> and <span class="in">`source()`</span> and set <span class="in">`writes_atomically = True`</span> on</span>
-<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a>  the class. That promises two things: each write commits its rows and its</span>
-<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>  contract together, and nothing else writes the table. If either is false,</span>
-<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a>  the node's state is wrong and no error says so.</span>
-<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`write`</span> may return a <span class="in">`sverify.io.SinkWrite`</span> to report its own mode and</span>
-<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a>  version; None reports <span class="in">`"overwrite"`</span> or <span class="in">`"update"`</span>.</span>
-<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a><span class="fu">## Credentials and storage</span></span>
-<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a>sverify stores no credentials: a pipeline names them, and sverify reads the</span>
-<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a>values when a table is opened. Reports, contract records, exports, logs and</span>
-<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a>errors show names only. Never write a secret's value into a pipeline.</span>
-<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>The default chain first (S3, GCS, Azure): with no options, delta-rs</span>
-<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a>  reads environment variables (<span class="in">`AWS_REGION`</span>, <span class="in">`AWS_ACCESS_KEY_ID`</span>, ...),</span>
-<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.aws`</span> profiles, instance or pod roles, or a CI job's OIDC login.</span>
-<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A secret by name: <span class="in">`sverify.io.Secret("env:NAME")`</span>, <span class="in">`"file:/path"`</span>,</span>
-<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"bao:kv/path#field"`</span> (OpenBao; <span class="in">`vault:`</span> for Vault), <span class="in">`"aws-sm:id"`</span>,</span>
-<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"gcp-sm:projects/p/secrets/s"`</span>, <span class="in">`"azure-kv:vault/name"`</span>,</span>
-<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"keychain:service/account"`</span>, or a bare name that</span>
-<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a>  <span class="in">`[tool.sverify.secrets.names]`</span> in <span class="in">`pyproject.toml`</span> maps (else the</span>
-<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>  environment variable: <span class="in">`flight-token`</span> reads <span class="in">`FLIGHT_TOKEN`</span>).</span>
-<span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Delta: <span class="in">`storage_options=Storage(credentials="lake")`</span> (the secret's</span>
-<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a>  fields are the options), a mapping whose values are <span class="in">`Secret`</span>s, or a</span>
-<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a>  <span class="in">`Storage`</span> holding a function that returns fresh options. <span class="in">`writes=`</span> and</span>
-<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a>  <span class="in">`reads=`</span> declare the prefixes the credential may touch; <span class="in">`sverify check`</span></span>
-<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>  warns about a sink outside them.</span>
-<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Flight: <span class="in">`FlightSource(..., credentials="flight-token")`</span>.</span>
-<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:</span>
-<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>  <span class="in">`load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`</span>,</span>
-<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.pyiceberg.yaml`</span> or <span class="in">`PYICEBERG_*`</span> variables.</span>
-<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Files (<span class="in">`from_files`</span>): the filesystem <span class="in">`path`</span>'s URI names, with its</span>
-<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>  default chain, or <span class="in">`filesystem=`</span> a <span class="in">`pyarrow.fs.FileSystem`</span>.</span>
-<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Your own source or sink: pass <span class="in">`credentials=`</span> to <span class="in">`Source`</span>, <span class="in">`Sink`</span>,</span>
-<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a>  <span class="in">`from_query`</span>, <span class="in">`from_frame`</span>, <span class="in">`from_files`</span> or <span class="in">`sink_from`</span>, as secret names</span>
-<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a>  or a <span class="in">`Storage`</span> with its <span class="in">`reads=`</span> and <span class="in">`writes=`</span> scope, and read a value</span>
-<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a>  inside your code with <span class="in">`Secret("name").value()`</span>. <span class="in">`node.credentials()`</span> lists</span>
-<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a>  what each table declares, by name, for reading or writing; sverify can't</span>
-<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>  see what your code opens.</span>
+<span id="cb4-154"><a href="#cb4-154" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> JsonLines(Sink):</span>
+<span id="cb4-155"><a href="#cb4-155" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Each state as a JSON lines file, with the contract beside it."""</span></span>
+<span id="cb4-156"><a href="#cb4-156" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-157"><a href="#cb4-157" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, path):</span>
+<span id="cb4-158"><a href="#cb4-158" aria-hidden="true" tabindex="-1"></a>        <span class="bu">super</span>().<span class="fu">__init__</span>(Path(path).stem, location<span class="op">=</span><span class="bu">str</span>(path))</span>
+<span id="cb4-159"><a href="#cb4-159" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.path <span class="op">=</span> Path(path)</span>
+<span id="cb4-160"><a href="#cb4-160" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.record <span class="op">=</span> <span class="va">self</span>.path.with_suffix(<span class="st">".contract.json"</span>)</span>
+<span id="cb4-161"><a href="#cb4-161" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-162"><a href="#cb4-162" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> contract(<span class="va">self</span>, version<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb4-163"><a href="#cb4-163" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> <span class="va">self</span>.record.exists():</span>
+<span id="cb4-164"><a href="#cb4-164" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb4-165"><a href="#cb4-165" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> Contract.from_json(<span class="va">self</span>.record.read_text())</span>
+<span id="cb4-166"><a href="#cb4-166" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-167"><a href="#cb4-167" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> write(<span class="va">self</span>, change):</span>
+<span id="cb4-168"><a href="#cb4-168" aria-hidden="true" tabindex="-1"></a>        rows <span class="op">=</span> change.table.to_pylist()</span>
+<span id="cb4-169"><a href="#cb4-169" aria-hidden="true" tabindex="-1"></a>        <span class="co"># The old contract goes first: after a crash between the two writes there is</span></span>
+<span id="cb4-170"><a href="#cb4-170" aria-hidden="true" tabindex="-1"></a>        <span class="co"># none, and the next refresh writes the whole file.</span></span>
+<span id="cb4-171"><a href="#cb4-171" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.record.unlink(missing_ok<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb4-172"><a href="#cb4-172" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.path.write_text(<span class="st">""</span>.join(json.dumps(r) <span class="op">+</span> <span class="st">"</span><span class="ch">\n</span><span class="st">"</span> <span class="cf">for</span> r <span class="kw">in</span> rows))</span>
+<span id="cb4-173"><a href="#cb4-173" aria-hidden="true" tabindex="-1"></a>        <span class="co"># The contract goes last and whole: a partial file would fail every `contract()`.</span></span>
+<span id="cb4-174"><a href="#cb4-174" aria-hidden="true" tabindex="-1"></a>        tmp <span class="op">=</span> <span class="va">self</span>.record.with_suffix(<span class="st">".tmp"</span>)</span>
+<span id="cb4-175"><a href="#cb4-175" aria-hidden="true" tabindex="-1"></a>        tmp.write_text(change.contract.to_json())</span>
+<span id="cb4-176"><a href="#cb4-176" aria-hidden="true" tabindex="-1"></a>        tmp.replace(<span class="va">self</span>.record)</span>
+<span id="cb4-177"><a href="#cb4-177" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-178"><a href="#cb4-178" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-179"><a href="#cb4-179" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"ts"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"events"</span>)</span>
+<span id="cb4-180"><a href="#cb4-180" aria-hidden="true" tabindex="-1"></a>stored <span class="op">=</span> big(orders).write(JsonLines(<span class="st">"big.jsonl"</span>))</span>
+<span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(stored.refresh().writes[<span class="dv">0</span>])</span>
+<span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a><span class="co"># big from events@v0: overwrite, 1 row(s) written, 0 deleted</span></span>
+<span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(big(orders).write(JsonLines(<span class="st">"big.jsonl"</span>)).refresh().writes[<span class="dv">0</span>])  <span class="co"># a restarted job</span></span>
+<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a><span class="co"># big from events@v0: already committed</span></span>
+<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`sink_from(fn, name=...)`</span> hands the whole table to <span class="in">`fn`</span> whenever it</span>
+<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a>  changes: `node.write(sink_from(lambda t: t.to_pandas().to_csv("out.csv"),</span>
+<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>  name="out"))`.</span>
+<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`change.schema`</span> has the columns the node proves NOT NULL as not nullable.</span>
+<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a>  Store <span class="in">`change.contract.checks`</span> as constraints where the target has them.</span>
+<span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Nodes reading a stored node read what this process wrote, with its exact</span>
+<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a>  changes; override <span class="in">`source()`</span> to have them read the sink instead.</span>
+<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A restarted job computes a custom sink's node again, and <span class="in">`contract()`</span> only</span>
+<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a>  decides whether the write is skipped. To resume from the sink instead,</span>
+<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a>  implement <span class="in">`contract()`</span> and <span class="in">`source()`</span> and set <span class="in">`writes_atomically = True`</span> on</span>
+<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a>  the class. That promises two things: each write commits its rows and its</span>
+<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>  contract together, and nothing else writes the table. If either is false,</span>
+<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a>  the node's state is wrong and no error says so.</span>
+<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`write`</span> may return a <span class="in">`sverify.io.SinkWrite`</span> to report its own mode and</span>
+<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a>  version; None reports <span class="in">`"overwrite"`</span> or <span class="in">`"update"`</span>.</span>
+<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a><span class="fu">## Credentials and storage</span></span>
+<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>sverify stores no credentials: a pipeline names them, and sverify reads the</span>
+<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a>values when a table is opened. Reports, contract records, exports, logs and</span>
+<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a>errors show names only. Never write a secret's value into a pipeline.</span>
+<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>The default chain first (S3, GCS, Azure): with no options, delta-rs</span>
+<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a>  reads environment variables (<span class="in">`AWS_REGION`</span>, <span class="in">`AWS_ACCESS_KEY_ID`</span>, ...),</span>
+<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.aws`</span> profiles, instance or pod roles, or a CI job's OIDC login.</span>
+<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A secret by name: <span class="in">`sverify.io.Secret("env:NAME")`</span>, <span class="in">`"file:/path"`</span>,</span>
+<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"bao:kv/path#field"`</span> (OpenBao; <span class="in">`vault:`</span> for Vault), <span class="in">`"aws-sm:id"`</span>,</span>
+<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"gcp-sm:projects/p/secrets/s"`</span>, <span class="in">`"azure-kv:vault/name"`</span>,</span>
+<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"keychain:service/account"`</span>, or a bare name that</span>
+<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a>  <span class="in">`[tool.sverify.secrets.names]`</span> in <span class="in">`pyproject.toml`</span> maps (else the</span>
+<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a>  environment variable: <span class="in">`api-token`</span> reads <span class="in">`API_TOKEN`</span>).</span>
+<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Delta: <span class="in">`storage_options=Storage(credentials="lake")`</span> (the secret's</span>
+<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a>  fields are the options), a mapping whose values are <span class="in">`Secret`</span>s, or a</span>
+<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a>  <span class="in">`Storage`</span> holding a function that returns fresh options. <span class="in">`writes=`</span> and</span>
+<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>  <span class="in">`reads=`</span> declare the prefixes the credential may touch; <span class="in">`sverify check`</span></span>
+<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>  warns about a sink outside them.</span>
+<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:</span>
+<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>  <span class="in">`load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`</span>,</span>
+<span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.pyiceberg.yaml`</span> or <span class="in">`PYICEBERG_*`</span> variables.</span>
+<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Files (<span class="in">`from_files`</span>): the filesystem <span class="in">`path`</span>'s URI names, with its</span>
+<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a>  default chain, or <span class="in">`filesystem=`</span> a <span class="in">`pyarrow.fs.FileSystem`</span>.</span>
+<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Your own source or sink: pass <span class="in">`credentials=`</span> to <span class="in">`Source`</span>, <span class="in">`Sink`</span>,</span>
+<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>  <span class="in">`from_query`</span>, <span class="in">`from_frame`</span>, <span class="in">`from_files`</span> or <span class="in">`sink_from`</span>, as secret names</span>
+<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a>  or a <span class="in">`Storage`</span> with its <span class="in">`reads=`</span> and <span class="in">`writes=`</span> scope, and read a value</span>
+<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>  inside your code with <span class="in">`Secret("name").value()`</span>. <span class="in">`node.credentials()`</span> lists</span>
+<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>  what each table declares, by name, for reading or writing; sverify can't</span>
+<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a>  see what your code opens.</span>
+<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource, Storage</span>
+<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> s3_options():</span>
+<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fetch short-lived credentials here, e.g. from boto3 or a vault.</span></span>
+<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"AWS_REGION"</span>: <span class="st">"eu-central-1"</span>}</span>
 <span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
-<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource, Storage</span>
-<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> s3_options():</span>
-<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fetch short-lived credentials here, e.g. from boto3 or a vault.</span></span>
-<span id="cb4-249"><a href="#cb4-249" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"AWS_REGION"</span>: <span class="st">"eu-central-1"</span>}</span>
+<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a>s3 <span class="op">=</span> Storage(s3_options)</span>
+<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a>orders_s3 <span class="op">=</span> DeltaSource(<span class="st">"s3://lake/orders"</span>, storage_options<span class="op">=</span>s3)  <span class="co"># nothing opened yet</span></span>
+<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a>paid_s3 <span class="op">=</span> DeltaSink(<span class="st">"s3://lake/paid"</span>, storage_options<span class="op">=</span>s3)</span>
+<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(s3, Storage({<span class="st">"AWS_SECRET_ACCESS_KEY"</span>: <span class="st">"..."</span>}))</span>
+<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a><span class="co"># Storage(s3_options) Storage(AWS_SECRET_ACCESS_KEY)</span></span>
+<span id="cb4-249"><a href="#cb4-249" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb4-250"><a href="#cb4-250" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-251"><a href="#cb4-251" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-252"><a href="#cb4-252" aria-hidden="true" tabindex="-1"></a>s3 <span class="op">=</span> Storage(s3_options)</span>
-<span id="cb4-253"><a href="#cb4-253" aria-hidden="true" tabindex="-1"></a>orders_s3 <span class="op">=</span> DeltaSource(<span class="st">"s3://lake/orders"</span>, storage_options<span class="op">=</span>s3)  <span class="co"># nothing opened yet</span></span>
-<span id="cb4-254"><a href="#cb4-254" aria-hidden="true" tabindex="-1"></a>paid_s3 <span class="op">=</span> DeltaSink(<span class="st">"s3://lake/paid"</span>, storage_options<span class="op">=</span>s3)</span>
-<span id="cb4-255"><a href="#cb4-255" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(s3, Storage({<span class="st">"AWS_SECRET_ACCESS_KEY"</span>: <span class="st">"..."</span>}))</span>
-<span id="cb4-256"><a href="#cb4-256" aria-hidden="true" tabindex="-1"></a><span class="co"># Storage(s3_options) Storage(AWS_SECRET_ACCESS_KEY)</span></span>
-<span id="cb4-257"><a href="#cb4-257" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb4-258"><a href="#cb4-258" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-259"><a href="#cb4-259" aria-hidden="true" tabindex="-1"></a><span class="in">```yaml</span></span>
-<span id="cb4-260"><a href="#cb4-260" aria-hidden="true" tabindex="-1"></a><span class="co"># ~/.pyiceberg.yaml: an Iceberg REST catalog with a token</span></span>
-<span id="cb4-261"><a href="#cb4-261" aria-hidden="true" tabindex="-1"></a><span class="fu">catalog</span><span class="kw">:</span></span>
-<span id="cb4-262"><a href="#cb4-262" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">lake</span><span class="kw">:</span></span>
-<span id="cb4-263"><a href="#cb4-263" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uri</span><span class="kw">:</span><span class="at"> https://catalog.example.com</span></span>
-<span id="cb4-264"><a href="#cb4-264" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">token</span><span class="kw">:</span><span class="at"> &lt;from your secret store&gt;</span></span>
-<span id="cb4-265"><a href="#cb4-265" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div>
+<span id="cb4-251"><a href="#cb4-251" aria-hidden="true" tabindex="-1"></a><span class="in">```yaml</span></span>
+<span id="cb4-252"><a href="#cb4-252" aria-hidden="true" tabindex="-1"></a><span class="co"># ~/.pyiceberg.yaml: an Iceberg REST catalog with a token</span></span>
+<span id="cb4-253"><a href="#cb4-253" aria-hidden="true" tabindex="-1"></a><span class="fu">catalog</span><span class="kw">:</span></span>
+<span id="cb4-254"><a href="#cb4-254" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">lake</span><span class="kw">:</span></span>
+<span id="cb4-255"><a href="#cb4-255" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uri</span><span class="kw">:</span><span class="at"> https://catalog.example.com</span></span>
+<span id="cb4-256"><a href="#cb4-256" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">token</span><span class="kw">:</span><span class="at"> &lt;from your secret store&gt;</span></span>
+<span id="cb4-257"><a href="#cb4-257" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div>
 </pre>
 <h3 id="sverify-pipelines-references-table-formats-md" class="gd-skills-file-heading anchored">references/table-formats.md</h3>
 <pre class="gd-skills-raw"><div class="sourceCode" id="cb5"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># Table formats in more depth</span></span>

@@ -104,7 +104,9 @@ A stored node writes the rows it sets aside to a table next to its sink, where t
 
 Each write replaces the table's rows, so sverify only writes to a table of its own, which it knows by the record of an earlier write. If something else holds that name, the refresh raises `ValueError` and writes nothing. Name another table, or move that one away. Two nodes can't share one quarantine table.
 
-The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
+The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. A row that passes again leaves the table after the sink's write; if a job stops in between, the row is in both, with no conditions here, until the next refresh. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
+
+The table may have the only copy of a row, if its source no longer returns it: a query over a table that is purged, or a folder whose old files are removed. A restarted job keeps such a row in quarantine, as a running job does. If you change the rules, it's judged by the new ones like any other row, and goes to the node if it passes. To remove a row for good, delete it from the quarantine table while the job isn't running.
 
 
 # Reading outcomes and alerts

@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -363,8 +363,8 @@ main section.level2 {
 <li>For a dbt project among the targets, installs sverify-dbt at the same version and the <code>dbt-adapter</code>.</li>
 <li>Stops with exit code 2 if sverify is older than 0.10.0.</li>
 <li>Runs <code>sverify check --format sarif</code> once on all files, and <code>dbt deps</code>, <code>dbt compile</code> and <code>sverify-dbt check --format sarif</code> on each dbt project.</li>
-<li>Merges the logs into one SARIF run at <code>sarif-file</code>.</li>
-<li>Uploads that file to code scanning in the category <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>, also after a failed check, unless <code>upload</code> is <code>"false"</code>.</li>
+<li>Deletes a file that an earlier invocation left at <code>sarif-file</code>, merges the logs into one SARIF run there, and names the file in the output <code>sarif-file</code>. A check that produced no valid log writes none, and the output is empty.</li>
+<li>Uploads the file that the output names to code scanning in the category <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>, also after a failed check, unless <code>upload</code> is <code>"false"</code>. Without a file it uploads nothing.</li>
 </ol>
 </section>
 <section id="targets" class="level1">
@@ -409,8 +409,8 @@ main section.level2 {
 <tr class="even">
 <td><code>extras</code></td>
 <td></td>
-<td>empty</td>
-<td>Extras of the package, such as delta,iceberg.</td>
+<td><code>duckdb</code></td>
+<td>Extras of the package, such as duckdb,delta,iceberg. An engine’s extra brings the reader for SQL queries and conditions, which needs none for Ibis expressions.</td>
 </tr>
 <tr class="odd">
 <td><code>timeout</code></td>
@@ -458,7 +458,7 @@ main section.level2 {
 <td><code>selectors</code></td>
 <td></td>
 <td><code>true</code></td>
-<td>For a dbt project, write the selector sverify_proved (the proved tests) to its selectors.yml, for <code>dbt build --exclude selector:sverify_proved</code>, and list them in the job summary.</td>
+<td>For a dbt project, write the selector sverify_proved (the proved tests that dbt may skip) to its selectors.yml, for <code>dbt build --exclude selector:sverify_proved</code>, and list them in the job summary.</td>
 </tr>
 </tbody>
 </table>
@@ -479,7 +479,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>sarif-file</code></td>
-<td>The SARIF file.</td>
+<td>The SARIF file; empty when no target produced a valid log, so that an earlier run’s file at that path is not mistaken for this one’s.</td>
 </tr>
 <tr class="odd">
 <td><code>selectors-file</code></td>
@@ -487,7 +487,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>proved-tests</code></td>
-<td>The dbt tests proved in the dbt projects, which <code>dbt build --exclude selector:sverify_proved</code> skips.</td>
+<td>The number of proved dbt tests that <code>dbt build --exclude selector:sverify_proved</code> skips.</td>
 </tr>
 </tbody>
 </table>
@@ -497,7 +497,7 @@ main section.level2 {
 <h1>What it produces</h1>
 <p>A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It has one rule per finding code, with the text <code>sverify explain</code> gives, and a result per finding on the line of the transform. A transform’s first <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> result carries a fix: the edits <code>sverify check --fix</code> makes to its <code>requires=</code> (<a href="../examples/how-to-command-line.html#in-github-actions">the formats</a>).</p>
 <p>In a public repository, code scanning shows the results on the pull request’s lines. A private repository needs GitHub Code Security for it, and <code>actions: read</code> as well (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/.github/workflows/check.yml">the template’s check workflow</a> says so). Without code scanning, set <code>upload: "false"</code> and run <code>sverify check --format github</code> in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.</p>
-<p>For a dbt project, the findings join the SARIF with their paths from the repository’s root. With <code>selectors</code> on, the action writes the selector <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and lists the proved tests in the job summary, so <code>dbt build --exclude selector:sverify_proved</code> skips them. <code>require-proved</code> does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md">sverify-dbt</a>). <a href="../dbt/how-to-dbt.html">Checking a dbt project</a> has the rest.</p>
+<p>For a dbt project, the findings join the SARIF with their paths from the repository’s root. With <code>selectors</code> on, the action writes the selector <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and lists its tests in the job summary: the proved ones that <code>dbt build --exclude selector:sverify_proved</code> skips. <code>require-proved</code> does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md">sverify-dbt</a>). <a href="../dbt/how-to-dbt.html">Checking a dbt project</a> has the rest.</p>
 </section>
 <section id="versions-and-pinning" class="level1">
 <h1>Versions and pinning</h1>

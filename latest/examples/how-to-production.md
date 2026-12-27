@@ -51,7 +51,7 @@ The transform's tolerance must be at least the plan's bound, each run's distance
 
 Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default (`floats="plan"`) or a tolerance with a row cap is met.
 
-`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
+`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a tie-down above the pick fixes its member on the engine ([fixing a zero's or a NaN's member](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
 
@@ -89,7 +89,7 @@ A profile's facts were probed under the engine's default settings, at a pinned v
 - Polars: an engine affinity that forces an engine other than streaming (`pl.Config.set_engine_affinity("in-memory")`) refuses the run, since sverify runs Polars's streaming engine.
 - Spark: a session of yours refuses the run where its settings differ from `sverify_spark.dialect.SPARK_CONF` and the plan relies on them. Those settings include ANSI mode, `TIMESTAMP_NTZ` and the UTC session time zone. The setting `spark.sql.optimizer.excludedRules` is the exception: a session of yours without sverify's rule only warns until 0.13 ([\#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)). The session sverify starts sets `SPARK_CONF` and reads it back before it runs anything.
 - The settings read are recorded on the route ([Route.settings](../reference/types.Route.md#sverify.types.Route.settings), the report JSON's [settings](../reference/types.Route.md#sverify.types.Route.settings)), so a run's record says what it ran under.
-- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
+- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
 For SQL of your own, use `lines.get_backend()`, the connection's Ibis DuckDB backend (the backend of a table of the connection). For example: `lines.get_backend().raw_sql("SELECT current_setting('threads')")`.
 
@@ -110,7 +110,7 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 
 # Sharding and optimizing plans
 
-`sverify.engines.run_sharded(plan, shards, broadcast=...)` runs a plan on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:
+`sverify.engines.run_sharded(plan, shards, broadcast=...)` runs a plan, such as `report.internal_plan`, on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.
 - `COUNT`, integer `SUM`, `MIN` and `MAX` combine in two phases.
@@ -132,7 +132,7 @@ Installing sverify registers a pytest plugin, so your suite can test its transfo
 - The fixture `sv_source(rows, schema, name=...)` is an in-memory source.
 - The fixture `sv_engine` runs a test once per installed engine that runs in your process, as [assert_engines_agree](../reference/testing.assert_engines_agree.md#sverify.testing.assert_engines_agree) does (`--sv-engines=duckdb,polars` picks them).
 
-[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_tour.py) tests the tour's transforms the same way.
+[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_tour.py) tests the tour's transforms the same way.
 
 A test of a transform, in one file:
 

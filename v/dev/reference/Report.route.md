@@ -46,6 +46,9 @@ The [Route](types.Route.md#sverify.types.Route): its [taken](types.Route.md#sver
 ## Raises
 
 
+`EngineMissingError`  
+The checker in use has no profile of the engine, though its package names one: a run raises too.
+
 `EngineVersionError`  
 The engine's version is outside its profile's range (D70).
 

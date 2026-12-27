@@ -22,7 +22,8 @@ io.Stored(
     package=None,
     conditions=None,
     contract=None,
-    keeps_retired=False
+    keeps_retired=False,
+    _commit_id=None
 )
 ```
 
@@ -77,6 +78,9 @@ The record itself: what it promises of every row (`not_null`, [checks](io.Contra
 
 `keeps_retired: bool = ``False`  
 Whether the sink keeps the final buckets a view drops ([Sink.keeps_retired](io.Sink.md#sverify.io.Sink.keeps_retired)), so that it may hold the only copy.
+
+`_commit_id: str | None = None`  
+The id of the commit that wrote the rows (`Sink._drawn`), or None where it has none.
 
 
 ## Attributes

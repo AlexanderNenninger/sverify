@@ -3512,6 +3512,45 @@ Found by the nightly fuzz (run 46210789830, signature bacf36e5c265, seed 4802; \
 - Checked 2026-11-30 against polars 2.2.0: Polars 2.2.0: the same as on 2.1.0; the plan still rewrites `x == NULL` to `repeat(NULL, count(x))`.
 
 
+## PL-25: `sublist_get_indexes` (`crates/polars-compute/src/gather/sublist/list.rs`) keeps the number of elements …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Polars 2.2.0 bug
+
+
+`sublist_get_indexes` (`crates/polars-compute/src/gather/sublist/list.rs`) keeps the number of elements before a row in an `IdxSize`, which is a `u32` in the default runtime, and adds each list's length to it without a check. Once the lists of one chunk hold more than 2^32 elements in all, the count wraps, and a later row gets an element of an earlier row.
+
+`list.first` and `list.last` take the same path. There is no error. The in-memory and the streaming engine give the same wrong value. The same data in two chunks is right.
+
+Reproduction:
+
+- ``` python
+  import polars as pl, pyarrow as pa  # about 3 GB
+  w, rows = 65_536, 32_770
+  def chunk(hot):
+      bits = bytearray(rows * w // 8)
+      if hot: bits[-w // 8] = 1  # the last row's first element is true
+      v = pa.Array.from_buffers(pa.bool_(), rows * w, [None, pa.py_buffer(bits)])
+      return pa.table({'l': pa.LargeListArray.from_arrays(pa.array(range(0, rows * w + 1, w), pa.int64()), v)})
+  df = pl.from_arrow(pa.concat_tables([chunk(False), chunk(True)]), rechunk=False)
+  first = pl.col('l').list.get(0)
+  df.select(first).to_series()[-1]             # True
+  df.rechunk().select(first).to_series()[-1]   # False
+  ```
+
+How sverify handles it:
+
+- The Polars writer reads an element of a list, and the first part of a split, as `list.slice(k, 1).list.get(0)`, which is right on such a chunk ([list_element](../reference/sql.Dialect.md#sverify.sql.Dialect.list_element), `engines/polars/src/sverify_polars/lowering.py`).
+
+Status: Reproduced on Polars 2.2.0, the latest release on 2026-12-27; main's source has the same 32-bit count. No upstream issue found.
+
+See: facts [polars-list-index](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-list-index); issues [\#6251](https://github.com/AlexanderNenninger/sverify/issues/6251); files [`engines/polars/src/sverify_polars/lowering.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/lowering.py), [`engines/polars/tests/test_polars_renderings.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/tests/test_polars_renderings.py).
+
+Found by reading Polars's source for the bound on a list's length (#5484).
+
+- Checked 2026-12-27 against polars 2.2.0: In memory and streaming on Linux x86_64: 65,540 lists of 65,536 booleans in one chunk, wrong in the 4 rows past element 2^32; the same from `scan_parquet` of a file with one row group.
+
+
 # PyIceberg
 
 

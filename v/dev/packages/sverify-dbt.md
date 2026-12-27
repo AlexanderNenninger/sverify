@@ -225,7 +225,7 @@ Runtime errors sverify could not rule out.
 assumed
 ```
 
-The `SUM`s assumed to fit their type and the double operations assumed to stay finite. DuckDB checks neither: its integer `SUM` returns a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM` within 64 bits.
+The `SUM`s assumed to fit their type and the double operations assumed to stay finite. dbt checks neither, and the engine may give a value there: DuckDB's integer `SUM` returns a `HUGEINT` (`duckdb-R6`). So the model's proved tests run (`TestResult.must_run`), with a note that names the assumption.
 
 
 ## `ModelResult.deterministic`
@@ -325,6 +325,15 @@ hooks
 ```
 
 The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config.
+
+
+## `Project.run_hooks`
+
+``` python
+run_hooks
+```
+
+The `on-run-start` and `on-run-end` hooks, one operation each.
 
 
 ## `Project.materializations`
@@ -450,7 +459,7 @@ Inputs meeting every test upstream on which the model breaks it.
 must_run
 ```
 
-Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
+Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test of a model whose proof assumes something that dbt does not check (`ModelResult.assumed`), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
 
 
 ## `TestResult.would_hold`

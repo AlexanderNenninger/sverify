@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -529,7 +529,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a></td>
-<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option</td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option. It speaks of the plan under the listed <code>assumptions</code>, and claims nothing about a consumer</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>, <code>lenses_components</code></td>
@@ -570,7 +570,7 @@ main section.level2 {
 </section>
 <section id="odcs-contracts" class="level1">
 <h1>ODCS contracts</h1>
-<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs nothing.</p>
+<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs nothing. The conditions <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">odcs.read</a> gives are SQL, so verifying with them needs an engine’s extra, such as <code>sverify[duckdb]</code>.</p>
 <p>Sverify reads the standard’s own published examples, the 42 contracts of ODCS v3.2.0’s <code>docs/examples</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-examples-v3.2.0/SOURCE">vendored</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/odcs_examples.json">ledger</a>, <code>python -m sverify_dev.odcs_examples</code>). It reads 151 conditions from them. It leaves 22 rules unread, each with its reason and either the issue that would read it or why it does not by design. Of the 104 schema objects with conditions:</p>
 <ul>
 <li>95 export and read back to the same conditions;</li>

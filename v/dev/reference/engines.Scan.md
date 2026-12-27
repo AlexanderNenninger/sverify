@@ -17,7 +17,8 @@ engines.Scan(
     equality=(),
     physical=None,
     partitions=None,
-    storage=None
+    storage=None,
+    _lost=False
 )
 ```
 

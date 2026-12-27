@@ -15,12 +15,86 @@ main section.level2 {
 }
 </style>
 
-Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+
+
+# From 0.12.1 to 0.12.2
+
+0.12.2 fixes wrong results of 0.12.1 and changes no API.
+
+
+## A table that Polars wrote from widened arithmetic
+
+A table that Polars wrote may hold wrong rows if its query widens integer columns before it adds, subtracts, multiplies or negates them, as in `max(a::BIGINT + b::BIGINT)` over `INTEGER` columns or `(t.a + t.a).max()` in Ibis, and has an aggregate or a window function anywhere, `DISTINCT` and `UNION` included ([\#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). It concerns results past the columns' own type, past 2,147,483,647 for `INTEGER`, and versions 0.10.0 to 0.12.1 at least. The first refresh with 0.12.2 computes such a node again, or stops where that could lose rows: "Some stored tables are computed again" says which queries count and when it stops. DuckDB and Spark wrote no wrong rows, since the run stopped there.
+
+
+## Some stored tables are computed again
+
+This release corrects the result of some queries that 0.12.1 or an earlier release may have stored wrongly. The first refresh with it computes such a node again, and [started](../reference/types.StageRefresh.md#sverify.types.StageRefresh.started) in the refresh's report says `sverify changed what this plan computes`, with the issue. Every other node resumes as before. These queries are touched, on every engine, also where the engine computed them right:
+
+- A query that casts a column or an expression to `float64` and reads a table with a `float32` column, also one that the query doesn't use ([\#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query that has an aggregate or a window function and adds, subtracts, multiplies or negates integers, if a type narrower than `BIGINT` occurs in it: a column of a table it reads, used or not, or a cast, as in `max(j::INTEGER::BIGINT + j)`. Arithmetic on the result of a subquery, a join or another calculation then counts whatever its type ([\#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`, `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
+- A query with a `CASE`, `if`, `nullif`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least) of a `NULL` and another value, if sverify can't tell from the plan that both have one type ([\#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries: `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and `x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window, `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the refresh.
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a product or of a constant ([\#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a cast to more decimal places than either factor has, and neither does a query with one aggregate over another. SQL nodes are touched too, though their rows were right. A node that reads such a table resumes, and gets the corrected rows once the table has them.
+- A query with a `SUM` and a `DOUBLE` constant that may be what a column holds, as in `SELECT sum(z) FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)` ([\#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). A constant that is only an operand doesn't count, as in `sum(x * 0.5)`, nor does one beside a `DOUBLE` column, as in `sum(coalesce(x, 0.0))`. On DuckDB and Spark such a node stored the sum as an integer, 10 for 10.5; its column is `DOUBLE` after the refresh, also where the integer was right.
+
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column: `sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`, as 0.3900 does for 0.3885. One such value can be right; a column where most groups that a refresh changed end so isn't. To be sure, run the query on the source and compare.
+
+A query that casts a computed `float32` to `float64` is computed again too, and [started](../reference/types.StageRefresh.md#sverify.types.StageRefresh.started) says `the plan changed`: the cast stands on a `float32` that a function gives, such as [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), `any_value`, `first`, `last`, `arg_max`, `arg_min` (`max_by`, `min_by`) or `quantile_disc`, on an element of a `float32` list (`l[1]`, `unnest(l)`), or on a subquery's column that holds one of these. Examples are `greatest(f, g)::DOUBLE * least(f, g)::DOUBLE` and `l[1]::DOUBLE * l[2]::DOUBLE` ([\#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). A right table among them is computed again as well. A table that Polars or Spark wrote was right. One that DuckDB wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two values that are `float32` before the cast: the engine computed it in single precision, about 7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a `float64` column were right. On DuckDB, `x::DOUBLE * x::DOUBLE` could also be wrong where the `float32` column `x` came from the first of two joined subqueries, the second had an integer cast to `BIGINT` at the same position, and both had an otherwise equal computed column. Such a table is computed again at the first refresh, and [started](../reference/types.StageRefresh.md#sverify.types.StageRefresh.started) says `the plan changed`.
+
+A condition that sets rows aside (`on_violation="quarantine"`) is touched in the same cases, and its node is computed again too.
+
+Some touched nodes can't be computed again without a risk to rows that only the table holds, and the refresh stops with a `SinkKept` error before it writes:
+
+- a node whose time buckets are final ([arrives_within](../reference/arrives_within.md#sverify.arrives_within)), if its source has deleted rows of those buckets and the node was refreshed since, if the source version it last read is gone, for example after a vacuum, or if 0.11 or earlier first wrote the table;
+- a node over a source that may forget rows, such as [from_query](../reference/io.from_query.md#sverify.io.from_query), if a stored row isn't in the new result. A corrected row looks the same as a lost one, so this stops also where the source still has every row.
+
+Any other node with final buckets is computed again once and keeps them.
+
+A node in this list stops at every refresh, also where its table is right, and nothing is written. 0.12.2 has no way to refresh the same table again. You can:
+
+- Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
+- Write the node to a new sink. The new table holds only what the source still has. If the source has lost rows, the old table is the only record of them: keep it, and read those rows from there. They are right if the old table can't be wrong by the lists above. If it could be wrong, compare the two tables where both have a row.
+
+A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538). It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if Polars wrote it, for those with a `NULL` (#5504) or a sum of a constant's column (#6056) if DuckDB or Spark did, for a computed `float32` (#5572) if DuckDB did, and for a product of decimals (#5678) on every engine, once a later refresh has changed the table. Its record looks like that of a table that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or stops in the two cases above and needs a new sink.
+
+
+## An Ibis query that computes on a `float32` constant's column, or on a [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), `clip` or `first` of `float32`, is refused
+
+An Ibis query with `+`, `-`, `*`, `**`, `round`, `median` or [quantile](../reference/sql.Dialect.md#sverify.sql.Dialect.quantile) over a `float32` constant's column, or over a [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), `clip` or `first` of `float32` columns, constant or not, is refused, also where 0.12.1 computed it right ([\#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)). A refresh of its node stops before it writes, and the table stays as it was. Cast the column to `float64` before the arithmetic. A table that 0.12.1 wrote with Polars, or on any engine with [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), `clip` or `first`, can hold wrong values in the columns computed this way: compute it again after the change, since sverify doesn't detect such tables.
+
+
+## A query with a `CASE` of nothing but `NULL`s can stop
+
+A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2: an `if` whose two branches are always `NULL`, one of them a `CASE` on a constant condition, in a query with a subquery, such as `if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`. The error says "Cannot mix values of type VARCHAR and BIGINT in CASE expression". Write `NULL` in place of the `CASE`. We tried this one form with DuckDB.
+
+
+## A stored table with a cast to `DECIMAL(10)[]`
+
+A cast of a list to decimals without a scale, such as `CAST(y AS DECIMAL(10)[])`, gave the elements three decimal places instead of none ([\#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)). A table stored from such a query can hold `1.500` where DuckDB gives `2`, or rows that a filter on these values chose. You are affected if a node's query has a cast to `DECIMAL(p)[]` or `NUMERIC(p)[]`, with one number, and one of these is true:
+
+- the cast is of a `DECIMAL(p,3)[]` with the same `p`;
+- the node has `on_unproved="warn"` and ran on Polars, whatever numbers the list holds. A list of whole numbers was stored with the right values, but as `DECIMAL(p,3)[]`.
+
+If the table stores the list itself, you see the fault in its type: `DECIMAL(p,3)[]`, where the cast asks for `DECIMAL(p)[]`.
+
+What the next refresh does depends on the node:
+
+- With `on_unproved="warn"` on Polars, it computes the table again, with the right values. Over a source that may forget rows, such as [from_query](../reference/io.from_query.md#sverify.io.from_query), it stops with `SinkKept` if a stored row isn't in the new result.
+- Any other node stops with an error before it writes. The table keeps its wrong rows until you rewrite the query and refresh it.
+
+Cast single elements, which rounds as DuckDB does:
+
+``` sql
+SELECT id, CAST(y[1] AS DECIMAL(10)) AS first FROM t
+```
+
+If you want the decimal places, state them, `CAST(y AS DECIMAL(10,3)[])`: the stored rows are then right as they are. After a rewrite that changes rows, a node over a source that may forget rows, such as [from_query](../reference/io.from_query.md#sverify.io.from_query), stops with `SinkKept`. Write it to a new sink, and keep the old table until you have compared the two. This fix leaves every other stored table as it is.
 
 
 # From 0.12.0 to 0.12.1
 
-0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a query that the SQL lift used to read wrongly, and a few plans read differently. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md) lists the cases.
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a query that the SQL lift used to read wrongly, and a few plans read differently. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/CHANGELOG.md) lists the cases.
 
 
 ## Stored tables that 0.12.1 doesn't correct
@@ -78,7 +152,7 @@ Run the queries of your pipelines again with 0.12.1. A query is refused, or read
 - `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in `ROLLUP (b, t.b)`, also an expression, as in `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under one name. Some of these gave the right rows under 0.12.0 and are refused too.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and, for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
 - On Spark, `rank(sum(a)) OVER (…)`: write `rank()`, since Spark's `rank` ignores the argument.
-- A cast to an `ENUM` written in the query: rank the text instead, as the known issue of [0.12.0](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md#0120-2026-12-23) says.
+- A cast to an `ENUM` written in the query: rank the text instead, as the known issue of [0.12.0](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/CHANGELOG.md#0120-2026-12-23) says.
 - A name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no column of the star: correct the name. `report.output` lists the columns a plan gives.
 
 A grouping set with a column in parentheses, or with quotes in one place only, now gives the column's value where 0.12.0 gave NULL, as in `GROUPING SETS ((a, b), ("a"))` and `GROUPING SETS (((a), b), (a))`. Nothing is refused there, so a table that 0.12.0 stored from such a query holds the NULLs: run the plan again and compare.
@@ -387,7 +461,7 @@ In SQL and in Ibis, [verify](../reference/verify.md#sverify.verify) refuses a ca
 
 ## Narrow integer arithmetic overflows at its declared width
 
-`any_value(a) + 1` with an INTEGER `a` overflows past 2147483647, as DuckDB raises there. 0.11 computed it at 64 bits, and proved it. The same holds for TINYINT and SMALLINT, and for a list element, an unnested element, a column of [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), and a `CASE` that reads no column. Such a query is no longer proved unless a bound in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) rules the overflow out. State the bound, or cast the operand to BIGINT: `CAST(any_value(a) AS BIGINT) + 1` ([\#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)). A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so [verify](../reference/verify.md#sverify.verify) can prove arithmetic on it that overflows. The same holds for a `CASE` with a branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for `coalesce(NULL, 2147483647)`; and for [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least) of a literal and NULL, or of a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the expression, [verify](../reference/verify.md#sverify.verify) refuses the query after the cast. To keep the INTEGER and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help ([\#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+ in the expression, [verify](../reference/verify.md#sverify.verify) refuses the query after the cast. To keep the INTEGER and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help ([\#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 
 ## Three exit codes change
@@ -628,11 +702,11 @@ These changes correct a proof or a value that 0.11 gave wrongly. The tables name
 
 | Changelog entry (0.12.0) | What you may have got | Decision |
 |----|----|----|
-| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
-| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d61-timestamp-precisions) |
-| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d37-no-operation-creates-a-nan) |
-| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
-| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
+| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
+| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d61-timestamp-precisions) |
+| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d37-no-operation-creates-a-nan) |
+| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
+| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
 
 The tables below list the other fixes, by area.
 
@@ -871,7 +945,7 @@ becomes
 
 # From 0.9 to 0.10
 
-0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_breaking_0_10.py) runs each one.
+0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_breaking_0_10.py) runs each one.
 
 
 ## `ProfilePendingWarning` is gone
@@ -964,11 +1038,11 @@ Each soundness fix of 0.10.0 that refuses or changes a proof, with the engine fa
 
 | Changelog entry (0.10.0) | Evidence |
 |----|----|
-| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-round-digits-3.json) |
-| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
+| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in \#2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:
@@ -981,9 +1055,9 @@ These rest on sverify's own reading of a plan, so no engine fact applies:
 
 # From 0.8 to 0.9
 
-Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
+Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
 
-0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_breaking_0_9.py) runs each old spelling.
+0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_breaking_0_9.py) runs each old spelling.
 
 
 ## Install
@@ -1306,7 +1380,7 @@ sverify-dbt check . --format json
 
 ## Soundness fixes and their evidence
 
-Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/docs/upstream/bugs).
+Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.2/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.2/docs/upstream/bugs).
 
 | Changelog entry (0.9.0) | Evidence |
 |----|----|

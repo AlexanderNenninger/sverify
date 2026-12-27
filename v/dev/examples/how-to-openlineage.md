@@ -99,7 +99,7 @@ Datasets are named by OpenLineage's conventions:
 - [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires): the postconditions of its `sverify_contract` facet that sverify proves again, for a downstream transform's [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires). The facet counts as proved only where it carries its exported plan and the checker proves that plan's postconditions (`sv.Report.from_substrait`). The facet writes each claim as a SQL condition over the dataset's [schema](../reference/Node.schema.md#sverify.Node.schema), and a claim becomes a precondition only where the checker proves it of that plan. A contract so chains across pipelines, repositories and teams, and each link is proved where it is used.
 - [assertions](../reference/openlineage.Upstream.md#sverify.openlineage.Upstream.assertions): everything else, as checked evidence. These are other tools' `dataQualityAssertions` (a dbt test, a Great Expectations suite) and the claims of a facet sverify could not prove again ([why](../reference/types.Route.md#sverify.types.Route.why) says why).
 
-Sverify reads a warehouse dataset's types as that warehouse names them, and knows the warehouse by the dataset's namespace. `INTEGER` is 64 bits in BigQuery (`bigquery`) and 32 in Postgres (`postgres://…`). In Snowflake (`snowflake://…`) it is a decimal of 38 digits, like every Snowflake integer, and `NUMBER(p, 0)` is a decimal of `p` digits (#3165).
+Sverify reads a warehouse dataset's types as that warehouse names them, and knows the warehouse by the dataset's namespace. `INTEGER` is 64 bits in BigQuery (`bigquery`) and 32 in Postgres (`postgres://…`). In Snowflake (`snowflake://…`) it is a decimal of 38 digits, like every Snowflake integer, and `NUMBER(p, 0)` is a decimal of `p` digits (#3165). A Snowflake `NUMBER` without precision and scale is `unknown`, since the column may have any scale.
 
 ``` python
 # Another pipeline, in another repository, reads what `shop` wrote.
@@ -119,6 +119,8 @@ print(upstream.verified, doubled_paid.verify(tables={"paid": upstream.schema}).v
 Sverify verifies the SQL another job ran, read from that job's OpenLineage events. A scheduler that emits these events already says which SQL ran and what it read. [Events.queries()](../reference/openlineage.Events.md#sverify.openlineage.Events.queries) returns each query a job ran over its input datasets. A query is the [sql](../reference/types.Needed.md#sverify.types.Needed.sql) job facet (the query and its [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect)) with the inputs' [schema](../reference/Node.schema.md#sverify.Node.schema) facets.
 
 [sverify.verify](../reference/verify.md#sverify.verify) takes a [Query](../reference/openlineage.Query.md#sverify.openlineage.Query) as it takes a SQL string. The schema facets are the tables, and [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), `ensures` and `counterexamples` work as they do for a SQL string.
+
+A Snowflake event may name a column's type without its precision and scale (`NUMBER`), as dbt's catalog does. Sverify refuses a query that uses such a column. Pass the query's text to `sv.sql(…, dialect="snowflake")` with the full types instead.
 
 ``` python
 import sverify as sv

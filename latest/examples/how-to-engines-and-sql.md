@@ -57,7 +57,7 @@ con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount":
            [(2, "bob", 5), (3, "cy", 50)])
 con.create("customers", ibis.schema({"name": "string", "city": "string"}),
            [("ada", "Paris"), ("cy", "Rome")])
-run(con, c.internal_plan, "polars")
+run(con, c.internal_plan, "polars")            # a node's plan; a report runs by report.run(con)
 ```
 
 [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it.
@@ -66,7 +66,7 @@ run(con, c.internal_plan, "polars")
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
 
-`run(con, plan, "spark")` runs the Spark SQL on a local session, and `run(con, plan, session)` runs it on one you pass (the `spark` extra). The generated SQL assumes the following about the warehouse:
+`run(con, node.internal_plan, "spark")` runs the Spark SQL on a local session, and `run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The generated SQL assumes the following about the warehouse:
 
 - Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no collation, and tables and columns have quoted lower-case names. Snowflake has no interval type, so interval-valued expressions are refused there.
 - Spark and Databricks: the session uses the settings of `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ timestamps, case-sensitive names), and strings use the default `UTF8_BINARY` collation.
@@ -147,7 +147,7 @@ means.lenses.equal(duckdb_result, polars_result)  # True
 
 Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
-Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#the-default-observation)):
+Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/core-semantics.md#the-default-observation)):
 
 - rows and list elements are multisets;
 - one zero and one NaN are read;
@@ -233,4 +233,4 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 
 Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's portable semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 
-`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/README.md).
+`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/README.md).

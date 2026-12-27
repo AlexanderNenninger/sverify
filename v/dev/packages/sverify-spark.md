@@ -32,15 +32,6 @@ PLUGIN
 Spark's plugin, registered under the entry-point group `sverify.engines`.
 
 
-## `SETTINGS`
-
-``` python
-SETTINGS: tuple[Setting, ...]
-```
-
-The settings Spark's profile assumes.
-
-
 # `sverify_spark.dialect`
 
 Apache Spark SQL (and Databricks SQL) with the Lean model's semantics.

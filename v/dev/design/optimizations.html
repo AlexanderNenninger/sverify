@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -977,7 +977,7 @@ main section.level2 {
 <li><code>guard_free</code>: the rewrite stays guard-free where the plan is;</li>
 <li><code>near</code>: no double or open measure occurs where the observation compares doubles within a bound; each engine also asks its own table, and runs the plan as written where that table leaves the portable profile (the run’s <code>"near"</code>);</li>
 <li><code>closed</code>: the rewrite decomposes no measure the plan keeps whole;</li>
-<li><a href="../reference/io.Storage.html#sverify.io.Storage.reads" class="gdls-link gdls-code">reads</a> and <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.functions" class="gdls-link gdls-code">functions</a>: the rewrite reads no option and calls no function that the plan does not;</li>
+<li><a href="../reference/io.Storage.html#sverify.io.Storage.reads" class="gdls-link gdls-code">reads</a> and <code>functions</code>: the rewrite reads no option and calls no function that the plan does not;</li>
 <li><code>written</code>: the rewrite reads back as itself from the JSON an engine runs (#4260).</li>
 </ul>
 <p><code>Same</code> equates the portable profile’s results and says nothing of where a plan raises. So a rule that drops a part of the plan that may raise keeps the plan as written (#2006). An unused join input with an <a href="../reference/types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a> overflow is such a part. The report names the check that kept the plan as written (<code>rewrites.gate</code>), and <code>check_run_plan_sound</code> proves the rest. On an engine’s model the statement is <code>verified_holds_run_plan_duckdb</code>, <code>_polars</code> or <code>_spark</code>.</p>

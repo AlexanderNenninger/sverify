@@ -64,12 +64,14 @@ Whether merges leave their result where the engine holds it.
 | [prune()](#prune) | [rows](io.Fact.md#sverify.io.Fact.rows) as the store holds a table that keeps only the columns [keep](engines.Store.md#sverify.engines.Store.keep) |
 | [read()](#read) | The rows of `scan` ([sverify._scan.Scan](engines.Scan.md#sverify.engines.Scan), a table format's version |
 | [reads()](#reads) | Whether [engine](io.Stored.md#sverify.io.Stored.engine) (a name, or a session the plugin recognises) reads |
+| [refuse_plan()](#refuse_plan) | Raises [sverify.errors.UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a plan that this engine |
 | [retire()](#retire) | Drop the rows of `view.state` whose bucket [column](types.Issue.md#sverify.types.Issue.column) starts at or |
 | [row_count()](#row_count) | How many rows [table](Node.table.md#sverify.Node.table) has: an Arrow table's here, an engine |
 | [sink_writer()](#sink_writer) | The engine's writer of a Delta or Iceberg sink's Parquet files from |
 | [split_matching()](#split_matching) | The rows of [table](Node.table.md#sverify.Node.table) equal to some row of [rows](io.Fact.md#sverify.io.Fact.rows), and the others. |
 | [weighted()](#weighted) | [rows](io.Fact.md#sverify.io.Fact.rows) (a batch the engine read) with the weight `weight` on |
 | [weights_in()](#weights_in) | The weight in `z` (or handle) of each row of [rows](io.Fact.md#sverify.io.Fact.rows), 0 where `z` |
+| [where_refusal()](#where_refusal) | Why a source's [where](sql.Dialect.md#sverify.sql.Dialect.where) is not a fact about the row alone, as the |
 | [widen()](#widen) | [rows](io.Fact.md#sverify.io.Fact.rows) (an expanded state of pruned rows, [prune](engines.Store.md#sverify.engines.Store.prune)) with every column |
 | [with_keys()](#with_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal a row of `keys` (the same |
 | [without_keys()](#without_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal no row of `keys`: the rows |
@@ -525,6 +527,29 @@ reads(scan, engine)
 ------------------------------------------------------------------------
 
 
+#### refuse_plan()
+
+
+Raises [sverify.errors.UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a plan that this engine
+
+
+Usage
+
+``` python
+refuse_plan(plan)
+```
+
+
+can run and can't maintain: the engine may compute a row with other bits in a refresh of a few rows than in a run over all of them, and the refresh then can't take the stored row back. The message names the engine fact and the ways on.
+
+[plan](io.Stored.md#sverify.io.Stored.plan) (Substrait JSON, parsed) is the one the view is maintained from, as sverify holds it, or the check of a precondition that sets rows aside. Sverify asks wherever a view's state is about to be kept on the engine, before the view writes anything: when the view is made if the engine is known then, else at its first refresh, also for a view that an earlier release stored.
+
+The answer depends on the plan alone, never on the installed engine's version, a session or data. A plan the engine can't run at all is [Runner.refuse_plan](engines.Runner.md#sverify.engines.Runner.refuse_plan)'s or [EnginePlugin.refuses](engines.EnginePlugin.md#sverify.engines.EnginePlugin.refuses)'s to refuse. Default: no plan is refused.
+
+
+------------------------------------------------------------------------
+
+
 #### retire()
 
 
@@ -631,6 +656,25 @@ weights_in(z, rows)
 
 
 lacks it.
+
+
+------------------------------------------------------------------------
+
+
+#### where_refusal()
+
+
+Why a source's [where](sql.Dialect.md#sverify.sql.Dialect.where) is not a fact about the row alone, as the
+
+
+Usage
+
+``` python
+where_refusal(where)
+```
+
+
+rest of a sentence ("reads now, the clock or the connection"), or None where [where](sql.Dialect.md#sverify.sql.Dialect.where) is. A source tests each row once, as it arrives, so a condition that reads the clock, a random value, a window, an aggregate or another query would lose rows under a proved node (#5740). The text is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store of the engine that reads that SQL, DuckDB's. None only where the text is one expression, every part of which depends on the row alone; the answer depends on the text and the engine's built-in catalogue, never on a table, a session's own macros or data, and a [where](sql.Dialect.md#sverify.sql.Dialect.where) it accepts is one [filter_rows](engines.Store.md#sverify.engines.Store.filter_rows) answers. Default: a reason, since a store that doesn't read the text knows nothing about it.
 
 
 ------------------------------------------------------------------------

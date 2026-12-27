@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -294,7 +294,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#sverify_duckdb" id="toc-sverify_duckdb" class="nav-link active" data-scroll-target="#sverify_duckdb"><code>sverify_duckdb</code></a>
   <ul class="collapse">
   <li><a href="#PLUGIN" id="toc-PLUGIN" class="nav-link" data-scroll-target="#PLUGIN"><code>PLUGIN</code></a></li>
-  <li><a href="#SETTINGS" id="toc-SETTINGS" class="nav-link" data-scroll-target="#SETTINGS"><code>SETTINGS</code></a></li>
   <li><a href="#WeightedSQL" id="toc-WeightedSQL" class="nav-link" data-scroll-target="#WeightedSQL"><code>WeightedSQL</code></a></li>
   </ul></li>
   <li><a href="#sverify_duckdb.dialect" id="toc-sverify_duckdb.dialect" class="nav-link" data-scroll-target="#sverify_duckdb.dialect"><code>sverify_duckdb.dialect</code></a>
@@ -354,14 +353,9 @@ main section.level2 {
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>PLUGIN</span></code></pre></div>
 <p>DuckDB’s plugin, registered under the entry-point group <code>sverify.engines</code>.</p>
 </section>
-<section id="SETTINGS" class="level2">
-<h2 class="anchored" data-anchor-id="SETTINGS"><code>SETTINGS</code></h2>
-<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>SETTINGS: <span class="bu">tuple</span>[Setting, ...]</span></code></pre></div>
-<p>The settings DuckDB’s profile assumes.</p>
-</section>
 <section id="WeightedSQL" class="level2">
 <h2 class="anchored" data-anchor-id="WeightedSQL"><code>WeightedSQL</code></h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> WeightedSQL</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> WeightedSQL</span></code></pre></div>
 <p>The nine operations of a <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">sverify.engines.Store</a> that group rows or match whole rows, over Arrow tables, in DuckDB’s SQL in this process, <a href="../reference/engines.Store.html#sverify.engines.Store.row_count" class="gdls-link gdls-code">row_count</a> for a table DuckDB holds or reads itself, and what a store of DuckDB says of its memory, a table’s digest and a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a>. DuckDB’s store takes them, and Polars’s and Spark’s until they implement them natively (C-3). A store of another engine takes them too, and then needs <code>sverify-duckdb[run]</code>: name it before the base class, <code>class MyStore(WeightedSQL, Store[MyHandle])</code>.</p>
 </section>
 </section>
@@ -374,7 +368,7 @@ main section.level2 {
 <p>Times: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>’s parts mean what they do in <code>Time.lean</code> (<code>millisecond</code> and <code>microsecond</code> within the minute, <code>week</code> ISO, <code>dow</code> from Sunday) on the proleptic calendar with a year 0. DuckDB’s timestamps reach beyond the portable profile’s (0001-01-01 to 9999-12-31, D32), so the writer raises outside them before <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, truncation or date arithmetic. Adding months clamps to the end of the month, as <code>Time.addMonths</code> does. The timestamp 2⁶³ - 1 µs is DuckDB’s <code>infinity</code> (and its range starts in 290309 BC), which <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> leaves as it is.</p>
 <section id="DUCKDB" class="level2">
 <h2 class="anchored" data-anchor-id="DUCKDB"><code>DUCKDB</code></h2>
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DUCKDB: Dialect</span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DUCKDB: Dialect</span></code></pre></div>
 <p>The DuckDB dialect <a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write.</p>
 
 

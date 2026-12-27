@@ -73,7 +73,7 @@ The engine's own function for each context column, at its native type,
 `context_native: Mapping[str, tuple[str, str]] = {}`
 
 
-as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact [Profile.context_fact](engines.Profile.md#sverify.engines.Profile.context_fact) names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. [Profile.context_fact](engines.Profile.md#sverify.engines.Profile.context_fact) alone gates the run, which binds a literal.
+as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact `_checker.EngineEntry.context_fact` names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. That fact alone gates the run, which binds a literal.
 
 
 ------------------------------------------------------------------------
@@ -223,6 +223,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
+| [bool_extreme()](#bool_extreme) | `AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of |
 | [canon_key()](#canon_key) | The key [expr](types.Issue.md#sverify.types.Issue.expr), a value of [kind](types.Issue.md#sverify.types.Issue.kind), in the form in which values the reference |
 | [cardinality()](#cardinality) | `UnFn.cardinality`: the number of elements, NULL ones included. |
 | [case_differs()](#case_differs) | Does `s` hold a scalar of `which`'s raise set (D51)? The one predicate of the |
@@ -500,6 +501,25 @@ black_box_agg(row, v)
 
 
 `row.empty` without values.
+
+
+------------------------------------------------------------------------
+
+
+#### bool_extreme()
+
+
+`AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of
+
+
+Usage
+
+``` python
+bool_extreme(fn, v, over)
+```
+
+
+1 and 0, FALSE below TRUE.
 
 
 ------------------------------------------------------------------------

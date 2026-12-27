@@ -1,7 +1,7 @@
 ## engines.Setting
 
 
-An engine setting a profile assumes ([Profile.settings](engines.Profile.md#sverify.engines.Profile.settings)). Before a
+An engine setting a profile assumes, as the checker states it. Before a
 
 
 Usage

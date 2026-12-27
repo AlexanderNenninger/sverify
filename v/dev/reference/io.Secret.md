@@ -23,7 +23,7 @@ A reference is `scheme:path`, with `#field` to pick one field of a secret that h
 | `azure-kv:my-vault/lake` | Azure Key Vault (`sverify[secrets-azure]`) |
 | `keychain:service/account` | the OS keychain (`sverify[secrets-keychain]`) |
 
-A bare name such as `"lake"` is looked up in the configuration ([Resolver](io.Resolver.md#sverify.io.Resolver)): its `names` table maps it to a reference, else the default backend reads it (by default the environment, `lake` as `LAKE`, `flight-token` as `FLIGHT_TOKEN`).
+A bare name such as `"lake"` is looked up in the configuration ([Resolver](io.Resolver.md#sverify.io.Resolver)): its `names` table maps it to a reference, else the default backend reads it (by default the environment, `lake` as `LAKE`, `api-token` as `API_TOKEN`).
 
 `repr` and `str` show the reference. The value is read when asked for, each time ([value](io.Secret.md#sverify.io.Secret.value), [fields](io.Secret.md#sverify.io.Secret.fields)), through the resolver [set_resolver](io.set_resolver.md#sverify.io.set_resolver) installed, by default the one the configuration describes.
 

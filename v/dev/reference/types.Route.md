@@ -121,7 +121,7 @@ The facts the theorems rest on, where they prove the engine's model (`Rel.polars
 The engine settings the route was checked under, by name, as read from the session the run uses (`check_settings`): the settings its profile's facts assume. Empty where the engine has none to read, and on Spark before sverify's own session starts, which is read back when it does (`sverify_spark.engine.check_pinned`).
 
 `kept_checks: tuple[str, …] = ()`  
-The run-time checks the run keeps although the reference proves the operation finite, each by its kind and operation ("overflow to infinity (multiply)"): the engine's own values may overflow where the reference's do not, so the run may stop on one with the verdict standing (#5230, ruling 521 T1).
+The checks the run may stop on at a limit of the engine, where the portable semantics has a value, each by its kind, its operation and what it needs of the data ("overflow to infinity (avg): every partial sum of a group stays within the largest double"). The verdict stands (#5230, \#6141, rulings 521 T1 and 578).
 
 
 ## Attributes

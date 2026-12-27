@@ -39,7 +39,7 @@ each hook left out is None, which means the engine does not have it.
 `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs a plan in Lean's written form over a [Connection](engines.Connection.md#sverify.engines.Connection)'s tables, with [session](engines.Runner.md#sverify.engines.Runner.session) the object [session](engines.Runner.md#sverify.engines.Runner.session) recognised (None: the engine's own); [sverify.engines.run](engines.run.md#sverify.engines.run) runs plans with it. Beside the three keywords it always takes, the core passes these, each only where it applies, so a runner declares the ones its engine meets (#4279):
 
 - [rows](io.Fact.md#sverify.io.Fact.rows), `"sequence"` or `"multiset"`: to a runner whose rows are Lean's order ([Dialect.rows](sql.Dialect.md#sverify.sql.Dialect.rows) is `"sequence"`, and every engine without a dialect), where the caller says whether the result needs the ordinal ([Report.run](Report.run.md#sverify.Report.run), an incremental view);
-- `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an engine whose checker names a `"marks_theorem"` (ruling 223);
+- `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an engine the checker names a `"marks_theorem"` for, a manifest's `theorems.marks` (ruling 223). A runner that doesn't declare it writes every check;
 - [issue_free](sql.Dialect.md#sverify.sql.Dialect.issue_free) and [credentials](Node.credentials.md#sverify.Node.credentials): where the fields of those names say.
 
 `local: bool = ``False`  

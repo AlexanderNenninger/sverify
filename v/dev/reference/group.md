@@ -11,7 +11,7 @@ group(*nodes)
 ```
 
 
-`sv.group(a, b).refresh()`. A stored node they share is refreshed and written once; `.status()` reports on each.
+`sv.group(a, b).refresh()`. A stored node they share is refreshed and written once; `.status()` reports on each. If another job brings such a node to other versions in the meantime, the refresh reads the sources again and tries once more, then raises [ConcurrentWriteError](errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError).
 
 
 ## Parameters

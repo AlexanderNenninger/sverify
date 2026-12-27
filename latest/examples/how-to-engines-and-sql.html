@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -222,15 +222,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../changelog.html"> 
-<span class="menu-text">Changelog</span></a>
-  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
     </span>
   </li>  
 </ul>
@@ -466,11 +462,11 @@ main section.level2 {
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>           [(<span class="dv">2</span>, <span class="st">"bob"</span>, <span class="dv">5</span>), (<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)])</span>
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>con.create(<span class="st">"customers"</span>, ibis.schema({<span class="st">"name"</span>: <span class="st">"string"</span>, <span class="st">"city"</span>: <span class="st">"string"</span>}),</span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>           [(<span class="st">"ada"</span>, <span class="st">"Paris"</span>), (<span class="st">"cy"</span>, <span class="st">"Rome"</span>)])</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>run(con, c.internal_plan, <span class="st">"polars"</span>)</span></code></pre></div>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>run(con, c.internal_plan, <span class="st">"polars"</span>)            <span class="co"># a node's plan; a report runs by report.run(con)</span></span></code></pre></div>
 <p><a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> and <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> refuse it.</p>
 <p><code>refresh(engine=...)</code> picks where a node’s plans run. <code>sv.connect(engine=...)</code> and <code>check_engine=</code> on a transform pick where checks on data run.</p>
 <p><code>semantics=</code> and <code>engine=</code> pair up. <code>semantics=</code> names the profile a plan is proved under, and <code>engine=</code> names the engine that runs it. A <a href="#routes-classes-and-profiles">route</a> carries the proof from the one to the other. The route is <code>native</code> for <code>semantics="duckdb"</code> on <code>engine="duckdb"</code>, and <code>translated</code> from the default <code>semantics="portable"</code>.</p>
-<p><code>run(con, plan, "spark")</code> runs the Spark SQL on a local session, and <code>run(con, plan, session)</code> runs it on one you pass (the <code>spark</code> extra). The generated SQL assumes the following about the warehouse:</p>
+<p><code>run(con, node.internal_plan, "spark")</code> runs the Spark SQL on a local session, and <code>run(con, node.internal_plan, session)</code> runs it on one you pass (the <code>spark</code> extra). The generated SQL assumes the following about the warehouse:</p>
 <ul>
 <li>Snowflake: time columns are <code>TIMESTAMP_NTZ</code>, strings have no collation, and tables and columns have quoted lower-case names. Snowflake has no interval type, so interval-valued expressions are refused there.</li>
 <li>Spark and Databricks: the session uses the settings of <code>sverify_spark.dialect.SPARK_CONF</code> (ANSI mode, a pinned time zone, NTZ timestamps, case-sensitive names), and strings use the default <code>UTF8_BINARY</code> collation.</li>
@@ -588,7 +584,7 @@ main section.level2 {
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>polars_result <span class="op">=</span> means.run(readings, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>means.lenses.equal(duckdb_result, polars_result)  <span class="co"># True</span></span></code></pre></div>
 <p>Polars sums doubles in its own order, so its mean is within the plan’s bound of the portable profile’s. Here the bound is about <code>2.2e-4</code>, from the bounds on <code>x</code> and the row cap (<code>--contract</code>’s <code>epsilon</code>, <code>SubstraitLean/Epsilon.lean</code>). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.</p>
-<p>Doubles follow one model. Without <code>sv.equivalent</code> in <code>ensures</code>, the default lenses apply (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#the-default-observation">the table</a>):</p>
+<p>Doubles follow one model. Without <code>sv.equivalent</code> in <code>ensures</code>, the default lenses apply (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/core-semantics.md#the-default-observation">the table</a>):</p>
 <ul>
 <li>rows and list elements are multisets;</li>
 <li>one zero and one NaN are read;</li>
@@ -654,7 +650,7 @@ main section.level2 {
 <span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"customer"</span>: <span class="st">"cy"</span>, <span class="st">"total"</span>: <span class="dv">50</span>},</span>
 <span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>]</span></code></pre></div>
 <p>Pass inputs by their SQL names in one mapping, for example <code>sv.sql(query, tables={"orders": orders, "customers": customers})</code>. The SQL is DuckDB’s. Sverify plans it itself, through SQLGlot, with sverify’s portable semantics (<code>semantics="portable"</code>, the default) or DuckDB’s (<code>semantics="duckdb"</code>). It reads a subset of SQL so far (<a href="../semantics/portable-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</p>
-<p><code>sverify check</code> reads a Python file, or a <code>.sql</code> file of one query with <code>--schema</code> for its tables (<a href="../examples/how-to-command-line.html#the-command-line">The command line</a>). A directory with a <code>dbt_project.yml</code> goes to <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/README.md">sverify-dbt</a>.</p>
+<p><code>sverify check</code> reads a Python file, or a <code>.sql</code> file of one query with <code>--schema</code> for its tables (<a href="../examples/how-to-command-line.html#the-command-line">The command line</a>). A directory with a <code>dbt_project.yml</code> goes to <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/README.md">sverify-dbt</a>.</p>
 
 
 </section>

@@ -27,10 +27,10 @@ The inputs are a few rows in memory. Every Python block runs as written, in orde
 ``` bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb,polars,delta]' # the steps below use DuckDB, Polars and Delta Lake
-pip install sverify                 # verifies only, runs no engine
+pip install sverify                 # verifies Ibis expressions, runs no engine
 ```
 
-The `duckdb` extra runs plans on DuckDB and maintains views incrementally. The plain install verifies contracts and writes DuckDB SQL. Snowflake SQL needs the `snowflake` extra ([Install](how-to-install.md)). The wheels bundle the Lean checker as a small native binary, so you need no Lean toolchain. Wheels exist for Linux (x86_64, aarch64) and macOS (arm64), for Python 3.12 and later. [Install](how-to-install.md) lists the other extras and the nightly builds.
+The `duckdb` extra runs plans on DuckDB and maintains views incrementally. The plain install verifies Ibis expressions. SQL, in a query or in a condition, needs an engine's extra ([Install](how-to-install.md)). The wheels bundle the Lean checker as a small native binary, so you need no Lean toolchain. Wheels exist for Linux (x86_64, aarch64) and macOS (arm64), for Python 3.12 and later. [Install](how-to-install.md) lists the other extras and the nightly builds.
 
 
 # What sverify does for you

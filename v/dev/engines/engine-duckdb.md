@@ -33,7 +33,7 @@ DuckDB runs plans where a call names `engine="duckdb"`, or names none and DuckDB
 ``` bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'   # runs plans: adds DuckDB 2.0
-pip install sverify             # writes DuckDB SQL and verifies, without running plans
+pip install sverify-duckdb      # reads and writes DuckDB SQL and verifies, without running plans
 ```
 
 `sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) in the entry-point group `sverify.engines`.
@@ -99,7 +99,7 @@ The [ledgers](../ledgers/) render every DuckDB fact, searchable by id, function 
 
 # Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`EngineTables.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
 
 
 # Limits

@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -187,15 +187,11 @@ ul.task-list li input[type="checkbox"] {
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../changelog.html"> 
-<span class="menu-text">Changelog</span></a>
-  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
     </span>
   </li>  
 </ul>
@@ -388,7 +384,7 @@ main section.level2 {
 <p>By default, sverify proves the plan under the portable profile (<a href="../design/core-and-profiles.html">The core and the profiles</a>). That is what <code>sv.verify(plan)</code> and <code>@sv.transform(...)</code> do, and what <code>semantics="portable"</code> asks for:</p>
 <ul>
 <li>The proof is strict. Where engines disagree on an edge case (overflow, division by zero, a NaN or <code>±∞</code> an operation creates), the portable semantics raises, and the plan is proved only where its preconditions rule that case out (<a href="../design/rejections.html">the raise set</a>).</li>
-<li>One proof carries to every engine. A run on DuckDB, Polars or Spark takes the route <code>translated</code>. Sverify writes the plan for the engine with every choice spelled out. It adds a shim wherever the engine’s value differs from the portable profile’s (a truncating division, a NULL placement). Lean theorems prove each engine’s expression lowering, shims included, against a model of the engine’s functions. The writer that prints the lowered plan, with its joins, windows and row numbering, is tested (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md">the proofs</a>; <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</li>
+<li>One proof carries to every engine. A run on DuckDB, Polars or Spark takes the route <code>translated</code>. Sverify writes the plan for the engine with every choice spelled out. It adds a shim wherever the engine’s value differs from the portable profile’s (a truncating division, a NULL placement). Lean theorems prove each engine’s expression lowering, shims included, against a model of the engine’s functions. The writer that prints the lowered plan, with its joins, windows and row numbering, is tested (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/proofs.md">the proofs</a>; <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</li>
 <li>The portable semantics leaves some choices open, such as the order of tied rows or the order of a sum of doubles. Each engine’s pick is one the proof covers, or within the plan’s bound on doubles.</li>
 </ul>
 <p>Use this path for a plan that must run on more than one engine, or that may move between engines later.</p>

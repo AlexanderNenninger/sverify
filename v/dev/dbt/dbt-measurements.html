@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -422,12 +422,12 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </tr>
 <tr class="even">
 <td>Test queries skipped by <code>sverify_proved</code></td>
-<td>5 of 20</td>
-<td>25%</td>
+<td>0 of 20</td>
+<td>0%</td>
 </tr>
 </tbody>
 </table>
-<p>dbt ran the 20 tests in 1.45 s on DuckDB, and the 5 skipped ones took 0.29 s of it (20%). All of dbt’s tests passed.</p>
+<p>dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and <code>sverify_proved</code> skipped them until 2026-12-27. They sit on <code>customers</code> and <code>orders</code>, whose sums of doubles are assumed to stay finite. dbt doesn’t check that, so it now runs the tests of such a model (<a href="https://github.com/AlexanderNenninger/sverify/issues/6342">#6342</a>). A range on the amounts rules it out (<a href="#jaffle_shop-with-source-assumptions">below</a>).</p>
 <p>A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB’s seconds stand in for that cost.</p>
 </section>
 <section id="cal-itp" class="level2">
@@ -586,18 +586,19 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </tr>
 <tr class="odd">
 <td>Test queries skipped</td>
-<td>5 of 20</td>
+<td>0 of 20</td>
 <td>17 of 38</td>
-<td>16 of 36</td>
+<td>10 of 36</td>
 </tr>
 <tr class="even">
-<td>Test time skipped on DuckDB</td>
+<td>Time of the proved tests on DuckDB</td>
 <td>0.29 of 1.45 s</td>
 <td>1.40 of 3.56 s</td>
-<td>0.96 of 2.33 s, with 16 proved</td>
+<td>0.96 of 2.33 s</td>
 </tr>
 </tbody>
 </table>
+<p>With the ranges, sverify proves that the sums stay finite, so every proved test is skipped. Without them, the 6 proved tests of <code>customers</code> and <code>orders</code> run (measured on 2026-12-27).</p>
 <p>The 8 staging tests (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> and <code>not_null</code> on each key, <code>accepted_values</code> on <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a> and <code>payment_method</code>) turn proved: each is a rename of the seed column that carries the same test. So does <code>orders.not_null(customer_id)</code>, through the test on <code>stg_orders</code>. The 13 tests on seeds are dbt’s to run, and <code>sverify_proved</code> never skips them.</p>
 <p>The five <code>orders</code> amount tests (<code>not_null(amount)</code> and the four <code>*_amount</code> columns) stay open. The proof reads the left join as an inner join (<code>contract_sound_all_fk</code>) once the relationship is declared, and the sums are as non-NULL as their terms. Under <code>semantics="duckdb"</code> a test that holds in the portable semantics but that DuckDB’s profile leaves open is not proved (<a href="https://github.com/AlexanderNenninger/sverify/pull/3086">#3086</a>, rulings 375 and 376). The report names the reason: DuckDB sets <code>nan_creation</code> and <code>float_overflow</code> differently, which the proof does not cover yet, and may compute other values at <code>sum_order</code>. These five were proved before #3086, which took the overlay from 22 to 6 proved. The nonzero-divisor change (<a href="https://github.com/AlexanderNenninger/sverify/issues/4130">#4130</a>) restored 11 other tests, so the overlay proves 17 of 38, measured on 2026-12-19 at <code>9f63be3a6</code>. Two issues track the five: <a href="https://github.com/AlexanderNenninger/sverify/issues/4589">#4589</a> proves a DuckDB double sum when the overlay bounds every term finite, and <a href="https://github.com/AlexanderNenninger/sverify/issues/2534">#2534</a> derives that a double sum of non-NULL terms is non-NULL, without the ranges.</p>
 <p>The overlay’s ranges stay for the five amounts (<a href="https://github.com/AlexanderNenninger/sverify/issues/4589">#4589</a>): since #4130 they prove only their own range test on <code>stg_payments.amount</code>, because the relationship-only overlay proves <code>stg_payments.not_null(amount)</code> too. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml"><code>jaffle_shop_no_range.yml</code></a> is the overlay without the two <code>accepted_range</code> tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, <code>6c974e67</code>), it left the five amounts open. From 2026-12-10 it also left <code>stg_payments.not_null(amount)</code> open: the model divides by 100, and under DuckDB’s profile the proof did not cover its <code>on_division_by_zero</code> setting (15 of the 36 proved, measured on 2026-12-13 at <code>b6157e2c5</code>). A divisor that is a nonzero constant now leaves that option unreached (#4130), so 16 of the 36 declared tests are proved, and 14 of the project’s own 20. The gate reads these relationship-only numbers, and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md">launch demo</a> runs this overlay.</p>
@@ -891,6 +892,62 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </tr>
 </tbody>
 </table>
+<p>Of the 185 proved tests, <code>sverify_proved</code> skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs the tests of a model whose proof assumes something that dbt doesn’t check (<a href="https://github.com/AlexanderNenninger/sverify/issues/6342">#6342</a>), which takes 11 of the 177 (6%):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Project</th>
+<th style="text-align: right;">Skipped in the run</th>
+<th style="text-align: right;">Now run</th>
+<th style="text-align: right;">Skipped now</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>jaffle_shop</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td>hubspot</td>
+<td style="text-align: right;">47</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">44</td>
+</tr>
+<tr class="odd">
+<td>stripe</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr class="even">
+<td>snowflake-demo</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr class="odd">
+<td>cagov</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr class="even">
+<td>mitodl</td>
+<td style="text-align: right;">107</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">106</td>
+</tr>
+<tr class="odd">
+<td>All</td>
+<td style="text-align: right;">177</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">166</td>
+</tr>
+</tbody>
+</table>
+<p>The counts come from the assumptions this run’s reports list, and every project ran on DuckDB. None of the 11 tests names a sum: they test keys, group columns and a status.</p>
 <p>None of the nine projects enforces a model contract, so the run checked no contract. Snowflake’s demo declares its keys with <code>dbt_constraints</code> tests, which sverify-dbt counts as tests.</p>
 <p>Four of the five DuckDB projects are read, and Tuva’s check timed out. On those four, sverify-dbt checks 230 tests and proves 56 (24%). A checked test is proved or not proved, so the 8 tests left to dbt are not among them. Hubspot alone proves 47 of 159 (30%). jaffle_shop’s 5 of 20 declared tests matches the <a href="#jaffle_shop">reading above</a>. The 965 tests not proved, by sverify’s code (<a href="../examples/how-to-command-line.html#command-line"><code>sverify explain</code></a> says what each means):</p>
 <ul>

@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -247,15 +247,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../changelog.html"> 
-<span class="menu-text">Changelog</span></a>
-  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
     </span>
   </li>  
 </ul>
@@ -1922,7 +1918,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/src/sverify/engine.py#L864-L960" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/src/sverify/engine.py#L867-L966" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">run</span>(</span>
@@ -1930,7 +1926,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>connection’s), over the tables of <code>con</code>. <code>"spark"</code> runs it on the local Spark session (<code>sverify_spark.engine.session</code>), and a Spark session as <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs it there. Any other engine an installed package registers (<code>sverify.profiles</code>, <code>Runtime.run</code>) runs by its name, or on a session of it, through that package’s runner.</p>
+<p>connection’s), over the tables of <code>con</code>. Any other plan is read as if it were in that form, so narrow integer arithmetic without an output type isn’t checked. A report’s <a href="Node.internal_plan.html#sverify.Node.internal_plan" class="gdls-link gdls-code">internal_plan</a> is such a plan: use <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>, or pass it through <a href="engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="gdls-link gdls-code">written_plan</a> first. <code>"spark"</code> runs it on the local Spark session (<code>sverify_spark.engine.session</code>), and a Spark session as <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs it there. Any other engine an installed package registers (<code>sverify.profiles</code>, <code>Runtime.run</code>) runs by its name, or on a session of it, through that package’s runner.</p>
 <p>DuckDB runs the SQL <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> writes in Spark’s dialect (<code>sverify_spark.dialect.SPARK</code>); each is written to give the result <code>Rel.eval</code> gives. The lowering of the plan’s expressions is proved against a model of the engine’s functions; the writers are tested against the engines (<code>docs/trusted-base.md</code>, “What a proved engine run covers”). A plugin engine runs what its package’s runner writes. This is <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
@@ -1943,7 +1939,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></dt>
 <dd>
-<p>A plan in Lean’s written form (a node’s <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>, or <a href="engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="gdls-link gdls-code">sverify.engines.plan.written_plan</a>’s output).</p>
+<p>A plan in Lean’s written form (a node’s <a href="Node.internal_plan.html#sverify.Node.internal_plan" class="gdls-link gdls-code">internal_plan</a>, or <a href="engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="gdls-link gdls-code">sverify.engines.plan.written_plan</a>’s output).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">engine</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Engine | Any</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

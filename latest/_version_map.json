@@ -8,7 +8,7 @@
     },
     {
       "tag": "0.12",
-      "label": "0.12.1",
+      "label": "0.12.2",
       "latest": true,
       "path_prefix": ""
     },
@@ -81,9 +81,6 @@
       "0.12"
     ],
     ".well-known/skills/default/SKILL.html": [
-      "0.12"
-    ],
-    "changelog.html": [
       "0.12"
     ],
     "ci/action-check.html": [

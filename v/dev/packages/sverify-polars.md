@@ -32,15 +32,6 @@ PLUGIN
 Polars's plugin, registered under the entry-point group `sverify.engines`.
 
 
-## `SETTINGS`
-
-``` python
-SETTINGS: tuple[Setting, ...]
-```
-
-The settings Polars's profile assumes.
-
-
 # `sverify_polars.engine`
 
 Polars as a Substrait consumer, for the plans Lean writes.

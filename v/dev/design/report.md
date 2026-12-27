@@ -37,7 +37,7 @@ Sverify refuses a transform whose contract is not proved when the transform is a
 
 - The verdict. `report.verdict` is a [sverify.Verdict](../reference/Verdict.md#sverify.Verdict) with three values. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) when all of these hold:
   - every postcondition holds, under the observation where `ensures` states one;
-  - no runtime error is possible;
+  - no runtime error is possible in the portable semantics. A run may still stop at a limit of its engine, on a check that the route to the engine lists, such as an `AVG` whose sum passes the largest double;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
   - under `semantics="substrait"`, Substrait allows nothing more than the portable semantics at any option the plan reads, so the proof holds under Substrait's profile;

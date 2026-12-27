@@ -164,7 +164,7 @@ The table's name.
 Its contents, or a table DuckDB reads where it is (a [Scan](engines.Scan.md#sverify.engines.Scan) of files, a table it holds), which the Ibis backend views.
 
 
-A table the checks refuse leaves the one already under [name](io.Secret.md#sverify.io.Secret.name) as it was.
+A table the checks refuse leaves the one already under [name](io.Secret.md#sverify.io.Secret.name) as it was, and so does an interrupt: the connection holds one of the two at every moment (#6151).
 
 
 ------------------------------------------------------------------------

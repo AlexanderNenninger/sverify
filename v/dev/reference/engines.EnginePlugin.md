@@ -16,10 +16,7 @@ engines.EnginePlugin(
     sql=None,
     runner=None,
     store=None,
-    functions=frozenset(),
-    window_functions=frozenset(),
     refuses=dict(),
-    guards=(),
     built_for=None
 )
 ```
@@ -54,21 +51,12 @@ Runs plans on the engine. None: the engine runs no plan.
 `store: type[Store] | None = None`  
 Keeps an incremental pipeline's state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. [sverify.testing.assert_store](testing.assert_store.md#sverify.testing.assert_store) tests a store.
 
-`functions: frozenset[str] = frozenset()`  
-The functions it runs that not every engine runs, by plan name (`sverify._support`): a function some engine lists here runs only on the engines that list them; any other runs everywhere.
-
-`window_functions: frozenset[str] = frozenset()`  
-The same over a window, where fewer engines run a function than as an aggregate.
-
 `refuses: Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]] = dict()`  
 The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), `""` where the engine refuses the function for good.
 
 A pair of the name and a window frame, as `("nth_value", "RANGE offset")`, refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for every frame of the unit, and with `offset` for one with a bound of n `PRECEDING` or `FOLLOWING`.
 
 A window without a frame has one too, over the whole partition where there is no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions, `lag` and `lead` read no frame, so a pair with one is an error.
-
-`guards: tuple[str, …] = ()`  
-Unlike [Dialect.guards](sql.Dialect.md#sverify.sql.Dialect.guards), which says whether a writer writes the run-time checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start of their message, beside the ones it runs as functions.
 
 `built_for: int | None = None`  
 The plugin interface revision the plugin is built for: [PLUGIN_API](engines.PLUGIN_API.md#sverify.engines.PLUGIN_API) of the sverify it was written against, as a number in its source. sverify loads it where `PLUGIN_API_OLDEST <= built_for <= PLUGIN_API`, and skips it otherwise, or where it is missing, with a warning that names the plugin, its revision and the range.

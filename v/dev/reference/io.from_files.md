@@ -39,7 +39,7 @@ The files' format and suffix, as `pyarrow.dataset` names it: `"parquet"` (the de
 The table's name in the plans that read it.
 
 `schema: pa.Schema | None = None`  
-The table's schema, if the directory may start empty. Default: that of the first files.
+The table's schema, if the directory may start empty, or if the files differ: without it a file with other columns than the first files (also fields of a struct), such as a JSON file that leaves out an optional key, raises `ValueError`, and so does a double in a file where the first files had a float. Default: that of the first files.
 
 `filesystem: Any = None`  
 A `pyarrow.fs.FileSystem` to read `path` with, such as one with credentials. Default: the one `path`'s URI names, with its default credentials (environment, profile, role).

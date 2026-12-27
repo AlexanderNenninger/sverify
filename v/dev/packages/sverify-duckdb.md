@@ -32,15 +32,6 @@ PLUGIN
 DuckDB's plugin, registered under the entry-point group `sverify.engines`.
 
 
-## `SETTINGS`
-
-``` python
-SETTINGS: tuple[Setting, ...]
-```
-
-The settings DuckDB's profile assumes.
-
-
 ## `WeightedSQL`
 
 ``` python

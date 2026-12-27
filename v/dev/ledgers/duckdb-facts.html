@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="183 facts: what the engine does, with provenance">
+<meta name="description" content="184 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="183 facts: what the engine does, with provenance">
+  <meta property="og:description" content="184 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="183 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="184 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    183 facts: what the engine does, with provenance
+    184 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="183 facts: 118 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.48%"></span><span class="lg-g-handled" style="width: 20.77%"></span><span class="lg-g-open" style="width: 14.75%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>118</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="184 facts: 119 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.67%"></span><span class="lg-g-handled" style="width: 20.65%"></span><span class="lg-g-open" style="width: 14.67%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>119</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">31</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1032,7 +1032,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-struct-equality">duckdb-struct-equality</a></th><td>Structs: NULL fields equal in = and grouping; in order a NULL field is the greatest, also in &lt;</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-unnest">duckdb-unnest</a></th><td>UNNEST drops a NULL list and an empty one; parallel UNNESTs pad with NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 10 facts in nested</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 31 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 32 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R6">duckdb-R6</a></th><td>Integer sum</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R7">duckdb-R7</a></th><td>sum/avg of a double constant</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-agg-keeps-nulls">duckdb-agg-keeps-nulls</a></th><td>first, last and list keep a NULL value</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1058,13 +1058,14 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-quantile-disc">duckdb-quantile-disc</a></th><td>QUANTILE_DISC: the value at position ⌈n·q⌉, exact for a decimal fraction</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-stat-arg-types">duckdb-stat-arg-types</a></th><td>Statistical aggregates of integers and decimals: cast to DOUBLE first</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-statistical-aggregates">duckdb-statistical-aggregates</a></th><td>product, mad, histogram, weighted_avg and bit_count: types and edge cases</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-string-agg-empty">duckdb-string-agg-empty</a></th><td>string_agg of no values is NULL: over no rows, and over only NULLs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sum-double">duckdb-sum-double</a></th><td>SUM of doubles: plain sequential</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sum-negative-zero">duckdb-sum-negative-zero</a></th><td>SUM and AVG of only -0.0 give +0.0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sum-partial-overflow">duckdb-sum-partial-overflow</a></th><td>A double SUM whose finite partial sum overflows beside an infinity: NaN</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-distribution">duckdb-var-distribution</a></th><td>variance and stddev are the sample's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-pop-one-value">duckdb-var-pop-one-value</a></th><td>VAR_POP and STDDEV_POP of one value are 0, even for NaN or ±inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-stddev">duckdb-var-stddev</a></th><td>VAR_* and STDDEV_* of doubles: Welford, Chan merge</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 31 facts in aggregates</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 32 facts in aggregates</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 6 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ntile">duckdb-ntile</a></th><td>NTILE: the SQL standard's buckets, the larger first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-range-offset-widens">duckdb-range-offset-widens</a></th><td>A RANGE frame's integer offset past the key's type widens the bound to the offset's type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1089,7 +1090,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-row-order">duckdb-exec-row-order</a></th><td>Row order and order-sensitive aggregates under parallel execution</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-settings">duckdb-exec-settings</a></th><td>Settings that change results</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-short-circuit">duckdb-exec-short-circuit</a></th><td>Short-circuit: CASE and COALESCE lazy, AND/OR lazy only in a filter</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-exec-size-limits">duckdb-exec-size-limits</a></th><td>Size limits: decimal width 38; strings and blobs 4 GiB - 1; vectors 128 GB</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-exec-size-limits">duckdb-exec-size-limits</a></th><td>Size limits: decimal width 38; strings and blobs 4 GiB - 1; vectors 128 GB and 2^37 rows</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-streaming-fallback">duckdb-exec-streaming-fallback</a></th><td>DuckDB has no second engine: a streamed result equals the materialised one</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-try">duckdb-exec-try</a></th><td>TRY_CAST and TRY(…): which errors become NULL</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-guarded-chain-no-inlining">duckdb-guarded-chain-no-inlining</a></th><td>Stacked guarded levels are not inlined into a 2^k tree</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -9376,6 +9377,43 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-string-agg-empty" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-string-agg-empty">duckdb-string-agg-empty: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> of no values is NULL: over no rows, and over only NULLs</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: No non-NULL value (no rows, only NULLs, a window of NULLs): NULL, not an empty string</p>
+<p><code>string_agg(s, sep)</code> skips NULLs and gives NULL where no value is left: ungrouped over no rows, ungrouped over only NULLs, a group of only NULLs (a group of no rows doesn’t exist), with <code>ORDER BY</code> in the aggregate, and over a window. One empty string gives the empty string (duckdb-list-functions-nulls has the NULL-skipping).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> of no values is NULL, as the other aggregates of no values are (<code>empty_group_aggregates</code>); no option states it for <code>agg.seq</code> yet (ruling 626, #6273).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-27, probe, by #6273 / ruling 626 session (homelab, DuckDB 2.0.1)
+<ul>
+<li><code>SELECT string_agg(s, ',') FROM (VALUES ('a')) t(s) WHERE false</code> gives <code>[(None,)]</code></li>
+<li><code>SELECT string_agg(s, ',') FROM (VALUES (CAST(NULL AS VARCHAR)), (NULL)) t(s)</code> gives <code>[(None,)]</code></li>
+<li><code>SELECT k, string_agg(s, ',') FROM (VALUES (1, CAST(NULL AS VARCHAR)), (1, NULL), (2, 'a'), (2, NULL)) t(k, s) GROUP BY k ORDER BY k</code> gives <code>[(1, None), (2, 'a')]</code></li>
+<li><code>SELECT k, string_agg(s, ',') FROM (VALUES (1, 'a')) t(k, s) WHERE false GROUP BY k</code> gives <code>[]</code></li>
+<li><code>SELECT string_agg(s, ',') FROM (VALUES ('')) t(s)</code> gives <code>[('',)]</code></li>
+<li><code>SELECT string_agg(s, ',' ORDER BY s) FROM (VALUES ('a')) t(s) WHERE false</code> gives <code>[(None,)]</code></li>
+<li><code>SELECT string_agg(s, ',') OVER () FROM (VALUES (CAST(NULL AS VARCHAR))) t(s)</code> gives <code>[(None,)]</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-sum-double" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-sum-double">duckdb-sum-double: <code>SUM</code> of doubles: plain sequential</h2>
 <div class="lg-meta">
@@ -10909,14 +10947,14 @@ Provenance
 </details>
 </section>
 <section id="duckdb-exec-size-limits" class="level2">
-<h2 class="anchored" data-anchor-id="duckdb-exec-size-limits">duckdb-exec-size-limits: Size limits: decimal width 38; strings and blobs 4 GiB - 1; vectors 128 GB</h2>
+<h2 class="anchored" data-anchor-id="duckdb-exec-size-limits">duckdb-exec-size-limits: Size limits: decimal width 38; strings and blobs 4 GiB - 1; vectors 128 GB and 2^37 rows</h2>
 <div class="lg-meta">
 <p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">execution</span></p>
 </div>
-<p>Verdict: decimal width over 38, a string or blob over 2^32 - 1 bytes and a vector over 128 GB raise OutOfRange</p>
+<p>Verdict: decimal width over 38, a string or blob over 2^32 - 1 bytes and a vector over 128 GB or 2^37 rows raise OutOfRange</p>
 <p>Decimals: a width must be 1 to 38; addition, subtraction and multiplication raise when the result needs a width over 38, and a declared value out of bounds is rejected by the binder (numeric types page).</p>
 <p>Strings: the text page says a declared length <code>VARCHAR(n)</code> has no effect, and names no maximum. Lists, arrays, structs and maps: the list page names no maximum length or depth. The parser’s <code>max_expression_depth</code> (default 1000) limits nesting of expressions; raising it risks a stack overflow (configuration page).</p>
-<p>Source at v2.0.0: a string or blob (<code>string_t</code>) has a 32-bit length, <code>MAX_STRING_SIZE</code> = 2^32 - 1 bytes. Every string built in a vector’s heap (<code>StringVector::EmptyString</code>, <code>AddBlob</code>) goes through <code>StringHeap::CreateEmptyStringInHeap</code>, which raises an <code>OutOfRangeException</code> past it (“Cannot create a string of size …”), so <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>concat</code> and the like raise rather than wrap. Lists and maps (<code>list_entry_t</code>) have 64-bit offsets and lengths; their child vector grows through the standard vector buffer, which raises an <code>OutOfRangeException</code> past 128 GB (<code>MAX_VECTOR_SIZE</code> = 2^37 bytes) for one vector. An out-of-range error is an execution error, so <code>TRY</code> turns it into NULL (duckdb-exec-try).</p>
+<p>Source at v2.0.0: a string or blob (<code>string_t</code>) has a 32-bit length, <code>MAX_STRING_SIZE</code> = 2^32 - 1 bytes. Every string built in a vector’s heap (<code>StringVector::EmptyString</code>, <code>AddBlob</code>) goes through <code>StringHeap::CreateEmptyStringInHeap</code>, which raises an <code>OutOfRangeException</code> past it (“Cannot create a string of size …”), so <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>concat</code> and the like raise rather than wrap. Lists and maps (<code>list_entry_t</code>) have 64-bit offsets and lengths; their child vector grows through the standard vector buffer, which raises an <code>OutOfRangeException</code> past 128 GB (<code>MAX_VECTOR_SIZE</code> = 2^37 bytes) for one vector. A vector asked for more than 2^37 rows raises too, whatever its type (<code>VectorBuffer::GetReserveSize</code>), so a list holds at most 2^37 elements, also where they take no space, as structs without fields. An out-of-range error is an execution error, so <code>TRY</code> turns it into NULL (duckdb-exec-try).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -10978,6 +11016,14 @@ Provenance
 <ul>
 <li><code>SELECT CAST(1 AS DECIMAL(39, 0))</code> gives <code>BinderException: Binder Error: DECIMAL type width must be between 1 and 38</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_2_0_1.py"><code>engines/duckdb/probes/facts_2_0_1.py</code></a></li>
 <li><code>SELECT CAST('99999999999999999999999999999999999999' AS DECIMAL(38, 0)) * 10</code> gives <code>OutOfRangeException: Out of Range Error: Overflow in multiplication of DECIMAL(38) (99999999999999999999999999999999999999 * 10). You might want to add an explicit cast to a decimal with a smaller scale.</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_2_0_1.py"><code>engines/duckdb/probes/facts_2_0_1.py</code></a></li>
+</ul></li>
+<li>2026-12-27, source-reading, by the Lean lane (#5484): Read at tag v2.0.1.
+<ul>
+<li><a href="https://github.com/duckdb/duckdb/blob/v2.0.1/src/common/types/vector_buffer.cpp#L261-L269" class="uri">https://github.com/duckdb/duckdb/blob/v2.0.1/src/common/types/vector_buffer.cpp#L261-L269</a> <code>VectorBuffer::GetReserveSize</code> raises past <code>MAX_VECTOR_SIZE</code> rows, before any type’s size is read</li>
+</ul></li>
+<li>2026-12-27, probe, by the Lean lane (#5484; duckdb 2.0.1, Python 3.12, macOS arm64)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/list_lengths.py"><code>engines/duckdb/probes/list_lengths.py</code></a> <code>len(l)</code> of a list of structs without fields: right for 2^32 + 5 and 2^37 - 1 elements, OutOfRangeException for 2^37 + 5 and 2^62. <code>list_concat</code> of two lists of 2^36 gives one of 2^37; of two lists of 2^37 - 1 it raises an InternalException with the same message.</li>
 </ul></li>
 </ul>
 </details>

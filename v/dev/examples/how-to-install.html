@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -432,7 +432,7 @@ main section.level2 {
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/README.md#install">The README</a> has the short form.</p>
 <section id="extras" class="level1">
 <h1>Extras</h1>
-<p>The core verifies without an engine and writes DuckDB SQL. Snowflake SQL needs the <code>snowflake</code> extra, which brings the <code>sverify-snowflake</code> package.</p>
+<p><code>pip install sverify</code> verifies Ibis expressions without an engine. An engine’s extra adds SQL (queries and conditions written as SQL, and <code>report.to_sql</code>) and the engine’s own semantics, such as <code>semantics="duckdb"</code>. Without one, they raise <a href="../reference/errors.EngineMissingError.html#sverify.errors.EngineMissingError" class="gdls-link gdls-code">EngineMissingError</a>, which names the extra to install. An ODCS contract’s rules are SQL conditions, so <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> works in the plain install, and verifying with its conditions needs <code>sverify[duckdb]</code>.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -445,7 +445,7 @@ main section.level2 {
 <tr class="odd">
 <td>Engines</td>
 <td><code>duckdb</code></td>
-<td>DuckDB, which runs plans and holds tables</td>
+<td>DuckDB, which runs plans and holds tables, and its SQL</td>
 </tr>
 <tr class="even">
 <td></td>
@@ -473,26 +473,21 @@ main section.level2 {
 <td>Iceberg sources and sinks</td>
 </tr>
 <tr class="odd">
-<td></td>
-<td><code>flight</code></td>
-<td>Arrow Flight, for <code>sverify.io.flight</code></td>
-</tr>
-<tr class="even">
 <td>Integrations</td>
 <td><code>odcs</code></td>
 <td>ODCS contracts as YAML (JSON needs no extra)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td></td>
 <td><code>openlineage</code></td>
 <td>the OpenLineage client, for <code>sverify.openlineage</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Development</td>
 <td><code>testing</code></td>
 <td>Hypothesis and pytest, for <code>sverify.testing</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Secrets</td>
 <td><code>secrets-aws</code>, <code>secrets-gcp</code>, <code>secrets-azure</code>, <code>secrets-keychain</code></td>
 <td>one secret backend each (<a href="../examples/how-to-credentials.html">Credentials</a>)</td>
@@ -520,8 +515,8 @@ main section.level2 {
 <h1>Nightly builds</h1>
 <p>Each night, when <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> has changed, the <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly"><code>nightly</code> pre-release</a> gets new wheels. They are versioned <code>&lt;next minor&gt;.dev&lt;commits&gt;+g&lt;sha&gt;</code>, so they sort after the latest release. They are not on PyPI. Install one with uv or pip:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.11.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> sverify <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify[duckdb]&gt;=0.11.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> <span class="st">"sverify[duckdb]"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
 <p><code>uv add</code> records the version but drops the <code>--find-links</code> page. Add the page to your <code>pyproject.toml</code>, and <code>uv lock --upgrade-package sverify</code> then moves to the latest nightly:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.uv]</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">find-links</span> <span class="op">=</span> <span class="op">[</span><span class="st">"https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"</span><span class="op">]</span></span></code></pre></div>

@@ -24,7 +24,7 @@ Before running, the split keys and [unique](unique.md#sverify.unique) column set
 
 
 `plan: str | dict`  
-A Substrait JSON plan, as a string or parsed.
+A front end's Substrait JSON plan, as a string or parsed: a report's [internal_plan](Node.internal_plan.md#sverify.Node.internal_plan) or [substrait_json](engines.plan.substrait_json.md#sverify.engines.plan.substrait_json)'s output. The checker's written form ([written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan), a node's [internal_plan](Node.internal_plan.md#sverify.Node.internal_plan)) is read as a front end's too: the shards keep their row checks, so they stop where its 64-bit arithmetic over narrow columns passes the columns' width.
 
 `shards: Sequence[Mapping[str, pa.Table]]`  
 One mapping per shard, from each split table to its rows on that shard. The tables are the mappings' keys, the same on every shard.

@@ -161,10 +161,10 @@ The gate that kept the plan as written (`RewriteGate`), or None where the plan t
 `_unchecked` for `_run_plan`, as the checker writes it: the marks of its expressions (ruling 226).
 
 `_unchecked_on: dict | None = None`  
-For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`), the engines that read marks and keep a check the reference leaves out, each with its `"marks"` and the checks it `"kept"`, by kind and operation: where an operation on a double the engine rounds is not shown finite on the engine, its check stays written (`Rel.marks` with `ok`, \#5230).
+For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`), the engines whose run may stop at a limit of the engine, each with those checks (`"kept"`), by kind and operation (`Epsilon.engineStops`, \#6141). An engine that reads marks and keeps a check the reference leaves out has `"marks"` of its own: where an operation on a double the engine rounds is not shown finite there, its check stays written (`Rel.marks` with `ok`, \#5230).
 
 `_exact_lowering: dict[str, bool] | None = None`  
-Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
+Per engine with a lowering, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
 
 `_run_exact_lowering: dict[str, bool] | None = None`  
 `_exact_lowering` for `_run_plan`.
@@ -182,7 +182,7 @@ The check of the assumed issues (#2018, ruling 195): a plan of one row whose col
 Whether the checker found the check's plan free of choices, so it runs as a statement of its own on any runner (`assumed_check.standalone`: the plan is well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.
 
 `_assumed_moved: list[tuple[str, str, tuple[str, …]]] = list()`  
-Under an engine's own verdict, the assumed issues whose check reads rows that the engine may choose otherwise in each statement, by the checker's kind and expression, with the options that decide it (`assumedMoved`; ruling 521, amendment Z).
+Under an engine's own verdict, the assumed issues whose check reads rows that the engine may choose otherwise in each statement, by the checker's kind and expression, with the options that decide it (`assumedMoved`; ruling 521, amendments Z and AB).
 
 `_run_gates: dict[str, RewriteRunReason] = dict()`  
 Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"near"` (the engine's table keeps the plan as written: `_run_engines`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).

@@ -254,7 +254,7 @@ Every rule above is proved for every plan (`Rel.optimize_sound`), and `report.re
 - `guard_free`: the rewrite stays guard-free where the plan is;
 - `near`: no double or open measure occurs where the observation compares doubles within a bound; each engine also asks its own table, and runs the plan as written where that table leaves the portable profile (the run's `"near"`);
 - `closed`: the rewrite decomposes no measure the plan keeps whole;
-- [reads](../reference/io.Storage.md#sverify.io.Storage.reads) and [functions](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.functions): the rewrite reads no option and calls no function that the plan does not;
+- [reads](../reference/io.Storage.md#sverify.io.Storage.reads) and `functions`: the rewrite reads no option and calls no function that the plan does not;
 - `written`: the rewrite reads back as itself from the JSON an engine runs (#4260).
 
 `Same` equates the portable profile's results and says nothing of where a plan raises. So a rule that drops a part of the plan that may raise keeps the plan as written (#2006). An unused join input with an [assumed](../reference/types.Issue.md#sverify.types.Issue.assumed) overflow is such a part. The report names the check that kept the plan as written (`rewrites.gate`), and `check_run_plan_sound` proves the rest. On an engine's model the statement is `verified_holds_run_plan_duckdb`, `_polars` or `_spark`.

@@ -220,7 +220,8 @@ Args:
         transforms; an Ibis expression's own tables are found from it.
     dialect: The dialect of a SQL query, and of the type names in its
         `tables`, as `sverify.sql(dialect=)` takes it: `"duckdb"` (the
-        default), or `"spark"` with sverify-spark. The report is
+        default), `"spark"` with sverify-spark, or `"snowflake"` with
+        sverify-snowflake. The report is
         the one `sv.sql(query, dialect=..., tables=...)` gives over those
         tables. A SQL condition in `requires` or `ensures` stays
         DuckDB's SQL: it states a fact about data, and means the same
@@ -1182,6 +1183,8 @@ Returns:
     `why`. A plan that is not proved is refused, with `why` saying so.
 
 Raises:
+    EngineMissingError: The checker in use has no profile of the
+        engine, though its package names one: a run raises too.
     EngineVersionError: The engine's version is outside its
         profile's range (D70).
     EngineSettingsError: A setting the engine's profile depends on
@@ -1193,8 +1196,9 @@ details(self) -> 'str'
 
 The full text of the report: the preconditions and `needs`, each
 postcondition with its status, the semantics, the evidence for each engine,
-the manifests that engines from outside were loaded from, and the routes,
-as an auditor reads it. `str(report)` is the contract in plain words.
+whether the checker is a development build, the manifests that engines from
+outside were loaded from, and the routes, as an auditor reads it. `str(report)`
+is the contract in plain words.
 
 
 ## What a report holds
@@ -1386,7 +1390,9 @@ group(*nodes: 'Node') -> 'Group'
 
 Several nodes to refresh together, against the same source versions:
 `sv.group(a, b).refresh()`. A stored node they share is refreshed and
-written once; `.status()` reports on each.
+written once; `.status()` reports on each. If another job brings such a
+node to other versions in the meantime, the refresh reads the sources
+again and tries once more, then raises `ConcurrentWriteError`.
 
 Args:
     *nodes: The nodes to refresh together: results of transforms, stored
@@ -1746,6 +1752,12 @@ resumes a stored node from its table; later ones apply the changes to
 the sources with the delta plans Lean derives, or recompute and diff
 a node that has none (`status` says which).
 
+Threads may refresh nodes at the same time. Refreshes that share a node, or a
+source that keeps its last read (`sverify.io.Source`), wait for each other.
+A source's own function may call `refresh()` too, but gets a
+`ConcurrentWriteError` while another thread refreshes one of the same nodes or
+sources: refresh the inner node before or after the outer one.
+
 Args:
     engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
         or a Spark session. It may differ
@@ -1800,6 +1812,9 @@ Raises:
         the sink kept the other writer's rows. The next refresh
         replaces them with the node's state, or skips if the sink
         holds it already.
+        Also where another job, at both tries, brought a stored node
+        to other versions of a source than another node here reads:
+        no node that reads it was written.
     sverify.errors.PostconditionError: Rows the node would write
         break a constraint the sink's table promises; nothing was
         committed.
@@ -2315,68 +2330,6 @@ Attributes:
         precondition, for transforms that set none: `"error"`,
         `"quarantine"`, `"hold"`, or None (`"error"`).
 
-FlightSource(location: 'str', table: 'str', *, name: 'str | None' = None, schema: 'pa.Schema | None' = None, credentials: 'str | Secret | None' = None, timeout: 'float' = 30.0)
-
-A table of a numbered batch log on an Arrow Flight server, such as
-`FlightLog` (the module's docstring has the protocol).
-
-The cursor is `{"seq": n, "floor": f}`, the number of the last batch
-read, the server's floor at that read and, where the server names its
-log, the log's identity. Each refresh streams the
-batches after `n` (`do_get`) and appends them; the batches below the
-server's floor, dropped past its retention, come back as deletes. A
-restarted job resumes at a cursor its sink recorded (`restore`) unless
-the server dropped batches since: their rows can't be read as deletes
-any more, so the job reads the whole log again. The refresh report
-states what this rests on: the server numbers batches in order of
-arrival, never changes one, drops only whole batches below its
-floor, and names a new log when it numbers batches from 1 again.
-`refresh(audit=True)` reads the batches up to the cursor again and
-compares.
-
-Args:
-    location: The server, such as `"grpc://pi3:8815"`.
-    table: The table's name on the server.
-    name: The table's name in the plans that read it. Default: `table`.
-    schema: The table's schema. With it, contracts are proved without
-        asking the server, and a log that starts empty works. Default:
-        the first batch's.
-    credentials: The bearer token, by name or reference
-        (`sverify.io.Secret`, such as `"env:FLIGHT_TOKEN"`), read at each
-        connection and sent as the `authorization` header, and named in
-        the refresh's `credentials` as every source's are. A token goes
-        over `grpc+tls://`, or over `grpc://` to this machine only: plain
-        `grpc://` to another host is refused, unless
-        `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private.
-        Default: None.
-    timeout: Seconds a call may take. Default: 30.
-
-Examples:
-    ```python
-    import pyarrow as pa
-    import pyarrow.flight as fl
-    import sverify as sv
-    from sverify.io.flight import FlightLog, FlightSource
-
-    server = FlightLog()
-    client = fl.connect(f"grpc://127.0.0.1:{server.port}")
-    writer, _ = client.do_put(
-        fl.FlightDescriptor.for_path("samples"),
-        pa.schema([("host", pa.string()), ("cpu", pa.float64())]),
-    )
-    writer.write_table(pa.table({"host": ["a"], "cpu": [0.5]}))
-    writer.close()
-
-
-    @sv.transform()
-    def busy(samples):
-        return samples.filter(samples.cpu > 0.25)
-
-
-    node = busy(FlightSource(f"grpc://127.0.0.1:{server.port}", "samples"))
-    node.refresh()
-    ```
-
 SinkWrite(*, mode: "Literal['created', 'overwrite', 'merge', 'append', 'row_level', 'update', 'skipped']", version: 'int | None', contract: 'Contract', inserts: 'int' = 0, deletes: 'int' = 0, constraints: 'dict[str, str]' = <factory>, cause: 'str | None' = None) -> None
 
 What storing a node's state did, in any sink.
@@ -2435,7 +2388,7 @@ Attributes:
     table_ids: The id of every source table that has one (a Delta
         table's `metaData.id`), at its version in `sources`.
     fingerprints: What identifies every source that names its place
-        where it has no table id (a Flight server and table), by name.
+        where it has no table id (a server and table), by name.
 
 Storage(options: 'Mapping[str, Any] | Callable[[], Mapping[str, str]] | None' = None, *, credentials: 'str | Secret | None' = None, reads: 'Sequence[str] | None' = None, writes: 'Sequence[str] | None' = None, name: 'str | None' = None)
 
@@ -2520,7 +2473,7 @@ secret that holds several:
 A bare name such as `"lake"` is looked up in the configuration
 (`Resolver`): its `names` table maps it to a reference, else the
 default backend reads it (by default the environment, `lake` as
-`LAKE`, `flight-token` as `FLIGHT_TOKEN`).
+`LAKE`, `api-token` as `API_TOKEN`).
 
 `repr` and `str` show the reference. The value is read when asked for,
 each time (`value`, `fields`), through the resolver `set_resolver`
@@ -2863,8 +2816,11 @@ Args:
     format: The files' format and suffix, as `pyarrow.dataset` names it:
         `"parquet"` (the default), `"csv"`, `"feather"`, `"json"`.
     name: The table's name in the plans that read it.
-    schema: The table's schema, if the directory may start empty.
-        Default: that of the first files.
+    schema: The table's schema, if the directory may start empty, or if the
+        files differ: without it a file with other columns than the first
+        files (also fields of a struct), such as a JSON file that leaves out
+        an optional key, raises `ValueError`, and so does a double in a file
+        where the first files had a float. Default: that of the first files.
     filesystem: A `pyarrow.fs.FileSystem` to read `path` with, such as
         one with credentials. Default: the one `path`'s URI names, with
         its default credentials (environment, profile, role).
@@ -2891,7 +2847,9 @@ and created again): then the whole table replaces those rows. By default that re
 kept in memory; override `contract` to read it back from the sink, so
 a restarted job does not write a state again. The nodes reading the stored node read what this
 process wrote, with its exact changes, unless `source` returns a source
-that reads the sink. A restarted job writes its first state in full.
+that reads the sink. A restarted job writes its first state in full, from
+what its sources return then: rows that a source has purged since go from
+the sink with it, and a warning says so.
 
 When two processes refresh the same sink, `write` must fail for the one
 that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -3088,7 +3046,7 @@ condition, and where it comes from ("Delta constraint", "file stats @v3").
 The metadata is trusted; facts only discharge preconditions through Lean
 (`contract_sound` on the table itself), never by name.
 
-Stored(location: 'str', location_key: 'str', plan: 'str', sources: 'dict[str, int]', digests: 'dict[str, str]', table: 'pa.Table', table_ids: 'dict[str, str] | None' = None, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None, conditions: 'dict[str, dict[str, str]] | None' = None, contract: 'Contract | None' = None, keeps_retired: 'bool' = False) -> None
+Stored(location: 'str', location_key: 'str', plan: 'str', sources: 'dict[str, int]', digests: 'dict[str, str]', table: 'pa.Table', table_ids: 'dict[str, str] | None' = None, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None, conditions: 'dict[str, dict[str, str]] | None' = None, contract: 'Contract | None' = None, keeps_retired: 'bool' = False, _commit_id: 'str | None' = None) -> None
 
 A node's state as a sink stored it, which a restarted job's first
 refresh resumes from (`DeltaSource.stored`, `IcebergSource.stored`).
@@ -3244,7 +3202,7 @@ Native()
 
 A table DuckDB reads where it is, with its Arrow `schema`.
 
-Scan(files: 'tuple[str, ...]', schema: 'pa.Schema', deleted: 'pa.Table | None' = None, where: 'str | None' = None, origin: 'str' = '', field_ids: 'tuple[int, ...] | None' = None, equality: 'tuple[EqualityDelete, ...]' = (), physical: 'tuple[str, ...] | None' = None, partitions: 'pa.Table | None' = None, storage: 'Storage | None' = None) -> None
+Scan(files: 'tuple[str, ...]', schema: 'pa.Schema', deleted: 'pa.Table | None' = None, where: 'str | None' = None, origin: 'str' = '', field_ids: 'tuple[int, ...] | None' = None, equality: 'tuple[EqualityDelete, ...]' = (), physical: 'tuple[str, ...] | None' = None, partitions: 'pa.Table | None' = None, storage: 'Storage | None' = None, _lost: 'bool' = False) -> None
 
 The rows of a table at one version, as files to read.
 
@@ -3368,7 +3326,7 @@ Args:
         their defaults, so a lens that asks for more (`rows="sequence"`,
         say) is refused. Default None: exact.
     max_workers: The number of threads running shards in parallel.
-        Default: `ThreadPoolExecutor`'s default.
+        Default: four more than the machine's processors, at most 32.
     tolerance: Return a `Sharded`: the result, with the tolerance τ of
         each split double per row (see the module docstring). Default:
         False.
@@ -3613,6 +3571,25 @@ function_names(plan: 'Any', err: 'Err' = <class 'ValueError'>) -> 'dict[int, str
 
 The plan's function anchors and their full names; the first
 declaration of an anchor wins.
+
+objects(plan: 'object', ordered: 'bool' = False) -> 'list[dict[str, Any]]'
+
+The JSON objects of `plan` (protobuf JSON, parsed): with `ordered`, in
+document order (an object before what it holds, siblings in turn), else in
+the walk's own order. The walk keeps its own stack, so a plan of any depth
+is read (#2760, #2769), and is a plain loop, a list rather than a
+generator: per object a generator's resume costs more than the walk
+(#2855), and keeping document order costs a `reversed` per container, paid
+only by the walks whose result depends on it.
+
+settings_of(engine: 'str') -> 'tuple[Setting, ...]'
+
+The settings `engine`'s profile assumes, as the checker states them;
+`()` for an engine without a profile.
+
+Raises:
+    EngineMissingError: The engine's package is not installed, or the
+        checker in use doesn't know the profile the package names.
 
 quantile_fraction(q: 'str | Fraction', engine: 'str', err: 'Err' = <class 'ValueError'>, digits: 'int' = 18) -> 'tuple[int, int]'
 
@@ -3872,29 +3849,6 @@ with the `duckdb` extra and Polars with `polars`.
 
 Returns:
     Engine names, in the order of `ENGINES`.
-
-FlightLog(location: 'str' = 'grpc://127.0.0.1:0', *, keep: 'int | None' = None, **kwargs)
-
-A Flight server that keeps tables as numbered batch logs in memory,
-the server `FlightSource` reads (the module's docstring has the
-protocol). It starts serving when created.
-
-Args:
-    location: Where to listen. Default: `"grpc://127.0.0.1:0"`, a free
-        port (`port` says which).
-    keep: The batches each table keeps; older ones are dropped after a
-        `do_put`. Default: None, all of them.
-    **kwargs: Passed to `pyarrow.flight.FlightServerBase`, such as
-        `middleware` for authentication.
-
-Attributes:
-    port: The port it listens on.
-    id: The identity of this log, chosen when it starts: a server that
-        numbers its batches from 1 again is another log. None for a log
-        that names none, as a server of another make.
-    keep: The batches each table keeps, or None for all of them.
-    seq: The number of the last batch stored, over every table.
-    tables: Each table's schema and its numbered batches, oldest first.
 
 LeanRaised
 
@@ -4333,7 +4287,7 @@ Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` 
 
 
 
-EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runner: 'Runner | None' = None, store: 'type[Store] | None' = None, functions: 'frozenset[str]' = frozenset(), window_functions: 'frozenset[str]' = frozenset(), refuses: 'Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]' = <factory>, guards: 'tuple[str, ...]' = (), built_for: 'int | None' = None) -> None
+EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runner: 'Runner | None' = None, store: 'type[Store] | None' = None, refuses: 'Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]' = <factory>, built_for: 'int | None' = None) -> None
 
 An engine, as sverify needs it: the parts it brings, each optional
 (`sverify.engines`). This is the plugin interface; sverify's own engines
@@ -4350,11 +4304,11 @@ reads its plugins, and any use of the engine's name raises
 `PluginConflictError`. The portable semantics and the other engines keep
 working.
 
-Profile(checker: 'str | Path | None' = None, manifest: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), version_range: 'tuple[str, str] | None' = None, settings: 'tuple[Setting, ...]' = (), translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, context_fact: 'str' = '', context_refused: 'str' = '', refuse_plan: 'Callable[[Any], None] | None' = None) -> None
+Profile(checker: 'str | Path | None' = None, manifest: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), version_range: 'tuple[str, str] | None' = None, translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, refuse_plan: 'Callable[[Any], None] | None' = None) -> None
 
 How the checker's profile of an engine is reached (Lean's
 `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
-here with the versions and settings it assumes, its translation from the
+here with the versions it assumes, its translation from the
 portable semantics and the facts the Python side reads. The portable semantics is no
 plugin's.
 
@@ -4385,7 +4339,7 @@ DuckDB's SQL: a store names it before its base class.
 
 Setting(name: 'str', expected: 'tuple[Any, ...]', action: "Literal['refuse', 'warn']", *, affects: 'str' = '', options: 'tuple[str, ...]' = ()) -> None
 
-An engine setting a profile assumes (`Profile.settings`). Before a
+An engine setting a profile assumes, as the checker states it. Before a
 routed run, sverify reads the setting in the run's session
 (`Runner.read_settings`) and refuses or warns where its value is not one
 of `expected`: it refuses where `action` is `"refuse"`, and warns where
@@ -4665,6 +4619,11 @@ or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
 
+stop_message(kind: 'str', operation: 'str') -> 'str'
+
+What a run says that stops on the check `kind` of `operation`, at a limit of its engine: the
+kind, then what the run needs of the data. An error's kind is read up to the first colon.
+
 
 ## Errors
 
@@ -4839,10 +4798,17 @@ ConcurrentWriteError
 Another writer committed to a sink between the moment this refresh
 read what the sink holds (`Sink.contract()`) and its own commit: two
 processes refreshing the same sink. This refresh's write was not
-committed, and the sink keeps the other writer's state. A refresh tries
+committed, and the sink keeps the other writer's state. Or another job
+brought a stored node to other versions of its sources than the refresh
+reads: no node that reads it was written. Nodes refreshed before either
+are written, each at the refresh's versions. A refresh tries
 twice, reading the sink and the sources again, before it raises this, but
 once where the other state is another plan's. The next refresh writes this
 process's state, or skips if the sink already holds it.
+
+Also raised, at once and with nothing run, by a refresh that a source's
+own function calls inside another refresh, where another thread is
+refreshing one of the same nodes or sources.
 
 SinkKept(message: 'str', rows: 'pa.Table | None' = None)
 
@@ -4897,7 +4863,9 @@ EngineMissingError
 The engine a call needs is an extra that is not installed (ruling 405):
 one it names, as the engine to run on, the dialect to read or the
 semantics to verify under, or any engine, to run a plan where none is
-installed. The message names `pip install 'sverify[<engine>]'`. An
+installed. The message names `pip install 'sverify[<engine>]'`. Or the
+engine's package is installed and has a profile that the checker in use
+doesn't know: the package's checker or manifest is missing (#5011). An
 `ImportError`.
 
 EngineVersionError

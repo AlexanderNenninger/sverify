@@ -347,9 +347,6 @@ Stores a node in an Iceberg table, exactly once per state:
 [io.StaticSource](io.StaticSource.md#sverify.io.StaticSource)  
 An in-memory Arrow table as a source, such as a small lookup table or
 
-[io.FlightSource](io.FlightSource.md#sverify.io.FlightSource)  
-A table of a numbered batch log on an Arrow Flight server, such as
-
 [io.SinkWrite](io.SinkWrite.md#sverify.io.SinkWrite)  
 What storing a node's state did, in any sink.
 
@@ -511,6 +508,12 @@ The plan `engine`'s runner runs: `plan_json` with the aggregate shims
 [engines.plan.function_names()](engines.plan.function_names.md#sverify.engines.plan.function_names)  
 The plan's function anchors and their full names; the first
 
+[engines.plan.objects()](engines.plan.objects.md#sverify.engines.plan.objects)  
+The JSON objects of `plan` (protobuf JSON, parsed): with `ordered`, in
+
+[engines.plan.settings_of()](engines.plan.settings_of.md#sverify.engines.plan.settings_of)  
+The settings `engine`'s profile assumes, as the checker states them;
+
 [engines.plan.quantile_fraction()](engines.plan.quantile_fraction.md#sverify.engines.plan.quantile_fraction)  
 A quantile's fraction `q`, a decimal read exactly, as \`(numerator,
 
@@ -547,9 +550,6 @@ An in-memory source (`sverify.io.StaticSource`) holding `rows`.
 
 [testing.installed_engines()](testing.installed_engines.md#sverify.testing.installed_engines)  
 The engines of `sverify.engines.ENGINES` that can run here: the
-
-[testing.FlightLog](testing.FlightLog.md#sverify.testing.FlightLog)  
-A Flight server that keeps tables as numbered batch logs in memory,
 
 [testing.LeanRaised](testing.LeanRaised.md#sverify.testing.LeanRaised)  
 The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
@@ -667,7 +667,7 @@ Runs plans on an engine (`EnginePlugin.runner`). Only `run` is required;
 Keeps an incremental pipeline's state on an engine (#1189): the part of
 
 [engines.Setting](engines.Setting.md#sverify.engines.Setting)  
-An engine setting a profile assumes (`Profile.settings`). Before a
+An engine setting a profile assumes, as the checker states it. Before a
 
 [engines.SQLFrontEnd](engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd)  
 The SQL an engine's package reads: the dialect's SQLGlot name and
@@ -729,6 +729,9 @@ The Parquet files named `<prefix>...` that an engine wrote in `directory`. A wri
 [engines.plan.RANGE_GUARD](engines.plan.RANGE_GUARD.md#sverify.engines.plan.RANGE_GUARD)  
 
 [engines.plan.DECIMAL_MOD_38](engines.plan.DECIMAL_MOD_38.md#sverify.engines.plan.DECIMAL_MOD_38)  
+
+[engines.plan.stop_message()](engines.plan.stop_message.md#sverify.engines.plan.stop_message)  
+What a run says that stops on the check `kind` of `operation`, at a limit of its engine: the
 
 
 ## Errors

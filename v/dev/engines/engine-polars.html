@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -504,13 +504,14 @@ main section.level2 {
 </section>
 <section id="settings" class="level1">
 <h1>Settings</h1>
-<p>Sverify runs the streaming engine (<code>collect(engine="streaming")</code>). A run refuses an engine affinity that forces another engine (<code>pl.Config.set_engine_affinity("in-memory")</code>, which writes <code>POLARS_ENGINE_AFFINITY</code>), since the algorithms of float aggregates depend on it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/__init__.py"><code>SETTINGS</code></a>).</p>
+<p>Sverify runs the streaming engine (<code>collect(engine="streaming")</code>). A run refuses an engine affinity that forces another engine (<code>pl.Config.set_engine_affinity("in-memory")</code>, which writes <code>POLARS_ENGINE_AFFINITY</code>), since the algorithms of float aggregates depend on it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean"><code>EngineTables.lean</code></a>).</p>
 </section>
 <section id="limits" class="level1">
 <h1>Limits</h1>
 <ul>
 <li>Polars refuses <code>md5</code>, <code>sha256</code>, <code>levenshtein</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.like" class="gdls-link gdls-code">like</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, which have no expression there (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-string-functions-missing.json">string-functions-missing</a>). A plan that uses one is refused on Polars.</li>
 <li>It refuses a double <code>%</code> that states <code>FLOOR</code> and the list orderings of aggregates and lists whose NULL placement differs (<a href="../ledgers/realizability.html#polars-220">realizability table</a>).</li>
+<li>A stored node on Polars can’t raise a double to an exponent that isn’t a constant, as in <code>x ** y</code> with a column <code>y</code>, nor set rows aside by such a condition. Polars gives a row computed alone other last digits than it has among many rows (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-elem-rounding.json">elem-rounding</a>), so a refresh of a few rows couldn’t take the stored ones back. <code>x ** 3.0</code> is maintained, and a query that isn’t stored runs either way.</li>
 <li>A plan more than about 400 relations deep raises <code>RecursionError</code> in the translator (<a href="../design/engines.html">Engines and installs</a>).</li>
 <li>The soundness theorem covers plans without guards.</li>
 <li>The translator and the code that runs it are tested and trusted.</li>

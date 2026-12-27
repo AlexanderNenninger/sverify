@@ -25,6 +25,8 @@ A stored node's sink commits each state once, by its epoch, so a rerun must repr
 
 Each node is refreshed once per call, upstream first, against each source's latest version when the call starts, and every stored node is written once. The first refresh computes a node in full, or resumes a stored node from its table; later ones apply the changes to the sources with the delta plans Lean derives, or recompute and diff a node that has none ([status](Node.status.md#sverify.Node.status) says which).
 
+Threads may refresh nodes at the same time. Refreshes that share a node, or a source that keeps its last read ([sverify.io.Source](io.Source.md#sverify.io.Source)), wait for each other. A source's own function may call [refresh()](Node.refresh.md#sverify.Node.refresh) too, but gets a [ConcurrentWriteError](errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError) while another thread refreshes one of the same nodes or sources: refresh the inner node before or after the outer one.
+
 
 ## Parameters
 
@@ -78,7 +80,7 @@ A node's contract is not proved (a [VerificationError](errors.VerificationError.
 A stored node's result is not determined up to row order, or no route takes a node's proof to [engine](io.Stored.md#sverify.io.Stored.engine); nothing was refreshed.
 
 `sverify.errors.ConcurrentWriteError`  
-Another writer committed to a sink during this refresh, at both of its tries, or another plan's state; the node's state moved on and the sink kept the other writer's rows. The next refresh replaces them with the node's state, or skips if the sink holds it already.
+Another writer committed to a sink during this refresh, at both of its tries, or another plan's state; the node's state moved on and the sink kept the other writer's rows. The next refresh replaces them with the node's state, or skips if the sink holds it already. Also where another job, at both tries, brought a stored node to other versions of a source than another node here reads: no node that reads it was written.
 
 `sverify.errors.PostconditionError`  
 Rows the node would write break a constraint the sink's table promises; nothing was committed.

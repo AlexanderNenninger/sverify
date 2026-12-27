@@ -136,7 +136,6 @@
 - [io.IcebergSource](https://alexandernenninger.github.io/sverify/reference/io.IcebergSource.html)
 - [io.IcebergSink](https://alexandernenninger.github.io/sverify/reference/io.IcebergSink.html)
 - [io.StaticSource](https://alexandernenninger.github.io/sverify/reference/io.StaticSource.html)
-- [io.FlightSource](https://alexandernenninger.github.io/sverify/reference/io.FlightSource.html)
 - [io.SinkWrite](https://alexandernenninger.github.io/sverify/reference/io.SinkWrite.html)
 - [io.Contract](https://alexandernenninger.github.io/sverify/reference/io.Contract.html)
 - [io.Storage](https://alexandernenninger.github.io/sverify/reference/io.Storage.html)
@@ -203,6 +202,8 @@
 - [engines.plan.widen_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.widen_tables.html)
 - [engines.plan.engine_plan](https://alexandernenninger.github.io/sverify/reference/engines.plan.engine_plan.html)
 - [engines.plan.function_names](https://alexandernenninger.github.io/sverify/reference/engines.plan.function_names.html)
+- [engines.plan.objects](https://alexandernenninger.github.io/sverify/reference/engines.plan.objects.html)
+- [engines.plan.settings_of](https://alexandernenninger.github.io/sverify/reference/engines.plan.settings_of.html)
 - [engines.plan.quantile_fraction](https://alexandernenninger.github.io/sverify/reference/engines.plan.quantile_fraction.html)
 - [engines.plan.sum_digits](https://alexandernenninger.github.io/sverify/reference/engines.plan.sum_digits.html)
 - [engines.plan.avg_digits](https://alexandernenninger.github.io/sverify/reference/engines.plan.avg_digits.html)
@@ -218,7 +219,6 @@
 - [testing.cases](https://alexandernenninger.github.io/sverify/reference/testing.cases.html)
 - [testing.source](https://alexandernenninger.github.io/sverify/reference/testing.source.html)
 - [testing.installed_engines](https://alexandernenninger.github.io/sverify/reference/testing.installed_engines.html)
-- [testing.FlightLog](https://alexandernenninger.github.io/sverify/reference/testing.FlightLog.html)
 - [testing.LeanRaised](https://alexandernenninger.github.io/sverify/reference/testing.LeanRaised.html)
 
 #### Command line
@@ -292,6 +292,7 @@
 - [engines.plan.MIN_MOD_GUARD](https://alexandernenninger.github.io/sverify/reference/engines.plan.MIN_MOD_GUARD.html)
 - [engines.plan.RANGE_GUARD](https://alexandernenninger.github.io/sverify/reference/engines.plan.RANGE_GUARD.html)
 - [engines.plan.DECIMAL_MOD_38](https://alexandernenninger.github.io/sverify/reference/engines.plan.DECIMAL_MOD_38.html)
+- [engines.plan.stop_message](https://alexandernenninger.github.io/sverify/reference/engines.plan.stop_message.html)
 
 #### Errors
 > What sverify raises, and when (`sverify.errors`). Every exception is a `SverifyError` with a `code`; every warning a `SverifyWarning`.

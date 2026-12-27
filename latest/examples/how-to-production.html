@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -221,15 +221,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../changelog.html"> 
-<span class="menu-text">Changelog</span></a>
-  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
     </span>
   </li>  
 </ul>
@@ -455,7 +451,7 @@ main section.level2 {
 </ul>
 <p>The transform’s tolerance must be at least the plan’s bound, each run’s distance to the portable profile’s value. Two runs may differ by twice that bound. So the sink’s absolute tolerance must be at least twice the plan’s absolute bound, or its relative tolerance at least the plan’s relative bound. With <code>x</code> within ±1000 and <code>max_rows(1000)</code> that bound is about <code>2.2e-7</code>, so <code>abs=1e-6</code> passes both.</p>
 <p>Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses <code>sv.equivalent()</code> over a double <code>SUM</code> or <code>AVG</code>. The default (<code>floats="plan"</code>) or a tolerance with a row cap is met.</p>
-<p><code>sv.equivalent()</code> also reads the sign of each zero (<code>zeros="exact"</code>). Where the portable semantics leaves the class open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>), an engine may give either zero. Where the engine’s zero can change from run to run, sverify refuses a rerun under <code>zeros="exact"</code>. That covers <code>MIN</code>, <code>MAX</code>, keys of doubles, and a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, on every engine. On Polars it also covers <code>+</code> and <code>-</code> of doubles, whose literal kernels pick the zero by morsel.</p>
+<p><code>sv.equivalent()</code> also reads the sign of each zero (<code>zeros="exact"</code>). Where the portable semantics leaves the class open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>), an engine may give either zero. Where the engine’s zero can change from run to run, sverify refuses a rerun under <code>zeros="exact"</code>. That covers <code>MIN</code>, <code>MAX</code>, keys of doubles, and a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, on every engine. On Polars it also covers <code>+</code> and <code>-</code> of doubles, whose literal kernels pick the zero by morsel.</p>
 <p><code>zeros="canon"</code> meets these cases. <code>zeros="exact"</code> meets them once a tie-down above the pick fixes its member on the engine (<a href="../examples/how-to-engines-and-sql.html#fixing-a-zeros-or-a-nans-member">fixing a zero’s or a NaN’s member</a>).</p>
 <p>The double sum above, on Polars:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink</span>
@@ -486,7 +482,7 @@ main section.level2 {
 <li>Polars: an engine affinity that forces an engine other than streaming (<code>pl.Config.set_engine_affinity("in-memory")</code>) refuses the run, since sverify runs Polars’s streaming engine.</li>
 <li>Spark: a session of yours refuses the run where its settings differ from <code>sverify_spark.dialect.SPARK_CONF</code> and the plan relies on them. Those settings include ANSI mode, <code>TIMESTAMP_NTZ</code> and the UTC session time zone. The setting <code>spark.sql.optimizer.excludedRules</code> is the exception: a session of yours without sverify’s rule only warns until 0.13 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5151">#5151</a>). The session sverify starts sets <code>SPARK_CONF</code> and reads it back before it runs anything.</li>
 <li>The settings read are recorded on the route (<a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">Route.settings</a>, the report JSON’s <a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">settings</a>), so a run’s record says what it ran under.</li>
-<li>An unprobed patch of the probed minor warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>) and is recorded on the route (<a href="../reference/types.Route.html#sverify.types.Route.unprobed_version" class="gdls-link gdls-code">Route.unprobed_version</a>). Another minor or major is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>) until the probes are re-run. You can still run it with <code>run(..., unverified=True)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). To refuse every unprobed version, turn the warning into an error: <code>warnings.simplefilter("error", sverify.errors.EngineVersionWarning)</code>.</li>
+<li>An unprobed patch of the probed minor warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>) and is recorded on the route (<a href="../reference/types.Route.html#sverify.types.Route.unprobed_version" class="gdls-link gdls-code">Route.unprobed_version</a>). Another minor or major is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>) until the probes are re-run. You can still run it with <code>run(..., unverified=True)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). To refuse every unprobed version, turn the warning into an error: <code>warnings.simplefilter("error", sverify.errors.EngineVersionWarning)</code>.</li>
 </ul>
 <p>For SQL of your own, use <code>lines.get_backend()</code>, the connection’s Ibis DuckDB backend (the backend of a table of the connection). For example: <code>lines.get_backend().raw_sql("SELECT current_setting('threads')")</code>.</p>
 <p>Sverify runs plans on a cursor of its own. A plain <code>SET</code> on the backend leaves sverify’s runs alone, and a <code>SET GLOBAL</code> reaches them, which the check sees:</p>
@@ -502,7 +498,7 @@ main section.level2 {
 </section>
 <section id="sharding-and-optimizing-plans" class="level1">
 <h1>Sharding and optimizing plans</h1>
-<p><code>sverify.engines.run_sharded(plan, shards, broadcast=...)</code> runs a plan on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:</p>
+<p><code>sverify.engines.run_sharded(plan, shards, broadcast=...)</code> runs a plan, such as <code>report.internal_plan</code>, on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:</p>
 <ul>
 <li>Filters, projections and joins with a broadcast table are concatenated.</li>
 <li><code>COUNT</code>, integer <code>SUM</code>, <code>MIN</code> and <code>MAX</code> combine in two phases.</li>
@@ -522,7 +518,7 @@ main section.level2 {
 <li>The fixture <code>sv_source(rows, schema, name=...)</code> is an in-memory source.</li>
 <li>The fixture <code>sv_engine</code> runs a test once per installed engine that runs in your process, as <a href="../reference/testing.assert_engines_agree.html#sverify.testing.assert_engines_agree" class="gdls-link gdls-code">assert_engines_agree</a> does (<code>--sv-engines=duckdb,polars</code> picks them).</li>
 </ul>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_plugin_example.py"><code>python/tests/test_plugin_example.py</code></a> is an example test file, and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_tour.py"><code>python/tests/test_tour.py</code></a> tests the tour’s transforms the same way.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_plugin_example.py"><code>python/tests/test_plugin_example.py</code></a> is an example test file, and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_tour.py"><code>python/tests/test_tour.py</code></a> tests the tour’s transforms the same way.</p>
 <p>A test of a transform, in one file:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_contract, assert_engines_agree, source</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>

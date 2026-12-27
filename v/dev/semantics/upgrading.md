@@ -994,7 +994,7 @@ Each engine is an extra of its own, and `pip install sverify` installs none.
 pip install 'sverify[duckdb]'
 ```
 
-Use `sverify[polars]`, `sverify[spark]` or `sverify[all]` for the others. `sv.verify`, the SQL dialects and `report.to_sql` need no engine.
+Use `sverify[polars]`, `sverify[spark]` or `sverify[all]` for the others. `sv.verify`, the SQL dialects and `report.to_sql` need no engine up to 0.12.
 
 
 ## Python names

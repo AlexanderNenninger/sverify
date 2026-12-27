@@ -15,7 +15,7 @@ io.Sink(
 
 [write](Node.write.md#sverify.Node.write).
 
-Every refresh hands [write](Node.write.md#sverify.Node.write) the node's new state as a [SinkChange](io.SinkChange.md#sverify.io.SinkChange): the rows added and removed since the last write, or the whole table, with the contract to record. sverify writes each state exactly once: it skips a state whose `contract.epoch` the sink has already committed ([contract](io.Sink.md#sverify.io.Sink.contract)), unless another plan (`contract.plan`) committed it, or the committed state was computed from other tables (a source with another table id, `contract.table_ids`, or at a lower version: dropped and created again): then the whole table replaces those rows. By default that record is kept in memory; override [contract](io.Sink.md#sverify.io.Sink.contract) to read it back from the sink, so a restarted job does not write a state again. The nodes reading the stored node read what this process wrote, with its exact changes, unless [source](io.Sink.md#sverify.io.Sink.source) returns a source that reads the sink. A restarted job writes its first state in full.
+Every refresh hands [write](Node.write.md#sverify.Node.write) the node's new state as a [SinkChange](io.SinkChange.md#sverify.io.SinkChange): the rows added and removed since the last write, or the whole table, with the contract to record. sverify writes each state exactly once: it skips a state whose `contract.epoch` the sink has already committed ([contract](io.Sink.md#sverify.io.Sink.contract)), unless another plan (`contract.plan`) committed it, or the committed state was computed from other tables (a source with another table id, `contract.table_ids`, or at a lower version: dropped and created again): then the whole table replaces those rows. By default that record is kept in memory; override [contract](io.Sink.md#sverify.io.Sink.contract) to read it back from the sink, so a restarted job does not write a state again. The nodes reading the stored node read what this process wrote, with its exact changes, unless [source](io.Sink.md#sverify.io.Sink.source) returns a source that reads the sink. A restarted job writes its first state in full, from what its sources return then: rows that a source has purged since go from the sink with it, and a warning says so.
 
 When two processes refresh the same sink, [write](Node.write.md#sverify.Node.write) must fail for the one that commits second: raise [sverify.errors.ConcurrentWriteError](errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError) if the sink no longer holds what [contract](io.Sink.md#sverify.io.Sink.contract) returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed; otherwise the error reaches the caller, and the next refresh writes the whole table.
 
@@ -134,6 +134,8 @@ Whether the sink keeps the rows a view drops from its state
 
 
 ([sverify.arrives_within](arrives_within.md#sverify.arrives_within)): it writes each change, and the whole table only when `SinkChange.replace`. A view with a sink that does not retires nothing.
+
+A sink with no [source()](io.Sink.md#sverify.io.Sink.source) can't be read back. If its sources have expired rows of its final buckets, a restarted job that has something to write raises [SinkKept](errors.SinkKept.md#sverify.errors.SinkKept) rather than replace them. Rows that expire while the job is down are lost with that write, which warns.
 
 
 ------------------------------------------------------------------------

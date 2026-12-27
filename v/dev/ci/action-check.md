@@ -46,8 +46,8 @@ The action imports each target, as `sverify check` does, which runs the file's t
 2.  For a dbt project among the targets, installs sverify-dbt at the same version and the `dbt-adapter`.
 3.  Stops with exit code 2 if sverify is older than 0.10.0.
 4.  Runs `sverify check --format sarif` once on all files, and `dbt deps`, `dbt compile` and `sverify-dbt check --format sarif` on each dbt project.
-5.  Merges the logs into one SARIF run at `sarif-file`.
-6.  Uploads that file to code scanning in the category [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify), also after a failed check, unless `upload` is `"false"`.
+5.  Deletes a file that an earlier invocation left at `sarif-file`, merges the logs into one SARIF run there, and names the file in the output `sarif-file`. A check that produced no valid log writes none, and the output is empty.
+6.  Uploads the file that the output names to code scanning in the category [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify), also after a failed check, unless `upload` is `"false"`. Without a file it uploads nothing.
 
 
 # Targets
@@ -67,7 +67,7 @@ A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one
 | `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files or a dbt project's directory; a .sql file needs `--schema`, which this action has no input for). A target may name a node, as pipelines/orders.py:paid. |
 | [version](../reference/types.Reading.md#sverify.types.Reading.version) |  | empty | The sverify version to install from PyPI, 0.10.0 or later. At a release tag the default is that release, so a workflow pinned to the tag gets one fixed pair of sverify and sverify-dbt; [latest](../reference/io.Source.md#sverify.io.Source.latest) installs the newest release; on a branch the default is [latest](../reference/io.Source.md#sverify.io.Source.latest). |
 | [source](../reference/io.Sink.md#sverify.io.Sink.source) |  | empty | What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build. |
-| `extras` |  | empty | Extras of the package, such as delta,iceberg. |
+| `extras` |  | `duckdb` | Extras of the package, such as duckdb,delta,iceberg. An engine's extra brings the reader for SQL queries and conditions, which needs none for Ibis expressions. |
 | `timeout` |  | `30` | Seconds for proof, planning and checking of each target (sverify's default is 30; 0 turns it off). |
 | `require-proved` |  | `false` | Fail for a node whose postconditions are only checked on the data, as for one that is not proved. |
 | `python-version` |  | `3.12` | The Python the action installs (3.12 or later). |
@@ -75,7 +75,7 @@ A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one
 | `sarif-file` |  | `sverify.sarif` | Where the SARIF goes, one file for all targets (one run, since code scanning takes one per category). |
 | `dbt-adapter` |  | `dbt-duckdb` | For a dbt project, the adapter pip installs beside sverify-dbt (such as dbt-snowflake). dbt compile connects with the project's profile, so a warehouse adapter needs its credentials in the job. |
 | `dbt-profiles-dir` |  | empty | For a dbt project, dbt's -profiles-dir (default the project's directory when it holds profiles.yml, else dbt's own). |
-| `selectors` |  | `true` | For a dbt project, write the selector sverify_proved (the proved tests) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary. |
+| `selectors` |  | `true` | For a dbt project, write the selector sverify_proved (the proved tests that dbt may skip) to its selectors.yml, for `dbt build --exclude selector:sverify_proved`, and list them in the job summary. |
 
 
 # Outputs
@@ -83,9 +83,9 @@ A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one
 | Output | Description |
 |----|----|
 | `exit-code` | The worst exit code of the targets (0 proved, 1 not proved, 2 usage, 3 unsupported, then the refusal, budget, quarantine, hold and error codes (4 to 8) `sverify check --help` lists for the installed version). |
-| `sarif-file` | The SARIF file. |
+| `sarif-file` | The SARIF file; empty when no target produced a valid log, so that an earlier run's file at that path is not mistaken for this one's. |
 | `selectors-file` | The selectors.yml of each dbt project checked with selectors, separated by spaces. |
-| `proved-tests` | The dbt tests proved in the dbt projects, which `dbt build --exclude selector:sverify_proved` skips. |
+| `proved-tests` | The number of proved dbt tests that `dbt build --exclude selector:sverify_proved` skips. |
 
 The exit codes are those of `sverify check`, from 0 for proved to 8 for an error. [Checking without running, and the command line](../examples/how-to-command-line.md#in-github-actions) lists them, and `sverify explain <code>` says what a finding's code means.
 
@@ -96,7 +96,7 @@ A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It
 
 In a public repository, code scanning shows the results on the pull request's lines. A private repository needs GitHub Code Security for it, and `actions: read` as well ([the template's check workflow](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/.github/workflows/check.yml) says so). Without code scanning, set `upload: "false"` and run `sverify check --format github` in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.
 
-For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists the proved tests in the job summary, so `dbt build --exclude selector:sverify_proved` skips them. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md)). [Checking a dbt project](../dbt/how-to-dbt.md) has the rest.
+For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists its tests in the job summary: the proved ones that `dbt build --exclude selector:sverify_proved` skips. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md)). [Checking a dbt project](../dbt/how-to-dbt.md) has the rest.
 
 
 # Versions and pinning
