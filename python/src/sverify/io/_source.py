@@ -1134,11 +1134,21 @@ FILES_SHOWN = 3
 STAYS = "and what was computed from them stays"
 
 
-def _drift(expected: pa.DataType, actual: pa.DataType, declared: pa.Schema | None) -> str:
+#: The formats that store the type of a column.
+TYPED = frozenset({"parquet", "feather", "ipc", "arrow"})
+
+
+def _drift(
+    expected: pa.DataType, actual: pa.DataType, declared: pa.Schema | None, typed: bool
+) -> str:
     """What differs between a column of the dataset (`expected`) and the file's (`actual`):
     a double the dataset would read as a float, and, where no schema is declared, the
-    fields of a struct (also inside lists). The empty string where nothing does."""
+    fields of a struct (also inside lists and maps). `typed` is whether the format stores
+    its types: of text, Arrow's `actual` is a guess (a double for every decimal number).
+    The empty string where nothing differs."""
     if pa.types.is_floating(expected) and pa.types.is_floating(actual):
+        if not typed:
+            return ""
         wider = actual.bit_width > expected.bit_width
         return f"{actual} read as {expected}, which rounds it" if wider else ""
     if pa.types.is_struct(expected) and pa.types.is_struct(actual):
@@ -1148,11 +1158,13 @@ def _drift(expected: pa.DataType, actual: pa.DataType, declared: pa.Schema | Non
             extra = ", ".join(sorted(set(have) - set(want))) or "none"
             return f"struct fields missing: {missing}; new: {extra}"
         for name in have.keys() & want.keys():
-            if problem := _drift(want[name], have[name], declared):
+            if problem := _drift(want[name], have[name], declared, typed):
                 return f"field {name}: {problem}"
         return ""
     if pa.types.is_list(expected) and pa.types.is_list(actual):
-        return _drift(expected.value_type, actual.value_type, declared)
+        return _drift(expected.value_type, actual.value_type, declared, typed)
+    if pa.types.is_map(expected) and pa.types.is_map(actual):
+        return _drift(expected.item_type, actual.item_type, declared, typed)
     return ""
 
 
@@ -1228,7 +1240,7 @@ class _Files(Source):
                 if column.name not in dataset.schema.names:
                     continue
                 kind = dataset.schema.field(column.name).type
-                if problem := _drift(kind, column.type, self._declared):
+                if problem := _drift(kind, column.type, self._declared, self.format in TYPED):
                     raise ValueError(self._drift_message(fragment.path, column.name, problem))
             if self._declared is None and set(schema.names) != set(dataset.schema.names):
                 missing = ", ".join(sorted(set(dataset.schema.names) - set(schema.names))) or "none"
@@ -1239,11 +1251,15 @@ class _Files(Source):
 
     def _drift_message(self, path: str, column: str, problem: str) -> str:
         where = f"column {column} of {path}" if column else path
+        if self._declared is not None:
+            return (
+                f"{self.name}: {where} can't be read into the declared schema ({problem}). "
+                "Declare the column double in schema=, or cast it in the reader"
+            )
         return (
             f"{self.name}: {where} differs from the files read before ({problem}). Give the "
             "source schema= to read the files under a schema of your own, which also reads a JSON "
-            "file that leaves out an optional key; for a double that a float column can't hold, "
-            "declare the column double"
+            "file that leaves out an optional key"
         )
 
     def read(self, since: Any) -> Batch | None:

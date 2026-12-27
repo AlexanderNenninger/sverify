@@ -18,7 +18,9 @@ def test_a_file_that_renames_a_column_is_refused_not_read_as_null(tmp_path):
     source = from_files(str(tmp_path), name="f")
     assert source.snapshot().table.num_rows == 1
     _write(tmp_path / "c.parquet", id=[2], total=[20.0])
-    with pytest.raises(ValueError, match="differs from the files read before.*missing: amount; new: total"):
+    with pytest.raises(
+        ValueError, match="differs from the files read before.*missing: amount; new: total"
+    ):
         source.latest()
     assert source.snapshot().table.to_pylist() == [{"id": 1, "amount": 10.0}]
 
@@ -188,3 +190,24 @@ def test_a_job_with_a_sink_goes_on_once_the_source_gets_a_schema(tmp_path):
         zip(*DeltaTable(str(tmp_path / "out")).to_pyarrow_table().to_pydict().values(), strict=True)
     )
     assert rows == [(1, 0), (2, 0), (3, None)]
+
+
+@pytest.mark.parametrize(
+    ("format", "text"),
+    [("csv", "n,x\n1,0.5\n"), ("json", '{"n": 1, "x": 0.5}\n')],
+)
+def test_text_files_are_read_into_a_declared_float_column(tmp_path, format, text):
+    """Of text, Arrow's guess for a decimal number is a double, so no width is compared."""
+    (tmp_path / f"a.{format}").write_text(text)
+    schema = pa.schema([("n", pa.int64()), ("x", pa.float32())])
+    source = from_files(str(tmp_path), format=format, name="f", schema=schema)
+    assert source.snapshot().table.to_pylist() == [{"n": 1, "x": 0.5}]
+
+
+def test_a_double_in_a_map_is_not_rounded_either_and_a_declared_schema_is_named(tmp_path):
+    kind = pa.map_(pa.string(), pa.float64())
+    pq.write_table(pa.table({"m": pa.array([[("k", 1 + 2**-30)]], kind)}), tmp_path / "a.parquet")
+    schema = pa.schema([("m", pa.map_(pa.string(), pa.float32()))])
+    source = from_files(str(tmp_path), name="f", schema=schema)
+    with pytest.raises(ValueError, match="declared schema.*double read as float"):
+        source.snapshot()
