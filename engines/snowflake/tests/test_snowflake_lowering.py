@@ -19,6 +19,7 @@ from sverify.sql.core._base import (
     DecOp,
     Expr,
     Field,
+    Kind,
     Lit,
     Lst,
     Un,
@@ -44,7 +45,7 @@ def test_the_checker_exports_each_engines_templates(table: dict) -> None:
     """Snowflake's stand beside those of sverify's own engines."""
     names = {e["fn"]: e["arity"] for e in table["snowflake"]}
     assert names == {
-        "neg": 1, "add": 2, "sub": 2, "mul": 2,
+        "Substrait.UnFn.neg": 1, "add": 2, "sub": 2, "Substrait.BinFn.mul": 2,
         "fadd": 2, "fsub": 2, "fmul": 2, "fdiv": 2, "fdivIeee": 2,
     }  # fmt: skip
     assert {"on", "polars", "spark", "snowflake_families", "snowflake_renderings"} <= set(table)
@@ -54,15 +55,28 @@ def test_an_integer_template_writes_the_range_check_alone(table: dict) -> None:
     """It names the sum three times, as `SnowflakeDialect.checked` does, so a nested sum
     grows no faster."""
     add = next(e["template"] for e in table["snowflake"] if e["fn"] == "add")
-    sql = render_template(add, ["a", "b"], lambda m, x: "fail", repr, str)
     lo, hi = -(2**63), 2**63 - 1
-    # The spelling is the renderer's; what counts is the check and its three sums.
-    assert sql.count("a") - sql.count("fail") == 3, sql
-    assert str(lo) in sql and str(hi) in sql and "IS NOT NULL" not in sql, sql
+
+    def call(fn: str, xs: list[str]) -> str | None:
+        return f"({xs[0]} + {xs[1]})" if fn == "add" else None
+
+    sql = render_template(add, ["a", "b"], lambda m, x: "fail", repr, str, call=call)
+    s = "(a + b)"
+    assert sql == f"(CASE WHEN (({s} < {lo}) OR ({hi} < {s})) THEN fail ELSE {s} END)"
 
 
 #: One column of each kind, for the expressions below.
-KINDS = ["float", "int", "str", "date", "time", "instant", Dec(10, 2), Lst("int"), Lst(Lst("int"))]
+KINDS: list[Kind | None] = [
+    "float",
+    "int",
+    "str",
+    "date",
+    "time",
+    "instant",
+    Dec(10, 2),
+    Lst("int"),
+    Lst(Lst("int")),
+]
 F, N, S, D, T, Z, M, L, LL = (Field(i) for i in range(len(KINDS)))
 
 #: The functions of `Lowering.snowflakeByHand`, as the writer reads them.
