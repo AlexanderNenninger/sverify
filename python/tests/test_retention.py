@@ -1772,9 +1772,9 @@ def test_a_cap_over_expired_buckets_counts_another_writers_rows(expired, tmp_pat
 def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
     key = sv.unique("host", "ts")
 
-    def job(src, *ensures):
+    def job(src, cap, *ensures):
         @sv.transform(
-            requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(9), key]},
+            requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(cap), key]},
             ensures=[*ensures],
             on_violation="quarantine",
         )
@@ -1787,7 +1787,7 @@ def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
 
     rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1), ("a", 360, 1), ("a", 360, 2)]
     src = StaticSource(samples(rows), name="samples")
-    node = job(src)
+    node = job(src, 9)
     node.refresh()
     src.apply(Changes(deletes=samples(rows[:2])))
     node.refresh()
@@ -1796,12 +1796,14 @@ def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
     def count():
         return DeltaTable(str(tmp_path / "hourly")).to_pyarrow_table().num_rows
 
-    capped = job(live, sv.max_rows(9))
-    assert "checked on the rows" in str(capped.refresh()[capped.name].started)
+    node = job(live, 3, sv.max_rows(3))
+    assert "checked on the rows" in str(node.refresh()[node.name].started)
     assert count() == 3
-    loose = [job(live, sv.max_rows(3)) for _again in range(2)]
-    with pytest.raises(PostconditionError):  # nine rows of the source prove no cap of three
-        loose[0].refresh()
+    live.apply(Changes(deletes=samples(rows[4:])))  # the other row of its key opens a bucket
+    for again in (node, job(live, 3, sv.max_rows(3))):
+        with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
+            again.refresh()
+        assert count() == 3
 
 
 @pytest.mark.parametrize("fresh", [True, False])
