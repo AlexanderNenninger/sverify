@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import copy
 import itertools
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 import ibis.expr.datatypes as dt
@@ -28,20 +28,18 @@ if TYPE_CHECKING:
 type Json = dict[str, Any]
 
 _INTS = {"i8": dt.int8, "i16": dt.int16, "i32": dt.int32, "i64": dt.int64}
-#: The mark `_inputs` gives a projection of a plan's copy.
-_MARK = "sverify_mark"
 
 
-def _rels(node: Any, kind: str) -> Iterator[Json]:
+def rels(node: Any, kind: str) -> Iterator[Json]:
     """The relations of `kind` in `node`, a subquery's too, each before those below it."""
     if isinstance(node, list):
         for v in node:
-            yield from _rels(v, kind)
+            yield from rels(v, kind)
     elif isinstance(node, dict):
         if isinstance(node.get(kind), dict) and "input" in node[kind]:
             yield node
         for v in list(node.values()):
-            yield from _rels(v, kind)
+            yield from rels(v, kind)
 
 
 def _frames(project: Json) -> list[Json]:
@@ -55,7 +53,7 @@ def _refuse_unread(plan: Json) -> None:
     none, but a plan that is read back may be another's."""
     direct = {
         id(e["windowFunction"])
-        for r in _rels(plan["relations"], "project")
+        for r in rels(plan["relations"], "project")
         for e in r["project"].get("expressions", [])
         if "windowFunction" in e
     }
@@ -86,26 +84,6 @@ def _windows(node: Any) -> Iterator[Json]:
             yield from _windows(v)
 
 
-def _inputs(plan: Json) -> list[list[Ty]]:
-    """The input's column types of each projection of `plan`, in the order of `_rels`."""
-    from sverify.substrait_export import _Typer
-
-    marked = copy.deepcopy(plan)
-    for k, r in enumerate(_rels(marked["relations"], "project")):
-        r["project"][_MARK] = k
-    found: dict[int, list[Ty]] = {}
-
-    class Typer(_Typer):
-        def _rel(self, kind: str, b: Json) -> list[Ty]:
-            out = super()._rel(kind, b)
-            if _MARK in b:
-                found[b[_MARK]] = out[: len(out) - len(b.get("expressions", []))]
-            return out
-
-    Typer(marked, wrap=False).run()
-    return [found[k] for k in range(len(found))]
-
-
 def _column(rel: Json, i: int, widths: dict[int, int]) -> str | None:
     """The name of the table column that column `i` of `rel` is, None for a computed one."""
     [(kind, body)] = rel.items()
@@ -118,16 +96,20 @@ def _column(rel: Json, i: int, widths: dict[int, int]) -> str | None:
     return None
 
 
-def with_guards(plan: Json) -> tuple[Json, list[Json]]:
+#: The column types of the input of each projection of a plan, in the order of `rels`.
+type Inputs = Callable[[Json], list[list[Ty]]]
+
+
+def with_guards(plan: Json, inputs: Inputs) -> tuple[Json, list[Json]]:
     """`plan`, which has no guards, with one above each projection of windows that needs it,
     as the frontends write it; and those frames, by key, key type and offsets. ValueError
     where a frame can't have one (`_refuse_unread`)."""
     _refuse_unread(plan)
-    if not any(_frames(r["project"]) for r in _rels(plan["relations"], "project")):
+    if not any(_frames(r["project"]) for r in rels(plan["relations"], "project")):
         return plan, []
     out = copy.deepcopy(plan)
     builder = Builder(out)
-    projects = list(zip(_rels(out["relations"], "project"), _inputs(plan), strict=True))
+    projects = list(zip(rels(out["relations"], "project"), inputs(plan), strict=True))
     widths = {id(r["project"]): len(cols) for r, cols in projects}
     found = []
     for rel, cols in projects:
@@ -180,15 +162,15 @@ def _called(node: Any, functions: Mapping[int, int | str]) -> Any:
     return node
 
 
-def without_guards(plan: Json) -> tuple[Json, list[Json]] | None:
+def without_guards(plan: Json, inputs: Inputs) -> tuple[Json, list[Json]] | None:
     """`plan` without the guards of its RANGE frames, and those frames (`with_guards`). None
     where a frame has no guard, or one of another form: they are recognised by building them,
     since only the guard of the frame's own key and offsets says that its bound stays in the
     key's type."""
-    if not any(_frames(r["project"]) for r in _rels(plan["relations"], "project")):
+    if not any(_frames(r["project"]) for r in rels(plan["relations"], "project")):
         return plan, []
     out = copy.deepcopy(plan)
-    for rel in _rels(out["relations"], "filter"):
+    for rel in rels(out["relations"], "filter"):
         below = rel["filter"]["input"]
         if "project" not in below or not _frames(below["project"]):
             continue
@@ -199,7 +181,7 @@ def without_guards(plan: Json) -> tuple[Json, list[Json]] | None:
             project["common"] = rel["filter"]["common"]
         rel.clear()
         rel["project"] = project
-    again, frames = with_guards(out)
+    again, frames = with_guards(out, inputs)
     same = [_called(p["relations"], function_names(p)) for p in (again, plan)]
     return (out, frames) if same[0] == same[1] else None
 

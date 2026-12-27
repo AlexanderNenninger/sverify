@@ -1299,6 +1299,30 @@ def _dependencies(plan_json: str) -> list[Json]:
     return json.loads(out).get("options", [])
 
 
+#: The mark `_project_inputs` gives a projection of a plan's copy.
+_MARK = "sverify_mark"
+
+
+def _project_inputs(plan: Json) -> list[list[Ty]]:
+    """The column types of the input of each projection of `plan` (`_substrait_ranges.Inputs`)."""
+    from sverify._substrait_ranges import rels
+
+    marked = copy.deepcopy(plan)
+    for k, r in enumerate(rels(marked["relations"], "project")):
+        r["project"][_MARK] = k
+    found: dict[int, list[Ty]] = {}
+
+    class Typer(_Typer):
+        def _rel(self, kind: str, b: Json) -> list[Ty]:
+            out = super()._rel(kind, b)
+            if _MARK in b:
+                found[b[_MARK]] = out[: len(out) - len(b.get("expressions", []))]
+            return out
+
+    Typer(marked, wrap=False).run()
+    return [found[k] for k in range(len(found))]
+
+
 def _without_guards(report: Report) -> tuple[Json, list[Json]]:
     """`report`'s plan without the guards of its RANGE frames, and those frames, once the
     checker's own answer has no raise left: an issue that a check of the run covers
@@ -1307,7 +1331,7 @@ def _without_guards(report: Report) -> tuple[Json, list[Json]]:
     from sverify.engine import run_checker
 
     assert report.internal_plan is not None
-    found = _substrait_ranges.without_guards(json.loads(report.internal_plan))
+    found = _substrait_ranges.without_guards(json.loads(report.internal_plan), _project_inputs)
     if found is None:
         raise ExportError(
             "the plan has a RANGE frame over an integer key without the check of its bound that "
@@ -1902,7 +1926,8 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             entry.entry.struct_value.update(_table_condition_json(cond))
         else:
             entry.kind = "row"
-            post = without_guards(next(ens_plans)) if frames else (next(ens_plans), [])
+            condition = next(ens_plans)
+            post = without_guards(condition, _project_inputs) if frames else (condition, [])
             assert post is not None, "a postcondition selects from the plan itself"
             entry.plan.CopyFrom(_plan_message(_condition(post[0], checked.label)))
         c.ensures.append(entry)
@@ -2166,9 +2191,9 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         if e.get("kind") == "row":
             p = _over(transform, _lean_plan(e["plan"]), e["text"])
             p["relations"][0]["root"]["names"] = [e["text"]]
-            ensures.append(with_guards(p)[0])
+            ensures.append(with_guards(p, _project_inputs)[0])
     # The text has no guards, so the checker and every run of the report get them back.
-    imp = dataclasses.replace(imp, plan=with_guards(imp.plan)[0])
+    imp = dataclasses.replace(imp, plan=with_guards(imp.plan, _project_inputs)[0])
     request = _request(imp, ensures, keys=True)
     code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
     if code not in (0, 4):

@@ -12,7 +12,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import _substrait_ranges, engine, plan_json
+from sverify import _substrait_ranges, engine, plan_json, substrait_export
 from sverify._unsupported import RANGE_GUARD
 from sverify.errors import ExportError
 from sverify.substrait_export import read
@@ -145,7 +145,7 @@ def _exported_window() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     del plan["advancedExtensions"]["optimization"][0]["requires"]
     [project] = [
         r["project"]
-        for r in _substrait_ranges._rels(plan["relations"], "project")
+        for r in _substrait_ranges.rels(plan["relations"], "project")
         if "windowFunction" in r["project"]["expressions"][0]
     ]
     return plan, project, project["expressions"][0]["windowFunction"]
@@ -284,5 +284,6 @@ def test_null_keys_run_alike_after_the_round_trip(name: str) -> None:
 
 def test_a_plan_without_such_a_frame_is_left_alone() -> None:
     plan = json.loads(_verify("SELECT id FROM t WHERE qty > 1").internal_plan or "")
-    assert _substrait_ranges.with_guards(plan) == (plan, [])
-    assert _substrait_ranges.without_guards(plan) == (plan, [])
+    inputs = substrait_export._project_inputs
+    assert _substrait_ranges.with_guards(plan, inputs) == (plan, [])
+    assert _substrait_ranges.without_guards(plan, inputs) == (plan, [])
