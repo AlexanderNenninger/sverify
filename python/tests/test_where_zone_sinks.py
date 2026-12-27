@@ -169,6 +169,12 @@ def _hourly(src: str, out: str) -> Any:
     )
 
 
+def _retention(out: str) -> dict[str, Any]:
+    record = DeltaSource(out).contract()
+    assert record is not None and record.retention is not None
+    return record.retention
+
+
 def _old_hourly_sink(src: str, out: str, old: pytest.MonkeyPatch) -> None:
     """A sink with final buckets as the earlier release wrote it: hours 0, 1, 5, 9, 10, 11."""
 
@@ -183,7 +189,7 @@ def _old_hourly_sink(src: str, out: str, old: pytest.MonkeyPatch) -> None:
     deltalake.write_deltalake(src, hours(11), mode="append")
     _refresh(_hourly(src, out))
     # The node has final buckets: without them a delete is an ordinary change.
-    assert DeltaSource(out).contract().retention["final_through"] is not None
+    assert _retention(out)["final_through"] is not None
 
 
 def test_a_node_with_final_buckets_keeps_them_when_the_job_has_not_seen_the_delete(
@@ -214,7 +220,7 @@ def test_a_node_with_final_buckets_whose_rows_the_source_expired_stops_and_keeps
         _old_hourly_sink(src, out, old)
         deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
         _refresh(_hourly(src, out))
-    assert DeltaSource(out).contract().retention["expired"] > 0
+    assert _retention(out)["expired"] > 0
     held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
     with pytest.raises(SinkKept):
         _hourly(src, out).refresh()
