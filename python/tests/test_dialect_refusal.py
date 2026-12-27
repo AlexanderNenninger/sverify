@@ -4,6 +4,7 @@ writes SQL, checked by the writer on the plan it writes (#4606)."""
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass
 
 import ibis
@@ -139,9 +140,12 @@ def test_to_sql_keeps_one_text_per_plan_and_options(monkeypatch) -> None:
 def test_to_sql_keeps_a_text_per_switch_and_checker(monkeypatch, tmp_path) -> None:
     """#4359: what the writer reads besides its arguments is in the memo's
     key: the `PRUNE_COLUMNS` switch and the checker's build."""
+    from sverify.engine import checker_path
     from sverify.ibis_substrait import to_substrait_json
     from sverify.sql.core import _base
 
+    if sys.platform == "win32":
+        pytest.skip("the other checker is a /bin/sh script, which Windows cannot run")
     wide = ibis.table({"a": "int64", "unread": "int64"}, name="t")
     plan = to_substrait_json(wide.filter(wide.a > 0).select("a"))
     duckdb = dialect_of("duckdb")
@@ -152,7 +156,8 @@ def test_to_sql_keeps_a_text_per_switch_and_checker(monkeypatch, tmp_path) -> No
     assert '"unread"' in full and '"unread"' not in pruned
     assert len(_base._WRITTEN) == 2  # noqa: SLF001
     other = tmp_path / "substrait-check"
-    other.write_text("another build")
+    other.write_text(f'#!/bin/sh\nexec "{checker_path()}" "$@"\n')
+    other.chmod(0o755)
     monkeypatch.setenv("SVERIFY_CHECKER", str(other))
     assert _base.to_sql(plan, duckdb) == full
     assert len(_base._WRITTEN) == 3  # noqa: SLF001

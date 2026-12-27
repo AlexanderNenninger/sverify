@@ -80,7 +80,8 @@ Setup:
   is older or newer than this sverify.
 * `EngineMissingError` (`engine_missing`): the engine a call needs (to run
   on, to read SQL in, or to verify under) is an extra that is not
-  installed; the message names the extra. An `ImportError`.
+  installed, and the message names the extra; or its package is installed
+  without the checker or manifest that knows its profile. An `ImportError`.
 * `EngineVersionError` (`engine_version`), `EngineVersionWarning`: an
   engine's version is not one its profile's facts were probed at (D70: an
   unprobed patch warns, a version outside the probed minors refuses).

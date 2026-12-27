@@ -7,10 +7,11 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable, Iterator
 from importlib.metadata import entry_points
+from typing import Any
 
 import pytest
 
-from sverify import _plugins
+from sverify import _checker, _plugins
 
 
 class EntryPoint:
@@ -58,3 +59,19 @@ def install_plugins(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., N
         # The entry points first, so leaving `installed` refreshes from the real ones.
         monkeypatch.undo()
     _plugins.plugins.cache_clear()
+
+
+@pytest.fixture
+def state_engine(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """`state_engine(engine, **fields)`: what a checker states of `engine`
+    (`_checker.EngineEntry`) until the test ends, for a record whose checker
+    no test builds."""
+    stated: dict[str, _checker.EngineEntry] = {}
+    asked, knows = _checker.engine_entry, _checker._knows
+    monkeypatch.setattr(_checker, "engine_entry", lambda p: stated.get(p.engine) or asked(p))
+    monkeypatch.setattr(_checker, "_knows", lambda e: e in stated or knows(e))
+
+    def state(engine: str, **fields: Any) -> None:
+        stated[engine] = _checker.EngineEntry(**fields)
+
+    return state
