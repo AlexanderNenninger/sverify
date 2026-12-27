@@ -828,7 +828,11 @@ groups:
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
-(`ExactKind`). The checker's per-plan answers read it. Without it each is the
+(`ExactKind`). An engine that selects `ExactKind.decimalAvg` gets each decimal `AVG` as
+`sverify_decimal_avg(SUM, COUNT)` in the plan it runs. It lists that name in `functions.extra`, and its writer renders
+the template that `--lowering-table` gives for it, each call by the engine's own entry.
+
+The checker's per-plan answers read `lowered`. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
 
