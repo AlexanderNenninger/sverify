@@ -179,6 +179,26 @@ class Quarantined:
             out.entries[_key(row)] = replace(e, row=row)
         return out
 
+    def with_more(self, old: Quarantined) -> Quarantined:
+        """These rows, with those of which `old` has more copies as `old` has them."""
+        out = self.copy()
+        for k, e in old.entries.items():
+            if k not in out.entries or e.copies > out.entries[k].copies:
+                out.entries[k] = e
+        return out
+
+    def repeated(self, keys: Mapping[str, Sequence[str]]) -> set[str]:
+        """The rows set aside beside a copy that was kept: for some of `keys` (their
+        columns, by label), and for none of these together with another row. Of a key on
+        two distinct rows every copy is set aside."""
+        with_key: dict[tuple[str, str], list[str]] = {}
+        for k, e in self.entries.items():
+            for c in keys.keys() & set(e.conditions):
+                value = _key({col: e.row[col] for col in keys[c]})
+                with_key.setdefault((c, value), []).append(k)
+        clash = {k for ks in with_key.values() if len(ks) > 1 for k in ks}
+        return {k for ks in with_key.values() for k in ks} - clash
+
     def added_since(self, old: Quarantined) -> list[Entry]:
         """The copies set aside here beyond those `old` holds."""
         out = []

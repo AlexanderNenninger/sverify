@@ -276,14 +276,27 @@ STEP = st.tuples(
 )
 
 
+def stop_between(monkeypatch: pytest.MonkeyPatch, job: Any) -> None:
+    """Refresh `job`, which stops after the quarantine's write and before the sink's."""
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write", stop)
+        with pytest.raises(OSError, match="stopped"):
+            job.refresh()
+
+
 @settings(
     max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 @given(steps=st.lists(STEP, min_size=2, max_size=5))
 def test_a_job_that_restarts_ends_like_one_that_runs_on(tmp_path_factory, steps) -> None:
-    """Each step adds rows, some of them twice. The source may forget what was set
-    aside before, with the kept copies of such a row. One of the two jobs may stop
-    between its two writes, again and again, or restart."""
+    """Each step adds rows, some of them twice: those of id 3 share their key with later
+    ones, those of id 4 don't. The source may forget what was set aside before, with the
+    kept copy of a row unless it has id 3. One of the two jobs may stop between its two
+    writes, again and again, or restart."""
     root = tmp_path_factory.mktemp("lakes")
     lakes = []
     for name in ("runs", "restarts"):
@@ -300,7 +313,7 @@ def test_a_job_that_restarts_ends_like_one_that_runs_on(tmp_path_factory, steps)
         for lake in lakes:
             for m, (id_, v) in enumerate(rows):
                 n = 10 * i + m
-                lake.held += [(n, n, v)] * 2 if id_ == 4 else [(n, id_, v)]
+                lake.held += [(n, n if id_ == 4 else id_, v)] * (1 + (id_ > 2))
         running.refresh()
         for _stop in range(stops):
             with pytest.MonkeyPatch.context() as m, contextlib.suppress(OSError):
@@ -315,7 +328,8 @@ def test_a_job_that_restarts_ends_like_one_that_runs_on(tmp_path_factory, steps)
         for _again in range(1 + restart):
             job.refresh()
         assert (restarts.out(), restarts.aside_rows()) == (runs.out(), runs.aside_rows())
-        old = set(runs.aside_rows())
+        kept = runs.out()
+        old = {r for r in runs.aside_rows() if r[1] != 3 or r[0] not in kept}
 
 
 def test_a_stop_counts_a_repeated_copy_once(stopped) -> None:
@@ -326,6 +340,91 @@ def test_a_stop_counts_a_repeated_copy_once(stopped) -> None:
     for _again in range(2):
         lake.job().refresh()
         assert (lake.out(), lake.aside()) == ([1, 2], {1: 1})
+
+
+@pytest.mark.parametrize("clash", [(6, 1, 9), (6, 9, 1), (6, None, 1)])
+def test_a_stop_counts_a_repeated_row_with_a_clash_once(tmp_path, monkeypatch, clash) -> None:
+    """The batch set aside the copy that the sink has, beside the one set aside before,
+    for either of two keys."""
+    rules = sv.unique("id"), sv.unique("v")
+    lake = Lake(tmp_path)
+    lake.add((3, 1, 1), (3, 1, 1))
+    lake.job(*rules).refresh()
+    lake.add(clash)
+    stop_between(monkeypatch, lake.job(*rules))
+    for _again in range(2):
+        lake.job(*rules).refresh()
+        assert (lake.out(), lake.aside()) == ([], {3: 2, 6: 1})
+
+
+@pytest.mark.parametrize(
+    ("first", "out", "aside"),
+    [
+        ([(1, 1, 7), (2, 2, 7)], [1], {2: 1, 3: 1}),
+        ([(1, 1, 7), (1, 1, 7), (2, 2, 7)], [1], {1: 1, 2: 1, 3: 1}),
+    ],
+)
+def test_a_row_that_a_batch_lets_go_stays_until_the_sink_has_it(
+    tmp_path, monkeypatch, first, out, aside
+) -> None:
+    """Row 3 has the first key of row 2, so row 1 is alone with the second key. The job
+    stops before the sink has row 1, and the source forgets both."""
+    lake, rules = Lake(tmp_path), (sv.unique("id"), sv.unique("v"))
+    lake.held = list(first)
+    lake.job(*rules).refresh()
+    before = lake.aside()
+    lake.held.append((3, 2, 8))
+    stop_between(monkeypatch, lake.job(*rules))
+    assert lake.aside() == {**before, 3: 1}
+    lake.held = lake.held[-1:]
+    for _again in range(2):
+        job = lake.job(*rules)
+        job.refresh()
+        job.refresh()
+        assert (lake.out(), lake.aside()) == (out, aside)
+
+
+def test_an_older_table_may_name_a_version_beyond_its_record(tmp_path) -> None:
+    """A release up to 0.12.1 kept the version of a job that stopped, which had counted
+    further than the one that wrote the table and the sink."""
+    lake = Lake(tmp_path, "files")
+    lake.add((1, 1, 1))
+    lake.add((10, 10, 1), (10, 10, 1))
+    lake.job().refresh()
+    table = DeltaSink(str(tmp_path / "out_quarantine"))
+    rows, record = table._read_quarantine() or pytest.fail("no table")
+    later = pa.array([v + 1 for v in rows["source_version"].to_pylist()], pa.int64())
+    at = rows.schema.get_field_index("source_version")
+    table._write_quarantine(rows.set_column(at, rows.schema.field(at), later), record)
+    lake.forget(10)
+    job = lake.job()
+    job.refresh()
+    lake.add((20, 20, 1))
+    job.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 10, 20], {10: 1})
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_job_that_stopped_may_have_counted_further(tmp_path, monkeypatch, again) -> None:
+    """It read two files one by one, and the next job reads them at once: the row set
+    aside is of the state that the sink has, also for a job that stops `again`."""
+    lake = Lake(tmp_path, "files")
+    lake.add((1, 1, 1))
+    job = lake.job()
+    lake.add((10, 10, 1), (10, 10, 1))
+    stop_between(monkeypatch, job)
+    job = lake.job()
+    job.refresh()
+    if again:
+        lake.add((20, 20, 1))
+        stop_between(monkeypatch, job)
+    lake.forget(10)
+    job = lake.job()
+    job.refresh()
+    if not again:
+        lake.add((20, 20, 1))
+    job.refresh()
+    assert (lake.out(), lake.aside()) == ([1, 10, 20], {10: 1})
 
 
 @pytest.fixture
@@ -339,14 +438,7 @@ def stopped(tmp_path, monkeypatch) -> Callable[..., Lake]:
         job = lake.job()
         job.refresh()
         lake.add(*more)
-        with monkeypatch.context() as m:
-
-            def stop(*_args: Any, **_kw: Any) -> None:
-                raise OSError("stopped")
-
-            m.setattr(DeltaSink, "_write", stop)
-            with pytest.raises(OSError, match="stopped"):
-                job.refresh()
+        stop_between(monkeypatch, job)
         return lake
 
     return run

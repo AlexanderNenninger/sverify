@@ -4670,9 +4670,10 @@ class Pipeline:
         self.beyond: dict[str, dict[str, int]] = {}
         """Of those, the copies that a source which forgets rows no longer returned
         on the first load (`_take_back`)."""
-        self.ahead: set[str] = set()
+        self.ahead: dict[str, int] = {}
         """The sources for which the quarantine table is of a later state than the
-        one resumed, until a batch brings them further (`_brought_again`)."""
+        one resumed, with that state's version, until a batch brings them further
+        (`_brought_again`)."""
         self.waiting: dict[str, set[str]] = {}
         """The rows of `beyond` that only the next batch judges."""
 
@@ -5001,26 +5002,28 @@ class Pipeline:
         forgot, of which the split has just kept one in its place."""
         if (beyond := self.beyond.get(t)) is None:
             return
-        seed, waiting, labels = self.seed[t], self.waiting.get(t, ()), {label(k) for k in keys}
+        seed, waiting = self.seed[t], self.waiting.get(t, ())
+        repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
                 q.entries[k] = e
-            elif have < e.copies and labels & set(e.conditions):
+            elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
                 q.entries[k] = e
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
-    def lets_go(self) -> bool:
-        """Whether a row that the source no longer returns left the quarantine for
-        the node on the first load. Its table is then written after the sink: a
-        stop in between leaves the row in both, not in neither."""
-        return any(
-            t not in self.quarantined or k not in self.quarantined[t].entries
-            for t, more in self.beyond.items()
-            for k in more
-        )
+    def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
+        """The rows set aside, and those of `before`, the quarantine table's rows, that
+        no longer are, from sources that forget rows. The table keeps such a row until
+        the sink is written: a stop in between leaves it in both, not in neither."""
+        out = dict(self.quarantined)
+        for t, old in before.items():
+            if t in self.sources and forgets(self.sources[t]):
+                now = self.quarantined.get(t) or Quarantined(old.schema)
+                out[t] = now.with_more(old)
+        return out
 
     def _brought_again(self, t: str, ch: pa.Table) -> tuple[pa.Table, Quarantined | None]:
         """The change `ch`, the first after a stop between the quarantine's
@@ -5821,7 +5824,8 @@ class Pipeline:
         if t in self.ahead:
             for k, e in moves.quarantined.entries.items():
                 if (old := self.seed[t].entries.get(k)) is not None:
-                    moves.quarantined.entries[k] = replace(e, version=old.version, at=old.at)
+                    e = replace(e, version=min(old.version, version), at=old.at)
+                    moves.quarantined.entries[k] = e
         return moves
 
     def _reading(self, tables: set[str]) -> list[IncrementalView]:
@@ -6160,7 +6164,7 @@ class Pipeline:
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
-        aside, ahead = dict(self.quarantined), set(self.ahead)
+        aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
             n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
@@ -6198,7 +6202,7 @@ class Pipeline:
             )
             self.latest.update(pending.latest)
             self.quarantined.update(pending.quarantined)
-            self.ahead -= set(pending.versions)
+            self.ahead = {t: v for t, v in self.ahead.items() if t not in pending.versions}
             for name, n in pending.expired.items():
                 known = views[name].expired_rows
                 views[name].expired_rows = None if known is None or n is None else known + n
