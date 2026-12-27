@@ -2463,7 +2463,7 @@ Found by Codex's review of the Ibis producer (2026-12).
 ## IB-20: Ibis declares `d.mean()` of a `decimal(10, 2)` as `decimal(10, 2)`
 
 
-<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+<span class="lg-dot lg-dot-closed">duplicate</span> Ibis 12.0.0 bug
 
 
 Ibis declares `d.mean()` of a `decimal(10, 2)` as `decimal(10, 2)`. Its DuckDB SQL is `AVG(d)`, a double: inside an expression the comparison is of the double (`AVG(d) > 0.333333` is true for 0, 0, 1), and at the result `execute` rounds it to the declared scale (`0.33`).
@@ -2482,9 +2482,9 @@ How sverify handles it:
 
 - The frontend reads a decimal `mean` as a decimal, the exact mean at four more places (`0.333333`), inside an expression as at the result; D74 lists it as an exception (ruling 466). Casting the mean to that type, `decimal(14, 6)` here, makes both agree; a cast to the declared `decimal(10, 2)` does not, since Ibis drops it.
 
-Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+Status: Covered by [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) (open), with a fix in [ibis-project/ibis#12211](https://github.com/ibis-project/ibis/pull/12211) (open) that types the mean `float64`. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1.
 
-See: issues [\#4348](https://github.com/AlexanderNenninger/sverify/issues/4348); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+See: issues [\#4348](https://github.com/AlexanderNenninger/sverify/issues/4348); upstream <https://github.com/ibis-project/ibis/issues/12209>, <https://github.com/ibis-project/ibis/pull/12211>; files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2680,7 +2680,7 @@ Found by comparing Ibis's [asof_join](../reference/asof_join.md#sverify.asof_joi
 <span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
 
 
-Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares `f == 0.1` at `float64`. Its DuckDB SQL writes the constant as a bare `0.1`, a DECIMAL, which DuckDB brings to a FLOAT beside the column. (A constant it writes with an exponent, such as `1e-05`, is a DOUBLE on DuckDB, so `f + 1e-05` is computed in double there.) So the sum of the float32 0.7 and 0.1 is 0.800000011920929 on DuckDB and 0.799999988079071 on Polars and PySpark, and `f == 0.7` holds on DuckDB only. `ibis.literal(0.1, 'float32')` loses its type the same way: PySpark reads the `0.1` it writes as a DECIMAL and compares at DOUBLE.
+Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares `f == 0.1` at `float64`. Its DuckDB SQL writes the constant as a bare `0.1`, a DECIMAL, which DuckDB brings to a FLOAT beside the column. (A constant it writes with an exponent, such as `1e-05`, is a DOUBLE on DuckDB, so `f + 1e-05` is computed in double there.) So the sum of the float32 0.7 and 0.1 is 0.800000011920929 on DuckDB and 0.799999988079071 on Polars and PySpark, and `f == 0.7` holds on DuckDB only. `ibis.literal(0.1, 'float32')` loses its type the same way: PySpark reads the `0.1` it writes as a DECIMAL and compares at DOUBLE. Beside an integer column the same bare `0.1` makes DuckDB compute a DECIMAL: `i * 0.1 == 0.3` holds for 3 on DuckDB and not where it is computed in double, as on Polars.
 
 Reproduction:
 
@@ -2693,19 +2693,88 @@ Reproduction:
   ibis.polars.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.799999988079071}]
   len(ibis.duckdb.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 1
   len(ibis.polars.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 0
+  n = ibis.memtable(pa.table({'i': pa.array([3], pa.int64())}))
+  len(ibis.duckdb.connect().to_pyarrow(n.filter(n.i * 0.1 == 0.3)))  # 1
+  len(ibis.polars.connect().to_pyarrow(n.filter(n.i * 0.1 == 0.3)))  # 0
   ```
 
 How sverify handles it:
 
-- The Ibis front end follows Ibis on DuckDB (rulings 539 and 540): a constant beside a float32 is rounded to a float32 in comparisons and in `coalesce`, `ifelse`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) and the like, and arithmetic on a float32 is refused, naming `.cast('float64')` on the column. If Ibis writes the constant as a DOUBLE one day, the anchor moves with the pinned version: the comparisons go back to double, and the refusal can be lifted.
+- The Ibis front end follows Ibis on DuckDB (rulings 539 and 540): a constant beside a float32 is rounded to a float32 in comparisons and in `coalesce`, `ifelse`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) and the like, and arithmetic on a float32 is refused, naming `.cast('float64')` on the column. Integers with such a constant are the DECIMAL DuckDB computes, given as a double at the plan's output (ruling 549). If Ibis writes the constant as a DOUBLE one day, the anchor moves with the pinned version: the comparisons go back to double, and the refusal can be lifted.
 
 Status: Reproduces on Ibis 12.0.0, the release uv.lock pins, with DuckDB 2.0.1 and Polars 2.2.0. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: facts [duckdb-coerce-real](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-real); issues [\#5483](https://github.com/AlexanderNenninger/sverify/issues/5483), [\#5507](https://github.com/AlexanderNenninger/sverify/issues/5507); files [`python/src/sverify/ibis_substrait/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/_base.py), [`python/src/sverify/ibis_substrait/core.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/core.py), [`python/tests/test_float32.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_float32.py).
+See: facts [duckdb-coerce-real](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-real), [duckdb-coerce-int-decimal](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-int-decimal); issues [\#5483](https://github.com/AlexanderNenninger/sverify/issues/5483), [\#5507](https://github.com/AlexanderNenninger/sverify/issues/5507), [\#5616](https://github.com/AlexanderNenninger/sverify/issues/5616); files [`python/src/sverify/ibis_substrait/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/_base.py), [`python/src/sverify/ibis_substrait/core.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/core.py), [`python/tests/test_float32.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_float32.py), [`python/tests/test_ibis_exact_constants.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_exact_constants.py).
 
 Found by a random comparison of `bucket` with Ibis on DuckDB (#5449).
 
 - Checked 2026-12-24 against ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0: the repro above; the PySpark values from the table on \#5483 (PySpark 4.3.0)
+
+
+## IB-28: Ibis types a product of two decimals as the factor of the higher precedence: `decimal(9, 2)` for a …
+
+
+<span class="lg-dot lg-dot-closed">duplicate</span> Ibis 12.0.0 bug
+
+
+Ibis types a product of two decimals as the factor of the higher precedence: `decimal(9, 2)` for a `decimal(9, 2)` times a `decimal(4, 2)`, where DuckDB computes a `DECIMAL(13, 4)`. `Value.cast` returns the value itself when the target is the stated type, so `(a * b).cast("decimal(9, 2)")` is `a * b`, without a message, and the SQL doesn't round. A sum or a comparison of it then uses all four places. The same rule drops a cast of a decimal `mean` to the column's type (IB-20).
+
+Reproduction:
+
+- ``` python
+  import decimal, ibis, pyarrow as pa
+  d = lambda p, *v: pa.array([decimal.Decimal(x) for x in v], pa.decimal128(p, 2))
+  t = ibis.memtable(pa.table({'a': d(9, '1.15', '1.15', '1.16'), 'b': d(4, '1.15', '1.15', '1.15')}))
+  fee = t.a * t.b
+  type(fee.cast('decimal(9, 2)').op())  # Multiply: no cast
+  con = ibis.duckdb.connect()
+  con.execute(fee.cast('decimal(9, 2)').sum())  # 3.98, expected 1.32 + 1.32 + 1.33 = 3.97
+  con.execute(fee.cast('decimal(12, 2)').sum())  # 3.97
+  ```
+
+How sverify handles it:
+
+- The cast is gone from the expression, so sverify computes the product with all its places, as Ibis's DuckDB SQL does. A cast to a type with more whole digits than both factors have together stays, and always fits: `(a * b).cast("decimal(12, 2)")`. When a release of Ibis keeps the cast, `test_ibis_dropped_cast.py` fails: the docs row goes, and D74's row on a decimal `mean` is looked at again (ruling 558).
+
+Status: The cause is [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) (open): a product of two decimals has the wider factor's type. The dropped cast isn't mentioned there; that is worth a comment. [ibis-project/ibis#12211](https://github.com/ibis-project/ibis/pull/12211) (open) gives the product the sum of the factors' digits and places, after which such a cast stays. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main (08b55b005) has the same two rules.
+
+See: issues [\#5686](https://github.com/AlexanderNenninger/sverify/issues/5686), [\#5685](https://github.com/AlexanderNenninger/sverify/issues/5685); upstream <https://github.com/ibis-project/ibis/issues/12209>, <https://github.com/ibis-project/ibis/pull/12211>; files [`python/tests/test_ibis_dropped_cast.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_dropped_cast.py), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by testing \#5682.
+
+- Checked 2026-12-25 against ibis-framework 12.0.0, ibis main 08b55b005, duckdb 2.0.1: the repro above; on main, `Value.cast` and `numeric_like` read, not run. Titles of issues and PRs searched for decimal multiply, cast, precision, scale and mean.
+
+
+## IB-29: `DuckDBType.from_string("TIMETZ")` gives `time`, and so does the schema of a DuckDB table with such a column
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+`DuckDBType.from_string("TIMETZ")` gives `time`, and so does the schema of a DuckDB table with such a column. DuckDB compares and orders a `TIMETZ` with its offset, so the type hides that the values are not plain times.
+
+Reproduction:
+
+- ``` python
+  import ibis
+  from ibis.backends.sql.datatypes import DuckDBType
+  DuckDBType.from_string('TIMETZ')    # time
+  con = ibis.duckdb.connect()
+  con.raw_sql('CREATE TABLE t(z TIMETZ)')
+  con.table('t').schema()             # z: time
+  ```
+
+How sverify handles it:
+
+- `declared_types` (`_plugins.py`) reads the name as `_enums.ZonedTime`, which `type_json` refuses. A DuckDB table is refused by the type DuckDB declares (`sverify_duckdb.declared`).
+
+Status: Reproduces on Ibis 12.0.0. Not checked against Ibis main, and upstream issues not searched yet.
+
+See: facts [duckdb-timetz-order](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-timetz-order); files [`python/src/sverify/_plugins.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_plugins.py), [`python/src/sverify/_enums.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_enums.py), [`engines/duckdb/src/sverify_duckdb/declared.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/declared.py).
+
+Found by \#5651.
+
+- Checked 2026-12-25 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above
 
 
 # Polars
@@ -2784,11 +2853,11 @@ Reproduction:
 
 How sverify handles it:
 
-- sverify does not work around it yet. The Polars profile must widen `fp.div` (`rounding`, `nan_creation`) and `fp.mod` (`division_type`) for a literal divisor, or shim them, for example by dividing two columns.
+- sverify gives the divisor of `/` the dividend's length, so that Polars takes the kernel that divides (polars-exact-division, \#5996). `%` and `//` of doubles by a constant are refused.
 
 Status: not a bug upstream: filed [pola-rs/polars#30594](https://github.com/pola-rs/polars/issues/30594), closed as not planned on 2026-11-05 ("Like the linked issues, not a bug"). Polars computes a scalar divisor's reciprocal on purpose; sverify records it in the facts below. The docs that promise IEEE division are PL-8.
 
-See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-modulus), [polars-fp-ieee](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-fp-ieee); upstream <https://github.com/pola-rs/polars/issues/30594>, <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-double-modulus.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json), [`engines/polars/facts/polars-fp-ieee.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json).
+See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-exact-division](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-exact-division), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-modulus), [polars-fp-ieee](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-fp-ieee); upstream <https://github.com/pola-rs/polars/issues/30594>, <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-double-modulus.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json), [`engines/polars/facts/polars-fp-ieee.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json).
 
 Found by characterizing Polars against the formalization (engines/polars/facts, round 2 source reading of the arithmetic kernels, then a manual repro).
 

@@ -14,4 +14,4 @@ engines.parts.fresh(
 ```
 
 
-none of [taken](types.Route.md#sverify.types.Route.taken), the user's columns beside it, has (#4322).
+none of [taken](types.Route.md#sverify.types.Route.taken), the user's columns beside it, has (#4322). Names are compared without case, as DuckDB and Spark do.

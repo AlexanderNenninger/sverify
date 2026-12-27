@@ -77,7 +77,7 @@ node.quarantined()  # the rows set aside, with _conditions, _reason, _source_ver
 
 # Which rows are set aside
 
-The rows set aside depend on the source's rows alone, so a refresh batch by batch and a recompute agree:
+The rows set aside depend on the source's rows alone, so a refresh batch by batch and a recompute agree, except in a [final time bucket](#final-time-buckets):
 
 - A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value sets, inferred bounds).
 - Among the other rows, every row of a key that occurs on more than one distinct row (`sv.unique`, `sv.key`). Both rows of a repeated `id` with different values go, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile ([tie order](../semantics/portable-semantics.md#tie-order-and-determinism)).
@@ -88,9 +88,21 @@ Every precondition holds on the rows kept, so the node's contract holds on what 
 A fix upstream releases rows. A delete or an update of a row set aside takes the row out of the quarantine, and the updated row is judged again. A key that is on one row again lets that row through. The report counts what each refresh set aside, released and saw deleted upstream.
 
 
+## Final time buckets
+
+A node with [arrives_within](../reference/arrives_within.md#sverify.arrives_within) never changes a [final bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
+
+- If a second copy of an `id` arrives after the first one's bucket is final, both rows are set aside, and the bucket still counts the first. The report lists it as already published and kept (`retracted_final`).
+- If you then delete one copy upstream, the other is released. If its bucket is final, the bucket stays as it is, whether or not it counts the row (`released_final`). That includes a row that arrived late: quarantine set it aside before its time was checked, so it doesn't hold the node.
+
+In both cases a recomputation over a complete source gives the other answer: it leaves out a row that is set aside, and counts one that was released.
+
+
 # Storing set-aside rows
 
-A stored node writes the rows it sets aside to a table next to its sink. The table's name is the sink's URI, or Iceberg identifier, with `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names another table, and `quarantine=False` keeps the rows in memory.
+A stored node writes the rows it sets aside to a table next to its sink, where the sink has one by default: a Delta table by path or an Iceberg table. A Unity Catalog table and a sink of your own have none, and keep the rows in memory unless [write](../reference/Node.write.md#sverify.Node.write) names a [quarantine](../reference/types.StageRefresh.md#sverify.types.StageRefresh.quarantine). The table's name is the sink's URI, or Iceberg identifier, with `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names another table, and `quarantine=False` keeps the rows in memory.
+
+Each write replaces the table's rows, so sverify only writes to a table of its own, which it knows by the record of an earlier write. If something else holds that name, the refresh raises `ValueError` and writes nothing. Name another table, or move that one away. Two nodes can't share one quarantine table.
 
 The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
 

@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1944,7 +1950,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L153-L338" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L160-L343" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Connection</span>(<span class="va">engine</span><span class="op">=</span><span class="cn-none">None</span>)</span></code></pre></div>
@@ -1952,7 +1958,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="doc-text">
 <p><a href="connect.html#sverify.connect" class="gdls-link gdls-code">sverify.connect()</a> makes one; the class is for type hints.</p>
 <ul>
-<li><code>create(name, schema, rows)</code> and <code>put(name, table)</code> add a table; <code>get(name)</code> is the table as given, the input of every engine, and <code>rows(name)</code> its rows. A table may instead be one DuckDB reads where it is: a table format’s files (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>), or a table DuckDB holds, such as a view’s state (<code>Resident</code>).</li>
+<li><code>create(name, schema, rows)</code> and <code>put(name, table)</code> add a table; <code>get(name)</code> is the table as given, the input of every engine, and <code>rows(name)</code> its rows. A table may instead be one DuckDB reads where it is: a table format’s files (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>), or a table DuckDB holds, such as a view’s state.</li>
 <li><code>table(name)</code> is an Ibis table bound to it, through an Ibis DuckDB backend that views the Arrow tables. Contracts find a table’s data and metadata through it, and Ibis’s own <code>execute</code> works on it; <code>con.table(name).get_backend()</code> is the backend, for SQL of your own.</li>
 <li><a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs plans (<a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>) unless a call names another.</li>
 </ul>
@@ -2078,7 +2084,7 @@ Table <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L256-L270" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L261-L275" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>create(name, schema, rows<span class="op">=</span>())</span></code></pre></div>
@@ -2114,7 +2120,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L332-L338" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L337-L343" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>drop(name)</span></code></pre></div>
@@ -2128,13 +2134,13 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L285-L288" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L290-L293" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>get(name)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>reads where it is (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>, <code>Resident</code>).</p>
+<p>reads where it is (<a href="engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a>).</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2145,7 +2151,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L281-L283" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L286-L288" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>has(name)</span></code></pre></div>
@@ -2159,7 +2165,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L294-L330" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L299-L335" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>put(name, table)</span></code></pre></div>
@@ -2177,7 +2183,7 @@ Tuples in the schema’s column order. Default: no rows.
 </dd>
 <dt><code><span class="doc-parameter-name">table</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">pa.Table | Native</span></code></dt>
 <dd>
-Its contents, or a table DuckDB reads where it is (a <a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a> of files, a <code>Resident</code> table), which the Ibis backend views.
+Its contents, or a table DuckDB reads where it is (a <a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a> of files, a table it holds), which the Ibis backend views.
 </dd>
 </dl>
 </div>
@@ -2194,7 +2200,7 @@ Its contents, or a table DuckDB reads where it is (a <a href="engines.Scan.html#
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L272-L279" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L277-L284" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>rows(name)</span></code></pre></div>
@@ -2222,7 +2228,7 @@ The connection has no table <a href="io.Secret.html#sverify.io.Secret.name" clas
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L290-L292" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L295-L297" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>schema(name)</span></code></pre></div>
@@ -2236,7 +2242,7 @@ The connection has no table <a href="io.Secret.html#sverify.io.Secret.name" clas
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L212-L227" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L217-L232" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>table(name)</span></code></pre></div>

@@ -3,6 +3,25 @@
 This changelog is generated automatically from [GitHub Releases](https://github.com/AlexanderNenninger/sverify/releases).
 
 
+# Nightly wheels
+
+*2026-11-03* · *(pre-release)* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)
+
+Wheels of [main](reference/cli.main.html#sverify.cli.main) at 6ba1e638d90fbd056f19ff91aa0fe7aaeca22805, built 2026-12-26, version `0.13.0.dev13415+g6ba1e63`. The nightly run adds newer ones when [main](reference/cli.main.html#sverify.cli.main) changes, and each build's wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.
+
+``` bash
+uv add "sverify>=0.13.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+```
+
+uv does not record the page, so add it to your `pyproject.toml`, and run `uv lock --upgrade-package sverify` for a newer nightly:
+
+``` toml
+[tool.uv]
+find-links = ["https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"]
+```
+
+
 # sverify 0.12.1
 
 *2026-12-25* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.12.1)
@@ -116,25 +135,6 @@ The known issues of 0.12.0 remain, except those fixed above ([\#5464](https://gi
 - If any other tool commits to a stored node's Delta table, the node starts over at its next refresh in a new process. Rows that its source no longer has are then gone from the table, without an error ([\#5516](https://github.com/AlexanderNenninger/sverify/issues/5516)). That includes commits that change no rows, such as a table description or a column comment. Table properties, table features, `OPTIMIZE` and `VACUUM` are safe (table features from 0.12.1 on), and so is a constraint that the node's query guarantees; otherwise the next refresh stops with an error. Don't write to such a table with other tools. Set descriptions and comments while the source still has every row, and refresh the node before it drops any. If rows are already gone, the table's version before that refresh still has them until a vacuum removes its files. 0.10.0, 0.11.0 and 0.12.0 do the same.
 - On DuckDB, a join written with commas can take very long: `FROM t, u WHERE t.a = u.a AND t.b = u.b` compares every pair of rows as soon as the `WHERE` has more than one term ([\#5519](https://github.com/AlexanderNenninger/sverify/issues/5519)). Three tables of 4,000 rows took two minutes, and 0.006 seconds with `JOIN`. The rows are right. Write `t JOIN u ON t.a = u.a AND t.b = u.b`, and filters in the `WHERE`. 0.11.0 behaves the same with two tables.
 - Every other known issue of 0.12.0, among them [\#5356](https://github.com/AlexanderNenninger/sverify/issues/5356), [\#5368](https://github.com/AlexanderNenninger/sverify/issues/5368), [\#5369](https://github.com/AlexanderNenninger/sverify/issues/5369), [\#4315](https://github.com/AlexanderNenninger/sverify/issues/4315), [\#5249](https://github.com/AlexanderNenninger/sverify/issues/5249), [\#5250](https://github.com/AlexanderNenninger/sverify/issues/5250), [\#5262](https://github.com/AlexanderNenninger/sverify/issues/5262), [\#5295](https://github.com/AlexanderNenninger/sverify/issues/5295), [\#5352](https://github.com/AlexanderNenninger/sverify/issues/5352), [\#5230](https://github.com/AlexanderNenninger/sverify/issues/5230), [\#5296](https://github.com/AlexanderNenninger/sverify/issues/5296) and [\#5309](https://github.com/AlexanderNenninger/sverify/issues/5309), is unchanged. The upgrading page lists what to change: https://alexandernenninger.github.io/sverify/semantics/upgrading.html
-
-
-# Nightly wheels
-
-*2026-11-03* · *(pre-release)* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)
-
-Wheels of [main](reference/cli.main.html#sverify.cli.main) at 6ae3426dca65fd72ee8d6ca4c9dee5feaa1541f7, built 2026-12-24, version `0.12.0.dev12595+g6ae3426`. The nightly run adds newer ones when [main](reference/cli.main.html#sverify.cli.main) changes, and each build's wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.
-
-``` bash
-uv add "sverify>=0.12.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-```
-
-uv does not record the page, so add it to your `pyproject.toml`, and run `uv lock --upgrade-package sverify` for a newer nightly:
-
-``` toml
-[tool.uv]
-find-links = ["https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"]
-```
 
 
 # sverify 0.12.0

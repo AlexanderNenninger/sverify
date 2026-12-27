@@ -42,8 +42,10 @@ Report(
     _implied=dict(),
     assumed=list(),
     _table_params=dict(),
+    _handed_on=dict(),
     _params=list(),
     _context=None,
+    _enums=dict(),
     _context_bound=dict(),
     _unbound=dict(),
     _hints=list(),
@@ -109,7 +111,7 @@ Each postcondition, in the order given: its label, whether it was proved, what t
 What the checker established about each output column, as data ([ColumnFacts](types.ColumnFacts.md#sverify.types.ColumnFacts): whether it may be NULL, and bounds on its values) and in words (`str(report.facts["c"])`). Under `on_inferred="error"`, where the proof needs a precondition [requires](ContractedTransform.md#sverify.ContractedTransform.requires) does not state, they rest on the stated preconditions alone (#701).
 
 `deterministic: bool = ``True`  
-True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
+True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined (up to the class: two runs may give `-0.0` for `0.0`, or another NaN). False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
 
 The flag speaks of the portable semantics, also for a report under an engine's own (`semantics="duckdb"`), whose `meaning.open` lists what that engine leaves open. There a sum, a mean or a statistic of doubles is one value. An engine rounds it by its own order of additions, which this flag leaves out: two runs may differ in the double, and in a rank, a kept row or a group decided from it. A rerun that must reproduce the result refuses such a plan unless its observation allows the difference in the double.
 
@@ -200,11 +202,17 @@ The `SUM`s assumed to fit their type in every group (64 bits for integers, the r
 `_table_params: dict[str, str] = dict()`  
 For an input table the proof names (a base table, or the placeholder of a contracted upstream result), the transform's parameter it is bound to: the text says `requires orders`, the name in the transform's own [requires](ContractedTransform.md#sverify.ContractedTransform.requires), not the upstream node that feeds it (#1485).
 
+`_handed_on: dict[str, dict[str, tuple[int, int]]] = dict()`  
+The ranges of integers that are proved of the earlier steps' results, by table and column. They are in [requires](ContractedTransform.md#sverify.ContractedTransform.requires) too (`Provenance.ranges`).
+
 `_params: list[str] = list()`  
 The `ibis.param` values the transformation was verified with (`verify(..., params=...)`), as `param1 (int64) = 5`: every proof is for these values only.
 
 `_context: pa.Schema | None = None`  
 The context's schema where the plan reads it (D80): a run binds it.
+
+`_enums: Mapping[str, Collection[str]] = dict()`  
+The columns of each input table that its engine holds as an `ENUM` and the plan as text: [to_sql](sql.to_sql.md#sverify.sql.to_sql) reads them as text (#5657).
 
 `_context_bound: dict[str, str] = dict()`  
 The last run's binding of the context, by column.
@@ -258,7 +266,7 @@ The route each engine ran the plan by (`run(..., route=...)`), by engine name.
 The request the checker proved, for a check under another profile.
 
 `_transfer: list[dict] | None = None`  
-Under `semantics="substrait"`, the options where Substrait allows more than the portable semantics, so that the portable profile's proof does not carry over: `{"group", "option", "preferences", "substrait", "reference"}` rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.
+Under `semantics="substrait"`, the options where Substrait allows more than the portable semantics, and under `"duckdb"`, those where DuckDB orders values otherwise (ruling 575), so that the portable profile's proof does not carry over: `{"group", "option", "preferences", "substrait", "reference"}` rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.
 
 `output: dict[str, Any] = dict()`  
 The output's columns with their Ibis types, a decimal's precision and scale as the portable semantics types them (`docs/portable-semantics.md`, Decimals): the checker's, which a run returns, not Ibis's. A column is not nullable where the checker proves it never NULL (`count(*)`, a key, a column of a NOT NULL input), from what it established about it ([facts](io.Snapshot.md#sverify.io.Snapshot.facts)); a stored node of a proved report writes those as NOT NULL columns. These are the plan's types, which [run](Report.run.md#sverify.Report.run) and [to_sql](sql.to_sql.md#sverify.sql.to_sql) give. Under `semantics="duckdb"`, DuckDB running the SQL as written may type a column wider: a `SUM` of integers is a `HUGEINT` there, and `BIGINT` here (#703).

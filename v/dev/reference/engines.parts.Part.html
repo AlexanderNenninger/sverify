@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1768,6 +1768,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.UnsupportedError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.UnsupportedError</span></a>
   </div>
@@ -1901,6 +1907,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul class="collapse">
   <li><a href="#attributes" id="toc-attributes" class="nav-link active" data-scroll-target="#attributes">Attributes</a></li>
+  <li><a href="#parameters" id="toc-parameters" class="nav-link" data-scroll-target="#parameters">Parameters</a></li>
+  <li><a href="#raises" id="toc-raises" class="nav-link" data-scroll-target="#raises">Raises</a></li>
   </ul>
 </nav>
     </div>
@@ -1931,13 +1939,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L316-L341" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L335-L378" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">engines</span><span class="op">.</span><span class="va">parts</span><span class="op">.</span><span class="va">Part</span>(
     <span class="va">path</span>,
     <span class="va">schema</span>,
     <span class="va">backend</span>,
+    <span class="op">*</span>,
+    <span class="va">written</span><span class="op">=</span><span class="cn-none">None</span>,
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
@@ -1966,6 +1976,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dt><code><span class="doc-parameter-name">checked</span></code></dt>
 <dd>
 A part with a negative weight that was checked against every part before it: added to them, no weight is negative (a delete, ruling 459). It answers <a href="engines.Store.html#sverify.engines.Store.has_negative" class="gdls-link gdls-code">has_negative</a> only.
+</dd>
+</dl>
+</div>
+</section>
+<section id="parameters" class="level2 doc-parameters">
+<h2 class="doc-parameters">Parameters</h2>
+<div class="doc-definition-items">
+<dl>
+<dt><code><span class="doc-parameter-name">written</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+How many rows the engine says it wrote there, None where it doesn’t say.
+</dd>
+</dl>
+</div>
+</section>
+<section id="raises" class="level2 doc-raises">
+<h2 class="doc-raises">Raises</h2>
+<div class="doc-definition-items">
+<dl>
+<dt><code> <span class="doc-parameter-annotation">OSError</span></code></dt>
+<dd>
+The files hold another number of rows, such as where one of them is damaged and the engine leaves it out (#5855).
 </dd>
 </dl>
 </div>

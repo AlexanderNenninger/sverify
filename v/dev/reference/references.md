@@ -16,7 +16,7 @@ references(
 
 referenced table whose columns `to` equal them, part by part (SQL's MATCH SIMPLE: a row with a NULL part is exempt).
 
-Only for [requires](ContractedTransform.md#sverify.ContractedTransform.requires), where it is checked on the data like [unique](unique.md#sverify.unique) (the referenced table must be bound to the same backend). With a key on the referenced column it lets `Rel.optimize` turn a left join on it into an inner join (one column only; the report keeps it internally). Not supported by incremental views.
+In [requires](ContractedTransform.md#sverify.ContractedTransform.requires) it is checked on the data like [unique](unique.md#sverify.unique) (the referenced table must be bound to the same backend). With a key on the referenced column it lets `Rel.optimize` turn a left join on it into an inner join (one column only; the report keeps it internally). Incremental views do not check it on batches there yet, and refuse it. In `ensures` with `on_unproved="check"` they check it on each batch once every table has its change: the rows it inserts, and those that refer to a row it deletes.
 
 
 ## Parameters
@@ -33,7 +33,7 @@ The referenced columns, keyword-only, in the order of `cols`: an Ibis column of 
 
 
 `References`  
-A [References](types.References.md#sverify.types.References) condition, for [requires](ContractedTransform.md#sverify.ContractedTransform.requires).
+A [References](types.References.md#sverify.types.References) condition, for [requires](ContractedTransform.md#sverify.ContractedTransform.requires) and `ensures`.
 
 
 ## Raises

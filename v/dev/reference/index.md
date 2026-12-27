@@ -228,9 +228,9 @@ SQL for a Substrait JSON plan, with the semantics `Rel.eval` gives it.
 [sql.dialect_of()](sql.dialect_of.md#sverify.sql.dialect_of)  
 The `Dialect` named `dialect` (an installed engine's, `DIALECTS`:
 
-[sql.DIALECTS](sql.DIALECTS.md#sverify.sql.DIALECTS)  
-
 [sql.Kind](sql.Kind.md#sverify.sql.Kind)  
+
+[sql.DIALECTS](sql.DIALECTS.md#sverify.sql.DIALECTS)  
 
 [types.SQLStep](types.SQLStep.md#sverify.types.SQLStep)  
 `sv.sql(query)`: SQL as a step of `Node.pipe`, a transform with no
@@ -712,8 +712,8 @@ A directory of Parquet files, deleted with its last holder in the
 [engines.parts.Lazy](engines.parts.Lazy.md#sverify.engines.parts.Lazy)  
 A weighted table the engine has not computed yet (a run's result,
 
-[engines.parts.part_glob()](engines.parts.part_glob.md#sverify.engines.parts.part_glob)  
-The pattern of a part's files in its directory `path`, a glob that
+[engines.parts.part_files()](engines.parts.part_files.md#sverify.engines.parts.part_files)  
+The Parquet files named `<prefix>...` that an engine wrote in `directory`. A write leaves at
 
 [engines.parts.WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT)  
 
@@ -779,6 +779,9 @@ The plan is outside the fragment with verified delta rules.
 [errors.ConcurrentWriteError](errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError)  
 Another writer committed to a sink between the moment this refresh
 
+[errors.SinkKept](errors.SinkKept.md#sverify.errors.SinkKept)  
+A refresh would replace a sink that may hold the only copy of its rows,
+
 [errors.UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError)  
 Sverify refuses the input: the SQL lift or the Ibis producer cannot
 
@@ -798,7 +801,7 @@ The plan's result would depend on how the rows are split.
 The `substrait-check` binary speaks another protocol than this sverify:
 
 [errors.EngineMissingError](errors.EngineMissingError.md#sverify.errors.EngineMissingError)  
-An engine a call names, as the engine to run on, the dialect to read
+The engine a call needs is an extra that is not installed (ruling 405):
 
 [errors.EngineVersionError](errors.EngineVersionError.md#sverify.errors.EngineVersionError)  
 The engine's version is outside its profile's range, the minor
@@ -838,7 +841,7 @@ The engine's version is not one its profile's facts were probed at,
 An engine setting differs from its profile's, where only behaviour
 
 [errors.EnginePluginWarning](errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning)  
-An entry point of `sverify.engines` did not load, or an engine's
+An entry point of `sverify.engines` did not load.
 
 [errors.SverifyDeprecationWarning](errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning)  
 A deprecated name, parameter or form is used. It keeps working for at

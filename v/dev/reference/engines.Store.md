@@ -42,18 +42,22 @@ Whether merges leave their result where the engine holds it.
 |----|----|
 | [apply()](#apply) | For each `(state, change, merged)`, all or none: replace the rows |
 | [consolidated()](#consolidated) | The weighted tables added up: the weights of equal rows summed, |
+| [content_digest()](#content_digest) | A digest of [table](Node.table.md#sverify.Node.table)'s schema, with its column names, and its rows, |
 | [copy()](#copy) | A state with the rows of `z` that a later [apply](engines.Store.md#sverify.engines.Store.apply) leaves alone: |
 | [duplicate_key_rows()](#duplicate_key_rows) | Up to [limit](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError.limit) rows of [table](Node.table.md#sverify.Node.table) (or, with `among`, of `among`) whose |
 | [duplicate_keys()](#duplicate_keys) | How many copies beyond the first the keys `cols` of [table](Node.table.md#sverify.Node.table) (or |
 | [expanded()](#expanded) | Each row as many times as its weight. |
+| [filter_rows()](#filter_rows) | The rows of [table](Node.table.md#sverify.Node.table) on which [where](sql.Dialect.md#sverify.sql.Dialect.where) is TRUE, in the table's schema: |
 | [footer_bounds()](#footer_bounds) | Whether the footers of the files [write_files](engines.Store.md#sverify.engines.Store.write_files) writes bound the |
 | [has_negative()](#has_negative) | Does a row of `z` have a negative weight? |
 | [ibis()](#ibis) | The Ibis backend a connection's own Ibis queries and the pipelines' |
+| [in_place()](#in_place) | Whether [apply](engines.Store.md#sverify.engines.Store.apply) may change `state` in place: a table this store holds |
 | [kept()](#kept) | A weighted Arrow table as the store's state: the table itself, for |
 | [key_counts()](#key_counts) | For each row of the weighted table `z`, the copies over all rows |
 | [key_indices()](#key_indices) | The positions of the rows of `z` whose `cols` equal a row of |
 | [limits()](#limits) | What the engine makes of the memory limit [budget](cli.budget.md#sverify.cli.budget) |
 | [matching()](#matching) | The rows of the weighted table `z` (or handle) equal to some row |
+| [memory_limit_error()](#memory_limit_error) | [error](types.Issue.md#sverify.types.Issue.error) as a [sverify.errors.MemoryLimitError](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError) where it is this |
 | [merge()](#merge) | The weighted tables `a` and `b` added up by the merge [plan](io.Stored.md#sverify.io.Stored.plan) |
 | [missing()](#missing) | The rows the weighted table [change](io.SinkChange.md#sverify.io.SinkChange.change) deletes more copies of than |
 | [negated()](#negated) | `z` with every weight negated. |
@@ -107,6 +111,25 @@ consolidated(*parts)
 
 
 rows of weight 0 left out.
+
+
+------------------------------------------------------------------------
+
+
+#### content_digest()
+
+
+A digest of [table](Node.table.md#sverify.Node.table)'s schema, with its column names, and its rows,
+
+
+Usage
+
+``` python
+content_digest(table)
+```
+
+
+each as often as it occurs, in no order. A source whose cursors don't last is recognised by it after a restart, so equal digests of different contents would keep a wrong result: only a hash collision may give them. A NULL list differs from an empty one, and a NULL struct from one of NULLs. The same contents may give another digest under another version of the engine, and the source then reads as changed. None where the engine can't hash the table, and sverify computes a slower digest itself. Sverify asks only the store of the engine that reads its SQL, DuckDB's: a source belongs to no engine. Default: None.
 
 
 ------------------------------------------------------------------------
@@ -185,6 +208,25 @@ expanded(z)
 ------------------------------------------------------------------------
 
 
+#### filter_rows()
+
+
+The rows of [table](Node.table.md#sverify.Node.table) on which [where](sql.Dialect.md#sverify.sql.Dialect.where) is TRUE, in the table's schema:
+
+
+Usage
+
+``` python
+filter_rows(table, where)
+```
+
+
+a Delta or Iceberg source's [where](sql.Dialect.md#sverify.sql.Dialect.where). The text is DuckDB's SQL with DuckDB's meaning, and sverify asks only the store of the engine that reads that SQL, DuckDB's. A store that can't give that meaning returns None and never reads the text as its own SQL. Default: None.
+
+
+------------------------------------------------------------------------
+
+
 #### footer_bounds()
 
 
@@ -234,6 +276,25 @@ ibis()
 
 
 state tables run on, holding the connection's tables ([sverify.engine.Connection](engines.Connection.md#sverify.engines.Connection)), as an object with the backend's [name](io.Secret.md#sverify.io.Secret.name), the `backend`, made on first need, and `put(name, table, calendar)` and `drop(name)` for the tables. `calendar` holds, for each date or timestamp column of a table the engine reads where it is whose files don't show its values in range, the column and what its values are called (`"dates"`, `"timestamps"`). [put](engines.Connection.md#sverify.engines.Connection.put) checks that every value of those columns lies within 0001-01-01 to 9999-12-31 (D32) and raises where one does not; it is empty for an Arrow table, whose rows sverify checked (#4279). A connection's tables belong to no engine, so a connection asks the default engine's store (ruling 403, amendment F). Default: None, and an Ibis query over a connection's tables is refused.
+
+
+------------------------------------------------------------------------
+
+
+#### in_place()
+
+
+Whether [apply](engines.Store.md#sverify.engines.Store.apply) may change `state` in place: a table this store holds
+
+
+Usage
+
+``` python
+in_place(state)
+```
+
+
+itself. Only [apply](engines.Store.md#sverify.engines.Store.apply) changes such a table, so every read of it between two refreshes gives the same rows ([Report.run](Report.run.md#sverify.Report.run) relies on it). A refresh that would change the states of two engines' stores in place raises `RuntimeError`. Default: False.
 
 
 ------------------------------------------------------------------------
@@ -329,6 +390,25 @@ matching(z, rows)
 
 
 of [rows](io.Fact.md#sverify.io.Fact.rows), with their weights.
+
+
+------------------------------------------------------------------------
+
+
+#### memory_limit_error()
+
+
+[error](types.Issue.md#sverify.types.Issue.error) as a [sverify.errors.MemoryLimitError](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError) where it is this
+
+
+Usage
+
+``` python
+memory_limit_error(error, stage)
+```
+
+
+store's own engine running out of its memory limit, else None. [stage](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError.stage) is where it ran out, `"run"` or `"refresh"`. Default: None, and the engine's error is raised as it is.
 
 
 ------------------------------------------------------------------------

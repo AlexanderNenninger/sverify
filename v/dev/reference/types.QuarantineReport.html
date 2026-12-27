@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1935,7 +1941,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_quarantine.py#L536-L608" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_quarantine.py#L565-L649" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">QuarantineReport</span>(</span>
@@ -1947,8 +1953,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="va">total</span>,</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="va">examples</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">table</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">retracted</span><span class="op">=</span><span class="dv">0</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">retracted</span><span class="op">=</span><span class="dv">0</span>,</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">retracted_final</span><span class="op">=</span><span class="dv">0</span>,</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">released_final</span><span class="op">=</span><span class="dv">0</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><code>str()</code> gives one line.</p>
@@ -1973,9 +1981,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>Of the rows quarantined, how many the node had published: a new row repeated their key with other values, so the copies left the node (the sink deletes them).</p>
 </dd>
+<dt><code><span class="doc-parameter-name">retracted_final</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int</span></code></dt>
+<dd>
+<p>Of <code>retracted</code>, how many were in a final time bucket (<a href="arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>). The sink keeps that bucket as it was.</p>
+</dd>
 <dt><code><span class="doc-parameter-name">released</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int</span></code></dt>
 <dd>
 <p>Rows set aside before that went to the node: the key they repeated is now on one row.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">released_final</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int</span></code></dt>
+<dd>
+<p>Of <code>released</code>, how many belong to a final time bucket. The sink keeps that bucket as it was, with or without them.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">deleted</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int</span></code></dt>
 <dd>
@@ -2028,7 +2044,7 @@ The report as JSON values, for <a href="types.Refresh.html#sverify.types.Refresh
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_quarantine.py#L590-L608" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_quarantine.py#L629-L649" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>to_dict(<span class="op">*</span>, examples<span class="op">=</span><span class="va">False</span>)</span></code></pre></div>

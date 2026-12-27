@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1943,7 +1949,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>contract whose inputs are the tables the query reads (<a href="types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a>).</p>
-<p>In <code>node.pipe(step, **inputs)</code>, the keyword inputs bind their own table names and the chained node binds to the one table left over; <code>as_</code>, if given, must be that table. Called directly, it takes every table by keyword: <code>step(orders=orders, customers=customers)</code>.</p>
+<p>In <code>node.pipe(step, **inputs)</code>, the keyword inputs bind their own table names and the chained node binds to the one table left over; <code>name=</code> (stored as <code>as_</code>), if given, must be that table. Called directly, it takes every table by keyword: <code>step(orders=orders, customers=customers)</code>.</p>
 </div>
 <section id="attributes" class="level2 doc-attributes">
 <h2 class="doc-attributes">Attributes</h2>
@@ -1959,7 +1965,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">as_</span></code></dt>
 <dd>
-<p>The table the chained node is (<code>sql(name=)</code>), or None.</p>
+<p>The <code>name=</code> of <a href="types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a>, the table the chained node must be, or None.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">dialect</span></code></dt>
 <dd>

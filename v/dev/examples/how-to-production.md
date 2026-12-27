@@ -116,12 +116,12 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 
 # Sharding and optimizing plans
 
-`sverify.engines.run_sharded(plan, shards, broadcast=...)` runs a plan, such as `report.internal_plan`, on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:
+`sverify.engines.run_sharded(plan, shards, broadcast=...)` runs a plan, such as `report.internal_plan`, on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data, except for a `SUM` or `AVG` of doubles, which agrees within a bound (below). Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.
 - `COUNT`, integer `SUM`, `MIN` and `MAX` combine in two phases.
 - With split keys (`keys={"orders": ["region"]}`, as a partition column guarantees), aggregates grouped by the key, co-partitioned joins and tie-free windows run per shard.
-- `SUM` and `AVG` of doubles split where `reproducible=` accepts doubles within a tolerance, as a sink's `reproducible=` states it. `sv.equivalent(floats="plan")` accepts the bound `Shard.lean` proves over the reals (`sharded_near`). `sv.equivalent(floats=sv.within(abs=...))` raises where a row's bound exceeds the tolerance. `tolerance=True` returns that bound per row, on how far each row is from the one-pass sum ([Sharded `SUM` and `AVG`](../design/float-bounds.md#sharded-sum-and-avg)).
+- `SUM` and `AVG` of doubles split where `reproducible=` accepts doubles within a tolerance, as a sink's `reproducible=` states it. `sv.equivalent(floats="plan")` accepts the bound `Shard.lean` proves over the reals (`sharded_near`). `sv.equivalent(floats=sv.within(abs=...))` raises where a row's bound exceeds the tolerance. `tolerance=True` returns that bound per row, on how far each row is from the one-pass sum ([Sharded `SUM` and `AVG`](../design/float-bounds.md#sharded-sum-and-avg)). Where a `HAVING` reads such a double, the bound does not cover which groups survive: a group near the threshold may be kept or dropped, and [Sharded.rows_exact](../reference/engines.Sharded.md#sverify.engines.Sharded.rows_exact) is False. [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) raises `ValueError` there unless `floats="plan"` and `tolerance=True` ask for the bound.
 
 Anything else raises [NotShardable](../reference/errors.NotShardable.md#sverify.errors.NotShardable) with the reason.
 

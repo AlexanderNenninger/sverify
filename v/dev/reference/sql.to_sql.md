@@ -15,7 +15,8 @@ sql.to_sql(
     guards=True,
     unchecked=None,
     finite=True,
-    rows=None
+    rows=None,
+    enums=None
 )
 ```
 
@@ -51,6 +52,9 @@ The expressions to write without checks, as a contract report's `unchecked` (`sv
 
 `finite: Finite = ``True`  
 Write the check that finite doubles do not overflow to `±∞` ([Dialect.finite](sql.Dialect.md#sverify.sql.Dialect.finite)), the portable profile's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
+
+`enums: Mapping[str, Collection[str]] | None = None`  
+The columns of each table that its engine holds as an `ENUM` and the plan as text. The SQL casts them to text where it reads the table, since the engine orders an `ENUM` by its values' positions (#5657). Default: None.
 
 
 ## Returns

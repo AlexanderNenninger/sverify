@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1936,7 +1942,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2256-L2453" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2410-L2636" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Group</span>(<span class="va">nodes</span>)</span></code></pre></div>
@@ -1992,7 +1998,7 @@ Where each node stands (<a href="Node.status.html#sverify.Node.status" class="gd
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2286-L2354" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2440-L2509" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>refresh(</span>
@@ -2077,7 +2083,7 @@ the stored nodes they read, each once, upstream first.
 </dd>
 <dt><code> <span class="doc-parameter-annotation">sverify.errors.ConcurrentWriteError</span></code></dt>
 <dd>
-<p>Another writer committed to a sink during this refresh; the node’s state moved on and the sink kept the other writer’s rows. The next refresh replaces them with the node’s state, or skips if the sink holds it already.</p>
+<p>Another writer committed to a sink during this refresh, at both of its tries, or another plan’s state; the node’s state moved on and the sink kept the other writer’s rows. The next refresh replaces them with the node’s state, or skips if the sink holds it already.</p>
 </dd>
 <dt><code> <span class="doc-parameter-annotation">sverify.errors.PostconditionError</span></code></dt>
 <dd>
@@ -2099,7 +2105,7 @@ A sink’s table is out of step with the node, such as a delete of a row the tab
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2429-L2453" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2610-L2636" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>status()</span></code></pre></div>

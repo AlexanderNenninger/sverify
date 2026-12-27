@@ -13,7 +13,7 @@ testing.assert_store(store)
 
 model does.
 
-An incremental pipeline trusts its engine's store to compare rows as the model does: NaN equals NaN, -0.0 equals 0.0, NULLs are equal, and lists and structs compare by element. This runs the store's operations on small tables of such rows: the nine a store must implement beside [merge](engines.Store.md#sverify.engines.Store.merge), [with_keys](engines.Store.md#sverify.engines.Store.with_keys), [without_keys](engines.Store.md#sverify.engines.Store.without_keys), and [read](odcs.read.md#sverify.odcs.read) where the store has one, on Parquet files with deleted rows, renamed columns and partition values. It doesn't run [merge](engines.Store.md#sverify.engines.Store.merge), which a refresh on the engine tests.
+An incremental pipeline trusts its engine's store to compare rows as the model does: NaN equals NaN, -0.0 equals 0.0, NULLs are equal, and lists and structs compare by element. This runs the store's operations on small tables of such rows: the nine a store must implement beside [merge](engines.Store.md#sverify.engines.Store.merge), [with_keys](engines.Store.md#sverify.engines.Store.with_keys), [without_keys](engines.Store.md#sverify.engines.Store.without_keys), and [read](odcs.read.md#sverify.odcs.read) where the store has one, on Parquet files with deleted rows, renamed columns and partition values. [content_digest](engines.Store.md#sverify.engines.Store.content_digest) and [filter_rows](engines.Store.md#sverify.engines.Store.filter_rows) are checked where they give an answer. It doesn't run [merge](engines.Store.md#sverify.engines.Store.merge), which a refresh on the engine tests.
 
 
 ## Parameters

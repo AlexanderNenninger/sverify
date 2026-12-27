@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="180 facts: what the engine does, with provenance">
+<meta name="description" content="183 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -95,13 +95,13 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="180 facts: what the engine does, with provenance">
+  <meta property="og:description" content="183 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="180 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="183 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    180 facts: what the engine does, with provenance
+    183 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="180 facts: 116 settled, 38 handled by sverify, 26 open"><span class="lg-g-settled" style="width: 64.44%"></span><span class="lg-g-handled" style="width: 21.11%"></span><span class="lg-g-open" style="width: 14.44%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>116</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>26</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="183 facts: 118 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.48%"></span><span class="lg-g-handled" style="width: 20.77%"></span><span class="lg-g-open" style="width: 14.75%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>118</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">34</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">31</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">31</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -912,7 +912,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-int-narrow">duckdb-int-narrow</a></th><td>Narrowing casts and INT/TINYINT arithmetic past the width raise</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-int-pow">duckdb-int-pow</a></th><td>power has no integer overload</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 17 facts in integers</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-decimals"><h2 id="overview-decimals" class="anchored">decimals <span class="lg-sub">· 8 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-decimals"><h2 id="overview-decimals" class="anchored">decimals <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-coerce-int-decimal">duckdb-coerce-int-decimal</a></th><td>An integer against a decimal is cast to the decimal's width, and raises where it does not fit</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-addsub-operand-cast">duckdb-decimal-addsub-operand-cast</a></th><td>Decimal + and - cast each operand to the result type and raise there, also where the exact sum fits</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-arith">duckdb-decimal-arith</a></th><td>Decimal result types: its own, capped at 18 digits while the operands fit 64 bits; rescaling rounds half away from zero</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -920,9 +920,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-div-rendering">duckdb-decimal-div-rendering</a></th><td>decimal_div: a decimal by an integer in HUGEINT steps, rounded half away from zero</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-int-literal-digits">duckdb-decimal-int-literal-digits</a></th><td>An integer literal next to a decimal counts as INTEGER (10 digits), or BIGINT (19) where it needs it; * stays at 18 digits when both operands fit 18</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-modulus">duckdb-decimal-modulus</a></th><td>Decimal %: truncated, the dividend's sign; the operands' common decimal type, a DOUBLE past 38 digits; raises by zero</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-round">duckdb-decimal-round</a></th><td>floor, ceil and round of a decimal: exact, ties away from zero, a DECIMAL result</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-trunc">duckdb-decimal-trunc</a></th><td>trunc(x) of a decimal: exact, toward zero, a DECIMAL(p', 0) for every type</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in decimals</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-doubles"><h2 id="overview-doubles" class="anchored">doubles <span class="lg-sub">· 34 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in decimals</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-doubles"><h2 id="overview-doubles" class="anchored">doubles <span class="lg-sub">· 35 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R12">duckdb-R12</a></th><td>fp32</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R14">duckdb-R14</a></th><td>-0.0 and 0.0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-atan2">duckdb-R15-atan2</a></th><td>atan2(0, 0)</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -947,6 +948,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-nan-equality">duckdb-nan-equality</a></th><td>NaN equals NaN, of either sign: in =, IN, grouping, DISTINCT, joins and set operations</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-nan-order">duckdb-nan-order</a></th><td>NaN compares greater than every other float</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-nested-float-compare">duckdb-nested-float-compare</a></th><td>= and &lt; of lists and structs: one zero and one NaN in their elements</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-pick-float-type">duckdb-pick-float-type</a></th><td>A function that returns one of a FLOAT column's values returns a FLOAT</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-pow-one-inf">duckdb-pow-one-inf</a></th><td>power(±1, ±inf) and power(1, NaN) are 1, C's pow</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-radians-degrees">duckdb-radians-degrees</a></th><td>radians(x) is x * (pi / 180) and degrees(x) is x * (180 / pi), the constants multiplied</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-round-digits-2">duckdb-round-digits-2</a></th><td>round(DOUBLE, d): an overflowing result keeps the input</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -957,7 +959,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-arith">duckdb-ulp-arith</a></th><td>+ - * / on DOUBLE and FLOAT round once</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-libm">duckdb-ulp-libm</a></th><td>Elementary functions and logarithms: the platform libm on doubles</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-round">duckdb-ulp-round</a></th><td>round(x, d): one rounding after the decimal pick</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 34 facts in doubles</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 35 facts in doubles</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 18 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F4">duckdb-F4</a></th><td>Collations, macros and identifiers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R13">duckdb-R13</a></th><td>substring with a negative start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -978,7 +980,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-substring-range">duckdb-substring-range</a></th><td>substring raises for an offset or a length outside 32 bits</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-uuid-text-order">duckdb-uuid-text-order</a></th><td>UUID order equals the canonical text order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 18 facts in strings</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 16 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R10">duckdb-R10</a></th><td>Casts between date and timestamp literals</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-calendar-range">duckdb-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-coerce-date-timestamptz">duckdb-coerce-date-timestamptz</a></th><td>A DATE or TIMESTAMP against a TIMESTAMPTZ compares as instants in the session's TimeZone</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -991,11 +993,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-time-zones">duckdb-time-zones</a></th><td>Time zones: ICU, the session's TimeZone; a DST gap moves forward, an overlap takes standard time</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-timestamp-date-diff">duckdb-timestamp-date-diff</a></th><td>date_diff of timestamps counts the unit boundaries crossed</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-timestamptz-session-zone">duckdb-timestamptz-session-zone</a></th><td>TIMESTAMPTZ + INTERVAL follows the session time zone</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-timetz-order">duckdb-timetz-order</a></th><td>A TIMETZ orders by time minus offset, then by offset</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ts-narrow-rounds">duckdb-ts-narrow-rounds</a></th><td>Narrowing a timestamp cast rounds to the nearest unit, ties away from the epoch</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ts-narrow-toward-zero">duckdb-ts-narrow-toward-zero</a></th><td>Narrowing a timestamp cast truncates toward zero</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ts-us-to-ns-range">duckdb-ts-us-to-ns-range</a></th><td>Widening a timestamp to nanoseconds raises outside 64 bits</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-yearweek">duckdb-yearweek</a></th><td>yearweek subtracts the ISO week in the years up to 0, and raises in DuckDB's first year</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 16 facts in temporal</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 17 facts in temporal</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-casts"><h2 id="overview-casts" class="anchored">casts <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R8">duckdb-R8</a></th><td>A cast to a narrower integer that does not fit</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R9">duckdb-R9</a></th><td>Casts of doubles and decimals to integers: half to even and half away from zero</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -2113,7 +2116,7 @@ The SQL lift lists such a comparison where the common type needs more than 38 di
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/upstream-bugs.md#IB-27">IB-27</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
 </dd>
 </dl>
 </div>
@@ -2476,6 +2479,41 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-decimal-round" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-decimal-round">duckdb-decimal-round: <code>floor</code>, <code>ceil</code> and <code>round</code> of a decimal: exact, ties away from zero, a <code>DECIMAL</code> result</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">decimals</span></p>
+</div>
+<p>Verdict: a DECIMAL at scale 0, or at the smaller of the places asked for and the value’s scale; round(x, k) rounds ties away from zero</p>
+<p><code>floor(x)</code>, <code>ceil(x)</code> and <code>round(x)</code> of a <code>DECIMAL(p, s)</code> are exact, of type <code>DECIMAL(p, 0)</code>. <code>round(x, k)</code> is <code>DECIMAL(p, k)</code> for <code>0 &lt;= k &lt; s</code>, with ties away from zero (0.25 to one place is 0.3, -0.25 is -0.3), and <code>x</code> itself, a <code>DECIMAL(p, s)</code>, for <code>k &gt;= s</code>. A negative <code>k</code> isn’t covered.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference has no such functions of decimals (#27). The Ibis front end writes them for a decimal that Ibis types a float64 (<code>(i * 0.15).round(1)</code>, #5616): a cast to scale <code>k</code>, which the reference rounds half away from zero, and for <code>floor</code> and <code>ceil</code> the truncating cast to an integer, corrected by one where the value lies beyond it.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>floor</code>, <code>ceil</code>, <code>round</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/27">#27</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5616">#5616</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-25, probe, by #5616 session (duckdb 2.0.1, Python, 6 478 values over 9 types): Nine types from DECIMAL(3, 1) to DECIMAL(38, 20): their ends, whole values and their neighbours, and ties of both signs at each place, against Python’s exact rounding, with k of 0, 1, s - 1, s, s + 1 and s + 5: 0 differences.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/decimal_round.py"><code>engines/duckdb/probes/decimal_round.py</code></a></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-decimal-trunc" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-decimal-trunc">duckdb-decimal-trunc: <code>trunc(x)</code> of a decimal: exact, toward zero, a <code>DECIMAL(p', 0)</code> for every type</h2>
 <div class="lg-meta">
@@ -2596,7 +2634,7 @@ Lean: the reference is IEEE on the full code set (D31’s correction, 2026-11-09
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>fp.div</code> <code>zero_sign</code> (fp64; evidence engine_test)
+<code>fp.div</code> <code>zero_sign</code> (fp64; evidence engine_test); <code>rel.sort</code> <code>zero_sign</code> (fp32, fp64)
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -3936,7 +3974,7 @@ Provenance
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>cmp</code> <code>nan_order</code> (fp64); <code>cmp</code> <code>nan_order</code> (fp32; evidence engine_test); <code>agg.order</code> <code>nan_order</code> (fp32; evidence engine_test); <code>agg.quant</code> <code>nan_order</code> (fp64; evidence probe)
+<code>cmp</code> <code>nan_order</code> (fp64); <code>cmp</code> <code>nan_order</code> (fp32; evidence engine_test); <code>agg.order</code> <code>nan_order</code> (fp32; evidence engine_test); <code>agg.quant</code> <code>nan_order</code> (fp64; evidence probe); <code>rel.sort</code> <code>nan_order</code> (fp32, fp64; evidence engine_test)
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -4017,6 +4055,49 @@ Provenance
 <li>2026-11-29, probe, by sverify_dev.probe_float_keys –compare (session parity-2539): DuckDB 2.0.1 (Python) on macOS arm64.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_float_keys.py"><code>python/tools/sverify_dev/probe_float_keys.py</code></a> python -m sverify_dev.probe_float_keys –compare [–spark]</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-pick-float-type" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-pick-float-type">duckdb-pick-float-type: A function that returns one of a FLOAT column’s values returns a FLOAT</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">doubles</span></p>
+</div>
+<p>Verdict: tracked: arithmetic on such a value is refused, as on the column</p>
+<p>Each of these returns a FLOAT over a FLOAT column, as an aggregate, a window function or a scalar. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a> return a FLOAT over FLOATs and over a FLOAT and an integer or decimal constant, and a DOUBLE where one operand is a DOUBLE.</p>
+<p>Arithmetic on the result runs in single precision: <code>any_value(f) * any_value(g)</code> is a FLOAT and differs from the product of the two values as DOUBLEs.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (<code>AggFn.returnsArg</code>, <code>BinFn.returnsOperand</code>, <code>Expr.bits</code> in <code>Parse.lean</code>) and refuses arithmetic on them until <code>fp32</code> is modelled (duckdb-R12).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>fp32</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>min</code>, <code>max</code>, <code>any_value</code>, <code>first</code>, <code>last</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a>, <code>arg_min</code>, <code>arg_max</code>, <code>quantile_disc</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>, <code>lag</code>, <code>lead</code>, <code>first_value</code>, <code>last_value</code>, <code>nth_value</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5576">#5576</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5572">#5572</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-25, probe, by sverify_dev.probe observations (duckdb 2.0.1, Python, macOS arm64; Ibis lane, #5576): One row, no NULL or NaN: the probe is about types.
+<ul>
+<li>probe <code>pick-float-aggregates</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
+<li>probe <code>pick-float-windows</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
+<li>probe <code>pick-float-greatest</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
+<li>probe <code>pick-float-product</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
 </ul></li>
 </ul>
 </details>
@@ -6025,6 +6106,45 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-timetz-order" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-timetz-order">duckdb-timetz-order: A TIMETZ orders by time minus offset, then by offset</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">temporal</span></p>
+</div>
+<p>Verdict: <code>TIMETZ</code> compares by the clock time minus the offset, without wrapping at midnight, then by the larger offset first; Arrow export drops the offset</p>
+<p>Two <code>TIMETZ</code> values are equal only if both the clock time and the offset are: <code>'10:00:00+00'</code> and <code>'12:00:00+02'</code> are not. The order is by the clock time minus the offset, in seconds and without wrapping at midnight, so <code>'00:30:00+02'</code> comes before <code>'10:00:00+00'</code>. Where these are equal, the larger offset comes first.</p>
+<p>Arrow exports the column as <code>time64[us]</code>, the clock time without the offset. <code>CAST(z AS VARCHAR)</code> keeps equality but not the order.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+sverify refuses the column by its declared type (<code>sverify_duckdb.declared</code>) and by its name in <code>tables=</code> or a cast (<code>_enums.ZonedTime</code>, #5651). The exits are in the source query: a cast to text for equality, and <code>epoch_us(z::TIME) - 1000000 * extract('timezone' FROM z)</code>, then the larger offset first, for the order. <code>extract('epoch' FROM z::TIME)</code> is a DOUBLE and misorders some times with fractions of a second.
+</dd>
+<dt>See</dt>
+<dd>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/upstream-bugs.md#IB-29">IB-29</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5651">#5651</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-25, probe, by #5651, duckdb 2.0.1 Python package, macOS arm64: All 11,664 pairs of 108 values (9 hours, 2 minutes, 6 offsets) follow the rule for <code>=</code> and <code>&lt;</code>.
+<ul>
+<li><code>SELECT '10:00:00+00'::TIMETZ = '12:00:00+02'::TIMETZ</code> gives <code>false</code></li>
+<li><code>SELECT z::VARCHAR FROM (VALUES ('10:00:00+00'::TIMETZ), ('12:00:00+02'::TIMETZ), ('00:30:00+02'::TIMETZ), ('23:00:00+00'::TIMETZ)) t(z) ORDER BY z</code> gives <code>00:30:00+02, 12:00:00+02, 10:00:00+00, 23:00:00+00</code></li>
+<li>test <code>engines/duckdb/tests/test_declared.py</code></li>
+</ul></li>
+<li>2026-12-26, probe, by review of #5985, duckdb 2.0.1 Python package, macOS arm64: All 17,424 pairs of 132 values (12 times, 9 of them with fractions of a second and one <code>24:00:00</code>; 11 offsets up to ±15:59:59) follow the integer key for <code>&lt;</code>. The key from <code>extract('epoch' ...)</code>, a DOUBLE, gets 2 of them wrong.
+<ul>
+<li><code>SELECT z::VARCHAR FROM (VALUES ('00:00:00.333333+02'::TIMETZ), ('12:00:00.333333+14'::TIMETZ)) t(z) ORDER BY z</code> gives <code>12:00:00.333333+14, 00:00:00.333333+02</code></li>
+<li>test <code>engines/duckdb/tests/test_declared.py</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-ts-narrow-rounds" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-ts-narrow-rounds">duckdb-ts-narrow-rounds: Narrowing a timestamp cast rounds to the nearest unit, ties away from the epoch</h2>
 <div class="lg-meta">
@@ -7057,7 +7177,7 @@ Lean: <code>[1, 2] &lt; [1, 3]</code> was NULL on every row, a deviation. Fixed 
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>list.order</code> <code>list_null_order</code> (list); <code>agg.order</code> <code>list_null_order</code> (list)
+<code>list.order</code> <code>list_null_order</code> (list); <code>agg.order</code> <code>list_null_order</code> (list); <code>rel.sort</code> <code>list_null_order</code> (list)
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -7103,6 +7223,14 @@ Provenance
 <li>2026-11-29, probe, by #2824’s DuckDB 2.0.1 sweep (duckdb 2.0.1, Python 3.12, macOS arm64): DuckDB 2.0.1 gives what the fact states.
 <ul>
 <li><code>SELECT [1, NULL] &lt; [1, 3], [1, 2] &lt; [1, 3], [1] &lt; [1, 0], [NULL] &gt; [5]</code> gives <code>[(False, True, True, True)]</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_2_0_1.py"><code>engines/duckdb/probes/facts_2_0_1.py</code></a></li>
+</ul></li>
+<li>2026-12-25, probe, by #5626 (duckdb 2.0.1, macOS arm64): A sort key follows the same order, in <code>ORDER BY</code>, a window’s order and an ordered aggregate: a NULL element or field is greatest, and a proper prefix sorts first.
+<ul>
+<li><code>SELECT l FROM (VALUES (1, [1, NULL]), (2, [1, 3]), (3, [NULL]), (4, []), (5, NULL), (6, [1])) t(id, l) ORDER BY l NULLS LAST</code> gives <code>[], [1], [1, 3], [1, NULL], [NULL], NULL</code></li>
+<li><code>SELECT l FROM (VALUES (1, [1, NULL]), (2, [1, 3]), (3, [NULL]), (4, []), (5, NULL), (6, [1])) t(id, l) ORDER BY l DESC NULLS LAST</code> gives <code>[NULL], [1, NULL], [1, 3], [1], [], NULL</code></li>
+<li><code>SELECT id, rank() OVER (ORDER BY l) AS r FROM (VALUES (1, [1, NULL]), (2, [1, 3]), (3, [1, NULL])) t(id, l) ORDER BY id</code> gives <code>(1, 2), (2, 1), (3, 2)</code></li>
+<li><code>SELECT first(id ORDER BY l), last(id ORDER BY l) FROM (VALUES (1, [1, NULL]), (2, [1, 3])) t(id, l)</code> gives <code>(2, 1)</code></li>
+<li><code>SELECT s FROM (VALUES ({'a': 1, 'b': NULL}), ({'a': 1, 'b': 2})) t(s) ORDER BY s</code> gives <code>{'a': 1, 'b': 2}, {'a': 1, 'b': NULL}</code></li>
 </ul></li>
 </ul>
 </details>

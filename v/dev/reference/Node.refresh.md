@@ -78,7 +78,7 @@ A node's contract is not proved (a [VerificationError](errors.VerificationError.
 A stored node's result is not determined up to row order, or no route takes a node's proof to [engine](io.Stored.md#sverify.io.Stored.engine); nothing was refreshed.
 
 `sverify.errors.ConcurrentWriteError`  
-Another writer committed to a sink during this refresh; the node's state moved on and the sink kept the other writer's rows. The next refresh replaces them with the node's state, or skips if the sink holds it already.
+Another writer committed to a sink during this refresh, at both of its tries, or another plan's state; the node's state moved on and the sink kept the other writer's rows. The next refresh replaces them with the node's state, or skips if the sink holds it already.
 
 `sverify.errors.PostconditionError`  
 Rows the node would write break a constraint the sink's table promises; nothing was committed.

@@ -20,7 +20,7 @@ In [requires](ContractedTransform.md#sverify.ContractedTransform.requires) it is
 
 Lean carries the bounds through the plan (`Rel.perKey`): filters, sorts, `DISTINCT`, semi-joins, projections and unions keep them, and so does a join on a [unique](unique.md#sverify.unique) key of its right side, which gives each left row at most one partner. An aggregate grouping by all of `cols` then has groups of at most `at_most` rows (`Rel.groupRows_sound`). So an integer or decimal `SUM` of values in `[-m, m]` per group is proved to fit its type when `at_most · m` does, where a cap on the whole table ([max_rows](max_rows.md#sverify.max_rows)) would have to bound every group at once. The report keeps the bounds per relation internally (`RelationRows`).
 
-Incremental views do not check it on batches yet, and refuse it.
+In [requires](ContractedTransform.md#sverify.ContractedTransform.requires), incremental views do not check it on batches yet, and refuse it. In `ensures` with `on_unproved="check"` they check it on each batch together with the stored rows of its keys.
 
 
 ## Parameters

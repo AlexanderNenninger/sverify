@@ -223,6 +223,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
+| [canon_key()](#canon_key) | The key [expr](types.Issue.md#sverify.types.Issue.expr), a value of [kind](types.Issue.md#sverify.types.Issue.kind), in the form in which values the reference |
 | [cardinality()](#cardinality) | `UnFn.cardinality`: the number of elements, NULL ones included. |
 | [case_differs()](#case_differs) | Does `s` hold a scalar of `which`'s raise set (D51)? The one predicate of the |
 | [case_when()](#case_when) | `t` when `c` is TRUE, else `e` (also when `c` is NULL). |
@@ -318,6 +319,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [raise_()](#raise_) | An expression of type [kind](types.Issue.md#sverify.types.Issue.kind) that fails at run time with [message](types.Issue.md#sverify.types.Issue.message) |
 | [raise_always()](#raise_always) | [raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep` |
 | [range_key()](#range_key) | The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind), |
+| [read_kind()](#read_kind) | Raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) if a table's column cannot have this kind, as `type_name` says. |
 | [refuse_plan()](#refuse_plan) | Raise `ValueError` for a plan (Substrait JSON) this writer cannot write |
 | [refused()](#refused) | The refusal of a function this dialect does not run. [to_sql](sql.to_sql.md#sverify.sql.to_sql) |
 | [regex_extract()](#regex_extract) | `UnFn.regexExtract` (#50): group [group](group.md#sverify.group) of the first match of the |
@@ -498,6 +500,29 @@ black_box_agg(row, v)
 
 
 `row.empty` without values.
+
+
+------------------------------------------------------------------------
+
+
+#### canon_key()
+
+
+The key [expr](types.Issue.md#sverify.types.Issue.expr), a value of [kind](types.Issue.md#sverify.types.Issue.kind), in the form in which values the reference
+
+
+Usage
+
+``` python
+canon_key(expr, kind)
+```
+
+
+holds equal are one, for an engine that tells some apart where it sorts or partitions rows (Snowflake: `-0.0` and `0.0`).
+
+The writer calls it on each column a window, a deduplication, the first row per value of a DISTINCT measure or a shift by the group's mean ([stat_input](sql.Dialect.md#sverify.sql.Dialect.stat_input)) partitions by, and on the value key of a sort; the NaN rank reads [expr](types.Issue.md#sverify.types.Issue.expr). Group keys, join keys and comparisons don't pass through it, and only the key is rewritten: the column a query returns stays raw.
+
+An override's result is equal to [expr](types.Issue.md#sverify.types.Issue.expr) wherever the reference holds two values apart, keeps their order, and is NULL exactly when [expr](types.Issue.md#sverify.types.Issue.expr) is. An engine package outside this repository that relies on it needs a sverify that calls it (0.13 on).
 
 
 ------------------------------------------------------------------------
@@ -2182,6 +2207,25 @@ for a dialect whose own bound arithmetic differs from the plan's: an integer, re
 ------------------------------------------------------------------------
 
 
+#### read_kind()
+
+
+Raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) if a table's column cannot have this kind, as `type_name` says.
+
+
+Usage
+
+``` python
+read_kind(kind)
+```
+
+
+A dialect that reads a type it doesn't write overrides this.
+
+
+------------------------------------------------------------------------
+
+
 #### refuse_plan()
 
 
@@ -2416,7 +2460,7 @@ stat_input(x, partition)
 ```
 
 
-measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
+measure's argument over the group `partition` (its keys as [canon_key](sql.Dialect.md#sverify.sql.Dialect.canon_key) writes them), or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
 
 
 ------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>engines.parts.part_glob() – sverify (dev)</title>
+<title>engines.parts.part_files() – sverify (dev)</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -125,8 +125,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <link rel="stylesheet" href="../brand.css">
-  <link rel="alternate" type="text/markdown" href="engines.parts.part_glob.md">
-  <meta name="description" content="The pattern of a part’s files in its directory path, a glob that">
+  <link rel="alternate" type="text/markdown" href="engines.parts.part_files.md">
+  <meta name="description" content="The Parquet files named &amp;lt;prefix&amp;gt;... that an engine wrote in directory. A write leaves at">
   <script type="application/ld+json">
 [
   {
@@ -145,24 +145,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "engines.parts.part_glob - sverify",
+    "name": "engines.parts.part_files - sverify",
     "isPartOf": {
       "@type": "WebSite",
       "name": "sverify"
     },
-    "url": "https://alexandernenninger.github.io/sverify/reference/engines.parts.part_glob.html"
+    "url": "https://alexandernenninger.github.io/sverify/reference/engines.parts.part_files.html"
   }
 ]
 </script>
   <meta property="og:type" content="website">
-  <meta property="og:title" content="engines.parts.part_glob() – sverify (dev)">
-  <meta property="og:description" content="The pattern of a part’s files in its directory path, a glob that">
-  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/reference/engines.parts.part_glob.html">
+  <meta property="og:title" content="engines.parts.part_files() – sverify (dev)">
+  <meta property="og:description" content="The Parquet files named &amp;amp;lt;prefix&amp;amp;gt;... that an engine wrote in directory. A write leaves at">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/reference/engines.parts.part_files.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="engines.parts.part_glob() – sverify (dev)">
-  <meta name="twitter:description" content="The pattern of a part’s files in its directory path, a glob that">
+  <meta name="twitter:title" content="engines.parts.part_files() – sverify (dev)">
+  <meta name="twitter:description" content="The Parquet files named &amp;amp;lt;prefix&amp;amp;gt;... that an engine wrote in directory. A write leaves at">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -270,7 +270,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <h1 class="quarto-secondary-nav-title no-breadcrumbs gd-ref-title"><span class="gd-ref-title-prefix">API</span><span class="gd-ref-title-sep">/</span><span class="gd-ref-title-name">engines.parts.part_glob()</span></h1>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs gd-ref-title"><span class="gd-ref-title-prefix">API</span><span class="gd-ref-title-sep">/</span><span class="gd-ref-title-name">engines.parts.part_files()</span></h1>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1903,7 +1909,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h2 class="title" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 1.25rem;"><span class="doc-object-name doc-function doc-label doc-label-function">engines.parts.part_glob()</span></h2>
+<h2 class="title" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 1.25rem;"><span class="doc-object-name doc-function doc-label doc-label-function">engines.parts.part_files()</span></h2>
 </div>
 
 
@@ -1921,20 +1927,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <div class="doc-subject">
-<p>The pattern of a part’s files in its directory <code>path</code>, a glob that</p>
+<p>The Parquet files named <code>&lt;prefix&gt;...</code> that an engine wrote in <code>directory</code>. A write leaves at</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L189-L194" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L199-L208" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">engines</span><span class="op">.</span><span class="va">parts</span><span class="op">.</span><span class="va">part_glob</span>(
-    <span class="va">path</span>,
-    <span class="va">files</span><span class="op">=</span><span class="st">"*.parquet"</span>,
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">engines</span><span class="op">.</span><span class="va">parts</span><span class="op">.</span><span class="va">part_files</span>(
+    <span class="va">directory</span>,
+    <span class="va">prefix</span><span class="op">=</span><span class="st">""</span>,
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>Python and DuckDB both read: the directory’s own <code>[</code>, <code>*</code> and <code>?</code> are escaped, so a state location named with them still finds its files (#4321).</p>
+<p>least one, also of no rows, so a directory that can’t be read or lists none is an error (<code>OSError</code>), never an empty part (#5803).</p>
 </div>
 
 

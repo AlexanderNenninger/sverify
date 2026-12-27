@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1932,7 +1938,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/_source.py#L917-L989" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/_source.py#L988-L1060" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">io</span><span class="op">.</span><span class="sig-name">from_query</span>(
@@ -1947,7 +1953,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="doc-text">
 <p>returns the rows whose <code>cursor_on</code> column is greater than <code>since</code> (all rows when <code>since</code> is None), and the next read starts from the greatest value it returned.</p>
 <p>This assumes rows only arrive with a greater <code>cursor_on</code> than any read before; a late or corrected row is missed. The refresh report says so, and <code>refresh(audit=True)</code> catches it: it reads <code>fn(None)</code> up to the cursor and compares. After a restart, an audited refresh also compares the rows the sink stored with the recomputation over the buckets the node still maintains, which finds a row that arrived below the cursor while the job was down; a late row in a final bucket is not found. A row with a NULL <code>cursor_on</code> is refused: no later read would return it. A sink records the cursor with its column, so a job restarted with another <code>cursor_on</code> reads the whole table.</p>
-<p>If old rows are purged from the table, an aggregate, window or join over it is right after a restart only where every group or key that still changes keeps all its rows. A refresh that would replace a stored row the view no longer gives raises <code>SinkKept</code>. It can’t see every purge: an average of 2, 4 and 6 is that of 4 alone, and a purged row that had no match in a join left nothing in the sink.</p>
+<p>If old rows are purged from the table, an aggregate, window or join over it is right after a restart only where every group or key that still changes keeps all its rows. A refresh that would replace a stored row the view no longer gives raises <a href="errors.SinkKept.html#sverify.errors.SinkKept" class="gdls-link gdls-code">SinkKept</a>. It can’t see every purge: an average of 2, 4 and 6 is that of 4 alone, and a purged row that had no match in a join left nothing in the sink.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>

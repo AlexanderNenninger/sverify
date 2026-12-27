@@ -24,7 +24,7 @@ Built by keyword: a source of your own returns one.
 
 
 `table: Any`  
-The rows, as an Arrow table, a Polars or pandas DataFrame, a Polars LazyFrame, or anything else `pyarrow.table` accepts. What they are depends on [kind](types.Issue.md#sverify.types.Issue.kind).
+The rows, as an Arrow table, a record batch reader or an Arrow stream (read once), a Polars or pandas DataFrame, a Polars LazyFrame, or anything else `pyarrow.table` accepts. What they are depends on [kind](types.Issue.md#sverify.types.Issue.kind).
 
 `cursor: Any`  
 Where the next read starts: `read(since=cursor)`. Any value, such as the greatest timestamp read or the files read so far. Default: None.

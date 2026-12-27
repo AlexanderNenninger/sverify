@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1942,7 +1948,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L1822-L2030" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L1953-L2173" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">StageRefresh</span>(</span>
@@ -1955,14 +1961,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="va">retention</span><span class="op">=</span><span class="bu">list</span>(),</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">postconditions</span><span class="op">=</span><span class="bu">list</span>(),</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">route</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">transform</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantine</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantined</span><span class="op">=</span><span class="dv">0</span>,</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantine_table</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="va">held</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="va">held_error</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">credentials</span><span class="op">=</span><span class="bu">list</span>()</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">status</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">transform</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantine</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantined</span><span class="op">=</span><span class="dv">0</span>,</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="va">quarantine_table</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="va">held</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">held_error</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="va">credentials</span><span class="op">=</span><span class="bu">list</span>()</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>refresh), what the batch was, and what its sink wrote. <code>str()</code> shows them in that order; <a href="cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary()</a> gives one line, unless the refresh did something <a href="types.Refresh.html#sverify.types.Refresh.notable" class="gdls-link gdls-code">notable</a>.</p>
@@ -1994,6 +2001,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>On the first refresh: the postconditions the node’s transform did not prove and checks on its output (<code>on_unproved="check"</code>), checked on the full result (later batches: <code>report.postconditions</code>).</p>
 </dd><dt><code><span class="doc-parameter-name">route</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Route | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt><dd>
 <p>With <code>refresh(route=...)</code>: how the node’s proof reached the engine, with its class; None without a route or a contract. Where nodes are fused into the node’s plan, the class is the worst over their proofs, each step against the values it reads: no bound on the result against the portable value of the whole pipeline.</p>
+</dd><dt><code><span class="doc-parameter-name">status</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">ProofStatus | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt><dd>
+<p>What stands behind the node’s rows: <code>"proved"</code>, the contracts of its stage; <code>"checked"</code>, what isn’t proved is checked on the data (<code>on_unproved="check"</code>); or <code>"unverified"</code>, the refresh ran anyway (<code>on_unproved="warn"</code> or <code>refresh(unverified=True)</code>). None for a node that waits for another. Where the node’s state stands is <a href="Node.status.html#sverify.Node.status" class="gdls-link gdls-code">Node.status()</a>.</p>
 </dd><dt><code><span class="doc-parameter-name">transform</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt><dd>
 <p>For a stored node, the transform that made it, where its name differs from the node’s (the sink’s): the entry is headed <code>daily_revenue → daily:</code>.</p>
 </dd><dt><code><span class="doc-parameter-name">quarantine</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[QuarantineReport]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt><dd>
@@ -2011,6 +2020,8 @@ The credentials the node’s stage used, by name, for reading its sources and wr
 </dd><section id="attributes" class="level2 doc-attributes">
 <h2 class="doc-attributes">Attributes</h2>
 </section><table>
+
+
 
 
 
@@ -2160,7 +2171,7 @@ The entry as JSON values (<a href="types.Refresh.html#sverify.types.Refresh.to_j
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L1921-L1958" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2063-L2100" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>summary()</span></code></pre></div>
@@ -2177,7 +2188,7 @@ The entry as JSON values (<a href="types.Refresh.html#sverify.types.Refresh.to_j
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L1978-L2011" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/nodes.py#L2120-L2154" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>to_dict(<span class="op">*</span>, examples<span class="op">=</span><span class="va">False</span>)</span></code></pre></div>

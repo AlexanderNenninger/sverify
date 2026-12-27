@@ -1025,6 +1025,7 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run python scripts/real_projects.py rates out/<span class="pp">*</span>.json</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run python scripts/real_projects.py rank out/<span class="pp">*</span>.json</span></code></pre></div>
 <p><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> writes <code>out/&lt;project&gt;.json</code> (sverify-dbt’s JSON with a <code>real_project</code> record and <code>check_cost</code>) and its summary, <code>out/&lt;project&gt;.md</code>. <code>rates</code> prints the results table above, and <code>rank</code> the refusals by cause. The <code>dbt-real</code> workflow runs the same harness on GitHub, one project or all.</p>
+<p><code>run cagov --as-written</code> checks a Snowflake project’s own SQL instead of the rewritten one, into <code>out/cagov-as-written.json</code>. dbt compiles it with its Snowflake adapter and opens no connection. The columns’ types are those the project declares, and otherwise those of the build on DuckDB. sverify-dbt refuses the adapter until a Snowflake front-end exists (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>), so it reads none of the models yet.</p>
 </section>
 </section>
 <section id="what-the-numbers-say" class="level1">

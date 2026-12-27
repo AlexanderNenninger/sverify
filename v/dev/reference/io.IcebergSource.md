@@ -212,7 +212,7 @@ snapshot(version=None)
 ```
 
 
-every row (`required` fields, file statistics, and the contract of an [IcebergSink](io.IcebergSink.md#sverify.io.IcebergSink) that wrote every snapshot).
+every row (`required` fields, file statistics, and the contract of an [IcebergSink](io.IcebergSink.md#sverify.io.IcebergSink) that wrote every snapshot). The columns are today's, found by field id. Where a column name has been another field's since an older snapshot, that snapshot has the columns it was written with.
 
 
 ##### Parameters
@@ -261,7 +261,7 @@ wrote it under the table's contract: the current snapshot is the sink's, or the 
 `Stored | None`  
 The stored state, or None if a snapshot after the sink's last
 
-one changed rows.
+one changed rows, or a column of that write is another field now.
 
 
 ------------------------------------------------------------------------

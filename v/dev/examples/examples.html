@@ -773,7 +773,7 @@ main section.level2 {
 <tr class="odd">
 <td>Ties in <code>ROW_NUMBER</code>, <code>LAG</code>, <code>LIMIT</code>, top-N, dedup (44 of the 139 queries)</td>
 <td>no engine promises an order among ties; Snowflake and Spark tables have no row order at all</td>
-<td>without a key that rules ties out, nothing is proved (<code>deterministic=False</code>); Spark SQL is written with ties and a <code>LIMIT</code>’s rows open, as the portable semantics allows; asking for Lean’s row order (<code>rows="sequence"</code>) needs a proved <code>deterministic=True</code></td>
+<td>without a key that rules ties out, only what holds for every order of the ties is proved (<code>deterministic=False</code>); Spark SQL is written with ties and a <code>LIMIT</code>’s rows open, as the portable semantics allows; asking for Lean’s row order (<code>rows="sequence"</code>) needs a proved <code>deterministic=True</code></td>
 </tr>
 <tr class="even">
 <td>NULL join keys</td>

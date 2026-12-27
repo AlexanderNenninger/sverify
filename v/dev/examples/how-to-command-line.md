@@ -163,7 +163,15 @@ steps:
 
 If the pull request comes from a fork, set `upload: "false"`: a fork's pull request has no token to upload with. The action imports the targets, which runs their top-level code, as `check` does ([The command line](#the-command-line)). For a fork, run it under `pull_request` and never under `pull_request_target`.
 
-The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too. The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
+The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too.
+
+With exit code 0, the JSON's [status](../reference/Node.status.md#sverify.Node.status) says what stands behind the rows:
+
+- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): every contract is proved.
+- [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked): a postcondition isn't proved, and each refresh checks it on the data (`on_unproved="check"`).
+- `unverified`, for [refresh](../reference/Node.refresh.md#sverify.Node.refresh): a node ran although its contract isn't proved (`on_unproved="warn"`). Its line of the text output says so too.
+
+Each entry of a refresh's `nodes` has its own [status](../reference/Node.status.md#sverify.Node.status). The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
 
 | Code | Meaning |
 |----|----|
@@ -217,7 +225,7 @@ Each variable sets what a flag or a keyword sets. A flag or a keyword you give w
 | `SVERIFY_TIMEOUT` | `--timeout` |  | 30 | seconds for proof, planning and checking; 0 turns it off |
 | `SVERIFY_MEMORY_LIMIT` | `--memory-limit` |  | each engine's own | DuckDB's `memory_limit` and Spark's driver memory, such as `2GB`; not Polars |
 | `SVERIFY_TEMP_DIRECTORY` |  |  | a directory under the system's temporary one | DuckDB's `temp_directory`, where it spills past the memory limit |
-| `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory, or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
+| `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory (a relative one is taken in the working directory of the first write), or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
 | `SVERIFY_CACHE` |  |  | on | [off](../reference/types.RetentionReport.md#sverify.types.RetentionReport.off), `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
 | `SVERIFY_CACHE_DIR` |  |  | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
 | `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md)) |

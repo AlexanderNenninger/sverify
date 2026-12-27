@@ -722,14 +722,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,8 +1628,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1764,6 +1764,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1934,7 +1940,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L1361-L1450" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L1381-L1472" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">Report</span><span class="op">.</span><span class="sig-name">to_sql</span>(
@@ -1945,7 +1951,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p><a href="types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a>.</p>
-<p>The SQL keeps every run-time check, as <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> does. Under the default observation (<code>rows="multiset"</code>) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the portable semantics, so any engine’s choice is allowed, and <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is False. Under <code>rows="sequence"</code> the numbering must follow the input’s order, which no dialect can write for ties: the window is refused (<a href="errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a> on DuckDB and Spark, <a href="errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on Snowflake, whose tables have no row order). On Snowflake a <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> report lifts it. A plan verified under an engine’s semantics (<code>semantics="duckdb"</code>) is written only for an engine its route reaches (<code>sverify.routes.choose</code>). Snowflake takes plans verified under the portable semantics. Run the SQL on data that meets the preconditions (<a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>); <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks them first (<a href="Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a>).</p>
+<p>The SQL computes the proved plan; the checks <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> makes on the data first are left to you (see Returns). Under the default observation (<code>rows="multiset"</code>) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the portable semantics, so any engine’s choice is allowed, and <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is False. Under <code>rows="sequence"</code> the numbering must follow the input’s order, which no dialect can write for ties: the window is refused (<a href="errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a> on DuckDB and Spark, <a href="errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on Snowflake, whose tables have no row order). On Snowflake a <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> report lifts it. A plan verified under an engine’s semantics (<code>semantics="duckdb"</code>) is written only for an engine its route reaches (<code>sverify.routes.choose</code>). Snowflake takes plans verified under the portable semantics. Run the SQL on data that meets the preconditions (<a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>); <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks them first (<a href="Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a>).</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>
@@ -1969,11 +1975,12 @@ Write the plan the checker rewrote with the facts of the preconditions (<code>do
 <dt><code> <span class="doc-parameter-annotation">str</span></code></dt>
 <dd>
 <p>One SQL query, reading the plan’s tables by the names it was</p>
-<p>verified with. It starts with a comment for each condition that</p>
-<p><a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks on the data before the plan and that this SQL leaves</p>
-<p>to you: a <code>HAVING</code> on a <code>SUM</code> or <code>AVG</code> of doubles keeps the</p>
-<p>proved rows only where no group lies within its bound of the</p>
-threshold (<code>docs/float-bounds.md</code>).
+<p>verified with. It keeps the checks written into the query, such</p>
+<p>as integers at their declared width. It leaves to you the</p>
+<p>preconditions, for which it writes no comment, and the margin</p>
+<p>checks, each with a comment at its start: a <code>HAVING</code> on a <code>SUM</code></p>
+<p>or <code>AVG</code> of doubles keeps the proved rows only where no group</p>
+lies within its bound of the threshold (<code>docs/float-bounds.md</code>).
 </dd>
 </dl>
 </div>

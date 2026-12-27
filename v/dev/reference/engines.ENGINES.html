@@ -687,14 +687,14 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1593,8 +1593,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1729,6 +1729,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1889,7 +1895,7 @@ ul.task-list li input[type="checkbox"] {
 <p>The engines a <a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> runs plans on: every installed plugin whose</p>
 </div>
 <div class="doc-signature doc-attribute">
-<p><code><span class="doc-parameter-name">engines.ENGINES</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[Engine, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">_engines.LOCAL</span></code></p>
+<p><code><span class="doc-parameter-name">engines.ENGINES</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[Engine, …]</span></code></p>
 </div>
 <div class="doc-text">
 <p>runner is local, such as <code>"duckdb"</code> and <code>"polars"</code> with their extras; the default is the one whose plugin says it is. Loop over it to run a plan on each, as the tests do. <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a> also takes <code>"spark"</code> or a Spark session.</p>

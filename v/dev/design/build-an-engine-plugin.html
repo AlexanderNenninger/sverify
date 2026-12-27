@@ -689,7 +689,7 @@ main section.level2 {
 <span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>    built_for<span class="op">=</span>BUILT_FOR,</span>
 <span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>    profile<span class="op">=</span>replace(</span>
 <span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>        DUCKDB.profile,</span>
-<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>        checker<span class="op">=</span>CHECKER,</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>        checker<span class="op">=</span>CHECKER <span class="cf">if</span> CHECKER.is_file() <span class="cf">else</span> <span class="va">None</span>,  <span class="co"># None: sverify's own</span></span>
 <span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a>        versions<span class="op">=</span>(VERSION,),</span>
 <span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a>        translation<span class="op">=</span><span class="st">"DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB"</span>,</span>
 <span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a>    ),</span>

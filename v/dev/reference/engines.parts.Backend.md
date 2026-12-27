@@ -141,7 +141,7 @@ kept_off_driver()
 ```
 
 
-session keeps it elsewhere (a cluster), else None: the driver may add a state up when no merge plan does (`sverify._state.Merger`).
+session keeps it elsewhere (a cluster), else None: the driver may add a state up when no merge plan does (`sverify._state.Merger`), and list and read a part's files ([Part](engines.parts.Part.md#sverify.engines.parts.Part)).
 
 
 ------------------------------------------------------------------------
@@ -319,7 +319,7 @@ write(frame, schema, path, *, merged=False)
 ```
 
 
-written to the directory `path`. `merged`: the frame is the merge plan's result, whose weight sum may have left 64 bits (raise it).
+written to the directory `path`. `merged`: the frame is the merge plan's result, whose weight sum may have left 64 bits (raise it). Returns how many rows the engine wrote, which the part's files must hold ([Part](engines.parts.Part.md#sverify.engines.parts.Part)), or None where the engine doesn't say.
 
 
 ------------------------------------------------------------------------

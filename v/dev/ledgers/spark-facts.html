@@ -889,7 +889,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html" aria-current="page">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="146 facts: 104 settled, 24 handled by sverify, 18 open"><span class="lg-g-settled" style="width: 71.23%"></span><span class="lg-g-handled" style="width: 16.44%"></span><span class="lg-g-open" style="width: 12.33%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>104</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>18</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="146 facts: 105 settled, 24 handled by sverify, 17 open"><span class="lg-g-settled" style="width: 71.92%"></span><span class="lg-g-handled" style="width: 16.44%"></span><span class="lg-g-open" style="width: 11.64%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>105</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>17</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
 <nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">23</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
@@ -987,7 +987,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-explode">spark-explode</a></th><td>explode drops NULL and empty arrays; explode_outer keeps a NULL row</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-list-constructor">spark-list-constructor</a></th><td>array(e1, …, en) keeps NULL elements in place, and the order and type of its elements</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-list-index">spark-list-index</a></th><td>element_at is 1-based and counts back from the end; [] is 0-based; out of range raises (ANSI)</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#spark-list-order">spark-list-order</a></th><td>Arrays order element-wise with a NULL element lowest, in &lt; and in sorts</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-list-order">spark-list-order</a></th><td>Arrays order element-wise with a NULL element lowest, in &lt; and in sorts</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-nested-equality">spark-nested-equality</a></th><td>Structs and arrays compare structurally, NULL fields equal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-opaque-carry">spark-opaque-carry</a></th><td>A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL, LIMIT, a window, a struct, last_value and a field read</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 6 facts in nested</button></p></section>
@@ -2745,7 +2745,7 @@ Provenance
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>cmp</code> <code>nan_order</code> (fp32, fp64); <code>agg.order</code> <code>nan_order</code> (fp32, fp64); <code>agg.quant</code> <code>nan_order</code> (fp64)
+<code>cmp</code> <code>nan_order</code> (fp32, fp64); <code>agg.order</code> <code>nan_order</code> (fp32, fp64); <code>agg.quant</code> <code>nan_order</code> (fp64); <code>rel.sort</code> <code>nan_order</code> (fp64); <code>rel.sort</code> <code>nan_order</code> (fp32; evidence source)
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -3179,7 +3179,7 @@ Provenance
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>cmp</code> <code>zero_sign</code> (fp64); <code>cmp</code> <code>zero_sign</code> (fp32; evidence probe); <code>agg.order</code> <code>zero_sign</code> (fp64); <code>agg.order</code> <code>zero_sign</code> (fp32; evidence probe)
+<code>cmp</code> <code>zero_sign</code> (fp64); <code>cmp</code> <code>zero_sign</code> (fp32; evidence probe); <code>agg.order</code> <code>zero_sign</code> (fp64); <code>agg.order</code> <code>zero_sign</code> (fp32; evidence probe); <code>rel.sort</code> <code>zero_sign</code> (fp64; evidence probe); <code>rel.sort</code> <code>zero_sign</code> (fp32; evidence source)
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -5499,7 +5499,7 @@ Provenance
 <section id="spark-list-order" class="level2">
 <h2 class="anchored" data-anchor-id="spark-list-order">spark-list-order: Arrays order element-wise with a NULL element lowest, in <code>&lt;</code> and in sorts</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">nested</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">nested</span></p>
 </div>
 <p>Verdict: <code>list_null_order</code>: NULL element smallest, <code>[1, NULL] &lt; [1, 2]</code> true; ascending sorts NULL list first</p>
 <p>Arrays compare element by element, a shorter prefix first; a NULL element is smaller than any value and equal to another NULL. So <code>array(1, NULL) &lt; array(1, 2)</code> is true (never NULL), <code>array(NULL) &lt; array(0)</code> true, and <code>array(1, NULL) = array(1, NULL)</code> true. Ascending sorts put a NULL array first, then <code>[]</code>, <code>[NULL]</code>, <code>[1]</code>, <code>[1, NULL]</code>, <code>[1, 2]</code>; <code>min</code> and <code>max</code> of arrays follow the same order.</p>
@@ -5516,7 +5516,7 @@ Provenance
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>list.order</code> <code>list_null_order</code> (list); <code>agg.order</code> <code>list_null_order</code> (list; evidence probe)
+<code>list.order</code> <code>list_null_order</code> (list); <code>agg.order</code> <code>list_null_order</code> (list; evidence probe); <code>rel.sort</code> <code>list_null_order</code> (list; evidence probe)
 </dd>
 <dt>Constructs</dt>
 <dd>

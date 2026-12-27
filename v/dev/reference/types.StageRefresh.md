@@ -17,6 +17,7 @@ types.StageRefresh(
     retention=list(),
     postconditions=list(),
     route=None,
+    status=None,
     transform=None,
     quarantine=list(),
     quarantined=0,
@@ -62,6 +63,9 @@ On the first refresh: the postconditions the node's transform did not prove and 
 
 `route: Route | None = None`  
 With `refresh(route=...)`: how the node's proof reached the engine, with its class; None without a route or a contract. Where nodes are fused into the node's plan, the class is the worst over their proofs, each step against the values it reads: no bound on the result against the portable value of the whole pipeline.
+
+`status: ProofStatus | None = None`  
+What stands behind the node's rows: `"proved"`, the contracts of its stage; `"checked"`, what isn't proved is checked on the data (`on_unproved="check"`); or `"unverified"`, the refresh ran anyway (`on_unproved="warn"` or `refresh(unverified=True)`). None for a node that waits for another. Where the node's state stands is [Node.status()](Node.status.md#sverify.Node.status).
 
 `transform: str | None = None`  
 For a stored node, the transform that made it, where its name differs from the node's (the sink's): the entry is headed `daily_revenue → daily:`.

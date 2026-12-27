@@ -18,6 +18,8 @@ main section.level2 {
 The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
 
 ``` python
+import os
+
 import ibis
 import pyarrow as pa
 import sverify as sv
@@ -129,11 +131,13 @@ On Spark the exact state of doubles costs time. A refresh of a double `SUM` and 
 
 A filter on a double `SUM` or `AVG` that the exact state doesn't finish, as with a `LIMIT` or a window above it, or a `COUNT(DISTINCT …)` beside it, reads the engine's rounded sum. A refresh then checks first that every group's sum is away from the threshold ([the margin check](../design/float-bounds.md)), and raises a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) and stores nothing if one isn't. That is one more query per refresh over the node's inputs. It added 20 to 130 % to the time of the node's own query on 10 million rows ([\#5207](https://github.com/AlexanderNenninger/sverify/issues/5207)). To avoid it, write the aggregate to a sink of its own and filter in the next node.
 
-A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of matches per key. It reads the left input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in [`analysis/Sverify/Analysis/IncrementalSemi.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean)). A node without delta rules (left join, other aggregates, window, `LIMIT`) is recomputed and diffed, and [status()](../reference/Node.status.md#sverify.Node.status) says so.
+A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of matches per key. Once the changes of both sides are known, it reads the left input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in [`analysis/Sverify/Analysis/IncrementalSemi.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean)). A left join, a `LIMIT` and `UNNEST` have no delta rule. A node with one of them at its end is recomputed and diffed, and [status()](../reference/Node.status.md#sverify.Node.status) says so. For the other aggregates and for windows, sverify recomputes only what a batch touches where it can, as follows.
 
 An aggregate whose input has delta rules recomputes only the groups a batch touches. Sverify takes the group keys of the input rows the batch inserts or deletes, and recomputes those groups from the new input (a semi-join on the keys). Then it replaces their rows. This holds for every measure, because an aggregate's groups are independent (see [the proved theorems](../design/proved-theorems.md)).
 
-A projection whose window functions share one `PARTITION BY` recomputes the partitions a batch touches the same way. This needs the partition keys among the projection's columns, and inputs without ties on the partition and sort columns. With a time bucket among the keys, the recompute reads only the range the touched buckets cover.
+A projection whose window functions share one `PARTITION BY` recomputes the partitions a batch touches the same way. This needs the partition keys among the projection's columns, and an order that leaves no tie. With a time bucket among the keys, the recompute reads only the range the touched buckets cover.
+
+A node whose result depends on [the order of tied rows](../semantics/portable-semantics.md#tie-order-and-determinism) is computed as a whole when its input changes or may have a new order, as after an `OPTIMIZE` of a Delta table. It may then take another of the tied rows. To keep such a window maintained by its partitions, add a key to its `ORDER BY` that leaves no tie, and declare that key with `sv.unique`.
 
 [status()](../reference/Node.status.md#sverify.Node.status) says "touched groups recomputed". The refresh summary gives how many groups each batch touched ("12 touched group(s) recomputed") or "recomputed and diffed". Filters and projections over the aggregate that keep the group keys keep this strategy. Aggregates over another aggregate or a window are recomputed and diffed. A SQL step takes the strategy its query's plan allows, and one that reads `CURRENT_TIMESTAMP` or `CURRENT_DATE` is recomputed and diffed.
 
@@ -146,7 +150,14 @@ Contracted nodes keep their guarantees in every state. Sverify checks their prec
 
 ## Checking unproved postconditions on data
 
-With `on_unproved="check"` on its transform, a node checks on its output the postconditions the checker could not prove. It checks them at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. A condition on keys (such as uniqueness) is checked on the whole new state instead. A violation raises [PostconditionError](../reference/errors.PostconditionError.md#sverify.errors.PostconditionError), and the refresh writes nothing.
+With `on_unproved="check"` on its transform, a node checks on its output the postconditions the checker could not prove. It checks them at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. Stored rows count too where they can break the condition together with a batch:
+
+- `sv.unique` and `sv.rows_per`: the stored rows with an inserted key;
+- `sv.non_overlapping`: the stored ranges that overlap an inserted one;
+- `sv.references`: the rows that refer to a parent the batch deletes. A child and its parent may arrive in one batch;
+- `sv.max_rows`: every row.
+
+A violation raises [PostconditionError](../reference/errors.PostconditionError.md#sverify.errors.PostconditionError), and the refresh writes nothing.
 
 The report marks those postconditions as checked on data. Transforms downstream may assume only the proved ones, so store such a node with `.write` before another transform reads it:
 
@@ -189,9 +200,9 @@ print(sv.group(report, totals).refresh())  # paid is refreshed and written once
 # ...
 ```
 
-You choose the engine at refresh time: `"duckdb"` (the default, in memory), `"polars"`, `"spark"` or a Spark session. The nodes keep their state while the process runs, and a stored node's table is its durable state.
+You choose the engine at refresh time: `"duckdb"` (in memory), `"polars"`, `"spark"` or a Spark session. A call that names none runs on the one local engine installed, and raises where DuckDB and Polars are both installed until you pass `engine=` or set `SVERIFY_ENGINE`. The nodes keep their state while the process runs, and a stored node's table is its durable state.
 
-For a job that refreshes every minute, log [summary()](../reference/cli.summary.md#sverify.cli.summary), one line per node. `str()` keeps the full report. A node's entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed check raises, and its message says which rows failed what:
+For a job that refreshes every minute, log [summary()](../reference/cli.summary.md#sverify.cli.summary), one line per node. `str()` keeps the full report. A node's entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed precondition raises, and its message counts the rows that failed and names what they broke; the exception's [rows](../reference/io.Fact.md#sverify.io.Fact.rows) holds up to ten examples of them. A failed postcondition reports its condition and a count only:
 
 ``` python
 customers.apply(Changes(inserts=[("dan", "Oslo")]))

@@ -535,7 +535,14 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">targets</span><span class="kw">:</span><span class="at"> .</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dbt-adapter</span><span class="kw">:</span><span class="at"> dbt-duckdb</span></span></code></pre></div>
 <p>If the pull request comes from a fork, set <code>upload: "false"</code>: a fork’s pull request has no token to upload with. The action imports the targets, which runs their top-level code, as <code>check</code> does (<a href="#the-command-line">The command line</a>). For a fork, run it under <code>pull_request</code> and never under <code>pull_request_target</code>.</p>
-<p>The codes are snake case (<code>may_be_false</code>). A report’s <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> writes them so; an issue’s <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a> is prose (“division by zero”), and <code>explain</code> turns it into its code (<code>division_by_zero</code>). <code>explain</code> reads kebab case too. The exit codes (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode" class="gdls-link gdls-code">sverify.cli.ExitCode</a>) run from the best to the worst, so the worst of several runs is their maximum:</p>
+<p>The codes are snake case (<code>may_be_false</code>). A report’s <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> writes them so; an issue’s <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a> is prose (“division by zero”), and <code>explain</code> turns it into its code (<code>division_by_zero</code>). <code>explain</code> reads kebab case too.</p>
+<p>With exit code 0, the JSON’s <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a> says what stands behind the rows:</p>
+<ul>
+<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>: every contract is proved.</li>
+<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a>: a postcondition isn’t proved, and each refresh checks it on the data (<code>on_unproved="check"</code>).</li>
+<li><code>unverified</code>, for <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a>: a node ran although its contract isn’t proved (<code>on_unproved="warn"</code>). Its line of the text output says so too.</li>
+</ul>
+<p>Each entry of a refresh’s <code>nodes</code> has its own <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>. The exit codes (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode" class="gdls-link gdls-code">sverify.cli.ExitCode</a>) run from the best to the worst, so the worst of several runs is their maximum:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -660,7 +667,7 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <td></td>
 <td></td>
 <td>a directory under the system’s temporary one</td>
-<td>where Polars and Spark write an incremental view’s state as Parquet parts, in a run directory per process: a directory, or a URI (<code>s3://bucket/state</code>) that the driver and every executor read and write (<a href="../design/how-it-works.html#view-state">View state</a>)</td>
+<td>where Polars and Spark write an incremental view’s state as Parquet parts, in a run directory per process: a directory (a relative one is taken in the working directory of the first write), or a URI (<code>s3://bucket/state</code>) that the driver and every executor read and write (<a href="../design/how-it-works.html#view-state">View state</a>)</td>
 </tr>
 <tr class="even">
 <td><code>SVERIFY_CACHE</code></td>

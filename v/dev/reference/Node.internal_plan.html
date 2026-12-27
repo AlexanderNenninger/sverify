@@ -687,14 +687,14 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.DIALECTS</span></a>
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sql.Kind</span></a>
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1593,8 +1593,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.parts.part_glob</span></a>
+  <a href="../reference/engines.parts.part_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_files</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1729,6 +1729,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SinkKept.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SinkKept</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1892,7 +1898,7 @@ ul.task-list li input[type="checkbox"] {
 <p><code><span class="doc-parameter-name">Node.internal_plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></p>
 </div>
 <div class="doc-text">
-<p>wrote it: what every engine runs. It uses sverify’s own extension URNs, so only sverify reads it (<a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a>, <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>, <a href="engines.plan.delta_plans.html#sverify.engines.plan.delta_plans" class="gdls-link gdls-code">delta_plans</a>); <a href="Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait()</a> is the portable plan. <code>sverify.engines.plan.delta_plans(plan)</code> are the plans that maintain it from changes.</p>
+<p>wrote it: what every engine runs. It uses sverify’s own extension URNs, so only sverify reads it (<a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a>, <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>, <a href="engines.plan.delta_plans.html#sverify.engines.plan.delta_plans" class="gdls-link gdls-code">delta_plans</a>); <a href="Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait()</a> is the portable plan. Where every operator of it has a delta rule, <code>sverify.engines.plan.delta_plans(plan)</code> are the plans that maintain it from changes. For any other plan, such as one with an aggregate or a semi join, it raises <a href="errors.NotIncrementalError.html#sverify.errors.NotIncrementalError" class="gdls-link gdls-code">NotIncrementalError</a>: sverify maintains the node from a state per group or key, or recomputes it.</p>
 <p>The stage reads the sources and stored nodes upstream under their names, so a stored node’s plan is that of the node it stores.</p>
 </div>
 

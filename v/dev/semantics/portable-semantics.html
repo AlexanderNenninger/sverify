@@ -673,7 +673,7 @@ main section.level2 {
 <td><code>ONE</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json">pow-one-inf</a>); Polars too (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-pow-one-inf.json">pow-one-inf</a>); Spark’s <code>StrictMath.pow</code> gives <code>NAN</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">math-domain</a>), and its writer refuses double <code>power</code></td>
 </tr>
 <tr class="odd">
-<td><code>nan_equality</code> (sverify’s for <code>=</code>, grouping, <code>DISTINCT</code>, joins; Substrait’s for <code>index_in</code>)</td>
+<td><code>nan_equality</code> (sverify’s for <code>=</code>, grouping, <code>DISTINCT</code> (a measure’s too), <code>MODE</code>, joins; Substrait’s for <code>index_in</code>)</td>
 <td><code>NAN_IS_NAN</code>, <code>NAN_IS_NOT_NAN</code></td>
 <td>IEEE <code>=</code> (NaN unequal); <code>index_in</code> takes the option</td>
 <td><code>NAN_IS_NAN</code> (an override)</td>
@@ -784,7 +784,7 @@ main section.level2 {
 <td><code>NULL</code>, <code>GREATEST</code>, <code>LEAST</code></td>
 <td><code>lt</code> of lists not defined</td>
 <td><code>NULL</code> in <code>&lt;</code>, <code>GREATEST</code> in <code>ORDER BY</code></td>
-<td><code>GREATEST</code> in both; shimmed (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R11.json">R11</a>)</td>
+<td><code>GREATEST</code> in both; <code>&lt;</code> shimmed under the portable semantics, unproved under DuckDB’s (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R11.json">R11</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -926,6 +926,7 @@ main section.level2 {
 <p>A <code>SUM</code> overflow is an assumption, checked at run time. A group’s integer sum may leave 64 bits, and a decimal sum its precision (<code>DECIMAL(min(38, p + 10), s)</code>). The portable semantics raises there, and so does DuckDB past 38 digits. A window’s decimal <code>SUM</code> is checked at 64 bits of its unscaled value, a limit of sverify (<a href="https://github.com/AlexanderNenninger/sverify/issues/4441">#4441</a>).</p>
 <p>The overflow is ruled out where the plan bounds a group’s rows and the argument’s range bounds each value (<code>Measure.sumFits</code>). A <code>VALUES</code> list, a <code>FETCH</code> count and an aggregate without groups bound the rows (<code>Rel.maxRows</code>). A group has fewer than 2⁶³ rows by the size hypothesis (<code>Rel.sumRows</code>). So an integer <code>SUM</code> of values in <code>[-1, 1]</code>, such as <code>SUM(CASE WHEN … THEN 1 ELSE 0 END)</code>, always fits.</p>
 <p>Elsewhere <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> assumes each sum fits, as it assumes inferred bounds, and lists the assumption in <code>Report.assumed</code>. The written SQL checks it on the data while the job runs, and raises if a sum does not fit. The proof holds under that assumption (<code>Rel.noIssue_of_sumsFit</code>). With <code>on_inferred="off"</code>, the overflow is an error that makes the report unproved.</p>
+<p>The check of a sum also covers what can fail only where that sum leaves its type (<code>Rel.mayIssuesFit_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5642">#5642</a>). <code>SUM(i) * 0.1</code> casts the sum to a decimal that holds every 64-bit integer, so the report lists the sum alone, and the verdict is <code>proved_with_checks</code>. <code>SUM(i) + 1</code> can leave 64 bits after a sum that fits, so it stays an error. A <code>COUNT</code> is below 2⁶³ by the size hypothesis: <code>COUNT(*) * 0.1</code> is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>.</p>
 <p>A row cap on the inputs (<code>sv.max_rows(n)</code>) or a bound on the rows per grouping key (<code>sv.rows_per(cols, at_most=n)</code>) discharges the assumption statically. With values in <code>[-m, m]</code> and at most <code>n</code> rows in a group, <code>n · m &lt; 2⁶³</code> proves the sum fits (<code>Rel.issuesCapped_sound</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>).</p>
 </section>
 </section>
@@ -1881,10 +1882,10 @@ main section.level2 {
 <li><code>CAST(DECIMAL(p, p) AS VARCHAR)</code>: DuckDB prints <code>.500</code> and the portable semantics <code>0.500</code>, so the lift refuses it, under both semantics. The message names the cast to <code>DECIMAL(p + 1, p)</code> first (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d72-decimal-text">D72</a>, ruling 245).</li>
 <li><code>corr_degenerate</code>: <code>corr</code> of one pair or of a side whose values are all equal is NULL here and NaN on DuckDB. <code>Report.dialect_differences</code> lists it.</li>
 <li><code>list_contains_null_needle</code>: <code>list_contains([], NULL)</code> is NULL here and FALSE on DuckDB 2.0.1 (NULL at 2.0.0); every other list gives NULL. The report lists each <code>list_contains</code> whose needle is not a literal, under every semantics: the plan gives NULL, and the SQL run natively on 2.0.1 gives FALSE.</li>
-<li><code>list_null_order</code>: an ordering comparison of lists (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>) is lexicographic, and a NULL element against a value makes it NULL here; DuckDB orders the NULL last. <code>[1,2] &lt; [1,NULL,3]</code> is NULL here and TRUE on DuckDB (R11, #2163). The report lists each such comparison, under every semantics, unless every operand is a constant list without a NULL element.</li>
+<li><code>list_null_order</code>: an ordering comparison of lists (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>) is lexicographic, and a NULL element against a value makes it NULL here; DuckDB orders the NULL last. <code>[1,2] &lt; [1,NULL,3]</code> is NULL here and TRUE on DuckDB (R11, #2163). The report lists each such comparison, under every semantics, unless every operand is a constant list without a NULL element. Under the portable semantics the comparison is proved, and a run on DuckDB gives the NULL. Under <code>semantics="duckdb"</code> a plan with one isn’t proved, since the plan’s NULL isn’t DuckDB’s value: the report names <code>list_null_order</code> as open. Nor is it proved under <code>"substrait"</code>. Under <code>"polars"</code> and <code>"spark"</code> the verdict is the portable one and stays proved, and <code>Report.meaning</code>, the engine’s own, isn’t (<a href="https://github.com/AlexanderNenninger/sverify/issues/5628">#5628</a>).</li>
 <li><code>decimal_compare_cast</code>: a comparison (<code>=</code>, <code>&lt;</code>, <code>BETWEEN</code>, <code>IS DISTINCT FROM</code>, <code>NULLIF</code>, a <code>CASE</code> value) of two decimals, or of a decimal and an integer, compares the exact values here. DuckDB casts both sides to one <code>DECIMAL(38, s)</code> and raises on a value that does not fit (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-coerce-int-decimal.json">duckdb-coerce-int-decimal</a>). The report lists a comparison whose common type needs more than 38 digits, a constant counted at its own digits, under every semantics. A run through sverify compares the exact values and doesn’t raise; the query as written, run in DuckDB, can.</li>
 </ul>
-<p><code>Report.dialect_differences</code> leaves the verdict unchanged. It is empty for an Ibis transformation. Under <code>semantics="duckdb"</code> it holds only <code>list_contains</code>, <code>list_null_order</code> and <code>decimal_compare_cast</code>.</p>
+<p>An entry of <code>Report.dialect_differences</code> doesn’t change the verdict by itself. It is empty for an Ibis transformation. Under <code>semantics="duckdb"</code> it holds only <code>list_contains</code>, <code>list_null_order</code> and <code>decimal_compare_cast</code>.</p>
 </section>
 <section id="what-the-sql-lift-reads" class="level2">
 <h2 class="anchored" data-anchor-id="what-the-sql-lift-reads">What the SQL lift reads</h2>
@@ -2105,6 +2106,18 @@ main section.level2 {
 <td>a double inside an expression, <code>0.33</code> at the result</td>
 </tr>
 <tr class="odd">
+<td><code>n * 0.1</code>, also <code>+</code>, <code>-</code> and <code>%</code>, with an integer <code>n</code></td>
+<td>the exact decimal, given as the double nearest it: <code>4 + 0.1</code> is <code>4.1</code>. A later step of the same query computes with the decimal; one that reads a stored node starts from the double.</td>
+<td>the same decimal (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>); <code>to_pyarrow</code> gives a double that can differ in the last digit, <code>4.1000000000000005</code></td>
+<td>computed as a double: <code>3 * 0.1</code> is <code>0.30000000000000004</code></td>
+</tr>
+<tr class="even">
+<td><code>(n * 0.1).mean()</code></td>
+<td>averages the doubles nearest the decimals: of 0, 1 and 2 it is <code>0.1</code>, up to the engine’s <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d35-engine-summation-orders-are-bounded-sets">summation order</a> (<code>0.10000000000000002</code> on DuckDB)</td>
+<td>averages the decimals, and can differ in the last digit: <code>0.09999999999999999</code></td>
+<td>averages doubles</td>
+</tr>
+<tr class="odd">
 <td><code>f == 0.1</code> with a float32 <code>f</code></td>
 <td>compared as a float32: true for the float32 0.1. With an exponent (<code>1e-05</code>) the constant is a double</td>
 <td>same (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>)</td>
@@ -2129,114 +2142,120 @@ main section.level2 {
 <td>half to even: <code>2.68</code>, and <code>0.125</code> is <code>0.12</code></td>
 </tr>
 <tr class="odd">
+<td><code>(a * b).cast("decimal(9, 2)")</code>, a cast to the type Ibis states for a product of two decimals</td>
+<td>the product, unrounded: Ibis itself drops the cast (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-28.json">IB-28</a>), and <code>Report.output</code> shows more decimal places than the cast asked for. Cast to a type with more whole digits than both factors have together, <code>(a * b).cast("decimal(12, 2)")</code> for a <code>decimal(9, 2)</code> and a <code>decimal(4, 2)</code>, and it is rounded: <code>1.15 * 1.15</code> is <code>1.32</code></td>
+<td>same inside an expression, <code>1.3225</code>; <code>1.32</code> at the result</td>
+<td>the product itself has two places: <code>1.32</code></td>
+</tr>
+<tr class="even">
 <td><code>d * f</code>, a decimal and a double</td>
 <td>the double: <code>0.75 * 0.5</code> is <code>0.375</code>, typed <code>float64</code></td>
 <td>the double rounded to the decimal Ibis declares: <code>0.38</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-21.json">IB-21</a>)</td>
 <td>same as DuckDB</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.corr(w)</code> with the default <code>how="sample"</code></td>
 <td>the correlation</td>
 <td>error: only <code>how="pop"</code> is implemented</td>
 <td>the correlation</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>n.cast("interval('s')")</code> with <code>n</code> past 32 bits</td>
 <td>the interval</td>
 <td>error: the count is cast to a 32-bit integer (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-22.json">IB-22</a>)</td>
 <td>the interval</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>e.as_timestamp("us")</code></td>
 <td>the instant</td>
 <td>error: the unit is refused (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-23.json">IB-23</a>)</td>
 <td>the instant</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>rows_window(preceding=3, following=-1)</code></td>
 <td>the offset on the other side: <code>3 PRECEDING</code> to <code>1 PRECEDING</code></td>
 <td>error: a negative <code>FOLLOWING</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-4.json">IB-4</a>); write <code>preceding=(3, 1)</code></td>
 <td>error: no translation of a window function</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x &lt;&lt; 1</code> with <code>x = -3</code></td>
 <td><code>-6</code>: the bits shifted out are dropped</td>
 <td>error: a left shift of a negative number</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.corr(w)</code> of one pair, or a side with no spread</td>
 <td>NULL</td>
 <td>NaN</td>
 <td>NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.sign()</code> with <code>v = NaN</code></td>
 <td>NaN</td>
 <td><code>0</code></td>
 <td>NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x.argmin(y)</code>, <code>x.argmax(y)</code></td>
 <td>skips a row with a NULL on either side: <code>7</code> from rows <code>(NULL, 1.0)</code> and <code>(7, 2.0)</code></td>
 <td>keeps the NULL <code>x</code>, and gives a value where every <code>y</code> is NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json">IB-3</a>)</td>
 <td>keeps the NULL <code>x</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>s.find(t, start)</code></td>
 <td><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning</td>
 <td>same for such a start</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v == 0.0</code> with <code>v = -0.0</code></td>
 <td>true: one zero</td>
 <td>true</td>
 <td>true</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x == ibis.null()</code></td>
 <td><code>x IS NULL</code> (TRUE for NULL rows)</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ibis.row_number()</code></td>
 <td>0-based</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>order_by(...)</code></td>
 <td>NULLs last in both directions</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>window with <code>order_by</code>, no frame</td>
 <td>the whole partition</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>64-bit overflow of <code>+ - *</code></td>
 <td>an error at the declared width</td>
 <td>error</td>
 <td>wraps</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.max()</code> of doubles</td>
 <td>NaN, the greatest double</td>
 <td>NaN</td>
 <td>skips NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>ts.day_of_week.index()</code></td>
 <td>Monday = 0</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>s.upper()</code>, <code>s.lower()</code>, <code>re_search</code></td>
 <td>the case mapping DuckDB, Polars and Spark agree on (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>) and <code>regex</code> classes; SQL engines raise on the scalars they map differently, and a class on non-ASCII text</td>
 <td>utf8proc, RE2</td>
