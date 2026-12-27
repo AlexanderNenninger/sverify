@@ -250,6 +250,7 @@ A sink of your own that can't be read back is written again from what its source
 
 The comparison doesn't see each purge:
 
+- A purged row and a new one can cancel out in a count or a sum. A group of 5 rows that lost one and gained one counts 5 again, and the sink keeps 5 where it should hold 6.
 - An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
 - In a source of your own that sends deletes, one of two rows with the same value may have been purged. If the other one is deleted, a distinct count or a `DISTINCT` drops the value, although the purged row had it too. A window that keeps the latest row of each key can lose one in the same way.
 - A group that a filter hid from the sink before the purge and after it isn't in either.

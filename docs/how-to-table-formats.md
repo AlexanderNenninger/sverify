@@ -134,7 +134,9 @@ and the nodes are always recomputed (#4294). A node that also reads a source
 whose old rows can go, such as `from_query`, then stops if a stored row isn't in
 the new result ([what a source forgets](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
 `refresh(audit=True)` also compares the batch with the new snapshot and
-each node with a recompute, each before its own commit (`AuditError`).
+each node with a recompute, each before its own commit (`AuditError`). The first audit after a restart
+compares the rows that the sink stored too. Where the files of the version they were computed from are
+gone, it can't, and the report says so; the node is recomputed from the new version.
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
 as the Parquet files of its version, with the rows that deletion vectors or

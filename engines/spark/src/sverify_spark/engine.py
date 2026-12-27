@@ -417,17 +417,18 @@ def _start(
 
 def check_session(spark: Any) -> None:
     """Refuse a run on a session whose settings the written SQL assumes
-    otherwise (`SETTINGS`, the ones every plan relies on): `run` and `run_df`
+    otherwise (its profile's, the ones every plan relies on): `run` and `run_df`
     take any session, where a report's run checked only its own (#4492, Y10).
 
     Raises:
         EngineSettingsError: A setting differs; the message says how to restore it.
     """
+    from sverify.engines.plan import settings_of
     from sverify.errors import EngineSettingsError
-    from sverify_spark import SETTINGS, _read_settings, _restore
+    from sverify_spark import _read_settings, _restore
 
     # The settings every plan relies on (`Setting.options` empty).
-    needed = [s for s in SETTINGS if s.action == "refuse" and not s.options]
+    needed = [s for s in settings_of("spark") if s.action == "refuse" and not s.options]
     found = _read_settings([s.name for s in needed], spark)
     off = []
     for s in needed:

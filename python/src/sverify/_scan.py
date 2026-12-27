@@ -192,13 +192,17 @@ class Scan(Native):
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
         of old versions); a file in an object store is not looked up."""
-        return all(os.path.exists(f) for f in self.files if local_path(f) is not None)
+        return all(os.path.exists(f) for f in self._read if local_path(f) is not None)
 
     def local(self) -> bool:
-        """Whether every file the scan reads, data and equality-delete files
-        both, is a local path, with no object store's options."""
-        files = (*self.files, *(e.file for e in self.equality))
-        return self.storage is None and all(local_path(f) is not None for f in files)
+        """Whether every file the scan reads is a local path, with no object
+        store's options."""
+        return self.storage is None and all(local_path(f) is not None for f in self._read)
+
+    @property
+    def _read(self) -> tuple[str, ...]:
+        """The files the scan reads: data and equality-delete files both."""
+        return (*self.files, *(e.file for e in self.equality))
 
     @staticmethod
     def local_path(uri: str) -> str | None:
