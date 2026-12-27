@@ -217,20 +217,25 @@ def _shard(config: pytest.Config, items: list[pytest.Item]) -> None:
     items[:] = keep
 
 
+_DELTALAKE = (
+    "a case's result depends on deltalake's version, which the job takes unlocked "
+    "(seen without the file's `needs_repo`)"
+)
+
 #: The tests whose first case can pass where a later one fails for want of the
 #: repository or a package, and why: `SVERIFY_ONE_CASE` keeps all their cases.
-#: Found by running the `needs_repo` tests outside the repository: of the 265
-#: that fail there, only these pass in their first case.
+#: Found by running the fast set outside the repository with every `needs_repo`
+#: mark removed, and again without PyYAML and without pyiceberg.
 EVERY_CASE = {
+    "tests/test_public_api.py::test_every_public_name_is_documented": (
+        "each case imports another module, `sverify.io` pyiceberg"
+    ),
+    "tests/test_skills.py::test_skill_examples_run": "each case runs another page's examples",
     "tests/test_sql_files_lineage.py::test_a_sql_file_checks_as_the_ledger_says": (
         "only its `catalogue:` cases read `catalogue/`"
     ),
-    "tests/test_table_constraints.py::test_a_check_expression_is_stored_and_read_as_the_ledger_says": (
-        "@A@"
-    ),
-    "tests/test_table_constraints.py::test_a_table_reads_as_the_ledger_says": (
-        "@B@"
-    ),
+    "tests/test_table_constraints.py::test_a_check_expression_is_stored_and_read_as_the_ledger_says": _DELTALAKE,  # noqa: E501
+    "tests/test_table_constraints.py::test_a_table_reads_as_the_ledger_says": _DELTALAKE,
 }
 
 
