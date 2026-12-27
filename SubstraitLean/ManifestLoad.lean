@@ -292,13 +292,13 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     (asEngine name m).print.compress).getD ""
   let own := ms.map (·.header.engine)
   let load (ts : List String) : List (Option String × Bool) × List String × List String :=
-    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["on"]))
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["floor"]))
     (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
   load [text "mydb", "{", text "duckdb", text "other"] ==
       ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
         ["mydb", "other"], []) &&
     load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"]) &&
-    ["on", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
+    ["floor", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
       (fun n => (load [text n]).1 == [(some n, false)]) &&
     (load [text "my_db2"]).2.1 == ["my_db2"]
 
@@ -330,11 +330,10 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
 -- its theorems is not capped for it.
 #guard floatBoundsAxioms.all ((trustedAxioms.map toString).contains ·)
 
--- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
+-- `--lowering-table` prints a loaded engine's templates as it prints a compiled one's.
 #guard letI := Boxes.Ambient.none
-  let table (e : String) : Option Lean.Json :=
-    ((builtinManifests aBuild).find? (·.header.engine == e)).bind (·.lowering.map (·.tableJson))
-  table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
+  (builtinManifests aBuild).map (·.lowering.map (·.tableJson)) ==
+    builtinEntries.map (·.lowered.map (LoweringExport.tableJson ·.lowering))
 
 -- For every function a lowering lists, the printed lowering tells the per-plan answers what the compiled one
 -- tells them, also after the manifest is read back (#5020). No scale past 38 is stated.

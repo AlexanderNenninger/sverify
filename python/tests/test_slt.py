@@ -289,7 +289,7 @@ def test_the_watchdog_kills_a_busy_checker():
 
     from sverify import engine
 
-    engine.run_checker(("--lowering-coverage",), "")
+    engine.run_checker(("--lowering-coverage-duckdb",), "")
     proc = engine._CHECKER.proc
     assert proc is not None
     with slt._watchdog(0.05) as fired:
