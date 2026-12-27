@@ -228,9 +228,9 @@ def test_a_refused_constraint_leaves_the_tables_constraints_as_they_were(tmp_pat
     prices = pa.array([Decimal("2.00"), Decimal("3.00")], pa.decimal128(12, 2))
     write_deltalake(src, pa.table({"id": [1, 2], "price": prices}))
 
-    @sv.transform(ensures=[_.price >= 1])
+    @sv.transform(ensures=[_.id >= 1])
     def first(prices):
-        return prices.filter(prices.price >= 1)
+        return prices.filter(prices.id >= 1)
 
     @sv.transform(ensures=[_.price >= Decimal("1.50")])
     def second(prices):
