@@ -772,3 +772,35 @@ def test_the_checker_in_use_states_whose_own_verdict_stands_for_its_run():
     profiles = lean_table("options")["profiles"]
     assert NATIVE_VERDICT == ("duckdb",)
     assert tuple(e for e, p in profiles.items() if p.get("own_verdict")) == NATIVE_VERDICT
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT SUM(x) AS s FROM t",
+        "SELECT g, SUM(x) OVER (PARTITION BY g) AS s FROM t",
+        "SELECT g FROM t GROUP BY g HAVING SUM(x) > 0",
+    ],
+    ids=["grouped", "global", "window", "having"],
+)
+def test_a_native_run_refuses_a_sum_past_64_bits(sql: str) -> None:
+    """DuckDB's own `SUM` of a BIGINT is a wider integer and raises nothing there
+    (duckdb-R6), while the proof assumes that the sum fits: the run checks it first
+    (ruling 631)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report = sv.verify(
+            sql,
+            tables={"t": {"g": "BIGINT NOT NULL", "x": "BIGINT NOT NULL"}},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+    assert [i.kind for i in report.assumed] == ["SUM overflow"]
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [1, 2, 3]}))
+    assert report.run(con).num_rows > 0
+    assert report.routes["duckdb"].taken == "native"
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [2**62] * 3}))
+    with pytest.raises(PreconditionError, match="breaks an assumed precondition"):
+        report.run(con)
