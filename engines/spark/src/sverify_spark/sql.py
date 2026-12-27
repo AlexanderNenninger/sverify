@@ -4,7 +4,7 @@ registers. The lift itself is shared (`sverify.sql_lift`), and reading needs
 no JVM: this module imports no `pyspark`.
 
 A query means what Spark 4.3 computes under every setting of the Spark profile
-(`SETTINGS`), ANSI mode among them (D73). The lift reads a construct only where
+(`ASSUMES`), ANSI mode among them (D73). The lift reads a construct only where
 a Spark fact states what Spark computes for it (`RULES`, ruling 288 H1), over
 integers, booleans and strings (`values`); everything else is refused, naming
 #3499 (`ISSUE`). `sum` of an integer is a `BIGINT` (spark-sum-int), a `CAST` between

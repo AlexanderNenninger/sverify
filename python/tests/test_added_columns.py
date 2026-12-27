@@ -11,7 +11,7 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._plan_read import without_last
 from sverify.engine import written_plan
-from sverify.errors import SverifyWarning
+from sverify.errors import SinkKept
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import MEANING_CHANGES, plan_digest, unseen_changes
 from sverify.io import DeltaSink, from_query
@@ -84,8 +84,9 @@ def test_another_query_is_another_plan(name: str) -> None:
 @pytest.mark.parametrize("more", [{}, {"note": "string"}])
 @pytest.mark.parametrize("landed", range(len(MEANING_CHANGES) + 1))
 def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -> None:
-    """Also for a record of an earlier release: one that stored the columns of
-    a reordered table swapped (#5712) is computed again."""
+    """The digest of a plan over `x, y` isn't that of the plan over `y, x`, also
+    as an earlier release wrote it. It says nothing of a job that resumes at a
+    version from before the reorder, whose plan is the recorded one (#5712)."""
 
     def plan(*names: str) -> str:
         t = ibis.table({**dict.fromkeys(names, "int64"), **more}, name="t")
@@ -101,6 +102,7 @@ def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -
         lambda t: t,
         lambda t: t.filter(t.note.notnull()).select("x"),
         lambda t: t.distinct().select("x"),
+        lambda t: t.union(t, distinct=True).select("x"),
         lambda t: t.order_by("note").limit(1).select("x"),
         lambda t: t.group_by("note").aggregate(n=t.count()).select("n"),
         lambda t: t.join(ibis.table({"n": "string"}, name="u"), [("note", "n")]).select("x"),
@@ -108,8 +110,10 @@ def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -
 )
 def test_a_column_that_is_read_stays(query) -> None:
     t = ibis.table({"x": "int64", "note": "string"}, name="t")
-    plan = json.loads(written_plan(to_substrait_json(query(t))))
-    assert without_last(plan, {"t": 1}, bare=True) is None
+    given = to_substrait_json(query(t))
+    # The written plan has a distinct union as a grouping, the given one as a set.
+    for plan in (given, written_plan(given)):
+        assert without_last(json.loads(plan), {"t": 1}, bare=True) is None
 
 
 def _relation(node: dict, kind: str) -> dict:
@@ -222,7 +226,7 @@ def test_a_restarted_job_resumes_and_keeps_the_only_copy(tmp_path, table, engine
 @pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) -> None:
-    """The record can't tell it from a changed query. The report names both,
+    """The record can't tell it from a changed query. The message names both,
     since the user may have changed nothing."""
     pytest.importorskip("deltalake")
     source, add, _, catalog = _iceberg(tmp_path)
@@ -240,6 +244,7 @@ def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) 
     with catalog.load_table("db.names").update_schema() as update:
         update.move_first("note")
     ks.remove(1)
-    with pytest.warns(SverifyWarning, match="the query, or the columns of a table it reads"):
-        report = job().refresh(engine=engine)
-    assert report.writes[0].mode == "overwrite"
+    with pytest.raises(SinkKept, match="the query, or the columns of a table it reads"):
+        job().refresh(engine=engine)
+    ks.insert(0, 1)
+    assert job().refresh(engine=engine).writes[0].mode == "overwrite"

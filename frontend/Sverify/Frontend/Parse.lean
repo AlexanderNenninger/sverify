@@ -97,6 +97,14 @@ tables `$merge_a` and the like, which stay plain names. -/
 def isInternalKey (t : String) : Bool :=
   ["$values ", "$project ", "$projectBits "].any fun (p : String) => t.startsWith p
 
+/-- Does some entry hold what the source plan declares for a projection of `n` expressions, under
+a key that begins with the word `tag` (`projectKey`, `projectBitsKey`)? The key itself holds every
+expression, and a projection is looked up at every node above it, so it is written only where this
+holds (#1952, #2904, #6237). -/
+def declaresFor (tables : Tables) (tag : String) (n : Nat) : Bool :=
+  let start := s!"{tag} {n}:"
+  tables.any (·.1.startsWith start)
+
 abbrev P := StateT Tables J
 
 /-- Present, non-null field. -/
@@ -458,11 +466,9 @@ def _root_.Substrait.holdsDouble (cols : List Kind) : Expr → Bool
   | e => (e.kind cols).mayDouble
 
 /-- The kinds the source plan declares for a projection of `es` (`projectKey`),
-`[]` where it declares none. A plan without such an entry never prints its
-expressions: `Rel.kinds` asks at every projection on every call, and the key's
-`reprStr` made that quadratic in the plan's depth. -/
+`[]` where it declares none. -/
 def declaredProjectKinds (tables : Tables) (es : List Expr) : List Kind :=
-  if tables.any (·.1.startsWith "$project ") then
+  if declaresFor tables "$project" es.length then
     match tables.lookup (projectKey es) with
     | some (_, s) => schemaKinds s
     | none => []
@@ -513,13 +519,25 @@ kind, as the `NULL` itself has none (ruling 556). -/
 def _root_.Substrait.Rel.readKinds (tables : Tables) (r : Rel) : List Kind :=
   dropNullKinds (r.kinds tables) (r.nullCols (tablesCatalog tables))
 
-/-- What `parse` reads over the columns of `rs`, whose kinds it is given. Where it refuses them,
-a column of nothing but NULLs is read as the `NULL` (`Rel.readKinds`): it is no mix of types
-beside a value of any other (ruling 564). -/
-def readOver {α : Type} (tables : Tables) (rs : List Rel) (parse : List Kind → J α) : J α :=
-  match parse (rs.flatMap (·.kinds tables)) with
+/-- The kinds of the columns that a relation's expressions read, worked out once for all of
+them: each walks the plan below, and a projection may have a hundred expressions (#6237). -/
+structure InputKinds where
+  /-- The columns' kinds (`Rel.kinds`). -/
+  kinds : List Kind
+  /-- The same, without one for a column of nothing but NULLs (`Rel.readKinds`). -/
+  noNulls : Thunk (List Kind)
+
+/-- The kinds of the columns of `rs`, side by side. -/
+def inputKinds (tables : Tables) (rs : List Rel) : InputKinds where
+  kinds := rs.flatMap (·.kinds tables)
+  noNulls := .mk fun _ => rs.flatMap (·.readKinds tables)
+
+/-- What `parse` reads over columns of these kinds. Where it refuses them, a column of nothing
+but NULLs is read as the `NULL`: it is no mix of types beside a value of any other (ruling 564). -/
+def InputKinds.read {α : Type} (cols : InputKinds) (parse : List Kind → J α) : J α :=
+  match parse cols.kinds with
   | .ok a => .ok a
-  | .error _ => parse (rs.flatMap (·.readKinds tables))
+  | .error _ => parse cols.noNulls.get
 
 /-! ## Constants
 
@@ -821,12 +839,11 @@ def projectBitsKey (es : List Expr) : String :=
 /-- The widths of a projection's columns: the declared one where the source
 plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. A recorded width is an
 integer's: it says nothing of a double that the same expressions give over other columns,
-which may be a `FLOAT` (#5576). A plan without such an
-entry never prints its expressions (as `declaredProjectKinds`). -/
+which may be a `FLOAT` (#5576). -/
 def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind))
     (bs : List Nat) (es : List Expr) : List Nat :=
   let declared : List Json :=
-    if tables.any (·.1.startsWith "$projectBits ") then
+    if declaresFor tables "$projectBits" es.length then
       match tables.lookup (projectBitsKey es) with
       | some (_, s) => columnTypes s
       | none => []
@@ -3679,7 +3696,7 @@ def liftSubquery (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Re
   | ("inPredicate", ip) =>
     let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
     let tables ← get
-    let x ← readOver tables [inp] fun ks => parseExpr fns ks (inp.bits tables) nj
+    let x ← (inputKinds tables [inp]).read fun ks => parseExpr fns ks (inp.bits tables) nj
     let hay ← parse (← field ip "haystack")
     oneColumn "an IN subquery" hay
     let ys := Rel.distinct (.filter hay (.un .not (.un .isNull (.field 0))))
@@ -3707,8 +3724,9 @@ def parseLifted (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Rel
   let lifted ← (es.flatMap (nodesIn "subquery")).foldlM (liftSubquery fns parse) inp
   let (rewritten, _) := (es.mapM (replaceNodes "subquery" (fieldJson ∘ (n + ·)))).run 0
   let tables ← get
-  return (lifted, ← rewritten.mapM fun e =>
-    readOver tables [lifted] fun ks => parseExpr fns ks (lifted.bits tables) e)
+  let over := inputKinds tables [lifted]
+  let bits := lifted.bits tables
+  return (lifted, ← rewritten.mapM fun e => over.read fun ks => parseExpr fns ks bits e)
 
 /-- A type of kind `k`, as `typeKind` reads it back; `{}` for others. -/
 def kindSchemaType : Kind → Json
@@ -3987,7 +4005,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | "read" => parseRead fns r
     | "filter" =>
       let inp ← input "input"
-      let cols := inp.kinds (← get)
+      let over := inputKinds (← get) [inp]
+      let cols := over.kinds
       let bits := inp.bits (← get)
       -- Beyond the cap, the chains are bound below the filter (D50-d).
       let cond ← field r "condition"
@@ -3997,7 +4016,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | _ => pure ()
         pure f
       if bindsCondition fns cond then
-        let chain ← readOver (← get) [inp] fun ks => toLExpr fns ks bits cond
+        let chain ← over.read fun ks => toLExpr fns ks bits cond
         checked (Rel.guardedFilter inp cols.length chain)
       else do
         -- `x IN (subquery)` conjuncts become semi joins; the rest stays a filter,
@@ -4008,7 +4027,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           match (field? c "subquery").bind (field? · "inPredicate") with
           | some ip =>
             let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-            let needle ← readOver (← get) [inp] fun ks => parseExpr fns ks bits nj
+            let needle ← over.read fun ks => parseExpr fns ks bits nj
             let hay ← parseRel fns (← field ip "haystack")
             if (hay.kinds (← get)).length != 1 then throw "IN subquery must return one column"
             base := .semi base hay false (.bin .eq needle (.field cols.length))
@@ -4022,14 +4041,14 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         else pure (.emit filtered (List.range cols.length))
     | "project" =>
       let inp ← input "input"
-      let cols := inp.kinds (← get)
+      let over := inputKinds (← get) [inp]
+      let cols := over.kinds
       let bits := inp.bits (← get)
-      let tables ← get
       let ejs ← arrD r "expressions"
       let k := (ejs.flatMap (nodesIn "subquery")).length
       if !(ejs.flatMap windowsIn).isEmpty then
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
-        readOver tables [inp] fun ks => parseWindowProject fns inp ks bits ejs
+        over.read fun ks => parseWindowProject fns inp ks bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
@@ -4038,10 +4057,10 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
-        let chains ← ejs.mapM fun e => readOver tables [inp] fun ks => toLExpr fns ks bits e
+        let chains ← ejs.mapM fun e => over.read fun ks => toLExpr fns ks bits e
         pure (Rel.guardedProject inp cols.length chains)
       else
-        let es ← ejs.mapM fun e => readOver tables [inp] fun ks => parseExpr fns ks bits e
+        let es ← ejs.mapM fun e => over.read fun ks => parseExpr fns ks bits e
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
@@ -4057,10 +4076,11 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let left ← input "left"
       let right ← input "right"
       let (n, m) := ((left.kinds (← get)).length, (right.kinds (← get)).length)
-      let cols := left.kinds (← get) ++ right.kinds (← get)
+      let over := inputKinds (← get) [left, right]
+      let cols := over.kinds
       let bits := left.bits (← get) ++ right.bits (← get)
       let on ← (field? r "expression").elim (pure (Expr.lit (.bool true)))
-        fun e => do readOver (← get) [left, right] fun ks => parseExpr fns ks bits e
+        fun e => do over.read fun ks => parseExpr fns ks bits e
       checkCondition "join" cols on
       -- The condition with the sides swapped: a's columns `i < n` move to
       -- `m + i`, b's columns `n + j` to `j`.
@@ -4104,9 +4124,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       pure (.orderBy inp (← (← arrD r "sorts").mapM fun k => (parseSortKey fns cols k true : J SortKey)))
     | "aggregate" =>
       let inp ← input "input"
-      let cols := inp.kinds (← get)
-      let tables ← get
-      let bits := inp.bits tables
+      let over := inputKinds (← get) [inp]
+      let cols := over.kinds
+      let bits := inp.bits (← get)
       let measures ← arrD r "measures"
       let groups ← match ← arrD r "groupings" with
         | [] => pure (some [])
@@ -4125,7 +4145,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
                   | none => throw s!"grouping expression {k} does not exist"
               | none => arrD g "groupingExpressions"
             pure (some (← exprs.mapM fun e =>
-              readOver tables [inp] fun ks => parseExpr fns ks bits e))
+              over.read fun ks => parseExpr fns ks bits e))
         | _ => throw "grouping sets are not supported"
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
@@ -4139,7 +4159,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | none => pure (.aggregate inp gs [])
       | some gs, ms =>
         let parsed ← ms.mapM fun m =>
-          readOver tables [inp] fun ks => parseMeasure fns ks bits m
+          over.read fun ks => parseMeasure fns ks bits m
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>
       -- `UNNEST`, our own extension (`docs/nested-values.md`).

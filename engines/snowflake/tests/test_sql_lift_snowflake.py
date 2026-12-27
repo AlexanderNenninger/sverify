@@ -20,8 +20,9 @@ from sverify._lean_eval import lean_values, with_tables
 from sverify._unsupported import ConditionError
 from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
+from sverify.engines.plan import settings_of
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SETTINGS, SnowflakeType
+from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -479,7 +480,8 @@ def test_the_plugin_names_the_front_end() -> None:
 
 def test_the_reading_assumes_what_a_run_checks() -> None:
     """A parameter the reading rests on refuses a run where it differs (F577)."""
-    refused = {f"{s.name}={str(s.expected[0]).upper()}" for s in SETTINGS if s.action == "refuse"}
+    settings = settings_of("snowflake")
+    refused = {f"{s.name}={str(s.expected[0]).upper()}" for s in settings if s.action == "refuse"}
     named = {w.rstrip(",") for w in ASSUMES.split() if "=" in w}
     assert len(named) == 4 and named <= refused
 

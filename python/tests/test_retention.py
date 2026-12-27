@@ -1515,14 +1515,16 @@ def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
 
 
 def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
-    """Ruling 464 D3: a record without `retention` cannot show the sink holds
+    """Ruling 464 D3: a record of 0.11 or earlier cannot show the sink holds
     no final bucket, so a view that drops final buckets is refused."""
+    from sverify import _meta
     from sverify.io import _common
 
     out = str(tmp_path / "rollup")
     rows = [("a", m, 1) for m in range(0, 60, 10)]
     with monkeypatch.context() as m:
-        m.setattr(_common, "_retention", lambda view: None)  # an older sverify
+        m.setattr(_common, "_retention", lambda view: None)
+        m.setattr(_meta, "VERSION", "0.11.0")
         _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
     record = DeltaSource(out).contract()
     assert record is not None and record.retention is None

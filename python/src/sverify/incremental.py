@@ -2171,6 +2171,9 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
+        self.computed_for: str | None = None
+        """Why it was computed again over the state a sink stored; None where
+        it resumed or a sink stored none."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2188,6 +2191,9 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self._by_row_from: str | None = None
+        """The same for a view that only a recompute can lose rows of: each row
+        comes from one input row, and a batch replaces none (`_refuse_recomputed`)."""
         self.by_row = False
         """Each row that a batch adds or removes is compared too, not only the
         groups, partitions and join keys it touches: the batch may bring back a
@@ -2249,6 +2255,7 @@ class IncrementalView:
             result, first = self._first_run()
             result = self._retyped(result)
         if resume is not None and reason is not None:
+            self.computed_for = reason
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
@@ -2822,6 +2829,8 @@ class IncrementalView:
             rows = fitted(stored.select(self.schema.names), self.schema)
         except pa.ArrowException:
             return stored
+        if any(rows[f.name].null_count for f in self.schema if not f.nullable):
+            return stored  # Spark's merge raises on a NULL that the column can't hold now
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
         return expanded(positive(self._differing_by_more(arrow_of(rest))))
 
@@ -2832,13 +2841,17 @@ class IncrementalView:
         equals the table as of the cursor only under the source's
         assumption, so only the stored rows still carry what the earlier
         process read. Once per resume; the line the stage's start shows, or
-        None where the state was compared already."""
+        None where the state was compared already. Where a table's files are gone
+        there is nothing to compare with: the batch computes the view again."""
         at = self._uncompared
         if at is None:
             return None
         if self._open_engine:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
+        if gone := [t for t in self.tables if _files_gone(self.con.get(t))]:
+            at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
+            return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
         if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
@@ -2864,7 +2877,8 @@ class IncrementalView:
             return None
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
-            return None  # each row comes from one input row, and none is replaced
+            self._by_row_from = location
+            return None
         if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
@@ -2961,6 +2975,20 @@ class IncrementalView:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
         self._refuse_rows(rows)
+
+    def _refuse_recomputed(self) -> None:
+        """`_refuse_lost` before a batch computes the whole view again, which
+        replaces every stored row, also where each comes from one input row (#6197)."""
+        if self._by_row_from is None:
+            self._refuse_lost()
+        elif (why := self._incomparable()) is not None:
+            self.differs = f"computed again; stored rows not compared, {why}"
+        else:
+            self._lost_from = self._by_row_from
+            try:
+                self._refuse_lost()
+            finally:
+                self._lost_from = None  # other batches replace no row
 
     def _refuse_rows(self, rows: pa.Table) -> None:
         """Refuse a change that touches the stored rows `rows`, which differ
@@ -5457,7 +5485,7 @@ class Pipeline:
             scanned = isinstance(current, Scan)
             # A table held as files stays so: at `end`, it is the files of `end`.
             native = self._native(src, batch.end) if scanned and not evolved else None
-            gone = scanned and not current.readable()
+            gone = _files_gone(current)
             if batch.changes is None or gone:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
@@ -5928,7 +5956,7 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                v._refuse_lost()
+                v._refuse_recomputed()
                 result, g = v._recomputed(new_tables)
                 if v._build_only:
                     # A recompute checked what only a build checks too
@@ -6251,6 +6279,11 @@ def _kept_by(view: IncrementalView, pending: _Commit) -> str:
     if view.strategy == "state per group":
         return "This refresh updated its state per group."
     return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+
+
+def _files_gone(table: object) -> bool:
+    """Whether `table` is read from files of its source that were removed since."""
+    return isinstance(table, Scan) and not table.readable()
 
 
 def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:

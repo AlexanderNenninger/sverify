@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +29,8 @@ import ibis.expr.datatypes as dt
 from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
 
 from sverify.engines import EnginePlugin, Profile, Runner, Setting, SQLFrontEnd
-from sverify.engines.plan import RANGE_GUARD
 
-__all__ = ["ASSUMES", "PROFILE", "SETTINGS", "TRANSLATION", "checker"]
+__all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "checker"]
 
 #: The Snowflake versions the profile is stated for.
 VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
@@ -42,9 +40,7 @@ VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
 #: found to change a value the profile states lowers the upper bound.
 VERSION_RANGE = (VERSIONS[0], "11.0")
 
-#: The behaviour change bundles that were enabled where the profile was checked.
-#: A bundle changes what an account computes without a new version.
-BUNDLES = ("2026_07",)
+#: Not a parameter: `engine.enabled_bundles` reads which behaviour change bundles are on.
 _BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
@@ -61,62 +57,6 @@ def checker() -> Path | None:
         if path.is_file():
             return path
     return None
-
-
-#: The session parameters a routed run checks. The SQL sverify writes reads
-#: date and timestamp literals in the default input formats and quotes every
-#: identifier. It leaves neither the NULL placement of a sort key nor the kind of a
-#: timestamp open, but the SQL the front-end reads may (`ASSUMES`).
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "DATE_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written date literals are read",
-    ),
-    Setting(
-        "TIMESTAMP_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written timestamp literals are read",
-    ),
-    Setting(
-        "TIME_INPUT_FORMAT",
-        ("auto",),
-        "refuse",
-        affects="how the written time literals are read",
-    ),
-    Setting(
-        "QUOTED_IDENTIFIERS_IGNORE_CASE",
-        (False,),
-        "refuse",
-        affects="the written quoted column names",
-    ),
-    Setting(
-        "DEFAULT_NULL_ORDERING",
-        ("last",),
-        "refuse",
-        affects="where NULLs sort in Snowflake SQL that doesn't say",
-    ),
-    Setting(
-        "TIMESTAMP_TYPE_MAPPING",
-        ("timestamp_ntz",),
-        "refuse",
-        affects="which type TIMESTAMP is in Snowflake SQL",
-    ),
-    # Not a parameter: `engine.enabled_bundles` reads it. An account may have any
-    # of `BUNDLES` disabled, or part of a release already.
-    Setting(
-        _BUNDLES_SETTING,
-        tuple(
-            ", ".join(c) or "none"
-            for n in range(len(BUNDLES) + 1)
-            for c in combinations(BUNDLES, n)
-        ),
-        "warn",
-        affects="what Snowflake computes, without a new version",
-    ),
-)
 
 
 def _run(
@@ -193,20 +133,15 @@ def _restore(setting: Setting) -> str:
     return f"ALTER SESSION SET {setting.name} = {value}"
 
 
-#: The parameters whose values Snowflake SQL is read under.
-_READ = (
-    "DATE_INPUT_FORMAT",
-    "QUOTED_IDENTIFIERS_IGNORE_CASE",
-    "DEFAULT_NULL_ORDERING",
-    "TIMESTAMP_TYPE_MAPPING",
-)
-
-#: What the front-end assumes (`sverify_snowflake.sql`): `_READ` as `SETTINGS` expects
-#: them, which a run on a session checks. No session shows a collation: a database, a
-#: schema, a table or a column may have one, and with it text compares otherwise.
-ASSUMES = f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under " + ", ".join(
-    [f"{s.name}={str(s.expected[0]).upper()}" for s in SETTINGS if s.name in _READ]
-    + ["no collation on the columns read (DEFAULT_DDL_COLLATION unset)"]
+#: What the front-end assumes (`sverify_snowflake.sql`), which a run on a session
+#: checks (`snowflakeSettings` in `Tables.lean`). No session shows a collation: a
+#: database, a schema, a table or a column may have one, and with it text compares
+#: otherwise.
+ASSUMES = (
+    f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
+    "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
 
@@ -377,12 +312,7 @@ PROFILE = EnginePlugin(
         checker=checker(),
         versions=VERSIONS,
         version_range=VERSION_RANGE,
-        settings=SETTINGS,
         translation=TRANSLATION,
-        # One CURRENT_TIMESTAMP and CURRENT_DATE per statement (ruling 386 K4):
-        # plans verified under this profile read `now` and `today` from the
-        # context source (D80).
-        context_fact="sf-ev-009",
     ),
     dialect=_dialect,
     sql=FRONT_END,
@@ -412,5 +342,4 @@ PROFILE = EnginePlugin(
             for f in ("bitwise_shift_left", "bitwise_shift_right")
         },
     },
-    guards=(RANGE_GUARD,),
 )
