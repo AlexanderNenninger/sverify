@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -821,3 +822,71 @@ def test_the_sink_never_has_a_key_twice(tmp_path_factory, steps) -> None:
         assert stopped or not aside & set(out)  # after a stop, a row may be in both (#6265)
         if forget:
             lake.held = lake.held[len(lake.held) // 2 :]
+
+
+def _sides(t: Any) -> Any:
+    u = t.view()
+    return t.join(u, t.n % 2 == u.n % 2).select(id=t.id, v=u.v)
+
+
+HEALTHY = {
+    "self-join": (sv.unique("id", "v"), _sides, [(1, 1, 2), (3, 3, 4)], (5, 1, 4)),
+    "self-join in SQL": (
+        sv.unique("id", "v"),
+        lambda t: sv.sql(
+            "SELECT x.id, y.v FROM t x JOIN t y ON x.n % 2 = y.n % 2", tables={"t": t}
+        ),
+        [(1, 1, 2), (3, 3, 4)],
+        (5, 1, 4),
+    ),
+    "a query read twice": (
+        sv.unique("id", "v"),
+        lambda t: sv.sql(
+            "WITH c AS (SELECT * FROM t) SELECT x.id, y.v FROM c x JOIN c y ON x.n >= y.n",
+            tables={"t": t},
+        ),
+        [(1, 1, 2), (2, 3, 4)],
+        (3, 3, 2),
+    ),
+    "fill_null": (
+        sv.unique("v"),
+        lambda t: t.fill_null({"v": 0}),
+        [(1, 1, None), (2, 2, 5)],
+        (3, 3, 0),
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("shape", HEALTHY)
+def test_a_value_that_is_no_key_of_the_source_stops_nothing(tmp_path, engine, shape):
+    """Two rows of the source, or a filled NULL, look like a stored key of it."""
+    key, query, rows, new = HEALTHY[shape]
+    lake = Lake(tmp_path)
+    for r in rows:
+        lake.add(r)
+
+    def job() -> Any:
+        @sv.transform(requires={"t": [key]})
+        def node(t: Any) -> Any:
+            return query(t)
+
+        return node(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    job().refresh(engine=engine)
+    lake.add(new)
+    assert job().refresh(engine=engine).outcome == "ok"
+
+
+def test_only_a_column_passed_on_as_it_is_has_an_origin():
+    from sverify.contracts import _origin
+
+    zero: Any = 0
+
+    t = ibis.table({"a": "int64", "b": "int64", "xs": "array<int64>"}, name="t")
+    assert _origin(t.fill_null({"b": zero}).op(), "a") == ("t", "a")
+    assert _origin(t.fill_null({"b": zero}).op(), "b") is None
+    assert _origin(t.select("a", "b").fill_null(zero).op(), "a") is None
+    assert _origin(t.unnest("xs").op(), "xs") is None
+    assert _origin(t.unnest("xs").op(), "a") == ("t", "a")
+    assert _origin(t.filter(t.a > 0).drop("b").distinct().op(), "a") == ("t", "a")

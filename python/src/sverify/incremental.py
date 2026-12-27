@@ -5092,7 +5092,7 @@ class Pipeline:
             known: dict[str, pa.Table] = {}
             schema = _as_arrow(self.con.get(t)).schema
             for c in self._rules(t)[1]:
-                cols = carried(query, t, c.cols) if isinstance(query, ir.Table) else None
+                cols = carried(query, view.plan, t, c.cols) if isinstance(query, ir.Table) else None
                 if cols is None:
                     self.unanswered.setdefault(t, set()).add(label(c))
                     continue

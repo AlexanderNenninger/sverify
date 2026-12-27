@@ -1686,12 +1686,18 @@ def _key_sources(
     return origins[0][0], [o[1] for o in origins if o]  # type: ignore[index]
 
 
-def carried(query: ir.Table, t: str, cols: Sequence[str]) -> list[str] | None:
+def carried(query: ir.Table, plan: str, t: str, cols: Sequence[str]) -> list[str] | None:
     """The columns of `query` that pass the columns `cols` of the base table `t` on
     unchanged, if each has one: by `_origin`, or by the lineage of a query in SQL
-    over base tables (`_sql_origin`)."""
+    over base tables (`_sql_origin`). None too for several columns where its `plan`
+    reads `t` more than once: they may come from two rows of it, as in a self-join."""
+    from sverify.engine import objects
     from sverify.ibis_substrait.relations import SQLModel
 
+    if len(cols) > 1:
+        reads = [o["namedTable"]["names"] for o in objects(json.loads(plan)) if "namedTable" in o]
+        if sum(".".join(names) == t for names in reads) != 1:
+            return None
     root = query.op()
     found: dict[str, str] = {}
     for name in query.columns:
@@ -2816,6 +2822,21 @@ def _int_bounds(facts: Sequence[dict], dtypes: Mapping[str, Any]) -> dict:
     return out
 
 
+#: The steps that pass every column on as it is. `fill_null`, `unnest` and a
+#: `.sql(...)` on a table keep a column's name and may change its values.
+_PASSES_ON = (
+    ops.Filter,
+    ops.Sort,
+    ops.Limit,
+    ops.Distinct,
+    ops.DropNull,
+    ops.DropColumns,
+    ops.Sample,
+    ops.Reference,
+    ops.AliasedRelation,
+)
+
+
 def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     """The base table and column that column `name` of relation `rel` passes
     on unchanged, if there is one."""
@@ -2826,11 +2847,16 @@ def _origin(rel: Node, name: str) -> tuple[str, str] | None:
     values = getattr(rel, "values", None)
     if isinstance(rel, ops.Aggregate):
         values = {**rel.groups, **rel.metrics}
+    if isinstance(rel, ops.TableUnnest) and name in (rel.column_name, rel.offset):
+        return None
+    if isinstance(rel, ops.FillNull) and not (
+        isinstance(rel.replacements, Mapping) and name not in rel.replacements
+    ):
+        return None
+    if isinstance(rel, (ops.FillNull, *_PASSES_ON)):
+        return _origin(rel.parent, name)
     if values is not None:
         return _value_origin(values[name]) if name in values else None
-    parent = getattr(rel, "parent", None)
-    if parent is not None and name in parent.schema:
-        return _origin(parent, name)
     return None
 
 
