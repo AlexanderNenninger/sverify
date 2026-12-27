@@ -150,7 +150,8 @@ def _in_sql(
     """`doubles_of` for a query in SQL."""
     import sqlglot
     import sqlglot.expressions as exp
-    from sqlglot.lineage import lineage
+
+    from sverify.sql_lift.surface import leaf_column, traced
 
     def value(node: exp.Expression) -> exp.Expression:
         if isinstance(node, exp.Predicate):
@@ -163,9 +164,9 @@ def _in_sql(
     try:
         tree = sqlglot.parse_one(sql, dialect=dialect)
         tree = tree.transform(lambda n: n.this if isinstance(n, exp.Window) else n)
-        root = lineage(column, tree.transform(value), schema=schema, dialect=dialect)
+        root = traced(column, tree.transform(value), schema, dialect)
         ends = [n for n in root.walk() if not n.downstream and isinstance(n.source, exp.Table)]
-        read = {(n.source.name.lower(), n.name.split(".")[-1].strip('"').lower()) for n in ends}
+        read = {(n.source.name.lower(), leaf_column(n).lower()) for n in ends}
     except Exception:  # noqa: BLE001 - no lineage, no columns
         return set()
     return {names[c] for c in read if c in names}

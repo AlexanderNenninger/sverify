@@ -1719,11 +1719,12 @@ def _sql_origin(
     """The input table and column a SQL query's output column passes on
     unchanged (SQLGlot's lineage), if there is one."""
     import sqlglot.expressions as exp
-    from sqlglot.lineage import lineage
+
+    from sverify.sql_lift.surface import leaf_column, traced
 
     try:
-        schema = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
-        root = lineage(col, sql, schema=schema, dialect=dialect)
+        types = {t: {c: str(d) for c, d in sch.items()} for t, sch in schemas.items()}
+        root = traced(col, sql, types, dialect)
         nodes = list(root.walk())
     except Exception:  # noqa: BLE001 - no lineage, no origin
         return None
@@ -1735,7 +1736,9 @@ def _sql_origin(
     if len(leaves) != 1 or not isinstance(leaves[0].source, exp.Table):
         return None
     table = leaves[0].source.name
-    return (table, leaves[0].name.split(".")[-1]) if table in schemas else None
+    names = {c.lower(): c for c in schemas.get(table, ())}
+    column = names.get(leaf_column(leaves[0]).lower())
+    return None if column is None else (table, column)
 
 
 def _key_reasons(
