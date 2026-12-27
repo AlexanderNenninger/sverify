@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 import ibis
+import ibis.expr.datatypes as dt
 import pytest
 import sqlglot
 import sqlglot.expressions as sge
@@ -440,7 +441,7 @@ def test_arithmetic_has_snowflakes_type(item: str, expected: tuple[int, int]) ->
     types = {"a": "NUMBER(12,2)", "b": "NUMBER(10,4)", "c": "NUMBER(30,20)", "i": "NUMBER(38,0)"}
     schemas = {"t": ibis.schema({k: SnowflakeType.from_string(v) for k, v in types.items()})}
     t = lift_snowflake(f"SELECT {item} AS v FROM t", schemas, "portable").schema["V"]
-    assert (t.precision, t.scale) == expected
+    assert t == dt.Decimal(*expected)
 
 
 @pytest.mark.parametrize("item", ["id + 1", "id * 10", "id + 0.5"])

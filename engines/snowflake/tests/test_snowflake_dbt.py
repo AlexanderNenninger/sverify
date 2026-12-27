@@ -175,6 +175,17 @@ def test_a_number_without_its_scale_is_refused_by_name(
     )
 
 
+def test_a_column_named_like_a_type_is_not_the_one_refused(tmp_path: Path) -> None:
+    """The refusal of `v` names its type, `TIME`, which is also a column here."""
+    [stg] = _check(
+        tmp_path,
+        [_model("stg_orders", "select v from RAW.PUBLIC.orders", SRC)],
+        catalog={"TIME": "NUMBER", "V": "TIME"},
+        yaml={},
+    ).values()
+    assert "the column V of" in stg.refused and "TIME (NUMBER)" not in stg.refused
+
+
 def test_a_number_without_its_scale_may_stay_unused(tmp_path: Path) -> None:
     """A staging model's first CTE selects every column of its source."""
     sql = (
@@ -361,8 +372,8 @@ def test_a_contracts_text_beside_a_varchar(declared: str, met: bool | None) -> N
 @pytest.mark.parametrize(
     "test",
     [
-        # A quotient has a scale of Snowflake's own, and a text is converted to a number.
-        _test(STG, "dbt_utils.expression_is_true", None, expression="amount / 2 > 0"),
+        # A product of 13 digits after the point is rounded, and a text is converted to a number.
+        _test(STG, "dbt_utils.expression_is_true", None, expression="amount * 0.12345678901 > 0"),
         _test(STG, "dbt_utils.expression_is_true", None, expression="status = 1"),
         _test(STG, "accepted_values", "id", values=["1", "2"]),
     ],
