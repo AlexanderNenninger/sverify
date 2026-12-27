@@ -1,0 +1,13 @@
+{
+  "id": "F571",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "Each write of a sink carries a random id, on its commit and beside the record (`sverify.commit_id`): where two computations of a state can differ in a double's last digits, only the same commit has the same rows. A commit and a record without an id count as the same.",
+  "issues": [
+    5972
+  ],
+  "source": "fable-ruling-571-5972-a-write-carries-an-id-of-its-own-beside-the-record.md",
+  "note": "Applies F563 (C3, C4), F566 and F567 (R2). Not a field of `Contract`: 0.12.x finds an Iceberg write by the hash of its record, so nothing is added to a record that a released version writes. `maintain` carries the id on with the record."
+}

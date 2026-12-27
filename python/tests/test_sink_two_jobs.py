@@ -140,8 +140,8 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
 def test_a_commit_after_a_failed_write_may_be_another_jobs(
     tmp_path, out, monkeypatch, landed, batch_first, engine
 ):
-    """The sink holds the state of the write that raised (#5896). The job can't tell whose
-    commit that is, and the rows of the two differ, though both run on one engine."""
+    """The sink holds the state of the write that raised (#5896). The job reads whose
+    commit that is (#5972): from its own it goes on, and another job's rows differ."""
     # Polars adds in another order at each run, so a few groups alone might agree.
     groups = range(1, 61)
     _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in groups])
@@ -165,7 +165,8 @@ def test_a_commit_after_a_failed_write_may_be_another_jobs(
         assert _own(late) == _rows(out)
     for g in (61, 62):
         _put(tmp_path, [(1, 2.0), (g, 7.0)])
-        late.refresh(engine=engine)
+        mode = late.refresh(engine=engine).nodes[0].write.mode
+        assert mode != "overwrite" or not landed
         assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
         assert _rows(out) == _own(late)
     assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
@@ -401,3 +402,60 @@ def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops,
             node.refresh()
         said = [w for w in caught if "may leave a row in it twice" in str(w.message)]
         assert len(said) == (0 if readable else 1)
+
+
+@pytest.mark.parametrize("quiet", [False, True], ids=["moved on", "a quiet refresh first"])
+def test_another_jobs_commit_of_the_same_state_is_not_its_own(tmp_path, out, quiet):
+    """#5972: no write fails. The other job replaces rows that a third party
+    deleted, at the versions of this job's commit and with other sums."""
+    _put(tmp_path, NEAR)
+    first, other = _job(tmp_path, out, Backwards), _job(tmp_path, out)
+    first.refresh()
+    before = _rows(out)
+    sink = out[0]()
+    table = DeltaTable(sink.uri) if isinstance(sink, DeltaSink) else sink._open()
+    table.delete("g = 2")
+    other.refresh()
+    assert _rows(out) != before, "the two jobs must differ in a sum"
+    if quiet:
+        first.refresh()
+        assert _own(first) == _rows(out)
+    _put(tmp_path, [(1, 2.0), (3, 7.0)])
+    first.refresh()
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    assert _rows(out) == _own(first)
+
+
+def test_a_job_knows_its_rows_after_maintenance(tmp_path, out):
+    """Maintenance records the write's contract and id again, in a commit of its own."""
+    _put(tmp_path, NEAR)
+    job = _job(tmp_path, out)
+    job.refresh()
+    for restart in (False, True):
+        _put(tmp_path, [(3, 7.0)])
+        job.refresh()
+        out[0]().maintain()
+        again = _job(tmp_path, out) if restart else job
+        _put(tmp_path, [(4, 7.0)])
+        assert again.refresh().nodes[0].write.mode != "overwrite"
+        assert _rows(out) == _own(again)
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["to its state", "past it"])
+def test_a_job_that_catches_up_has_the_rows_of_the_sink(tmp_path, out, batch):
+    """The other job's record is ahead (ruling 571): this one reads its rows where
+    it comes to the same state, and replaces them where it goes past it."""
+    _put(tmp_path, [(2, 5.0)])
+    late, ahead = _job(tmp_path, out, Backwards), _job(tmp_path, out)
+    late.refresh()
+    _put(tmp_path, NEAR[:3])
+    ahead.refresh()
+    if batch:
+        _put(tmp_path, [(1, 2.0)])
+    mode = late.refresh().nodes[0].write.mode
+    assert mode == ("overwrite" if batch else "skipped")
+    assert _own(late) == _rows(out)
+    _put(tmp_path, [(1, 4.0), (3, 7.0)])
+    assert late.refresh().nodes[0].write.mode != "overwrite"
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    assert _own(late) == _rows(out)
