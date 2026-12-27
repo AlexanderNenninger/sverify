@@ -32,7 +32,9 @@ def _job(path, **more):
 
 
 def _recorded(path):
-    return DeltaSource(str(path / "out")).contract().retention
+    record = DeltaSource(str(path / "out")).contract()
+    assert record is not None
+    return record.retention
 
 
 @pytest.mark.parametrize("old", [True, False], ids=["an old record", "today's record"])
@@ -47,7 +49,8 @@ def test_a_write_onto_an_old_record_keeps_the_expiry_unknown(old, tmp_path, monk
 
     write_deltalake(str(tmp_path / "s"), _rows(10), mode="append")
     (entry,) = _job(tmp_path).refresh().nodes  # a restarted job
-    assert entry.started.startswith("resumed from") and entry.write.mode == "merge", entry
+    assert entry.started is not None and entry.started.startswith("resumed from"), entry
+    assert entry.write is not None and entry.write.mode == "merge", entry
     assert _recorded(tmp_path) == {**none, "expired": None if old else 0}
 
     # The source loses the first bucket, and another plan computes the node again.
