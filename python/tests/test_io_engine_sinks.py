@@ -220,6 +220,42 @@ def test_a_delta_sink_refuses_a_constraint_delta_rs_would_misread(tmp_path, monk
     assert not any(k.startswith("delta.constraints.") for k in table.metadata().configuration)
 
 
+def test_a_refused_constraint_leaves_the_tables_constraints_as_they_were(tmp_path):
+    """The sink drops a constraint its new contract no longer proves only once it has
+    accepted the new ones: a refusal writes nothing, and takes nothing off the table
+    either (#5767)."""
+    src = tmp_path / "prices"
+    prices = pa.array([Decimal("2.00"), Decimal("3.00")], pa.decimal128(12, 2))
+    write_deltalake(src, pa.table({"id": [1, 2], "price": prices}))
+
+    @sv.transform(ensures=[_.price >= 1])
+    def first(prices):
+        return prices.filter(prices.price >= 1)
+
+    @sv.transform(ensures=[_.price >= Decimal("1.50")])
+    def second(prices):
+        return prices.filter(prices.price >= Decimal("1.50"))
+
+    sink = str(tmp_path / "kept")
+    first(DeltaSource(str(src), name="prices")).write(DeltaSink(sink)).refresh()
+
+    def constraints():
+        return {
+            k: v
+            for k, v in DeltaTable(sink).metadata().configuration.items()
+            if k.startswith("delta.constraints.")
+        }
+
+    before = constraints()
+    assert before, "the first contract's CHECK is on the table"
+    version = DeltaTable(sink).version()
+    node = second(DeltaSource(str(src), name="prices")).write(DeltaSink(sink))
+    with pytest.raises(sverify.errors.UnsupportedError, match="DL-6"):
+        node.refresh()
+    assert constraints() == before
+    assert DeltaTable(sink).version() == version
+
+
 def test_a_node_reads_a_duckdb_written_delta_sink(tmp_path):
     """The change feed of the commits DuckDB's files make (files rewritten
     and added, without CDC files) is the change, net."""

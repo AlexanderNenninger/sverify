@@ -1553,8 +1553,13 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _opened(self, table: DeltaTable, created: bool, change: SinkChange) -> DeltaTable:
         dt = table if created else self._set_properties(table)
-        self._missing = self._constraints(dt, change.contract, replace=created or change.replace)
+        self._missing, stale = self._constraints(
+            dt, change.contract, replace=created or change.replace
+        )
         _refuse_misread(self.location, change.schema, self._missing, change.contract.not_null)
+        # Only now: a refusal above leaves the table's constraints as they were (#5767).
+        for k in stale:
+            dt.alter.drop_constraint(k, commit_properties=_ONCE)
         return dt
 
     def _commit_properties(self, contract: Contract) -> CommitProperties:
@@ -1864,12 +1869,14 @@ class DeltaSink(_TableSink[DeltaTable]):
         )
         return inserted, deleted
 
-    def _constraints(self, dt: DeltaTable, contract: Contract, *, replace: bool) -> dict[str, str]:
-        """The contract's CHECK constraints the table lacks. A constraint of
-        an earlier contract that this one does not prove is an error: the
-        table would promise what the view no longer guarantees. Unless the
-        rows are replaced (`replace`): then the constraints a `DeltaSink`
-        added (`_added_constraints`) are dropped."""
+    def _constraints(
+        self, dt: DeltaTable, contract: Contract, *, replace: bool
+    ) -> tuple[dict[str, str], list[str]]:
+        """The contract's CHECK constraints the table lacks, and the names of those to
+        drop, which this changes nothing of. A constraint of an earlier contract that this
+        one does not prove is an error: the table would promise what the view no longer
+        guarantees. Unless the rows are replaced (`replace`): then the constraints a
+        `DeltaSink` added (`_added_constraints`) are dropped."""
         have = _stored_constraints(dt)
         stale = {
             k: v
@@ -1883,10 +1890,9 @@ class DeltaSink(_TableSink[DeltaTable]):
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
                 "add them to the view's `ensures`, or drop them from the table"
             )
-        for k in stale:
-            dt.alter.drop_constraint(k, commit_properties=_ONCE)
-            del have[k]
-        return {k: v for k, v in contract.checks.items() if k not in have}
+        return {k: v for k, v in contract.checks.items() if k not in have or k in stale}, list(
+            stale
+        )
 
     def _merge(
         self,
