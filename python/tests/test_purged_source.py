@@ -14,7 +14,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.errors import PostconditionError
+from sverify.errors import PostconditionError, PreconditionError
 from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
 from sverify.nodes import SinkKept
 
@@ -526,6 +526,34 @@ def test_a_row_cap_counts_the_stored_rows(tmp_path: Path, ensured: bool, engine:
     with pytest.raises(PostconditionError):
         start().refresh(engine=engine)
     assert held(out) == [(1,), (2,), (3,)]
+
+
+def test_a_node_that_reads_the_sink_counts_the_stored_rows(tmp_path: Path) -> None:
+    """The sink holds more rows than the source's cap, which bounds the source alone. A
+    node that reads the sink may not take the cap for proved."""
+
+    @sv.transform(requires={"events": [CAP]})
+    def node(events: Any) -> Any:
+        return events.select("k")
+
+    @sv.transform(requires={"node": [CAP]}, ensures=[CAP])
+    def below(node: Any) -> Any:
+        return node.select("k")
+
+    rows, out = Rows(1, 2), tmp_path / "out"
+
+    def start() -> Any:
+        stored = node(query(rows)).write(DeltaSink(str(out), name="node"))
+        return below(stored).write(DeltaSink(str(tmp_path / "below")))
+
+    sv.group(start()).refresh()
+    rows.ks[:] = [2, 3]
+    job = start()
+    sv.group(job).refresh()
+    rows.ks.append(4)
+    with pytest.raises((PostconditionError, PreconditionError)):
+        sv.group(job).refresh()
+    assert len(held(tmp_path / "below")) <= 3
 
 
 def test_a_cap_that_the_plan_gives_needs_no_check(tmp_path: Path) -> None:
