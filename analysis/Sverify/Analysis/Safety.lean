@@ -1991,7 +1991,7 @@ omit [Boxes.Ambient] in
 
 omit [Boxes.Ambient] in
 theorem Rel.nullRow_wf {cat : Catalog} {b : Rel} (h : b.WF cat) : (b.nullRow cat).WF cat := by
-  refine ⟨⟨by simp, h, trivial⟩, fun i hi => ?_⟩
+  refine ⟨⟨fun _ hr => by rw [List.mem_singleton.mp hr]; rfl, h, trivial⟩, fun i hi => ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
   have := List.mem_range.mp hj
   simp only [arity]; omega
