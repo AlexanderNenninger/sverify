@@ -25,7 +25,7 @@ import sverify.errors
 from _engines import DUCKDB_POLARS
 from _zero import zero
 from sverify.incremental import snapshot_diff
-from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, _sink
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, _sink, delta
 from sverify.io.delta import file_stats
 
 pytest.importorskip("polars")
@@ -232,7 +232,8 @@ def test_an_iceberg_sink_commits_no_row_that_breaks_a_promise(tmp_path, monkeypa
     if when != "first":
         node.refresh(engine=engine)
     if when == "replaced":
-        catalog.load_table("db.out").overwrite(pa.table({"x": pa.array([5], pa.int64())}))
+        table = catalog.load_table("db.out")
+        table.overwrite(pa.table({"x": [5]}, table.schema().as_arrow()))
         node = job()
     if when == "changed through Arrow":
         monkeypatch.setattr(IcebergSink, "_write_native", lambda *_a: None)
@@ -255,7 +256,8 @@ def test_a_promise_no_engine_reads_as_sql_is_checked_by_its_plan(tmp_path, monke
     path = tmp_path / "t"
     write_deltalake(path, pa.table({"x": pa.array([1, -1], pa.int64())}))
     add_check_unchecked(path, "positive", "x > 0")
-    monkeypatch.setattr(_sink, "breaking_rows", lambda *_a: None)
+    for module in (_sink, delta):
+        monkeypatch.setattr(module, "breaking_rows", lambda *_a: None, raising=False)
     monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
     node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
     out = tmp_path / "out"
