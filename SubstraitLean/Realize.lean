@@ -368,6 +368,25 @@ def epsilonBounds (engine : Option String) (eps : Json) : Json :=
     ("proved", toJson true)]), ("rel", Json.mkObj [("value", toJson (0.5 : Float)),
     ("proved", toJson false)])]), ("unbounded", toJson false), ("why", .null)]
 
+/-- Every column's `ε` on an engine without a profile, which states nothing that a bound could rest
+on (rulings 409 and 456, #6327): a column that no engine of sverify's computes with an error keeps
+its zero, as no proof, and any other has no bound. -/
+def unstatedBounds (engine : String) (eps : Json) : Json :=
+  let bare (e : Json) : Json := match e.getObjVal? "bounds" with
+    | .ok (.obj kvs) =>
+      let zeros := kvs.toList.filter fun (_, b) => match b.getObjVal? "value" with
+        | .ok (.num n) => n.mantissa == 0
+        | _ => false
+      if zeros.isEmpty || zeros.length != kvs.toList.length then
+        Json.mkObj [("bounds", Json.mkObj []), ("unbounded", toJson true),
+          ("why", toJson s!"sverify has no profile of {engine}")]
+      else e.setObjVal! "bounds"
+        (Json.mkObj (zeros.map fun (k, b) => (k, b.setObjVal! "proved" (toJson false))))
+    | _ => e
+  match epsilonBounds none eps with
+  | .obj kvs => Json.mkObj (kvs.toList.map fun (c, e) => (c, bare e))
+  | j => j
+
 /-! ### What a postcondition observes of a realization (#1071, ruling 265)
 
 The class, the shims and the problems above describe what the engine's rows say. A
@@ -468,6 +487,12 @@ def epsCols (eps : Json) : List (String × EpsCol) :=
   match eps with
   | .obj kvs => kvs.toList.map fun (c, e) => (c, EpsCol.ofJson e)
   | _ => []
+
+#guard
+  let col (v : Float) : Json := Json.mkObj [("abs", toJson v), ("proved", toJson true)]
+  let got := unstatedBounds "x" (Json.mkObj [("a", col 0.5), ("b", col 0.0)])
+  (epsCols got).map (fun (c, e) => (c, e.unbounded, e.bounds.map (·.2.2))) ==
+    [("a", true, []), ("b", false, [false])]
 
 /-- A column with a bound above zero. -/
 def EpsCol.positive (e : EpsCol) : Bool := e.bounds.any fun (_, v, _) => v.mantissa != 0
@@ -1094,7 +1119,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       else []
     | none => []
   let others := named.eraseDups.filter (fun n => !es.any (·.name == n)) |>.map fun n =>
-    let epsN := epsilonBounds (some n) eps
+    let epsN := unstatedBounds n eps
     -- Its integers are not this rule's (#4171): only rows that depend on a double.
     let rows := Epsilon.rowsExactOn es P n || !Epsilon.planRowDoubles P
     let probs := unprofiledProblems n heldNone (epsCols epsN) rows
