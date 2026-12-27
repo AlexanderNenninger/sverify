@@ -100,8 +100,10 @@ def attach_scan(
         raise
 
     def drop() -> None:
-        db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
-        unregister()
+        try:
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+        finally:
+            unregister()
 
     return drop
 
@@ -155,8 +157,10 @@ def _loadable(extension: str) -> bool:
 #: a path DuckDB takes the secret of the longest scope that matches it, and of two with one
 #: scope the same one every time, by its name (#6238). Scans whose scopes are one prefix of
 #: the other, and whose credentials differ, are never attached at once.
-_HELD: dict[str, tuple[str, int, str]] = {}
-_HELD_LOCK = threading.Lock()
+_HELD: dict[str, tuple[str, object, str]] = {}
+#: Reentrant: a garbage collection can run a connection's finalizer, which releases, in the
+#: thread that holds it.
+_HELD_LOCK = threading.RLock()
 
 
 def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
@@ -167,13 +171,13 @@ def _claim(secret: str, scope: str, storage: object, credentials: object) -> Non
     with _HELD_LOCK:
         for other, owner, held in _HELD.values():
             overlaps = scope.startswith(other) or other.startswith(scope)
-            if overlaps and held != digest and owner != id(storage):
+            if overlaps and held != digest and owner is not storage:
                 raise RuntimeError(
-                    f"another read of {other} is using other S3 credentials for a directory "
-                    f"that holds or contains {scope}, and DuckDB would give one read the "
+                    f"another read of {other} is using other S3 credentials for a directory that "
+                    f"contains {scope} or lies in it, and DuckDB would give one read the "
                     "other's: wait until that read ends, or read it with one set of credentials"
                 )
-        _HELD[secret] = (scope, id(storage), digest)
+        _HELD[secret] = (scope, storage, digest)
 
 
 def _release(secret: str) -> None:

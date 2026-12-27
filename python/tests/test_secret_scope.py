@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from sverify.engines import Native
 from sverify_duckdb import scan as scan_module
 from sverify_duckdb.scan import attach_secret as _attach_secret
 
@@ -130,3 +131,45 @@ def test_read_scan_takes_no_claim(tmp_path, monkeypatch):
     scan = Scan((str(f),), pa.schema([("k", pa.int64())]), storage=_scan("one").storage)
     assert read_scan(scan).num_rows == 1
     assert calls == [False]
+
+
+def test_a_storage_that_was_freed_does_not_let_other_credentials_in():
+    """The holder keeps its `Storage`, so a new one can't take its identity."""
+    db = _Db()
+    held = _attach(db, _scan("one"))
+    for _ in range(50):
+        with pytest.raises(RuntimeError, match="other S3 credentials"):
+            _attach(db, _scan("two"))
+    scan_module._release(held)
+
+
+class _Native(Native):
+    """A table DuckDB reads where it is, whose view holds a secret."""
+
+    def __init__(self, key, db):
+        import pyarrow as pa
+
+        self.schema = pa.schema([("k", pa.int64())])
+        self._key, self._db = key, db
+
+    def readable(self):
+        return True
+
+    def attach(self, db, name, **kw):
+        secret = _attach(self._db, _scan(self._key))
+        return lambda: scan_module._release(secret)
+
+
+def test_a_connection_that_goes_away_without_a_drop_releases_its_views():
+    import gc
+
+    from sverify_duckdb.engine import IbisTables
+
+    db = _Db()
+    for key in ("one", "two", "three"):
+        tables = IbisTables()
+        tables.put("t", _Native(key, db))
+        assert scan_module._HELD
+        del tables
+        gc.collect()
+        assert not scan_module._HELD
