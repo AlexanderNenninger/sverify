@@ -681,13 +681,6 @@ OPEN = {
             and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
     ),
-    5864: Known(
-        "delta",
-        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
-        lambda script, e: (
-            isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
-        ),
-    ),
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh()),
@@ -697,6 +690,10 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    5864: Known(
+        "delta",
+        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
+    ),
     6050: Known(
         "iceberg",
         (Change("create_again"), Change("add_column"), Refresh()),
