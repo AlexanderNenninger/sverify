@@ -2008,6 +2008,9 @@ def _duplicate_rows(
 
 
 ON_DATA = "checked on data"
+STILL_RETURNED = "among the rows that the source still returns"
+"""What a check of a key covers after a restart, over a source that forgets rows,
+where the stored rows don't have the key (ruling 627)."""
 
 
 @dataclass(frozen=True)

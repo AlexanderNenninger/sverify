@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -20,13 +21,14 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify import _quarantine
-from sverify.errors import PreconditionError
+from sverify.errors import PostconditionError, PreconditionError, SinkKept
 from sverify.io import (
     Batch,
     DeltaSink,
     DeltaSource,
     IcebergSink,
     Source,
+    StaticSource,
     from_files,
     from_query,
 )
@@ -170,9 +172,9 @@ def test_a_repeated_copy_stays_aside_whose_kept_row_the_source_forgot(tmp_path) 
         assert (lake.out(), lake.aside()) == ([1, 2], {1: 2})
     job = lake.job()
     job.refresh()
-    lake.add((3, 7, 5))  # the kept copy is there, so both are out
+    lake.add((3, 7, 5))  # the kept copy is in the sink alone, so it stays (ruling 627)
     job.refresh()
-    assert (lake.out(), lake.aside()) == ([2], {1: 3, 3: 1})
+    assert (lake.out(), lake.aside()) == ([1, 2], {1: 2, 3: 1})
 
 
 def test_a_row_that_the_source_returns_again_counts_once(tmp_path) -> None:
@@ -389,6 +391,22 @@ def test_a_row_that_a_batch_lets_go_stays_until_the_sink_has_it(
         assert (lake.out(), lake.aside()) == (out, aside)
 
 
+def test_a_stop_may_change_why_a_row_is_set_aside(tmp_path, monkeypatch) -> None:
+    """Row 2 has the second key of row 1, which is stored and forgotten. The lost batch
+    set it aside for its first key, with row 3."""
+    lake, rules = Lake(tmp_path), (sv.unique("id"), sv.unique("v"))
+    lake.held = [(1, 1, 7)]
+    lake.job(*rules).refresh()
+    lake.held = [(2, 2, 7)]
+    lake.job(*rules).refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1})
+    lake.held.append((3, 2, 7))
+    stop_between(monkeypatch, lake.job(*rules))
+    for _again in range(2):
+        lake.job(*rules).refresh()
+        assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1})
+
+
 @pytest.mark.parametrize("forgets", [False, True])
 @pytest.mark.parametrize("restarts", [False, True])
 @pytest.mark.parametrize(("copies", "aside"), [(1, {2: 1, 3: 1}), (2, {1: 1, 2: 1, 3: 1})])
@@ -596,6 +614,282 @@ def test_the_table_of_an_older_release_is_read_as_it_is(tmp_path, version) -> No
     node = formats.doubled(source).write(DeltaSink(str(tmp_path / "doubled")))
     node.refresh()
     assert sorted(map(str, table.snapshot().table.to_pylist())) == before
+
+
+# A required key and a stored row that the source forgot (#6266, ruling 627)
+
+SHAPES: dict[str, Callable[[Any], Any]] = {
+    "whole row": lambda t: t,
+    "renamed": lambda t: t.select("n", key=t.id),
+    "one of each": lambda t: t.group_by("id").agg(n=_.n.max()),
+    "joined to itself": lambda t: t.join(t.view(), "n").select("n", "id"),
+    "in SQL": lambda t: sv.sql("SELECT n, id AS k FROM t WHERE n > 0", tables={"t": t}),
+    # The stored rows can't answer (how-to-custom-io.md, "Sources whose old rows are purged").
+    "key dropped": lambda t: t.select("n", "v"),
+    "a count": lambda t: t.group_by("v").agg(n=_.n.max()),
+}
+SILENT = {"key dropped", "a count"}
+
+
+def unique_job(lake: Lake, policy: Any, shape: str = "whole row") -> Any:
+    @sv.transform(requires={"t": [sv.unique("id")]}, on_violation=policy)
+    def good(t: Any) -> Any:
+        return SHAPES[shape](t)
+
+    path = str(lake.path / "out")
+    return good(lake.source()).write(
+        DeltaSink(path) if lake.catalog is None else IcebergSink(lake.catalog, "db.out")
+    )
+
+
+def forgotten_key(lake: Lake, policy: Any, shape: str = "whole row", engine: Any = None) -> Any:
+    """The job after a restart: the sink has row 1 with id 7, and the source doesn't."""
+    lake.add((1, 7, 1))
+    lake.add((2, 8, 2))
+    unique_job(lake, policy, shape).refresh(engine=engine)
+    lake.forget(1)
+    return unique_job(lake, policy, shape)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+@pytest.mark.parametrize("policy", ["error", "hold", "quarantine"])
+@pytest.mark.parametrize("while_down", [True, False])
+def test_a_new_row_with_the_key_of_a_stored_one(tmp_path, shape, policy, while_down) -> None:
+    lake = Lake(tmp_path)
+    job = forgotten_key(lake, policy, shape)
+    if not while_down:
+        job.refresh()
+    lake.add((3, 7, 5))
+    if shape in SILENT:
+        done = job.refresh().nodes[0]
+        assert lake.out() == [1, 2, 3]
+        assert "among the rows that the source still returns" in str(done.report)
+        return
+    if policy == "error":
+        with pytest.raises(PreconditionError, match="already stored, and the source no longer"):
+            job.refresh()
+    else:
+        done = job.refresh()
+        assert done.outcome == {"hold": "held", "quarantine": "quarantined"}[policy]
+        assert "still returns" not in str(done)
+    assert lake.out() == [1, 2]
+    if policy != "error":
+        assert lake.aside() == ({3: 1} if policy == "quarantine" else {})
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["query", "files"])
+def test_a_stored_key_keeps_a_row_aside(tmp_path, catalog, kind, engine) -> None:
+    """At each later restart and batch, though the source returns the row alone."""
+    lake = Lake(tmp_path, kind, catalog)
+    job = forgotten_key(lake, "quarantine", engine=engine)
+    lake.add((3, 7, 5))
+    job.refresh(engine=engine)
+    (row,) = lake._stored("out_quarantine").to_pylist()
+    assert row["reason"] == "id = 7 is already stored, and the source no longer returns that row"
+    for n in (4, 5):
+        job = unique_job(lake, "quarantine")
+        job.refresh(engine=engine, audit=False)
+        assert (lake.out()[:2], lake.aside()) == ([1, 2], {3: 1})
+        lake.add((n, 10 + n, 1))
+        job.refresh(engine=engine)
+        assert (lake.out()[:2], lake.aside()) == ([1, 2], {3: 1})
+    lake.forget(3)
+    job = unique_job(lake, "quarantine")
+    lake.add((6, 7, 6))
+    job.refresh(engine=engine)
+    assert (lake.out(), lake.aside()) == ([1, 2, 4, 5], {3: 1, 6: 1})
+
+
+JOINS: dict[str, Callable[[Any, Any], Any]] = {
+    "the key is in no column": lambda s, t: s.join(t, s.id2 == t.id).select("k", "v"),
+    "the join's other column": lambda s, t: s.join(t, s.id2 == t.id).select("k", "id2", "v"),
+    "a left join": lambda s, t: s.left_join(t, s.id2 == t.id).select("k", "v"),
+}
+
+
+@pytest.mark.parametrize("policy", ["error", "quarantine"])
+@pytest.mark.parametrize("join", JOINS)
+def test_a_guarantee_that_rests_on_a_forgotten_key(tmp_path, join, policy) -> None:
+    """`unique("k")` is proved from the key of `t`. A batch that would break it
+    raises, whatever `on_violation` says (ruling 627, amendment A)."""
+    lake = Lake(tmp_path)
+    pairs = pa.table({"k": [100, 200], "id2": [7, 8]})
+
+    def job() -> Any:
+        @sv.transform(
+            requires={"t": [sv.unique("id")], "s": [sv.unique("k")]},
+            ensures=[sv.unique("k"), "k > 0 OR k <= 0 OR k IS NULL"],
+            on_violation=policy,
+        )
+        def paired(s: Any, t: Any) -> Any:
+            return JOINS[join](s, t)
+
+        left = StaticSource(pairs, version=1, name="s")
+        return paired(left, lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    def stored() -> list[tuple[Any, ...]]:
+        rows = lake._stored("out").select(["k", "v"]).to_pylist()
+        return sorted(tuple(r.values()) for r in rows)
+
+    lake.add((1, 7, 1))
+    lake.add((2, 8, 2))
+    first = job()
+    assert "ensures out" not in str(first.refresh())
+    assert first._stage.view.resting == []
+    lake.forget(1)
+    lake.add((3, 9, 3))  # in no pair
+    again = job()
+    if join != "a left join":  # it stops at any purge
+        again.refresh()
+        # Proved again without the key: only what needed it falls.
+        assert again._stage.view.resting == [sv.unique("k")]
+    lake.add((4, 7, 5))
+    with pytest.raises((PostconditionError, SinkKept)) as e:
+        again.refresh()
+    if join == "the key is in no column":
+        assert "violate unique(k), such as {'k': 100}" in str(e.value)
+        assert "It was proved from unique(id) on t, which can't be checked" in str(e.value)
+    assert stored() == [(100, 1), (200, 2)]
+
+
+def test_a_null_of_an_outer_join_is_no_key(tmp_path) -> None:
+    lake = Lake(tmp_path)
+
+    def job() -> Any:
+        @sv.transform(requires={"t": [sv.unique("id")]})
+        def pairs(s: Any, t: Any) -> Any:
+            return s.left_join(t, s.k == t.n).select("k", "id")
+
+        left = StaticSource(pa.table({"k": [1, 2]}), version=1, name="s")
+        return pairs(left, lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    lake.add((1, 7, 1))
+    job().refresh()
+    lake.add((5, None, 1))  # type: ignore[arg-type]
+    job().refresh()
+
+
+def test_a_filtered_row_leaves_no_key(tmp_path) -> None:
+    """The limit that the how-to states: row 1 never reached the sink."""
+    lake = Lake(tmp_path)
+
+    def job() -> Any:
+        @sv.transform(requires={"t": [sv.unique("id")]})
+        def good(t: Any) -> Any:
+            return t.filter(_.v > 0)
+
+        return good(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    lake.add((1, 7, -1), (2, 8, 1))
+    job().refresh()
+    lake.held = lake.held[1:]
+    lake.add((3, 7, 5))
+    job().refresh()
+    assert lake.out() == [2, 3]
+
+
+@settings(
+    max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(steps=st.lists(STEP, min_size=2, max_size=5))
+def test_the_sink_never_has_a_key_twice(tmp_path_factory, steps) -> None:
+    """Each step adds rows, may forget old ones, and may restart the job or stop
+    it between its two writes. No row is lost."""
+    lake = Lake(tmp_path_factory.mktemp("lake"))
+    job, seen, stopped = lake.job(), set(), False
+
+    def stop(*_args: Any, **_kw: Any) -> None:
+        raise OSError("stopped")
+
+    for i, (rows, forget, stops, restart) in enumerate(steps, 1):
+        if restart:
+            job = lake.job()
+        new = [(10 * i + m, id_, v) for m, (id_, v) in enumerate(rows)]
+        lake.held += new
+        seen |= set(new)
+        for _stop in range(stops):
+            with pytest.MonkeyPatch.context() as m, contextlib.suppress(OSError):
+                m.setattr(DeltaSink, "_write", stop)
+                job.refresh()
+            job = lake.job()
+        job.refresh()
+        out = [tuple(r.values()) for r in lake._stored("out").to_pylist()]
+        assert len({r[1] for r in out}) == len(out)
+        aside = set(lake.aside_rows())
+        assert {*out, *aside} == seen
+        stopped = stopped or stops > 0
+        assert stopped or not aside & set(out)  # after a stop, a row may be in both (#6265)
+        if forget:
+            lake.held = lake.held[len(lake.held) // 2 :]
+
+
+def _sides(t: Any) -> Any:
+    u = t.view()
+    return t.join(u, t.n % 2 == u.n % 2).select(id=t.id, v=u.v)
+
+
+HEALTHY = {
+    "self-join": (sv.unique("id", "v"), _sides, [(1, 1, 2), (3, 3, 4)], (5, 1, 4)),
+    "self-join in SQL": (
+        sv.unique("id", "v"),
+        lambda t: sv.sql(
+            "SELECT x.id, y.v FROM t x JOIN t y ON x.n % 2 = y.n % 2", tables={"t": t}
+        ),
+        [(1, 1, 2), (3, 3, 4)],
+        (5, 1, 4),
+    ),
+    "a query read twice": (
+        sv.unique("id", "v"),
+        lambda t: sv.sql(
+            "WITH c AS (SELECT * FROM t) SELECT x.id, y.v FROM c x JOIN c y ON x.n >= y.n",
+            tables={"t": t},
+        ),
+        [(1, 1, 2), (2, 3, 4)],
+        (3, 3, 2),
+    ),
+    "fill_null": (
+        sv.unique("v"),
+        lambda t: t.fill_null({"v": 0}),
+        [(1, 1, None), (2, 2, 5)],
+        (3, 3, 0),
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("shape", HEALTHY)
+def test_a_value_that_is_no_key_of_the_source_stops_nothing(tmp_path, engine, shape):
+    """Two rows of the source, or a filled NULL, look like a stored key of it."""
+    key, query, rows, new = HEALTHY[shape]
+    lake = Lake(tmp_path)
+    for r in rows:
+        lake.add(r)
+
+    def job() -> Any:
+        @sv.transform(requires={"t": [key]})
+        def node(t: Any) -> Any:
+            return query(t)
+
+        return node(lake.source()).write(DeltaSink(str(tmp_path / "out")))
+
+    job().refresh(engine=engine)
+    lake.add(new)
+    assert job().refresh(engine=engine).outcome == "ok"
+
+
+def test_only_a_column_passed_on_as_it_is_has_an_origin():
+    from sverify.contracts import _origin
+
+    zero: Any = 0
+
+    t = ibis.table({"a": "int64", "b": "int64", "xs": "array<int64>"}, name="t")
+    assert _origin(t.fill_null({"b": zero}).op(), "a") == ("t", "a")
+    assert _origin(t.fill_null({"b": zero}).op(), "b") is None
+    assert _origin(t.select("a", "b").fill_null(zero).op(), "a") is None
+    assert _origin(t.unnest("xs").op(), "xs") is None
+    assert _origin(t.unnest("xs").op(), "a") == ("t", "a")
+    assert _origin(t.filter(t.a > 0).drop("b").distinct().op(), "a") == ("t", "a")
 
 
 VALUES = [
