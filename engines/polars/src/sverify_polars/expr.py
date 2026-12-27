@@ -1836,7 +1836,7 @@ class Exprs:
                 raise Unsupported(f"an element of a value of type {base.dtype}")
             off = int(le.get("offset", 0))
             inner: Any = base.dtype.inner
-            out = Val(base.expr.list.get(off, null_on_oob=True), inner, base.issues)
+            out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
         child = seg.get("structField", seg.get("listElement", {})).get("child")
@@ -2115,6 +2115,8 @@ class Exprs:
                 idx = pl.coalesce(first_nan, idx)
             else:
                 idx = pl.coalesce(idx, first_nan)
+        # A plain `get`: `concat_list` raises before a chunk holds the 2³² elements that
+        # `lowering.list_element` is for (polars-list-index).
         e = pl.concat_list([v.expr.cast(t) for v in vals]).list.get(idx, null_on_oob=True)
         return Val(e, t, issues(*vals))
 

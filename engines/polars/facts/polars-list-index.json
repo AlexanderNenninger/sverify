@@ -2,8 +2,8 @@
   "id": "polars-list-index",
   "engine": "polars",
   "engine_version": "2.2.0",
-  "title": "`list.get`: 0-based, negative from the end, out of range raises",
-  "verdict": "0-based; raises out of range unless `null_on_oob=True`",
+  "title": "`list.get`: 0-based, negative from the end, out of range raises; another row's element past 2^32 in one chunk",
+  "verdict": "0-based; raises out of range unless `null_on_oob=True`; wrong where one chunk's lists hold more than 2^32 elements, which a slice before it avoids",
   "area": "nested",
   "options": [
     "list_indexing",
@@ -22,7 +22,10 @@
   "description": [
     "`list.get(i)` counts from 0, a negative index from the end (`-1` is the last element). An index out of range raises (`ComputeError: get index is out of bounds`) by default and is NULL with `null_on_oob=True`; a NULL list gives NULL.",
     "The `list.get` docs say an out-of-range index returns None, and the default raises: PL-12.",
-    "No upstream test pins the default `null_on_oob=False`; it may change between versions."
+    "No upstream test pins the default `null_on_oob=False`; it may change between versions.",
+    "`list.get`, `list.first` and `list.last` count the elements before a row as `IdxSize`, 32 bits in the default runtime, and don't check it (`sublist_get_indexes`). Where the lists of one chunk hold more than 2^32 elements in all, a row past that many gets the element of an earlier row, with no error, in memory and streaming (PL-25). 65,540 lists of 65,536 booleans show it: as two chunks each row is right, after `rechunk()` the last four are wrong. The length of one list doesn't matter, only the chunk's total.",
+    "`list.slice(k, 1).list.get(0, null_on_oob=True)` gives what `list.get(k, null_on_oob=True)` gives on small lists, at every index: in range, negative, out of range on both sides, of a NULL list, an empty one and one with NULL elements. It is right on the merged chunk too, since a slice leaves at most one element per row. sverify reads a list's element and the first part of a split that way.",
+    "Two lists sverify builds itself can't reach the limit, and it reads them with a plain `get`, `first` or `last`. `concat_list` (`GREATEST`, `LEAST`) and a group's list (`first`, `last`, `mode`, quantiles) make a column of their elements, and Polars raises from 2^32 - 1 elements on (`ChunkedArray::compute_len`, polars-exec-size-limits)."
   ],
   "reference": "`list_extract(l, i)` (portable-semantics.md, Nested) counts from 1, as DuckDB's does.",
   "status": "open",
@@ -120,6 +123,29 @@
         }
       ],
       "notes": "Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (`engines/polars/probes/py-2.2.0/`, against Lean's outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions."
+    },
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "Claude session for #6251 (polars 2.2.0): small lists on macOS arm64, the large chunk on Linux x86_64",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/list_element.py"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-compute/src/gather/sublist/list.rs#L39-L100",
+          "note": "sublist_get_indexes: `cum_offset` is an `IdxSize`, added without a check"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/chunkops.rs#L140-L159",
+          "note": "compute_len: panics from IdxSize::MAX elements on"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/frame/group_by/aggregations/agg_list.rs#L14-L16",
+          "note": "agg_list rechunks the values first"
+        }
+      ],
+      "notes": "LARGE"
     }
   ]
 }
