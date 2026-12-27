@@ -1321,6 +1321,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             None if vacuum_retention is None else duration(vacuum_retention, "vacuum_retention")
         )
         self._missing: dict[str, str] = {}
+        self._stale: list[str] = []
         """The contract's CHECK constraints the table lacks, during a write."""
 
     def source(self) -> DeltaSource:
@@ -1553,14 +1554,18 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _opened(self, table: DeltaTable, created: bool, change: SinkChange) -> DeltaTable:
         dt = table if created else self._set_properties(table)
-        self._missing, stale = self._constraints(
+        self._missing, self._stale = self._constraints(
             dt, change.contract, replace=created or change.replace
         )
         _refuse_misread(self.location, change.schema, self._missing, change.contract.not_null)
-        # Only now: a refusal above leaves the table's constraints as they were (#5767).
-        for k in stale:
-            dt.alter.drop_constraint(k, commit_properties=_ONCE)
         return dt
+
+    def _drop_stale(self, dt: DeltaTable) -> None:
+        """Drop the constraints that the new rows need not meet. Each is a commit of
+        its own, so a replace calls this last before its commit of the rows: a write
+        that is refused leaves the table's constraints as they were (#5767)."""
+        for k in self._stale:
+            dt.alter.drop_constraint(k, commit_properties=_ONCE)
 
     def _commit_properties(self, contract: Contract) -> CommitProperties:
         """What a commit records: the contract and the transaction
@@ -1661,8 +1666,9 @@ class DeltaSink(_TableSink[DeltaTable]):
         # The files are the table's from here: a CHECK whose commit fails
         # leaves them, and the next refresh adds it (#4320).
         if self._missing:
-            # `create_write_transaction` leaves `table` at the version it read.
-            self._add_missing(table, change.contract, read + 1)
+            # `create_write_transaction` leaves `table` at the version it wrote on,
+            # which `_drop_stale` moved past `read`.
+            self._add_missing(table, change.contract, table.version() + 1)
         return out
 
     def _commit_replace(
@@ -1691,6 +1697,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         first = self._replacing(contract)
         metrics = _native_metrics(mode, rows, 0, 0, len(actions), 0, started)
         self._check(dt, contract, read)
+        self._drop_stale(dt)
         dt.create_write_transaction(
             actions,
             mode="overwrite",
@@ -1742,6 +1749,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             if broken:
                 raise _breaks_constraints(self.location, contract, broken)
             self._check(dt, contract, read)
+            self._drop_stale(dt)
             before = dt.version()
             write_deltalake(
                 dt,

@@ -256,6 +256,50 @@ def test_a_refused_constraint_leaves_the_tables_constraints_as_they_were(tmp_pat
     assert DeltaTable(sink).version() == version
 
 
+@pytest.mark.parametrize("path", ["files", "arrow"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_rows_that_break_a_new_constraint_leave_the_old_ones(tmp_path, monkeypatch, engine, path):
+    """#5767: the sink dropped the old CHECK before it looked at the rows. The old job
+    finds its state in the table and skips, so it never put the CHECK back."""
+    bad, good, sink = str(tmp_path / "bad"), str(tmp_path / "good"), str(tmp_path / "paid")
+    write_deltalake(bad, pa.table({"id": [1, 2], "amount": [100, -7]}))
+    add_check_unchecked(tmp_path / "bad", "non_negative", "amount >= 0")
+    write_deltalake(good, pa.table({"id": [1, 2], "amount": [100, 7]}))
+    DeltaTable(good).alter.add_constraint({"non_negative": "amount >= 0"})
+    if path == "arrow":
+        monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
+
+    @sv.transform(ensures=[_.id >= 1])
+    def old(payments):
+        return payments.filter(payments.id >= 1)
+
+    @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount >= 0])
+    def new(payments):
+        return payments.select("id", "amount")
+
+    def run(job, source):
+        node = job(DeltaSource(source, name="payments")).write(DeltaSink(sink))
+        return node.refresh(engine=engine)
+
+    def held():
+        t = DeltaTable(sink)
+        checks = {
+            v for k, v in t.metadata().configuration.items() if k.startswith("delta.constraints.")
+        }
+        return t.version(), checks, sorted(t.to_pyarrow_table()["amount"].to_pylist())
+
+    run(old, bad)
+    before = held()
+    assert before[1:] == ({"id >= 1"}, [-7, 100])
+    with pytest.raises(sverify.errors.PostconditionError, match="nothing was committed"):
+        run(new, bad)
+    assert held() == before
+    assert [w.mode for w in run(old, bad).writes] == ["skipped"]
+    assert held() == before
+    run(new, good)  # the rows meet it: the old CHECK goes, and the new one is there
+    assert held()[1:] == ({"amount >= 0"}, [7, 100])
+
+
 def test_a_node_reads_a_duckdb_written_delta_sink(tmp_path):
     """The change feed of the commits DuckDB's files make (files rewritten
     and added, without CDC files) is the change, net."""
