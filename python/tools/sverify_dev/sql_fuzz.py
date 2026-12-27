@@ -888,10 +888,11 @@ class Databases:
 
     def store(self, data: int, name: str, table: untidy.Table) -> None:
         """Store `table` in the data set, its rows in another order in each DuckDB, and give
-        sverify the same as Arrow holds it: an ENUM as text. One it refuses is not given."""
+        sverify the same as Arrow holds it: an ENUM as text. One with a
+        type of its own is only read where it is stored (`to_sql`)."""
         for order, con in enumerate(self.duckdb[data]):
             table.create(con, name, random.Random(order).sample(table.rows, len(table.rows)))
-        if table.refused:
+        if table.foreign:
             return
         arrow = self.duckdb[data][0].execute(f"FROM {name}").to_arrow_table()
         for i, field in enumerate(arrow.schema):
@@ -932,9 +933,9 @@ class Databases:
             sql = None if proved else report.to_sql("duckdb")
         except Exception as e:
             return self.stop(e, "verify")
-        runs = {
-            "run": lambda: report.run(self.sverify[data], "duckdb", unverified=True),
-        }
+        runs = {}
+        if not (self.table.foreign and re.search(rf"\b{UNTIDY}\b", query)):
+            runs["run"] = lambda: report.run(self.sverify[data], "duckdb", unverified=True)
         if sql is not None:
             runs["to_sql"] = lambda: self.duckdb[data][0].execute(sql).to_arrow_table()
         ran = False

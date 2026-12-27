@@ -40,9 +40,9 @@ class Kind:
     extreme: tuple[str, ...] = ()
     """The type's ends, and those that compare or print oddly."""
     weight: int = 4
-    refused: bool = False
-    """Does sverify refuse a table with such a column, whatever a query reads of it (#5651)?
-    Those are rare: they only show that it still does."""
+    foreign: bool = False
+    """A type no plan holds. Sverify refuses a query that reads the column, and every
+    condition on its table (#350, #5651), and Arrow has it as another type."""
 
     def literal(self, value: str) -> str:
         return f"CAST({value} AS {self.sql})"
@@ -51,7 +51,7 @@ class Kind:
 def _integer(sql: str, bits: int, weight: int = 4, signed: bool = True) -> Kind:
     least, most = (-(2 ** (bits - 1)), 2 ** (bits - 1) - 1) if signed else (0, 2**bits - 1)
     ends = (str(least), str(most), str(most - 1))
-    return Kind(sql, "n", ("0", "1", "2", "3", "100"), ends, weight, refused=not signed)
+    return Kind(sql, "n", ("0", "1", "2", "3", "100"), ends, weight, foreign=not signed)
 
 
 _REALS = ("0.1", "0.2", "0.3", "0.5", "0.7", "1", "2.5")
@@ -94,9 +94,9 @@ KINDS: tuple[Kind, ...] = (
     Kind("MAP(VARCHAR, INTEGER)", "o", ("MAP {'a': 1}",), ("MAP {}",), 1),
     _integer("UTINYINT", 8, weight=1, signed=False),
     _integer("UBIGINT", 64, weight=1, signed=False),
-    Kind("TIMETZ", "o", ("'10:00:00+02'", "'08:00:00+00'"), weight=1, refused=True),
-    Kind("UUID", "o", ("'00000000-0000-0000-0000-000000000001'",), weight=1, refused=True),
-    Kind("INTERVAL", "o", ("'1 month'", "'30 days'"), weight=1, refused=True),
+    Kind("TIMETZ", "o", ("'10:00:00+02'", "'08:00:00+00'"), weight=1, foreign=True),
+    Kind("UUID", "o", ("'00000000-0000-0000-0000-000000000001'",), weight=1, foreign=True),
+    Kind("INTERVAL", "o", ("'1 month'", "'30 days'"), weight=1, foreign=True),
 )
 BY_SQL = {kind.sql: kind for kind in KINDS}
 
@@ -157,9 +157,9 @@ class Table:
         return [(name, BY_SQL[sql]) for name, sql in self.columns]
 
     @property
-    def refused(self) -> bool:
-        """Does sverify refuse every query over it?"""
-        return any(kind.refused for _, kind in self.kinds())
+    def foreign(self) -> bool:
+        """Has it a column of a type no plan holds?"""
+        return any(kind.foreign for _, kind in self.kinds())
 
     def create(self, con: duckdb.DuckDBPyConnection, name: str, rows: Sequence[Any]) -> None:
         """Store it in `con` under `name`, with `rows` of its own."""
@@ -171,7 +171,7 @@ class Table:
 
     def requires(self) -> list[str]:
         """What its numbers meet: the bounds under which arithmetic on them is proved."""
-        if self.refused:
+        if self.foreign:
             return []
         out = []
         for i, (name, kind) in enumerate(self.kinds()):
