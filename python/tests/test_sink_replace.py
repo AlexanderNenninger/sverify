@@ -264,6 +264,16 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
             assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)
 
 
+def without_stats(path):
+    """Take the file statistics out of a Delta table's last commit, as a writer that
+    records none would leave them."""
+    last = max((path / "_delta_log").glob("*.json"))
+    actions = [json.loads(line) for line in last.read_text().splitlines()]
+    for a in actions:
+        a.get("add", {}).pop("stats", None)
+    last.write_text("\n".join(map(json.dumps, actions)) + "\n")
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("held", [[1, 2], []], ids=["beside rows", "alone"])
 def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
@@ -281,6 +291,7 @@ def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
     if held:
         put(*held)
     put(None)
+    without_stats(source)  # or the source refuses the NULL that they count
     add_check_unchecked(source, "known", "x IS NOT NULL")
     there = sv.transform(requires={"t": [_.x.notnull()]}, ensures=[_.x.notnull()])
     node = there(lambda t: t.select("x"))(DeltaSource(str(source), name="t"))
