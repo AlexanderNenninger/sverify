@@ -63,8 +63,9 @@ def attach_scan(
     a temporary table holding them (whose `rowid` numbers the rows in file
     order: the files' order in `scan.files`, then each row's place in its file,
     which a table made from a join or an anti join is ordered by, since DuckDB
-    inserts such rows in any order, #6109). `positions` names two more columns, none of the scan's: each row's
-    file and its position there. Returns the function that drops it again."""
+    inserts such rows in any order, #6109). `positions` names two more columns,
+    none of the scan's: each row's file and its position there. Returns the function
+    that drops it again."""
     tag = uuid.uuid4().hex
     deleted, parts = f"__sverify_deleted_{tag}", f"__sverify_partitions_{tag}"
     registered = []
