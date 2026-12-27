@@ -39,6 +39,7 @@ import pyarrow as pa
 
 from sverify._plugins import MERGE_A, MERGE_B, Store
 from sverify._store import State, store_for
+from sverify._unsupported import UnsupportedError
 from sverify._weighted import WEIGHT, arrow_of, by_keys
 
 __all__ = ["Merger", "State", "arrow_of", "by_keys", "store_for"]
@@ -99,14 +100,12 @@ class Merger:
             UnsupportedError: No plan adds the states up and their engine
                 keeps them off the driver (a Spark cluster or Connect session).
         """
-        from sverify.sql.core import Unsupported
-
         b = self.schema.empty_table() if b is None else b
         plan = self.plan()
         if plan is not None:
             try:
                 return self.store.merge(plan, self.schema, a, b, keep=keep)
-            except Unsupported as e:
+            except UnsupportedError as e:
                 self.refused = f"{type(e).__name__}: {e}"
         self._refuse_off_driver(a, b, keep=keep)
         self._warn()
@@ -122,14 +121,13 @@ class Merger:
         too, which every later refresh would refuse: refused here, on the
         first (#4321)."""
         from sverify._parts import Lazy, PartsState, PartsStore
-        from sverify.sql.core import Unsupported
 
         backends = [z.backend for z in states if isinstance(z, PartsState | Lazy)]
         if keep and not backends and isinstance(self.store, PartsStore):
             backends = [self.store.default_backend()]
         for backend in backends:
             if why := backend.kept_off_driver():
-                raise Unsupported(
+                raise UnsupportedError(
                     f"{self.name}: no plan adds its state up ({self._why}), and {why}, "
                     "or drop the column from the maintained view and join it back by "
                     "key downstream"

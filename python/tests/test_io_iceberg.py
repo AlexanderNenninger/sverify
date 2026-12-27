@@ -12,6 +12,7 @@ from pyiceberg.table.snapshots import Operation
 
 import sverify as sv
 from _default_engine import as_a_user
+from _engines import DUCKDB_POLARS
 from _pipelines import batch, discharged, recomputed, rows
 from sverify import routes
 from sverify.conditions import ON_DATA
@@ -500,6 +501,68 @@ def test_a_restart_resumes_past_a_compaction(catalog, monkeypatch):
     assert entry.started == f"resumed from {stored.location}"
     assert entry.write is not None and entry.write.mode == "append"
     assert big_rows(catalog) == rows(again) == recomputed(doubled(src), src)
+
+
+def test_a_restart_finds_the_quarantined_rows_past_a_compaction(catalog, monkeypatch):
+    """#5781: it took them for rows it had never set aside, so each got the time and the
+    source version of the restart."""
+    src = make_orders(catalog, [(1, "ada", 5), (2, "bob", -7)])
+
+    def job():
+        kept = sv.transform(requires={"orders": [_.amount >= 0]}, on_violation="quarantine")
+        return kept(lambda orders: orders)(src).write(IcebergSink(catalog, "db.kept"))
+
+    def aside():
+        found = catalog.load_table("db.kept_quarantine").scan().to_arrow().to_pylist()
+        return {r["row"]: r for r in found}
+
+    job().refresh()
+    before = aside()
+    assert len(before) == 1
+    compact(catalog, "db.kept_quarantine", monkeypatch)
+    src.table().append(rows_table([(3, "cy", -1)]))
+    job().refresh()
+    after = aside()
+    assert len(after) == 2
+    assert {row: after[row] for row in before} == before
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_file_added_again_keeps_the_rows_an_older_delete_took(catalog, engine):
+    """#5735: a position delete applies to the files written up to it (spec), so not to a
+    file that was removed and is added again later."""
+    from sverify.io.iceberg import _commit_rows, _position_deletes
+
+    t = catalog.create_table("db.t", schema=pa.schema([("x", pa.int64())]))
+    t.append(pa.table({"x": [1, 2]}))
+    [file] = [task.file for task in t.scan().plan_files()]
+    path = file.file_path
+    with t.transaction() as tx:
+        _commit_rows(tx, t, [], _position_deletes(t, {path: [0]}, {path: file}), {})
+
+    def read():
+        node = sv.transform()(lambda t: t.select("x"))(IcebergSource(catalog, "db.t", name="t"))
+        node.refresh(engine=engine)
+        got = sorted(r["x"] for r in node.to_arrow().to_pylist())
+        t = catalog.load_table("db.t")
+        assert IcebergSource(catalog, "db.t")._native() is not None
+        assert got == sorted(t.scan().to_arrow()["x"].to_pylist())
+        return got
+
+    assert read() == [2]
+    t = catalog.load_table("db.t")
+    with t.transaction() as tx, tx.update_snapshot().overwrite() as change:
+        change.delete_data_file(file)
+    assert read() == []
+    t = catalog.load_table("db.t")
+    with t.transaction() as tx:
+        _commit_rows(tx, t, [file], [], {})
+    assert read() == [1, 2]
+    [again] = [task.file for task in catalog.load_table("db.t").scan().plan_files()]
+    t = catalog.load_table("db.t")
+    with t.transaction() as tx:
+        _commit_rows(tx, t, [], _position_deletes(t, {path: [1]}, {path: again}), {})
+    assert read() == [1]
 
 
 def test_rows_another_writer_changed_are_not_resumed_from(catalog, monkeypatch):
