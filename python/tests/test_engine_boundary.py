@@ -173,6 +173,7 @@ NAMES = ("duckdb", "polars", "spark", "snowflake", "fabric")
 #: what an engine needs, its record or the checker states. A ratchet, as `PRIVATE` is.
 NAMED = {
     ("_plugins.py", "duckdb"): "`SQL_DIALECT`, the dialect of a SQL string",
+    ("incremental.py", "polars"): "whose results a past fix changed (`MEANING_ENGINES`, F574 C)",
     ("io/_source.py", "polars"): "the library that made a data frame",
     ("openlineage.py", "snowflake"): "a warehouse of OpenLineage's naming conventions",
     ("partition.py", "polars"): "the engine `run_sharded` runs the shards on",

@@ -230,16 +230,40 @@ class SnowflakeType(IbisSnowflakeType):
 _BARE_NUMBER = re.compile(r"NUMBER|DECIMAL|NUMERIC|DEC", re.IGNORECASE)
 
 
+def reads(t: Any) -> bool:
+    """The types of the values the front-end reads: numbers of a known scale, doubles,
+    text, booleans, dates and timestamps without a zone."""
+    if t.is_timestamp():
+        return t.timezone is None
+    if t.is_decimal():
+        return t.precision is not None
+    return (
+        t.is_integer()
+        or t.is_float64()
+        or t.is_string()
+        or t.is_boolean()
+        or t.is_date()
+        or t.is_null()
+    )
+
+
+def opaque(t: Any) -> dt.DataType:
+    """`t` as a column's type: itself, or binary where the front-end doesn't read it
+    (`reads`). A binary column is opaque (D67): the plan keeps it in its place, so every
+    other column keeps its own, and no step may use its value."""
+    return t if reads(t) else dt.Binary(nullable=t.nullable)
+
+
 class SnowflakeColumn(SnowflakeType):
     """The type names of a table's columns, as a schema file or a catalog states them. A
-    cast to `NUMBER` is one to `NUMBER(38,0)`, but a column listed as `NUMBER` may have
-    any scale: it is a decimal of unknown precision, which the lift refuses."""
+    column of a type the front-end doesn't read is `opaque`. So is one listed as `NUMBER`
+    alone: in a cast that is `NUMBER(38,0)`, but the column may have any scale."""
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
         if _BARE_NUMBER.fullmatch(text.strip()):
-            return dt.Decimal(None, None, nullable=nullable is not False)
-        return super().from_string(text, nullable)
+            return dt.Binary(nullable=nullable is not False)
+        return opaque(super().from_string(text, nullable))
 
 
 def _lift(query: str, schemas: Any, semantics: str) -> Any:

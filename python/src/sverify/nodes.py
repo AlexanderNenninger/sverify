@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import json
 import logging
 import re
@@ -56,10 +57,12 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import (
     READERS,
     SPLIT,
+    UNCOMPARED,
     RetentionReport,
     SinkKept,
     by_time_bucket,
     could_drop,
+    may_have_dropped,
 )
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, negated, positive, rows_of, total, weighted
@@ -531,6 +534,9 @@ class Node:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -1377,13 +1383,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether an earlier release may have dropped final buckets of `view`
-    into `sink`, whose record doesn't say: by what the user declared, since
-    0.11 dropped some that this release keeps (#5136)."""
-    return sink.keeps_retired and view.lateness_on is not None
-
-
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1399,7 +1398,7 @@ def _refuse_over_final(
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and not may_have_dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
@@ -1457,7 +1456,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1470,7 +1469,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view._floor_watermark(record)
         return
     if record is None:
-        if not _dropped(view, sink):
+        if not may_have_dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -1614,11 +1613,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(view, sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
@@ -2488,6 +2486,9 @@ class Group:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -2607,6 +2608,8 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
+            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
+                pins[id(n)] = n.sink._own_version(entry.write.contract)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2757,6 +2760,27 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
                     read[id(source)] = source.latest()
                 pins[id(leaf)] = read[id(source)]
     return pins
+
+
+def _read_beside_its_sources(stored: Node, order: Sequence[Node]) -> bool:
+    """Whether a node of `order` reads `stored`, and one that `stored` isn't
+    computed from reads a source of it by another way: the two need one state."""
+
+    @functools.cache
+    def reads(n: Node) -> tuple[set[int], set[int]]:
+        """The sources that `n` is computed from but through `stored`, and the nodes."""
+        sources, nodes = set[int](), {id(n)}
+        for leaf in n._leaves():
+            if isinstance(leaf, _Source):
+                sources.add(id(leaf.source))
+            elif leaf is not stored:
+                more = reads(leaf)
+                sources, nodes = sources | more[0], nodes | more[1]
+        return sources, nodes
+
+    own, above = reads(stored)
+    others = [n for n in order if id(n) not in above]
+    return any(stored in n._leaves() for n in others) and any(own & reads(n)[0] for n in others)
 
 
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
@@ -2911,7 +2935,7 @@ def _continue_versions(node: _Stored) -> None:
     exactly once. A source that cannot restore restores by the content
     digest the sink recorded (#889). Each keeps what came after that version
     until the node has resumed, whatever other nodes commit first (#5356)."""
-    from sverify.io._common import UNRECORDED
+    from sverify.io._common import UNRECORDED, refuse_removed_flight
 
     resumes: dict[str, Any] = {}
     for leaf in node._leaves():
@@ -2929,6 +2953,10 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
+        fingerprint = getattr(src, "_fingerprint", None)
+        refuse_removed_flight(
+            node.sink.location, contract, name, fingerprint() if fingerprint else None
+        )
         cursor = cursors.get(name, UNRECORDED)
         src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
@@ -3350,7 +3378,9 @@ def _display(n: Node) -> str:
 def group(*nodes: Node) -> Group:
     """Several nodes to refresh together, against the same source versions:
     `sv.group(a, b).refresh()`. A stored node they share is refreshed and
-    written once; `.status()` reports on each.
+    written once; `.status()` reports on each. If another job brings such a
+    node to other versions in the meantime, the refresh reads the sources
+    again and tries once more, then raises `ConcurrentWriteError`.
 
     Args:
         *nodes: The nodes to refresh together: results of transforms, stored

@@ -37,6 +37,7 @@ import Sverify.DuckDB.LiftRefines
 import Sverify.Analysis.Semantic
 import SubstraitLean.Obligations
 import Sverify.Core.Robust
+import Sverify.Frontend.NullColumns
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
@@ -49,6 +50,7 @@ import SubstraitLean.Compose
 import SubstraitLean.InputChecks
 import SubstraitLean.Assumed
 import SubstraitLean.Engine
+import SubstraitLean.EngineBranch
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
 import Sverify.Polars.OpenSums
@@ -524,6 +526,9 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Engine.polars_lowers
 #print axioms Substrait.Engine.spark_lowers
 #print axioms Substrait.Engine.LowersAs.of_same
+#print axioms Substrait.Engine.branchB_view
+#print axioms Substrait.Engine.exactRouteB_view
+#print axioms Substrait.ContractCheck.Request.exactRoute_of_printed
 #print axioms Substrait.Engine.duckdb_sound
 #print axioms Substrait.Rel.polars_sound
 #print axioms Substrait.Rel.spark_sound
@@ -588,3 +593,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.tolerateSites_refines
 #print axioms Substrait.asofInner_refines
 #print axioms Substrait.asofLeft_refines
+-- A column of NULLs is written as the NULL (ruling 556).
+#print axioms Substrait.Rel.nullCols_sound
+#print axioms Substrait.Rel.evalI_fillNulls
+#print axioms Substrait.Rel.raises_fillNulls
