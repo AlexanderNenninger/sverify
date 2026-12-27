@@ -120,6 +120,13 @@ class Entry:
     reason: str
     version: int
     at: datetime
+    let_go: int = 0
+    """Of the copies, those that no rule sets aside any more (`LET_GO`)."""
+
+
+LET_GO = "; passes now, and leaves this table once the node has it"
+"""What the quarantine table adds to the reason of a copy that is let go: the table is
+written before the sink, and a job may stop between the two."""
 
 
 def _key(row: Mapping[str, Any]) -> str:
@@ -180,12 +187,21 @@ class Quarantined:
         return out
 
     def with_more(self, old: Quarantined) -> Quarantined:
-        """These rows, with those of which `old` has more copies as `old` has them."""
+        """These rows, with those of which `old` has more copies as `old` has them:
+        the copies that it has beyond these are let go."""
         out = self.copy()
         for k, e in old.entries.items():
-            if k not in out.entries or e.copies > out.entries[k].copies:
-                out.entries[k] = e
+            now = out.entries[k].copies if k in out.entries else 0
+            if e.copies > now:
+                out.entries[k] = replace(e, let_go=e.copies - now)
         return out
+
+    def settled(self) -> Quarantined:
+        """These rows without the copies that are let go."""
+        kept = {
+            k: replace(e, copies=e.copies - e.let_go, let_go=0) for k, e in self.entries.items()
+        }
+        return Quarantined(self.schema, {k: e for k, e in kept.items() if e.copies})
 
     def repeated(self, keys: Mapping[str, Sequence[str]]) -> set[str]:
         """The rows set aside beside a copy that was kept: for some of `keys` (their
@@ -787,20 +803,23 @@ def decode_row(text: str) -> dict[str, Any]:
 
 
 def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
-    """The quarantine table's rows for the rows set aside of each source."""
+    """The quarantine table's rows for the rows set aside of each source: the copies
+    of a row that are let go are a row of their own."""
     rows = [
         {
             "source": src,
             "row": encode_row(e.row),
-            "copies": e.copies,
+            "copies": copies,
             "conditions": e.conditions,
-            "reason": e.reason,
+            "reason": reason,
             "source_version": e.version,
             "quarantined_at": e.at,
             "node": node,
         }
         for src, q in sorted(held.items())
         for e in q.entries.values()
+        for copies, reason in ((e.copies - e.let_go, e.reason), (e.let_go, e.reason + LET_GO))
+        if copies
     ]
     return pa.Table.from_pylist(rows, schema=TABLE_SCHEMA)
 

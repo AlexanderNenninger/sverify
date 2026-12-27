@@ -91,13 +91,18 @@ class Lake:
 
     def aside_rows(self) -> dict[Row, int]:
         """The copies set aside of each row."""
-        rows = self._stored("out_quarantine").to_pylist()
-        return {tuple(_quarantine.decode_row(r["row"]).values()): r["copies"] for r in rows}  # type: ignore[misc]
+        out: Counter[Row] = Counter()  # copies that are let go are a row of their own
+        for r in self._stored("out_quarantine").to_pylist():
+            n, id_, v = _quarantine.decode_row(r["row"]).values()
+            out[n, id_, v] += r["copies"]
+        return dict(out)
 
     def aside(self) -> dict[int, int]:
         """The copies set aside of each row, by its `n`."""
-        rows = self._stored("out_quarantine").to_pylist()
-        return {_quarantine.decode_row(r["row"])["n"]: r["copies"] for r in rows}
+        out: Counter[int] = Counter()
+        for (n, _id, _v), copies in self.aside_rows().items():
+            out[n] += copies
+        return dict(out)
 
 
 @pytest.fixture(params=["delta", "iceberg"])
@@ -382,6 +387,40 @@ def test_a_row_that_a_batch_lets_go_stays_until_the_sink_has_it(
         job.refresh()
         job.refresh()
         assert (lake.out(), lake.aside()) == (out, aside)
+
+
+@pytest.mark.parametrize("forgets", [False, True])
+@pytest.mark.parametrize("restarts", [False, True])
+@pytest.mark.parametrize(("copies", "aside"), [(1, {2: 1, 3: 1}), (2, {1: 1, 2: 1, 3: 1})])
+def test_a_failed_second_write_is_made_up_for(
+    tmp_path, monkeypatch, copies, aside, restarts, forgets
+) -> None:
+    """The sink has row 1, and the write that takes it out of the quarantine table fails."""
+    lake, rules = Lake(tmp_path), (sv.unique("id"), sv.unique("v"))
+    lake.held = [(1, 1, 7)] * copies + [(2, 2, 7)]
+    job = lake.job(*rules)
+    job.refresh()
+    lake.held.append((3, 2, 8))
+    write, calls = DeltaSink._write_quarantine, []
+
+    def second(self: DeltaSink, *args: Any) -> None:
+        calls.append(args)
+        if len(calls) == 2:
+            raise OSError("stopped")
+        write(self, *args)
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write_quarantine", second)
+        with pytest.raises(OSError, match="stopped"):
+            job.refresh()
+    assert (lake.out(), lake.aside()) == ([1], {1: copies, 2: 1, 3: 1})
+    if forgets:
+        lake.held = lake.held[-1:]
+    for _again in range(3):
+        if restarts:
+            job = lake.job(*rules)
+        job.refresh()
+        assert (lake.out(), lake.aside()) == ([1], aside)
 
 
 def test_an_older_table_may_name_a_version_beyond_its_record(tmp_path) -> None:
