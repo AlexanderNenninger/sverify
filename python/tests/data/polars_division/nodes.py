@@ -1,8 +1,8 @@
 """Sinks with a quotient by one value that sverify 0.12.1 from PyPI wrote on Polars, which
-multiplied by the divisor's reciprocal (#5996). `POLARS_MAX_THREADS=1 python -I nodes.py` with
-that release, Polars 2.2.0 and deltalake writes `tables-0.12.1/` beside this file;
-tests/test_polars_division.py goes on from them. On one thread the ten rows are one morsel;
-a row computed alone was divided exactly."""
+multiplied by the divisor's reciprocal (#5996), and on DuckDB, which didn't.
+`POLARS_MAX_THREADS=1 python -I nodes.py` with that release, Polars 2.2.0 and deltalake writes
+`tables-0.12.1/` beside this file; tests/test_polars_division.py goes on from them. On one thread
+the ten rows are one morsel; a row computed alone was divided exactly."""
 
 import shutil
 import sys
@@ -42,6 +42,12 @@ def share(t: Any) -> Any:
     return t.mutate(q=of).filter(ibis._.q < 1.0).select("i", "q")
 
 
+@sv.transform(requires={"t": [ibis._.x / 49.0 >= 6.5]}, on_violation="quarantine")
+def aside(t: Any) -> Any:
+    """The rows from 7 on, by a condition that divides."""
+    return t.select("i", "x")
+
+
 @sv.transform()
 def plain(t: Any) -> Any:
     return t.select("i", "x")
@@ -53,15 +59,24 @@ def query(held: Any) -> Any:
     )
 
 
-def node(name: str, root: Path, held: Any = IDS) -> Any:
-    """`forgets` reads a query that returns the rows `held`, the others a Delta table."""
+def node(name: str, root: Path, held: Any = IDS, stored_on: str = "polars") -> Any:
+    """`forgets` reads a query that returns the rows `held`, the others a Delta table. The sink is
+    the one that the engine `stored_on` began."""
     table = "one" if name == "share" else "in"
     source = query(held) if name == "forgets" else DeltaSource(str(root / table), name="t")
-    made = {"plain": plain, "share": share}.get(name, quotient)
-    return source.pipe(made).write(DeltaSink(str(root / name)))
+    made = {"plain": plain, "share": share, "aside": aside}.get(name, quotient)
+    return source.pipe(made).write(DeltaSink(str(root / place(name, stored_on))))
 
 
-NAMES = ("quotient", "forgets", "plain", "share")
+def place(name: str, stored_on: str) -> str:
+    return name if stored_on == "polars" else f"{name}-{stored_on}"
+
+
+#: The nodes stored, by the engine that stored them.
+NAMES = {
+    "polars": ("quotient", "forgets", "plain", "share", "aside"),
+    "duckdb": ("quotient", "forgets", "share", "aside"),
+}
 
 if __name__ == "__main__":
     from importlib.metadata import version
@@ -73,7 +88,8 @@ if __name__ == "__main__":
         shutil.rmtree(old, ignore_errors=True)
     write_deltalake(root / "in", rows(IDS), configuration={"delta.enableChangeDataFeed": "true"})
     write_deltalake(root / "one", one(), configuration={"delta.enableChangeDataFeed": "true"})
-    for name in NAMES:
-        node(name, root).refresh(engine="polars")
+    for engine, names in NAMES.items():
+        for name in names:
+            node(name, root, stored_on=engine).refresh(engine=engine)
     shutil.move(root, tables)
     sys.stdout.write(f"wrote {tables}\n")

@@ -166,7 +166,7 @@ M3): on every catalog that satisfies the preconditions, the plan with the
 expressions `Rel.marks` lists, or any `ok` takes out of them, written without their checks gives
 `Rel.eval`'s rows under DuckDB's IEEE operations; `Expr.issues_nil_of_safe` gives that their
 checks, the one against `±∞` included, would not have fired. `Report.run`
-writes them so on a checked run (`LoweredEntry.marks`). -/
+writes them so on a checked run (`EngineEntry.marks`). -/
 theorem Rel.duckdb_marks (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : Catalog}
     (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
