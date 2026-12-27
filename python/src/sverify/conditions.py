@@ -42,11 +42,6 @@ if TYPE_CHECKING:
     from sverify.report import Condition, Needed, UnprovedReason
 
 
-def q(name: str) -> str:
-    """Quote a SQL identifier."""
-    return '"' + name.replace('"', '""') + '"'
-
-
 _Rows = Callable[[str], list[dict]]
 """The rows of a table, by name."""
 

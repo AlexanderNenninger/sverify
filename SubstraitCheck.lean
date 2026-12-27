@@ -322,20 +322,20 @@ evaluated, though the plan below a window is (#4441 W28). The test oracle of the
 (#2018). -/
 def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (Issue × Expr)
   | _, .read _ | _, .values _ _ => none
-  | _, .filter r c => relAssumed cat may true r <|> exprAssumed (r.loose.evalFast cat) [c]
+  | _, .filter r c => relAssumed cat may true r <|> exprAssumed ((r.loose cat).evalFast cat) [c]
   | u, .project r es =>
-    relAssumed cat may u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
+    relAssumed cat may u r <|> exprAssumed ((if u then r.loose cat else r).evalFast cat) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     relAssumed cat may u r
   | u, .window r _ _ _ => relAssumed cat may u r
   | u, .cross a b | u, .unionAll a b => relAssumed cat may u a <|> relAssumed cat may u b
   | _, .join a b _ on | _, .semi a b _ on =>
     relAssumed cat may true a <|> relAssumed cat may true b <|>
-      exprAssumed ((Rel.cross a.loose b.loose).evalFast cat) [on]
+      exprAssumed ((Rel.cross (a.loose cat) (b.loose cat)).evalFast cat) [on]
   | u, .aggregate r gs ms =>
     let rows := r.evalFast cat
     relAssumed cat may u r <|>
-      exprAssumed ((if u then r.loose else r).evalFast cat) (gs ++ ms.flatMap Measure.exprs) <|>
+      exprAssumed ((if u then r.loose cat else r).evalFast cat) (gs ++ ms.flatMap Measure.exprs) <|>
       ms.findSome? fun m => (aggGroups gs rows).findSome? fun grp =>
         if m.fn = .sum ∧ !m.sumOk (intSum (m.inputs grp)) then some (.sumWraps, m.arg)
         else if (if may then m.finiteMayOverflow grp else m.makesInf grp) then
@@ -848,15 +848,17 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     let engines := claims.map fun (e, c) =>
       (e, speaksFor own loadedRows (some e), c.marks.isSome, fun r =>
         (kinds.lookup e).join.elim [] (·.stops R.cat K.cols K.facts (K.windows R.cat) r))
+    let planSchemas := (R.transform.map Write.planSchemas).getD { lookup := fun _ _ => .null }
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot
+            Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+              R.caps p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+            R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

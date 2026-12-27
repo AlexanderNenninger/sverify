@@ -713,18 +713,18 @@ walk. -/
 def Rel.bounds (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
     Bool → Rel → List (Issue × Expr × Bounds)
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => Rel.bounds cat A F T true r ++ onRows cat A F T r.loose c
+  | _, .filter r c => Rel.bounds cat A F T true r ++ onRows cat A F T (r.loose cat) c
   | u, .project r es =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     Rel.bounds cat A F T u r ++ es.flatMap (onRows cat A F T s)
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
   | u, .unnest r _ | u, .window r _ _ _ => Rel.bounds cat A F T u r
   | u, .cross a b | u, .unionAll a b => Rel.bounds cat A F T u a ++ Rel.bounds cat A F T u b
   | _, .join a b _ on | _, .semi a b _ on =>
     Rel.bounds cat A F T true a ++ Rel.bounds cat A F T true b ++
-      onRows cat A F T (Rel.cross a.loose b.loose) on
+      onRows cat A F T (Rel.cross (a.loose cat) (b.loose cat)) on
   | u, .aggregate r gs ms =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     Rel.bounds cat A F T u r ++ (gs ++ ms.flatMap Measure.exprs).flatMap (onRows cat A F T s)
 
 /-! ## Suggestions for postconditions

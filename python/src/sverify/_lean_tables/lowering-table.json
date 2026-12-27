@@ -4587,7 +4587,8 @@
    "construct": "BinFn.listFn",
    "exception": false,
    "facts": [
-    "duckdb-list-contains-null"
+    "duckdb-list-contains-null",
+    "duckdb-list-position-32-bits"
    ],
    "hook": "list_fn",
    "params": null

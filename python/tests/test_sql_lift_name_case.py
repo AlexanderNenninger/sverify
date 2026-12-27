@@ -107,6 +107,31 @@ def test_a_condition_is_read_on_a_table_with_an_odd_name():
     assert report.verdict.name == "PROVED"
 
 
+@pytest.mark.parametrize(
+    ("key", "table"),
+    [
+        ("z", "z"),
+        ("shop.z", "shop.z"),
+        ("main.z", "z"),
+        ("my z", '"my z"'),
+        ('"my z"', '"my z"'),
+        ('"main.z"', '"main.z"'),
+        ('shop."my z"', 'shop."my z"'),
+        ("$id", '"$id"'),
+    ],
+)
+def test_a_condition_is_read_on_a_table_with_any_key(key, table):
+    """The key was quoted as one name, so `shop.z` was not found (#6389)."""
+    report = sv.verify(
+        f"SELECT k FROM {table}",
+        tables={key: {"k": "INTEGER"}},
+        requires={key: ["k > 0"]},
+        ensures=["k > 0"],
+        counterexamples=0,
+    )
+    assert report.verdict.name == "PROVED"
+
+
 @pytest.mark.parametrize("columns", [("Zq", "Zq", "Zq"), ("Zq", "zq", "ZQ"), ("zq", "Zq", "zQ")])
 @pytest.mark.parametrize(
     "query",

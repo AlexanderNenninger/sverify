@@ -255,7 +255,9 @@ def test_the_renderings_are_the_lowering_tables() -> None:
     listed = set()
     for row in rows:
         engine, fn, hook, fact, _ = (c.strip() for c in row.strip("|").split(" | "))
-        listed.add((engine.lower(), fn.strip("`"), hook, re.findall(r"\[([^\]]+)\]", fact)[0]))
+        listed.add(
+            (engine.lower(), fn.strip("`"), hook, ", ".join(re.findall(r"\[([^\]]+)\]", fact)))
+        )
     labelled = set()
     for engine in ("duckdb", "polars", "spark"):
         golden = (ROOT / "tests" / "lowering" / f"{engine}.expected").read_text()

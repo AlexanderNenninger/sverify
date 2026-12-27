@@ -14,6 +14,7 @@ from ibis import _
 import sverify as sv
 from sverify import routes
 from sverify.engine import checker_path
+from sverify.report import OWN_RAISE
 
 SCHEMA = ibis.schema({"k": "int64", "i": "int64", "x": "float64"})
 
@@ -127,7 +128,7 @@ def test_an_assumed_sum_is_proved_with_checks_under_polars() -> None:
     m = r.meaning
     assert m is not None and m.verdict == sv.Verdict.PROVED_WITH_CHECKS, m
     assert m.bases.get("overflow") == ASSUMED, m
-    assert "proved with checks" in m.line(True), m.line(True)
+    assert "proved with checks" in m.line(), m.line()
 
 
 @pytest.mark.parametrize(
@@ -258,4 +259,64 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
     m = r.meaning
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert option in m.open and option in m._any_value, m
-    assert "ruling 295 W" in m.line(True), m.line(True)
+    assert "ruling 295 W" in m.line(), m.line()
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize(
+    ("build", "ensures", "portable"),
+    [
+        (lambda t: t.select("k"), [sv.max_rows(1)], False),
+        (lambda t: t.select("k"), [sv.unique("k")], False),
+        (lambda t: t.select("k"), [_.k <= 9, sv.max_rows(1)], False),
+        (lambda t: t.select(y=t.big + 1), [], False),  # a possible runtime error
+        (lambda t: t.agg(y=t.big.sum()), [], False),  # one a run could check on the data
+        (lambda t: t.select("k").limit(1), [_.k <= 9, sv.max_rows(1)], True),
+        (lambda t: t.select("k").distinct(), [sv.unique("k")], True),
+    ],
+    ids=["max_rows", "unique", "one of two", "raises", "sum", "proved cap", "proved key"],
+)
+def test_the_engine_s_verdict_counts_the_whole_report(engine, build, ensures, portable) -> None:
+    """The checker's answer to `meaning` covers the row conditions alone: what is
+    decided beside them left the report NOT proved and its details "proved" (#6326)."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    t = ibis.table(ibis.schema({"k": "int64", "big": "int64"}), name="t")
+    r = sv.verify(
+        build(t),
+        requires={"t": [_.k.between(0, 9)]},
+        ensures=ensures,
+        semantics=engine,
+        on_inferred="off",
+        counterexamples=0,
+    )
+    m = r.meaning
+    assert m is not None and (r.verdict == sv.Verdict.PROVED) is portable, str(r)
+    assert (m.verdict == sv.Verdict.PROVED) is portable, m
+    assert m._portable is (portable if engine == "duckdb" else None), m
+    assert ("own profile: proved" in r.details()) is portable
+    # A document 0.12 wrote says "proved" here, and reads back as what it adds up to.
+    doc = json.loads(r.to_json())
+    doc["meaning"]["verdict"] = "proved"
+    assert sv.Report.from_json(doc).meaning == m
+
+
+def test_an_error_of_the_engine_alone_reads_back_as_one() -> None:
+    """The kind of an engine's own error survives the JSON, so the report read back still
+    tells it from an error of the portable semantics (#6326)."""
+    t = ibis.table(ibis.schema({"n": "int64", "big": "int64"}), name="t")
+    q = t.select(y=ibis.cases((t.n != 0, t.big % t.n), else_=0))
+    r = sv.verify(q, semantics="duckdb", on_inferred="off", counterexamples=0)
+    assert [i.kind for i in r.errors] == [OWN_RAISE]
+    assert r.meaning is not None and r.meaning._portable is True, r.meaning
+    back = sv.Report.from_json(r.to_json())
+    assert [i.kind for i in back.errors] == [OWN_RAISE] and back.meaning == r.meaning
+
+
+def test_a_needed_precondition_leaves_the_engine_s_verdict_unproved() -> None:
+    """A report that needs a precondition nobody stated is proved under no profile (#6326)."""
+    t = ibis.table(ibis.schema({"big": "int64"}), name="t")
+    r = sv.verify(t.select(y=t.big + 1), semantics="duckdb", on_inferred="error", counterexamples=0)
+    assert r.needs and r.verdict == sv.Verdict.UNPROVED
+    m = r.meaning
+    assert m is not None and m.verdict == sv.Verdict.UNPROVED and m._portable is False, m

@@ -235,7 +235,7 @@ def test_the_refusal_names_the_portable_semantics() -> None:
     portable = sv.verify(query, counterexamples=0)
     assert portable.run(con, "duckdb").to_pylist() == [{"v": None}]
     assert report.meaning is not None
-    line = report.meaning.line(portable=True)
+    line = report.meaning.line()
     assert "list_null_order" in line and 'semantics="portable"' in line
     assert "under the portable semantics: proved" in line
 

@@ -309,6 +309,28 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
+def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
+    """An engine package has no number in sverify's tracker to give (ruling 586): its rows and
+    its verdicts are those of the same manifest with one."""
+    named = from_outside("polars", "mydb")
+    manifest = json.loads(named)
+    entries = [
+        e for _, (_, row) in manifest["rows"] for e in (row["evidence"], row["rerunEvidence"])
+    ]
+    entries += [e for _, (_, (_, e)) in manifest["profile"]["reruns"]]
+    tested = [e[k] for e in entries if isinstance(e, dict) for k in ("tested", "probed") if k in e]
+    assert any(t["issue"] for t in tested)
+    for t in tested:
+        t["issue"] = None
+    asked = request("SELECT x, COUNT(*) AS c FROM t GROUP BY x", requires=BOUNDED)
+    [(code, plain)], [(code1, bare)] = under([named], asked), under([sealed(manifest)], asked)
+    assert code == code1
+    mine, theirs = bare["engines"]["mydb"], plain["engines"]["mydb"]
+    assert mine["facts"] and mine["issues"] == [] != theirs["issues"]
+    assert {**mine, "issues": None} == {**theirs, "issues": None}
+    assert without(bare, "mydb") == without(plain, "mydb")
+
+
 def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     """An option that chooses a member without a rerun is information: the answer stays."""
     manifest = json.loads(from_outside("spark", "mydb"))

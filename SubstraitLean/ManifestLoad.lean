@@ -275,8 +275,8 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
     expect "a range that leaves out a probed version" (fun m => whyClaims
         { m with header := { m.header with version_range := some ("1", "1.5") } })
       "header.version_range: ",
-    expect "an untracked row" (fun m => whyClaims <| edited m (evidenceOf (.tested ["f"] none)))
-      "names no issue tracking its proof",
+    expect "a tested row that names no issue" (fun m => whyClaims <| edited m (evidenceOf (.tested ["f"] none)))
+      "",
     expect "a list of unmodelled options" (fun m => whyClaims { m with profile := m.profile.map fun p =>
         { p with «unmodelled» := [("rel.sort", "x")] } })
       "profile.unmodelled"].flatten

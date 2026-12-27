@@ -66,7 +66,7 @@ from sverify._threads import in_threads
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
 from sverify.engine import checker_failed, run_checker, sorts_stated, writer_plan
-from sverify.observation import Lenses, Within
+from sverify.observation import Lenses, Within, rounded_up
 
 #: The table the combining plan reads the shards' results from.
 PARTIALS = "__partials"
@@ -726,7 +726,7 @@ def _check_within(sharded: Sharded, w: Within) -> None:
             )
             if not tau <= allowed:
                 raise ValueError(
-                    f"run_sharded: {col!r} in row {i} is within {tau:.3g} of Lean's value, "
-                    f"which {w} does not cover; state a looser tolerance, or "
+                    f"run_sharded: {col!r} in row {i} is within {rounded_up(tau, 3):g} of "
+                    f"Lean's value, which {w} does not cover; state a looser tolerance, or "
                     "floats='plan' to accept the proved bound"
                 )

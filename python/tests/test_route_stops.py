@@ -13,7 +13,7 @@ from ibis import _
 import sverify as sv
 from sverify import routes
 from sverify._lean_eval import inline_tables, lean_values
-from sverify._stops import INFINITE, NAN, STOPS, WIDE_PRODUCT, route_line
+from sverify._stops import INFINITE, NAN, POSITION, STOPS, WIDE_PRODUCT, route_line
 from sverify.contracts import decode_double
 from sverify.engine import substrait_json
 from sverify.io import DeltaSink, StaticSource
@@ -28,6 +28,7 @@ NINES = "9" * 38
 SPREAD = ["d BETWEEN -3e153 AND 3e153", "e BETWEEN -3e153 AND 3e153"]
 APART = {"d": [-3e153, 3e153] * 20, "e": [-3e153, 3e153] * 20}
 
+LISTS = pa.list_(pa.int64())
 SCHEMA = pa.schema(
     [
         ("d", pa.float64()),
@@ -35,6 +36,8 @@ SCHEMA = pa.schema(
         ("m", pa.decimal128(38, 0)),
         ("n", pa.decimal128(19, 0)),
         ("w", pa.decimal128(34, 0)),
+        ("l", LISTS),
+        ("k", LISTS),
     ]
 )
 
@@ -51,6 +54,7 @@ ONLY = {
     "subnormal divisor": ["polars"],
     "quantile count beyond 10^14": ["duckdb"],
     WIDE_PRODUCT: ["polars"],
+    POSITION: ["duckdb"],
 }
 
 
@@ -87,6 +91,16 @@ CASES: dict[tuple[str, str], tuple[str | ibis.Table, list[str], dict | None]] = 
         "SELECT quantile_cont(d, 0.3) AS x FROM t",
         ["d BETWEEN 0 AND 10"],
         {"d": [1.0, 2.0, 3.0]},
+    ),
+    (POSITION, "list_position"): (
+        "SELECT list_position(l, 3) AS x FROM t",
+        [],
+        {"l": [[1, 2, 3]]},
+    ),
+    (POSITION, "list order"): (
+        "SELECT l < k AS x FROM t",
+        [],
+        {"l": [[1, 2, 3]], "k": [[1, 2, 4]]},
     ),
     ("SUM overflow", "decimal sum"): (
         "SELECT sum(m) AS x FROM t",
@@ -150,6 +164,9 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     report = verified(sql, requires)
     assert report.verdict is not sv.Verdict.UNPROVED
     route = routes.choose(report, engine)
+    if stop[0] == POSITION and engine != "duckdb":
+        assert route.refused
+        return
     if stop[1] == "power":  # Spark's route refuses it
         assert [i.kind for i in report.assumed] == [INFINITE]
         assert route_line(*stop) not in route.kept_checks
@@ -167,6 +184,9 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     if stop[1] == "quantile_cont":
         # No test holds 10^14 rows.
         monkeypatch.setattr(importlib.import_module("sverify_duckdb.dialect"), "QUANTILE_ROWS", 2)
+    if stop[0] == POSITION:
+        # Nor a list that long.
+        monkeypatch.setattr(importlib.import_module("sverify_duckdb.dialect"), "POSITIONS", 2)
     con = sv.connect("duckdb")
     con.put("t", table(data))
     with pytest.raises(Exception) as raised:
@@ -235,6 +255,29 @@ def test_a_decimal_average_stops_past_126_bits_on_polars(digits):
     with pytest.raises(Exception, match="the average is at most") as raised:
         run(last + 1, "polars")
     assert type(raised.value).__name__ == "WideProduct"
+
+
+@pytest.mark.parametrize(
+    ("sql", "requires"),
+    [
+        ("SELECT list_position(l, 3) AS x FROM t", ["len(l) < 100"]),
+        ("SELECT list_position([1, 2, 3], 3) AS x FROM t", []),
+        ("SELECT CASE WHEN len(l) < 100 THEN list_position(l, 3) END AS x FROM t", []),
+        # The shorter list bounds the position of the first difference.
+        ("SELECT l < k AS x FROM t", ["len(k) < 100"]),
+        ("SELECT d < e AS x FROM t", []),
+        ("SELECT list_contains(l, 3) AS x FROM t", []),
+    ],
+    ids=["length", "literal", "case", "one short list", "numbers", "contains"],
+)
+def test_a_position_that_fits_is_not_listed(sql, requires):
+    assert listed(sql, requires) == ()
+
+
+@pytest.mark.parametrize("fn", ["greatest", "least"])
+def test_the_greater_of_two_lists_lists_their_order(fn):
+    line = route_line(POSITION, "list order")
+    assert listed(f"SELECT {fn}(l, k) AS x FROM t", []) == (line,)
 
 
 @pytest.mark.parametrize("engine", ENGINES)

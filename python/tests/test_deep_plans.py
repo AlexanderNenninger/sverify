@@ -143,3 +143,14 @@ def test_a_union_of_a_thousand_inputs_runs(engine):
     out = report.run(connect(), engine)
     assert out.num_rows == 2000
     assert sorted(set(out.column("k").to_pylist())) == list(range(1000))
+
+
+def test_an_expression_above_twenty_left_joins_is_checked():
+    """The loose form of a left join holds its left side once (`Rel.loose`). Held twice,
+    the checker's time tripled with every join: 70 s at 14 of them (#6378)."""
+    n = 20
+    tables = {"t": {"id": "int64", "v": "int64"}}
+    tables |= {f"r{i}": {"id": "int64", "x": "int64"} for i in range(n)}
+    joins = " ".join(f"LEFT JOIN r{i} ON t.id = r{i}.id" for i in range(n))
+    report = sv.verify(f"SELECT t.id, t.v + r0.x AS s FROM t {joins}", tables=tables)
+    assert [i.kind for i in report.issues] == ["overflow"]
