@@ -2143,19 +2143,30 @@ class Translator:
     def equi_key(
         self, j: dict, ex: Exprs, dtypes: list[DType], n: int
     ) -> tuple[pl.Expr, pl.Expr] | None:
-        """`left col = right col` (either way round) of one type, as join keys."""
+        """`left = right` (either way round) of one type, as join keys: columns, or
+        expressions of them such as a list element (`l[0]`), each reading one side only.
+        An argument that may raise is no key: it is evaluated on every pair."""
         f = j.get("scalarFunction")
         if f is None or ex.function(f.get("functionReference")) != "equal":
             return None
         args = [a["value"] for a in f.get("arguments", [])]
-        if len(args) != 2 or not all(
-            "selection" in a and ex.is_column(a["selection"]) for a in args
-        ):
+        if len(args) != 2 or not all("selection" in a for a in args):
             return None
-        i, k = sorted(ex.field(a["selection"]) for a in args)
-        if not (i < n <= k) or dtypes[i] != dtypes[k]:
+        vals = [ex(a) for a in args]
+        if any(v.issues for v in vals) or vals[0].dtype != vals[1].dtype:
             return None
-        return ordered(pl.col(col(i)), dtypes[i]), ordered(pl.col(col(k)), dtypes[k])
+        sides = []
+        for v in vals:
+            cols = v.expr.meta.root_names()
+            if not cols or not (
+                all(int(c[1:]) < n for c in cols) or all(int(c[1:]) >= n for c in cols)
+            ):
+                return None
+            sides.append(int(cols[0][1:]) >= n)
+        if sides[0] == sides[1]:
+            return None
+        l, r = (vals[0], vals[1]) if not sides[0] else (vals[1], vals[0])
+        return ordered(l.expr, l.dtype), ordered(r.expr, r.dtype)
 
     def fetch(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
