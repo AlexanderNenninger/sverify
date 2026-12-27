@@ -483,6 +483,9 @@ class Node:
 
         Threads may refresh nodes at the same time. Refreshes that share a node, or a
         source that keeps its last read (`sverify.io.Source`), wait for each other.
+        A source's own function may call `refresh()` too, but gets a
+        `ConcurrentWriteError` while another thread refreshes one of the same nodes or
+        sources: refresh the inner node before or after the outer one.
 
         Args:
             engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
@@ -2519,6 +2522,7 @@ class Group:
                 lambda: self._refresh_on(
                     order, engine, audit, route, reproducible, unverified, lineage
                 ),
+                _inside_another,
             )
 
     def _refresh_on(
@@ -2557,7 +2561,7 @@ class Group:
             except ConcurrentWriteError as e:
                 # Another job committed after this one had read the sink: read the
                 # sink and then the sources again, once (ruling 567).
-                if e._another_plan:
+                if e._final:
                     raise
                 _log.info("%s; trying once more", e)
                 first, done = done, []
@@ -2743,6 +2747,19 @@ def _recomputed(view: IncrementalView) -> str | None:
     if not view.recomputed:
         return None
     return view.cause
+
+
+def _inside_another() -> Exception:
+    """Why a refresh inside another one doesn't wait for another thread (ruling 624)."""
+    from sverify.io._common import ConcurrentWriteError
+
+    e = ConcurrentWriteError(
+        "refresh() was called inside another refresh, for a node or a source that "
+        "another thread is refreshing. Waiting for it here could last forever. "
+        "Refresh the inner node before or after the outer one"
+    )
+    e._final = True  # or the outer refresh runs the source's function again
+    return e
 
 
 def _own_sources(order: Sequence[Node]) -> list[Any]:

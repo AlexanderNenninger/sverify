@@ -77,14 +77,14 @@ if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_forked)
 
 
-def alone[R](over: Sequence[object], fn: Callable[[], R]) -> R:
+def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], Exception]) -> R:
     """`fn()`, once no other thread is in a turn over any object of `over`.
 
     A turn takes all its objects at once, or none and waits, so threads can't wait for
     each other in a circle. A turn inside another turn of its thread shares that one's
-    objects. It can't wait for further ones, as the outer turn holds some meanwhile, so it
-    raises where another thread has one. The locks are taken and freed in C: an interrupt
-    leaves none behind (#6184)."""
+    objects. It can't wait for further ones, as the outer turn holds some meanwhile, so
+    where another thread has one it raises `refusal()`, and `fn` doesn't run.
+    The locks are taken and freed in C: an interrupt leaves none behind (#6184)."""
     outer: tuple[threading.Lock, ...] = getattr(_MINE, "turns", ())
     turn = threading.Lock()
     with turn:
@@ -96,11 +96,7 @@ def alone[R](over: Sequence[object], fn: Callable[[], R]) -> R:
                     _TURNS.update(dict.fromkeys(free, turn))
                     break
             if outer:
-                raise RuntimeError(
-                    "refresh() was called inside another refresh, for a node or a source that "
-                    "another thread is refreshing. Waiting for it here could last forever. "
-                    "Refresh the inner node before or after the outer one"
-                )
+                raise refusal()
             with other:
                 pass
         try:

@@ -563,7 +563,7 @@ class Sink:
             "deploy. Nothing was written after that. If this job runs the newer plan, call "
             "refresh() again"
         )
-        stop._another_plan = True
+        stop._final = True
         return stop
 
     # -- the quarantine table (#184) ------------------------------------------
