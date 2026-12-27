@@ -121,12 +121,8 @@ class Entry:
     version: int
     at: datetime
     let_go: int = 0
-    """Of the copies, those that no rule sets aside any more (`LET_GO`)."""
-
-
-LET_GO = "; passes now, and leaves this table once the node has it"
-"""What the quarantine table adds to the reason of a copy that is let go: the table is
-written before the sink, and a job may stop between the two."""
+    """Of the copies, those that no rule sets aside any more. The quarantine table keeps
+    them, without a condition, until the sink is written: a job may stop between the two."""
 
 
 def _key(row: Mapping[str, Any]) -> str:
@@ -829,13 +825,13 @@ def decode_row(text: str) -> dict[str, Any]:
 
 def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
     """The quarantine table's rows for the rows set aside of each source: the copies
-    of a row that are let go are a row of their own."""
+    of a row that are let go are a row of their own, which breaks no condition."""
     rows = [
         {
             "source": src,
             "row": encode_row(e.row),
             "copies": copies,
-            "conditions": e.conditions,
+            "conditions": conditions,
             "reason": reason,
             "source_version": e.version,
             "quarantined_at": e.at,
@@ -843,7 +839,10 @@ def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
         }
         for src, q in sorted(held.items())
         for e in q.entries.values()
-        for copies, reason in ((e.copies - e.let_go, e.reason), (e.let_go, e.reason + LET_GO))
+        for copies, conditions, reason in (
+            (e.copies - e.let_go, e.conditions, e.reason),
+            (e.let_go, [], "passes now, and leaves this table once the node has it"),
+        )
         if copies
     ]
     return pa.Table.from_pylist(rows, schema=TABLE_SCHEMA)

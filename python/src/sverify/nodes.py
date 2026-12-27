@@ -2764,14 +2764,15 @@ def _seed(
             pipe.ahead[src] = now = state
         # A job that stopped may have counted further than this one.
         version = min(r["source_version"], state, now)
-        k, reason = _quarantine._key(row), r["reason"].removesuffix(_quarantine.LET_GO)
-        let_go = r["copies"] if reason != r["reason"] else 0
-        if (e := q.entries.get(k)) is not None:  # some copies of it are let go
-            e.copies, e.let_go = e.copies + r["copies"], e.let_go + let_go
-            continue
-        q.entries[k] = _quarantine.Entry(
-            row, r["copies"], r["conditions"], reason, version, r["quarantined_at"], let_go
+        e = _quarantine.Entry(
+            row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
+        e.let_go = 0 if e.conditions else e.copies
+        k = _quarantine._key(row)
+        if (other := q.entries.get(k)) is not None:  # some of its copies are let go
+            why = e if e.conditions else other
+            e = replace(why, copies=e.copies + other.copies, let_go=e.let_go + other.let_go)
+        q.entries[k] = e
     return read
 
 
