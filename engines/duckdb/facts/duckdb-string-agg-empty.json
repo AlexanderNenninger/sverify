@@ -1,0 +1,54 @@
+{
+  "id": "duckdb-string-agg-empty",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`string_agg` of no values is NULL: over no rows, and over only NULLs",
+  "verdict": "No non-NULL value (no rows, only NULLs, a window of NULLs): NULL, not an empty string",
+  "area": "aggregates",
+  "constructs": [
+    "string_agg"
+  ],
+  "description": [
+    "`string_agg(s, sep)` skips NULLs and gives NULL where no value is left: ungrouped over no rows, ungrouped over only NULLs, a group of only NULLs (a group of no rows doesn't exist), with `ORDER BY` in the aggregate, and over a window. One empty string gives the empty string (duckdb-list-functions-nulls has the NULL-skipping)."
+  ],
+  "reference": "The reference's `string_agg` of no values is NULL, as the other aggregates of no values are (`empty_group_aggregates`); no option states it for `agg.seq` yet (ruling 626, #6273).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-27",
+      "method": "probe",
+      "checked_by": "#6273 / ruling 626 session (homelab, DuckDB 2.0.1)",
+      "evidence": [
+        {
+          "sql": "SELECT string_agg(s, ',') FROM (VALUES ('a')) t(s) WHERE false",
+          "observed": "[(None,)]"
+        },
+        {
+          "sql": "SELECT string_agg(s, ',') FROM (VALUES (CAST(NULL AS VARCHAR)), (NULL)) t(s)",
+          "observed": "[(None,)]"
+        },
+        {
+          "sql": "SELECT k, string_agg(s, ',') FROM (VALUES (1, CAST(NULL AS VARCHAR)), (1, NULL), (2, 'a'), (2, NULL)) t(k, s) GROUP BY k ORDER BY k",
+          "observed": "[(1, None), (2, 'a')]"
+        },
+        {
+          "sql": "SELECT k, string_agg(s, ',') FROM (VALUES (1, 'a')) t(k, s) WHERE false GROUP BY k",
+          "observed": "[]"
+        },
+        {
+          "sql": "SELECT string_agg(s, ',') FROM (VALUES ('')) t(s)",
+          "observed": "[('',)]"
+        },
+        {
+          "sql": "SELECT string_agg(s, ',' ORDER BY s) FROM (VALUES ('a')) t(s) WHERE false",
+          "observed": "[(None,)]"
+        },
+        {
+          "sql": "SELECT string_agg(s, ',') OVER () FROM (VALUES (CAST(NULL AS VARCHAR))) t(s)",
+          "observed": "[(None,)]"
+        }
+      ]
+    }
+  ]
+}

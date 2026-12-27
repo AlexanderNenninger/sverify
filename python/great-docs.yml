@@ -250,6 +250,7 @@ reference:
       - engines.plan.engine_plan
       - engines.plan.function_names
       - engines.plan.objects
+      - engines.plan.settings_of
       - engines.plan.quantile_fraction
       - engines.plan.sum_digits
       - engines.plan.avg_digits

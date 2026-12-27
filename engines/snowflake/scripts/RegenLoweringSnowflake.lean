@@ -26,8 +26,9 @@ generate_lowering snowflakeOn : Profile.snowflake
   -- `Profile.snowflake` keeps as the reference's where they are not reached
   -- (ruling 290 P2) are excluded too, so they get no native entry: `refusing`
   -- alone applies only after the native search.
-  -- The functions the Snowflake writer never writes are excluded and refused too
-  -- (#4932): an entry for them would prove a translation that never runs.
+  -- The functions the Snowflake writer never writes, or writes with SQL of its own, are
+  -- excluded and refused too (#4932, `Lowering.snowflakeRefusals`): an entry for them would
+  -- prove a translation that never runs.
   excluding [BinFn.splitFirst, BinFn.fmod, BinFn.bit, UnFn.ftoi, UnFn.ftoiOrNull, UnFn.ftod,
     BinFn.idiv, BinFn.ipow,
     UnFn.fmath, BinFn.flogb, UnFn.froundEven, UnFn.fit, UnFn.atUtc, UnFn.dateTime, UnFn.epochUs,

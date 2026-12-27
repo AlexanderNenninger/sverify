@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator
-from dataclasses import replace
 
 import pyarrow as pa
 import pytest
@@ -211,12 +210,9 @@ def test_polars_streaming_variables_are_not_refused(con, monkeypatch) -> None:
     assert report.routes["polars"].taken == "translated"
 
 
-def test_a_setting_nothing_relies_on_warns(monkeypatch) -> None:
+def test_a_setting_nothing_relies_on_warns(state_engine) -> None:
     extra = _engine_settings.Setting("threads", (4,), "warn", affects="nothing sverify relies on")
-    ours = _plugins.plugins()["duckdb"]
-    assert ours.profile is not None
-    duckdb = replace(ours, profile=replace(ours.profile, settings=(extra,)))
-    monkeypatch.setattr(_plugins, "find", lambda e: duckdb if e == "duckdb" else None)
+    state_engine("duckdb", settings=(extra,))
     with pytest.warns(EngineSettingsWarning, match="threads is 8"):
         assert routes.check_settings("duckdb", {"threads": 8})
     assert routes.check_settings("duckdb", {"threads": 4}) == []
@@ -297,7 +293,7 @@ def test_every_setting_is_named_by_its_engines_evidence() -> None:
             for d in ("facts", "replay")
             for p in sorted(folder.glob(f"{d}/*.json"))
         )
-        for s in plugin.profile.settings:
+        for s in _engine_settings.settings_of(engine):
             assert re.search(rf"(?<![\w.]){re.escape(s.name)}(?![\w.])", evidence), (
                 f"no fact or replay ledger of {engine} names {s.name}"
             )
