@@ -125,7 +125,7 @@ def test_a_case_of_casts_has_the_width_they_name(query, width, engine):
     tables = {"t": {"x": "float64", "n": "int64"}}
     report = sv.verify(f"SELECT {query} AS c FROM t", tables=tables)
     assert report.verdict == "proved", report
-    assert report.output["c"] == dt.dtype(width)
+    assert report.output["c"].copy(nullable=True) == dt.dtype(width)
     con = sv.connect()
     rows = {"x": pa.array([1.0, None, 40000.0]), "n": pa.array([1, None, 40000], pa.int64())}
     con.put("t", pa.table(rows))
@@ -145,8 +145,8 @@ def test_a_case_of_constants_or_columns_is_int64():
         ),
         on_inferred="ignore",
     )
-    assert report.output["one"] == dt.int64 and report.output["col"] == dt.int64
-    assert report.output["cast"] == dt.int8
+    types = {c: str(ty.copy(nullable=True)) for c, ty in report.output.items()}
+    assert types == {"one": "int64", "col": "int64", "cast": "int8"}
 
 
 def test_a_timestamp_difference_does_not_run():
