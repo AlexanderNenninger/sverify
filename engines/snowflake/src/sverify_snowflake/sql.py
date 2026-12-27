@@ -947,7 +947,7 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     if target.is_type("timestamp", "timestampntz"):
         wanted = int(target.expressions[0].name) if target.expressions else 9
         if a.type.is_null():
-            return lf.to(a, dt.Timestamp(scale=wanted, nullable=True), written=True)
+            return lf.to(a, dt.dtype(f"timestamp({wanted})"), written=True)
         if a.type.is_date():
             return lf.to(a, dt.Timestamp(scale=6, nullable=True), written=True)
         had = a.type.scale if a.type.is_timestamp() and a.type.scale is not None else 9
