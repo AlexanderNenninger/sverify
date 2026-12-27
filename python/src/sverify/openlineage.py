@@ -767,7 +767,8 @@ class Upstream:
         namespace's scheme (`bigquery`, `snowflake://…`, `postgres://…`), has
         its type names read as the warehouse's Ibis backend reads them, so
         BigQuery's `INTEGER` is int64 (#3127); any other dataset's are read as
-        Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`."""
+        Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`, and
+        so is a Snowflake `NUMBER` without its precision and scale."""
         import ibis
 
         scheme = self.namespace.partition("://")[0].lower()
@@ -914,11 +915,19 @@ def _ibis_type(t: Any, mapper: str | None = None) -> Any:
     return _warehouse_type(t.strip(), mapper) if mapper else _parse_type(t.strip())
 
 
+#: A number without its precision and scale: `NUMBER`, as dbt's catalog lists a Snowflake
+#: column of any scale, or `FIXED`, Snowflake's word for one in a result's metadata.
+#: SQLGlot and Ibis read them as a cast does, with scale 0 (#3262).
+_BARE_NUMBER = re.compile(r"(?:NUMBER|DECIMAL|NUMERIC|DEC|FIXED)(?:\s*\(\s*\))?", re.IGNORECASE)
+
+
 @functools.lru_cache(maxsize=1024)
 def _warehouse_type(t: str, mapper: str) -> Any:
     import ibis.backends.sql.datatypes as types
     import ibis.expr.datatypes as dt
 
+    if mapper == "SnowflakeType" and _BARE_NUMBER.fullmatch(t):
+        return dt.unknown
     try:
         got = plain(declared_types(getattr(types, mapper)).from_string(t))
     except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
@@ -1003,13 +1012,6 @@ def _scalar(t: str) -> Any:
         return dt.unknown
 
 
-#: The dialects a front-end reads whose queries sverify doesn't read from events yet, with
-#: their issue. A facet may name a Snowflake column's type without its precision and scale
-#: (`NUMBER`), which `Upstream.schema` reads as 38 digits and no scale: a wrong type for the
-#: query's table.
-_NOT_YET = {"snowflake": 3262}
-
-
 @dataclass(frozen=True)
 class Query:
     """A SQL query a job ran, with the datasets it read (`Events.queries`).
@@ -1047,10 +1049,9 @@ class Query:
         the dialect has no such name.
 
         Raises:
-            UnsupportedError: No installed package lifts the query's dialect,
-                or not from events yet (`_NOT_YET`; the message names it and
-                the dialects that are lifted), the events
-                name no dialect, an input has no `schema` facet, or two inputs
+            UnsupportedError: No installed package lifts the query's dialect
+                (the message names it and the dialects that are lifted), the
+                events name no dialect, an input has no `schema` facet, or two inputs
                 have one name in two namespaces.
         """
         from sverify._plugins import _dialect_tables, sql_front_ends
@@ -1067,13 +1068,9 @@ class Query:
                     "through a view of another name (`CREATE VIEW`) in the query's warehouse",
                     construct="datasets of one name",
                 )
-        known = sorted(sql_front_ends().keys() - _NOT_YET.keys())
+        known = sorted(sql_front_ends())
         if self.dialect not in known:
             shown = "names no dialect" if self.dialect is None else f"is {self.dialect!r} SQL"
-            if self.dialect in _NOT_YET:
-                shown += (
-                    f", which sverify does not read from events yet (#{_NOT_YET[self.dialect]})"
-                )
             raise UnsupportedError(
                 f"{self.job}'s query {shown}; sverify lifts {', '.join(map(repr, known))}",
                 construct=f"dialect {self.dialect}",
