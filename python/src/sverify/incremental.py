@@ -229,6 +229,9 @@ def _rows(fetch: Callable[..., pa.Table], *args: Any) -> pa.Table | None:
         return None
 
 
+_UNCHECKABLE = "which can't be checked against rows that the source no longer returns"
+
+
 def _on_state(c: Condition) -> bool:
     """Stored rows can break `c` together with a batch's (`TableCondition._on_state`)."""
     return isinstance(c, TableCondition) and c._on_state
@@ -2110,9 +2113,11 @@ class IncrementalView:
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
         self.resting: list[Condition] = []
-        """The proved postconditions that rest on a key which the stored rows don't
-        have (`Pipeline.unanswered`): each batch checks them, as `checked` ones. The
+        """The postconditions whose proof needs a precondition that the stored rows
+        may break (`_resting`): each batch checks them, as `checked` ones. The
         rows stored before aren't searched (ruling 627, amendment A)."""
+        self._rests_on = ""
+        """The preconditions that the proofs of `resting` need, for a message."""
         self.postconditions: list[Discharged] = []
         """How `checked` was established on the first state."""
         self._prov = prov = contract.provenance if contract else None
@@ -2287,8 +2292,8 @@ class IncrementalView:
         # postconditions, or none (#3688).
         self.postconditions = self._check(self.table, self.checked, "row(s)")
         if resume is not None and reason is None:
+            self.resting = self._resting(resume)
             self._check_resumed(resume)
-            self.resting = self._resting_on_keys()
             self.checked = [*self.checked, *self.resting]
         if contract is not None:
             register_view(self.table, contract)
@@ -2727,11 +2732,13 @@ class IncrementalView:
         contract retired, which no precondition of this one bounds, so a new
         guarantee is proved of the live source only. A row that breaks one
         refuses the resume; nothing is written. A guarantee the record
-        carries runs no check."""
+        carries runs no check. It carries none about the table as a whole but a
+        key, so another one that is in `resting` is checked (ruling 628)."""
         if stored.contract is None:
             return
         schema = self.table.schema()
-        for c in stored.contract._unrecorded(self.guarantees, self.not_null, schema):
+        whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
+        for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
             if not violations(self.table, c, self.check_engine or self.pipeline.engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
@@ -2739,20 +2746,32 @@ class IncrementalView:
             raise ResumeRefused(
                 f"{self.name}'s stored rows at {stored.location} break {label(c)}{row}, "
                 "which their record doesn't carry: the contract changed over rows it "
-                "doesn't bound, such as final buckets retired earlier. Keep the "
+                "doesn't bound, such as final buckets retired earlier or rows that a "
+                "source no longer returns. Keep the "
                 "guarantee out of `ensures`, or write the node to a new sink; nothing "
                 "was written"
             )
 
-    def _resting_on_keys(self) -> list[Condition]:
-        silent = self.pipeline.unanswered
-        kept = {
-            t: [c for c in cs if not (isinstance(c, Unique) and label(c) in silent.get(t, ()))]
-            for t, cs in self.requires.items()
-        }
-        return _retention.unproved_from(
+    def _resting(self, stored: Stored) -> list[Condition]:
+        """The guarantees that aren't proved of the stored rows and a batch's together
+        (`_retention.hypotheses`), of a view that resumed from `stored`: its sources
+        may have forgotten rows (`Pipeline.unanswered`), or its sink keeps final
+        buckets that a source expired (#4596). `resumed` says which and why."""
+        past = stored.retention
+        final = past is not None and past["expired"] != 0 and self.retention is None
+        kept = _retention.hypotheses(self.requires, None if final else self.pipeline.unanswered)
+        fell = _retention.unproved_from(
             self.query, self.requires, kept, self.guarantees, self.semantics
         )
+        if fell:
+            held = {id(c) for cs in kept.values() for c in cs}
+            dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
+            self._rests_on = "; ".join(f"{label(c)} on {t}" for t, c in dropped)
+            self.resumed = (
+                f"{self.resumed}; {', '.join(map(label, fell))}: checked on the rows each batch "
+                f"changes. It was proved from {self._rests_on}, {_UNCHECKABLE}"
+            )
+        return fell
 
     def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:
         """Whether `state` differs from the view's recomputation on `new_tables`,
@@ -3183,11 +3202,7 @@ class IncrementalView:
             return ""
         rows = violating_rows(table, c, limit=1)
         row = f", such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
-        keys = "; ".join(f"{k} on {t}" for t, ks in self.pipeline.unanswered.items() for k in ks)
-        return (
-            f"{row}. It was proved from {keys}, which can't be checked against rows that the "
-            "source no longer returns"
-        )
+        return f"{row}. It was proved from {self._rests_on}, {_UNCHECKABLE}"
 
     def _check_change(self, delta: pa.Table, new: pa.Table | Native | None) -> list[Discharged]:
         """Check `checked` on a batch: row conditions on the rows `delta`
@@ -4740,7 +4755,9 @@ class Pipeline:
         """By source and label of a required key, the keys of stored rows that a
         source which forgets rows no longer returns (`_claim_keys`)."""
         self.unanswered: dict[str, set[str]] = {}
-        """By source, the labels of its keys that the stored rows don't have."""
+        """By source which forgets rows, the labels of the preconditions about it as a
+        whole that aren't checked against the stored rows: a row cap, and a key
+        that they don't have (`_claim_keys`)."""
 
     @_on_own_store
     def source(self, name: str, source: VersionedSource, *, version: int | None = None) -> ir.Table:
@@ -5091,9 +5108,13 @@ class Pipeline:
         where its source forgot them and the view passes the key on (ruling 627):
         from here on, a new row with such a key breaks the condition."""
         for t in [t for t in view.requires if t in self.sources and forgets(self.sources[t])]:
+            wide = {label(c) for c in self.requires.get(t, []) if _retention.whole(c)}
+            keyed = self._rules(t)[1]
+            if capped := wide - {label(c) for c in keyed}:
+                self.unanswered.setdefault(t, set()).update(capped)
             known: dict[str, pa.Table] = {}
             schema = _as_arrow(self.con.get(t)).schema
-            for c in self._rules(t)[1]:
+            for c in keyed:
                 cols = carried(query, view.plan, t, c.cols) if isinstance(query, ir.Table) else None
                 if cols is None:
                     self.unanswered.setdefault(t, set()).add(label(c))

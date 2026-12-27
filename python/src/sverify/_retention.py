@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -555,6 +555,30 @@ def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
     return isinstance(plan(query, late, under_0_11=True), Retention)
 
 
+def whole(c: Condition) -> bool:
+    """Whether `c` is about a source as a whole: a key or a row cap, not each row."""
+    return isinstance(c, TableCondition) and not isinstance(c, ArrivesWithin)
+
+
+def hypotheses(
+    requires: Mapping[str, Sequence[Condition]],
+    unseen: Mapping[str, Collection[str]] | None = None,
+) -> dict[str, list[Condition]]:
+    """The part of `requires` that a guarantee about all the rows of a sink may rest
+    on, where the sink keeps rows that a source no longer returns (ruling 628): not a
+    precondition about the source as a whole, which holds of the rows it was checked
+    on. `unseen` has, by source, the labels of those whose check doesn't see the
+    stored rows; without it, none of them does."""
+    return {
+        t: [
+            c
+            for c in cs
+            if not whole(c) or (unseen is not None and label(c) not in unseen.get(t, ()))
+        ]
+        for t, cs in requires.items()
+    }
+
+
 def history_unproved(
     query: ir.Table,
     requires: Mapping[str, Sequence[Condition]],
@@ -576,11 +600,8 @@ def history_unproved(
     each row only that its column is not NULL. The second proof runs only
     where both kinds of condition are there."""
     wide = [g for g in guarantees if isinstance(g, TableCondition)]
-    kept = {
-        t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
-        for t, cs in requires.items()
-    }
-    return next(iter(unproved_from(query, requires, kept, wide, semantics)), None)
+    fell = unproved_from(query, requires, hypotheses(requires), wide, semantics)
+    return next(iter(fell), None)
 
 
 def unproved_from(

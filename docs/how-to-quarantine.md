@@ -88,7 +88,9 @@ bucket](#final-time-buckets):
   ([tie order](portable-semantics.md#tie-order-and-determinism)).
 - `max_rows`, `arrives_within` and the other conditions on a table as a whole
   have no rule for which rows break them. A batch that breaks one holds the
-  node, as `"hold"` does, and the report says why.
+  node, as `"hold"` does, and the report says why. After a restart, they are
+  checked on the rows that the source still returns
+  ([purged sources](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
 
 Every precondition holds on the rows kept, so the node's contract holds on
 what it reads. A Lean theorem proves this for the rule, on the snapshot with
