@@ -5003,15 +5003,17 @@ class Pipeline:
         if (beyond := self.beyond.get(t)) is None:
             return
         seed, waiting = self.seed[t], self.waiting.get(t, ())
+        if t not in self.ahead:
+            seed = seed.settled()  # the sink has the others
         repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
-                q.entries[k] = e
+                q.entries[k] = replace(e, let_go=0)
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
     def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:

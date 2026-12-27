@@ -2719,8 +2719,9 @@ def _write_quarantine(
     before, at = stage.aside or (None, None)
     if held == stage.aside_held and (at == record or not stage.pipe.quarantined):
         return  # the second: emptied, and nothing sets rows aside
-    rows, stage.aside_held = _quarantine.table_rows(name, held), dict(held)
+    rows = _quarantine.table_rows(name, held)
     if before is not None and at == record and _quarantine.same_rows(before, rows):
+        stage.aside_held = dict(held)
         return
     if (why := _not_ours(node, target)) is not None:
         raise ValueError(
@@ -2730,7 +2731,7 @@ def _write_quarantine(
             "rows in memory, or move that table away"
         )
     target._write_quarantine(rows, record)
-    stage.aside = rows, record
+    stage.aside, stage.aside_held = (rows, record), dict(held)
 
 
 def _not_ours(node: Node, target: Sink) -> str | None:
@@ -2763,9 +2764,15 @@ def _seed(
             pipe.ahead[src] = now = state
         # A job that stopped may have counted further than this one.
         version = min(r["source_version"], state, now)
-        q.entries[_quarantine._key(row)] = _quarantine.Entry(
+        e = _quarantine.Entry(
             row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
+        e.let_go = 0 if e.conditions else e.copies
+        k = _quarantine._key(row)
+        if (other := q.entries.get(k)) is not None:  # some of its copies are let go
+            why = e if e.conditions else other
+            e = replace(why, copies=e.copies + other.copies, let_go=e.let_go + other.let_go)
+        q.entries[k] = e
     return read
 
 
