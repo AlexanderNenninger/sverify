@@ -52,9 +52,14 @@ engine's exact lowering, exact route and branch, and `exact_lowering` names Duck
 division that a cast widens is written with its dividend cast to 64 bits (#5552, ruling 543).
 24: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). 25: the lowering
-table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 28: an engine
-states how close its `exp` is (`elemUlps`), and one without a profile has no bound (#6327). -/
-def protocol : Nat := 28
+table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26:
+`assumed_moved` also lists a `SUM` whose operand a rounded value moves (#5615, ruling 521 AB).
+27: `meaning`'s `without_assumed`, a condition or key that holds whatever the assumed issues do
+(#6353, ruling 631). 28: the plan written for Polars holds a decimal `AVG` as
+`sverify_decimal_avg`, whose row of the lowering table is `written`, and `unchecked_on` lists a
+decimal product past 126 bits (#5482). 29: an engine states how close its `exp` is (`elemUlps`),
+and one without a profile has no bound (#6327). -/
+def protocol : Nat := 29
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -437,20 +442,23 @@ def writeSortsMode (plan : Plan) : IO UInt32 :=
 
 /-- `--write-engine`: the plan an engine runs, for a plan in the written form
 (`Parse.parsePlan`), in a request
-`{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
+`{"engine": E, "plan": P}`: `P` as the kind that `E` selects rewrites it
+(`ExactKind.rewrite`), with the aggregate shims of `E`'s table
 written (`Rel.aggShims`, `Rel.AllowedI.aggShims`) and every sort key's NULL
-placement stated (`Rel.writeSorts`). An engine whose table opens none of
-`aggShimOptions` gets `--write-sorts`'s plan. `sverify.engine.engine_plan`
-asks it for a plan that reads an aggregate on an engine's runner. -/
-def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
+placement stated (`Rel.writeSorts`). `ExactKind.written` says that nothing is left to rewrite. An
+engine that selects none and whose table opens none of `aggShimOptions` gets `--write-sorts`'s plan.
+`sverify.engine.engine_plan` asks it for a plan that reads an aggregate on an engine's runner. -/
+def writeEngine (es : List (EngineProfile × Option ExactKind)) (input : String) : IO UInt32 := do
   match (do
       let j ← Lean.Json.parse input
       let name ← j.getObjValAs? String "engine"
-      let some e := engineNamed? es name | throw s!"no engine {name}"
+      let some e := es.find? (·.1.name == name) | throw s!"no engine {name}"
       let plan ← parsePlan (← j.getObjVal? "plan").compress (written := true)
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
+  | .ok (plan, e, kind) =>
+    let root := (kind.map (·.rewrite plan.root)).getD plan.root
+    printWritten plan (root.enginePlan e.table plan.catalog)
 
 /-- The options at which `u` may order the values of a sort key of `p`, or two lists it compares,
 otherwise than the reference (`Epsilon.kindReads`). The core has one order under every table, so no
@@ -560,15 +568,24 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && orders.isEmpty &&
+  let resets (basis : String → String → Option String) : Bool := orders.isEmpty &&
     !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
+  let reset := !ok && resets basis
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
   -- that reach it.
   let taints := X.map fun o => (o, T.taint (.ofReset u [o]) R.cat)
   let taintedBy (cols : List Nat) : List String :=
     (taints.filter fun (_, t) => !t.cleanFor cols).map (·.1)
+  -- Ruling 631, amendment D: does a condition hold without the assumed absorber, so whatever the
+  -- assumed issues do (`contract_sound_profile`, `keys_sound_profile` and their `_reset`
+  -- variants, none of which has `AssumedHold`)? The table must say what the engine's own SQL
+  -- gives at such an issue. It does for a double (`float_overflow`), and not for a `SUM` past
+  -- its type (`overflow`), where DuckDB gives a wider integer: a report that lists one
+  -- vouches for no condition.
+  let own0 := orders.isEmpty && !ref.issues.any (·.1 == .sumWraps)
+  let reset0 := own0 && !ok0 && resets (a.readBasis u)
   let n := T.arity R.cat
   let postCols := R.posts.flatMap fun q => q.mapping.map fun j => (postExpr n q.exprs j).cols
   let mark (k : String) (closed : Bool) (cols : Nat → Json → List Nat) : Json :=
@@ -580,12 +597,15 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
         -- `allowed` is `proved` (`check_proved_allowed`), under the profile too.
         let v := toJson (proved && (ok || here))
         let x := (x.setObjVal! "proved" v).setObjVal! "allowed" v
+        let x := x.setObjVal! "without_assumed" (toJson
+          (proved && own0 && (ok0 || (reset0 && taint.cleanFor c))))
         if proved && !ok && !here && reset then x.setObjVal! "tainted_by" (toJson (taintedBy c))
         else x)
     | .error _ => Json.arr #[]
   -- Postconditions: `contract_sound_profile`; keys: `keys_sound_profile`, which needs
   -- every allowed result to be one of an order (`Rel.closedB`). With the assumed
-  -- absorber, their siblings, on data that passes the assumed checks.
+  -- absorber, their siblings, on data that passes the assumed checks, which `without_assumed`
+  -- tells apart.
   return Json.mkObj [("profile", toJson name), ("ok", toJson ok),
     ("with_checks", toJson (ok && !ok0)),
     ("ensures", mark "ensures" true fun i _ => postCols.getD i []),
@@ -824,7 +844,11 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- The checks each engine may stop on at a limit of its own, judged beside the profiles it is
     -- judged with everywhere, and the marks of the two roots, as each engine that reads them keeps
     -- them (#5230, #6141).
-    let engines := claims.map fun (e, c) => (e, speaksFor own loadedRows (some e), c.marks.isSome)
+    let kinds := entries.map (fun e => (e.name, e.lowered.bind (·.decision.map (·.kind)))) ++
+      loaded.map fun e => (e.rows.name, e.kind)
+    let engines := claims.map fun (e, c) =>
+      (e, speaksFor own loadedRows (some e), c.marks.isSome, fun r =>
+        (kinds.lookup e).join.elim [] (·.stops R.cat K.cols K.facts (K.windows R.cat) r))
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
@@ -995,7 +1019,8 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     writeSortsMode (written := true),
   { flag := "--write-engine", group := .check, arg := "<request.json>",
     help := "the plan an engine runs: its aggregate shims written, its sorts stated",
-    run := writeEngine es },
+    run := writeEngine (entries.map (fun e => (e.rows, e.lowered.bind fun l => l.decision.map (·.kind))) ++
+      src.loaded.engines.map fun e => (e.rows, e.kind)) },
   planMode "--delta" .check "the plan an engine runs to maintain this one incrementally" delta,
   planMode "--reads" .check "per table, the columns the output needs (#1329), as JSON" reads,
   planMode "--asof-sites" .check "the as-of joins a writer writes natively (#3824), as JSON"
@@ -1036,7 +1061,7 @@ def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []
     if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
   let own := entries.foldl (fun j e => match e.lowered with
     | none => j
-    | some l => put j e.name (LoweringExport.tableJson l.lowering) (Family.json l.families l.mark)
+    | some l => put j e.name l.tableJson (Family.json l.families l.mark)
         l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
   loaded.foldl (fun j m => match m.lowering with
     | none => j

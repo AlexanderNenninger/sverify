@@ -38,7 +38,7 @@ The classic jaffle_shop stands in for its successor, [dbt-labs/jaffle-shop](http
 | Tests not checked | 1 | 5% |
 | Test queries skipped by `sverify_proved` | 5 of 20 | 25% |
 
-dbt ran the 20 tests in 1.45 s on DuckDB, and the 5 skipped ones took 0.29 s of it (20%). All of dbt's tests passed.
+dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skips them. They sit on `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
 A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB's seconds stand in for that cost.
 
@@ -106,7 +106,9 @@ dbt still runs these 18 tests, and all of them pass, so each assumption holds on
 | The project's own 20 tests, proved | 5 (25%) | 14 (70%) | 14 (70%) |
 | All declared tests, proved | 5 of 20 (25%) | 17 of 38 (45%) | 16 of 36 (44%) |
 | Test queries skipped | 5 of 20 | 17 of 38 | 16 of 36 |
-| Test time skipped on DuckDB | 0.29 of 1.45 s | 1.40 of 3.56 s | 0.96 of 2.33 s, with 16 proved |
+| Time of the proved tests on DuckDB | 0.29 of 1.45 s | 1.40 of 3.56 s | 0.96 of 2.33 s |
+
+Every proved test is skipped (measured on 2026-12-27). With the ranges, sverify proves that the sums stay finite. Without them, the 6 proved tests of `customers` and `orders` hold whatever the sums give, since none reads one.
 
 The 8 staging tests (`unique` and `not_null` on each key, `accepted_values` on `status` and `payment_method`) turn proved: each is a rename of the seed column that carries the same test. So does `orders.not_null(customer_id)`, through the test on `stg_orders`. The 13 tests on seeds are dbt's to run, and `sverify_proved` never skips them.
 
@@ -193,6 +195,20 @@ dbt 1.12.6 with dbt-duckdb ran each project on homelab (12 cores, 15 GB, shared 
 | mitodl | 879 | 279 | 5,055 | 107 | 778 | 64 | 4,106 | 351.4 | 360 |
 | calitp | 628 | 10 | 349 | 0 | 0 | 0 | 349 | 21.0 | 240 |
 | All nine | 2,449 | 557 | 6,384 | 185 | 965 | 141 | 5,093 | | |
+
+Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)), which takes 6 of the 177 (3%):
+
+| Project | Skipped in the run | Now run | Skipped now |
+|---|--:|--:|--:|
+| jaffle_shop | 5 | 0 | 5 |
+| hubspot | 47 | 3 | 44 |
+| stripe | 4 | 2 | 2 |
+| snowflake-demo | 7 | 0 | 7 |
+| cagov | 7 | 0 | 7 |
+| mitodl | 107 | 1 | 106 |
+| All | 177 | 6 | 171 |
+
+Every project ran on DuckDB. The counts of jaffle_shop, hubspot and cagov were measured again on 2026-12-27, and so were stripe's 2 tests that run. The others come from the assumptions this run's reports list. The 6 tests name no sum: they test keys and group columns, but their models sum integers or decimals, beside which every test still runs ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)). The table leaves out a later rule: a project with hooks skips no test ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
 
 None of the nine projects enforces a model contract, so the run checked no contract. Snowflake's demo declares its keys with `dbt_constraints` tests, which sverify-dbt counts as tests.
 

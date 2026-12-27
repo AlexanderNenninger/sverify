@@ -84,7 +84,7 @@ def polarsSettings : List EngineSetting := [
 def polarsFunctions : EngineFunctions :=
   { extra := ["array_agg", "string_agg", "first", "last", "arg_min", "arg_max", "list_prepend",
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
-      "sverify_pair", "regexp_extract", "regexp_replace"]
+      "sverify_pair", "sverify_decimal_avg", "regexp_extract", "regexp_replace"]
     window := ["variance", "std_dev", "string_agg"]
     guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
     refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \

@@ -651,7 +651,7 @@ def Lowering.polarsChoice : Lowering.polars.ExactChoice :=
 written: the decision of its kind. -/
 def Rel.ExactOnDiv (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (r : Rel) : Bool :=
-  Lowering.polarsChoice.kind.decide Lowering.polars cat A F T r
+  Lowering.polarsChoice.kind.decide Lowering.polars.view cat A F T r
 
 /-- **A verified plan runs on Polars, guards dropped** (ruling 277's first
 branch, 256 A). When `Rel.mayIssues` reports nothing but assumed issues
@@ -671,7 +671,7 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
     (hsmall : r.Small cat) (hs : r.looseSub = true)
     (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true)
     (hx : r.ExactOnB Lowering.polars = true ∨
-      r.ExactOnAB Lowering.polars Decimal128.productSafe cat A F T = true) :
+      r.ExactOnAB Lowering.polars.view Decimal128.productSafe cat A F T = true) :
     r'.eval cat Polars.impl = r.eval cat := by
   have h0 := Rel.not_raises_of_assumed hcat hA hF hT hwf hsmall hs hm
   refine Rel.polars_sound_or_raises hr fun h => h0 ?_

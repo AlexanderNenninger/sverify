@@ -216,17 +216,26 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
 #guard (builtinManifests noBuild).all (·.lowering.all (·.unexplained?.isNone))
 #guard (builtinManifests noBuild).all fun m =>
   match Manifest.read m.print.compress fun _ => [] with
-  | .ok _ => !m.lift.any (·.ownVerdict) && m.decisions.isEmpty
-  | .error e => if m.lift.any (·.ownVerdict) then e.startsWith "lift.ownVerdict: true"
-      else e.startsWith "lowering.decisions"
+  | .ok _ => !m.lift.any (·.ownVerdict)
+  | .error e => m.lift.any (·.ownVerdict) && e.startsWith "lift.ownVerdict: true"
 
--- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
--- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
+-- Another build's print of one of sverify's engines is that engine's. Another engine or another version
+-- with its contents is not, and gets no verdict of its own.
+#guard
+  let own := builtinManifests noBuild
+  own.all fun m => m.isOwn (fun _ => own) &&
+    { m with header := { m.header with toolchain := some "x", generated_proofs := true } }.isOwn (fun _ => own) &&
+    !{ m with header := { m.header with engine := "other" } }.isOwn (fun _ => own) &&
+    !{ m with header := { m.header with versions := ["0"] } }.isOwn (fun _ => own)
+
+-- Polars selects a kind of exactness decision, and an engine from outside may (ruling 585). A manifest that
+-- selects two kinds, one unknown, one whose needs its entries don't meet, or one whose functions the
+-- engine doesn't list is refused.
 #guard (builtinManifests noBuild).map (·.decisions) ==
   [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
 #guard
   let own := builtinManifests noBuild
-  let why (m : Manifest) (own : List Manifest) : String :=
+  let why (m : Manifest) : String :=
     match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
   let has (s part : String) : Bool := (s.splitOn part).length > 1
   own.all fun m => match m.decisions with
@@ -235,15 +244,11 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
         { m with lowering := m.lowering.map ({ · with decisions := ds }) }
       let exact : Manifest := { m with lowering := m.lowering.map fun l =>
         { l with bin := l.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
-      -- Another build's print of the same engine is read; another engine with its contents is not.
-      why m own == "" && has (why m []) "issues/5482" &&
-        why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
-          == "" &&
-        has (why { m with header := { m.header with engine := "other" } } own) "issues/5482" &&
-        has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
-        has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
-        has (why exact own) "not what the kind needs"
-    | _ => why m own == ""
+      why m == "" && why { m with header := { m.header with engine := "other" } } == "" &&
+        has (why (asks [d, d])) "2 kinds" && has (why (asks [⟨"x", d.claim⟩])) "x: a kind" &&
+        has (why exact) "not what the kind needs" &&
+        has (why { m with functions := {} }) "sverify_decimal_avg, which functions.extra does not list"
+    | _ => why m == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>

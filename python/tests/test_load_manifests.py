@@ -31,7 +31,7 @@ import sverify.engines
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
-from sverify.engine import written_plan
+from sverify.engine import engine_plan, written_plan
 from sverify.errors import PluginConflictError, UnsupportedError
 from sverify.sql.core import to_sql
 
@@ -40,13 +40,11 @@ T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 
 def _copy(engine: str, name: str) -> dict[str, Any]:
     """The checker's manifest of its own `engine` as one of `name`, sealed
-    again. It selects no decision, which the checker applies to its own engines
-    alone (#5482), and claims no verdict for its own run."""
+    again. It claims no verdict for its own run."""
     path = str(_checker.checker_path())
     text = subprocess.run([path, "--manifest", engine], capture_output=True, check=True).stdout
     manifest = json.loads(text)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
     if "lift" in manifest:
         manifest["lift"]["ownVerdict"] = False
     return _sealed(manifest)
@@ -323,10 +321,14 @@ def test_a_runner_that_takes_no_marks_runs_with_every_check(
     assert ran
 
 
-def test_a_plan_that_only_a_kind_accepts_keeps_its_guards(install_plugins, tmp_path: Path) -> None:
-    """Ruling 584, amendment A: the guard-free theorem's name is passed on, and a loaded
-    engine lowers a decimal `AVG` exactly by no exact entry, so the run keeps its checks."""
-    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy")))
+@pytest.mark.parametrize("proofs", [True, False])
+def test_a_loaded_engine_runs_the_plan_its_kind_divides(
+    install_plugins, tmp_path: Path, proofs: bool
+) -> None:
+    """Ruling 585: an engine whose manifest selects a kind runs the plan the checker
+    rewrites. Without its guards only where the build checked the manifest's proofs; the
+    plan and the rows are the same with them."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy"), proofs=proofs))
     record, ran = _run_as("lazy", "polars", path, guard_free_theorem="Rel.polars_sound_divided")
     install_plugins(("lazy", record))
     con = sv.connect()
@@ -335,11 +337,14 @@ def test_a_plan_that_only_a_kind_accepts_keeps_its_guards(install_plugins, tmp_p
     t = con.table("t")
     report = sv.verify(t.aggregate(m=t.a.mean()))
     assert report._guard_free, report
-    assert (report._engines or {})["lazy"]["guard_free_theorem"] == "Rel.polars_sound_divided"
     exact = report._exact_lowering or {}
-    assert (exact["polars"], exact["lazy"]) == (True, False)
+    assert (exact["polars"], exact["lazy"]) == (True, proofs)
+    assert report._run_plan is None and report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert engine_plan(plan, "lazy") == engine_plan(plan, "polars")
+    assert "sverify_decimal_avg" in engine_plan(plan, "lazy")
     assert report.run(con, "lazy").to_pylist() == [{"m": Decimal("6.150000")}]
-    assert ran and not any(kw.get("guard_free") for kw in ran)
+    assert bool(ran[-1].get("guard_free")) is proofs
 
 
 @pytest.mark.parametrize("named", ["Rel.polars_sound_divided", ""])

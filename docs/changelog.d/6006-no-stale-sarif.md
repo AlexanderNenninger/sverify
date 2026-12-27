@@ -1,0 +1,3 @@
+### The GitHub Action no longer uploads an earlier run's SARIF
+
+When no target of a check gave a valid SARIF log, for example when a dbt project did not compile, the action wrote no file, and its upload step took any file that was already at `sarif-file`: the findings of an earlier invocation in the same workspace went to code scanning again, and the output `sarif-file` named them. The action deletes the file first, names it in the output only when it wrote one, and uploads only that file. The output is empty after a check with no valid log ([#6006](https://github.com/AlexanderNenninger/sverify/issues/6006)).

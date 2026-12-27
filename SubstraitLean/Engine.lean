@@ -84,7 +84,7 @@ def polarsEntry : EngineEntry :=
     lowered := some polarsLowered, lowers := Engine.polars_lowers
     guardFree := some (cited% fun hcat hA hF hT hl hwf hsmall hs hm hx =>
       Rel.polars_sound_divided hcat hA hF hT (Engine.polars_lower hl) hwf hsmall hs hm
-        (Bool.or_eq_true_iff.mp hx)) }
+        ((Bool.or_eq_true_iff.mp hx).imp_left fun h => (Rel.exactOnV_view.mp h).1)) }
 
 /-- Spark's entry. -/
 def sparkEntry : EngineEntry :=

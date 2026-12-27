@@ -326,11 +326,9 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
 
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482), and claims no verdict
-    for its own run."""
+    table. It claims no verdict for its own run."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
     if "lift" in manifest:
         manifest["lift"]["ownVerdict"] = False
     for _, choice in manifest["table"]["choices"]:

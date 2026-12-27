@@ -79,7 +79,6 @@ import pyarrow as pa
 
 from sverify import _plan_read, _support
 from sverify.engines.plan import (
-    avg_digits,
     function_names,
     quantile_fraction,
     stop_message,
@@ -99,7 +98,6 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _RIGHT,
     ALL_GUARDS,
     ASOF,
-    DEC_DIGITS,
     I64_MAX,
     I64_MIN,
     INSTANT,
@@ -440,10 +438,9 @@ class Measure:
             return pl.String
         if self.fn in _STAT_FNS:
             return pl.Float64
-        if self.fn in ("dsum", "davg"):
-            p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            rule = sum_digits if self.fn == "dsum" else avg_digits
-            return pl.Decimal(*rule((p, s)))
+        if self.fn == "dsum":
+            t = self.arg.dtype
+            return pl.Decimal(*sum_digits((t.precision, t.scale)))  # pyrefly: ignore
         if self.fn in ("fsum", "avg", "fmin", "fmax", "qcont"):
             return pl.Float64
         return materialize(self.arg.dtype)
@@ -547,14 +544,10 @@ class Measure:
         if self.fn in _LISTED:
             return None
         if self.distinct:
-            # `dedup` by `Value` equality: one zero and one NaN for doubles.
             # Integers to be summed are widened first: `unique` must be the
             # last step before the reduction for it to stream.
-            if self.arg.dtype == pl.Float64:
-                v = _float_key(v)
-            elif self.fn in ("sum", "iavg"):
-                v = v.cast(pl.Int128)
-            v = v.unique()
+            wide = self.fn in ("sum", "iavg")
+            v = distinct_values(v.cast(pl.Int128) if wide else v, self.arg.dtype)
         if self.fn == "sum":
             total = shims.int_sum(v)
             return NativeAgg(
@@ -564,27 +557,21 @@ class Measure:
             )
         if self.fn == "iavg":
             return NativeAgg({name: shims.avg_int_declared(v)}, r)
-        if self.fn in ("dsum", "davg"):
+        if self.fn == "dsum":
             # Polars's exact sum, a `Decimal(38, s)` (polars-decimal-arith),
             # 0 without values, which the plan's shim reads as NULL
             # (`Rel.aggShims`); the sum's digits are those of `SUM`'s type
-            # (`Measure.sumDigits`, #316), for `AVG` too.
+            # (`Measure.sumDigits`, #316).
             out = self.dtype
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
             digits = sum_digits((p, s))[0]
-            total, n = f"{name}_sum", f"{name}_n"
-            aggs = {total: v.sum(), n: v.count().cast(pl.Int64)}
+            total = f"{name}_sum"
+            aggs = {total: v.sum()}
             u = pl.col(total).to_physical()
             leaves = (u.abs() >= i128(10**digits)).fill_null(False)
             flags = ((leaves, SumOverflow, f"SUM leaves DECIMAL({digits}, {s})"),)
-            if self.fn == "dsum":
-                # NULL past the precision, where the guard raises.
-                return NativeAgg(aggs, pl.col(total).cast(out, strict=False), flags)
-            # `AVG`: the sum by the count at scale `s + 4`, half away from zero
-            # (`decimalAvgs`, `roundDivInt?`); Polars's `mean` is a `Float64`.
-            q, _ = shims.decimal_div_half_away(u, pl.col(n), 4)
-            avg = of_unscaled(q, s + 4).cast(out)
-            return NativeAgg(aggs, pl.when(pl.col(n) == 0).then(None).otherwise(avg), flags)
+            # NULL past the precision, where the guard raises.
+            return NativeAgg(aggs, pl.col(total).cast(out, strict=False), flags)
         if self.fn in ("fsum", "avg"):
             # One sum per group, which the result and the infinity flag
             # read (the optimizer's CSE is off).
@@ -781,6 +768,13 @@ class WindowSpec:
     frame: tuple = (False, ("unbounded", 0), ("unbounded", 0))
     #: `STRING_AGG`'s separator.
     sep: str = ""
+
+
+def distinct_values(v: pl.Expr, dtype: DType, *, in_order: bool = False) -> pl.Expr:
+    """The values of `v`, each once (`dedup`): one zero and one NaN for doubles.
+    `in_order` keeps the first of equal values in its place."""
+    v = _float_key(v) if dtype == pl.Float64 else v
+    return v.unique(maintain_order=in_order)
 
 
 def window_frame(w: dict) -> tuple:
@@ -1618,7 +1612,10 @@ class Translator:
         else:
             raise Unsupported("an aggregate without groupings needs measures")
         groups = [ex(g) for g in group_js]
-        fields = [ex.field(g["selection"]) if "selection" in g else -1 for g in group_js]
+        fields = [
+            ex.field(g["selection"]) if "selection" in g and ex.is_column(g["selection"]) else -1
+            for g in group_js
+        ]
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
@@ -1656,9 +1653,7 @@ class Translator:
                 )
             v = v.drop_nulls()
             if m.distinct:
-                # The first of equal values, in order (`dedup`).
-                key = _float_key(v) if m.arg.dtype == pl.Float64 else v
-                v = key.unique(maintain_order=True)
+                v = distinct_values(v, m.arg.dtype, in_order=True)
             if m.fn == "qcont":
                 # Sorted once here, NaN last (polars-nan-order): `neighbours` reads it.
                 v = v.cast(pl.Float64).sort()
@@ -1774,12 +1769,10 @@ class Translator:
             fn = "count"
         elif name == "sum" and t in (pl.Int64, pl.Float64):
             fn = "sum" if t == pl.Int64 else "fsum"
-        elif name in ("sum", "avg") and is_decimal(t):
-            # `SUM` has ten more digits, `AVG` four more and four more places
-            # (`Measure.kind`, `decimalAvgs`, #27).
-            if name == "avg" and t.precision + 4 > DEC_DIGITS:  # pyrefly: ignore
-                raise Unsupported("AVG of a DECIMAL of more than 34 digits is not supported")
-            fn = "dsum" if name == "sum" else "davg"
+        elif name == "sum" and is_decimal(t):
+            # Ten more digits (`Measure.kind`, #27). A decimal `AVG` is a `SUM` and a
+            # `COUNT` divided in the plan the checker writes (`sverify_decimal_avg`).
+            fn = "dsum"
         elif name == "avg" and t == pl.Float64:
             fn = "avg"
         elif name in ("variance", "std_dev") and t == pl.Float64:
@@ -1901,6 +1894,14 @@ class Translator:
                 keys_r.append(pair[1])
         left = left.with_row_index(_LEFT)
         right = right.with_row_index(_RIGHT)
+        for i, (kl, kr) in enumerate(zip(keys_l, keys_r, strict=True)):
+            if not (kl.meta.is_column() and kr.meta.is_column()):
+                # Polars names a key after its root column, so `l[0] = l[0] AND l[1] = l[1]`
+                # would join on `c0` twice, and refuses an alias on a key: make each
+                # expression a column of its own first.
+                left = left.with_columns(kl.alias(f"__sv_kl{i}"))
+                right = right.with_columns(kr.alias(f"__sv_kr{i}"))
+                keys_l[i], keys_r[i] = pl.col(f"__sv_kl{i}"), pl.col(f"__sv_kr{i}")
         # Polars's own left, semi or anti join reads each input once.
         native = bool(keys_l) and not rest
         if how != "inner" and not native:
@@ -2143,17 +2144,30 @@ class Translator:
     def equi_key(
         self, j: dict, ex: Exprs, dtypes: list[DType], n: int
     ) -> tuple[pl.Expr, pl.Expr] | None:
-        """`left col = right col` (either way round) of one type, as join keys."""
+        """`left = right` (either way round) of one type, as join keys: columns, or
+        expressions of them such as a list element (`l[0]`), each reading one side only.
+        An argument that may raise is no key: it is evaluated on every pair."""
         f = j.get("scalarFunction")
         if f is None or ex.function(f.get("functionReference")) != "equal":
             return None
         args = [a["value"] for a in f.get("arguments", [])]
         if len(args) != 2 or not all("selection" in a for a in args):
             return None
-        i, k = sorted(ex.field(a["selection"]) for a in args)
-        if not (i < n <= k) or dtypes[i] != dtypes[k]:
+        vals = [ex(a) for a in args]
+        if any(v.issues for v in vals) or vals[0].dtype != vals[1].dtype:
             return None
-        return ordered(pl.col(col(i)), dtypes[i]), ordered(pl.col(col(k)), dtypes[k])
+        sides = []
+        for v in vals:
+            cols = v.expr.meta.root_names()
+            if not cols or not (
+                all(int(c[1:]) < n for c in cols) or all(int(c[1:]) >= n for c in cols)
+            ):
+                return None
+            sides.append(int(cols[0][1:]) >= n)
+        if sides[0] == sides[1]:
+            return None
+        first, second = (vals[1], vals[0]) if sides[0] else (vals[0], vals[1])
+        return ordered(first.expr, first.dtype), ordered(second.expr, second.dtype)
 
     def fetch(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])

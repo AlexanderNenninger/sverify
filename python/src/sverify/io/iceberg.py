@@ -34,6 +34,7 @@ import os
 import uuid
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -123,6 +124,8 @@ APP = "sverify.app"
 WRITE = "sverify.contract-sha256"
 """The digest of the contract a write recorded, in its snapshot's summary:
 it names that write's contract among the table's earlier properties (#4308)."""
+COMMIT = "sverify.commit_id"
+"""The write's id (`Sink._drawn`), in its snapshot's summary."""
 
 
 def _digest(text: str) -> str:
@@ -897,7 +900,8 @@ class IcebergSource(_TableSource):
         # A column added beside the sink's since is no part of its state.
         wrote = _wrote_in(t, mine.walked[-1])
         rows = _read(t, s).select([f.name for f in wrote.fields])
-        return Stored.of(where, self.identifier, c, rows)
+        stored = Stored.of(where, self.identifier, c, rows)
+        return replace(stored, _commit_id=mine.record.get(COMMIT))
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         t = self.table()
@@ -1799,11 +1803,11 @@ class IcebergSink(_TableSink[Table]):
         text = table.properties.get(KEY)
         return None if text is None else Contract.from_json(text)
 
-    def _head_of(self, table: Table) -> tuple[int | None, Contract | None, bool]:
+    def _head_of(self, table: Table) -> tuple[int | None, Contract | None, bool, str | None]:
         """In one walk of the current snapshot's ancestry: the app's last
-        epoch, the contract, and whether the snapshots after the app's last
-        one only rewrite files (a compaction keeps the rows) and its columns
-        are still the fields that write had. The contract is
+        epoch, the contract, whether the snapshots after the app's last one
+        only rewrite files (a compaction keeps the rows) and its columns are
+        still the fields that write had, and that commit's id. The contract is
         the one that write recorded, by its digest: after a rollback the
         table's properties still hold a later write's (#4320)."""
         kept = True
@@ -1812,10 +1816,11 @@ class IcebergSink(_TableSink[Table]):
                 same = _same_fields(table, [s])
                 self._changed = ROWS_CHANGED if same else _moved(table, s)
                 epoch = int(s.summary.get(EPOCH, "-1"))
-                return epoch, _contract_of(table, s, _version(s)), kept and same
+                record = _contract_of(table, s, _version(s))
+                return epoch, record, kept and same, s.summary.get(COMMIT)
             if s.summary is None or not _rewrites(s.summary):
                 kept = False
-        return None, None, True
+        return None, None, True, None
 
     def _transaction(self, t: Table) -> Transaction:
         """A transaction on `t`, the table `contract()` read: its commit
@@ -1840,7 +1845,7 @@ class IcebergSink(_TableSink[Table]):
         )
         if mine.record is None or not _same_fields(t, mine.walked[-1:]):
             return [], {}
-        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE)}
+        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE, COMMIT)}
         return mine.walked, {k: v for k, v in own.items() if v is not None}
 
     def maintain(
@@ -1960,6 +1965,7 @@ class IcebergSink(_TableSink[Table]):
             EPOCH: str(contract.epoch),
             APP: self.app_id,
             WRITE: _digest(text),
+            **({} if self._drawn is None else {COMMIT: self._drawn}),
         }
 
     def _write_native(self, table: Table, change: SinkChange) -> SinkWrite | None:
