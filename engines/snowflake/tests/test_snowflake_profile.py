@@ -168,6 +168,29 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
+@pytest.mark.parametrize("kind", ["float64", "decimal(12,2)"])
+def test_a_cast_to_an_integer_is_open(kind: str) -> None:
+    """Snowflake's `CAST` rounds 0.7 to 1, where the reference truncates to 0. The SQL the
+    package writes truncates first; Snowflake's own cast does not."""
+    t = ibis.table({"v": kind}, name="t")
+    r = sv.verify(
+        t.select(n=t.v.cast("int64")),
+        requires={"t": ["v >= 0", "v < 0.75"]},
+        ensures=["n = 0"],
+        semantics="snowflake",
+    )
+    m = r.meaning
+    assert m is not None and m.semantics == "snowflake", r
+    assert m.verdict == sv.Verdict.UNPROVED and "float_to_int" in m.open, m
+
+
+def test_an_empty_list_aggregate_is_open() -> None:
+    """Snowflake's `ARRAY_AGG` of no values is `[]`, the reference's NULL."""
+    t = _ints()
+    m = _meaning(t.aggregate(a=t.i.collect()))
+    assert m.verdict == sv.Verdict.UNPROVED and "empty_group_aggregates" in m.open, m
+
+
 def test_a_sort_by_a_double_is_open() -> None:
     """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
     t = _table()
