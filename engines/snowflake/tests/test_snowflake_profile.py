@@ -441,7 +441,7 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     route = routes.choose(r, "snowflake")
     assert (route.taken, route.cls) == ("translated", "shim"), route
     assert any("int_sum_exact" in s for s in route.shims), route.shims
-    assert "Engine.snowflake_sound" in route.why, route.why
+    assert "with shims where Snowflake differs" in route.why, route.why
 
 
 def test_the_checker_is_snowflakes() -> None:
