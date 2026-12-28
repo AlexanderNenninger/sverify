@@ -252,7 +252,7 @@ def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
 
 
 @pytest.mark.in_ci
-@pytest.mark.parametrize("before", [[], [Meddle("kept")]], ids=["", "changed"])
+@pytest.mark.parametrize("before", [[], [Meddle("kept")]], ids=["unchanged", "changed"])
 @pytest.mark.parametrize("point", ["quarantine", "cursor"])
 def test_the_quarantine_keeps_the_rows_of_a_refresh_that_never_reached_the_sink(point, before):
     """The bad row is set aside, and a fault stops the refresh before `kept` is written

@@ -117,82 +117,15 @@ theorem Rel.not_hitsAllI_of_noIssues {vt : ProfileTable} (hap : vt.Approx) {cat 
 
 /-! ## The no-double basis -/
 
-/-- The results `vt` allows hold no double where the plan holds none and `vt` is near the
-reference at its reads (`Rel.allowedI_noDouble`). -/
-theorem Rel.noDoubles_of_allowedI {vt : ProfileTable} {cat : Catalog} {tk : String → List Kind}
-    (hcat : cat.WF) (hk : cat.HasKinds tk) {r : Rel} (hd : r.mayDouble cat tk = false)
-    (hn : ∀ p ∈ r.reads, NearRef vt p) {i : Relation} (h : r.AllowedI vt Impl.lean cat i) :
-    NoDoubles i :=
-  (Rel.allowedI_noDouble (Impl.lean_within vt) hcat hk hd hn h).2
-
-/-- **The no-double basis over `vt`'s results**: a plan without doubles calls nothing in
-a double option's scope, on any result `vt` allows its inputs, where `vt` with the
-reference's choices at `floatOnlyOptions` is within the reference at its reads. -/
-theorem Rel.not_hitsAllI_of_noDouble {vt : ProfileTable} {cat : Catalog} {tk : String → List Kind}
-    (hcat : cat.WF) (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions) :
-    ∀ {r : Rel}, r.mayDouble cat tk = false → (∀ p ∈ r.reads, NearRef vt p) →
-      ¬r.HitsAllI vt cat (InScope os)
-  | .read _, _, _, h | .values _ _, _, _, h => h.elim
-  | .filter r c, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | ⟨i, hi, row, hrow, hh⟩
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · exact Expr.not_hits_of_noDouble hos hd.2 (Rel.noDoubles_of_allowedI hcat hk hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hi row hrow) hh
-  | .project r es, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · exact Expr.not_hits_of_noDouble hos (by simpa using hd.2 e he)
-        (Rel.noDoubles_of_allowedI hcat hk hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hi row hrow) hh
-  | .emit r _, hd, hn, h | .fetch r _ _, hd, hn, h | .orderBy r _, hd, hn, h | .distinct r, hd, hn, h
-  | .unnest r _, hd, hn, h => not_hitsAllI_of_noDouble hcat hk hos (r := r) hd (fun p hp => hn p (by simp [Rel.reads, hp])) h
-  | .cross a b, hd, hn, h | .unionAll a b, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | h
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.2 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-  | .join a b _ on, hd, hn, h | .semi a b _ on, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1.2 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · refine Expr.not_hits_of_noDouble hos hd.2 (fun v hv => ?_) hh
-      rcases List.mem_append.mp hv with hv | hv
-      · exact Rel.noDoubles_of_allowedI hcat hk hd.1.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hx xr hxr v hv
-      · exact Rel.noDoubles_of_allowedI hcat hk hd.1.2 (fun p hp => hn p (by simp [Rel.reads, hp])) hy yr hyr v hv
-  | .window r _ _ fns, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · simp only [WinFn.aggs, List.mem_filterMap] at hm
-      obtain ⟨f, hf, hfm⟩ := hm
-      cases f <;> simp only [reduceCtorEq, Option.some.injEq] at hfm
-      subst hfm
-      exact Measure.not_inScope_of_noDouble hos (by simpa [WinFn.mayDouble] using hd.2 _ hf)
-        (fun row hrow => Rel.noDoubles_of_allowedI hcat hk hd.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hi row (hs row hrow)) hh
-  | .aggregate r gs ms, hd, hn, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
-    · exact not_hitsAllI_of_noDouble hcat hk hos hd.1.1 (fun p hp => hn p (by simp [Rel.reads, hp])) h
-    · have hrow' := Rel.noDoubles_of_allowedI hcat hk hd.1.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hi row hrow
-      rcases List.mem_append.mp he with he | he
-      · exact Expr.not_hits_of_noDouble hos (by simpa using hd.1.2 e he) hrow' hh
-      · obtain ⟨m, hm, he⟩ := List.mem_flatMap.mp he
-        have hmd := hd.2 m hm
-        simp only [Measure.mayDouble, Bool.or_eq_false_iff, Bool.not_eq_true] at hmd
-        simp only [Measure.exprs, List.mem_append, List.mem_cons, List.mem_map] at he
-        rcases he with (rfl | he) | ⟨k, -, rfl⟩
-        · exact Expr.not_hits_of_noDouble hos hmd.1.2 hrow' hh
-        · cases hf : m.filter with
-          | none => simp [hf] at he
-          | some c =>
-            simp only [hf, Option.toList_some, List.mem_singleton] at he
-            subst he
-            exact Expr.not_hits_of_noDouble hos (by simpa [hf] using hmd.2) hrow' hh
-        · exact hh.elim
-    · have hgs : ∀ row ∈ grp, row ∈ i := fun row h => mem_of_mem_aggGroups hgrp h
-      exact Measure.not_inScope_of_noDouble hos (by simpa using hd.2 m hm)
-        (fun row hrow => Rel.noDoubles_of_allowedI hcat hk hd.1.1 (fun p hp => hn p (by simp [Rel.reads, hp])) hi row (hgs row (hp.mem_iff.mp hrow))) hh
+/-- **The no-double basis over an approximate table's results**: a plan without doubles calls
+nothing in a double option's scope, on any result `vt` allows its inputs
+(`Rel.not_hitsAllI_of_doubleSite`, by sites). -/
+theorem Rel.not_hitsAllI_of_noDouble {vt : ProfileTable} (hap : vt.Approx) {cat : Catalog}
+    {tk : String → List Kind} (hcat : cat.WF) (hk : cat.HasKinds tk) {os : List String}
+    (hos : ∀ o ∈ os, o ∈ doubleOptions) {r : Rel} (hwf : r.WF cat)
+    (hd : r.mayDouble cat tk = false) : ¬r.HitsAllI vt cat (InScope os) :=
+  Rel.not_hitsAllI_of_doubleSite hap.noAggExtra hap.noMeasureExtra hcat hk hos hwf
+    fun o _ => Rel.doubleSite_of_mayDouble o hwf hd
 
 /-! ## The non-empty basis -/
 
@@ -364,167 +297,6 @@ theorem Rel.not_hitsAllI_of_nonEmpty {vt : ProfileTable} (hap : vt.Approx) {cat 
       simp [optionScope, List.isEmpty_iff, hne'] at hs
 
 
-/-! ## A plan without doubles reads no `window_sum_algo` -/
-
-omit [Boxes.Ambient] in
-theorem ctorReads_ne_windowSumAlgo (c : Ctor) : ∀ p ∈ ctorReads c, p.2.1 ≠ "window_sum_algo" := by
-  intro p hp
-  unfold ctorReads at hp
-  split at hp
-  · rename_i r hr
-    simp only [List.mem_map, List.mem_filter] at hp
-    obtain ⟨o, ⟨ho, -⟩, rfl⟩ := hp
-    cases hg : Functions.groups.lookup r.group with
-    | none => simp [hg] at ho
-    | some gos =>
-      simp only [hg, Option.getD_some] at ho
-      exact fun h => Functions.not_windowSumAlgo_of_rowOf hr hg (h ▸ ho)
-  · simp at hp
-
-omit [Boxes.Ambient] in
-theorem Expr.reads_ne_windowSumAlgo (e : Expr) : ∀ p ∈ e.reads, p.2.1 ≠ "window_sum_algo" := by
-  intro p hp
-  obtain ⟨c, -, hc⟩ := List.mem_flatMap.mp hp
-  exact ctorReads_ne_windowSumAlgo c p hc
-
-omit [Boxes.Ambient] in
-theorem sortReads_ne_windowSumAlgo (keys : List SortKey) :
-    ∀ p ∈ sortReads keys, p.2.1 ≠ "window_sum_algo" := by
-  intro p hp
-  simp only [sortReads, List.mem_append, List.mem_map] at hp
-  rcases hp with ⟨k, -, rfl⟩ | hp
-  · simp
-  · split at hp
-    · rw [List.mem_singleton.mp hp]; decide
-    · simp at hp
-
-omit [Boxes.Ambient] in
-theorem Measure.reads_ne_windowSumAlgo (m : Measure) :
-    ∀ p ∈ m.reads, p.2.1 ≠ "window_sum_algo" := by
-  intro p hp
-  simp only [Measure.reads, List.mem_append] at hp
-  rcases hp with (hp | hp) | hp | hp | hp
-  · exact Expr.reads_ne_windowSumAlgo _ p hp
-  · cases hf : m.filter with
-    | none => simp [hf] at hp
-    | some c => simp only [hf, Option.map_some, Option.getD_some] at hp; exact Expr.reads_ne_windowSumAlgo c p hp
-  · simp only [AggFn.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact ctorReads_ne_windowSumAlgo _ p hp
-    · split at hp <;> simp at hp <;> (subst hp; decide)
-  · simp only [Measure.sortReads] at hp
-    split at hp
-    · exact sortReads_ne_windowSumAlgo _ p hp
-    · simp at hp
-  · simp only [Measure.valueReads] at hp
-    split at hp
-    · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl <;> decide
-    · simp at hp
-
-omit [Boxes.Ambient] in
-theorem WinFn.reads_ne_windowSumAlgo {f : WinFn} (hd : f.mayDouble = false) :
-    ∀ p ∈ f.reads, p.2.1 ≠ "window_sum_algo" := by
-  intro p hp
-  cases f with
-  | agg m sort fr =>
-    simp only [WinFn.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact Measure.reads_ne_windowSumAlgo m p hp
-    · split at hp
-      · next hf =>
-        simp only [WinFn.mayDouble, Measure.mayDouble, Bool.or_eq_false_iff] at hd
-        rcases hf with hf | hf <;> simp [hf, AggFn.mayDouble] at hd
-      · simp at hp
-  | _ => simp [WinFn.reads] at hp
-
-omit [Boxes.Ambient] in
-/-- **A plan without doubles reads no `window_sum_algo`**: only a window's double `SUM`
-or `AVG` reads it. -/
-theorem Rel.reads_ne_windowSumAlgo {cat : Catalog} {tk : String → List Kind} :
-    ∀ {r : Rel}, r.mayDouble cat tk = false → ∀ p ∈ r.reads, p.2.1 ≠ "window_sum_algo"
-  | .read _, _, _, hp | .values _ _, _, _, hp => by simp [Rel.reads] at hp
-  | .filter r c, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    simp only [Rel.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact reads_ne_windowSumAlgo hd.1 p hp
-    · exact Expr.reads_ne_windowSumAlgo c p hp
-  | .project r es, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    simp only [Rel.reads, List.mem_append, List.mem_flatMap] at hp
-    rcases hp with hp | ⟨e, -, hp⟩
-    · exact reads_ne_windowSumAlgo hd.1 p hp
-    · exact Expr.reads_ne_windowSumAlgo e p hp
-  | .emit r _, hd, p, hp | .fetch r _ _, hd, p, hp | .unnest r _, hd, p, hp =>
-    reads_ne_windowSumAlgo (r := r) hd p (by simpa [Rel.reads] using hp)
-  | .distinct r, hd, p, hp => by
-    simp only [Rel.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact reads_ne_windowSumAlgo (r := r) hd p hp
-    · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl <;> decide
-  | .orderBy r keys, hd, p, hp => by
-    simp only [Rel.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact reads_ne_windowSumAlgo (r := r) hd p hp
-    · exact sortReads_ne_windowSumAlgo keys p hp
-  | .cross a b, hd, p, hp | .unionAll a b, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    simp only [Rel.reads, List.mem_append] at hp
-    rcases hp with hp | hp
-    · exact reads_ne_windowSumAlgo hd.1 p hp
-    · exact reads_ne_windowSumAlgo hd.2 p hp
-  | .join a b _ on, hd, p, hp | .semi a b _ on, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    simp only [Rel.reads, List.mem_append] at hp
-    rcases hp with ((hp | hp) | hp) | hp
-    · exact reads_ne_windowSumAlgo hd.1.1 p hp
-    · exact reads_ne_windowSumAlgo hd.1.2 p hp
-    · exact Expr.reads_ne_windowSumAlgo on p hp
-    · simp only [joinReads, keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl <;> decide
-  | .window r part sort fns, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    simp only [Rel.reads, windowReads, List.mem_append, List.mem_flatMap] at hp
-    rcases hp with hp | ((⟨f, hf, hp⟩ | hp) | hp)
-    · exact reads_ne_windowSumAlgo hd.1 p hp
-    · exact WinFn.reads_ne_windowSumAlgo (by simpa using hd.2 f hf) p hp
-    · exact sortReads_ne_windowSumAlgo sort p hp
-    · split at hp
-      · simp at hp
-      · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl <;> decide
-  | .aggregate r gs ms, hd, p, hp => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    simp only [Rel.reads, List.mem_append, List.mem_flatMap] at hp
-    rcases hp with ((hp | ⟨e, -, hp⟩) | ⟨m, -, hp⟩) | hp
-    · exact reads_ne_windowSumAlgo hd.1.1 p hp
-    · exact Expr.reads_ne_windowSumAlgo e p hp
-    · exact Measure.reads_ne_windowSumAlgo m p hp
-    · split at hp
-      · simp at hp
-      · simp only [keyReads, List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl <;> decide
-
-omit [Boxes.Ambient] in
-/-- **`approx u` is near the reference at a plan without doubles' reads**: it moves
-only `floatOnlyOptions` and `window_sum_algo`, which such a plan does not read. -/
-theorem ProfileTable.approx_nearRef {u : ProfileTable} {cat : Catalog} {tk : String → List Kind}
-    {r : Rel} (hd : r.mayDouble cat tk = false) : ∀ p ∈ r.reads, NearRef u.approx p := by
-  intro p hp
-  by_cases hf : p.2.1 ∈ floatOnlyOptions
-  · intro b hb
-    rw [ProfileTable.refAt_allows_of_mem hf] at hb
-    exact ⟨b, hb, by simp [behaviourLe]⟩
-  · intro b hb
-    rw [ProfileTable.refAt_allows_of_not_mem hf] at hb
-    have ho : p.2.1 ∉ approxOptions := by
-      simp only [approxOptions, List.mem_append, List.mem_singleton, not_or]
-      exact ⟨fun h => hf (List.mem_append_left _ h), Rel.reads_ne_windowSumAlgo hd p hp⟩
-    rw [ProfileTable.approx_allows_of_not_mem ho] at hb
-    exact ⟨b, hb, by simp [behaviourLe]⟩
-
 /-! ## The decision, toward the approximate table -/
 
 /-- The options `r` reads at which `u` allows a behaviour `approx u` does not, or refuses the read
@@ -541,7 +313,7 @@ def Rel.absorbersA (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Str
     (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String) : Absorbers where
   issues := r.mayIssuesA cat A F T true false == [] && r.looseSubI &&
     r.issueAbsorbs (os.filter (· ∈ issueOptions))
-  noDouble := !r.mayDouble cat tk
+  noDouble := r.noDoubleOptions cat tk os
   nonEmpty := r.nonEmptyAbsorbsA cat A F T
   noList := !r.mayList cat tk && r.anyValueFree
   nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
@@ -568,6 +340,9 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
   let osZ := a.byNonzeroDiv os
+  have hD : ∀ o ∈ osD, o ∈ r.noDoubleOptions cat tk os := fun o ho => by
+    have h : o ∈ a.noDouble := by simpa using (List.mem_filter.mp ho).2
+    exact h
   have hsub : ∀ o ∈ os, o ∈ osI ++ (osD ++ (osE ++ (osL ++ osZ))) := fun o ho => by
     have hs := List.all_eq_true.mp hb o ho
     unfold Absorbers.basis at hs
@@ -578,13 +353,10 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
     have e1 : (a.issues && decide (o ∈ issueOptions)) = false := by
       cases h : a.issues <;> simp_all
     rw [e1] at hs; simp only [Bool.false_eq_true, ↓reduceIte] at hs
-    by_cases h2 : a.noDouble = true ∧ o ∈ doubleOptions
-    · refine List.mem_append_right _ (List.mem_append_left _ ?_)
-      simp only [osD, Absorbers.byNoDouble, h2.1, ↓reduceIte]
-      exact List.mem_filter.mpr ⟨ho, by simpa using h2.2⟩
-    have e2 : (a.noDouble && decide (o ∈ doubleOptions)) = false := by
-      cases h : a.noDouble <;> simp_all
-    rw [e2] at hs; simp only [Bool.false_eq_true, ↓reduceIte] at hs
+    by_cases h2 : o ∈ a.noDouble
+    · exact List.mem_append_right _ (List.mem_append_left _
+        (List.mem_filter.mpr ⟨ho, by simpa using h2⟩))
+    rw [ite_eq_right h2] at hs
     by_cases h3 : a.nonEmpty = true ∧ o = "empty_group_aggregates"
     · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ ?_))
       simp only [osE, Absorbers.byNonEmpty, h3.1, ↓reduceIte]
@@ -613,7 +385,10 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
       Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append] at ho
     have key : o ∈ issueOptions ∨ o ∈ doubleOptions ∨ o = "empty_group_aggregates" ∨
         o ∈ listOptions ∨ o = "on_division_by_zero" := by
-      rcases ho with ho | ho | ho | ho | ho <;> split at ho <;> simp_all
+      rcases ho with ho | ho | ho | ho | ho
+      · split at ho <;> simp_all
+      · exact .inr (.inl (Rel.mem_noDoubleOptions (hD o ho)).1)
+      all_goals split at ho <;> simp_all
     rcases key with h | h | rfl | h | rfl <;>
       (try simp only [issueOptions, doubleOptions, listOptions, List.mem_cons, List.not_mem_nil,
         or_false] at h) <;>
@@ -635,15 +410,10 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
         (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf hsm hl' hab hm
     · have : osI = [] := by simp [osI, Absorbers.byIssues, hi]
       rw [this]; exact Rel.not_hitsAllI_nil
-  have hnD : ¬r.HitsAllI u.approx cat (InScope osD) := by
-    by_cases hd : a.noDouble = true
-    · have hosD : osD = os.filter (· ∈ doubleOptions) := by simp [osD, Absorbers.byNoDouble, hd]
-      rw [hosD]
-      have hd' : r.mayDouble cat tk = false := by simpa [a, Rel.absorbersA] using hd
-      exact Rel.not_hitsAllI_of_noDouble hcat hk (fun o ho => by simpa using (List.mem_filter.mp ho).2)
-        hd' (ProfileTable.approx_nearRef hd')
-    · have : osD = [] := by simp [osD, Absorbers.byNoDouble, hd]
-      rw [this]; exact Rel.not_hitsAllI_nil
+  have hnD : ¬r.HitsAllI u.approx cat (InScope osD) :=
+    Rel.not_hitsAllI_of_doubleSite hap.noAggExtra hap.noMeasureExtra hcat hk
+      (fun o ho => (Rel.mem_noDoubleOptions (hD o ho)).1) hwf
+      fun o ho => (Rel.mem_noDoubleOptions (hD o ho)).2
   have hnE : ¬r.HitsAllI u.approx cat (InScope osE) := by
     by_cases he : a.nonEmpty = true
     · simp only [a, Rel.absorbersA] at he

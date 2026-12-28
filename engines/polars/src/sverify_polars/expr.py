@@ -210,8 +210,17 @@ class VarianceNaN(RuntimeIssue):
     issue = "variance computed as NaN"
 
 
+class WideProduct(RuntimeIssue):
+    """A product of decimals past 2¹²⁶ - 1 that still fits its 38 digits, or the same in
+    the quotient of a decimal `AVG`: Polars's 128-bit product is proved up to there
+    (`Lowering.ProductWithin`)."""
+
+    issue = "decimal product past 126 bits"
+
+
 #: The issues `guards=True` checks: every one, Lean's (`Issue.name`) and Polars's own.
 ALL_GUARDS = frozenset(i["name"] for i in export("issues")) | {
+    WideProduct.issue,
     "aggregate overflow to infinity",
     "subnormal divisor",
     "variance computed as NaN",
@@ -596,6 +605,24 @@ def fit_decimal(
     return Val(value, pl.Decimal(p, s), (*issues(*vals), found))
 
 
+def fit_product(
+    u: pl.Expr, raised: pl.Expr, size: pl.Expr, p: int, s: int, op: str, *vals: Val
+) -> Val:
+    """`fit_decimal` of a product `u` that `raised` past 2¹²⁶ - 1, below 38 digits' end and
+    above 37's. Where the result fits 38 digits all the same, by its `size` as a double, the
+    run stops at Polars's limit (`WideProduct`), and elsewhere on the overflow that the
+    portable semantics has too."""
+    if p < DEC_DIGITS:
+        return fit_decimal(u, p, s, op, *vals, bad=raised)
+    value = of_unscaled(pl.when(raised).then(None).otherwise(u), s)
+    fits = size.abs() < 10.0**DEC_DIGITS
+    found = (
+        issue(raised & fits, WideProduct, stop_message(WideProduct.issue, op)),
+        issue(raised & ~fits, IntegerOverflow, f"{op} leaves DECIMAL({p}, {s})"),
+    )
+    return Val(value, pl.Decimal(p, s), (*issues(*vals), *found))
+
+
 def decimal_rescale(v: Val, p: int, s: int, what: str) -> Val:
     """A decimal or an integer as a `DECIMAL(p, s)` (`UnFn.decimal`, `dround`):
     exact to a larger scale, half away from zero to a smaller one, where
@@ -624,7 +651,8 @@ def decimal_mul(
     raised: list[pl.Expr] = []
     x, y = bind(unscaled(a)), bind(unscaled(b))
     u = lowered("dmul", x, y, raise_=lambda _, rows: raised.append(rows))
-    return fit_decimal(u, p, s, "multiply", a, b, bad=pl.any_horizontal(raised))
+    size = x.cast(pl.Float64) * y.cast(pl.Float64)
+    return fit_product(u, pl.any_horizontal(raised), size, p, s, "multiply", a, b)
 
 
 def decimal_div(a: Val, b: Val, p: int, s: int) -> Val:
@@ -639,6 +667,24 @@ def decimal_div(a: Val, b: Val, p: int, s: int) -> Val:
     u = pl.when(n == 0).then(i128(0)).otherwise(u)
     out = fit_decimal(u, p, s, "sverify_decimal_div", a, b, bad=bad.fill_null(False) & (n != 0))
     return Val(pl.when(n == 0).then(None).otherwise(out.expr), out.dtype, out.issues)
+
+
+def decimal_avg(
+    a: Val, b: Val, p: int, s: int, bind: Callable[[pl.Expr], pl.Expr] = lambda e: e
+) -> Val:
+    """`AVG` of decimals, a `SUM` by its `COUNT` at four more decimal places, as the
+    checker divides it (`DecimalAvg.quotient`): its steps on the unscaled values, each by
+    Polars's own entry (`lowering.render_written`). NULL for a count of 0."""
+    raised: list[pl.Expr] = []
+    n = b.expr.cast(pl.Int128)
+    # Polars fails the query at a remainder by zero, and gives NULL by NULL.
+    n = pl.when(n == 0).then(None).otherwise(n)
+    x = unscaled(a)
+    u = lowering.render_written(
+        "sverify_decimal_avg", (x, n), lambda _, rows: raised.append(rows), bind
+    )
+    size = x.cast(pl.Float64) * 1e4 / n.cast(pl.Float64)
+    return fit_product(u, pl.any_horizontal(raised).fill_null(False), size, p, s, "avg", a, b)
 
 
 def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
@@ -1459,6 +1505,10 @@ class Exprs:
                 if dp is None or ds is None or ds < s1:
                     raise Unsupported("sverify_decimal_div needs a DECIMAL type of a larger scale")
                 return decimal_div(a, b, dp, ds)
+            case "sverify_decimal_avg", [a, b], [(_, s1), _] if b.dtype == pl.Int64:
+                if dp is None or ds != s1 + 4:
+                    raise Unsupported("sverify_decimal_avg needs a DECIMAL type of scale s + 4")
+                return decimal_avg(a, b, dp, s1 + 4, self.bind)
             case (("equal" | "lt"), [a, b], _):
                 # Polars compares decimals of any scales, and with integers,
                 # exactly (polars-decimal-compare).

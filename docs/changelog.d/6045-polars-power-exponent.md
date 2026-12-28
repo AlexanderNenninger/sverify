@@ -6,7 +6,7 @@ after a small update or delete, with `changes delete rows that are not in the in
 alone other last digits than it has among many rows, so the row to take back differed from the
 stored one. sverify now refuses such a node before it writes, and names the ways on: a constant
 exponent, as in `x ** 3.0`, or DuckDB or Spark. A query that isn't stored runs as before. See
-[Upgrading](upgrading.md).
+[Upgrading](upgrading.md#a-power-with-a-column-as-its-exponent-on-polars).
 
 An engine plugin's `Store` has a new optional class method for this, `refuse_plan(plan)`: it raises
 `UnsupportedError` for a plan that the engine can run and can't maintain. By default it refuses
