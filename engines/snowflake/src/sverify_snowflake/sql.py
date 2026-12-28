@@ -25,6 +25,7 @@ from typing import Any, ClassVar
 
 import ibis
 import ibis.expr.datatypes as dt
+import sqlglot
 import sqlglot.expressions as sge
 from sqlglot.dialects.snowflake import Snowflake
 from sqlglot.errors import SqlglotError
@@ -170,33 +171,98 @@ def _name(identifier: Any) -> str:
     return (identifier if isinstance(identifier, str) else identifier.name).upper()
 
 
-def _check_case(tree: Any) -> Any:
-    """Refuse two names that differ only in case, `"id"` beside `id`: they are two
-    names to Snowflake, and the lift holds each in upper case."""
+def _fold_names(tree: Any) -> Any:
+    """Write each quoted name in upper case, as the lift holds names: `lift_snowflake` gives
+    an output column its own spelling back. That merges no two names, since two that differ
+    only in case, `"id"` beside `id`, are refused here: they are two names to Snowflake.
+    A name listed in lower case stands for the one a query has, `"id"` or `ID`; one listed
+    in both cases, `Id`, only for `"Id"`."""
+    tables = list(tree.find_all(sge.Table))
     schemas = parse_schemas()
+    columns: dict[str, set[str]] = {}
     for table, schema in schemas.items():
+        if not any(_reads(n, table) for n in tables):
+            continue
         seen: dict[str, str] = {}
         for c in schema:
+            columns.setdefault(c.upper(), set()).add(c)
             if (other := seen.setdefault(c.upper(), c)) != c:
                 raise _refuse(
                     f"the columns {other} and {c} of {table} differ only in case",
                     "rename one of them",
                     "COLUMN",
                 )
-    known = {_name(i) for i in tree.find_all(sge.Identifier) if not i.quoted}
-    known |= {c.upper() for schema in schemas.values() for c in schema}
-    known |= {part for t in schemas for part in t.upper().split(".")}
-    quoted = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
-    for name in sorted(quoted):
-        folded = name.upper()
-        if name != folded and (folded in known or folded in quoted):
+    listed = {folded: set(names) for folded, names in columns.items()}
+    # `lift_snowflake` gives the tables' names in upper case, however the caller lists them.
+    for part in {p for t in schemas for p in t.upper().split(".")}:
+        listed.setdefault(part, set()).add(part)
+    written: dict[str, set[str]] = {}
+    for i in tree.find_all(sge.Identifier):
+        written.setdefault(i.name.upper(), set()).add(_name(i))
+    for folded, names in written.items():
+        for name in sorted(names - {folded}):
+            if others := sorted((names | listed.get(folded, set())) - {name}):
+                raise _refuse(
+                    f'the quoted name "{name}" and the name {others[0]} differ only in case, '
+                    "and are two names in Snowflake",
+                    f'write "{others[0]}" if that one is meant',
+                    "IDENTIFIER",
+                )
+        _one_spelling(columns.get(folded, set()))
+        mixed = {c for c in columns.get(folded, ()) if c not in (folded, c.lower())}
+        for c in sorted(mixed - names):
             raise _refuse(
-                f'the quoted name "{name}" and the name {folded} differ only in case, '
+                f"the name {folded} and the listed column {c} differ only in case, "
                 "and are two names in Snowflake",
-                f'write "{folded}" if the upper-case one is meant',
+                f'write "{c}" if that one is meant, or list the column as {folded}',
                 "IDENTIFIER",
             )
+    if any(str(j.args.get("method") or "").upper() == "NATURAL" for j in tree.find_all(sge.Join)):
+        for spelled in columns.values():
+            _one_spelling(spelled)
+    for i in tree.find_all(sge.Identifier):
+        if i.quoted:
+            i.set("this", i.name.upper())
     return tree
+
+
+def _one_spelling(columns: set[str]) -> None:
+    """Refuse a name that two tables list in different cases: they are two names."""
+    if len(columns) > 1:
+        one, other = sorted(columns)[:2]
+        raise _refuse(
+            f"the tables' columns {one} and {other} differ only in case, "
+            "and are two names in Snowflake",
+            "list each column with the name Snowflake shows",
+            "COLUMN",
+        )
+
+
+def _quoted(query: str) -> dict[str, str]:
+    """The quoted names of `query` that aren't in upper case, by their upper-case form."""
+    if '"' not in query:
+        return {}
+    try:
+        tree = sqlglot.parse_one(query, read="snowflake")
+    except SqlglotError:
+        return {}  # the lift says why
+    names = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
+    return {n.upper(): n for n in names if n != n.upper()}
+
+
+def _spelled(lifted: Lifted, names: Mapping[str, str]) -> Lifted:
+    """`lifted` with the output columns under the names `names` gives them."""
+    if not names:
+        return lifted
+    schema = ibis.schema({names.get(c, c): t for c, t in lifted.schema.items()})
+    relations = [
+        {"root": {**r["root"], "names": [names.get(c, c) for c in r["root"]["names"]]}}
+        if "root" in r
+        else r
+        for r in lifted.plan["relations"]
+    ]
+    plan = {**lifted.plan, "relations": relations}
+    return dataclasses.replace(lifted, plan=plan, schema=schema)
 
 
 def _fold_aliases(tree: Any) -> Any:
@@ -1098,7 +1164,7 @@ def snowflake_sql() -> Surface:
         context=CONTEXT_TYPES,
         checks=(_check_tokens,),
         rewrites=(
-            _check_case,
+            _fold_names,
             _check_clock,
             _fold_aliases,
             _check_ctes,
@@ -1141,5 +1207,5 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
         folded: ibis.schema({c: opaque(t) for c, t in schemas[name].items()})
         for folded, name in names.items()
     }
-    lifted = lift(query, upper, semantics, surface=snowflake_sql())
+    lifted = _spelled(lift(query, upper, semantics, surface=snowflake_sql()), _quoted(query))
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))
