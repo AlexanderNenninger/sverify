@@ -93,8 +93,8 @@ To start small, check one model and the models above it with `sverify-dbt check 
 
 A model is refused if its SQL uses one of these, and so is every model that reads a refused one. The report names the first construct that stopped each model:
 
-- arithmetic (`+`, `-`, `*`, `/`, `%`), `ROUND` and other number functions;
-- `SUM` of numbers with a scale or of doubles, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
+- `/`, `%`, `ROUND` and other number functions, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
+- `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`;
 - text functions such as `UPPER`, `TRIM`, `CONCAT` and `MD5`, and `LIKE` (`||` is read);
 - date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
@@ -109,6 +109,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 - **`CURRENT_DATE`.** The tests of a model that reads it stay unproved so far, even if the model only selects. The report says that Snowflake's profile leaves `list_null_order` open. Models that read this model aren't affected.
 - **A `FLOAT` as a key.** The tests of a model that groups by a `FLOAT` column stay unproved, because Snowflake's profile leaves `zero_sign` open. A `FLOAT` column that the model doesn't use, or only passes on, changes nothing.
+- **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 
