@@ -833,16 +833,20 @@ def test_a_native_run_refuses_a_sum_past_64_bits(sql: str) -> None:
     [
         ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DOUBLE", True),
         ("SELECT g FROM t GROUP BY g HAVING SUM(x) > 0", "BIGINT", False),
-        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "BIGINT", False),
-        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DECIMAL(18, 2)", False),
+        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "BIGINT", True),
+        ("SELECT g, SUM(x) AS s FROM t GROUP BY g", "DECIMAL(18, 2)", True),
+        ("SELECT DISTINCT g FROM (SELECT g, SUM(x) AS s FROM t GROUP BY g)", "BIGINT", True),
+        ("SELECT g FROM (SELECT g, SUM(x) AS s FROM t GROUP BY g) WHERE s > 0", "BIGINT", False),
+        ("SELECT s AS g FROM (SELECT SUM(x) AS s FROM t GROUP BY g) GROUP BY s", "BIGINT", False),
     ],
-    ids=["double", "having", "integer", "decimal"],
+    ids=["double", "having", "integer", "decimal", "dropped", "filter", "group-key"],
 )
 def test_what_holds_whatever_an_assumed_sum_gives(
     sql: str, kind: str, without_assumed: bool
 ) -> None:
-    """A double past its range is an infinity, as DuckDB's table says; an integer or a decimal
-    past its type is a wider one, which the table doesn't say (ruling 631, #6353)."""
+    """A double past its range is an infinity, as DuckDB's table says. An integer or a decimal
+    past its type is a wider one, which the table doesn't say: whatever it is, it changes no
+    column but its own while no filter and no key reads it (ruling 631, #6353)."""
     tables = {"t": {"g": "BIGINT NOT NULL", "x": f"{kind} NOT NULL"}}
     ensures = ["g IS NOT NULL", sv.unique("g")]
     report = sv.verify(sql, tables=tables, ensures=ensures, semantics="duckdb", counterexamples=0)
@@ -851,6 +855,20 @@ def test_what_holds_whatever_an_assumed_sum_gives(
     # The portable semantics raises there, and says nothing of what the engine gives.
     portable = sv.verify(sql, tables=tables, ensures=ensures, counterexamples=0)
     assert not any(c.without_assumed for c in portable.ensures)
+
+
+def test_a_window_sum_past_its_type_leaves_the_other_columns() -> None:
+    """What the window's own column holds rests on the assumption (#6353)."""
+    tables = {"t": {"g": "BIGINT NOT NULL", "x": "BIGINT NOT NULL"}}
+    report = sv.verify(
+        "SELECT g, SUM(x) OVER (PARTITION BY g) AS s FROM t",
+        tables=tables,
+        ensures=["g IS NOT NULL", "s IS NULL OR g IS NOT NULL"],
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert [i.kind for i in report.assumed] == ["SUM overflow"]
+    assert [(c.proved, c.without_assumed) for c in report.ensures] == [(True, True), (True, False)]
 
 
 @needs_repo

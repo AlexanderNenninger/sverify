@@ -97,9 +97,9 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `SUM` of numbers with a scale or of doubles, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`;
 - text functions such as `UPPER`, `TRIM`, `CONCAT` and `MD5`, and `LIKE` (`||` is read);
-- date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and the clock, such as `CURRENT_TIMESTAMP` and `CURRENT_DATE`;
+- date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
-- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ`;
+- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
@@ -107,7 +107,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 ### Why a test can stay unproved
 
-- **A column in the source.** If a table has a `FLOAT` column, or one of a type sverify doesn't read, such as `VARIANT` or `TIME`, most tests stay unproved on a model that filters, joins or groups the table's rows, even where the model doesn't use the column. The report says that Snowflake's profile leaves `zero_sign` open ([#6403](https://github.com/AlexanderNenninger/sverify/issues/6403)). A staging model that only selects the other columns is proved as usual, and models that read it instead of the source aren't affected.
+- **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 
@@ -123,7 +123,7 @@ dbt build --exclude selector:sverify_proved
 
 A test that `dbt build` may skip holds on every run whose inputs pass their tests, as long as the project's engine (DuckDB here) computes as its profile states ([what is trusted](trusted-base.md)). Under Spark's profile a test the portable route proves can stay unproved where Spark's profile leaves an option of the model open, with the reason `profile_open` ([adapters](dbt-reference.md#adapters)).
 
-Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests whose proof relies on it, and `dbt build` still runs them. Beside a double, those are the tests that read it and, where a filter, a join or a key reads it, every test on the rows. Beside a `SUM` of integers or decimals, every test on the model's rows runs for now ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)). The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test is skipped once ranges are declared ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
+Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests whose proof relies on it, and `dbt build` still runs them. Those are the tests that read the sum or the double and, where a filter, a join, a key or a sort with a `LIMIT` reads it, every test on the rows. The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test is skipped once ranges are declared ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
 
 The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
 

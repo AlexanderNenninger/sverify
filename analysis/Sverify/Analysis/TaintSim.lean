@@ -14,6 +14,10 @@ the order of the rows (ruling 384 S1, S2). While the order is clean the rows
 are aligned in order, so a fetch takes the same rows; `Rel.taint` taints the
 rows where it is not.
 
+The first side may be looser still (`Rel.AllowedOpen`, ruling 631): a value the
+sources taint may be any value, whatever `u` says of it. The simulation reads
+none of them (`Rel.taint_simOpen`).
+
 The statement names no engine and no option: `TaintSources.ofReset` and the
 reset table `u.refAt X` instantiate it (`TaintReset.lean`, ruling 384 C4, C5).
 -/
@@ -238,10 +242,14 @@ theorem Expr.eval_taint (H : S.Sim P u u' I I') {t : Taint} {e : Expr} (he : e.t
   simp only [Expr.tainted, Bool.or_eq_false_iff, List.any_eq_false, Bool.not_eq_true] at he
   exact Expr.eval_agree e (fun c hc => H.call c (he.1 c hc)) fun i hi => hxy.2 i (he.2 i hi)
 
-theorem Expr.evals_taint (H : S.Sim P u u' I I') {t : Taint} {x y : Row} (hxy : ColsAgree t.cols x y) :
-    ∀ es : List Expr, ColsAgree (es.map (·.tainted S t)) (es.map (·.eval x I)) (es.map (·.eval y I'))
-  | [] => ColsAgree.nil _
-  | _ :: es => ColsAgree.cons (fun he => Expr.eval_taint H he hxy) (Expr.evals_taint H hxy es)
+/-- Projected values that `I` gives where they are clean agree with `I'`'s on the clean ones. -/
+theorem Expr.evals_open (H : S.Sim P u u' I I') {t : Taint} {x y : Row} (hxy : ColsAgree t.cols x y) :
+    ∀ {es : List Expr} {vs : List Value},
+      Forall2 (fun e v => e.tainted S t = false → v = e.eval x I) es vs →
+      ColsAgree (es.map (·.tainted S t)) vs (es.map (·.eval y I'))
+  | _, _, .nil => ColsAgree.nil _
+  | _, _, .cons hv h =>
+    ColsAgree.cons (fun he => (hv he).trans (Expr.eval_taint H he hxy)) (Expr.evals_open H hxy h)
 
 /-! ## Sorts -/
 
@@ -351,7 +359,8 @@ theorem Measure.AllowedP.sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
 take one `u'` allows. -/
 theorem measures_sim (H : S.Sim P u u' I I') {t : Taint} {rows rows' : Relation}
     (hr : ∃ o, o.Perm rows ∧ Forall2 (ColsAgree t.cols) o rows') :
-    ∀ {ms : List Measure} {vs : List Value}, Forall2 (fun m v => m.AllowedP u I rows v) ms vs →
+    ∀ {ms : List Measure} {vs : List Value},
+      Forall2 (fun m v => m.tainted S t = false → m.AllowedP u I rows v) ms vs →
       (∀ m ∈ ms, m.tainted S t = true → P m) →
       ∃ vs', Forall2 (fun m v => m.AllowedP u' I' rows' v) ms vs' ∧
         ColsAgree (ms.map (·.tainted S t)) vs vs'
@@ -360,7 +369,7 @@ theorem measures_sim (H : S.Sim P u u' I I') {t : Taint} {rows rows' : Relation}
     obtain ⟨vs', hf, ha⟩ := measures_sim H hr t' (fun m' hm' => hP m' (List.mem_cons_of_mem _ hm'))
     cases hm : m.tainted S t with
     | false =>
-      exact ⟨_ :: vs', .cons (Measure.AllowedP.sim H hm hr hv) hf,
+      exact ⟨_ :: vs', .cons (Measure.AllowedP.sim H hm hr (hv hm)) hf,
         ColsAgree.cons (fun _ => rfl) ha⟩
     | true =>
       obtain ⟨v', hv'⟩ := H.measure m (hP m (List.mem_cons_self ..) hm) I' rows'
@@ -426,18 +435,19 @@ theorem windowRowsWith_rows {A : List Row → Row → List Row → WinFn → Val
 theorem windowRowsP_sim (H : S.Sim P u u' I I') {part : List Nat} {fns : List WinFn}
     {c : List Bool} (hP : ∀ f ∈ fns, f.tainted S = true → ∀ m so fr, f = .agg m so fr → P m) :
     ∀ {before s : List Row} {o : Relation}, (∀ x ∈ s, c.length = x.length) →
-      windowRowsP u part fns before s o →
+      windowRowsWith (fun pb x pa f v => f.tainted S = false → WinFn.AllowedP u pb x pa f v)
+        part fns before s o →
       ∃ o', windowRowsP u' part fns before s o' ∧
         Forall2 (ColsAgree (c ++ fns.map (·.tainted S))) o o'
   | _, [], _, _, h => by
-    simp only [windowRowsP, windowRowsWith] at h; subst h
+    simp only [windowRowsWith] at h; subst h
     exact ⟨[], by simp [windowRowsP, windowRowsWith], .nil⟩
   | before, x :: s, _, hl, h => by
-    simp only [windowRowsP, windowRowsWith] at h
+    simp only [windowRowsWith] at h
     obtain ⟨vs, rest, rfl, hv, hr⟩ := h
     obtain ⟨rest', hr', hf⟩ := windowRowsP_sim H hP (fun y hy => hl y (List.mem_cons_of_mem _ hy)) hr
     have hvs : ∀ {gs : List WinFn} {ws : List Value}, (∀ f ∈ gs, f ∈ fns) →
-        Forall2 (fun f v => WinFn.AllowedP u (before.filter (samePart part x)) x
+        Forall2 (fun f v => f.tainted S = false → WinFn.AllowedP u (before.filter (samePart part x)) x
           (s.filter (samePart part x)) f v) gs ws →
         ∃ ws', Forall2 (fun f v => WinFn.AllowedP u' (before.filter (samePart part x)) x
           (s.filter (samePart part x)) f v) gs ws' ∧ ColsAgree (gs.map (·.tainted S)) ws ws' := by
@@ -448,7 +458,7 @@ theorem windowRowsP_sim (H : S.Sim P u u' I I') {part : List Nat} {fns : List Wi
         obtain ⟨ws', hf', ha⟩ := ih fun g hg => hsub g (List.mem_cons_of_mem _ hg)
         cases ht : f.tainted S with
         | false =>
-          exact ⟨v :: ws', .cons (WinFn.AllowedP.sim_same H ht hfv) hf',
+          exact ⟨v :: ws', .cons (WinFn.AllowedP.sim_same H ht (hfv ht)) hf',
             ColsAgree.cons (fun _ => rfl) ha⟩
         | true =>
           obtain ⟨v', hv'⟩ := WinFn.allowedP_exists H (before.filter (samePart part x)) x
@@ -568,22 +578,138 @@ theorem Rel.taint_length {cat : Catalog} :
   | .aggregate _ gs ms, _ => by simp [Rel.taint, Rel.arity]
   | .unnest r _, h => by simp only [Rel.taint, Rel.arity]; exact Rel.taint_length h.1
 
-/-- The rows of a result are as long as the taint is. -/
-theorem taint_len {cat : Catalog} (hcat : cat.WF) {r : Rel} (hwf : r.WF cat) {i oi : Relation}
-    (hi : r.AllowedI u I cat i) (hoi : oi.Perm i) :
-    ∀ a ∈ oi, (r.taint S cat).cols.length = a.length := fun a ha =>
-  (Rel.taint_length hwf).trans (Rel.AllowedI.arity hcat hwf hi a (hoi.mem_iff.mp ha)).symm
+/-- Rows that agree with a result's are as long as the taint is. -/
+theorem taint_len {cat : Catalog} (hcat : cat.WF) {r : Rel} (hwf : r.WF cat) {oi i' : Relation}
+    (hi : r.AllowedI u' I' cat i') (hf : Forall2 (ColsAgree (r.taint S cat).cols) oi i') :
+    ∀ a ∈ oi, (r.taint S cat).cols.length = a.length := fun a ha => by
+  obtain ⟨b, hb, hab⟩ := Forall2.mem_left hf ha
+  rw [Rel.taint_length hwf, hab.1, Rel.AllowedI.arity hcat hwf hi b hb]
+
+/-! ## Any value at a tainted site (ruling 631, amendment D) -/
+
+/-- `aggAllowedP` of the clean measures alone: a measure the sources taint gives any value. -/
+def aggAllowedOpen (S : TaintSources) (t : Taint) (u : ProfileTable) (I : Impl) (gs : List Expr)
+    (ms : List Measure) (rows out : Relation) : Prop :=
+  if gs.isEmpty then ∃ vs, out = [vs] ∧
+    Forall2 (fun m v => m.tainted S t = false → m.AllowedP u I rows v) ms vs
+  else ∃ ks, IsReps Row.canon (rows.map fun row => groupKey gs row I) ks ∧
+    Forall2 (fun k row => ∃ vs, row = k ++ vs ∧
+      Forall2 (fun m v => m.tainted S t = false →
+        m.AllowedP u I (Substrait.groupRows gs rows k I) v) ms vs) ks out
+
+/-- **The results `u` allows, but for the values the sources `S` taint**, which may be anything
+(ruling 631, amendment D). `Rel.AllowedI u I`, where a projected expression, a measure or a
+window's function that `S` taints gives any value, and a sort `S` taints any order. A filter, a
+join, a group key and a `DISTINCT` stay as they are: where one reads a tainted column, the taint
+says the rows may differ, and nothing is claimed of them (`Taint.rows`).
+
+An engine's result is one of these where its table describes it at every other site: a `SUM` that
+leaves its type and is a wider integer in the engine's own SQL is a source
+(`TaintSources.orSums`), and so is whatever reads it. At an `ORDER BY` whose order is tainted, the result
+is any permutation of the rows. The table must have an order for the keys at all
+(`SortedP u keys []`), which says nothing of the result and is checked, not assumed
+(`ProfileTable.sortedP_nil`). -/
+def Rel.AllowedOpen (S : TaintSources) (u : ProfileTable) (I : Impl) (cat : Catalog) :
+    Rel → Relation → Prop
+  | .read tb, out => out.Perm (cat tb).rows
+  | .values _ rows, out => out.Perm rows
+  | .filter r c, out => ∃ i, r.AllowedOpen S u I cat i ∧ out = i.filter fun row => (c.eval row I).isTrue
+  | .project r es, out => ∃ i, r.AllowedOpen S u I cat i ∧
+      Forall2 (fun row o => ∃ vs, o = row ++ vs ∧
+        Forall2 (fun e v => e.tainted S (r.taint S cat) = false → v = e.eval row I) es vs) i out
+  | .emit r m, out => ∃ i, r.AllowedOpen S u I cat i ∧ out = i.map fun row => m.map (row.getD · .null)
+  | .cross a b, out => ∃ x y, a.AllowedOpen S u I cat x ∧ b.AllowedOpen S u I cat y ∧
+      out.Perm (crossRows x y)
+  | .join a b .inner on, out => ∃ x y, a.AllowedOpen S u I cat x ∧ b.AllowedOpen S u I cat y ∧
+      out.Perm ((crossRows x y).filter fun row => (on.eval row I).isTrue)
+  | .join a b .left on, out => ∃ x y, a.AllowedOpen S u I cat x ∧ b.AllowedOpen S u I cat y ∧
+      out.Perm (x.flatMap fun row => leftJoinRow on (b.arity cat) y row I)
+  | .fetch r off cnt, out => ∃ i, r.AllowedOpen S u I cat i ∧ out = match cnt with
+      | none => i.drop off
+      | some n => (i.drop off).take n
+  | .unionAll a b, out => ∃ x y, a.AllowedOpen S u I cat x ∧ b.AllowedOpen S u I cat y ∧
+      out.Perm (x ++ y)
+  | .window r part sort fns, out =>
+      let own := (r.taint S cat).cols.any id || S.sort sort
+      ∃ i, r.AllowedOpen S u I cat i ∧ ∃ s, s.Perm i ∧ (own = false → NullsSortedP u sort s) ∧
+        ∃ o, out.Perm o ∧ windowRowsWith (fun pb x pa f v =>
+          (own || f.tainted S) = false → WinFn.AllowedP u pb x pa f v) part fns [] s o
+  | .semi a b anti on, out => ∃ x y, a.AllowedOpen S u I cat x ∧ b.AllowedOpen S u I cat y ∧
+      out.Perm (x.filter fun row => hasMatch on y row I != anti)
+  | .orderBy r keys, out => ∃ i, r.AllowedOpen S u I cat i ∧ out.Perm i ∧ SortedP u keys [] ∧
+      (sortTainted S (r.taint S cat) keys = false → SortedP u keys out)
+  | .distinct r, out => ∃ i, r.AllowedOpen S u I cat i ∧ ∃ d, IsReps Row.canon i d ∧ out.Perm d
+  | .aggregate r gs ms, out => ∃ i, r.AllowedOpen S u I cat i ∧ ∃ o, out.Perm o ∧
+      aggAllowedOpen S (r.taint S cat) u I gs ms i o
+  | .unnest r c, out => ∃ i, r.AllowedOpen S u I cat i ∧ out.Perm (i.flatMap (unnestRow c))
+
+omit [Boxes.Ambient] in
+theorem windowRowsWith_imp {A B : List Row → Row → List Row → WinFn → Value → Prop}
+    (h : ∀ pb x pa f v, A pb x pa f v → B pb x pa f v) {part : List Nat} {fns : List WinFn} :
+    ∀ {before s : List Row} {o : Relation}, windowRowsWith A part fns before s o →
+      windowRowsWith B part fns before s o
+  | _, [], _, hw => by simpa only [windowRowsWith] using hw
+  | _, _ :: _, _, hw => by
+    simp only [windowRowsWith] at hw ⊢
+    obtain ⟨vs, rest, ho, hv, hr⟩ := hw
+    exact ⟨vs, rest, ho, hv.imp fun _ _ => h _ _ _ _ _, windowRowsWith_imp h hr⟩
+
+omit [Boxes.Ambient] in
+theorem SortedP.nil {keys : List SortKey} {out : Relation} (h : SortedP u keys out) :
+    SortedP u keys [] :=
+  let ⟨cmp, hc, nfs, hn, hcl, _⟩ := h
+  ⟨cmp, hc, nfs, hn, hcl, .nil⟩
+
+theorem aggAllowedP.toOpen {t : Taint} {gs : List Expr} {ms : List Measure} {rows out : Relation}
+    (h : aggAllowedP u I gs ms rows out) : aggAllowedOpen S t u I gs ms rows out := by
+  unfold aggAllowedP at h
+  unfold aggAllowedOpen
+  split
+  · next hg =>
+    simp only [hg, ↓reduceIte] at h
+    obtain ⟨vs, ho, hv⟩ := h
+    exact ⟨vs, ho, Forall2.imp
+      (S := fun (m : Measure) (v : Value) => m.tainted S t = false → m.AllowedP u I rows v)
+      (fun _ _ hv _ => hv) hv⟩
+  · next hg =>
+    simp only [hg, ↓reduceIte, Bool.false_eq_true] at h
+    obtain ⟨ks, hks, hr⟩ := h
+    exact ⟨ks, hks, Forall2.imp (fun k _ ⟨vs, ho, hv⟩ =>
+      ⟨vs, ho, Forall2.imp
+        (S := fun (m : Measure) (v : Value) =>
+          m.tainted S t = false → m.AllowedP u I (Substrait.groupRows gs rows k I) v)
+        (fun _ _ hv _ => hv) hv⟩) hr⟩
+
+/-- **Each result `u` allows is one it allows but for the tainted values**, whatever the sources. -/
+theorem Rel.AllowedI.toOpen {cat : Catalog} :
+    ∀ {r : Rel} {out : Relation}, r.AllowedI u I cat out → r.AllowedOpen S u I cat out
+  | .read _, _, h | .values _ _, _, h => h
+  | .filter _ _, _, ⟨i, hi, h⟩ | .emit _ _, _, ⟨i, hi, h⟩ | .fetch _ _ _, _, ⟨i, hi, h⟩
+  | .distinct _, _, ⟨i, hi, h⟩ | .unnest _ _, _, ⟨i, hi, h⟩ => ⟨i, Rel.AllowedI.toOpen hi, h⟩
+  | .project _ es, _, ⟨i, hi, h⟩ => by
+    subst h
+    exact ⟨i, Rel.AllowedI.toOpen hi, forall₂_map_self i fun row _ =>
+      ⟨_, rfl, forall₂_map_self es fun _ _ _ => rfl⟩⟩
+  | .cross _ _, _, ⟨x, y, hx, hy, h⟩ | .join _ _ .inner _, _, ⟨x, y, hx, hy, h⟩
+  | .join _ _ .left _, _, ⟨x, y, hx, hy, h⟩ | .unionAll _ _, _, ⟨x, y, hx, hy, h⟩
+  | .semi _ _ _ _, _, ⟨x, y, hx, hy, h⟩ => ⟨x, y, Rel.AllowedI.toOpen hx, Rel.AllowedI.toOpen hy, h⟩
+  | .window _ _ _ _, _, ⟨i, hi, s, hs, hn, o, ho, hw⟩ => by
+    refine ⟨i, Rel.AllowedI.toOpen hi, s, hs, fun _ => hn, o, ho, windowRowsWith_imp ?_ hw⟩
+    intro _ _ _ _ _ hv _
+    exact hv
+  | .orderBy _ _, _, ⟨i, hi, ho, hs⟩ => ⟨i, Rel.AllowedI.toOpen hi, ho, hs.nil, fun _ => hs⟩
+  | .aggregate _ _ _, _, ⟨i, hi, o, ho, hg⟩ => ⟨i, Rel.AllowedI.toOpen hi, o, ho, aggAllowedP.toOpen hg⟩
 
 /-! ## The simulation -/
 
-/-- **The taint's simulation** (ruling 384 S1, S2): where the sources are the
-only sites at which `u`, `I` and `u'`, `I'` differ, every result `u` allows for
-a plan with clean rows has a result `u'` allows that agrees with it on the
-clean columns, row for row up to order, in order while the order is clean. -/
-theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
+/-- **The taint's simulation** (ruling 384 S1, S2; ruling 631, amendment D): where the sources are
+the only sites at which `u`, `I` and `u'`, `I'` differ, every result `u` allows but for the
+tainted values (`Rel.AllowedOpen`), for a plan with clean rows, has a result `u'` allows that
+agrees with it on the clean columns, row for row up to order, in order while the order is clean. -/
+theorem Rel.taint_simOpen {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
     ∀ {r : Rel}, r.WF cat → (r.taint S cat).rows = false →
       (∀ m ∈ r.taintedMeasures S cat, P m) → ∀ {out : Relation},
-      r.AllowedI u I cat out →
+      r.AllowedOpen S u I cat out →
       ∃ out', r.AllowedI u' I' cat out' ∧ RowsSim (r.taint S cat).cols (r.taint S cat).order out out'
   | .read _, _, _, _, out, h => ⟨out, h, RowsSim.aligned (Forall2.refl fun x _ => ColsAgree.refl _ x) _⟩
   | .values _ _, _, _, _, out, h =>
@@ -591,31 +717,48 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
   | .filter r c, hwf, hrows, hP, _, ⟨i, hi, hout⟩ => by
     subst hout
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨i', hi', o, ho, hf, hord⟩ := Rel.taint_sim hcat H hwf.1 hrows.1 hP hi
+    obtain ⟨i', hi', o, ho, hf, hord⟩ := Rel.taint_simOpen hcat H hwf.1 hrows.1 hP hi
     simp only [Rel.taint]
     exact ⟨_, ⟨i', hi', rfl⟩, o.filter fun row => (c.eval row I).isTrue, ho.filter _,
       Forall2.filter (fun a b hab => by rw [Expr.eval_taint H hrows.2 hab]) hf,
       fun h => by rw [hord h]⟩
-  | .project r es, hwf, hrows, hP, _, ⟨i, hi, hout⟩ => by
-    subst hout
+  | .project r es, hwf, hrows, hP, out, ⟨i, hi, hout⟩ => by
     simp only [Rel.taint] at hrows
-    obtain ⟨i', hi', o, ho, hf, hord⟩ := Rel.taint_sim hcat H hwf.1 hrows hP hi
-    have hl := taint_len (S := S) hcat hwf.1 hi ho
+    obtain ⟨i', hi', oi, hoi, hf, hord⟩ := Rel.taint_simOpen hcat H hwf.1 hrows hP hi
+    have hl := taint_len (S := S) hcat hwf.1 hi' hf
+    -- The projected rows in the input's aligned order: `out` itself while that is the input's.
+    have ho : ∃ o, o.Perm out ∧ Forall2 (fun row o => ∃ vs, o = row ++ vs ∧
+        Forall2 (fun e v => e.tainted S (r.taint S cat) = false → v = e.eval row I) es vs) oi o ∧
+        ((r.taint S cat).order = false → o = out) := by
+      cases h : (r.taint S cat).order with
+      | false => exact ⟨out, .refl _, hord h ▸ hout, fun _ => rfl⟩
+      | true =>
+        obtain ⟨o, hp, ho⟩ := Forall2.perm hoi.symm hout
+        exact ⟨o, hp.symm, ho, fun h => absurd h (by simp)⟩
+    obtain ⟨o, hop, ho, hoo⟩ := ho
     simp only [Rel.taint]
-    exact ⟨_, ⟨i', hi', rfl⟩, o.map fun row => row ++ es.map (·.eval row I), ho.map _,
-      Forall2.map_mem hf fun a ha _ hab =>
-        ColsAgree.append (hl a ha) hab (Expr.evals_taint H hab es),
-      fun h => by rw [hord h]⟩
+    refine ⟨_, ⟨i', hi', rfl⟩, o, hop, ?_, hoo⟩
+    have := Forall2.map_mem (f := id) (g := fun row => row ++ es.map (·.eval row I'))
+      (S := ColsAgree ((r.taint S cat).cols ++ es.map (·.tainted S (r.taint S cat))))
+      (Forall2.trans (T := fun row y => ∃ x, ((∃ vs, row = x ++ vs ∧
+          Forall2 (fun e v => e.tainted S (r.taint S cat) = false → v = e.eval x I) es vs) ∧
+          (r.taint S cat).cols.length = x.length) ∧ ColsAgree (r.taint S cat).cols x y)
+        (fun _ x _ h hxy => ⟨x, h, hxy⟩) (ho.withLeft hl).flip hf)
+      fun row _ y h => by
+        obtain ⟨x, ⟨⟨vs, hrow, hvs⟩, hxl⟩, hxy⟩ := h
+        subst hrow
+        exact ColsAgree.append hxl hxy (Expr.evals_open H hxy hvs)
+    simpa only [List.map_id] using this
   | .emit r m, hwf, hrows, hP, _, ⟨i, hi, hout⟩ => by
     subst hout
     simp only [Rel.taint] at hrows
-    obtain ⟨i', hi', o, ho, hf, hord⟩ := Rel.taint_sim hcat H hwf.1 hrows hP hi
+    obtain ⟨i', hi', o, ho, hf, hord⟩ := Rel.taint_simOpen hcat H hwf.1 hrows hP hi
     simp only [Rel.taint]
     exact ⟨_, ⟨i', hi', rfl⟩, o.map fun row => m.map (row.getD · .null), ho.map _,
       Forall2.map_mem hf fun _ _ _ hab => emit_agree hab m, fun h => by rw [hord h]⟩
   | .fetch r off cnt, hwf, hrows, hP, _, ⟨i, hi, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨i', hi', o, _, hf, hord⟩ := Rel.taint_sim hcat H (r := r) hwf hrows.1 hP hi
+    obtain ⟨i', hi', o, _, hf, hord⟩ := Rel.taint_simOpen hcat H (r := r) hwf hrows.1 hP hi
     have hoi := hord hrows.2
     subst hoi
     simp only [Rel.taint]
@@ -630,29 +773,29 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
       exact ⟨_, ⟨i', hi', rfl⟩, RowsSim.aligned (Forall2.take n (Forall2.drop off hf)) _⟩
   | .cross a b, hwf, hrows, hP, out, ⟨x, y, hx, hy, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_sim hcat H hwf.1 hrows.1 (fun m hm => hP m (List.mem_append_left _ hm)) hx
-    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_sim hcat H hwf.2 hrows.2 (fun m hm => hP m (List.mem_append_right _ hm)) hy
+    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_simOpen hcat H hwf.1 hrows.1 (fun m hm => hP m (List.mem_append_left _ hm)) hx
+    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_simOpen hcat H hwf.2 hrows.2 (fun m hm => hP m (List.mem_append_right _ hm)) hy
     obtain ⟨out', hp, hf⟩ := perm_align (hout.trans (crossRows_perm hox.symm hoy.symm))
-      (crossRows_agree (taint_len (S := S) hcat hwf.1 hx hox) hfx hfy)
+      (crossRows_agree (taint_len (S := S) hcat hwf.1 hx' hfx) hfx hfy)
     simp only [Rel.taint]
     exact ⟨out', ⟨x', y', hx', hy', hp⟩, RowsSim.aligned hf _⟩
   | .join a b .inner on, hwf, hrows, hP, out, ⟨x, y, hx, hy, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
     obtain ⟨⟨hra, hrb⟩, hon⟩ := hrows
-    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_sim hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
-    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_sim hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
+    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_simOpen hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
+    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_simOpen hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
     obtain ⟨out', hp, hf⟩ := perm_align
       (hout.trans ((crossRows_perm hox.symm hoy.symm).filter _))
       (Forall2.filter (fun a b hab => by rw [Expr.eval_taint H hon hab])
-        (crossRows_agree (taint_len (S := S) hcat hwf.1 hx hox) hfx hfy))
+        (crossRows_agree (taint_len (S := S) hcat hwf.1 hx' hfx) hfx hfy))
     simp only [Rel.taint]
     exact ⟨out', ⟨x', y', hx', hy', hp⟩, RowsSim.aligned hf _⟩
   | .join a b .left on, hwf, hrows, hP, out, ⟨x, y, hx, hy, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
     obtain ⟨⟨hra, hrb⟩, hon⟩ := hrows
-    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_sim hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
-    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_sim hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
-    have hl := taint_len (S := S) hcat hwf.1 hx hox
+    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_simOpen hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
+    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_simOpen hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
+    have hl := taint_len (S := S) hcat hwf.1 hx' hfx
     obtain ⟨out', hp, hf⟩ := perm_align
       (hout.trans ((List.Perm.flatMap_right _ hox.symm).trans
         (perm_flatMap_congr fun row _ => leftJoinRow_permWith hoy.symm row I)))
@@ -661,8 +804,8 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
     exact ⟨out', ⟨x', y', hx', hy', hp⟩, RowsSim.aligned hf _⟩
   | .unionAll a b, hwf, hrows, hP, out, ⟨x, y, hx, hy, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_sim hcat H hwf.1 hrows.1 (fun m hm => hP m (List.mem_append_left _ hm)) hx
-    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_sim hcat H hwf.2.1 hrows.2 (fun m hm => hP m (List.mem_append_right _ hm)) hy
+    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_simOpen hcat H hwf.1 hrows.1 (fun m hm => hP m (List.mem_append_left _ hm)) hx
+    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_simOpen hcat H hwf.2.1 hrows.2 (fun m hm => hP m (List.mem_append_right _ hm)) hy
     obtain ⟨out', hp, hf⟩ := perm_align (hout.trans (hox.symm.append hoy.symm))
       (Forall2.append
         (hfx.imp fun _ _ h => h.mono fun j hj => by
@@ -673,8 +816,8 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
     exact ⟨out', ⟨x', y', hx', hy', hp⟩, RowsSim.aligned hf _⟩
   | .window r part sort fns, hwf, hrows, hP, out, ⟨i, hi, s, hs, hns, o, hout, hw⟩ => by
     simp only [Rel.taint] at hrows
-    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_sim hcat H hwf.1 hrows (fun m hm => hP m (List.mem_append_left _ hm)) hi
-    have hl := taint_len (S := S) hcat hwf.1 hi hoi
+    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_simOpen hcat H hwf.1 hrows (fun m hm => hP m (List.mem_append_left _ hm)) hi
+    have hl := taint_len (S := S) hcat hwf.1 hi' hfi
     have hls : ∀ x ∈ s, (r.taint S cat).cols.length = x.length := fun x hx =>
       hl x (hoi.mem_iff.mpr (hs.mem_iff.mp hx))
     simp only [Rel.taint]
@@ -705,6 +848,8 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
       refine ⟨out', ⟨i', hi', s', hs', hns', o', hp.trans ho2.symm, ho'⟩, RowsSim.aligned ?_ _⟩
       simpa [hown] using hf
     | false =>
+      have hns := hns hown
+      simp only [hown, Bool.false_or] at hw
       simp only [Bool.or_eq_false_iff] at hown
       have hcl := clean_getD hown.1
       have heq : oi = i' := Forall2.eq (hfi.imp fun a b h => h.eq_of_clean hown.1)
@@ -721,32 +866,32 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
   | .semi a b anti on, hwf, hrows, hP, out, ⟨x, y, hx, hy, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
     obtain ⟨⟨hra, hrb⟩, hon⟩ := hrows
-    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_sim hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
-    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_sim hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
-    have hfl := hfx.withLeft (taint_len (S := S) hcat hwf.1 hx hox)
+    obtain ⟨x', hx', ox, hox, hfx, -⟩ := Rel.taint_simOpen hcat H hwf.1 hra (fun m hm => hP m (List.mem_append_left _ hm)) hx
+    obtain ⟨y', hy', oy, hoy, hfy, -⟩ := Rel.taint_simOpen hcat H hwf.2.1 hrb (fun m hm => hP m (List.mem_append_right _ hm)) hy
+    have hfl := hfx.withLeft (taint_len (S := S) hcat hwf.1 hx' hfx)
     obtain ⟨out', hp, hf⟩ := perm_align (hout.trans (hox.symm.filter _))
       ((Forall2.filter (p := fun row => hasMatch on y row I != anti)
         (p' := fun row => hasMatch on y' row I' != anti) (fun a b hab => by
           rw [hasMatch_agree H hon hab.2 hab.1 hoy hfy]) hfl).imp fun _ _ h => h.1)
     simp only [Rel.taint]
     exact ⟨out', ⟨x', y', hx', hy', hp⟩, RowsSim.aligned hf _⟩
-  | .orderBy r keys, hwf, hrows, hP, out, ⟨i, hi, hout, hsorted⟩ => by
+  | .orderBy r keys, hwf, hrows, hP, out, ⟨i, hi, hout, hnil, hsorted⟩ => by
     simp only [Rel.taint] at hrows
-    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_sim hcat H hwf.1 hrows hP hi
+    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_simOpen hcat H hwf.1 hrows hP hi
     simp only [Rel.taint]
     cases hst : sortTainted S (r.taint S cat) keys with
     | false =>
       obtain ⟨hss, hsk⟩ := sortTainted_false hst
       obtain ⟨out', hp, hf⟩ := perm_align (hout.trans hoi.symm) hfi
-      exact ⟨out', ⟨i', hi', hp, SortedP.sim H hss hsk hf hsorted⟩, RowsSim.aligned hf _⟩
+      exact ⟨out', ⟨i', hi', hp, SortedP.sim H hss hsk hf (hsorted hst)⟩, RowsSim.aligned hf _⟩
     | true =>
-      obtain ⟨s', hs', hsort'⟩ := H.sorted keys i' out hsorted
+      obtain ⟨s', hs', hsort'⟩ := H.sorted keys i' [] hnil
       obtain ⟨o2, ho2, hf2⟩ := Forall2.perm hs'.symm hfi.flip
       exact ⟨s', ⟨i', hi', hs', hsort'⟩, o2, ho2.symm.trans (hoi.trans hout.symm),
         hf2.flip, fun h => absurd h (by simp)⟩
   | .distinct r, hwf, hrows, hP, out, ⟨i, hi, d, hd, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_sim hcat H (r := r) hwf hrows.1 hP hi
+    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_simOpen hcat H (r := r) hwf hrows.1 hP hi
     have heq : oi = i' := Forall2.eq (hfi.imp fun a b h => h.eq_of_clean hrows.2)
     subst heq
     simp only [Rel.taint]
@@ -755,7 +900,7 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
   | .aggregate r gs ms, hwf, hrows, hP, out, ⟨i, hi, o, hout, hagg⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
     obtain ⟨hr, hgs⟩ := hrows
-    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_sim hcat H hwf.1 hr (fun m hm => hP m (List.mem_append_left _ hm)) hi
+    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_simOpen hcat H hwf.1 hr (fun m hm => hP m (List.mem_append_left _ hm)) hi
     have hg : ∀ g ∈ gs, g.tainted S (r.taint S cat) = false := by simpa using hgs
     have hkey : ∀ a b, ColsAgree (r.taint S cat).cols a b → groupKey gs a I = groupKey gs b I' :=
       fun a b h => List.map_congr_left fun g hgm => Expr.eval_taint H (hg g hgm) h
@@ -768,7 +913,7 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
     simp only [Rel.taint]
     cases hgE : gs.isEmpty with
     | true =>
-      simp only [aggAllowedP, hgE, ↓reduceIte] at hagg
+      simp only [aggAllowedOpen, hgE, ↓reduceIte] at hagg
       obtain ⟨vs, rfl, hvs⟩ := hagg
       obtain ⟨vs', hvs', hva⟩ := measures_sim H ⟨oi, hoi, hfi⟩ hvs hPm
       have hg0 : gs = [] := List.isEmpty_iff.mp hgE
@@ -779,7 +924,7 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
       simp only [aggAllowedP, hgE, ↓reduceIte]
       exact ⟨vs', rfl, hvs'⟩
     | false =>
-      simp only [aggAllowedP, hgE, ↓reduceIte, Bool.false_eq_true] at hagg
+      simp only [aggAllowedOpen, hgE, ↓reduceIte, Bool.false_eq_true] at hagg
       obtain ⟨ks, hks, hf⟩ := hagg
       have hkeys : oi.map (fun row => groupKey gs row I) = i'.map (fun row => groupKey gs row I') :=
         Forall2.eq (Forall2.map_mem (f := fun row => groupKey gs row I)
@@ -793,7 +938,8 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
         simpa [Row.canon, groupKey] using this
       have hmk : ∀ {ks' : List Row} {o : Relation}, (∀ k ∈ ks', k.length = gs.length) →
           Forall2 (fun k row => ∃ vs, row = k ++ vs ∧
-            Forall2 (fun m v => m.AllowedP u I (Substrait.groupRows gs i k I) v) ms vs) ks' o →
+            Forall2 (fun m v => m.tainted S (r.taint S cat) = false →
+              m.AllowedP u I (Substrait.groupRows gs i k I) v) ms vs) ks' o →
           ∃ o', Forall2 (fun k row => ∃ vs, row = k ++ vs ∧
             Forall2 (fun m v => m.AllowedP u' I' (Substrait.groupRows gs i' k I') v) ms vs) ks' o' ∧
             Forall2 (ColsAgree (gs.map (·.tainted S (r.taint S cat)) ++
@@ -815,10 +961,30 @@ theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') :
       exact ⟨ks, hks', hf'⟩
   | .unnest r c, hwf, hrows, hP, out, ⟨i, hi, hout⟩ => by
     simp only [Rel.taint, Bool.or_eq_false_iff] at hrows
-    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_sim hcat H hwf.1 hrows.1 hP hi
+    obtain ⟨i', hi', oi, hoi, hfi, -⟩ := Rel.taint_simOpen hcat H hwf.1 hrows.1 hP hi
     obtain ⟨out', hp, hf⟩ := perm_align (hout.trans (List.Perm.flatMap_right _ hoi.symm))
       (Forall2.flatMap_mem hfi fun _ _ _ hab => unnestRow_agree hrows.2 hab)
     simp only [Rel.taint]
     exact ⟨out', ⟨i', hi', hp⟩, RowsSim.aligned hf _⟩
+
+/-- `Rel.taint_simOpen`, of a result that `u` allows at the tainted values too. -/
+theorem Rel.taint_sim {cat : Catalog} (hcat : cat.WF) (H : S.Sim P u u' I I') {r : Rel}
+    (hwf : r.WF cat) (hrows : (r.taint S cat).rows = false) (hP : ∀ m ∈ r.taintedMeasures S cat, P m)
+    {out : Relation} (h : r.AllowedI u I cat out) :
+    ∃ out', r.AllowedI u' I' cat out' ∧ RowsSim (r.taint S cat).cols (r.taint S cat).order out out' :=
+  Rel.taint_simOpen hcat H hwf hrows hP h.toOpen
+
+/-- More sources leave less to agree on. -/
+theorem TaintSources.Sim.mono {S' : TaintSources} (H : S.Sim P u u' I I') (h : S.Le S') :
+    S'.Sim P u u' I I' where
+  call c hc := H.call c (h.call c hc)
+  nullOk keys hs := H.nullOk keys (h.sort keys hs)
+  clustered keys hs := H.clustered keys (h.sort keys hs)
+  agg m hm := H.agg m (h.measure m hm)
+  extra m hm := H.extra m (h.measure m hm)
+  winSum hw := H.winSum (h.winSum hw)
+  sorted := H.sorted
+  nullsSorted := H.nullsSorted
+  measure := H.measure
 
 end Substrait
