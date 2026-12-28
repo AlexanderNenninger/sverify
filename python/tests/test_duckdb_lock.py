@@ -6,6 +6,8 @@ run it while this thread holds the module's lock, inside `cursor` or
 import contextlib
 import threading
 
+import pytest
+
 from _interrupts import interrupted
 from sverify_duckdb import database
 
@@ -177,3 +179,97 @@ def test_a_cursor_is_made_under_the_lock(monkeypatch):
     monkeypatch.setattr(database, "_LIMIT", database._limit())
     database.cursor()
     assert free == [False]
+
+
+def test_an_interrupt_in_a_store_update_leaves_the_state_whole_and_the_store_usable():
+    """Ctrl-C at each place of `DuckDBStore.apply`, also between its BEGIN and the
+    block that rolls back: the state holds the rows it had or the rows of the whole update
+    (one transaction), and the next update on the store runs, where a transaction left open
+    on a cursor would refuse it."""
+    import pyarrow as pa
+
+    import sverify_duckdb
+    from sverify._meta import WEIGHT
+
+    before = [(1, 1), (2, 1)]
+    after = [(1, 5), (2, 1)]
+    change = pa.table({"a": [1], WEIGHT: [1]})
+    merged = pa.table({"a": [1], WEIGHT: [5]})
+
+    def state(store, z) -> list[tuple[int, int]]:
+        with database.shared_cursor("test.read") as db:
+            return db.execute(f"SELECT a, {WEIGHT} FROM {z.ref} ORDER BY a").fetchall()
+
+    codes = (contextlib.__file__, database.__file__, sverify_duckdb.__file__)
+    names = ("__enter__", "__exit__", "shared_cursor", "apply")
+
+    def wanted(c) -> bool:
+        return c.co_filename in codes and c.co_name in names
+
+    def stopped_at(nth: int) -> bool:
+        store = sverify_duckdb.DuckDBStore()
+        z = store._sql(f"SELECT * FROM (VALUES (1, 1), (2, 1)) t(a, {WEIGHT})")
+        if not interrupted(nth, lambda: store.apply([(z, change, merged)]), wanted):
+            return False
+        assert state(store, z) in (before, after), nth
+        store.apply([(z, change, merged)])  # the next update is not refused
+        assert state(store, z) == after, nth
+        return True
+
+    nth = 1
+    while stopped_at(nth):
+        nth += 1
+    assert nth > 5
+
+
+@pytest.mark.parametrize("statement", ["DELETE", "INSERT"])
+@pytest.mark.parametrize("how", ["fails", "interrupted"])
+def test_a_failed_store_update_raises_its_own_error(monkeypatch, statement, how):
+    """#6407: it raised "Current transaction is aborted" instead, from the clean-up."""
+    import duckdb
+    import pyarrow as pa
+
+    import sverify_duckdb
+    from sverify._meta import WEIGHT
+
+    slow = "(SELECT sum(range % 7) FROM range(1000000000000)) > 0"
+    extra, said = {
+        "fails": ("error('the real cause')", "the real cause"),
+        "interrupted": (slow, "Interrupted"),
+    }[how]
+
+    class Cursor:
+        def __init__(self, db):
+            self._db = db
+
+        def __getattr__(self, name):
+            return getattr(self._db, name)
+
+        def execute(self, sql):
+            if sql.startswith(statement):
+                sql += f" {'AND' if statement == 'DELETE' else 'WHERE'} {extra}"
+                if how == "interrupted":
+                    threading.Timer(0.3, self._db.interrupt).start()
+            return self._db.execute(sql)
+
+    real = database.shared_cursor
+
+    @contextlib.contextmanager
+    def shared(*a, **k):
+        with real(*a, **k) as db:
+            yield Cursor(db)
+
+    def rows() -> list[tuple[int, int]]:
+        with real("test.read") as db:
+            return db.execute(f"SELECT a, {WEIGHT} FROM {z.ref} ORDER BY a").fetchall()
+
+    store = sverify_duckdb.DuckDBStore()
+    z = store._sql(f"SELECT * FROM (VALUES (1, 1), (2, 1)) t(a, {WEIGHT})")
+    update = (z, pa.table({"a": [1], WEIGHT: [1]}), pa.table({"a": [1], WEIGHT: [5]}))
+    with monkeypatch.context() as m:
+        m.setattr(database, "shared_cursor", shared)
+        with pytest.raises(duckdb.Error, match=said):
+            store.apply([update])
+    assert rows() == [(1, 1), (2, 1)]
+    store.apply([update])  # the names that the failed one registered are gone
+    assert rows() == [(1, 5), (2, 1)]

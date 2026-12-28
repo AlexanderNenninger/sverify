@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from deltalake import write_deltalake
 from ibis import _
@@ -17,6 +18,7 @@ from pyiceberg.types import LongType, StringType
 
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
+from sverify._lineage import same_table
 from sverify.errors import PreconditionError, SverifyWarning
 from sverify.io import (
     Changes,
@@ -28,7 +30,6 @@ from sverify.io import (
     from_query,
     iceberg,
 )
-from sverify.io._common import same_table
 from sverify.nodes import SinkKept
 
 XY = pa.schema([("x", pa.int64()), ("y", pa.int64())])
@@ -526,3 +527,42 @@ def test_a_file_the_old_column_ruled_out_is_read(catalog, given, engine):
     _add_long(t, "x")
     node.refresh(engine=engine)
     assert _now(catalog, "db.out") == _rows(node.to_arrow()) == [{"k": 1, "y": 4}]
+
+
+def _add_bare_file(t: Table, at, *, mapping: bool) -> None:
+    """A Parquet file without field ids joins the table, and its name mapping
+    stays or goes."""
+    file = f"{at}/bare.parquet"
+    pq.write_table(_table([(1, 5), (2, 6)]), file)
+    t.add_files([f"file://{file}"])
+    if not mapping:
+        with t.transaction() as change:
+            change.remove_properties("schema.name-mapping.default")
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("when", ["at first", "while it runs", "before a restart"])
+def test_a_file_without_field_ids_is_refused(catalog, tmp_path, when, engine) -> None:
+    """#5922: DuckDB and Polars gave NULLs in every column."""
+    t = catalog.create_table("db.t", XY)
+    t.append(_table([(8, 9)]))
+    job = _job(catalog)
+    if when != "at first":
+        job.refresh(engine=engine)
+    _add_bare_file(t, tmp_path, mapping=False)
+    if when == "before a restart":
+        job = _job(catalog)
+    for _again in range(2):
+        with pytest.raises(Exception, match="(?i)field.?ids"):
+            job.refresh(engine=engine)
+    if when != "at first":
+        assert _now(catalog, "db.out") == _rows(_table([(8, 9)]))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_file_without_field_ids_is_read_by_the_name_mapping(catalog, tmp_path, engine) -> None:
+    t = catalog.create_table("db.t", XY)
+    t.append(_table([(8, 9)]))
+    _add_bare_file(t, tmp_path, mapping=True)
+    _job(catalog).refresh(engine=engine)
+    assert _now(catalog, "db.out") == _rows(_table([(1, 5), (2, 6), (8, 9)]))

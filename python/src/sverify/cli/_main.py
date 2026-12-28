@@ -457,8 +457,9 @@ def _show(
 ) -> int:
     if args.format in ("text", "json"):
         result = {**check.document(), **(extra or {})}
-        if check.code == ExitCode.PROVED and any(c.status == "checked" for c in check.checked):
-            result["status"] = "checked"
+        if check.code == ExitCode.PROVED:
+            some_checked = any(c.status == "checked" for c in check.checked)
+            result["status"] = "checked" if some_checked else "proved"
         return _emit(args, check.code, result, lambda: text or check.render("text", args.full))
     print(check.render(args.format, args.full))
     return check.code

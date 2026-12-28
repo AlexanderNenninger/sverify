@@ -1,1 +1,0 @@
-A plan run on Polars with `sverify.engines.run` that calls a function Polars doesn't run, such as `md5` or `levenshtein`, raises `sverify.errors.UnsupportedError` itself. Before, it raised Polars's subclass of it, `sverify_polars.engine.Unsupported`. `except sverify.errors.UnsupportedError` catches both. If your code catches the subclass, catch `UnsupportedError` instead.

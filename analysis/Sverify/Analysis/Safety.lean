@@ -1977,6 +1977,44 @@ theorem Expr.mayIssues_sound {env : List AVal} {fs : List Fact} {ks : Assumption
 
 /-! ## Plans -/
 
+/-- One row of NULLs with `b`'s columns, whatever rows `b` holds: a row joined
+to `b` on `FALSE`, without its own column. The row has a column of its own, as
+Polars holds no row without columns, and the assumed check runs this plan on
+the engine (`Rel.assumedSites`). -/
+def Rel.padRow (cat : Catalog) (b : Rel) : Rel :=
+  .emit (.join (.values 1 [[.int 0]]) b .left (.lit (.bool false)))
+    ((List.range (b.arity cat)).map (· + 1))
+
+omit [Boxes.Ambient] in
+@[simp] theorem Rel.padRow_arity (cat : Catalog) (b : Rel) :
+    (b.padRow cat).arity cat = b.arity cat := by simp [padRow, arity]
+
+omit [Boxes.Ambient] in
+theorem Rel.padRow_wf {cat : Catalog} {b : Rel} (h : b.WF cat) : (b.padRow cat).WF cat := by
+  refine ⟨⟨fun _ hr => by rw [List.mem_singleton.mp hr]; rfl, h, trivial⟩, fun i hi => ?_⟩
+  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
+  have := List.mem_range.mp hj
+  simp only [arity]; omega
+
+/-- The columns of `Rel.padRow`, read off the padded row. -/
+theorem Rel.padRow_cols (n : Nat) (ys : Relation) :
+    (leftJoinRow (.lit (.bool false)) n ys [.int 0]).map
+        (fun row => ((List.range n).map (· + 1)).map (row.getD · .null)) =
+      [List.replicate n .null] := by
+  have hf : (ys.map ([Value.int 0] ++ ·)).filter
+      (fun row => ((Expr.lit (.bool false)).eval row).isTrue) = [] :=
+    List.filter_eq_nil_iff.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]
+  simp only [leftJoinRow, hf, List.isEmpty_nil, ↓reduceIte, List.map_cons, List.map_nil,
+    List.cons.injEq, and_true]
+  refine List.eq_replicate_iff.mpr ⟨by simp, fun v hv => ?_⟩
+  simp only [List.map_map, List.mem_map, List.mem_range, Function.comp] at hv
+  obtain ⟨i, hi, rfl⟩ := hv
+  simp [List.getD_eq_getElem?_getD, hi]
+
+@[simp] theorem Rel.padRow_eval (cat : Catalog) (b : Rel) :
+    (b.padRow cat).eval cat = [List.replicate (b.arity cat) .null] := by
+  simp only [padRow, eval, List.flatMap_singleton]; exact Rel.padRow_cols _ _
+
 /-- The plan with the filters an optimizer may merge into or push past
 removed (the reference does not fix where a filter runs): filters go, inner
 joins become cross joins, semi and anti joins, sorts and `DISTINCT` give way
@@ -1986,32 +2024,32 @@ but only to rows with the same grouping values).
 
 A left join's condition does not guard what runs above it (D81): an engine
 may evaluate a filter above the join on pairs the condition rejects. So the
-loose left join is every pair of loose rows, and every loose left row padded
-with NULLs (a left join on `FALSE`, whose right side `leftJoinRight` reads as
+loose left join is every loose left row beside every loose right row and
+beside one row of NULLs (`Rel.padRow`, which `leftJoinRight` reads as
 nullable). It keeps no fact of the condition, and holds every row the join
-returns whatever its sides' filters (`Rel.mem_loose`). -/
-def Rel.loose : Rel → Rel
+returns whatever its sides' filters (`Rel.mem_loose`). The left side stands in
+it once: a form that repeats it doubles with every join (#6378). -/
+def Rel.loose (cat : Catalog) : Rel → Rel
   | .read t => .read t
   | .values n rows => .values n rows
-  | .filter r _ => r.loose
-  | .project r es => .project r.loose es
-  | .emit r m => .emit r.loose m
-  | .cross a b => .cross a.loose b.loose
-  | .join a b .inner _ => .cross a.loose b.loose
-  | .join a b .left _ =>
-    .unionAll (.cross a.loose b.loose) (.join a.loose b.loose .left (.lit (.bool false)))
+  | .filter r _ => r.loose cat
+  | .project r es => .project (r.loose cat) es
+  | .emit r m => .emit (r.loose cat) m
+  | .cross a b => .cross (a.loose cat) (b.loose cat)
+  | .join a b .inner _ => .cross (a.loose cat) (b.loose cat)
+  | .join a b .left _ => .cross (a.loose cat) (.unionAll (b.loose cat) (b.padRow cat))
   | .fetch r off cnt => .fetch r off cnt
-  | .unionAll a b => .unionAll a.loose b.loose
+  | .unionAll a b => .unionAll (a.loose cat) (b.loose cat)
   | .window r part sort fns => .window r part sort fns
-  | .semi a _ _ _ => a.loose
-  | .orderBy r _ | .distinct r => r.loose
+  | .semi a _ _ _ => a.loose cat
+  | .orderBy r _ | .distinct r => r.loose cat
   | .aggregate r gs ms => .aggregate r gs ms
   -- A filter on the other columns may run below an `UNNEST`, on rows whose
   -- lists are empty (an optimizer may do that): the loose rows are both.
-  | .unnest r c => .unionAll (.unnest r.loose c) r.loose
+  | .unnest r c => .unionAll (.unnest (r.loose cat) c) (r.loose cat)
 
 omit [Boxes.Ambient] in
-theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, r.loose.arity cat = r.arity cat
+theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, (r.loose cat).arity cat = r.arity cat
   | .read _ | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
   | .filter r _ => by simp [loose, arity, loose_arity cat r]
   | .project r _ => by simp [loose, arity, loose_arity cat r]
@@ -2025,7 +2063,7 @@ theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, r.loose.arity cat = r.ari
   | .unnest r _ => by simp [loose, arity, loose_arity cat r]
 
 omit [Boxes.Ambient] in
-theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF cat
+theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → (r.loose cat).WF cat
   | .read _, h | .values _ _, h | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .filter r _, h => loose_wf (r := r) h.1
   | .project r _, h => ⟨loose_wf (r := r) h.1, by rw [loose_arity]; exact h.2⟩
@@ -2035,7 +2073,7 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF ca
   | .join a b .left _, h =>
     have ha := loose_wf (r := a) h.1
     have hb := loose_wf (r := b) h.2.1
-    ⟨⟨ha, hb⟩, ⟨ha, hb, trivial⟩, rfl⟩
+    ⟨ha, hb, padRow_wf h.2.1, by rw [loose_arity, padRow_arity]⟩
   | .unionAll a b, h =>
     ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1, by rw [loose_arity, loose_arity]; exact h.2.2⟩
   | .semi a _ _ _, h => loose_wf (r := a) h.1
@@ -2605,9 +2643,9 @@ projections, and a `SUM` raises when the true sum of a group leaves its type:
 64 bits for integers, the result's precision for decimals (#316). -/
 def Rel.HasIssue (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
   | _, .read _, _ | _, .values _ _, _ => False
-  | _, .filter r c, p => r.HasIssue cat true p ∨ ∃ row ∈ r.loose.eval cat, p ∈ c.issues row
+  | _, .filter r c, p => r.HasIssue cat true p ∨ ∃ row ∈ (r.loose cat).eval cat, p ∈ c.issues row
   | u, .project r es, p => r.HasIssue cat u p ∨
-      ∃ row ∈ (if u then r.loose else r).eval cat, ∃ e ∈ es, p ∈ e.issues row
+      ∃ row ∈ (if u then r.loose cat else r).eval cat, ∃ e ∈ es, p ∈ e.issues row
   | u, .emit r _, p | u, .fetch r _ _, p | u, .orderBy r _, p
   | u, .distinct r, p | u, .unnest r _, p => r.HasIssue cat u p
   -- A window `SUM` may leave 64 bits (its argument is a column:
@@ -2626,9 +2664,9 @@ def Rel.HasIssue (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
           m.makesInf frame = true
   | u, .cross a b, p | u, .unionAll a b, p => a.HasIssue cat u p ∨ b.HasIssue cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p => a.HasIssue cat true p ∨ b.HasIssue cat true p ∨
-      ∃ x ∈ a.loose.eval cat, ∃ y ∈ b.loose.eval cat, p ∈ on.issues (x ++ y)
+      ∃ x ∈ (a.loose cat).eval cat, ∃ y ∈ (b.loose cat).eval cat, p ∈ on.issues (x ++ y)
   | u, .aggregate r gs ms, p => r.HasIssue cat u p ∨
-      (∃ row ∈ (if u then r.loose else r).eval cat, ∃ e ∈ gs ++ ms.flatMap Measure.exprs,
+      (∃ row ∈ (if u then r.loose cat else r).eval cat, ∃ e ∈ gs ++ ms.flatMap Measure.exprs,
         p ∈ e.issues row) ∨
       (∃ m ∈ ms, m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧
         ∃ grp ∈ aggGroups gs (r.eval cat), m.sumOk (intSum (m.inputs grp)) = false) ∨
@@ -2644,12 +2682,12 @@ def Rel.mayIssues (cat : Catalog) (A : String → List AVal) (F : String → Lis
     Bool → Rel → List (Issue × Expr)
   | _, .read _ | _, .values _ _ => []
   | _, .filter r c =>
-    r.mayIssues cat A F T true ++ c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T) ++
-      r.loose.viewIssues cat A F T c
+    r.mayIssues cat A F T true ++ c.mayIssues ((r.loose cat).aeval cat A F T true) ((r.loose cat).facts cat F T) ++
+      (r.loose cat).viewIssues cat A F T c
   | u, .project r es =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     r.mayIssues cat A F T u ++ es.flatMap (·.mayIssues (s.aeval cat A F T true) (s.facts cat F T)) ++
-      (if u then es.flatMap (r.loose.viewIssues cat A F T) else [])
+      (if u then es.flatMap ((r.loose cat).viewIssues cat A F T) else [])
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
   | u, .unnest r _ => r.mayIssues cat A F T u
   | u, .window r _ _ fns => r.mayIssues cat A F T u ++
@@ -2665,12 +2703,12 @@ def Rel.mayIssues (cat : Catalog) (A : String → List AVal) (F : String → Lis
         then some (.infinite, m.arg) else none
   | u, .cross a b | u, .unionAll a b => a.mayIssues cat A F T u ++ b.mayIssues cat A F T u
   | _, .join a b _ on | _, .semi a b _ on =>
-    let ab := Rel.cross a.loose b.loose
+    let ab := Rel.cross (a.loose cat) (b.loose cat)
     a.mayIssues cat A F T true ++ b.mayIssues cat A F T true ++
       on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T) ++ ab.viewIssues cat A F T on
   -- A sum may leave its type unless the input's rows and the argument bound it.
   | u, .aggregate r gs ms =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     r.mayIssues cat A F T u ++
       (gs ++ ms.flatMap Measure.exprs).flatMap (·.mayIssues (s.aeval cat A F T true) (s.facts cat F T)) ++
       ms.filterMap (fun m =>
@@ -2683,7 +2721,7 @@ def Rel.mayIssues (cat : Catalog) (A : String → List AVal) (F : String → Lis
       ms.filterMap (fun m =>
         if m.mayInf (m.abs (r.aeval cat A F T true) (r.facts cat F T) false (some r.sumRows))
         then some (.infinite, m.arg) else none) ++
-      (if u then (gs ++ ms.flatMap Measure.exprs).flatMap (r.loose.viewIssues cat A F T) else [])
+      (if u then (gs ++ ms.flatMap Measure.exprs).flatMap ((r.loose cat).viewIssues cat A F T) else [])
 
 /-- `Rel.mayIssues`, as compiled code runs it (`Rel.mayIssues_csimp`): the description and the
 facts of a node's input are bound once. Inside the lambdas each expression and each measure would
@@ -2692,14 +2730,14 @@ def Rel.mayIssuesOnce (cat : Catalog) (A : String → List AVal) (F : String →
     Bool → Rel → List (Issue × Expr)
   | _, .read _ | _, .values _ _ => []
   | _, .filter r c =>
-    r.mayIssuesOnce cat A F T true ++ c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T) ++
-      r.loose.viewIssues cat A F T c
+    r.mayIssuesOnce cat A F T true ++ c.mayIssues ((r.loose cat).aeval cat A F T true) ((r.loose cat).facts cat F T) ++
+      (r.loose cat).viewIssues cat A F T c
   | u, .project r es =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let env := s.aeval cat A F T true
     let fs := s.facts cat F T
     r.mayIssuesOnce cat A F T u ++ es.flatMap (·.mayIssues env fs) ++
-      (if u then es.flatMap (r.loose.viewIssues cat A F T) else [])
+      (if u then es.flatMap ((r.loose cat).viewIssues cat A F T) else [])
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
   | u, .unnest r _ => r.mayIssuesOnce cat A F T u
   | u, .window r _ _ fns =>
@@ -2715,11 +2753,11 @@ def Rel.mayIssuesOnce (cat : Catalog) (A : String → List AVal) (F : String →
         if m.mayInf (m.abs env fs false (some r.sumRows)) then some (.infinite, m.arg) else none
   | u, .cross a b | u, .unionAll a b => a.mayIssuesOnce cat A F T u ++ b.mayIssuesOnce cat A F T u
   | _, .join a b _ on | _, .semi a b _ on =>
-    let ab := Rel.cross a.loose b.loose
+    let ab := Rel.cross (a.loose cat) (b.loose cat)
     a.mayIssuesOnce cat A F T true ++ b.mayIssuesOnce cat A F T true ++
       on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T) ++ ab.viewIssues cat A F T on
   | u, .aggregate r gs ms =>
-    let s := if u then r.loose else r
+    let s := if u then r.loose cat else r
     let senv := s.aeval cat A F T true
     let sfs := s.facts cat F T
     let env := if u then r.aeval cat A F T true else senv
@@ -2733,7 +2771,7 @@ def Rel.mayIssuesOnce (cat : Catalog) (A : String → List AVal) (F : String →
         if m.mayNan (·.absD env fs) then some (.domain, m.arg) else none) ++
       ms.filterMap (fun m =>
         if m.mayInf (m.abs env fs false (some r.sumRows)) then some (.infinite, m.arg) else none) ++
-      (if u then (gs ++ ms.flatMap Measure.exprs).flatMap (r.loose.viewIssues cat A F T) else [])
+      (if u then (gs ++ ms.flatMap Measure.exprs).flatMap ((r.loose cat).viewIssues cat A F T) else [])
 
 omit [Boxes.Ambient] in
 @[csimp] theorem Rel.mayIssues_csimp : @Rel.mayIssues = @Rel.mayIssuesOnce := by
@@ -2752,15 +2790,14 @@ theorem mem_of_mem_aggGroups {gs : List Expr} {rows grp : Relation} {y : Row}
     exact (List.mem_filter.1 hy).1
 
 /-- `Rel.loose` keeps every window as it is, so it keeps the size hypothesis. -/
-theorem Rel.Small.loose {cat : Catalog} : ∀ {r : Rel}, r.Small cat → r.loose.Small cat
+theorem Rel.Small.loose {cat : Catalog} : ∀ {r : Rel}, r.Small cat → (r.loose cat).Small cat
   | .read _, h | .values _ _, h => h
   | .filter r _, h | .orderBy r _, h | .distinct r, h => Rel.Small.loose (r := r) h
   | .project r _, h | .emit r _, h => Rel.Small.loose (r := r) h
   | .cross a b, h | .unionAll a b, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
   | .join a b .inner _, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
   | .join a b .left _, h =>
-    have hab := And.intro (Rel.Small.loose (r := a) h.1) (Rel.Small.loose (r := b) h.2)
-    ⟨hab, hab⟩
+    ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2, trivial, h.2⟩
   | .semi a _ _ _, h => Rel.Small.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.Small.loose (r := r) h, Rel.Small.loose (r := r) h⟩
@@ -2771,11 +2808,11 @@ theorem condIssue_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AVa
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {a b : Rel} {on : Expr} {p : Issue × Expr} {x y : Row} (ha : a.WF cat) (hb : b.WF cat)
-    (hsa : a.Small cat) (hsb : b.Small cat) (hx : x ∈ a.loose.eval cat) (hy : y ∈ b.loose.eval cat) (hp : p ∈ on.issues (x ++ y)) :
-    p ∈ on.mayIssues ((Rel.cross a.loose b.loose).aeval cat A F T true)
-      ((Rel.cross a.loose b.loose).facts cat F T) := by
-  have hab : (Rel.cross a.loose b.loose).WF cat := ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
-  have hrow : x ++ y ∈ (Rel.cross a.loose b.loose).eval cat := by
+    (hsa : a.Small cat) (hsb : b.Small cat) (hx : x ∈ (a.loose cat).eval cat) (hy : y ∈ (b.loose cat).eval cat) (hp : p ∈ on.issues (x ++ y)) :
+    p ∈ on.mayIssues ((Rel.cross (a.loose cat) (b.loose cat)).aeval cat A F T true)
+      ((Rel.cross (a.loose cat) (b.loose cat)).facts cat F T) := by
+  have hab : (Rel.cross (a.loose cat) (b.loose cat)).WF cat := ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
+  have hrow : x ++ y ∈ (Rel.cross (a.loose cat) (b.loose cat)).eval cat := by
     simp only [Rel.eval, mem_crossRows]; exact ⟨x, hx, y, hy, rfl⟩
   exact Expr.mayIssues_sound (Rel.aeval_sound hcat hA hF hT hab (fun _ => ⟨hsa.loose, hsb.loose⟩) _ hrow)
     (Rel.facts_sound hcat hF hT hab _ hrow) (KsHold.nil _) on p hp
@@ -2804,11 +2841,11 @@ theorem Rel.mayIssues_sound {cat : Catalog} (hcat : cat.WF) {A : String → List
     simp only [mayIssues, List.mem_append, List.mem_flatMap]
     rcases h with h | ⟨row, hrow, e, he, hp⟩
     · exact .inl (.inl (mayIssues_sound hcat hA hF hT hwf.1 hsm p h))
-    · have hs : (if u then r.loose else r).WF cat := by
+    · have hs : (if u then r.loose cat else r).WF cat := by
         cases u
         · exact hwf.1
         · exact loose_wf hwf.1
-      have hsm' : (if u then r.loose else r).Small cat := by
+      have hsm' : (if u then r.loose cat else r).Small cat := by
         cases u
         · exact hsm
         · exact Rel.Small.loose (r := r) hsm
@@ -2880,11 +2917,11 @@ theorem Rel.mayIssues_sound {cat : Catalog} (hcat : cat.WF) {A : String → List
     rcases h with h | ⟨row, hrow, e, he, hp⟩ | ⟨m, hm, hf, rfl, grp, hgrp, hov⟩ |
       ⟨m, hm, rfl, grp, hgrp, hnan⟩ | ⟨m, hm, rfl, grp, hgrp, hinf⟩
     · exact .inl (.inl (.inl (.inl (.inl (mayIssues_sound hcat hA hF hT hwf.1 hsm p h)))))
-    · have hs : (if u then r.loose else r).WF cat := by
+    · have hs : (if u then r.loose cat else r).WF cat := by
         cases u
         · exact hwf.1
         · exact loose_wf hwf.1
-      have hsm' : (if u then r.loose else r).Small cat := by
+      have hsm' : (if u then r.loose cat else r).Small cat := by
         cases u
         · exact hsm
         · exact Rel.Small.loose (r := r) hsm
@@ -2931,10 +2968,10 @@ rows from any result the reference allows for it. -/
 def Rel.HasIssueAll (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
   | _, .read _, _ | _, .values _ _, _ => False
   | _, .filter r c, p => r.HasIssueAll cat true p ∨
-      (∃ i, r.loose.OrderAllowed cat i ∧ ∃ row ∈ i, p ∈ c.issues row) ∨ r.loose.ViewIssue cat c p
+      (∃ i, (r.loose cat).OrderAllowed cat i ∧ ∃ row ∈ i, p ∈ c.issues row) ∨ (r.loose cat).ViewIssue cat c p
   | u, .project r es, p => r.HasIssueAll cat u p ∨
-      (∃ i, (if u then r.loose else r).OrderAllowed cat i ∧ ∃ row ∈ i, ∃ e ∈ es, p ∈ e.issues row) ∨
-      (u = true ∧ ∃ e ∈ es, r.loose.ViewIssue cat e p)
+      (∃ i, (if u then r.loose cat else r).OrderAllowed cat i ∧ ∃ row ∈ i, ∃ e ∈ es, p ∈ e.issues row) ∨
+      (u = true ∧ ∃ e ∈ es, (r.loose cat).ViewIssue cat e p)
   | u, .emit r _, p | u, .fetch r _ _, p | u, .orderBy r _, p
   | u, .distinct r, p | u, .unnest r _, p => r.HasIssueAll cat u p
   | u, .window r _ _ fns, p => r.HasIssueAll cat u p ∨ ∃ i, r.OrderAllowed cat i ∧
@@ -2949,11 +2986,11 @@ def Rel.HasIssueAll (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
   | u, .cross a b, p | u, .unionAll a b, p => a.HasIssueAll cat u p ∨ b.HasIssueAll cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p =>
       a.HasIssueAll cat true p ∨ b.HasIssueAll cat true p ∨
-      (∃ xs, a.loose.OrderAllowed cat xs ∧ ∃ ys, b.loose.OrderAllowed cat ys ∧
+      (∃ xs, (a.loose cat).OrderAllowed cat xs ∧ ∃ ys, (b.loose cat).OrderAllowed cat ys ∧
         ∃ x ∈ xs, ∃ y ∈ ys, p ∈ on.issues (x ++ y)) ∨
-      (Rel.cross a.loose b.loose).ViewIssue cat on p
+      (Rel.cross (a.loose cat) (b.loose cat)).ViewIssue cat on p
   | u, .aggregate r gs ms, p => r.HasIssueAll cat u p ∨
-      (∃ i, (if u then r.loose else r).OrderAllowed cat i ∧ ∃ row ∈ i,
+      (∃ i, (if u then r.loose cat else r).OrderAllowed cat i ∧ ∃ row ∈ i,
         ∃ e ∈ gs ++ ms.flatMap Measure.exprs, p ∈ e.issues row) ∨
       (∃ i, r.OrderAllowed cat i ∧
         ((∃ m ∈ ms, m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧
@@ -2962,7 +2999,7 @@ def Rel.HasIssueAll (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
           ∃ grp ∈ aggGroups gs i, m.fn.makesNan (m.inputs grp) = true) ∨
         ∃ m ∈ ms, p = (.infinite, m.arg) ∧
           ∃ grp ∈ aggGroups gs i, m.makesInf grp = true)) ∨
-      (u = true ∧ ∃ e ∈ gs ++ ms.flatMap Measure.exprs, r.loose.ViewIssue cat e p)
+      (u = true ∧ ∃ e ∈ gs ++ ms.flatMap Measure.exprs, (r.loose cat).ViewIssue cat e p)
 
 /-- `Rel.HasIssueAll` is the stronger specification: `Rel.eval`'s result is
 one order the reference allows. -/
@@ -2972,7 +3009,7 @@ theorem Rel.hasIssueAll_of_hasIssue {cat : Catalog} :
   | _, .filter r _, _, h => by
     rcases h with h | ⟨row, hrow, hp⟩
     · exact .inl (hasIssueAll_of_hasIssue (r := r) h)
-    · exact .inr (.inl ⟨_, r.loose.eval_orderAllowed cat, row, hrow, hp⟩)
+    · exact .inr (.inl ⟨_, (r.loose cat).eval_orderAllowed cat, row, hrow, hp⟩)
   | _, .project r _, _, h => by
     rcases h with h | ⟨row, hrow, e, he, hp⟩
     · exact .inl (hasIssueAll_of_hasIssue (r := r) h)
@@ -2993,7 +3030,7 @@ theorem Rel.hasIssueAll_of_hasIssue {cat : Catalog} :
     rcases h with h | h | ⟨x, hx, y, hy, hp⟩
     · exact .inl (hasIssueAll_of_hasIssue (r := a) h)
     · exact .inr (.inl (hasIssueAll_of_hasIssue (r := b) h))
-    · exact .inr (.inr (.inl ⟨_, a.loose.eval_orderAllowed cat, _, b.loose.eval_orderAllowed cat,
+    · exact .inr (.inr (.inl ⟨_, (a.loose cat).eval_orderAllowed cat, _, (b.loose cat).eval_orderAllowed cat,
         x, hx, y, hy, hp⟩))
   | _, .aggregate r _ _, _, h => by
     rcases h with h | ⟨row, hrow, e, he, hp⟩ | h | h | h
@@ -3005,7 +3042,7 @@ theorem Rel.hasIssueAll_of_hasIssue {cat : Catalog} :
 
 /-- `Rel.loose` keeps every window as it is, so it keeps the size hypothesis
 on every order. -/
-theorem Rel.SmallAll.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAll cat → r.loose.SmallAll cat
+theorem Rel.SmallAll.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAll cat → (r.loose cat).SmallAll cat
   | .read _, h | .values _ _, h => h
   | .filter r _, h | .orderBy r _, h | .distinct r, h => Rel.SmallAll.loose (r := r) h
   | .project r _, h | .emit r _, h => Rel.SmallAll.loose (r := r) h
@@ -3013,21 +3050,20 @@ theorem Rel.SmallAll.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAll cat → r
     ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
   | .join a b .inner _, h => ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
   | .join a b .left _, h =>
-    have hab := And.intro (Rel.SmallAll.loose (r := a) h.1) (Rel.SmallAll.loose (r := b) h.2)
-    ⟨hab, hab⟩
+    ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2, trivial, h.2⟩
   | .semi a _ _ _, h => Rel.SmallAll.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.SmallAll.loose (r := r) h, Rel.SmallAll.loose (r := r) h⟩
 
 theorem Rel.SmallAll.ite {cat : Catalog} {r : Rel} (u : Bool) (h : r.SmallAll cat) :
-    (if u then r.loose else r).SmallAll cat := by
+    (if u then r.loose cat else r).SmallAll cat := by
   cases u
   · exact h
   · exact h.loose
 
 omit [Boxes.Ambient] in
 theorem Rel.WF.ite {cat : Catalog} {r : Rel} (u : Bool) (h : r.WF cat) :
-    (if u then r.loose else r).WF cat := by
+    (if u then r.loose cat else r).WF cat := by
   cases u
   · exact h
   · exact Rel.loose_wf h
@@ -3040,12 +3076,12 @@ theorem condIssue_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → List
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {a b : Rel} {on : Expr} {p : Issue × Expr} {xs ys : Relation} {x y : Row} (ha : a.WF cat)
     (hb : b.WF cat) (hsa : a.SmallAll cat) (hsb : b.SmallAll cat)
-    (hxs : a.loose.OrderAllowed cat xs) (hys : b.loose.OrderAllowed cat ys)
+    (hxs : (a.loose cat).OrderAllowed cat xs) (hys : (b.loose cat).OrderAllowed cat ys)
     (hx : x ∈ xs) (hy : y ∈ ys) (hp : p ∈ on.issues (x ++ y)) :
-    p ∈ on.mayIssues ((Rel.cross a.loose b.loose).aeval cat A F T true)
-      ((Rel.cross a.loose b.loose).facts cat F T) := by
-  have hab : (Rel.cross a.loose b.loose).WF cat := ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
-  have hc : (Rel.cross a.loose b.loose).OrderAllowed cat (crossRows xs ys) :=
+    p ∈ on.mayIssues ((Rel.cross (a.loose cat) (b.loose cat)).aeval cat A F T true)
+      ((Rel.cross (a.loose cat) (b.loose cat)).facts cat F T) := by
+  have hab : (Rel.cross (a.loose cat) (b.loose cat)).WF cat := ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
+  have hc : (Rel.cross (a.loose cat) (b.loose cat)).OrderAllowed cat (crossRows xs ys) :=
     ⟨xs, ys, hxs, hys, .refl _⟩
   have hrow : x ++ y ∈ crossRows xs ys := mem_crossRows.mpr ⟨x, hx, y, hy, rfl⟩
   exact Expr.mayIssues_sound
@@ -3069,8 +3105,8 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
     simp only [mayIssues, List.mem_append]
     have hl := loose_wf hwf.1
     have hsl := Rel.SmallAll.loose (r := r) hsm
-    have own : ∀ {i}, r.loose.OrderAllowed cat i → ∀ row ∈ i, p ∈ c.issues row →
-        p ∈ c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T) :=
+    have own : ∀ {i}, (r.loose cat).OrderAllowed cat i → ∀ row ∈ i, p ∈ c.issues row →
+        p ∈ c.mayIssues ((r.loose cat).aeval cat A F T true) ((r.loose cat).facts cat F T) :=
       fun hi row hrow hp => Expr.mayIssues_sound
         (aeval_sound_allSz hcat hA hF hT (sz := true) hl (fun _ => hsl) hi row hrow)
         (facts_sound_all hcat hF hT hl hi row hrow) (KsHold.nil row) c p hp
@@ -3084,9 +3120,9 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
     simp only [HasIssueAll] at h
     simp only [mayIssues, List.mem_append, List.mem_flatMap]
     have hs := hwf.1.ite u
-    have own : ∀ {i}, (if u then r.loose else r).OrderAllowed cat i → ∀ row ∈ i, ∀ e ∈ es,
+    have own : ∀ {i}, (if u then r.loose cat else r).OrderAllowed cat i → ∀ row ∈ i, ∀ e ∈ es,
         p ∈ e.issues row → ∃ e ∈ es, p ∈ e.mayIssues
-          ((if u then r.loose else r).aeval cat A F T true) ((if u then r.loose else r).facts cat F T) :=
+          ((if u then r.loose cat else r).aeval cat A F T true) ((if u then r.loose cat else r).facts cat F T) :=
       fun hi row hrow e he hp => ⟨e, he, Expr.mayIssues_sound
         (aeval_sound_allSz hcat hA hF hT (sz := true) hs (fun _ => Rel.SmallAll.ite (r := r) u hsm)
           hi row hrow)
@@ -3153,7 +3189,7 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
     · exact .inl (.inl (.inl (mayIssues_sound_all hcat hA hF hT ha hsm.1 p h)))
     · exact .inl (.inl (.inr (mayIssues_sound_all hcat hA hF hT hb hsm.2 p h)))
     · exact .inl (.inr (condIssue_sound_all hcat hA hF hT ha hb hsm.1 hsm.2 hxs hys hx hy hp))
-    · rcases Rel.viewIssues_sound (r := Rel.cross a.loose b.loose) hcat hA hF hT ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
+    · rcases Rel.viewIssues_sound (r := Rel.cross (a.loose cat) (b.loose cat)) hcat hA hF hT ⟨Rel.loose_wf ha, Rel.loose_wf hb⟩
           ⟨hsm.1.loose, hsm.2.loose⟩ hv with h | ⟨out, ⟨xs, ys, hxs, hys, hperm⟩, row, hrow, hp⟩
       · exact .inr h
       · obtain ⟨x, hx, y, hy, rfl⟩ := mem_crossRows.mp (hperm.mem_iff.mp hrow)
@@ -3165,7 +3201,7 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
     · exact .inl (.inl (.inl (mayIssues_sound_all hcat hA hF hT hwf.1 hsm.1 p h)))
     · exact .inl (.inl (.inr (mayIssues_sound_all hcat hA hF hT hwf.2.1 hsm.2 p h)))
     · exact .inl (.inr (condIssue_sound_all hcat hA hF hT hwf.1 hwf.2.1 hsm.1 hsm.2 hxs hys hx hy hp))
-    · rcases Rel.viewIssues_sound (r := Rel.cross a.loose b.loose) hcat hA hF hT ⟨Rel.loose_wf hwf.1, Rel.loose_wf hwf.2.1⟩
+    · rcases Rel.viewIssues_sound (r := Rel.cross (a.loose cat) (b.loose cat)) hcat hA hF hT ⟨Rel.loose_wf hwf.1, Rel.loose_wf hwf.2.1⟩
           ⟨hsm.1.loose, hsm.2.loose⟩ hv with h | ⟨out, ⟨xs, ys, hxs, hys, hperm⟩, row, hrow, hp⟩
       · exact .inr h
       · obtain ⟨x, hx, y, hy, rfl⟩ := mem_crossRows.mp (hperm.mem_iff.mp hrow)
@@ -3174,10 +3210,10 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
     simp only [HasIssueAll] at h
     simp only [mayIssues, List.mem_append, List.mem_flatMap, List.mem_filterMap]
     have hs := hwf.1.ite u
-    have own : ∀ {i}, (if u then r.loose else r).OrderAllowed cat i → ∀ row ∈ i,
+    have own : ∀ {i}, (if u then r.loose cat else r).OrderAllowed cat i → ∀ row ∈ i,
         ∀ e ∈ gs ++ ms.flatMap Measure.exprs, p ∈ e.issues row →
         p ∈ (gs ++ ms.flatMap Measure.exprs).flatMap (·.mayIssues
-          ((if u then r.loose else r).aeval cat A F T true) ((if u then r.loose else r).facts cat F T)) :=
+          ((if u then r.loose cat else r).aeval cat A F T true) ((if u then r.loose cat else r).facts cat F T)) :=
       fun hi row hrow e he hp => List.mem_flatMap.mpr ⟨e, he, Expr.mayIssues_sound
         (aeval_sound_allSz hcat hA hF hT (sz := true) hs (fun _ => Rel.SmallAll.ite (r := r) u hsm)
           hi row hrow)

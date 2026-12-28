@@ -88,6 +88,7 @@ except ImportError as e:
 
 from sverify import _quarantine
 from sverify._duration import Duration, duration
+from sverify._lineage import same_table
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
@@ -109,10 +110,15 @@ from sverify.io._common import (
     filter_rows,
     last_record,
     q,
-    same_table,
 )
 from sverify.io._credentials import Access, CredentialUse, use
-from sverify.io._sink import ROWS_CHANGED, SinkChange, _TableSink
+from sverify.io._sink import (
+    ROWS_CHANGED,
+    SinkChange,
+    _TableSink,
+    breaks_constraints,
+    row_checks,
+)
 from sverify.io._storage import Storage
 from sverify.observation import Lenses
 
@@ -371,39 +377,80 @@ def _scan(t: Table, tasks: Sequence[FileScanTask]) -> pa.Table:
     return ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue()).to_table(tasks)
 
 
-def _by_id(t: Table) -> bool:
-    """Whether the Parquet field ids tell the columns apart for DuckDB: no
-    name mapping (for files without field ids), no partition fields (whose
-    values files added from elsewhere may lack), and no nested field that
-    had another name in some schema, or whose name was another field's (the
-    engines map the top-level columns by id and what is inside them by name)."""
+def _not_by_id(t: Table) -> str | None:
+    """Why the Parquet field ids don't tell the columns apart for DuckDB, or None
+    where they do: no name mapping (for files without field ids), no partition
+    fields in any spec (whose values files added from elsewhere may lack), and no
+    nested field that had another name in some schema, or whose name was another
+    field's (the engines map the top-level columns by id and what is inside them by
+    name)."""
     if t.properties.get(TableProperties.DEFAULT_NAME_MAPPING):
-        return False
+        return "the table has a default name mapping, for files without field ids"
     if any(spec.fields for spec in t.specs().values()):
-        return False
+        return "the table has or had partition fields"
     inner: set[tuple[int, int, str]] = set()
     for schema in t.metadata.schemas:
         parents, names = _index_parents(schema), index_name_by_id(schema)
         inner |= {(p, i, names[i].rsplit(".", 1)[-1]) for i, p in parents.items()}
+    nested = "a nested field had another name, or its name was another field's"
     if inner and not _whole_history(t):
-        return False
+        return f"{nested}, and the table's schema history is not all kept"
     ids, names_in = {i for _, i, _ in inner}, {(p, name) for p, _, name in inner}
-    return len(inner) == len(ids) == len(names_in)
+    return None if len(inner) == len(ids) == len(names_in) else nested
 
 
-def _deleted_rows(io: FileIO, deletes: Iterable[str], files: Mapping[str, str]) -> pa.Table:
+def _by_id(t: Table) -> bool:
+    """Whether the Parquet field ids tell the columns apart for DuckDB (`_not_by_id`)."""
+    return _not_by_id(t) is None
+
+
+def _applies_to(delete: Mapping[str, Any], live: Mapping[str, int]) -> list[str]:
+    """The data files that an equality delete's manifest entry applies to, of `live`
+    (their sequence numbers by path): those written before it (spec, unpartitioned)."""
+    return [p for p, n in live.items() if n < delete["sequence_number"]]
+
+
+def _equality_unread(
+    t: Table, entries: Iterable[dict[str, Any]], live: Mapping[str, int]
+) -> str | None:
+    """Why an equality delete that applies to a file of `live` can't be read, or None:
+    a scan looks its keys up among the table's top-level columns."""
+    ids = {
+        i
+        for e in entries
+        if e["data_file"]["content"] == DataFileContent.EQUALITY_DELETES and _applies_to(e, live)
+        for i in e["data_file"]["equality_ids"]
+    }
+    if not (lost := ids - set(_field_ids(t))):
+        return None
+    i, names = min(lost), index_name_by_id(t.schema())
+    where = f"the nested field {names[i]}" if i in names else "a column the table dropped"
+    return f"an equality delete is on {where} (field id {i})"
+
+
+def _sequence_numbers(live: Iterable[dict[str, Any]]) -> dict[str, int]:
+    return {e["data_file"]["file_path"]: e["sequence_number"] for e in live}
+
+
+def _deleted_rows(
+    io: FileIO, deletes: Iterable[tuple[str, int]], files: Mapping[str, tuple[str, int]]
+) -> pa.Table:
     """The rows the position delete files `deletes` delete from the data
     files `files` (each manifest path, to the file as `Scan.files` names it),
-    as `Scan.deleted`. The files are read through the table's FileIO, wherever
+    as `Scan.deleted`. Each file comes with its data sequence number: a delete
+    leaves a data file of a higher one as it is, which was added again since
+    (spec, #5735). The files are read through the table's FileIO, wherever
     they are, and narrowed with Arrow compute alone (ruling 445, P1)."""
     paths = pa.array(list(files), pa.string())
-    named = pa.array(list(files.values()), pa.string())
+    named = pa.array([f for f, _n in files.values()], pa.string())
+    written = pa.array([n for _f, n in files.values()], pa.int64())
     parts = []
-    for d in deletes:
+    for d, until in deletes:
         with io.new_input(d).open() as f:
             rows = pq.read_table(f, columns=["file_path", "pos"])
         at = pc.call_function("index_in", [rows.column("file_path")], pc.SetLookupOptions(paths))
-        kept = pc.call_function("is_valid", [at])
+        # NULL where the file is none of `files`, which `filter` drops.
+        kept = pc.call_function("less_equal", [pc.take(written, at), pa.scalar(until, pa.int64())])
         parts.append(
             pa.table(
                 {
@@ -471,11 +518,18 @@ def _catalog_name(catalog: Catalog) -> str:
     return getattr(catalog, "name", type(catalog).__name__)
 
 
+def _local(location: str) -> str | None:
+    """The local path of a table's or a file's location, None in an object store. An
+    Iceberg location is no encoded URI: pyiceberg writes the folder `a%20b` as it is, and
+    decoded it names the folder `a b` (#6413)."""
+    return local_path(location, encoded=False)
+
+
 def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     """Each manifest path, to the file as a `Scan` names it: a local path, or
     the `s3://` URI itself. None where one is in another store (ruling 445,
     C4), or the files are both local and in S3."""
-    out = {p: local_path(p) or p for p in paths}
+    out = {p: _local(p) or p for p in paths}
     if any(urlparse(u).scheme not in ("", "s3") for u in out.values()):
         return None
     if len({local_path(u) is None for u in out.values()}) > 1:
@@ -626,7 +680,10 @@ class IcebergSource(_TableSource):
     state was computed from; after row-level deletes or overwrites it diffs
     the data files that changed. A table dropped and created again under
     `identifier` (a new table UUID) is read in full. Equality deletes are read
-    on local or S3 Parquet files of tables without partition fields. A table
+    on local or S3 Parquet files, of a table that has no default name mapping and
+    never had partition fields, whose nested fields keep their names, and whose
+    deletes that still apply to a file are on top-level columns it has; otherwise
+    the read raises and says which. A table
     of format version 1 is refused: its snapshots carry no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
@@ -767,7 +824,16 @@ class IcebergSource(_TableSource):
             # pyiceberg reads none: the descriptor's reader does.
             snap = self._native(_version(s))
             if snap is None or not _default_reads(snap.scan):
-                raise ValueError(f"{self.identifier} has equality deletes that sverify cannot read")
+                why = (
+                    _not_by_id(t)
+                    or _equality_unread(
+                        t, entries, _sequence_numbers(self._keep_entries(t, files, record=False))
+                    )
+                    or "a file is not Parquet, or is in a store the engines can't read"
+                )
+                raise ValueError(
+                    f"{self.identifier} has equality deletes that sverify cannot read: {why}"
+                )
             return snap.scan.to_arrow(), files
         if self.where is None:
             return _read(t, s), files
@@ -823,9 +889,11 @@ class IcebergSource(_TableSource):
         ):
             return None
         live = self._keep_entries(t, _data_entries(entries))
-        kept = {e["data_file"]["file_path"]: e["sequence_number"] for e in live}
+        kept = _sequence_numbers(live)
+        if _equality_unread(t, entries, kept) is not None:
+            return None
         names = {i: n for n, i in zip(_arrow_schema(t).names, _field_ids(t), strict=True)}
-        deletes: list[str] = []
+        deletes: list[tuple[str, int]] = []
         equality: list[EqualityDelete] = []
         for e in entries:
             d = e["data_file"]
@@ -834,10 +902,9 @@ class IcebergSource(_TableSource):
             if d["file_format"] != "PARQUET":
                 return None
             if d["content"] == DataFileContent.POSITION_DELETES:
-                deletes.append(d["file_path"])
+                deletes.append((d["file_path"], e["sequence_number"]))
             else:
-                # Applies to the data files written before it (spec, unpartitioned).
-                before = tuple(sorted(uris[p] for p, n in kept.items() if n < e["sequence_number"]))
+                before = tuple(sorted(uris[p] for p in _applies_to(e, kept)))
                 ids = tuple(d["equality_ids"])
                 if before:
                     equality.append(
@@ -852,7 +919,9 @@ class IcebergSource(_TableSource):
         scan = Scan(
             tuple(sorted(files.values())),
             _arrow_schema(t),
-            _deleted_rows(t.io, deletes, files) if deletes else None,
+            _deleted_rows(t.io, deletes, {p: (uris[p], n) for p, n in kept.items()})
+            if deletes
+            else None,
             self.where,
             f"{self.name}@v{v}",
             _field_ids(t),
@@ -1213,7 +1282,9 @@ def _positions(
         data = _scan(t, [FileScanTask(task.file)]).select(schema.names).cast(schema)
         rows = _model_values(data, keys).append_column("pos", _indices(data.num_rows))
         if task.delete_files:
-            gone = _deleted_rows(t.io, (d.file_path for d in task.delete_files), {path: path})
+            # The scan's plan gives only the deletes that apply to the file.
+            applied = ((d.file_path, 0) for d in task.delete_files)
+            gone = _deleted_rows(t.io, applied, {path: (path, 0)})
             deleted = gone.column("pos")
             rows = rows.filter(_call("invert", _is_in(rows.column("pos"), deleted)))
         taken, need = _take(need, rows, keys)
@@ -1742,10 +1813,6 @@ class IcebergSink(_TableSink[Table]):
             return None
         return self.source().stored()
 
-    def _version(self) -> int | None:
-        t = self._open()
-        return None if t is None else _version(t.current_snapshot())
-
     def _open(self) -> Table | None:
         if not self.catalog.table_exists(self.identifier):
             return None
@@ -1781,15 +1848,25 @@ class IcebergSink(_TableSink[Table]):
         table = self._open()
         if table is None:
             return None
-        snap = table.current_snapshot()
-        text = (
-            None
-            if snap is None or snap.summary is None
-            else snap.summary.get(_quarantine.RECORD_KEY)
-        )
+        # A compaction after the write keeps the rows it recorded (#5781).
+        text = _last_record(table, lambda m: m.get(_quarantine.RECORD_KEY), _rewrites).record
         if text is None:
             return None
         return table.scan().to_arrow(), _quarantine.read_record(json.loads(text))
+
+    def _version_of(self, table: Table) -> int:
+        return _version(table.current_snapshot())
+
+    def _since(self, reader: IcebergSource, latest: int, own: str | int) -> tuple[int | None, bool]:
+        t, changed = reader.table(), False
+        for s in _ancestry(t, _at(t, latest)):
+            m = s.summary
+            if own == _version(s) or (m is not None and own == m.get(COMMIT)):
+                return _version(s), changed
+            # A replacement's emptying snapshot names its plan alone (`_emptied`).
+            sverify = m is not None and (m.get(APP) or m.get(PLAN)) is not None
+            changed |= not sverify and (m is None or not _rewrites(m))
+        return (0, changed) if own == 0 else (None, True)
 
     def _epoch_of(self, table: Table) -> int | None:
         """The epoch of the last snapshot this sink's `app_id` wrote."""
@@ -1988,7 +2065,7 @@ class IcebergSink(_TableSink[Table]):
 
         def data_file(sql: str) -> list[DataFile]:
             uri = t.location_provider().new_data_location(f"{uuid.uuid4()}-sverify.parquet")
-            local = local_path(uri)
+            local = _local(uri)
             assert local is not None
             os.makedirs(os.path.dirname(local), exist_ok=True)
             if not writer.copy(sql, local, schema, ids):
@@ -1996,8 +2073,15 @@ class IcebergSink(_TableSink[Table]):
                 return []
             return [_data_file(t.io, t.metadata, uri, change)]
 
-        if local_path(t.location()) is None:
+        if _local(t.location()) is None:
             return None
+        # A proof can rest on a source fact the files contradict (#5768).
+        # Where DuckDB cannot read a constraint, the Arrow path writes.
+        broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(contract))
+        if broken is None:
+            return None
+        if broken:
+            raise breaks_constraints(self.location, contract, broken)
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
@@ -2007,7 +2091,7 @@ class IcebergSink(_TableSink[Table]):
             if gone is None:
                 return None
             tasks = _tasks(t, t.current_snapshot())
-            uris = {local_path(p): p for p in tasks}
+            uris = {_local(p): p for p in tasks}
             by_file = {uris[f]: pos for f, pos in gone.items()}
             data = {p: tasks[p].file for p in by_file}
             deletes = _position_deletes(t, by_file, data)
@@ -2037,11 +2121,11 @@ class IcebergSink(_TableSink[Table]):
         if (
             not t.spec().is_unpartitioned()
             or any(pa.types.is_nested(f.type) for f in schema)
-            or local_path(t.location()) is None
+            or _local(t.location()) is None
         ):
             return None
         uri = t.location_provider().new_data_location(f"sverify-{uuid.uuid4()}")
-        directory = local_path(uri)
+        directory = _local(uri)
         if directory is None:
             return None
         try:
@@ -2063,8 +2147,6 @@ class IcebergSink(_TableSink[Table]):
         written with its field ids, the table's rows deleted and the files
         appended. Raises `_NoFiles`, committing nothing, where the engine
         writes none."""
-        from sverify.report import PostconditionError
-
         contract, schema, props = change.contract, change.schema, self._props(change.contract)
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
@@ -2079,15 +2161,14 @@ class IcebergSink(_TableSink[Table]):
                 if files is None:
                     raise _NoFiles
                 metas = [pq.ParquetFile(f).metadata for f in files]
-                broken = change._nulls_broken(metas, self.location)
+                broken = change._checks_broken() | change._nulls_broken(metas, self.location)
                 if broken:
-                    raise PostconditionError(
-                        f"{self.location}: "
-                        + "; ".join(f"{n} row(s) break {k}" for k, n in broken.items())
-                        + ", which the table would promise of every row; nothing was committed"
-                    )
+                    raise breaks_constraints(self.location, contract, broken)
                 added = []
-                for f in files:
+                for f, meta in zip(files, metas, strict=True):
+                    if not meta.num_rows:  # a file DuckDB may leave optional columns in
+                        os.remove(f)
+                        continue
                     added.append(
                         _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
                     )
@@ -2122,6 +2203,9 @@ class IcebergSink(_TableSink[Table]):
             rows = change.inserts
             deleted = sum(len(p) for p in positions.values())
             deletes = _position_deletes(t, positions, files)
+        broken = change._broken(rows)
+        if broken:
+            raise breaks_constraints(self.location, contract, broken)
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
             if found is None:

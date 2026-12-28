@@ -798,9 +798,9 @@ class Node:
     ) -> StageRefresh:
         leaves = self._leaves()
         for leaf in leaves:
-            if isinstance(leaf, _Stored):
+            if isinstance(leaf, _Stored) and id(leaf) not in pins:
                 # Its stage was refreshed earlier in this call.
-                pins.setdefault(id(leaf), leaf._reader.latest())
+                pins[id(leaf)] = leaf._version_to_read(beside_sources=False)
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
@@ -976,6 +976,8 @@ class _Stored(Node):
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
         self._reader: VersionedSource = sink._source()
+        self._wrote: SinkWrite | None = None
+        """What its last refresh wrote or found; None where it was held."""
         if quarantine is True:
             raise TypeError(
                 "quarantine= takes a sink, None (a table next to the sink's) or False "
@@ -999,6 +1001,12 @@ class _Stored(Node):
 
     def _query(self) -> Node:
         return self.upstream
+
+    def _version_to_read(self, *, beside_sources: bool) -> int:
+        """The version of the table that a node reads after this one's refresh."""
+        if self._wrote is None:
+            return self._reader.latest()
+        return self.sink._version_to_read(self._reader, self._wrote.contract, beside_sources)
 
 
 def _set_aside(
@@ -1284,18 +1292,14 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
     return None
 
 
-FIELDS_MOVED = "a column name of a source table stands for another field"
-"""Why a state is set aside whose source is the table it was, with a column
-dropped and added again, or renamed onto another (#5732)."""
-
-
 def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
     """Why a source of the state `sink` stored is another table now: at
     the stored version, its table id is not the one the sink recorded (it
     was dropped and created again, #516, or its column names moved). Then the
     stored state is not a state of the sources, and the node is computed
     again. None where every source is the table it was."""
-    from sverify.io._common import _TableSource, same_table
+    from sverify._lineage import RECREATED, table_changed
+    from sverify.io._common import _TableSource
 
     ids = stored.table_ids
     if ids is None:
@@ -1307,11 +1311,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
         was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
-        if now is None or not same_table(was, now):
-            return "a source table was dropped and created again"
-        if now != was:
-            why = FIELDS_MOVED
+        change = table_changed(was, now)
+        if change == RECREATED:
+            return change
+        if change is not None:
+            why = change
         else:  # the version is read as the state's process read it (#5732)
+            assert now is not None
             src._seen(stored.sources[leaf.name], now.removesuffix(f" where {src._given}"))
     return why
 
@@ -2669,8 +2675,10 @@ class Group:
             done.append(entry)
             if _log.isEnabledFor(logging.INFO):
                 _log.info("%s", entry.summary())
-            if isinstance(n, _Stored) and entry.write and _read_beside_its_sources(n, order):
-                pins[id(n)] = n.sink._own_version(entry.write.contract)
+            if isinstance(n, _Stored):
+                n._wrote = entry.write
+                if entry.write and _read_beside_its_sources(n, order):
+                    pins[id(n)] = n._version_to_read(beside_sources=True)
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2911,6 +2919,12 @@ def _may_hold_more(node: Node) -> bool:
         view = node._stage.view
         if view._retires() or view.past_retention is not None:
             return True
+    return _inputs_may_lack(leaves)
+
+
+def _inputs_may_lack(leaves: Sequence[Node]) -> bool:
+    """Whether `leaves` may no longer give rows that a node was computed from: a
+    source forgets rows, or `_upstream_may_hold_more`."""
     if any(isinstance(leaf, _Source) and forgets(leaf.source) for leaf in leaves):
         return True
     return _upstream_may_hold_more(leaves)
@@ -3003,17 +3017,29 @@ def _drop(node: Node, why: str) -> None:
     node._stage = None  # last: stopped before it, the node is dropped again
 
 
+def _loses_rows(node: _Stored, view: IncrementalView) -> bool:
+    """Whether `node`, computed again as a restarted job would, may lose rows that
+    its sink alone has. Of the sink's final buckets its record says whether the
+    sources had expired rows; the write asks the same (`refuse_unread_final`)."""
+    from sverify._retention import may_have_expired
+
+    sink = node.sink
+    if not sink.keeps_retired or sink._reads_back() or (record := sink.contract()) is None:
+        return False
+    return may_have_expired(view, sink, record) or _inputs_may_lack(node._leaves())
+
+
 def _drop_torn(order: Sequence[Node]) -> None:
     """Drop the state of every node of `order` that a step left part-way done
     (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again.
 
     Raises:
-        SinkKept: The sink may have the only copy of some rows (`_only_copy`).
+        SinkKept: The sink may have the only copy of some rows (`_loses_rows`).
     """
     for n in order:
         if n._stage is None or not n._stage.pipe.torn:
             continue
-        if isinstance(n, _Stored) and _only_copy(n):
+        if isinstance(n, _Stored) and _loses_rows(n, n._stage.view):
             raise SinkKept(
                 f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
                 f"the sink {n.sink.location} holds. Nothing was written: the sink keeps retired "
@@ -3308,7 +3334,7 @@ def _with_chain(
     amendments B and C): the worst class over the chain; `bound_proved`
     where every report with a bound has it proved; the shims, facts and
     warnings each once. The evidence is the checker's rule over the chain's
-    `verdicts`, as for one plan (`_evidence`). Where a fused report is observed, the coarsest
+    `verdicts`, as for one plan (`_evidence`). Where a fused report has lenses, the coarsest
     lenses over the chain and no bound: a fused report's bound is its own
     plan's, and the steps after it read that value (D3)."""
     from sverify.routes import CLASSES
@@ -3318,7 +3344,7 @@ def _with_chain(
     for name, r in fused:
         if r.taken is not None and r.taken != own.taken:
             notes.append(f"{name} takes the route {r.taken}")
-        if r.cls == "observed":
+        if r.lenses is not None:
             notes.append(
                 f"{name} is within its own plan's bound of the portable value; "
                 "the steps after it read that value"
@@ -3339,8 +3365,8 @@ def _with_chain(
         kept_checks=tuple(dict.fromkeys(c for r in routes for c in r.kept_checks)),
         warnings=tuple(dict.fromkeys(notes)),
     )
-    observed = [r.lenses for r in routes if r.cls == "observed" and r.lenses is not None]
-    if any(r.cls == "observed" for _, r in fused) and observed:
+    observed = [r.lenses for r in routes if r.lenses is not None]
+    if any(r.lenses is not None for _, r in fused):
         lenses = observed[0]
         for other in observed[1:]:
             lenses = _coarsest(lenses, other)

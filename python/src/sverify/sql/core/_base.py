@@ -62,7 +62,7 @@ Kind = (
 
 #: The constructors of `Substrait.Issue` (`core/Sverify/Core/Issue.lean`), which a
 #: guard that raises names, and the guards that are not an issue, `UNISSUED`:
-#: DuckDB's quantile position limit (#900).
+#: DuckDB's limits on a quantile's position (#900) and on a position in a list (#6245).
 #: `tests/test_guards_issues.py` checks the list against the Lean source.
 GuardIssue = Literal[
     "divByZero",
@@ -78,10 +78,11 @@ GuardIssue = Literal[
     "nonAscii",
     "caseDiffers",
     "quantilePosition",
+    "listPosition",
 ]
 
 #: The guards of `GuardIssue` that no `Issue` reports yet.
-UNISSUED = frozenset({"quantilePosition"})
+UNISSUED = frozenset({"quantilePosition", "listPosition"})
 
 #: The issue a shim's `raise` message names (`UnFn.raise`); `"raised"` for any other.
 _RAISED: dict[str, GuardIssue] = {
@@ -2102,6 +2103,50 @@ def _widest(k: Any, other: Callable[[], Any]) -> Any:
     return k
 
 
+def _untyped(v: Any) -> bool:
+    """Whether a literal's value is NULL or a list, at any depth, of nothing else."""
+    return v is None or isinstance(v, tuple) and all(map(_untyped, v))
+
+
+def _innermost(k: Kind | None) -> Kind | None:
+    return _innermost(k.elem) if isinstance(k, Lst) else k
+
+
+def _says_nothing(e: Expr) -> bool:
+    """Whether `e` can only be NULL, or a list of nothing else. The checker writes such a list
+    back as BIGINT's (`Write.writeValue`: a NULL says nothing), whatever type the plan gave it,
+    so its type is that of what it stands beside (#5665, #6391)."""
+    match e:
+        case Lit(value=v, kind=k):
+            if v is None and isinstance(k, Lst):  # a NULL list, of BIGINTs or of a known type
+                return _innermost(k) in (None, "int")
+            return k is None if v is None else _untyped(v)
+        case Un(op="raise"):
+            return True
+        case Un(op="list_elem" | "flatten", arg=a):
+            return _says_nothing(a)
+        case Bin(op="list_prepend" | "list_concat", left=a, right=b) | If(then=a, orelse=b):
+            return _says_nothing(a) and _says_nothing(b)
+    return False
+
+
+def _typed(e: Expr, k: Kind) -> Expr:
+    """`e`, of which `_says_nothing` holds, with NULLs of the kind that makes it a `k`. No cast
+    does it on every engine: Spark casts no list of BIGINTs to one of dates."""
+    match e:
+        case Lit():
+            return replace(e, kind=k)
+        case Un(op="list_elem" | "flatten", arg=a):
+            return replace(e, arg=_typed(a, Lst(k)))
+        case Bin(op="list_prepend", left=a, right=b) if isinstance(k, Lst) and k.elem:
+            return replace(e, left=_typed(a, k.elem), right=_typed(b, k))
+        case Bin(op="list_concat", left=a, right=b):
+            return replace(e, left=_typed(a, k), right=_typed(b, k))
+        case If(then=a, orelse=b):
+            return replace(e, then=_typed(a, k), orelse=_typed(b, k))
+    return e
+
+
 def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
     """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
     return other() if k == "other" else _widest(k, other)
@@ -2129,8 +2174,12 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
             return k.elem if isinstance(k, Lst) else None
         case Bin(op="list_prepend", left=x, right=lst):
             k = expr_kind(lst, cols)
-            return k if isinstance(k, Lst) and k.elem is not None else Lst(expr_kind(x, cols))
+            if isinstance(k, Lst) and k.elem is not None and not _says_nothing(lst):
+                return k
+            return Lst(expr_kind(x, cols))
         case Bin(op="list_concat", left=a, right=b):
+            if _says_nothing(a):
+                a, b = b, a
             k = expr_kind(a, cols)
             return k if isinstance(k, Lst) and k.elem is not None else expr_kind(b, cols)
         case Un(op="add_months", param=k):
@@ -2152,6 +2201,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin(op="mul", left=a, right=b):
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op="greatest" | "least", left=a, right=b):
+            if _says_nothing(a):
+                a, b = b, a
             k = expr_kind(a, cols)
             return _widest(k, lambda: expr_kind(b, cols)) if k else expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
@@ -2163,6 +2214,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
+            if _says_nothing(t):
+                return expr_kind(o, cols) or expr_kind(t, cols)
             kt = expr_kind(t, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
 
@@ -2665,12 +2718,24 @@ def _interval_lit(j: Any) -> tuple[int, int] | None:
     return None
 
 
+def _holds_struct(ty: Any) -> bool:
+    """Whether a type is a struct, or a list of them at any depth."""
+    match _plan_read.type_kind(ty):
+        case "struct", _:
+            return True
+        case "list", elem:
+            return _holds_struct(elem)
+    return False
+
+
 def _const_literal(j: dict) -> Const:
     kind, v = _plan_read.literal(j, Unsupported)
     match kind:
         case "bool" | "str":
             return Const(kind, v, kind=kind)
         case "null":
+            if _holds_struct(v):
+                raise WriterUnsupported("a NULL of a struct type has no SQL form yet (#94)")
             # Lean writes every NULL whose kind it does not know as an `i64`
             # one, so that type says nothing (an outer join's padding is one).
             k = _type_kinds(v)[1]
@@ -2748,7 +2813,8 @@ def _list_lit(lit: Any) -> Lit:
                 raise WriterUnsupported("a list element that is not a constant")
         vals.append(e.value)
         ks.append(e.kind)
-    elem = next((k for k in ks if k is not None), None)
+    known = [(v, k) for v, k in zip(vals, ks, strict=True) if k is not None]
+    elem = next((k for v, k in known if not _untyped(v)), known[0][1] if known else None)
     if elem is None:
         # A list of NULLs is of the type its NULLs are written with (`[NULL]` of
         # `unnest(keep_empty=True)`, #1917), though a lone NULL says nothing.
@@ -6966,6 +7032,8 @@ class _Writer:
         def kind(x: Expr) -> Kind | None:
             return expr_kind(x, cols)
 
+        if ctx and _innermost(ctx) and _says_nothing(e) and kind(e) not in (None, ctx):
+            e = _typed(e, ctx)
         match e:
             case Lit():
                 return self.lit(e, ctx)
@@ -7157,7 +7225,7 @@ class _Writer:
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
                 ka, kb = kind(a), kind(b)
-                k = ka or kb
+                k = (kb or ka) if _says_nothing(a) else (ka or kb)
                 d.require_ordered(k)
                 if isinstance(ka, Dec) or isinstance(kb, Dec):
                     d.decimal_pair(op.upper(), ka, kb)

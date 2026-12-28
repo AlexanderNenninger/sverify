@@ -54,7 +54,7 @@ def UnFn.render : UnFn → String
   | .decimal p s => s!"DECIMAL_{p}_{s}" | .dkind p s => s!"AS_DECIMAL_{p}_{s}" | .dround k => s!"DROUND_{k}" | .dtrunc k => s!"DTRUNC_{k}"
   | .ftod p s => s!"TO_DECIMAL_{p}_{s}" | .dtof s => s!"DECIMAL_TO_DOUBLE_{s}"
   | .structField i => s!"FIELD_{i}" | .listElement off => s!"ELEMENT_{off}"
-  | .raise msg => s!"RAISE_{msg.quote}"
+  | .raise msg => s!"RAISE_{msg.quote}" | .approx k => s!"APPROX_{k}"
   | .fit m w => s!"{m.name}{w.bits}"
   | .bbox n => n.toUpper
   | f => Functions.prettyOf (.un f)
@@ -86,6 +86,14 @@ def AggFn.name : AggFn → String
     s!"QUANTILE_{if cont then "CONT" else "DISC"}_{num}E-{scale}"
   | .bbox n => n.toUpper
   | f => Functions.prettyOf (.agg f)
+
+-- Every function of the table has a printed form (#6093).
+#guard (Functions.all ++ Functions.casts).all fun r => match r.ctor with
+  | some (.un f) => f.render != ""
+  | some (.bin f) => f.render != ""
+  | some (.hof f) => f.name != ""
+  | some (.agg f) => f.name != ""
+  | none => true
 
 def Measure.render (m : Measure) : String :=
   let filter := match m.filter with

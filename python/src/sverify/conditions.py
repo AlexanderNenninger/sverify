@@ -42,11 +42,6 @@ if TYPE_CHECKING:
     from sverify.report import Condition, Needed, UnprovedReason
 
 
-def q(name: str) -> str:
-    """Quote a SQL identifier."""
-    return '"' + name.replace('"', '""') + '"'
-
-
 _Rows = Callable[[str], list[dict]]
 """The rows of a table, by name."""
 
@@ -1374,6 +1369,14 @@ class Postcondition:
     proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`),
     so it equals `proved`; an answer that does not say so leaves it false, and
     the condition then fails closed (`open_measure`)."""
+    without_assumed: bool = field(default=False, repr=False, compare=False)
+    """Proved without the report's assumed issues (`Report.assumed`): it holds
+    whatever happens there, as a key does beside a sum of doubles that may
+    overflow. Read it only together with `proved`; the condition still needs
+    the report's preconditions. The checker says so under an engine's own
+    semantics alone (`semantics="duckdb"`), for a condition on the rows or a
+    key. It may be False where nothing is assumed, so ask
+    `not report.assumed or p.without_assumed`."""
     depends: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     """The components of an observation the condition's value depends on,
     as the checker computes them from the columns it reads (`Expr.depends`,
@@ -2005,6 +2008,9 @@ def _duplicate_rows(
 
 
 ON_DATA = "checked on data"
+STILL_RETURNED = "among the rows that the source still returns"
+"""What a check of a key covers after a restart, over a source that forgets rows,
+where the stored rows don't have the key (ruling 627)."""
 
 
 @dataclass(frozen=True)

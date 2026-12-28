@@ -680,11 +680,14 @@ def int_bounds(t: Any) -> tuple[int, int]:
 
 
 def range_offsets(frame: Json) -> list[int]:
-    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame."""
-    if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
+    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame: also
+    one without a `boundsType`, as the checker reads it (`parseFrame`)."""
+    if frame.get("boundsType") == "BOUNDS_TYPE_ROWS":
         return []
-    bounds = (frame["lowerBound"], frame["upperBound"])
-    return [int(b[s]["offset"]) for b in bounds for s in ("preceding", "following") if s in b]
+    bounds = (frame.get("lowerBound", {}), frame.get("upperBound", {}))
+    return [
+        int(b[s].get("offset", 0)) for b in bounds for s in ("preceding", "following") if s in b
+    ]
 
 
 def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
@@ -695,18 +698,17 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     DuckDB gives the literal, INTEGER, BIGINT or HUGEINT
     (duckdb-range-offset-widens). The condition on the sort `key` (of a
     column) that a row's bound overflows, or None for a frame without integer
-    offsets or where no row overflows. The SQL lift guards the function's
-    value with it (`range_guarded`), Ibis's writer a filter above the window."""
+    offsets or where no row overflows (`range_checked`)."""
     if not t.is_integer() or not range_offsets(frame):
         return None
     lo, hi = int_bounds(t)
     desc = "DESC" in key["direction"]
     conds = []
-    for b in (frame["lowerBound"], frame["upperBound"]):
+    for b in (frame.get("lowerBound", {}), frame.get("upperBound", {})):
         side = "preceding" if "preceding" in b else "following" if "following" in b else None
         if side is None:
             continue
-        n = int(b[side]["offset"])
+        n = int(b[side].get("offset", 0))  # protobuf's JSON leaves out a 0
         wide = t if n <= hi else dt.int32 if n < 2**31 else dt.int64
         lo_w, hi_w = int_bounds(wide) if n < 2**63 else (-(2**127), 2**127 - 1)
         # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
@@ -725,28 +727,27 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     return out
 
 
-def range_guarded(guard: Json, value: Json, t: Any) -> Json:
-    """The window function's `value`, of type `t`, with a raise on the rows
-    where `guard` (`range_guard`) holds; a NULL key computes no bound. The
-    value is in THEN, whose kind the CASE has (`Expr.kind`)."""
-    # The checker takes no raise of these types beside a value: a BIGINT's is in
-    # the condition, and the value in both branches.
-    apart = t.is_decimal() or (t.is_timestamp() and (t.timezone or t.scale not in (None, 6)))
-    # The reference evaluates a boolean CASE whole, the raise on every row
-    # (#5719), so that one is over 1 and 0: BIGINT, whose cast the writers
-    # give no range check.
-    over = dt.int64 if apart or t.is_boolean() else t
-    fail = typed_call("sverify_raise", [guard, literal(RANGE_GUARD, dt.string)], over)
-    # After the raise: the order numbers the functions of a stored plan.
-    ok = [typed_call(f, [guard], dt.boolean) for f in ("not", "is_null")]
-    ok = typed_call("or", ok, dt.boolean)
-    if apart:
-        raises = typed_call("equal", [fail, literal(1, dt.int64)], dt.boolean)
-        return if_then([(ok, value), (raises, value)], value)
-    if not t.is_boolean():
-        return if_then([(ok, value)], fail)
-    ones = if_then([(ok, cast_json(value, dt.int64))], fail)
-    return typed_call("equal", [ones, literal(1, dt.int64)], dt.boolean)
+def range_checked(windowed: Json, guards: Iterable[Json | None]) -> Json:
+    """`windowed`, a projection of window functions, under a filter that raises on the rows
+    where one of its frames' `guards` (`range_guard`) holds; a NULL key computes no bound. An
+    engine computes a frame's bound on every row, also on those whose value nothing reads, as
+    in a `CASE` branch not taken (#6399). So the check isn't on the value, and `min` of
+    doubles stays a column, whose value is determined. It is above the window, since the
+    checker doesn't apply a filter's bound on the key to the condition of the next one."""
+    one = literal(1, dt.int64)
+    checks: list[Json] = []
+    for guard in guards:
+        if guard is None:
+            continue
+        ok = [typed_call(f, [guard], dt.boolean) for f in ("not", "is_null")]
+        fail = typed_call("sverify_raise", [guard, literal(RANGE_GUARD, dt.string)], dt.int64)
+        value = if_then([(typed_call("or", ok, dt.boolean), one)], fail)
+        check = typed_call("equal", [value, one], dt.boolean)
+        if check not in checks:  # windows over one frame
+            checks.append(check)
+    if not checks:
+        return windowed
+    return {"filter": {"input": windowed, "condition": logical("and", checks)}}
 
 
 def make_timestamp_json(y: Json, m: Json, d: Json, h: Json, mi: Json, sec: Json) -> Json:

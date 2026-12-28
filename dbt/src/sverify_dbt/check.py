@@ -130,9 +130,9 @@ class _Checker:
         """Unique ids of the tests proved of a model's SELECT only, not of
         the table dbt builds from it (an incremental run), or proved in a
         project with hooks."""
-        self.unchecked: dict[str, str] = {}
-        """Per model whose proof assumes something that dbt does not check, why
-        its proved tests run (`_unchecked`)."""
+        self.unchecked: set[str] = set()
+        """Unique ids of the tests whose proof assumes something that dbt does not
+        check (`Postcondition.without_assumed`): they run (`_unchecked`)."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -393,14 +393,17 @@ class _Checker:
         relation downstream: proved of its SELECT, which is the built relation
         only for a table or view without a hook. An incremental run appends to
         a table its SELECT's proof does not cover, and a hook may change it
-        (#4518). A proof that assumes something dbt does not check vouches for
-        none of them: unlike a test, a constraint does not run (ruling 631)."""
+        (#4518). One whose proof assumes something dbt does not check is left out:
+        unlike a test, a constraint does not run (ruling 631)."""
         res = self.results.get(r.unique_id)
         if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
             return []
-        if r.unique_id in self.unchecked:
-            return []
-        return [k for c in res.constraints if c.status == "proved" for k in c.conditions]
+        return [
+            k
+            for c in res.constraints
+            if c.status == "proved" and not c.must_run
+            for k in c.conditions
+        ]
 
     def _ephemeral_parents(self, t: Test) -> list[str]:
         """The ephemeral models a foreign key refers to: they have no table."""
@@ -437,7 +440,7 @@ class _Checker:
                     sev = t.severity.lower()
                     why = (
                         "proved under an assumption that dbt does not check"
-                        if t.unique_id in self.select_only and r.unique_id in self.unchecked
+                        if t.unique_id in self.unchecked
                         else "proved of its SELECT only, not of the built table"
                         if t.unique_id in self.select_only
                         else "not proved"
@@ -590,9 +593,8 @@ class _Checker:
 
     def _settle(self, m: Relation, res: ModelResult, unordered: list[Relation]) -> None:
         """Mark `m`'s tests not skippable where the table dbt builds is not
-        its SELECT, where they are proved from tests that dbt may not run
-        before it, or where the proof assumes something that dbt does not check
-        (ruling 631), then record the tests proved of the built table: readers
+        its SELECT, or where they are proved from tests that dbt may not run
+        before it, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
         why = (
@@ -605,13 +607,6 @@ class _Checker:
                 t.must_run = True
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
-        if unchecked := self.unchecked.get(m.unique_id):
-            # A test of the columns' names or number has no condition and assumes nothing.
-            read = [t for t in res.tests if t.conditions]
-            for t in read:
-                t.must_run = True
-            if any(t.status == "proved" for t in read):
-                res.notes.append(unchecked)
         for t in res.tests:
             # Skipped, a test leaves its failure table as the last run wrote it (Q39).
             if t.test in self.p.tests and self.p.tests[t.test].store_failures:
@@ -929,8 +924,6 @@ class _Checker:
                 "A test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
-        if report.assumed:
-            self.unchecked[m.unique_id] = _unchecked(report.assumed)
         engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
@@ -947,6 +940,8 @@ class _Checker:
                 tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
             elif not bad and not needed:
                 tr.status = "proved"
+                # The engine's rows meet it whatever an assumed issue does, or dbt runs it.
+                tr.must_run = bool(report.assumed) and not all(c.without_assumed for c in checked)
             elif not bad:
                 tr.status = "not_proved"
                 tr.why = "it holds, but the model may fail without the source tests under 'needs'"
@@ -963,6 +958,9 @@ class _Checker:
                 for n in c.needs:
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
+        if rest := [t for t in res.tests if t.must_run]:
+            self.unchecked.update(t.test for t in rest if t.test)
+            res.notes.append(_unchecked([t.label for t in rest], report.assumed))
         if m.contract:
             res.contract = self._contract(report, m, res)
 
@@ -1017,8 +1015,8 @@ class _Unreadable(Exception):
     pass
 
 
-def _unchecked(issues: list[Any]) -> str:
-    """Why a model keeps its proved tests in `dbt build` where their proof assumes
+def _unchecked(tests: list[str], issues: list[Any]) -> str:
+    """Why a model keeps `tests` in `dbt build` where their proof assumes
     that `issues` don't happen (`Report.assumed`). Under dbt nothing checks that. No
     engine surely fails the build where one happens: DuckDB's integer `SUM` is a wider
     integer (duckdb-R6), a double goes to infinity, and Spark raises at a partial
@@ -1029,9 +1027,9 @@ def _unchecked(issues: list[Any]) -> str:
     named = "; ".join(f"no {k} at " + ", ".join(f"`{e}`" for e in es) for k, es in kinds.items())
     cap = " and a cap on the rows" if "SUM overflow" in kinds else ""
     return (
-        f"its tests are proved under an assumption that dbt does not check ({named}), so dbt "
-        f"build keeps running them. An `accepted_range` test on the columns it reads{cap} can "
-        "rule it out"
+        f"{', '.join(tests)}: proved under an assumption that dbt does not check ({named}), so "
+        f"dbt build keeps running {'it' if len(tests) == 1 else 'them'}. An `accepted_range` test "
+        f"on the columns the model reads{cap} can rule it out"
     )
 
 

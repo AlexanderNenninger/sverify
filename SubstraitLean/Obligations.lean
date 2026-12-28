@@ -249,8 +249,9 @@ theorem Evidence.tracked_iff (e : Evidence) :
   cases e <;> simp [Evidence.tracked]
 
 /-- Every row of `e` that rests on no theorem, and every rerun claim, of its
-rows or of its reruns table, names the issue tracking its proof: the checker
-`#check_engine_profiles` runs (#4277). -/
+rows or of its reruns table, names the issue tracking its proof (#4277). The issue is one of
+sverify's own tracker, so only the engines sverify ships owe it, at their build (ruling 586): a
+manifest or a package's entry without one is accepted. -/
 def EngineProfile.tracked (e : EngineProfile) : Bool :=
   (e.obs.all fun (_, _, r) => r.evidence.tracked && r.rerunEvidence.tracked) &&
     e.reruns.all fun (_, _, _, ev) => ev.tracked
@@ -262,6 +263,8 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
       ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
   simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
     Evidence.tracked_iff]
+
+#guard builtinEngines.all (·.tracked)
 
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
@@ -330,7 +333,6 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => (os.find? (·.case == .inconsistent)).map fun r =>
       s!"rows: {whereAt r.group r.option}: differs from the portable semantics with no shim",
     fun _ => unless' e.evidenced "rows: a shim or row without evidence or cost",
-    fun _ => unless' e.tracked "rows: a tested or probed row names no issue tracking its proof",
     fun _ => unless' e.refusalsRaise
       "table.choices: lacks a behaviour a call asks for, and doesn't say it raises",
     fun _ => unless' e.elemBounded
@@ -388,11 +390,10 @@ example : Rel.looseGapPlan.Raises Profile.reference Rel.looseGapCat := by
 `{(1, 1, -1)}`, and its padded rows, `{(1, NULL, NULL)}`, where the divisor is 0.
 Before D81 the loose join gave `{(1, 1, -1)}` alone, and no issue held. -/
 example : ∃ p, Rel.looseGapPlan.HasIssue Rel.looseGapCat false p := by
-  have hrow : [Value.int 1, .null, .null] ∈ (Rel.join (.read "a")
+  have hrow : [Value.int 1, .null, .null] ∈ ((Rel.join (.read "a")
       (.filter (.read "b") (.bin .lt (.lit (.int 0)) (.field 1))) .left
-      (.bin .eq (.field 0) (.field 1))).loose.eval Rel.looseGapCat := by
-    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, leftJoinRow, crossRows, Expr.eval,
-      Value.isTrue]
+      (.bin .eq (.field 0) (.field 1))).loose Rel.looseGapCat).eval Rel.looseGapCat := by
+    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, crossRows]
   have hne : Rel.looseGapCond.issues [.int 1, .null, .null] ≠ [] := by
     simp [Rel.looseGapCond, Expr.issues, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue,
       UnFn.issue, BinFn.apply, UnFn.apply, Value.isTrue, BinFn.infIssue, UnFn.infIssue]
@@ -562,8 +563,8 @@ open Lean Elab Command Meta in
 /-- `#check_engine_profiles es`: fail the build unless the theorems the rows
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
-(`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked (the reruns' evidence and the reruns table included, #4277), with a bound, none negative, on every elementary function of one argument (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
+(`EngineProfile.rowsWf`), within the core (`leCore`), consistent
+and evidenced, with a bound, none negative, on every elementary function of one argument (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
 The theorems the entry names beside it (`EngineEntry.cited`) are held to `untrustedSound` too, those
 without a proof in the entry must state their field's claim of it (`EngineEntry.checkClaims`), and so is
 every proof the entries hold. An entry's `ownVerdict` must be what `ContractCheck.liftedSemantics` says of it

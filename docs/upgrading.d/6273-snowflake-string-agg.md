@@ -1,1 +1,0 @@
-- Expect `verify` under `semantics="snowflake"` to raise `UnsupportedError` for a plan with `string_agg` (Ibis `group_concat`): Snowflake's `LISTAGG` over no values gives an empty string, where the portable semantics gives NULL. Verify the plan under `semantics="portable"` ([#6273](https://github.com/AlexanderNenninger/sverify/issues/6273)).

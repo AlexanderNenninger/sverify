@@ -4,6 +4,7 @@ skips its write, and its own rows may differ from the stored ones in a double
 
 from __future__ import annotations
 
+import shutil
 import warnings
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -447,6 +448,28 @@ def test_another_jobs_commit_of_the_same_state_is_not_its_own(tmp_path, out, qui
     first.refresh(engine=engine)
     assert [g for g, *_ in _rows(out)] == [1, 2, 3, 4]
     assert _rows(out) == _own(first)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_table_created_again_at_the_same_version_is_another_state(tmp_path, out, engine):
+    """#5731: the first job wrote its change onto the rows that the other job had
+    computed from the new table, so a row was in the sink twice."""
+    kept = sv.transform()(lambda t: t.select("g", "x"))
+
+    def rows():
+        return sorted((r["g"], r["x"]) for r in out[1]().to_pylist())
+
+    _put(tmp_path, [(1, 10.0)])
+    first, other = (_job(tmp_path, out, node=kept) for _job_no in range(2))
+    first.refresh(engine=engine)
+    shutil.rmtree(tmp_path / "t")
+    _put(tmp_path, [(1, 20.0)])
+    other.refresh(engine=engine)
+    assert rows() == [(1, 20.0)]
+    _put(tmp_path, [(2, 30.0)])
+    for _again in range(2):
+        first.refresh(engine=engine)
+        assert rows() == [(1, 20.0), (2, 30.0)]
 
 
 def test_a_job_knows_its_rows_after_maintenance(tmp_path, out):

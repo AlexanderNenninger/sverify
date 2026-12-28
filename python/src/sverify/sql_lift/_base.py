@@ -40,7 +40,7 @@ from sverify.plan_json import (
     numbered_rel,
     plan,
     project_rel,
-    range_guarded,
+    range_checked,
     read_rel,
     select,
     type_json,
@@ -708,6 +708,7 @@ class _Lift:
         if pre:
             rel = {"project": {"input": rel, "expressions": [e.json for e in pre]}}
         rel = {"project": {"input": rel, "expressions": [j for js, _ in funcs for j, _ in js]}}
+        rel = range_checked(rel, (self.guards.get(id(w)) for w in wins))
         cols = scope + [Column(None, "", e.type) for e in pre]
         bound = Bound(bound, grouped=bound.grouped)
         for w, (js, value) in zip(wins, funcs, strict=True):
@@ -715,10 +716,7 @@ class _Lift:
             for _, t in js:
                 refs.append(field_ref(len(cols)))
                 cols.append(Column(None, "", t))
-            v = value(refs)
-            if (guard := self.guards.get(id(w))) is not None:
-                v = E(range_guarded(guard, v.json, v.type), v.type)
-            bound[w] = v
+            bound[w] = value(refs)
         return rel, cols, bound
 
     def window(

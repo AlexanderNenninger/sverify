@@ -1,1 +1,0 @@
-`sverify.display.show` and `sverify.display.table` are removed. Show rows with `display.arrow(table)`, and rows with weights with `display.zset(rows, columns)`. `sverify.display` is internal, for the tour's notebooks.
