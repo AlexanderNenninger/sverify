@@ -150,15 +150,15 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
 READ = {
     "subquery": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t)",
     "two subqueries": "SELECT {} AS o FROM (SELECT c FROM (SELECT GREATEST(a, a) AS c FROM t))",
-    "cte": "WITH u AS (SELECT if(n > 0, a, NULL) AS c FROM t) SELECT {} AS o FROM u",
-    "join": "SELECT {} AS o FROM t LEFT JOIN (SELECT n AS m, COALESCE(a, a) AS c FROM t) ON n = m",
+    "cte": "WITH u AS (SELECT if(k > 0, a, NULL) AS c FROM t) SELECT {} AS o FROM u",
+    "join": "SELECT {} AS o FROM t LEFT JOIN (SELECT k AS m, COALESCE(a, a) AS c FROM t) ON k = m",
     "union": "SELECT {} AS o FROM (SELECT a AS c FROM t UNION ALL SELECT COALESCE(a, a) FROM t)",
     "key": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t) GROUP BY c",
-    "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN n > 0 THEN a END) AS c FROM t)",
+    "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN k > 0 THEN a END) AS c FROM t)",
     "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
 }
 #: The same computed where the cast is.
-DIRECT = ["max(CASE WHEN n > 0 THEN a END)", "min(a)", "lag(a) OVER (ORDER BY n)", "-a", "abs(a)"]
+DIRECT = ["max(CASE WHEN k > 0 THEN a END)", "min(a)", "lag(a) OVER (ORDER BY k)", "-a", "abs(a)"]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -172,12 +172,12 @@ def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
     queries = [q.format("CAST(c AS SMALLINT)") for q in READ.values()]
     queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in DIRECT]
     con = sv.connect()
-    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "n": [1, 2]}))
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
     for query in queries:
         report = sv.verify(
             query,
-            tables={"t": {"a": "SMALLINT", "n": "BIGINT"}},
-            requires={"t": ["a IS NULL OR a BETWEEN -9 AND 9", sv.unique("n")]},
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+            requires={"t": ["a IS NULL OR a BETWEEN -9 AND 9", sv.unique("k")]},
         )
         assert report.output["o"].copy(nullable=True) == dt.int16, query
         if (query, engine) != ("SELECT CAST(abs(a) AS SMALLINT) AS o FROM t", "polars"):
