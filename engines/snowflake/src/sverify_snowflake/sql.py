@@ -110,6 +110,7 @@ RULES: Mapping[str, str] = {
     "Nullif": "sf-ev-052",
     "Cast": "sf-ev-057",
     "DPipe": "sf-ev-006",
+    "Trim": "sf-ev-061",
     # Aggregates
     "Count": "sf-ev-056",
     "Min": "sf-ev-056",
@@ -417,7 +418,7 @@ def _bind_aliases(tree: Any) -> Any:
 #: What an argument of `COALESCE` after the first may hold: it can't raise.
 _NEVER_RAISES = (
     *(sge.Column, sge.Identifier, sge.Literal, sge.Null, sge.Boolean, sge.Paren),
-    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe),
+    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe, sge.Trim),
 )
 
 
@@ -659,7 +660,7 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return len(known) == len(operands) and all(map(_number, known))
     if construct == "Neg":
         return all(map(_number, known))
-    if construct == "DPipe":
+    if construct in ("DPipe", "Trim"):
         return all(t.is_string() for t in known)
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
@@ -825,6 +826,18 @@ def _widened(e: E) -> Any:
     if e.constant and e.value is not None:
         return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
     return dt.Decimal(*_digits(e.type), nullable=True)
+
+
+def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`TRIM`, `LTRIM` and `RTRIM`: of spaces only, or of the characters a constant lists."""
+    chars = node.args.get("expression")
+    if chars is not None and not (isinstance(chars, sge.Literal) and chars.is_string):
+        raise _refuse(
+            f"{_sql(node)}: the characters to trim are read as a constant only",
+            "write them as a text in quotes",
+            "TRIM",
+        )
+    return SHARED[sge.Trim](lf, node, sub, scope)
 
 
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1043,6 +1056,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
+    sge.Trim: _trim,
     **dict.fromkeys((*_EQUALITY, *_ORDER, sge.In, sge.Between), _compared),
 }
 
