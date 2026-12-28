@@ -15,18 +15,21 @@ front-end doesn't read: the plan keeps their places, and a use is refused (`_col
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import ibis
 import ibis.expr.datatypes as dt
-import sqlglot as sg
 import sqlglot.expressions as sge
+from sqlglot.dialects.snowflake import Snowflake
 from sqlglot.errors import SqlglotError
+from sqlglot.parsers.snowflake import SnowflakeParser
+from sqlglot.tokens import TokenType
 
 from sverify.engines import Lifted
 from sverify.sql_lift import (
@@ -583,35 +586,27 @@ def _check_text(tree: Any) -> Any:
     return tree
 
 
-#: Tokens that surely end an operand: a `+` after one is no unary plus. After another, a type
-#: or a column named like a keyword for one, the parse tells (`_drops_a_plus`).
-_OPERAND_ENDS = frozenset(
-    {"NUMBER", "STRING", "VAR", "IDENTIFIER", "R_PAREN", "R_BRACKET", "NULL", "TRUE", "FALSE"}
-    | {"END"}
-)
+def _unary_plus(_: Any) -> Any:
+    raise _refuse("a unary + is not read in Snowflake SQL", "write the value without it", "unary +")
 
 
-def _drops_a_plus(query: str, tokens: Sequence[Any]) -> bool:
-    """Whether SQLGlot drops a `+` of `query`, a unary one: each other gives one `Add`."""
-    try:
-        trees = sg.parse(query, read="snowflake")
-    except SqlglotError:  # the lift's own parse says what is wrong
-        return False
-    kept = sum(1 for tree in trees if tree is not None for _ in tree.find_all(sge.Add))
-    return kept != sum(t.token_type.name == "PLUS" for t in tokens)
+class _Parser(SnowflakeParser):
+    """SQLGlot's parser, which drops a unary `+`: this one refuses it. Its tree is not used."""
+
+    UNARY_PARSERS: ClassVar[dict[Any, Any]] = {
+        **SnowflakeParser.UNARY_PARSERS,
+        TokenType.PLUS: _unary_plus,
+    }
 
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
     with a backslash, whose escapes are not read yet."""
-    prev = None
+    if any(t.token_type == TokenType.PLUS for t in tokens):
+        with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
+            _Parser(dialect=Snowflake()).parse(list(tokens), query)
     for t in tokens:
         kind = t.token_type.name
-        ends = prev is not None and prev.token_type.name in _OPERAND_ENDS
-        if kind == "PLUS" and not ends and _drops_a_plus(query, tokens):
-            raise _refuse(
-                "a unary + is not read in Snowflake SQL", "write the value without it", "unary +"
-            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -624,7 +619,6 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write the character itself",
                 "LITERAL",
             )
-        prev = t
 
 
 # -- types --------------------------------------------------------------------
