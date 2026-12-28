@@ -7,7 +7,7 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
-## After 0.12.2
+## From 0.12.2 to 0.13.0
 
 Most jobs need three things: the extra for their engine, a default engine if two are installed, and on Spark one more setting in a
 session of their own. Read [what the first refresh does](#what-the-first-refresh-does) before you upgrade a job that stores tables.
@@ -452,6 +452,8 @@ Change one of these:
   The column is a `BIGINT` then, where 0.12.2 gave a `SMALLINT` ([#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). To keep the narrow type, state a bound or clamp the value. A table that 0.12.2 stored has a `BIGINT` column already.
 - Clamp them: `CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)`. This changes the
   result without a message: 40000 becomes 32767, and so does NaN; NULL becomes -32768.
+
+A stored node with such a cast is computed again once, at its first refresh.
 
 #### Casts of doubles to a wide decimal
 
@@ -1096,6 +1098,13 @@ Three kinds of plan that `Report.to_substrait` wrote have to be exported again:
 frame, an aggregation phase other than `INITIAL_TO_RESULT`, an unknown option of a window function or an `enhancement`
 ([#6406](https://github.com/AlexanderNenninger/sverify/issues/6406)). The field was ignored before. Have the producer leave it out. No plan that
 sverify writes has one.
+
+#### Substrait plans with functions from other extensions
+
+`Report.from_substrait` refuses a plan whose function isn't declared under the extension URN that `to_substrait` writes for it, and the
+error names both ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)). Before, it read a function by its name alone, so another
+producer's `add` was taken for Substrait's. Import plans that `to_substrait` wrote, those of earlier releases included. For a plan from
+another producer, verify the query itself with `sv.verify` or `sv.sql`.
 
 #### `openlineage.Upstream.schema` and a bare `NUMBER`
 
