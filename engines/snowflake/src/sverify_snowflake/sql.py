@@ -78,10 +78,12 @@ RULES: Mapping[str, str] = {
     "Union": "sf-ev-055",
     "Intersect": "sf-ev-055",
     "Except": "sf-ev-047",
-    # `QUALIFY` over `ROW_NUMBER` (`_check_windows`)
+    # `QUALIFY` over `ROW_NUMBER`, `LAG` and `LEAD` (`_check_windows`)
     "Qualify": "sf-ev-051",
     "Window": "sf-ev-051",
     "RowNumber": "sf-ev-035",
+    "Lag": "sf-ev-051",
+    "Lead": "sf-ev-051",
     # Values
     "Literal": "sf-ev-058",
     "Null": "sf-ev-052",
@@ -91,6 +93,8 @@ RULES: Mapping[str, str] = {
     "Add": "sf-ev-058",
     "Sub": "sf-ev-058",
     "Mul": "sf-ev-058",
+    # `DATEADD` of a constant number of days to a date (`_date_add`)
+    "DateAdd": "sf-ev-010",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -526,11 +530,25 @@ def _is_text(t: Any) -> bool:
     return t.is_type("varchar", "text") and not t.expressions
 
 
+def _check_date_add(tree: Any) -> Any:
+    """Read `DATEADD` of days only, and take the unit away: it is no value."""
+    for node in tree.find_all(sge.DateAdd):
+        unit = node.args.get("unit")
+        if unit is None or unit.name.upper() != "DAY":
+            raise _refuse(
+                f"{_sql(node)}: DATEADD is read of days only in Snowflake SQL so far",
+                "compute it in Ibis",
+                "DATEADD",
+            )
+        node.set("unit", None)
+    return tree
+
+
 def _check_windows(tree: Any) -> Any:
-    """Read `ROW_NUMBER() OVER (… ORDER BY …)` only, and `QUALIFY` only beside a window
-    function, without which Snowflake rejects both."""
+    """Read `ROW_NUMBER`, `LAG` and `LEAD` `OVER (… ORDER BY …)` only, and `QUALIFY` only
+    beside a window function, without which Snowflake rejects both."""
     for w in tree.find_all(sge.Window):
-        if not isinstance(w.this, sge.RowNumber):
+        if not isinstance(w.this, sge.RowNumber | sge.Lag | sge.Lead):
             raise _refuse(
                 f"{_sql(w.this)} over a window is not read in Snowflake SQL yet",
                 "compute it in Ibis",
@@ -731,6 +749,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return all(map(_number, operands))
     if construct in ("Add", "Sub", "Mul"):
         return len(known) == len(operands) and all(map(_number, known))
+    if construct == "DateAdd":
+        return bool(known) and known[0].is_date()
     if construct == "Neg":
         return all(map(_number, known))
     if construct in ("DPipe", "Trim", "Upper", "Lower"):
@@ -899,6 +919,26 @@ def _widened(e: E) -> Any:
     if e.constant and e.value is not None:
         return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
     return dt.Decimal(*_digits(e.type), nullable=True)
+
+
+def _date_add(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATEADD(DAY, n, d)` of a date `d` and a constant whole number `n`: a date, as the
+    shared lift reads `d + n`. `_check_date_add` refuses the other units."""
+    d, n = sub(node.this), sub(node.expression)
+    if not d.type.is_date():
+        raise _refuse(
+            f"{_sql(node)}: DATEADD of a {d.type} is not read in Snowflake SQL yet, of a DATE only",
+            "cast a timestamp to DATE where its time doesn't matter, or compute it in Ibis",
+            "DATEADD",
+        )
+    if not (n.constant and n.type.is_integer() and n.value is not None):
+        raise _refuse(
+            f"{_sql(node)}: the number of days is read as a constant whole number only",
+            "write a number, such as DATEADD(DAY, -1, d)",
+            "DATEADD",
+        )
+    plus = sge.Add(this=sge.null(), expression=sge.null())
+    return SHARED[sge.Add](lf, plus, lambda e: d if e is plus.this else n, scope)
 
 
 def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1128,6 +1168,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Cast: _cast,
     sge.Coalesce: _coalesce,
     sge.Column: _column,
+    sge.DateAdd: _date_add,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -1170,6 +1211,7 @@ def snowflake_sql() -> Surface:
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
+            _check_date_add,
             _check_windows,
             _check_text,
             _not_in,
