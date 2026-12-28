@@ -793,7 +793,7 @@ FMATH_NATIVE = {
 #: `FMath.name`s Polars computes as `ln(x) / ln(b)` (polars-log-base), not as
 #: libm's `log10` and `log2`: within 2.1 ulp of them (polars-ulp-libm), the
 #: bound Polars's `fp.log` row states and the plan's bound adds per call
-#: (`Epsilon.opExtra`), tested, not proved (#1270).
+#: (`Epsilon.opExtra`, #1270). The ulps are measured.
 FMATH_LOGS = {"log10": pl.Expr.log10, "log2": lambda e: e.log(2.0)}
 
 

@@ -690,7 +690,7 @@ option the proof depends on. Lean proves the following, the shims in
 [Spark/Shims.lean](../engines/spark/Sverify/Spark/Shims.lean) and the rest
 in the files linked at each item:
 
-- `Shim.sum_empty_null`, with `Spark.partial_sums_fit`. A `BIGINT` `SUM`
+- `Spark.partial_sums_fit`, with `Shim.sum_empty_null`. A `BIGINT` `SUM`
   on Spark raises as soon as a partial sum leaves 64 bits, which depends on
   the order of the rows ([sum-int](../engines/spark/facts/spark-sum-int.json)).
   The writer sums exact `DECIMAL(38,0)` values. No partial sum of fewer

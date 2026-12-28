@@ -113,7 +113,7 @@ def Profile.spark.obs : ObsTable := [
   -- exact `DECIMAL(38,0)` values (`Spark.partial_sums_fit`).
   (some "agg.isum", "overflow", (ObsRow.shimmed "int_sum_decimal"
       "an integer SUM written over exact decimals" ["spark-sum-int", "spark-exec-parallel"]).proved
-    "Shim.sum_empty_null"),
+    "Spark.partial_sums_fit"),
   (some "int.div", "overflow", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
   (none, "on_division_by_zero", (ObsRow.native ["spark-int-divide", "spark-int-modulus", "spark-double-modulus"]).proved
     "Rel.spark_sound_or_raises"),
@@ -178,30 +178,31 @@ def Profile.spark.obs : ObsTable := [
   -- `atan2` of a zero: `π` where the reference gives `-π`, a difference in value that
   -- `zeros := .canon` does not describe: refused (the lowering refuses it too,
   -- `Lowering.spark_refuses`). `power` and `atan2` are refused at `rounding` too, so neither
-  -- inherits the unary functions' row (ruling 163).
+  -- inherits the unary functions' row (ruling 163). A refused row names no theorem: nothing
+  -- runs, and `Lowering.spark_refuses` says only that the table has no entry (ruling 576).
   -- The unary functions keep a zero's sign (spark-unary-zero-sign).
   -- IEEE's per row, as every engine's arithmetic: two runs agree (ruling 291).
   (some "fp.elem", "zero_sign", ({ ObsRow.native ["spark-unary-zero-sign"] with
     rerun := some Obs.exact }).proved "Rel.spark_sound"),
   (some "fp.atan2", "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2", "spark-math-domain"] with
-    cls := .refused, rerun := some Obs.exact }).proved "Lowering.spark_refuses"),
+    cls := .refused, rerun := some Obs.exact }).tracking 2544),
   (some "fp.atan2", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+    cls := .refused }).tracking 2544),
   (some "fp.atan2", "round_zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+    cls := .refused }).tracking 2544),
   (some "fp.pow", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+    cls := .refused }).tracking 2544),
   -- `round` emits `+0.0` through a decimal; `ceil` is a `BIGINT`, which the
   -- lowering's template casts back to a double (`Spark.fceilEntry`).
   (none, "round_zero_sign", (ObsRow.native ["spark-round", "spark-floor-ceil-bigint", "spark-float-round-floor"]).proved "Rel.spark_sound"),
   -- `StrictMath.pow(1, ±∞)` is NaN; the lowering refuses double `power`
   -- (spark-elem-rounding, `Lowering.spark_refuses`).
   (none, "pow_one_inf", ({ ObsRow.native ["spark-math-domain", "spark-elem-rounding", "spark-float-power-atan2"] with
-    cls := .refused }).proved "Lowering.spark_refuses"),
+    cls := .refused }).tracking 2544),
   -- `exp`, `ln`, `log10` and `log(b, x)` are `StrictMath`'s (fdlibm), `log2` is
   -- `ln x / ln 2`, and the trigonometric functions are `java.lang.Math`'s, each
   -- within the ulps of spark-elem-rounding of libm's value, which the reference
-  -- takes (tested, not proved, as Polars's `fp.log`).
+  -- takes. The ulps are measured, and a proof takes them as the profile's (`Evidence.given`).
   (some "fp.elem", "rounding", ({ ObsRow.approxWithin "plan" ["spark-elem-rounding", "spark-ulp-libm"] with
     note := "StrictMath and java.lang.Math, S + R ulps of libm's value per call (spark-ulp-libm, EngineProfile.elemUlps); sin, cos and tan only up to |x| ≤ 2²⁰." }).tracking 2544),
   (some "fp.log", "rounding", ({ ObsRow.approxWithin "plan" ["spark-elem-rounding", "spark-ulp-libm"] with
