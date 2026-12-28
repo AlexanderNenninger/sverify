@@ -15,16 +15,21 @@ front-end doesn't read: the plan keeps their places, and a use is refused (`_col
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import ibis
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
+from sqlglot.dialects.snowflake import Snowflake
+from sqlglot.errors import SqlglotError
+from sqlglot.parsers.snowflake import SnowflakeParser
+from sqlglot.tokens import TokenType
 
 from sverify.engines import Lifted
 from sverify.sql_lift import (
@@ -582,23 +587,27 @@ def _check_text(tree: Any) -> Any:
     return tree
 
 
-#: Tokens that end an operand: a `+` after any other is a unary plus.
-_OPERAND_ENDS = frozenset(
-    {"NUMBER", "STRING", "VAR", "IDENTIFIER", "R_PAREN", "R_BRACKET", "NULL", "TRUE", "FALSE"}
-    | {"END"}
-)
+def _unary_plus(_: Any) -> Any:
+    raise _refuse("a unary + is not read in Snowflake SQL", "write the value without it", "unary +")
+
+
+class _Parser(SnowflakeParser):
+    """SQLGlot's parser, which drops a unary `+`: this one refuses it. Its tree is not used."""
+
+    UNARY_PARSERS: ClassVar[dict[Any, Any]] = {
+        **SnowflakeParser.UNARY_PARSERS,
+        TokenType.PLUS: _unary_plus,
+    }
 
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
     with a backslash, whose escapes are not read yet."""
-    prev = None
+    if any(t.token_type == TokenType.PLUS for t in tokens):
+        with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
+            _Parser(dialect=Snowflake()).parse(list(tokens), query)
     for t in tokens:
         kind = t.token_type.name
-        if kind == "PLUS" and (prev is None or prev.token_type.name not in _OPERAND_ENDS):
-            raise _refuse(
-                "a unary + is not read in Snowflake SQL", "write the value without it", "unary +"
-            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -611,7 +620,6 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write the character itself",
                 "LITERAL",
             )
-        prev = t
 
 
 # -- types --------------------------------------------------------------------

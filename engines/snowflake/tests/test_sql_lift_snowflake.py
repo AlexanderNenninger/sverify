@@ -134,6 +134,14 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (D("2.50"), D("0.75"), D("0.2850"), D("-1.350")),
         ],
     ),
+    # A type or a column named like a keyword ends an operand, as a name does.
+    "a plus after a type or a keyword": (
+        'WITH k AS (SELECT id AS date, id AS index, id AS "rows" FROM orders WHERE id = 2)'
+        " SELECT date + 1 AS a, k.date + 1 AS b, index + 1 AS c, date::INT + 1 AS d,"
+        " date::NUMBER + index::BIGINT + 1 AS e,"
+        " ZEROIFNULL(date::INT + 1) AS f FROM k",
+        [(3, 3, 3, 3, 5, 3)],
+    ),
     "a sum of a product": (
         "SELECT cust, SUM(amount * (id + 1)) AS s, SUM(amount) + COUNT(*) AS t FROM orders"
         " GROUP BY cust",
@@ -415,6 +423,15 @@ REFUSED: dict[str, tuple[str, str]] = {
     "an exponent": ("SELECT 1e3 AS a FROM orders", "exponent"),
     "a backslash": (r"SELECT 'a\n' AS a FROM orders", "backslash"),
     "a unary plus": ("SELECT +id AS a FROM orders", "unary"),
+    "a unary plus after a binary one": ("SELECT id + +1 AS a FROM orders", "unary"),
+    "a unary plus after a keyword": ("SELECT id FROM orders WHERE id BETWEEN +1 AND 2", "unary"),
+    "a unary plus beside a plus after a type": ("SELECT id::INT + (+1) AS a FROM orders", "unary"),
+    "a unary plus beside a copied one": (
+        "SELECT ZEROIFNULL(id + 1) AS a, + id AS c FROM orders",
+        "unary",
+    ),
+    "a unary plus after TOP": ("SELECT TOP 5 + id AS a FROM orders", "unary"),
+    "a date plus a number": ("SELECT CURRENT_DATE + 1 AS a FROM orders", "(?i)(date|arithmetic)"),
     "a chain of comparisons": ("SELECT id = cust < 3 AS a FROM orders", "chains"),
     "IS TRUE": ("SELECT flag IS TRUE AS a FROM orders", "IS TRUE|not read"),
     "GREATEST": ("SELECT GREATEST(id, 2) AS a FROM orders", "GREATEST"),

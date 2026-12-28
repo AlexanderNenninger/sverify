@@ -115,32 +115,23 @@
   "avg-range-approx": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",
@@ -158,7 +149,7 @@
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
@@ -174,32 +165,23 @@
   "control-count": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "translation tested (no row for the options; #271)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "translation tested (no row for the options; #271)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "translation tested (no row for the options; #271)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "control",
@@ -230,11 +212,8 @@
   "control-int-having": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.isum's overflow (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "exact",
@@ -242,7 +221,7 @@
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
@@ -258,11 +237,8 @@
   "control-int-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.isum's overflow (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "exact",
@@ -270,7 +246,7 @@
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
@@ -286,12 +262,8 @@
   "control-max-double": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.order's nan_order (#1985)",
-          "row tested: agg.order's zero_sign (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "shim",
@@ -302,12 +274,8 @@
         "reason": "MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
       },
       "spark": {
-        "causes": [
-          "row tested: agg.order's nan_order (#2544)",
-          "row tested: agg.order's zero_sign (#2544)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "control",
@@ -338,38 +306,20 @@
   "control-max-having": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.order's nan_order (#1985)",
-          "row tested: agg.order's zero_sign (#1985)",
-          "row tested: cmp's nan_order (#1985)",
-          "row tested: cmp's zero_sign (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "shim",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
       },
       "spark": {
-        "causes": [
-          "row tested: agg.order's nan_order (#2544)",
-          "row tested: agg.order's zero_sign (#2544)",
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "control",
@@ -472,29 +422,20 @@
   "having-count-with-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.total.isnull() | (_.total >= 0)) reads total, which the plan computes; write it as sv.approx((_.total.isnull() | (_.total >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "having",
@@ -525,40 +466,23 @@
   "having-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: cmp's nan_order (#1985)",
-          "row tested: cmp's zero_sign (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "having",
@@ -567,37 +491,23 @@
   "having-sum-approx": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: cmp's nan_order (#1985)",
-          "row tested: cmp's zero_sign (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "row tested: cmp's nan_equality (#2544)",
-          "row tested: cmp's nan_order (#2544)",
-          "row tested: cmp's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "having",
@@ -628,32 +538,20 @@
   "median-range": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.quant's nan_order (#1985)",
-          "row tested: agg.quant's quantile_interp (#1985)"
-        ],
         "class": "shim",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "row tested: agg.quant's nan_order (#2544)",
-          "row tested: agg.quant's quantile_interp (#2544)"
-        ],
         "class": "shim",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "median() or quantile() (SQL median, quantile_cont) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake does not run it yet; see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
       },
       "spark": {
-        "causes": [
-          "row tested: agg.quant's nan_order (#2544)",
-          "row tested: agg.quant's quantile_interp (#2544)"
-        ],
         "class": "shim",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",
@@ -753,34 +651,20 @@
   "revenue-nonneg": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: fp.arith's float_overflow (#1985)",
-          "row tested: fp.arith's rounding (#1985)",
-          "row tested: fp.arith's zero_sign (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: fp.arith's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.revenue.isnull() | (_.revenue >= 0)) reads revenue, which the plan computes; write it as sv.approx((_.revenue.isnull() | (_.revenue >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: fp.arith's zero_sign (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",
@@ -789,34 +673,20 @@
   "running-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's empty_group_aggregates (#1985)",
-          "row tested: win.agg's window_sum_algo (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: win.agg's window_sum_algo (#2544)"
-        ],
         "class": "shim",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.cum.isnull() | (_.cum >= 0)) reads cum, which the plan computes; write it as sv.approx((_.cum.isnull() | (_.cum >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's empty_group_aggregates (#2544)",
-          "row tested: win.agg's window_sum_algo (#2544)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "window",
@@ -826,16 +696,14 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -846,8 +714,7 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -860,31 +727,28 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "snowflake": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -952,7 +816,7 @@
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
@@ -1015,29 +879,20 @@
   "sum-nonneg": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.total.isnull() | (_.total >= 0)) reads total, which the plan computes; write it as sv.approx((_.total.isnull() | (_.total >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",
@@ -1046,32 +901,23 @@
   "sum-plan": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "observation",
@@ -1080,32 +926,23 @@
   "sum-unique-key": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "key",
@@ -1170,7 +1007,7 @@
       },
       "snowflake": {
         "causes": [
-          "translation tested (no row for the options; #271)"
+          "sverify has no profile of the engine"
         ],
         "class": "exact",
         "outcome": "tested"
@@ -1253,16 +1090,14 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#1985)",
-          "row tested: agg.var's rounding (#1985)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
       },
       "polars": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1273,8 +1108,7 @@
       },
       "spark": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1295,7 +1129,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",

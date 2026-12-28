@@ -592,21 +592,18 @@ theorem LoweringTable.nativeOnV_of {l : LoweredEntry} {missing : List (String ×
 end Manifest
 
 /-- **What an engine's verdict reads beside its rows** (ruling 584): the theorems by which a run there may
-leave out checks, by name, and the exceptions its writer's translation rests on. A compiled entry gives
-one (`EngineEntry.engineClaims`), and so does a manifest (`Manifest.engineClaims`). -/
+leave out checks, by name. A compiled entry gives one (`EngineEntry.engineClaims`), and so does a
+manifest (`Manifest.engineClaims`). -/
 structure EngineClaims where
   /-- The theorem of `EngineEntry.guardFree`. -/
   guardFree : Option String := none
   /-- The theorem of `EngineEntry.marks`. -/
   marks : Option String := none
-  /-- `Rendering.exceptions` of the engine's lowering. -/
-  exceptions : List (String × List String) := []
   deriving BEq
 
 def EngineEntry.engineClaims (e : EngineEntry) : EngineClaims where
   guardFree := e.guardFreeName?.map reportedName
   marks := e.marksName?.map reportedName
-  exceptions := (e.lowered.map (Rendering.exceptions ·.renderings)).getD []
 
 /-- A manifest's claims, once it is `Manifest.capped`. The guard-free theorem speaks of the engine's
 lowering, so a manifest without one has none. It covers a run only of a plan that `exact_lowering` says yes
@@ -614,7 +611,6 @@ to (`LoadedEngine.exactly`). -/
 def Manifest.engineClaims (m : Manifest) : EngineClaims where
   guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
   marks := m.theorems.bind (·.marks)
-  exceptions := (m.lowering.map (Rendering.exceptions ·.renderings)).getD []
 
 /-- What a checker answers for a loaded engine from (#5012): its rows, its lowering where its manifest
 states one, and its claims. -/

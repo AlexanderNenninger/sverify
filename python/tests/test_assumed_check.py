@@ -80,7 +80,7 @@ SHAPES = {
     "sum-empty-join": lambda: _sums().join(E, "a"),
     "product-empty-join": lambda: _product().join(E, "a"),
     # The product above a left join, under a filter: the check reads the join's loose
-    # rows, so a row of NULLs with the right side's types (`Rel.nullRow`, #6378).
+    # rows, so a row of NULLs with the right side's types (`Rel.padRow`, #6378).
     "product-left-join-filter": lambda: (
         T.left_join(E, "a").select(T.a, E.s, g=T.f * 10.0).filter(_.a > 0)
     ),
