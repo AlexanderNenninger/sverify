@@ -30,7 +30,7 @@ def _check(
 ) -> CheckResult:
     """The check of a chain of models over one source, each reading the one before it. Each
     has a `not_null` test, of its `severity` (None: no test), which follows from the
-    source's."""
+    source's. A model's `sql` has `{table}` for what it reads."""
     src = "source.shop.raw.o"
     nodes: dict[str, Any] = {}
 
@@ -50,7 +50,7 @@ def _check(
     reads, table = src, "o"
     for name, node in models:
         uid = f"model.shop.{name}"
-        config = {k: v for k, v in node.items() if k not in ("columns", "severity")}
+        config = {k: v for k, v in node.items() if k not in ("columns", "severity", "sql")}
         # dbt inlines an ephemeral model, so its reader's SQL names what it reads.
         ephemeral = config.get("materialized") == "ephemeral"
         nodes[uid] = {
@@ -58,7 +58,7 @@ def _check(
             "name": name,
             "original_file_path": f"{name}.sql",
             "relation_name": None if ephemeral else name,
-            "compiled_code": f"select id from {table}",
+            "compiled_code": node.get("sql", "select id from {table}").format(table=table),
             "depends_on": {"nodes": [reads]},
             "config": config,
             "columns": node.get("columns", {}),
@@ -240,6 +240,17 @@ def test_a_contract_on_spark_does_not_end_the_mark(tmp_path: Path) -> None:
     assert "An enforced contract" not in str(result)
     assert [t.status for t in result["down"].tests] == ["proved"]
     assert _skippable(result) == []
+
+
+@pytest.mark.parametrize(("up", "skipped"), [("table", True), ("incremental", False)])
+def test_a_key_beside_a_sum_runs_in_a_marked_model(tmp_path: Path, up: str, skipped: bool) -> None:
+    """The proof of the key doesn't need the sum to fit (#6353), but it needs the types."""
+    sql = "select id, sum(id) as s from {table} group by id"
+    result = _check(tmp_path, [("up", {"materialized": up}), ("mid", {"sql": sql}), LAST])
+    assert result["mid"].assumed
+    assert [(t.status, t.skippable) for t in result["mid"].tests] == [("proved", skipped)]
+    assert _marked(result, "mid") is not skipped
+    assert ("down_id" in _skippable(result)) is skipped
 
 
 def test_a_marked_proof_is_no_precondition_downstream(tmp_path: Path) -> None:
