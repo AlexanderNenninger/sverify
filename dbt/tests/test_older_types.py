@@ -1,5 +1,6 @@
 """A model that reads, directly or through others, a table dbt does not make anew from its
-SELECT keeps its tests in the build: the table may have older column types (#6481)."""
+SELECT, or a seed or a snapshot, keeps its tests in the build: the table may have older column
+types (#6481, #6491)."""
 
 from __future__ import annotations
 
@@ -27,11 +28,15 @@ def _check(
     *,
     adapter: str = "duckdb",
     overrides: tuple[str, ...] = (),
+    base: str = "source",
+    config: dict[str, Any] | None = None,
+    catalog: str | None = None,
 ) -> CheckResult:
-    """The check of a chain of models over one source, each reading the one before it. Each
+    """The check of a chain of models over one source, or a `base` of another kind with the
+    `config` and the type `catalog` in catalog.json, each reading the one before it. Each
     has a `not_null` test, of its `severity` (None: no test), which follows from the
     source's. A model's `sql` has `{table}` for what it reads."""
-    src = "source.shop.raw.o"
+    src = "source.shop.raw.o" if base == "source" else f"{base}.shop.o"
     nodes: dict[str, Any] = {}
 
     def add_test(on: str, name: str, severity: str) -> None:
@@ -69,15 +74,7 @@ def _check(
     manifest = {
         "metadata": {"dbt_schema_version": V12, "adapter_type": adapter, "project_name": "shop"},
         "nodes": nodes,
-        "sources": {
-            src: {
-                "resource_type": "source",
-                "name": "o",
-                "source_name": "raw",
-                "relation_name": "o",
-                "columns": {"id": {"data_type": "bigint"}},
-            }
-        },
+        "sources": {},
         "macros": {
             f"macro.shop.materialization_{kind}_default": {
                 "name": f"materialization_{kind}_default",
@@ -86,7 +83,21 @@ def _check(
             for kind in overrides
         },
     }
+    manifest["sources" if base == "source" else "nodes"][src] = {
+        "resource_type": base,
+        "name": "o",
+        "source_name": "raw",
+        "original_file_path": "o.csv",
+        "relation_name": "o",
+        "columns": {"id": {"data_type": "bigint"}},
+        "config": {"materialized": base} | (config or {}),
+    }
+    if base == "seed":
+        (root / "o.csv").write_text("id\n1\n", encoding="utf-8")
     (root / "target").mkdir()
+    if catalog is not None:
+        entry = {"columns": {"id": {"name": "id", "type": catalog, "index": 1}}}
+        (root / "target" / "catalog.json").write_text(json.dumps({"nodes": {src: entry}}))
     (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     result = sverify_dbt.check(root, counterexamples=0)
     assert all(m.refused is None for m in result.models), str(result)
@@ -269,3 +280,143 @@ def test_a_marked_proof_is_no_precondition_downstream(tmp_path: Path) -> None:
             m = result["mid"]
             assert [t.status for t in m.tests + m.constraints] == ["proved"]
             assert [t.status for t in result["down"].tests] == [down], str(result)
+
+
+ANEW = {"full_refresh": True, "column_types": {"id": "bigint"}}
+READERS = [("up", {"materialized": "table"}), LAST]
+
+
+@pytest.mark.parametrize("catalog", [None, "BIGINT"])
+@pytest.mark.parametrize(
+    ("config", "overrides"),
+    [
+        ({}, ()),
+        ({"column_types": {"id": "bigint"}}, ()),
+        (ANEW | {"full_refresh": False}, ()),
+        ({"full_refresh": True}, ()),
+        # dbt matches the key by its exact name, so it infers the column's type.
+        (ANEW | {"column_types": {"ID": "bigint"}}, ()),
+        (ANEW, ("seed",)),
+    ],
+    ids=["yaml", "column-types", "false", "untyped", "another-name", "overridden"],
+)
+def test_the_readers_of_a_seed_keep_their_tests(
+    tmp_path: Path, config: dict[str, Any], overrides: tuple[str, ...], catalog: str | None
+) -> None:
+    """With or without a catalog, which describes the table of an earlier build."""
+    result = _check(
+        tmp_path, READERS, base="seed", config=config, catalog=catalog, overrides=overrides
+    )
+    for name in ("up", "down"):
+        assert [t.status for t in result[name].tests] == ["proved"], str(result)
+        [note] = [n for n in result[name].notes if NOTE in n]
+        assert "it reads ref('o'), " in note
+        assert "`full_refresh: true` in the config of ref('o')" in note
+    assert _skippable(result) == []
+
+
+def test_a_seed_made_anew_in_each_build_keeps_the_skips(tmp_path: Path) -> None:
+    result = _check(tmp_path, READERS, base="seed", config=ANEW)
+    assert _skippable(result) == ["up_id", "down_id"]
+    assert not _marked(result, "up")
+
+
+@pytest.mark.parametrize(("config", "type_"), [(ANEW, "BIGINT"), ({}, "VARCHAR")])
+def test_a_seed_made_anew_has_its_column_types(
+    tmp_path: Path, config: dict[str, Any], type_: str
+) -> None:
+    """The catalog describes the table before this build."""
+    result = _check(tmp_path, READERS, base="seed", config=config, catalog="VARCHAR")
+    assert str(result["up"].types["id"]) == type_
+
+
+def test_a_seed_on_spark_is_not_known_to_be_made_anew(tmp_path: Path) -> None:
+    pytest.importorskip("sverify_spark")
+    result = _check(tmp_path, READERS, base="seed", config=ANEW, adapter="spark")
+    assert [t.status for t in result["down"].tests] == ["proved"]
+    assert _marked(result, "up") and "full_refresh" not in str(result)
+    assert _skippable(result) == []
+
+
+def test_the_readers_of_a_snapshot_keep_their_tests(tmp_path: Path) -> None:
+    """dbt never makes its table anew, whatever `full_refresh` says."""
+    config = {"full_refresh": True}
+    result = _check(tmp_path, READERS, base="snapshot", config=config, catalog="BIGINT")
+    assert [t.status for t in result["down"].tests] == ["proved"]
+    assert _marked(result, "up") and _marked(result, "down")
+    assert "in the config of" not in str(result)
+    assert _skippable(result) == []
+
+
+def test_a_contract_on_a_table_ends_the_mark_of_a_seed(tmp_path: Path) -> None:
+    result = _check(tmp_path, [("up", CONTRACT | {"columns": BIGINT}), LAST], base="seed")
+    assert _skippable(result) == ["down_id"]
+
+
+def test_a_source_typed_by_its_yaml_alone_keeps_the_skips(tmp_path: Path) -> None:
+    """The project doesn't build its table, so its stated types are the assumption."""
+    assert _skippable(_check(tmp_path, READERS)) == ["up_id", "down_id"]
+
+
+@pytest.mark.parametrize("catalog", [False, True], ids=["no-catalog", "catalog"])
+@pytest.mark.parametrize("anew", [False, True], ids=["plain", "full-refresh"])
+def test_a_seed_whose_type_changed(make_project, anew: bool, catalog: bool) -> None:
+    """dbt keeps the seed's `DECIMAL(10,2)` column, whose 1.20 and 1.40 are both 1 in `down`,
+    unless the seed's config makes the table anew: then its new `VARCHAR` column has 1.20 and
+    1.40, which `other` keeps apart."""
+    from conftest import dbt
+
+    def seed(type_: str) -> str:
+        return json.dumps(
+            {
+                "version": 2,
+                "seeds": [
+                    {
+                        "name": "s",
+                        "config": {"column_types": {"id": "bigint", "amount": type_}}
+                        | ({"full_refresh": True} if anew else {}),
+                        "columns": [
+                            {"name": "id", "data_tests": ["unique", "not_null"]},
+                            {"name": "amount", "data_tests": ["unique", "not_null"]},
+                        ],
+                    }
+                ],
+            }
+        )
+
+    old, new = ("varchar", "integer") if anew else ("decimal(10,2)", "integer")
+    values = "1,1\n2,2\n" if anew else "1,1.20\n2,1.40\n"
+    root = make_project(
+        {
+            "seeds/s.csv": f"id,amount\n{values}",
+            "seeds/_s.yml": seed(old),
+            "models/down.sql": "select id, cast(amount as integer) as a from {{ ref('s') }}\n",
+            "models/last.sql": "select a as b from {{ ref('down') }}\n",
+            "models/_m.yml": """\
+            version: 2
+            models:
+              - name: down
+                columns: [{name: a, data_tests: [{unique: {config: {severity: warn}}}]}]
+              - name: last
+                columns: [{name: b, data_tests: [unique]}]
+            """,
+        }
+    )
+    dbt(root, "build", "--exclude", "test_type:data")
+    if catalog:
+        dbt(root, "docs", "generate")
+    (root / "seeds" / "_s.yml").write_text(seed(new))
+    dbt(root, "compile")
+    result = sverify_dbt.check(root, counterexamples=0)
+
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
+    status = {r.node.name: str(r.status) for r in run.result.results}
+    failed = {n for n, s in status.items() if s in ("fail", "warn")}
+    readers = {"unique_down_a", "unique_last_b"}
+    assert failed == (set() if anew else readers), status
+    assert not failed & set(_skippable(result)), str(result)
+    if anew:
+        assert set(_skippable(result)) == readers, str(result)
+    elif not catalog:
+        assert readers <= {t.name for t in result.proved_tests}, str(result)

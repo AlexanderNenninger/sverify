@@ -59,6 +59,11 @@ class Relation:
     header: list[str] | None = None
     """A seed's columns, from its CSV's header; None when the file is not
     there."""
+    column_types: dict[str, str] | None = None
+    """A seed's types from its `column_types`, by its CSV's columns; None where a column has
+    none there, so dbt infers one from the values."""
+    full_refresh: bool = False
+    """The config sets `full_refresh: true`, which wins over dbt's flag."""
 
     @property
     def is_model(self) -> bool:
@@ -357,8 +362,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         }
         file = _file(n, install, meta.get("project_name"))
         header = _header(root / (file or ""), config) if kind == "seed" else None
+        column_types = config.get("column_types") or {}
         if kind == "seed":
-            for name, t in (config.get("column_types") or {}).items():
+            for name, t in column_types.items():
                 # dbt's seed macro matches `column_types` by exact name
                 # (`column_override.get(col_name)`): a key that differs from
                 # the CSV's column in case types nothing, and the column keeps
@@ -394,6 +400,12 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             constraints=list(n.get("constraints") or []),
             version=n.get("version"),
             header=header,
+            column_types=(
+                {c: column_types[c] for c in header}
+                if kind == "seed" and header and all(column_types.get(c) for c in header)
+                else None
+            ),
+            full_refresh=config.get("full_refresh") is True,
         )
     # A generic test's macro dispatches to `<adapter>__test_<name>` or
     # `default__test_<name>`, which dbt looks for in the root project first.

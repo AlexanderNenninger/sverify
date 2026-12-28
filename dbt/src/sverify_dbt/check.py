@@ -142,9 +142,9 @@ class _Checker:
         sverify needs (`NUMBER`), each with that type."""
         self.converted: dict[str, str] = {}
         """Per model, why its contract's table may hold other values than its SELECT."""
-        self.older: dict[str, list[str]] = {}
+        self.older: dict[str, list[Relation]] = {}
         """Per model whose readers may meet other column types than `_ensure_relation`
-        gives them, the models dbt does not make anew that they come from (`_mark`)."""
+        gives them, the relations dbt does not make anew that they come from (`_mark`)."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
@@ -315,7 +315,10 @@ class _Checker:
     def _declared(self, r: Relation) -> dict[str, str] | None:
         """The column types the project states of `r`, by the engine's column names. A type
         catalog.json gives without its digits (`NUMBER`) states no scale, so the YAML's
-        stands for it, where that is complete."""
+        stands for it, where that is complete. A seed that each build makes anew has the
+        types of its `column_types`, whatever table the catalog describes."""
+        if r.resource_type == "seed" and self._made_anew(r):
+            r = dataclasses.replace(r, catalog=None)
         types = r.declared_types()
         if types is None:
             return None
@@ -618,28 +621,45 @@ class _Checker:
 
     def _mark(self, m: Relation, res: ModelResult, inputs: list[Relation]) -> None:
         """Keep `m`'s tests in the build where it reads, directly or through other models,
-        a table dbt does not make anew: its columns may have older types than the SELECT
-        the proofs read. The mark goes on to `m`'s readers, unless dbt creates `m`'s table
-        with its contract's types (#6481, ruling 640)."""
-        older = list(dict.fromkeys(ref for r in inputs for ref in self.older.get(r.unique_id, [])))
+        a table dbt does not make anew: its columns may have older types than the ones the
+        proofs read. The mark goes on to `m`'s readers, unless dbt creates `m`'s table
+        with its contract's types (#6481, #6491, rulings 640 and 645)."""
+        found = [o for r in inputs for o in self._older(r)]
+        older = list({r.unique_id: r for r in found}.values())
         if older:
             for t in res.tests + res.constraints:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
             if m.contract or any(t.status == "proved" for t in res.tests):
-                res.notes.append(_older_types(older, self.engine.creates_contract))
+                res.notes.append(_older_types(older, self.engine))
         if not self._made_anew(m):
-            self.older[m.unique_id] = [m.ref]
+            self.older[m.unique_id] = [m]
         elif older and not (
             # No issue: the readers' types are the contract's.
             self._contract_table(m) and self.engine.creates_contract and res.contract == []
         ):
             self.older[m.unique_id] = older
 
-    def _made_anew(self, m: Relation) -> bool:
-        """Whether each build makes `m`'s table or view anew from its SELECT."""
-        kind = "view" if m.materialized is None else m.materialized  # dbt's default
-        return kind in ("table", "view") and kind not in self.p.materializations
+    def _older(self, r: Relation) -> list[Relation]:
+        """The relations dbt does not make anew that `r`'s column types come from. A source
+        has none: the project does not build its table, and its stated types are assumed."""
+        if r.resource_type in ("seed", "snapshot") and not self._made_anew(r):
+            return [r]
+        return self.older.get(r.unique_id, [])
+
+    def _made_anew(self, r: Relation) -> bool:
+        """Whether each build makes the table or view of `r` anew, with the column types
+        sverify-dbt reads: a model's from its SELECT, a seed's from its `column_types`. A
+        snapshot's is never made anew."""
+        if r.resource_type == "seed":
+            return (
+                r.full_refresh
+                and r.column_types is not None
+                and self.engine.recreates_seeds
+                and "seed" not in self.p.materializations
+            )
+        kind = "view" if r.materialized is None else r.materialized  # dbt's default
+        return r.is_model and kind in ("table", "view") and kind not in self.p.materializations
 
     def _contract_table(self, r: Relation) -> bool:
         """Whether each build creates `r`'s table under its enforced contract."""
@@ -1064,20 +1084,28 @@ def _unchecked(tests: list[str], issues: list[Any]) -> str:
     )
 
 
-def _older_types(refs: list[str], contract_ends: bool) -> str:
-    """Why a model that reads `refs`, directly or through other models, keeps its tests in
-    `dbt build` (`_Checker._mark`), and whether a contract ends that (`creates_contract`)."""
-    return (
-        f"it reads {', '.join(refs)}, directly or through other models, and assumes the column "
-        "types of the current SQL there: dbt does not make that table anew from its SELECT in "
-        "each build, so it may have older types, and dbt build keeps running this model's "
-        "tests"
-        + (
-            ". An enforced contract on a model in between that is materialized as a table "
-            "removes this"
-            if contract_ends
-            else ""
+def _older_types(older: list[Relation], engine: adapters.Engine) -> str:
+    """Why a model that reads `older`, directly or through other models, keeps its tests in
+    `dbt build` (`_Checker._mark`), and what ends that on `engine`."""
+    ends = []
+    if engine.recreates_seeds and (seeds := [r.ref for r in older if r.resource_type == "seed"]):
+        ends.append(
+            f"`full_refresh: true` in the config of {', '.join(seeds)}, with a type for each "
+            "column in `column_types`, removes this for a seed"
         )
+    if engine.creates_contract:
+        ends.append(
+            "An enforced contract on a model in between that is materialized as a table "
+            "removes this"
+        )
+    return ". ".join(
+        [
+            f"it reads {', '.join(r.ref for r in older)}, directly or through other models, and "
+            "assumes the column types the project states or computes there: dbt does not make "
+            "that table anew in each build, so it may have older types, and dbt build keeps "
+            "running this model's tests",
+            *ends,
+        ]
     )
 
 
