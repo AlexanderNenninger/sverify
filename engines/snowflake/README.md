@@ -48,11 +48,12 @@ The directory holds the whole engine package:
 
 ## What is proved and what is tested
 
-The SQL this package writes is tested, not proved. The Lean theorems
-(`Engine.snowflake_sound`) are about the plan the generated lowering writes,
-and the SQL writer doesn't take its SQL from that lowering yet
-([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). So a
-report on Snowflake calls its route tested.
+The Lean theorems (`Engine.snowflake_sound`) are about the plan the generated
+lowering writes. The SQL writer doesn't take its SQL from that lowering yet
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)), so tests
+alone check the SQL. A report takes sverify's own translation as correct, and
+calls a route tested where Snowflake's profile doesn't carry the plan
+([what a proved run covers](../../docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## Building
 

@@ -92,8 +92,8 @@ def ObsRow.tracking (r : ObsRow) (n : Nat) : ObsRow :=
   { r with evidence := r.evidence.tracking n, rerunEvidence := r.rerunEvidence.tracking n }
 
 /-- The row, its note naming the theorem `thm`, which proves the row's value where no
-theorem covers the SQL or the engine calls that run. The row stays tested (ruling 554);
-`proved` is for a row whose theorem covers what runs. -/
+theorem covers the SQL or the engine calls that run. The row's own evidence stays tested, and a
+plan's label takes its facts as given (`Evidence.given`). -/
 def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
   { r with note := s!"`{thm}` proves the value. What runs on the engine is tested." }
 
@@ -388,7 +388,7 @@ structure EngineProfile where
   `exp`, `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos`, `atan`, `pow` and `atan2`, S + R in ulps, at least 0, the engine's distance from the exact value
   (from its source) plus the reference's (ruling 132). The plan's bound adds
-  twice this per call, tested and never proved; `exp`'s is proved, by `rule_exp`, and only up to 2.
+  twice this per call; `exp`'s, by `rule_exp`, only up to 2.
   For `exp` the reference's R counts as 1: the rule needs at most one ulp on each side, and this field
   holds only the sum.
   Without `sameLibm`, `logb`, `pow` and `atan2` may
@@ -396,6 +396,10 @@ structure EngineProfile where
   elemUlps : List (String × Rat) := []
   /-- What reruns give at options without an observation row (ruling 291). -/
   reruns : RerunTable := []
+  /-- Does nothing vouch for the proofs behind the profile? So for a manifest from outside whose build
+  didn't check them, or that rests on an axiom sverify doesn't trust (`Manifest.granted`): no route
+  on the engine is proved (ruling 576, M12). -/
+  unvouched : Bool := false
 
 def EngineProfile.name (e : EngineProfile) : String := e.table.name
 

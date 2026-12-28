@@ -144,10 +144,4 @@ def Profile.MarksUnchecked (w : Profile) : Prop :=
     (r.bindArgs cat kinds mask).evalG w.impl cat
       ((r.bindArgs cat kinds mask).marks cat A F T caps u ok) = r.eval cat
 
-omit [Boxes.Ambient] in
-/-- The engine's named exceptions (ruling 369, K1), from its renderings: the function's name and the
-facts behind the writer's translation of it. The report says a plan that calls one rests on it (K3). -/
-def Rendering.exceptions (rs : List Rendering) : List (String × List String) :=
-  (rs.filter (·.exception)).map fun r => (r.construct, r.facts)
-
 end Substrait
