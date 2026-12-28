@@ -31,6 +31,13 @@ class Stuck(Exception):
     """A turn inside another one that would wait."""
 
 
+@pytest.fixture(autouse=True)
+def _no_turn_for_the_next_test():
+    """A test that fails may leave a lock held: the ones after it wouldn't end."""
+    yield
+    _threads._forked()
+
+
 def at_once(calls: list[Callable[[], Any]]) -> list[BaseException]:
     """The errors of `calls`, each on a thread of its own, which all end within a minute."""
     errors: list[BaseException] = []
