@@ -921,7 +921,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY` over `ROW_NUMBER`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and
+  `RTRIM`, and casts between numbers, from a
   number to text and between dates and timestamps without a time zone;
 - `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
