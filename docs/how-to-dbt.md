@@ -107,7 +107,6 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 ### Why a test can stay unproved
 
-- **`CURRENT_DATE`.** The tests of a model that reads it stay unproved so far, even if the model only selects. The report says that Snowflake's profile leaves `list_null_order` open. Models that read this model aren't affected.
 - **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
