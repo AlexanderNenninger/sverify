@@ -130,7 +130,7 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
     report = sv.verify(
         f"SELECT {query} FROM t",
         tables={"t": schema},
-        requires={"t": ["n BETWEEN 0 AND 100 AND x BETWEEN 0 AND 100"]},
+        requires={"t": [f"{c} IS NULL OR {c} BETWEEN 0 AND 100" for c in "nx"]},
     )
     assert report.verdict == "proved", report
     want = ["int64", TYPES[t]] * len(forms)
