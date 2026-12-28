@@ -284,19 +284,21 @@ def test_a_job_that_a_fault_stopped_after_the_write_goes_on_after_a_restart(tmp_
         node, _reads, _sink = job.start()
         node.refresh()
         job.expire(1)
+        job.put(9)  # 5:00 is final now, and leaves the state
         assert lines_of({"retire"}, nth, node.refresh), "no line of `retire` leaves the state torn"
         if node._stage.pipe.torn:
             break
-    want = [(0, 1), (1, 1), (5, 1)]
+    want = [(0, 1), (1, 1), (5, 1), (9, 1)]
+    assert job.stored() == want
     assert job.held["record"].retention["expired"] == 1
     with pytest.raises(SinkKept, match=RESTART):
         node.refresh()
     node = job.start()[0]
     node.refresh()
     assert job.stored() == want
-    job.put(6)
+    job.put(10)
     node.refresh()
-    assert job.stored() == [*want, (6, 1)]
+    assert job.stored() == [*want, (10, 1)]
 
 
 def test_a_restart_stops_too_where_the_source_has_changed(tmp_path):
