@@ -374,7 +374,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | core | `int.bit` | `bitwise_and`, `bitwise_or`, `bitwise_xor` | none |
 | core | `int.shift` | `bitwise_shift_left`, `bitwise_shift_right` | `shift_range` |
 | core | `dec.arith` | `add`, `subtract`, `multiply`, `negate`, `abs` on decimals | `overflow` (`ERROR` only), `decimal_rescale` |
-| core | `dec.div` | `divide` on decimals, `sverify_decimal_div` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer (how a windowed `AVG` is written), is read ([Reference semantics, Decimals](portable-semantics.md#decimals)) |
+| core | `dec.div` | `divide` on decimals, `sverify_decimal_div`, `sverify_decimal_avg` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer rounded once to the declared scale (how a windowed `AVG` is written), is read; `sverify_decimal_avg`, a `SUM` by its `COUNT` at four more places in the steps that keep a product within 128 bits, is only in the plan the checker writes for an engine whose manifest selects `decimal_avg_divided_first` ([Reference semantics, Decimals](portable-semantics.md#decimals)) |
 | core | `dec.mod` | `modulus` on decimals | `division_type` (`FLOOR` on Polars), `on_division_by_zero` ([D62](decisions.md#d62--of-decimals-is-the-truncated-remainder-at-the-common-scale)) |
 | core | `fp.arith` | `add`, `subtract`, `multiply` on doubles | `rounding`, `nan_creation`, `zero_sign`, `float_overflow` |
 | core | `fp.neg` | `negate` on doubles (exact) | `zero_sign` |

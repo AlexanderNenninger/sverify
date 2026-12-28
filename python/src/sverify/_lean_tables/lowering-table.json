@@ -7026,6 +7026,78 @@
      "field": 0
     }
    }
+  },
+  {
+   "arity": 2,
+   "fn": "sverify_decimal_avg",
+   "template": {
+    "args": [
+     {
+      "args": [
+       {
+        "args": [
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "args": [
+             {
+              "field": 0
+             },
+             {
+              "field": 1
+             }
+            ],
+            "fn": "dmod"
+           }
+          ],
+          "fn": "dsub"
+         },
+         {
+          "field": 1
+         }
+        ],
+        "fn": "Substrait.BinFn.ddiv"
+       },
+       {
+        "int": "10000"
+       }
+      ],
+      "fn": "dmul"
+     },
+     {
+      "args": [
+       {
+        "args": [
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "field": 1
+           }
+          ],
+          "fn": "dmod"
+         },
+         {
+          "int": "10000"
+         }
+        ],
+        "fn": "dmul"
+       },
+       {
+        "field": 1
+       }
+      ],
+      "fn": "Substrait.BinFn.ddiv"
+     }
+    ],
+    "fn": "dadd"
+   },
+   "written": true
   }
  ],
  "polars_asks": [

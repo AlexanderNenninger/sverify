@@ -15,14 +15,23 @@ from sverify.sql import Unsupported
 def test_rows_are_functions_lean_writes() -> None:
     """Each function a plugin refuses (`EnginePlugin.refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every
-    restricted one runs on DuckDB."""
+    restricted one runs on DuckDB, but for a function that only the plans the checker
+    rewrites for an engine hold (`ExactKind.calls`)."""
     from sverify import _plugins
 
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
     listed = {n for p in _plugins.plugins().values() for n in p.refuses}
     assert listed <= known, listed - known
+    written = {
+        row["fn"]
+        for rows in _lean_tables.export("lowering-table").values()
+        if isinstance(rows, list)
+        for row in rows
+        if row.get("written")
+    }
+    assert written == {"sverify_decimal_avg"}
     for name in _support.EXTRAS | black_box.NAMES:
-        assert _support.supported(name, "duckdb"), name
+        assert _support.supported(name, "duckdb") != (name in written), name
 
 
 def _in_tree() -> dict[str, _checker.EngineEntry]:

@@ -221,6 +221,9 @@ def core : List FnRow := [
   -- sverify's own: a decimal divided by an integer, rounded half away from
   -- zero (a decimal `AVG` over a window, #27).
   { name := "sverify_decimal_div", anchor := 120, group := "dec.div" },
+  -- sverify's own: a decimal `AVG` divided first, of its `SUM` and its `COUNT`
+  -- (`DecimalAvg.quotient`), which only the plan written for an engine holds (#5482).
+  { name := "sverify_decimal_avg", anchor := 128, group := "dec.div" },
   -- `abs` of a decimal (`Parse.decimalCall`), #27; of an integer, the parser
   -- reads it as a division by `-1`.
   { name := "abs", anchor := 121, group := "dec.arith" },
