@@ -889,9 +889,6 @@ def _two_jobs(script: list[Event]) -> bool:
     )
 
 
-#: The other job refreshes while this one computes.
-OTHER_JOB = Fault("engine.run", does="other_job")
-
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
@@ -911,16 +908,42 @@ OPEN = {
             and Change("create_again") in script
         ),
     ),
-    # The other job's commit is taken for another writer's.
-    6469: Known(
+    # A job that goes on from the other one's record takes purged rows for late ones.
+    6494: Known(
         "query",
-        (Change("arrive", 8), Meddle("hourly"), Refresh(node="hourly", fault=OTHER_JOB)),
+        (
+            Change("arrive", 1),
+            Change("arrive", 1),
+            Change("arrive", 1),
+            Restart(),
+            Refresh(node="kept"),
+            Change("arrive", 6),
+            Change("arrive", 5),
+            Refresh(1, "hourly", Fault("quarantine.write", "after", 2, "interrupt")),
+            Change("expire"),
+        ),
+        lambda script, e: (
+            isinstance(e, PreconditionError)
+            and "violate arrives_within" in str(e)
+            and Change("expire") in script
+            and _two_jobs(script)
+        ),
+    ),
+    # The stop names an earlier release, and the source may still have every row.
+    6495: Known(
+        "delta",
+        (
+            Change("create_again"),
+            Change("arrive", 2),
+            Refresh(fault=Fault("delta.merge")),
+            Change("arrive", 1),
+            Change("vacuum"),
+            Restart(),
+        ),
         lambda script, e: (
             isinstance(e, SinkKept)
-            and "another writer changed its rows" in str(e)
-            and any(
-                isinstance(x, Refresh) and x.fault and x.fault.does == "other_job" for x in script
-            )
+            and "that an earlier release dropped into it" in str(e)
+            and Change("create_again") in script
         ),
     ),
     6041: Known(
