@@ -4,6 +4,7 @@ import Sverify.Engines.DoubleSites
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Core.NoDouble
+import Sverify.Core.NoList
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
@@ -2680,12 +2681,6 @@ def cmpDouble (cols : List Kind) : Expr → Bool
     [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>
       !cmpDouble [.int] (.bin .lt (.field 0) e) && cmpDouble [.float] (.bin .lt (.field 0) e)
 
-/-- May a value of this kind be a list: a list, a struct (whose fields may be),
-or a kind the analysis does not know. -/
-def mayListKind : Kind → Bool
-  | .list _ | .struct _ | .other => true
-  | _ => false
-
 /-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
 ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
@@ -2712,7 +2707,7 @@ profile's own table (`SubstraitCheck.ordersOpen`) ask here, through `kindReads` 
 def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let ks := sortKeyKinds schemas cat r
   sortKeyOptions.filter fun p =>
-    ks.any (if p.2.1 == "list_null_order" then mayListKind else Kind.mayDouble)
+    ks.any (if p.2.1 == "list_null_order" then Kind.mayList else Kind.mayDouble)
 
 -- **Every place a sort key stands names its options, by the key's kind**, and no other place does:
 -- `ORDER BY`, a window's order, with a rank or without, and an ordered measure, grouped or over a
@@ -2747,7 +2742,7 @@ what it is, and a raise gives no value (`holdsDouble` is the same for doubles). 
 def holdsList (cols : List Kind) : Expr → Bool
   | .lit v => v.mayList
   | .un (.raise _) _ => false
-  | e => mayListKind (e.kind cols)
+  | e => (e.kind cols).mayList
 
 /-- Does an expression order two lists (`Ctor.ordersScalars`)? Both arguments may be one: a list
 beside a value of another kind, or beside `NULL`, is not compared. It follows a lambda's body too,

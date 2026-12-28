@@ -1,0 +1,13 @@
+{
+  "id": "F642",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "The basis \"no list\" holds where the whole plan holds no list, or where no call that reads an option on lists takes an argument whose proved kind may be one (`Rel.listSite`). `MAX` of a date beside a list, or beside a column of a type sverify doesn't read, no longer leaves a verdict open at `list_null_order`.",
+  "issues": [
+    6467
+  ],
+  "source": "fable-ruling-642-6467-the-no-list-basis-also-holds-where-no-call-that-reads-the-option-takes-an-argument-whose-kind-may-be-a-list.md",
+  "note": "It refines F310 (1) and applies F361 and F636. The sites are asked by kinds, where F636 asks by columns: the whole plan's test stays beside it, so no basis is lost. A `MAX` over a `SUM` in a plan with a list elsewhere stays open; if a counted plan needs it, a column analysis replaces the kinds. `Rel.absorbersA` stays on `Rel.mayList`, and a sort key keeps `ordersOpen`."
+}

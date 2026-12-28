@@ -49,6 +49,44 @@ def test_a_max_without_lists_is_proved_under_the_engine_s_profile(engine: str) -
     assert r.meaning.verdict != sv.Verdict.UNPROVED and not r.meaning.open, r.meaning
 
 
+_LISTED = ibis.table(ibis.schema({"k": "int64", "i": "int64", "l": "array<int64>",
+                                  "s": "struct<a: int64>"}), name="t")  # fmt: skip
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+@pytest.mark.parametrize(
+    "plan",
+    [
+        _LISTED.group_by("k").aggregate(m=_.i.max()),
+        _LISTED.aggregate(m=_.i.max(), l=_.l.count()),
+        _LISTED.aggregate(m=_.i.max(where=_.k > 3)),
+        _LISTED.filter(_.k > 100).aggregate(m=_.i.max()),
+        _LISTED.select("l", m=_.i.max().over(ibis.window(group_by="k"))),
+    ],
+    ids=["by a key", "over the table", "with a filter", "over no row", "over a window"],
+)
+def test_a_max_beside_a_list_leaves_list_null_order_unreached(plan, engine: str) -> None:
+    """`list_null_order` counts where a call that reads it may take a list (#6467)."""
+    pytest.importorskip(f"sverify_{engine}")
+    r = _verify(plan, engine)
+    assert r.meaning is not None and "list_null_order" not in r.meaning.open, r.meaning
+    assert r.meaning.bases.get("list_null_order") == "no list", r.meaning
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+def test_a_max_of_a_sum_beside_a_list_leaves_list_null_order_open(engine: str) -> None:
+    """The sum's column has no kind, so the `MAX` may take a list for all the analysis knows
+    (ruling 642, R4). Without a list in the table the whole plan's test proves it. A `MAX` of a
+    list itself is refused before it gets here: `Rel.listSite`'s `#guard` has it."""
+    pytest.importorskip(f"sverify_{engine}")
+    for t, opens in ((_LISTED, True), (_LISTED.select("k", "i"), False)):
+        t = ibis.table(t.schema(), name="t")
+        sums = t.group_by("k").aggregate(n=t.i.sum())
+        r = _verify(sums.aggregate(m=sums.n.max()), engine)
+        assert r.meaning is not None, r
+        assert ("list_null_order" in r.meaning.open) is opens, r.meaning
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_the_verdict_under_the_engine_s_profile_survives_the_json(engine: str) -> None:
     """`meaning` is written and read back whole; a report written before it was

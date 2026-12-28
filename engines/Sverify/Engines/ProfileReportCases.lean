@@ -1,5 +1,6 @@
 import Sverify.Engines.ProfileReport
 import Sverify.Analysis.Guards
+import Sverify.Analysis.KindsAllowed
 import Sverify.Analysis.Safety
 import Sverify.Engines.DoubleSites
 import Sverify.Core.NoList
@@ -466,6 +467,179 @@ theorem Rel.not_hitsAll_of_noList {cat : Catalog} {tk : String → List Kind} (h
         ((Rel.noLists_of_allowed hcat hk hd.1.1 hi).sub fun row hrow =>
           mem_of_mem_aggGroups hgrp (hp.mem_iff.mp hrow))) hh
 
+/-! ### By sites (#6467)
+
+`Rel.mayList` asks of the whole plan. A plan may hold a list, or a column of a type nobody reads
+(`Kind.opaque`), and still give none to a call that orders its arguments: `MAX` of a date beside it.
+`Rel.listSite` asks at those calls only, by the proved kinds (`Rel.allowed_kinds`). Neither test
+covers the other: a `SUM`'s column has no kind there, and it is no list. -/
+
+/-- Does a call of `c` read an option on lists? -/
+def Functions.Ctor.readsLists (c : Ctor) : Bool := (ctorReads c).any (·.2.1 ∈ listOptions)
+
+/-- A call in the scope of an option on lists reads one, and one of its arguments may be a list. -/
+theorem InScope.of_lists {os : List String} (hos : ∀ o ∈ os, o ∈ listOptions) {c : Ctor}
+    {args : List Value} {q : Option Nat} (h : InScope os c args q) :
+    c.readsLists = true ∧ ∃ v ∈ args, v.mayList = true := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨r, hr, gos, hg, o, hm, ho, hs⟩ := h
+    simp only [Functions.Ctor.readsLists, ctorReads, hr, hg, Option.getD_some, List.any_eq_true]
+    exact ⟨(r.group, o, c.asks o), List.mem_map.mpr
+      ⟨o, List.mem_filter.mpr ⟨hm, optionApplies_of_scope hs⟩, rfl⟩, by simpa using hos o ho⟩
+  · by_cases ha : ∃ v ∈ args, v.mayList = true
+    · exact ha
+    · exact absurd h (InScope.false_of_noList hos fun v hv => by
+        cases hl : v.mayList with
+        | false => rfl
+        | true => exact absurd ⟨v, hv, hl⟩ ha)
+
+/-- An expression that calls nothing reading an option on lists is in the scope of none. No scalar
+function reads one today, so its arguments aren't looked at. -/
+theorem Expr.not_hits_of_readsLists {os : List String} (hos : ∀ o ∈ os, o ∈ listOptions) :
+    ∀ {e : Expr}, e.ctors.any (·.readsLists) = false → ∀ {row : Row}, ¬e.Hits (InScope os) row
+  | .lit _, _, _, h | .field _, _, _, h => h.elim
+  | .un f a, he, row, h => by
+    simp only [Expr.ctors, List.any_cons, Bool.or_eq_false_iff] at he
+    rcases h with h | h
+    · exact not_hits_of_readsLists hos he.2 h
+    · simp [(InScope.of_lists hos h).1] at he
+  | .bin f a b, he, row, h => by
+    simp only [Expr.ctors, List.any_cons, List.any_append, Bool.or_eq_false_iff] at he
+    rcases h with h | h | h
+    · exact not_hits_of_readsLists hos he.2.1 h
+    · exact not_hits_of_readsLists hos he.2.2 h
+    · simp [(InScope.of_lists hos h).1] at he
+  | .ifThen c t e, he, row, h => by
+    simp only [Expr.ctors, List.any_append, Bool.or_eq_false_iff] at he
+    simp only [Expr.Hits] at h
+    rcases h with h | h
+    · exact not_hits_of_readsLists hos he.1.1 h
+    · split at h
+      · exact not_hits_of_readsLists hos he.1.2 h
+      · exact not_hits_of_readsLists hos he.2 h
+  | .hof _ l b, he, row, h => by
+    simp only [Expr.ctors, List.any_append, Bool.or_eq_false_iff] at he
+    rcases h with h | ⟨x, -, h⟩
+    · exact not_hits_of_readsLists hos he.1 h
+    · exact not_hits_of_readsLists hos he.2 h
+
+/-- The kinds of `r`'s columns, none where it is not well-kinded: each then counts as unknown. -/
+def Rel.kindsOf (cat : Catalog) (tk : String → List Kind) (r : Rel) : List Kind :=
+  (r.inferKinds cat tk).getD []
+
+/-- Does the measure, over `r`'s rows, read an option on lists at an argument that may be one? -/
+def Measure.listSite (cat : Catalog) (tk : String → List Kind) (r : Rel) (m : Measure) : Bool :=
+  (Ctor.agg m.fn).readsLists && (m.arg.columnKind (r.kindsOf cat tk)).mayList
+
+/-- **Does a call of `r` that reads an option on lists take an argument that may be one?** The
+tables' kinds are `tk`, as for `Rel.mayList`. -/
+def Rel.listSite (cat : Catalog) (tk : String → List Kind) : Rel → Bool
+  | .read _ | .values _ _ => false
+  | .filter r c => r.listSite cat tk || c.ctors.any (·.readsLists)
+  | .project r es => r.listSite cat tk || es.any (·.ctors.any (·.readsLists))
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.listSite cat tk
+  | .cross a b | .unionAll a b => a.listSite cat tk || b.listSite cat tk
+  | .join a b _ on | .semi a b _ on =>
+    a.listSite cat tk || b.listSite cat tk || on.ctors.any (·.readsLists)
+  | .window r _ _ fns => r.listSite cat tk || (WinFn.aggs fns).any (·.listSite cat tk r)
+  | .aggregate r gs ms => r.listSite cat tk ||
+      (gs ++ ms.flatMap Measure.exprs).any (·.ctors.any (·.readsLists)) ||
+      ms.any (·.listSite cat tk r)
+
+/-- Every row the reference allows for `r` has `Rel.kindsOf`'s kinds. -/
+theorem Rel.allowed_kindsOf {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
+    (hk : cat.HasKinds tk) {r : Rel} (hwf : r.WF cat) {out : Relation} (h : r.Allowed cat out) :
+    ∀ row ∈ out, Row.HasKinds (r.kindsOf cat tk) row := fun row hrow => by
+  unfold Rel.kindsOf
+  cases hi : r.inferKinds cat tk with
+  | none => intro i; simp
+  | some ks => exact Rel.allowed_kinds hcat hk hwf hi h row hrow
+
+theorem Measure.not_inScope_of_listSite {os : List String} (hos : ∀ o ∈ os, o ∈ listOptions)
+    {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF) (hk : cat.HasKinds tk) {r : Rel}
+    (hwf : r.WF cat) {m : Measure} (hm : m.listSite cat tk r = false) {i s : Relation}
+    (hi : r.Allowed cat i) (hs : ∀ y ∈ s, y ∈ i) {q : Option Nat} :
+    ¬InScope os (.agg m.fn) (m.inputs s) q := fun h => by
+  obtain ⟨hr, v, hv, hl⟩ := InScope.of_lists hos h
+  simp only [Measure.listSite, hr, Bool.true_and] at hm
+  have := Value.mayList_of_hasKind (Measure.inputs_columnKind
+    (fun row hrow => Rel.allowed_kindsOf hcat hk hwf hi row (hs row hrow)) m v hv) hm
+  rw [hl] at this; exact absurd this (by decide)
+
+/-- **No list, by sites**: where no call of `r` that reads an option on lists takes an argument that
+may be one, none is in the option's scope, on any reference result of its inputs. -/
+theorem Rel.not_hitsAll_of_listSite {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
+    (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ listOptions) :
+    ∀ {r : Rel}, r.WF cat → r.listSite cat tk = false → ¬r.HitsAll cat (InScope os)
+  | .read _, _, _, h | .values _ _, _, _, h => h.elim
+  | .filter r c, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    rcases h with h | ⟨_, _, _, _, hh⟩
+    · exact not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd.1 h
+    · exact Expr.not_hits_of_readsLists hos hd.2 hh
+  | .project r es, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    rcases h with h | ⟨_, _, _, _, e, he, hh⟩
+    · exact not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd.1 h
+    · exact Expr.not_hits_of_readsLists hos (by simpa using List.any_eq_false.mp hd.2 e he) hh
+  | .emit r _, hwf, hd, h | .orderBy r _, hwf, hd, h | .unnest r _, hwf, hd, h =>
+    not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd h
+  | .fetch r _ _, hwf, hd, h | .distinct r, hwf, hd, h =>
+    not_hitsAll_of_listSite hcat hk hos (r := r) hwf hd h
+  | .cross a b, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    exact h.elim (not_hitsAll_of_listSite hcat hk hos (r := a) hwf.1 hd.1)
+      (not_hitsAll_of_listSite hcat hk hos (r := b) hwf.2 hd.2)
+  | .unionAll a b, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    exact h.elim (not_hitsAll_of_listSite hcat hk hos (r := a) hwf.1 hd.1)
+      (not_hitsAll_of_listSite hcat hk hos (r := b) hwf.2.1 hd.2)
+  | .join a b _ _, hwf, hd, h | .semi a b _ _, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    rcases h with h | h | ⟨_, _, _, _, _, _, _, _, hh⟩
+    · exact not_hitsAll_of_listSite hcat hk hos (r := a) hwf.1 hd.1.1 h
+    · exact not_hitsAll_of_listSite hcat hk hos (r := b) hwf.2.1 hd.1.2 h
+    · exact Expr.not_hits_of_readsLists hos hd.2 hh
+  | .window r _ _ fns, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
+    · exact not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd.1 h
+    · exact Measure.not_inScope_of_listSite hos hcat hk hwf.1
+        (by simpa using List.any_eq_false.mp hd.2 m hm) hi hs hh
+  | .aggregate r gs ms, hwf, hd, h => by
+    simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
+    rcases h with h | ⟨i, hi, ⟨_, _, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
+    · exact not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd.1.1 h
+    · exact Expr.not_hits_of_readsLists hos (by simpa using List.any_eq_false.mp hd.1.2 e he) hh
+    · exact Measure.not_inScope_of_listSite hos hcat hk hwf.1
+        (by simpa using List.any_eq_false.mp hd.2 m hm) hi
+        (fun row hrow => mem_of_mem_aggGroups hgrp (hp.mem_iff.mp hrow)) hh
+
+-- `MAX` of a date beside an opaque column or a list, as Snowflake's `CURRENT_DATE` is read (#6467),
+-- alone, below a join and over a window. Still a site: `MAX` of the opaque column, of a list, of a
+-- column of unknown kind and of one past the kinds.
+#guard letI := Boxes.Ambient.none
+  let site (ks : List Kind) (r : Rel) : Bool := r.listSite (fun _ => ⟨ks.length, []⟩) (fun _ => ks)
+  let t : Rel := .read "t"
+  let max (i : Nat) : List Rel := [.aggregate t [] [{ fn := .max, arg := .field i }],
+    .window t [] [] [.agg { fn := .max, arg := .field i } [] .all]]
+  let below (r : Rel) : List Rel := [r, .cross t r, .filter r (.bin .lt (.field 0) (.field 0))]
+  [Kind.opaque, .list .int, .struct [.int], .other].all fun k =>
+    ((max 1).flatMap below).all (!site [k, .date] ·) &&
+      ((max 0 ++ max 2).flatMap below).all (site [k, .date])
+
+-- **Neither test covers the other** (ruling 642). A `MAX` over a `SUM`, whose column has no kind,
+-- keeps the basis by the whole plan's test and has none beside a list; a filter over VALUES has it
+-- by both.
+#guard letI := Boxes.Ambient.none
+  let has (ks : List Kind) (r : Rel) : Bool :=
+    !r.mayList (fun _ => ⟨ks.length, []⟩) (fun _ => ks) ||
+      !r.listSite (fun _ => ⟨ks.length, []⟩) (fun _ => ks)
+  let sum : Rel := .aggregate (.read "t") [] [{ fn := .sum, arg := .field 0 }]
+  let maxSum : Rel := .aggregate sum [] [{ fn := .max, arg := .field 0 }]
+  has [.int] maxSum && !has [.int, .list .int] maxSum &&
+    has [] (.filter (.values 1 [[.int 1], [.null]]) (.bin .lt (.field 0) (.lit (.int 2))))
+
 /-! ## (c): an empty group's aggregate, where no group is empty -/
 
 /-- No function call is in the scope of `empty_group_aggregates`, an aggregate's. -/
@@ -769,7 +943,8 @@ def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
 none (A1), the options on doubles that no site of the plan reads on a double (A2), whether no aggregate group of an
 empty-group option is empty ((c)), whether no list or struct occurs
-(ruling 310 (1)), and whether every divisor is a nonzero constant where
+(ruling 310 (1)) or meets a call that orders its arguments (`Rel.listSite`), and whether every
+divisor is a nonzero constant where
 the engine's table gives a zero one an extra behaviour (ruling 458). -/
 structure Absorbers where
   issues : Bool
@@ -801,7 +976,7 @@ def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Stri
     r.looseSub && r.distinctFree && r.issueAbsorbs (os.filter (· ∈ issueOptions))
   noDouble := r.noDoubleOptions cat tk os
   nonEmpty := os.contains "empty_group_aggregates" && r.closedB && r.nonEmptyAbsorbs cat A F T
-  noList := os.any (· ∈ listOptions) && !r.mayList cat tk
+  noList := os.any (· ∈ listOptions) && (!r.mayList cat tk || !r.listSite cat tk)
   nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
 
 /-- **Each option's basis** (ruling 309, S5): the absorber that leaves it
@@ -953,8 +1128,11 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
     by_cases hd : a.noList = true
     · have hosL : osL = os.filter (· ∈ listOptions) := by simp [osL, Absorbers.byNoList, hd]
       rw [hosL]
-      exact Rel.not_hitsAll_of_noList hcat hk (fun o ho => by simpa using (List.mem_filter.mp ho).2)
-        (by simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.not_eq_true'] at hd; exact hd.2)
+      have hosL' : ∀ o ∈ os.filter (· ∈ listOptions), o ∈ listOptions := fun o ho => by
+        simpa using (List.mem_filter.mp ho).2
+      simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hd
+      exact hd.2.elim (Rel.not_hitsAll_of_noList hcat hk hosL')
+        (Rel.not_hitsAll_of_listSite hcat hk hosL' hwf)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hd]
       rw [this]; exact Rel.not_hitsAll_nil
   have hnZ : ¬r.HitsAll cat (ExtraIn u osZ) := by
