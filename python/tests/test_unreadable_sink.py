@@ -271,10 +271,36 @@ def test_a_torn_job_ends_as_a_restarted_one_where_a_final_bucket_expired(tmp_pat
     assert len(said) == 1 and "sources expired since the last commit are lost from it" in said[0]
 
 
-@pytest.mark.parametrize("readable", [True, False], ids=["readable", "vacuumed"])
-def test_a_torn_job_says_to_restart_where_the_record_counts_expired_rows(tmp_path, readable):
-    """#6429: the restarted job goes on while the source can be read at the version that
-    the sink's record names. Else it stops too, and a new sink is the way on."""
+RESTART = "If the sources haven't changed since the sink's last commit, restart the job"
+
+
+def test_a_job_that_a_fault_stopped_after_the_write_goes_on_after_a_restart(tmp_path):
+    """#6429: the sink has the write, and the fault comes as the job drops the final
+    buckets from its own state. The restarted job finds nothing new, and goes on."""
+    for nth in range(1, 60):
+        (path := tmp_path / str(nth)).mkdir()
+        job = Job(path)
+        job.put(0, 1, 5)
+        node, _reads, _sink = job.start()
+        node.refresh()
+        job.expire(1)
+        assert lines_of({"retire"}, nth, node.refresh), "no line of `retire` leaves the state torn"
+        if node._stage.pipe.torn:
+            break
+    want = [(0, 1), (1, 1), (5, 1)]
+    assert job.held["record"].retention["expired"] == 1
+    with pytest.raises(SinkKept, match=RESTART):
+        node.refresh()
+    node = job.start()[0]
+    node.refresh()
+    assert job.stored() == want
+    job.put(6)
+    node.refresh()
+    assert job.stored() == [*want, (6, 1)]
+
+
+def test_a_restart_stops_too_where_the_source_has_changed(tmp_path):
+    """The same fault, before the write of a new row: a new sink is the way on."""
     job = Job(tmp_path)
     job.put(0, 1, 5)
     node, _reads, _sink = job.start()
@@ -282,23 +308,14 @@ def test_a_torn_job_says_to_restart_where_the_record_counts_expired_rows(tmp_pat
     job.expire(1)
     node.refresh()
     assert job.held["record"].retention["expired"] == 1
-    want = [(0, 1), (1, 1), (5, 1)]
+    want = job.stored()
     job.put(6)
     assert lines_of({"back"}, 2, node.refresh, fails=True)
-    if not readable:
-        job.expire(2)
-        DeltaTable(job.source).vacuum(0, dry_run=False, enforce_retention_duration=False)
-    with pytest.raises(SinkKept, match="Restart the job first: .* write the node to a new sink"):
+    with pytest.raises(SinkKept, match=f"{RESTART}.* write the node to a new sink"):
         node.refresh()
+    with pytest.raises(SinkKept, match="Write the node to a new sink"):
+        job.start()[0].refresh()
     assert job.stored() == want
-    node = job.start()[0]
-    if readable:
-        node.refresh()
-        assert job.stored() == [*want, (6, 1)]
-    else:
-        with pytest.raises(SinkKept, match="Write the node to a new sink"):
-            node.refresh()
-        assert job.stored() == want
 
 
 def _create_again(job: Job, *hours: int) -> None:

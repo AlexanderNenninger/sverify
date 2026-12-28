@@ -385,7 +385,7 @@ def test_a_torn_node_stops_where_its_source_forgets_rows():
     assert lines_of({"back"}, 2, node.refresh, fails=True)
     with pytest.raises(SinkKept, match="stopped part-way") as stop:
         node.refresh()
-    assert "Restart" not in str(stop.value)  # it would replace the rows that the query dropped
+    assert "restart" not in str(stop.value)  # it would replace the rows that the query dropped
     assert sink.rows == before
 
 
