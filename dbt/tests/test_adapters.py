@@ -182,6 +182,9 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
         "test.shop.total_range": _test(
             "total_range", m, "dbt_utils.accepted_range", "total", min_value=0
         ),
+        "test.shop.total_small": _test(
+            "total_small", m, "dbt_utils.accepted_range", "total", max_value=0
+        ),
     }
     sources = {
         src: _node(
@@ -199,11 +202,14 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     }
     (tmp_path / "target").mkdir()
     (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    result = sverify_dbt.check(tmp_path, counterexamples=0)
+    # A counterexample is found with the portable value, and Spark's may be another.
+    result = sverify_dbt.check(tmp_path, counterexamples=200)
     [totals] = result.models
+    assert all(t.counterexample is None for t in totals.tests)
     assert {t.name: (t.status, t.reason) for t in totals.tests} == {
         "total_nn": ("not_proved", "profile_open"),
         "total_range": ("not_proved", "profile_open"),
+        "total_small": ("not_proved", "profile_open"),
     }
     assert all("Spark's own profile leaves options open" in (t.why or "") for t in totals.tests)
     assert not result.skippable
