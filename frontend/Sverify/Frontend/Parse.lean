@@ -2421,6 +2421,21 @@ def mkFloatCall : String → List Expr → J Expr
 def upscale (k : Nat) (x : Expr) : Expr :=
   if k = 0 then x else .bin .dmul x (.lit (.int (10 ^ k)))
 
+/-- `SUM · 10⁴ ÷ COUNT` on the columns `s` and `c`, divided first: with `q = SUM tdiv COUNT` and
+`r = SUM tmod COUNT`, `q · 10⁴ + (r · 10⁴ ÷ COUNT)`. A plan written for an engine holds it as
+`sverify_decimal_avg(SUM, COUNT)` (#5482). -/
+def _root_.Substrait.DecimalAvg.quotient (s c : Nat) : Expr :=
+  let r : Expr := .bin .dmod (.field s) (.field c)
+  let q : Expr := .bin .ddiv (.bin .dsub (.field s) r) (.field c)
+  .bin .dadd (.bin .dmul q (.lit (.int 10000))) (.bin .ddiv (.bin .dmul r (.lit (.int 10000))) (.field c))
+
+/-- The columns of the `SUM` and the `COUNT` that `e` divides first (`DecimalAvg.quotient`). -/
+def _root_.Substrait.DecimalAvg.quotient? (e : Expr) : Option (Nat × Nat) :=
+  match e with
+  | .bin .dadd (.bin .dmul (.bin .ddiv (.bin .dsub (.field s) _) _) _) (.bin .ddiv _ (.field c)) =>
+    if e == DecimalAvg.quotient s c then some (s, c) else none
+  | _ => none
+
 /-- The decimal type an argument is computed at: its own, an integer literal's
 own digits (D79: `DECIMAL(max 1 (digits |v|), 0)`, as the engines and both
 frontends type it), any other integer's `DECIMAL(19, 0)` (which holds every
@@ -2516,6 +2531,12 @@ def decimalCall (cols : List Kind) (name : String) (outTy : Json) (opts : List J
       if s₁ ≤ s then return some (.un (.dkind p s) (.bin .ddiv (upscale (s - s₁) a) b))
       else throw "sverify_decimal_div to a smaller scale is not supported"
     | _ => throw "sverify_decimal_div needs a DECIMAL output type"
+  -- sverify's own: a `SUM` by its `COUNT`, divided first, in a plan written for an engine.
+  | "sverify_decimal_avg", [.field a, .field b], [(_, s₁), (_, 0)] => match typeKind outTy with
+    | .dec p s =>
+      if s == s₁ + 4 then return some (.un (.dkind p s) (DecimalAvg.quotient a b))
+      else throw "sverify_decimal_avg has four more decimal places than its sum"
+    | _ => throw "sverify_decimal_avg needs a DECIMAL output type"
   | "negate", [a], [(p, s)] | "subtract", [a], [(p, s)] =>
     return some (.un (.decimal p s) (.bin .dsub (zeroFor a) a))
   | "abs", [a], [(p, s)] =>
@@ -4657,7 +4678,7 @@ def divOk (tables : Tables) (inp : Rel) (p s : Nat) (num b : Expr) : Bool :=
     | some (px, sx) => s == sx + k && px + k ≤ p
     | none => false
 
-/-- Reads every `sverify_decimal_div` quotient of an expression as `dkind`
+/-- Reads every `sverify_decimal_div` and `sverify_decimal_avg` quotient of an expression as `dkind`
 where `ok` says its declared type holds the value, else as the checked `decimal`
 (which reports an overflow where the value has more digits). A lambda's body
 reads other columns, so it may hold none. -/
@@ -4666,6 +4687,9 @@ def _root_.Substrait.Expr.settleDivs (ok : Nat → Nat → Expr → Expr → Boo
     let n := n.settleDivs ok
     let b := b.settleDivs ok
     .un (if ok p s n b then .dkind p s else .decimal p s) (.bin .ddiv n b)
+  | .un (.dkind p s) q@(.bin .dadd _ _) => match DecimalAvg.quotient? q with
+    | some (a, b) => .un (if ok p s (upscale 4 (.field a)) (.field b) then .dkind p s else .decimal p s) q
+    | none => .un (.dkind p s) (q.settleDivs ok)
   | .un f a => .un f (a.settleDivs ok)
   | .bin f a b => .bin f (a.settleDivs ok) (b.settleDivs ok)
   | .ifThen c t e => .ifThen (c.settleDivs ok) (t.settleDivs ok) (e.settleDivs ok)

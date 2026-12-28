@@ -35,11 +35,12 @@ def run(exprs: dict[str, pl.Expr], cols: dict[str, pl.Series]) -> dict[str, list
 
 def test_the_table_covers_what_polars_computes_its_own_way():
     """Integer `//` and `%`, decimal `%`, `<<`, `>>`, the product of decimals, `strpos`
-    and the split have templates; `%` of doubles has no entry (refused); everything else,
+    and the split have templates, and so has the average the checker divides (#5482);
+    `%` of doubles has no entry (refused); everything else,
     `round`, `round_even` and `ceil` among them (D75), is native, and `render` gives None."""
     assert set(table_export.table("polars")) == {
         "idiv", "imod", "dmod", "bit:bitwise_shift_left", "bit:bitwise_shift_right", "dmul",
-        "Substrait.BinFn.strpos", "Substrait.BinFn.splitFirst",
+        "Substrait.BinFn.strpos", "Substrait.BinFn.splitFirst", "sverify_decimal_avg",
     }  # fmt: skip
     assert lowering.render("fadd", [pl.col("a"), pl.col("b")]) is None
 
