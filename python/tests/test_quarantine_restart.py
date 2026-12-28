@@ -596,6 +596,63 @@ def test_a_deleted_row_is_not_taken_for_a_forgotten_one(tmp_path, down) -> None:
         assert (lake.out(), lake.aside()) == ([1], {3: 1})
 
 
+LOST = {
+    # What the source has, the batch that is lost with its deletes, and the end.
+    "a copy deleted": ([(1, 9, -9)] * 3, [], [(1, 9, -9)], [], {1: 2}),
+    "a row released": ([(1, 1, 5), (2, 1, 6)], [], [(1, 1, 5)], [2], {}),
+    "a row released, and one set aside": (
+        [(1, 1, 5), (2, 1, 6)],
+        [(3, 3, -3)],
+        [(1, 1, 5)],
+        [2],
+        {3: 1},
+    ),
+}
+
+
+@pytest.mark.parametrize("forgets", [False, True])
+@pytest.mark.parametrize("case", LOST)
+def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forgets) -> None:
+    """The quarantine table had the batch already, and the next job reads it again (#6265)."""
+    first, new, deleted, out, aside = LOST[case]
+    lake, log, purged = Lake(tmp_path), [(True, r) for r in first], set[Row]()
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    lake.job().refresh()
+    log += [*((True, r) for r in new), *((False, r) for r in deleted)]
+    stop_between(monkeypatch, lake.job())
+    if forgets:
+        purged |= {*first, *new} - {*deleted}  # a source can't delete a row it forgot
+    for _again in range(2):
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == (out, aside)
+
+
+@pytest.mark.parametrize("restarts", [False, True])
+def test_a_stop_may_list_a_row_that_the_sink_has(tmp_path, monkeypatch, restarts) -> None:
+    """Ruling 625, amendment A: the job knew row 1, which the source had purged, and set
+    it aside with row 2 for their key. It stopped before the sink's write, so the sink
+    keeps row 1. Row 1 is never stored a second time, also once row 2 is deleted."""
+    lake, purged = Lake(tmp_path), set[Row]()
+    log: list[tuple[bool, Row]] = [(True, (1, 1, 5))]
+    lake.source = lambda: Log(log, purged)  # type: ignore[method-assign]
+    job = lake.job()
+    job.refresh()
+    purged.add((1, 1, 5))
+    log.append((True, (2, 1, 6)))
+    stop_between(monkeypatch, job)
+    job = lake.job()
+    for _again in range(2):
+        job.refresh()
+        assert (lake.out(), lake.aside()) == ([1], {1: 1, 2: 1})
+    log.append((False, (2, 1, 6)))
+    for _again in range(3):
+        if restarts:
+            job = lake.job()
+        job.refresh()
+        assert lake.out() == [1]
+        assert 2 not in lake.aside()
+
+
 @pytest.mark.parametrize("version", ["0.8.0", "0.11.0", "0.12.0"])
 def test_the_table_of_an_older_release_is_read_as_it_is(tmp_path, version) -> None:
     """The rows it has stay, also if this job's source never returned them."""
@@ -819,7 +876,7 @@ def test_the_sink_never_has_a_key_twice(tmp_path_factory, steps) -> None:
         aside = set(lake.aside_rows())
         assert {*out, *aside} == seen
         stopped = stopped or stops > 0
-        assert stopped or not aside & set(out)  # after a stop, a row may be in both (#6265)
+        assert stopped or not aside & set(out)  # F625, amendment A
         if forget:
             lake.held = lake.held[len(lake.held) // 2 :]
 

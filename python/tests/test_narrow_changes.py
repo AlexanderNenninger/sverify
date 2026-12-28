@@ -112,7 +112,7 @@ def test_a_text_stored_as_a_number_is_text_again(
     assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
 
 
-@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1", "0.12.2"])
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_stored_column_of_nulls(nodes: Any, tmp_path: Path, engine: str, release: str) -> None:
     """A text beside one was stored as a number (#5630). A `NULL::BIGINT` column was right: a sink
@@ -223,7 +223,7 @@ def test_a_touched_node_after_another_of_its_job(
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("written", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("written", ["0.12.0", "0.12.1", "0.12.2"])
 def test_a_node_whose_written_plan_reads_otherwise(
     nodes: Any, tmp_path: Path, engine: str, written: str
 ) -> None:
@@ -286,6 +286,37 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
         with pytest.raises(SinkKept):
             refresh(nodes, root, name, engine, held=held)
     assert {n: stored(root, n) for n in names} == before
+
+
+#: Nodes with an entry that 0.12.2 has already, by its issue, and two that no entry names.
+FIXED = {
+    **dict.fromkeys(("sums", "query", "hourly", "aside"), "#5538"),
+    **dict.fromkeys(("fees", "large"), "#5678"),
+    "constant_sql": "#6056",
+    **dict.fromkeys(("plain", "width"), ""),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", FIXED)
+def test_a_node_that_0_12_2_refreshed_resumes(
+    nodes: Any, tmp_path: Path, engine: str, name: str
+) -> None:
+    """Its digest has the entries of 0.12.2 (`FIXED`), so none of them moves the node again,
+    also where a node that is computed again would stop (`query`, `hourly`)."""
+    root = tmp_path / "t"
+    shutil.copytree(DATA / "tables-0.12.2", root)
+    before = stored(root, name)
+    if name == "sums":
+        assert [r["s"] for r in before] == [EVEN, ODD] * 5
+    elif name == "fees":
+        assert [r["fee"] for r in before] == [3 * Decimal("0.0555")] * 2
+    elif name == "constant_sql":
+        assert before == [{"v": 2.5}]
+    started, write = refresh(nodes, root, name, engine)
+    assert started.startswith("resumed"), (FIXED[name], started)
+    assert write.mode == "skipped"
+    assert stored(root, name) == before
 
 
 def test_only_a_marker_is_sverifys_change(monkeypatch: pytest.MonkeyPatch) -> None:

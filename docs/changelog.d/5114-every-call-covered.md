@@ -8,5 +8,3 @@
 - An engine profile from outside sverify is refused when its table has no answer
   at an option a plan can read, or lacks a behaviour a call asks for without
   saying that the engine raises there.
-- The checker protocol is now 11. Rebuild a `substrait-check` built from an
-  earlier source tree.

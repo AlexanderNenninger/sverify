@@ -607,8 +607,10 @@ def test_each_context_fact_is_its_surface_s() -> None:
     for engine, (surface, module) in surfaces.items():
         fact = entries[engine].context_fact
         if engine == "snowflake":
-            # Its front-end refuses the current time and date for now (#3262).
-            assert surface.context is None
+            # It keeps no such files here; its module cites the entry by its id, which
+            # `engine_entry` leaves empty where Snowflake's checker isn't built.
+            assert surface.context is not None
+            assert (entries[engine].context_fact or "sf-ev-009") in inspect.getsource(module)
             continue
         assert (surface.context is not None) == bool(fact), engine
         if fact:

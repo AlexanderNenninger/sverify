@@ -183,7 +183,8 @@ def onlyHints (what : String) (j : Json) (key : String := "advancedExtension") :
 #guard !(onlyFields "x" (Json.mkObj [("a", 1), ("b", 0)]) ["a"]).isOk && !(onlyFields "x" 1 []).isOk
 
 /-- A call takes its input's rows and gives its result, in one phase. Another phase takes or gives an
-intermediate state. -/
+intermediate state. Substrait reads an unspecified phase as `INTERMEDIATE_TO_RESULT`, and sverify
+reads it as the whole aggregation, which is what producers that leave it out mean. -/
 def checkPhase (call : Json) : J Unit :=
   match field? call "phase" with
   | none | some (.str "AGGREGATION_PHASE_INITIAL_TO_RESULT")
@@ -214,14 +215,29 @@ def checkRelFields (kind : String) (r : Json) : J Unit := do
     onlyFields s!"{what}'s common" c ["direct", "emit", "hint", "relAnchor", "advancedExtension"]
     onlyHints s!"{what}'s common" c
 
+/-- Is `urn` an extension of Substrait's or of sverify's own? -/
+def knownUrn (urn : String) : Bool :=
+  urn.startsWith "extension:io.substrait:" || urn.startsWith "extension:io.sverify:"
+
 /-- Function anchors declared in `extensions`, mapped to their base name
-(`"lt:i64_i64"` ↦ `"lt"`). -/
+(`"lt:i64_i64"` ↦ `"lt"`). The parser reads a function by its name, so one declared under another
+producer's URN is refused: it may mean something else (#6433). sverify's own requests declare a URN
+for black boxes only, so a function without one, or whose reference no list declares, is read. That
+a function's URN is the one Substrait gives it is checked where a plan is imported
+(`Report.from_substrait`). -/
 def parseExtensions (plan : Json) : J (List (Nat × String)) := do
+  let urns ← (← arrD plan "extensionUrns").mapM fun u => do
+    pure (← natD u "extensionUrnAnchor", ((field? u "urn").bind (·.getStr?.toOption)).getD "")
   let exts ← arrD plan "extensions"
   exts.filterMapM fun e => do
     match field? e "extensionFunction" with
     | none => pure none
-    | some f => pure (some (← natD f "functionAnchor", ← (← field f "name").getStr?))
+    | some f =>
+      let name ← (← field f "name").getStr?
+      let ref ← natD f "extensionUrnReference"
+      if let some (_, urn) := urns.find? fun (a, urn) => a == ref && !knownUrn urn then
+        throw s!"the function '{name}' is from the extension '{urn}', which sverify doesn't know"
+      pure (some (← natD f "functionAnchor", name))
 
 /-- `"lt:i64_i64"` ↦ `"lt"` -/
 def baseName (name : String) : String := (name.splitOn ":").head!
@@ -2405,6 +2421,21 @@ def mkFloatCall : String → List Expr → J Expr
 def upscale (k : Nat) (x : Expr) : Expr :=
   if k = 0 then x else .bin .dmul x (.lit (.int (10 ^ k)))
 
+/-- `SUM · 10⁴ ÷ COUNT` on the columns `s` and `c`, divided first: with `q = SUM tdiv COUNT` and
+`r = SUM tmod COUNT`, `q · 10⁴ + (r · 10⁴ ÷ COUNT)`. A plan written for an engine holds it as
+`sverify_decimal_avg(SUM, COUNT)` (#5482). -/
+def _root_.Substrait.DecimalAvg.quotient (s c : Nat) : Expr :=
+  let r : Expr := .bin .dmod (.field s) (.field c)
+  let q : Expr := .bin .ddiv (.bin .dsub (.field s) r) (.field c)
+  .bin .dadd (.bin .dmul q (.lit (.int 10000))) (.bin .ddiv (.bin .dmul r (.lit (.int 10000))) (.field c))
+
+/-- The columns of the `SUM` and the `COUNT` that `e` divides first (`DecimalAvg.quotient`). -/
+def _root_.Substrait.DecimalAvg.quotient? (e : Expr) : Option (Nat × Nat) :=
+  match e with
+  | .bin .dadd (.bin .dmul (.bin .ddiv (.bin .dsub (.field s) _) _) _) (.bin .ddiv _ (.field c)) =>
+    if e == DecimalAvg.quotient s c then some (s, c) else none
+  | _ => none
+
 /-- The decimal type an argument is computed at: its own, an integer literal's
 own digits (D79: `DECIMAL(max 1 (digits |v|), 0)`, as the engines and both
 frontends type it), any other integer's `DECIMAL(19, 0)` (which holds every
@@ -2500,6 +2531,12 @@ def decimalCall (cols : List Kind) (name : String) (outTy : Json) (opts : List J
       if s₁ ≤ s then return some (.un (.dkind p s) (.bin .ddiv (upscale (s - s₁) a) b))
       else throw "sverify_decimal_div to a smaller scale is not supported"
     | _ => throw "sverify_decimal_div needs a DECIMAL output type"
+  -- sverify's own: a `SUM` by its `COUNT`, divided first, in a plan written for an engine.
+  | "sverify_decimal_avg", [.field a, .field b], [(_, s₁), (_, 0)] => match typeKind outTy with
+    | .dec p s =>
+      if s == s₁ + 4 then return some (.un (.dkind p s) (DecimalAvg.quotient a b))
+      else throw "sverify_decimal_avg has four more decimal places than its sum"
+    | _ => throw "sverify_decimal_avg needs a DECIMAL output type"
   | "negate", [a], [(p, s)] | "subtract", [a], [(p, s)] =>
     return some (.un (.decimal p s) (.bin .dsub (zeroFor a) a))
   | "abs", [a], [(p, s)] =>
@@ -3858,6 +3895,8 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
             time columns of one other than microseconds, are not supported"
   let base ← match ← oneof "read type" r ["namedTable", "virtualTable"] with
     | ("namedTable", t) =>
+      onlyFields "a named table" t ["names", "advancedExtension"]
+      onlyHints "a named table" t
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
       -- The parser's own entries (`isInternalKey`) are no plan's table: its
@@ -4639,7 +4678,7 @@ def divOk (tables : Tables) (inp : Rel) (p s : Nat) (num b : Expr) : Bool :=
     | some (px, sx) => s == sx + k && px + k ≤ p
     | none => false
 
-/-- Reads every `sverify_decimal_div` quotient of an expression as `dkind`
+/-- Reads every `sverify_decimal_div` and `sverify_decimal_avg` quotient of an expression as `dkind`
 where `ok` says its declared type holds the value, else as the checked `decimal`
 (which reports an overflow where the value has more digits). A lambda's body
 reads other columns, so it may hold none. -/
@@ -4648,6 +4687,9 @@ def _root_.Substrait.Expr.settleDivs (ok : Nat → Nat → Expr → Expr → Boo
     let n := n.settleDivs ok
     let b := b.settleDivs ok
     .un (if ok p s n b then .dkind p s else .decimal p s) (.bin .ddiv n b)
+  | .un (.dkind p s) q@(.bin .dadd _ _) => match DecimalAvg.quotient? q with
+    | some (a, b) => .un (if ok p s (upscale 4 (.field a)) (.field b) then .dkind p s else .decimal p s) q
+    | none => .un (.dkind p s) (q.settleDivs ok)
   | .un f a => .un f (a.settleDivs ok)
   | .bin f a b => .bin f (a.settleDivs ok) (b.settleDivs ok)
   | .ifThen c t e => .ifThen (c.settleDivs ok) (t.settleDivs ok) (e.settleDivs ok)

@@ -9,5 +9,8 @@ window, and Ibis's `//`. A division without a cast still stops past its columns'
 ([#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)): export stored plans again.
 
 A stored table of such a query is computed again at its first refresh: see
-[Upgrading](upgrading.md)
+[Upgrading](upgrading.md#what-the-first-refresh-does)
 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
+
+Ibis's `x + x` over a sum that a cast widened, as in `max(a::BIGINT + b::BIGINT)`, is no longer refused as 32-bit arithmetic
+([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)).

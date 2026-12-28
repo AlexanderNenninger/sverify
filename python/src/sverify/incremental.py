@@ -97,6 +97,7 @@ from sverify import (
     _store,
     _touched,
 )
+from sverify._enums import refuse_unread
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
@@ -2298,7 +2299,10 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
-        """Plan the view, and how a batch changes it."""
+        """Plan the view, and how a batch changes it. Refused where a run is (`refuse_unread`),
+        before anything is computed."""
+        if not isinstance(query, str):
+            refuse_unread(query.schema())
         self._plan_strategy(query, standalone=standalone)
         self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
         """The plan has open choices (a `LIMIT`, a window over ties or a measure
@@ -3119,7 +3123,9 @@ class IncrementalView:
         if self._unlike() is None:
             return
         found = _joins.sides_of(self.query)
-        if isinstance(found, str) and self.by_row:
+        if isinstance(found, str) and (self.by_row or self.semi is not None):
+            # A semi or anti join replaces a stored row where a key comes back or
+            # is new, and which rows those are, only the key would tell (#6284).
             self._refuse_lost()
         if isinstance(found, str):
             if self._needed.outer and self._gone_files():
