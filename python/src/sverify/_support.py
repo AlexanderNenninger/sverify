@@ -43,6 +43,7 @@ EXTRAS = frozenset(
         *("first", "last", "arg_min", "arg_max", "mode", "string_agg", "array_agg"),
         *("median", "quantile_cont", "quantile_disc", "covar_samp", "covar_pop", "corr"),
         *("regexp_extract", "regexp_replace", "md5", "sha256", "sverify_pair", "sverify_raise"),
+        "sverify_decimal_avg",
         *("list_prepend", "list_concat", "list_contains", "list_position", "flatten"),
     }
 )
