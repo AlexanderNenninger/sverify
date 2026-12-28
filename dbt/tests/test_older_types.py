@@ -1,6 +1,7 @@
 """A model that reads, directly or through others, a table dbt does not make anew from its
-SELECT, or a seed or a snapshot, keeps its tests in the build: the table may have older column
-types (#6481, #6491)."""
+SELECT, a seed, a snapshot, or a source over a table the project builds itself, keeps its
+tests in the build: the table may have older column types, or rows no test has read (#6481,
+#6491, #6511)."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 
 V12 = "https://schemas.getdbt.com/dbt/manifest/v12.json"
 NOTE = "does not make that table anew"
+OWN = "the project builds that table itself"
 CONTRACT = {"materialized": "table", "contract": {"enforced": True}}
 BIGINT = {"id": {"name": "id", "data_type": "bigint"}}
 
@@ -31,11 +33,14 @@ def _check(
     base: str = "source",
     base_config: dict[str, Any] | None = None,
     catalog: str | None = None,
+    source: str = "o",
+    writer: dict[str, Any] | None = None,
 ) -> CheckResult:
     """The check of a chain of models over one source, or a `base` of another kind with the
     `base_config` and the type `catalog` in catalog.json, each reading the one before it. Each
     has a `not_null` test, of its `severity` (None: no test), which follows from the
-    source's. A model's `sql` has `{table}` for what it reads."""
+    source's. A model's `sql` has `{table}` for what it reads. The project also has the node
+    `writer`, and the source's relation name is `source`."""
     src = "source.shop.raw.o" if base == "source" else f"{base}.shop.o"
     nodes: dict[str, Any] = {}
 
@@ -52,7 +57,16 @@ def _check(
         }
 
     add_test(src, "source", "error")
-    reads, table = src, "o"
+    if writer is not None:
+        nodes[f"{writer['resource_type']}.lib.w"] = {
+            "name": "w",
+            "original_file_path": "w.sql",
+            "compiled_code": "select cast(1 as bigint) as id",
+            "depends_on": {"nodes": []},
+            "columns": {"id": {"data_type": "bigint"}},
+            **writer,
+        }
+    reads, table = src, source if base == "source" else "o"
     for name, node in models:
         uid = f"model.shop.{name}"
         config = {k: v for k, v in node.items() if k not in ("columns", "severity")}
@@ -87,7 +101,7 @@ def _check(
         "source_name": "raw",
         "package_name": "shop",
         "original_file_path": "o.csv",
-        "relation_name": "o",
+        "relation_name": source if base == "source" else "o",
         "columns": {"id": {"data_type": "bigint"}},
         "config": {"materialized": base} | (base_config or {}),
     }
@@ -107,8 +121,8 @@ def _skippable(result: CheckResult) -> list[str | None]:
     return [t.name for t in result.skippable]
 
 
-def _marked(result: CheckResult, name: str) -> bool:
-    return any(NOTE in n for n in result[name].notes)
+def _marked(result: CheckResult, name: str, note: str = NOTE) -> bool:
+    return any(note in n for n in result[name].notes)
 
 
 UP_V1 = """\
@@ -416,3 +430,136 @@ def test_a_seed_whose_type_changed(make_project, anew: bool, catalog: bool) -> N
         assert readers <= set(_skippable(result)), str(result)
     elif not catalog:
         assert readers <= {t.name for t in result.proved_tests}, str(result)
+
+
+def _writer(kind: str, name: str | None, **config: Any) -> dict[str, Any]:
+    return {"resource_type": kind, "relation_name": name, "config": config}
+
+
+@pytest.mark.parametrize(
+    ("source", "writer"),
+    [
+        ("o", _writer("model", "o", materialized="table")),
+        ("o", _writer("model", "o", materialized="view")),
+        ("o", _writer("model", "o", materialized="incremental")),
+        ("o", _writer("seed", "o", materialized="seed", **ANEW)),
+        ("o", _writer("snapshot", "o", materialized="snapshot")),
+        ("db.main.o", _writer("model", '"DB"."Main"."O"', materialized="table")),
+        # The source states no database, or no schema either.
+        ("main.o", _writer("model", "db.main.o", materialized="table")),
+        ("o", _writer("model", "db.main.o", materialized="table")),
+    ],
+    ids=[
+        *("table", "view", "incremental", "seed", "snapshot"),
+        *("another-case", "no-database", "no-schema"),
+    ],
+)
+def test_the_readers_of_a_source_the_project_builds_keep_their_tests(
+    tmp_path: Path, source: str, writer: dict[str, Any]
+) -> None:
+    """dbt may run the source's tests before it builds the table (#6511)."""
+    result = _check(tmp_path, READERS, source=source, writer=writer)
+    for name in ("up", "down"):
+        assert [t.status for t in result[name].tests] == ["proved"], str(result)
+        [note] = [n for n in result[name].notes if OWN in n]
+        assert "it reads source('raw', 'o') (written by ref('w')), " in note
+        assert "Read the table with ref('w') instead of source()" in note
+        assert not _marked(result, name)
+    assert _skippable(result) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "writer"),
+    [
+        ("o", _writer("model", "p", materialized="table")),
+        ("main.o", _writer("model", "other.o", materialized="table")),
+        ("one.main.o", _writer("seed", "two.main.o", materialized="seed")),
+        ("o", _writer("model", None, materialized="ephemeral")),
+    ],
+    ids=["another-name", "another-schema", "another-database", "ephemeral"],
+)
+def test_the_readers_of_a_source_no_relation_writes_keep_the_skips(
+    tmp_path: Path, source: str, writer: dict[str, Any]
+) -> None:
+    result = _check(tmp_path, READERS, source=source, writer=writer)
+    assert _skippable(result) == ["up_id", "down_id"]
+    assert not _marked(result, "up", OWN)
+
+
+def test_a_contract_on_a_table_ends_the_mark_of_a_source(tmp_path: Path) -> None:
+    writer = _writer("model", "o", materialized="table")
+    models = [("up", CONTRACT | {"columns": BIGINT}), LAST]
+    result = _check(tmp_path, models, writer=writer)
+    assert _marked(result, "up", OWN) and not _marked(result, "down", OWN)
+    assert _skippable(result) == ["down_id"]
+
+
+@pytest.mark.parametrize("change", ["rows", "type"])
+@pytest.mark.parametrize("over", ["model", "seed"])
+def test_a_source_over_a_table_the_project_builds(make_project, over: str, change: str) -> None:
+    """The issue's steps with dbt on one thread: after the change, `a` is 1 twice."""
+    from conftest import dbt
+
+    def seed(type_: str) -> str:
+        config = {"column_types": {"id": "bigint", "amount": type_}}
+        return json.dumps({"version": 2, "seeds": [{"name": "s", "config": config}]})
+
+    first, then = ("1,1\n2,2\n", "1,1\n2,1\n") if change == "rows" else ("1,1.2\n2,2.4\n",) * 2
+    old = new = "integer"
+    built = "select id, cast(amount as integer) as amount from {{ ref('s') }}\n"
+    rebuilt = built
+    if change == "type":
+        # The table has decimals after the change, where the source states integers.
+        then = "1,1.2\n2,1.4\n"
+        if over == "model":
+            old = new = "decimal(10,2)"
+            rebuilt = "select id, amount from {{ ref('s') }}\n"
+        else:
+            old = "decimal(10,2)"  # the seed's table keeps it
+    root = make_project(
+        {
+            "seeds/s.csv": f"id,amount\n{first}",
+            "seeds/_s.yml": seed(old),
+            "models/built.sql": built,
+            "models/m.sql": (
+                "select cast(amount as integer) as a, amount from {{ source('app', 'o') }}\n"
+            ),
+            "models/last.sql": "select cast(amount as integer) as b from {{ ref('m') }}\n",
+            "models/_m.yml": f"""\
+            version: 2
+            sources:
+              - name: app
+                schema: main
+                tables:
+                  - name: o
+                    identifier: {"built" if over == "model" else "s"}
+                    columns:
+                      - {{name: amount, data_type: integer, data_tests: [unique, not_null]}}
+            models:
+              - name: built
+                config: {{materialized: table}}
+              - name: m
+                columns:
+                  - {{name: a, data_tests: [{{unique: {{config: {{severity: warn}}}}}}]}}
+                  - {{name: amount, data_tests: [unique, not_null]}}
+              - name: last
+                columns: [{{name: b, data_tests: [unique]}}]
+            """,
+        }
+    )
+    dbt(root, "build", "--select", "s", "built")
+    dbt(root, "build", "--exclude", "test_type:data")
+    (root / "seeds" / "s.csv").write_text(f"id,amount\n{then}")
+    (root / "seeds" / "_s.yml").write_text(seed(new))
+    (root / "models" / "built.sql").write_text(rebuilt)
+    dbt(root, "compile")
+    result = sverify_dbt.check(root, counterexamples=0)
+    readers = {"unique_m_a", "unique_last_b"}
+    assert readers <= {t.name for t in result.proved_tests}, str(result)
+    assert _skippable(result) == [], str(result)
+
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
+    status = {r.node.name: str(r.status) for r in run.result.results}
+    if (over, change) != ("seed", "rows"):  # there dbt's order decides
+        assert status["unique_m_a"] == "warn", status

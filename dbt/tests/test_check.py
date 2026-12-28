@@ -1143,6 +1143,10 @@ def test_a_seed_loaded_as_a_sources_table_is_not_a_second_input(make_project) ->
     res = sverify_dbt.check(root, counterexamples=0)
     assert statuses(res["by_source"]) == {"not_null(id)": "proved"}
     assert statuses(res["by_name"]) == {"not_null(id)": "proved"}
+    # The seed's load and the source's tests have no order (#6511).
+    for name in ("by_source", "by_name"):
+        assert [t.skippable for t in res[name].tests] == [False]
+        assert "(written by ref('payments'))" in str(res[name])
     assert "no ref or source" in (res["reads_snapshot"].refused or "")
 
 
