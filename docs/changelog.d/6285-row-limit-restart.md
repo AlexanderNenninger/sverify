@@ -15,6 +15,6 @@ the sink could already break it, or break it with a later batch
 of your own that can't be read back, nothing can count those buckets, so the
 restart raises `SinkKept`.
 
-A release up to 0.12.2 may have stored too many rows. The first restart after the
+A release up to 0.13.0 may have stored too many rows. The first restart after the
 upgrade then stops: `SELECT count(*)` over the sink's table shows how many it
 holds. Raise the limit, or write the node to a new sink.
