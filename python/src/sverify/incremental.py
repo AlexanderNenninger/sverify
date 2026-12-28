@@ -2773,7 +2773,7 @@ class IncrementalView:
         (`_retention.hypotheses`), of a view that resumed from `stored`: its sources
         may have forgotten rows (`Pipeline.unanswered`), or its sink keeps final
         buckets that a source expired (#4596). `resumed` says which and why."""
-        fell = self._fallen(stored.retention)
+        fell, self._rests_on = self._fallen(stored.retention, self.guarantees)
         if fell:
             self.resumed = (
                 f"{self.resumed}; {', '.join(map(label, fell))}: checked on the rows each batch "
@@ -2781,19 +2781,18 @@ class IncrementalView:
             )
         return fell
 
-    def _fallen(self, past: Mapping[str, Any] | None) -> list[Condition]:
-        """The guarantees that aren't proved of a sink's rows, whose record has the
-        `past` retention, and a batch's together. `_rests_on` says what they need."""
+    def _fallen(
+        self, past: Mapping[str, Any] | None, proved: Sequence[Condition]
+    ) -> tuple[list[Condition], str]:
+        """Those of `proved`, conditions on the view's rows, that aren't proved of a
+        sink's rows, whose record has the `past` retention, and a batch's together; and
+        the preconditions that their proofs need, for a message."""
         final = past is not None and past["expired"] != 0 and self.retention is None
         kept = _retention.hypotheses(self.requires, None if final else self.pipeline.unanswered)
-        fell = _retention.unproved_from(
-            self.query, self.requires, kept, self.guarantees, self.semantics
-        )
-        if fell:
-            held = {id(c) for cs in kept.values() for c in cs}
-            dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
-            self._rests_on = "; ".join(f"{label(c)} on {t}" for t, c in dropped)
-        return fell
+        fell = _retention.unproved_from(self.query, self.requires, kept, proved, self.semantics)
+        held = {id(c) for cs in kept.values() for c in cs}
+        dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
+        return fell, "; ".join(f"{label(c)} on {t}" for t, c in dropped)
 
     def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:
         """Whether `state` differs from the view's recomputation on `new_tables`,
