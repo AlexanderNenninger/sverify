@@ -114,7 +114,8 @@ theorem Rel.orderAllowed_loose_sub {cat : Catalog} :
 /-- The options A1 absorbs (ruling 309, S2): at a function call, each one's scope
 is a call the reference reports an issue at. An option whose scope is `true`
 (`sum_order`, `stat_algo`, `time_interval_months`, `decimal_rescale`) is never
-among them. -/
+among them. `case_mapping` and `char_set` stay out while a table leaves them open,
+so nothing that rests on `UPPER` or `LOWER` counts as proved there (ruling 641). -/
 def issueOptions : List String :=
   ["overflow", "on_domain_error", "on_log_zero", "date_range", "float_overflow", "nan_creation"]
 
