@@ -375,8 +375,11 @@ os._exit(_threads._CLAIMING.locked())
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
 @pytest.mark.skipif(sys.version_info[:2] == (3, 14), reason="Python 3.14 loses any `with lock`")
 def test_signals_at_any_time_leave_no_turn_behind():
-    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock."""
-    ran = subprocess.run([sys.executable, "-c", INTERRUPTED], timeout=120)
+    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock.
+
+    Without coverage: a signal in its tracer leaves its own lock held for good (#6445)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_PROCESS_")}
+    ran = subprocess.run([sys.executable, "-c", INTERRUPTED], env=env, timeout=120)
     assert ran.returncode == 0  # what the script printed says where it stood still
 
 
