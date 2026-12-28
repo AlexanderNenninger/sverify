@@ -65,6 +65,8 @@ from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
+    import ibis.expr.datatypes as dt
+
     from sverify import _quarantine
     from sverify.incremental import IncrementalView
 
@@ -196,6 +198,12 @@ class SinkChange:
         view's changes since then add up."""
         assert self._change is not None
         return self._change
+
+    @property
+    def _reported(self) -> Mapping[str, dt.DataType]:
+        """The types the node's report gives its columns; none without a report."""
+        prov = self._view._prov
+        return {} if prov is None else prov.report.output
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:
@@ -1336,7 +1344,7 @@ class _TableSink[T](Sink, ABC):
                 raise
         else:
             self._check(table, contract, read)
-            change.schema = kept_schema(self._schema_of(table), change.schema)
+            change.schema = kept_schema(self._schema_of(table), change.schema, change._reported)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1378,19 +1386,30 @@ def _readable(reader: Any, version: int) -> bool:
         return False
 
 
-def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
-    """`new`, with each column of the table that widens the node's type
-    (`_scan.widens`: a decimal of greater precision at the same scale) at its
-    stored type: a write casts the node's values up and the table keeps its
-    schema (ruling 339; D79 narrowed some declared precisions). A column of
-    another type, or a new one, takes the node's."""
+def kept_schema(
+    stored: pa.Schema, new: pa.Schema, reported: Mapping[str, dt.DataType]
+) -> pa.Schema:
+    """`new`, the engine's types, with each of the table's columns at its stored type
+    where that holds every value of the node: where it widens the engine's type
+    (`_scan.widens`: a decimal of greater precision at the same scale), or is an integer
+    that widens the `reported` one, whose cast the engine has checked. The write casts
+    the values, raising on one that doesn't fit, and the table keeps its schema: sverify's
+    typing changed, not the data (rulings 339 and 644 C). A column of another type, or a
+    new one, takes the node's."""
     have = {f.name: f.type for f in stored}
-    return pa.schema(
-        [
-            f.with_type(have[f.name]) if f.name in have and widens(f.type, have[f.name]) else f
-            for f in new
-        ]
-    )
+
+    def keeps(name: str, engine: pa.DataType) -> bool:
+        if name not in have or widens(engine, held := have[name]):
+            return name in have
+        return (
+            pa.types.is_signed_integer(held)
+            and pa.types.is_signed_integer(engine)
+            and name in reported
+            and reported[name].is_integer()
+            and widens(reported[name].to_pyarrow(), held)
+        )
+
+    return pa.schema([f.with_type(have[f.name]) if keeps(f.name, f.type) else f for f in new])
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -1,6 +1,8 @@
 """Ruling 339 (D79): a sink written before an integer literal counted at its own
 digits recomputes once, and keeps its stored column type: the node's narrower
-decimal casts up into it (`_sink.kept_schema`)."""
+decimal casts up into it (`_sink.kept_schema`). Ruling 644 C (#6447): so does an integer
+column whose stored type holds the type the report gives, where the engine returns a wider
+one."""
 
 import warnings
 from decimal import Decimal as D
@@ -74,3 +76,59 @@ def test_a_new_sink_takes_the_narrower_type(tmp_path):
     sink, read = _sink("delta", tmp_path)
     net(StaticSource(ROWS, name="t")).write(sink()).refresh()
     assert read().schema.field("x").type == pa.decimal128(16, 2)
+
+
+INTS = pa.table({"id": pa.array([1, 2], pa.int64()), "a": pa.array([7, None], pa.int16())})
+CASTS = {
+    "coalesce": "CAST(COALESCE(a, a) AS SMALLINT)",
+    "greatest": "CAST(GREATEST(a, a) AS SMALLINT)",
+}
+
+
+def _ints(ids, values):
+    return pa.table({"id": pa.array(ids, pa.int64()), "a": pa.array(values, pa.int16())})
+
+
+def _step(expr):
+    return sv.sql(f"SELECT id, {expr} AS x FROM t", name="t")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+@pytest.mark.parametrize("form", CASTS)
+def test_a_sink_keeps_its_integer_type_where_the_reports_type_fits(form, kind, engine, tmp_path):
+    pytest.importorskip(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(INTS, name="t")
+    src.pipe(_step("a")).write(sink()).refresh(engine=engine)
+    narrow = pa.int16() if kind == "delta" else pa.int32()  # Iceberg has no int16
+    assert read().schema.field("x").type == narrow
+    node = src.pipe(_step(CASTS[form])).write(sink())
+    assert "overwrite" in str(node.refresh(engine=engine))
+    rows = [(1, 7), (2, None)]
+    for batch in (None, _ints([], []), _ints([3, 4], [32767, None])):
+        if batch is not None:
+            src.apply(Changes(inserts=batch))
+            assert "overwrite" not in str(node.refresh(engine=engine))
+            rows += [(r["id"], r["a"]) for r in batch.to_pylist()]
+        table = read()
+        assert table.schema.field("x").type == narrow
+        assert sorted((r["id"], r["x"]) for r in table.to_pylist()) == rows
+    # A restarted job reads the kept type back.
+    again = src.pipe(_step(CASTS[form])).write(sink())
+    src.apply(Changes(inserts=_ints([5], [-32768])))
+    assert "overwrite" not in str(again.refresh(engine=engine))
+    assert read().schema.field("x").type == narrow
+    assert (5, -32768) in [(r["id"], r["x"]) for r in read().to_pylist()]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_an_integer_the_stored_type_may_not_hold_takes_the_nodes_type(kind, engine, tmp_path):
+    pytest.importorskip(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(INTS, name="t")
+    src.pipe(_step("a")).write(sink()).refresh(engine=engine)
+    src.pipe(_step("CAST(a AS BIGINT) + 40000")).write(sink()).refresh(engine=engine)
+    assert read().schema.field("x").type == pa.int64()
+    assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, 40007), (2, None)]
