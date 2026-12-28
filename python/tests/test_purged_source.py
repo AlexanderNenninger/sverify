@@ -14,6 +14,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.errors import PostconditionError
 from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
 from sverify.nodes import SinkKept
 
@@ -490,3 +491,115 @@ def test_a_table_source_is_not_compared(tmp_path: Path) -> None:
     write_deltalake(table, Rows(5).since(None), mode="append")
     start().refresh()
     assert held(out) == [(0, 4, 1), (1, 5, 1)]
+
+
+CAP = sv.max_rows(3)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("ensured", [True, False])
+def test_a_row_cap_counts_the_stored_rows(tmp_path: Path, ensured: bool, engine: str) -> None:
+    """#6285: a restarted job stored more rows than its proved cap allows."""
+
+    @sv.transform(requires={"events": [CAP]}, ensures=[CAP] if ensured else [])
+    def node(events: Any) -> Any:
+        return events.select("k")
+
+    rows, out = Rows(1, 2), tmp_path / "out"
+
+    def start() -> Any:
+        return node(query(rows)).write(DeltaSink(str(out)))
+
+    start().refresh(engine=engine)
+    rows.ks[:] = [2, 3]
+    job = start()
+    started = str(job.refresh(engine=engine).nodes[0].started)
+    assert held(out) == [(1,), (2,), (3,)]
+    assert ("max_rows(3): checked on the rows each batch changes" in started) == ensured
+    rows.ks.append(4)
+    if not ensured:  # the cap is about what the source returns
+        assert job.refresh(engine=engine).outcome == "ok"
+        assert len(held(out)) == 4
+        return
+    with pytest.raises(PostconditionError, match=r"proved from max_rows\(3\) on events"):
+        job.refresh(engine=engine)
+    with pytest.raises(PostconditionError):
+        start().refresh(engine=engine)
+    assert held(out) == [(1,), (2,), (3,)]
+
+
+def test_a_cap_that_the_plan_gives_needs_no_check(tmp_path: Path) -> None:
+    @sv.transform(requires={"events": [CAP]}, ensures=[sv.max_rows(1)])
+    def node(events: Any) -> Any:
+        return events.aggregate(n=events.count())
+
+    rows, out = Rows(1, 2), tmp_path / "out"
+    node(query(rows)).write(DeltaSink(str(out))).refresh()
+    rows.ks.append(3)
+    report = node(query(rows)).write(DeltaSink(str(out))).refresh()
+    assert "checked on the rows" not in str(report.nodes[0].started)
+    assert held(out) == [(3,)]
+
+
+def test_a_sink_that_holds_more_rows_than_the_cap_is_refused(tmp_path: Path) -> None:
+    """The cap is in no record, so it is counted at the restart too."""
+
+    @sv.transform(requires={"events": [sv.max_rows(9)]})
+    def loose(events: Any) -> Any:
+        return events.select("k")
+
+    @sv.transform(requires={"events": [sv.max_rows(2)]}, ensures=[sv.max_rows(2)])
+    def tight(events: Any) -> Any:
+        return events.select("k")
+
+    rows, out = Rows(1, 2, 3), tmp_path / "out"
+    loose(query(rows)).write(DeltaSink(str(out))).refresh()
+    rows.purge(1)
+    with pytest.raises(PostconditionError, match="max_rows"):
+        tight(query(rows)).write(DeltaSink(str(out))).refresh()
+    assert held(out) == [(1,), (2,), (3,)]
+
+
+@pytest.mark.parametrize("key", ["max_rows", "unique"])
+def test_a_whole_guarantee_added_over_expired_buckets_is_checked(tmp_path: Path, key: str) -> None:
+    """#4596: a guarantee added at a restart was proved from a cap that the final
+    buckets in the sink don't meet."""
+    src, out = str(tmp_path / "in"), tmp_path / "out"
+    feed = {"delta.enableChangeDataFeed": "true"}
+
+    def at(*hours: int) -> pa.Table:
+        ts = pa.array([DAY + timedelta(hours=h) for h in hours], pa.timestamp("us"))
+        return pa.table({"ts": ts})
+
+    def job(cap: int, *ensures: Any) -> Any:
+        needs = [sv.arrives_within("ts", timedelta(hours=2)), sv.max_rows(cap)]
+
+        @sv.transform(requires={"samples": needs}, ensures=list(ensures))
+        def hourly(samples: Any) -> Any:
+            n = samples.count()
+            return samples.group_by(samples.ts.truncate("h").name("hour")).aggregate(n=n)
+
+        return hourly(DeltaSource(src, name="samples")).write(DeltaSink(str(out)))
+
+    write_deltalake(src, at(0, 4), configuration=feed)
+    first = job(2)
+    first.refresh()
+    DeltaTable(src).delete("ts < '2026-11-03 01:00:00'")
+    write_deltalake(src, at(5), mode="append")
+    first.refresh()
+    assert len(held(out)) == 3
+    if key == "unique":  # of the bucket: it needs no precondition
+        assert job(2, sv.unique("hour")).refresh().outcome == "ok"
+        return
+    with pytest.raises(PostconditionError, match="max_rows"):
+        job(2, sv.max_rows(2)).refresh()
+    assert len(held(out)) == 3
+    # #4516: a limit that the stored rows still meet, and a later batch breaks.
+    capped = job(3, sv.max_rows(3))
+    started = str(capped.refresh().nodes[0].started)
+    assert "max_rows(3): checked on the rows each batch changes" in started
+    write_deltalake(src, at(6), mode="append")
+    for again in (capped, job(3, sv.max_rows(3))):
+        with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
+            again.refresh()
+        assert len(held(out)) == 3

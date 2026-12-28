@@ -294,6 +294,10 @@ def SortedP (t : ProfileTable) (keys : List SortKey) (out : Relation) : Prop :=
     (∀ k ∈ keys, k.clustered = true → "ADJACENT" ∈ t.allows "rel.sort" "clustered" []) ∧
     out.Pairwise (sortLeWith cmp (keys.zip nfs) · · = true)
 
+/-- Does `t` allow a clustered key's groups to stand together (`SortedP`)? -/
+def ProfileTable.clusters (t : ProfileTable) : Bool :=
+  (t.allows "rel.sort" "clustered" []).contains "ADJACENT"
+
 /-! ## Aggregates -/
 
 /-- `AggFn.Allowed` with the choices of `t` at the options it interprets. -/
