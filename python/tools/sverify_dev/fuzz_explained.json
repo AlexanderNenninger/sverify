@@ -20,6 +20,34 @@
       "class": "error",
       "detail": "^DuckDB raises ",
       "upstream": "DD-26"
+    },
+    {
+      "kind": "core:rows:spark",
+      "shape": "\\bUNION ALL\\b.*\\bJOIN\\b|\\bJOIN\\b.*\\bUNION ALL\\b",
+      "class": "error",
+      "detail": "^spark raises \\w+: .*\\bjava\\.lang\\.ClassCastException: .*\\bUnionExec\\.children\\b",
+      "upstream": "SP-14"
+    },
+    {
+      "kind": "core:portable:spark",
+      "shape": "\\bUNION ALL\\b.*\\bJOIN\\b|\\bJOIN\\b.*\\bUNION ALL\\b",
+      "class": "error",
+      "detail": "^spark raises \\w+: .*\\bjava\\.lang\\.ClassCastException: .*\\bUnionExec\\.children\\b",
+      "upstream": "SP-14"
+    },
+    {
+      "kind": "core:rows:duckdb",
+      "shape": "\\bSUM\\(d\\).*\\bAVG\\([ij]\\)|\\bAVG\\([ij]\\).*\\bSUM\\(d\\)",
+      "class": "error",
+      "detail": "^duckdb raises .*sverify: integer overflow in SUM.*\\(Lean: .*\\binf\\b",
+      "issue": 6439
+    },
+    {
+      "kind": "core:rows:spark",
+      "shape": "\\bSUM\\(d\\).*\\bAVG\\([ij]\\)|\\bAVG\\([ij]\\).*\\bSUM\\(d\\)",
+      "class": "error",
+      "detail": "^spark raises .*sverify: integer overflow in SUM.*\\(Lean: .*\\binf\\b",
+      "issue": 6439
     }
   ]
 }
