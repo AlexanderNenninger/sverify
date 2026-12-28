@@ -21,7 +21,7 @@ from sverify import _checker, _engine_settings, contracts, routes
 from sverify.engines import UnsupportedError
 from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
-from sverify.routes import EngineSettingsError, EngineVersionError
+from sverify.routes import EngineSettingsError, EngineVersionError, RouteError
 
 #: These need the package's checker: the wheel's, or a lake build.
 pytestmark = pytest.mark.skipif(
@@ -543,3 +543,30 @@ def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
 def test_semantics_is_checked() -> None:
     with pytest.raises(ValueError, match="installed engine profile"):
         sv.verify(ibis.table(SCHEMA, name="t"), semantics="snowflak")  # type: ignore[arg-type]
+
+
+def test_nothing_is_proved_from_upper_or_lower() -> None:
+    """Snowflake's profile names the option it leaves open, with no basis, even where the
+    column's values are plain letters, and the writer refuses the function (ruling 641)."""
+
+    def verify(requires: list, ensures: list, **kw) -> sv.Report:
+        return sv.verify(
+            "SELECT id, UPPER(name) AS up FROM t",
+            tables={"t": {"id": "NUMBER(9,0)", "name": "VARCHAR"}},
+            dialect="snowflake",
+            semantics="snowflake",
+            requires={"t": requires},
+            ensures=ensures,
+            counterexamples=0,
+            **kw,
+        )
+
+    r = verify(
+        ["name IN ('a', 'b')", sv.unique("id")],
+        [sv.unique("id"), "up IS NULL OR up IS NOT NULL"],
+    )
+    assert r.meaning is not None and r.meaning.verdict == sv.Verdict.UNPROVED
+    assert "case_mapping" in r.meaning.open and "case_mapping" not in r.meaning.bases
+    assert all(c.proved for c in r.ensures)
+    with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
+        verify([], [], on_inferred="ignore").to_sql("snowflake")

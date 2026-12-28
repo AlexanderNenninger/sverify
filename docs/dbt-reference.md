@@ -81,6 +81,8 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 `+`, `-`, `*`, `SUM` of numbers and `TRIM` are read, and `/`, `%`, `AVG`, most window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
+`UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests.
+
 A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits.
 
 A model may stamp its rows with `current_timestamp()`, `getdate()` or `localtimestamp`. The stamp is an output only: a test that compares it isn't checked, and a model that filters on it, casts it or sorts by it is refused. A model that groups its rows takes the stamp in a `SELECT` after the grouping. `current_date` is read as a date. `sysdate()` is refused.

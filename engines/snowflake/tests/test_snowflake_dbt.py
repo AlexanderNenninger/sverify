@@ -65,6 +65,7 @@ def _check(
     yaml: dict[str, Any] = YAML,
     catalog: dict[str, str] | None = CATALOG,
     nodes: dict[str, Any] | None = None,
+    counterexamples: int = 0,
 ) -> Any:
     """What `sverify-dbt check` says of a project with one source, `raw.orders`, and `models`,
     by model name."""
@@ -96,7 +97,7 @@ def _check(
         (target / "catalog.json").write_text(
             json.dumps({"nodes": {}, "sources": {SRC: {"columns": columns}}}), encoding="utf-8"
         )
-    return {m.name: m for m in sverify_dbt.check(root, counterexamples=0).models}
+    return {m.name: m for m in sverify_dbt.check(root, counterexamples=counterexamples).models}
 
 
 SELECT = "select id, amount, status from RAW.PUBLIC.orders where amount > 0"
@@ -415,6 +416,82 @@ def test_a_hook_that_changes_an_assumed_parameter(
         assert stg.refused is None
     else:
         assert f"the {place} of " in stg.refused and f"sets {changed}, and" in stg.refused
+
+
+# -- an option Snowflake's profile leaves open ---------------------------------
+
+
+def _open(model: Any) -> None:
+    """Every test is unproved for the open option, and the report names no error or source
+    test that only the portable semantics has."""
+    assert model.refused is None
+    for t in model.tests:
+        assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False), t.why
+        assert "case_mapping" in t.why
+        assert t.counterexample is None and not t.would_hold
+    assert model.may_fail == [] and model.needed == []
+    assert not model.deterministic
+
+
+@pytest.mark.parametrize(
+    ("sql", "column"),
+    [
+        ("select id, upper(status) as up from RAW.PUBLIC.orders", "up"),
+        ("select id, lower(upper(status)) as up from RAW.PUBLIC.orders", "up"),
+        ("select id, amount from RAW.PUBLIC.orders where lower(status) = 'a'", "amount"),
+        ("select upper(status) as id, count(*) as n from RAW.PUBLIC.orders group by 1", "n"),
+        (
+            "select o.id, p.amount from RAW.PUBLIC.orders o join RAW.PUBLIC.orders p"
+            " on upper(o.status) = lower(p.status)",
+            "amount",
+        ),
+    ],
+    ids=["output", "nested", "filter", "group key", "join key"],
+)
+def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
+    tmp_path: Path, sql: str, column: str
+) -> None:
+    """Even where the source's values are plain letters, or the test reads neither function:
+    sverify-dbt decides for the whole model (`_engine_open`). A proof of `id` alone would
+    hold: a call that raises fails the statement, which stores no row (ruling 641 B1)."""
+    tests = [
+        *KEYS,
+        _test(SRC, "accepted_values", "status", values=["a", "b"]),
+        _test(SRC, "not_null", "status"),
+        _test(SRC, "not_null", "amount"),
+        *(_test(STG, "not_null", c) for c in ("id", column)),
+        _test(STG, "unique", "id"),
+        _test(STG, "accepted_values", column, values=["A", "B"]),
+    ]
+    if column != "up":  # an accepted value is a text
+        tests.pop()
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
+    assert stg.tests
+    _open(stg)
+
+
+def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:
+    down = "model.shop.down"
+    res = _check(
+        tmp_path,
+        [
+            _model("stg_orders", "select id, upper(status) as up from RAW.PUBLIC.orders", SRC),
+            _model("down", "select id, up from ANALYTICS.PUBLIC.stg_orders", STG),
+        ],
+        [
+            *(_test(on, kind, "id") for on in (STG, down) for kind in ("not_null", "unique")),
+            *(_test(on, "accepted_values", "up", values=["A", "B"]) for on in (STG, down)),
+            _test(down, "not_null", "up"),
+        ],
+    )
+    assert res["down"].types == {"ID": "DECIMAL(38, 0)", "UP": "VARCHAR"}
+    assert {t.label.split("(")[0]: t.status for t in res["down"].tests} == {
+        "not_null": "not_proved",  # of `up`: nothing upstream tests it
+        "unique": "proved",
+        "accepted_values": "proved",
+    }
+    assert [t.status for t in res["down"].tests if t.label == "not_null(id)"] == ["proved"]
+    assert {t.reason for t in res["stg_orders"].tests} == {"profile_open"}
 
 
 # -- the reference page -------------------------------------------------------
