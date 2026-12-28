@@ -32,8 +32,8 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._threads import locked, under
 from sverify.engines import Native
+from sverify.engines.parts import under
 from sverify.errors import MemoryLimitError
 
 if TYPE_CHECKING:
@@ -184,6 +184,7 @@ def _apply_limits() -> None:
         return
     db = _DB
 
+    @under(lambda: _LOCK)
     def apply() -> None:
         global _LIMIT
         if not (now := limits()):
@@ -196,7 +197,7 @@ def _apply_limits() -> None:
                     raise
         _LIMIT = _limit()
 
-    locked(_LOCK, apply)
+    apply()
 
 
 @contextmanager
@@ -266,6 +267,7 @@ def forget(name: str, kind: str) -> None:
 def collect(db: duckdb.DuckDBPyConnection) -> None:
     """Drop the residents nothing refers to any more, through `db`."""
 
+    @under(lambda: _LOCK)
     def taken() -> list[tuple[str, str]]:
         gone = _GONE[:]
         # Keep what a finalizer queued since the copy.
@@ -273,7 +275,7 @@ def collect(db: duckdb.DuckDBPyConnection) -> None:
         return gone
 
     # Views first: one may read a table dropped in the same batch.
-    for name, kind in sorted(locked(_LOCK, taken), key=lambda g: g[1] != "VIEW"):
+    for name, kind in sorted(taken(), key=lambda g: g[1] != "VIEW"):
         db.execute(f'DROP {kind} IF EXISTS main."{name}"')
 
 

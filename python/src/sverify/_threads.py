@@ -9,6 +9,7 @@ such lock with a worker."""
 from __future__ import annotations
 
 import functools
+import itertools
 import os
 import threading
 import time
@@ -126,28 +127,29 @@ if hasattr(os, "register_at_fork"):  # not on Windows
 
 
 @under(lambda *_: _CLAIMING)
-def _claim(over: set[int], turn: threading.Lock, wait: bool) -> threading.Lock | None:
-    """Give `turn` all the objects of `over`, by id, or none and return a turn that goes
-    first: one that has an object, or, with `wait`, one that has waited longer for it.
+def _claim(over: set[int], turn: threading.Lock, wait: bool) -> bool:
+    """Give `turn` all the objects of `over`, by id, or none if another turn goes first:
+    one that has an object, or, with `wait`, one that has waited longer for it and lacks
+    nothing. One that waits for a turn to end lets others by, as that turn may wait for
+    them. Whether `turn` has them.
 
     An interrupt in here leaves nothing behind: `turn` is free then, and its entries
     count no more."""
-    for other in filter(None, map(_TURNS.get, over)):
-        if other.locked():
-            _WAITING.update({turn: over} if wait else {})
-            return other
+
+    def held(ids: set[int]) -> bool:
+        return any(t.locked() for t in filter(None, map(_TURNS.get, ids)))
+
+    goes = not held(over)
     if wait:
-        for other, needs in list(_WAITING.items()):
-            if other is turn:
-                break
-            if not other.locked():
-                del _WAITING[other]
-            elif needs & over:
-                _WAITING[turn] = over
-                return other
-    _TURNS.update(dict.fromkeys(over, turn))
-    _WAITING.pop(turn, None)
-    return None
+        for other in [t for t in _WAITING if not t.locked()]:
+            del _WAITING[other]
+        _WAITING.setdefault(turn, over)
+        before = itertools.takewhile(lambda t: t is not turn, _WAITING)
+        goes = goes and not any(_WAITING[t] & over and not held(_WAITING[t]) for t in before)
+    if goes:
+        _TURNS.update(dict.fromkeys(over, turn))
+        _WAITING.pop(turn, None)
+    return goes
 
 
 def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], Exception]) -> R:
@@ -155,22 +157,22 @@ def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], 
 
     A turn takes all its objects at once, or none and waits, so threads can't wait for
     each other in a circle. Those that wait for an object get it in the order they came
-    (#6479). A turn inside another turn of its thread shares that one's objects. It can't
+    (#6479), except that one which waits for a further object, held by a turn, is passed.
+    A turn inside another turn of its thread shares that one's objects. It can't
     wait for further ones, as the outer turn holds some meanwhile, so where another thread
     has one it raises `refusal()`, and `fn` doesn't run.
 
-    An interrupt leaves no lock behind that another thread needs (`_claim`). A thread that
-    waits only looks at the other turn's lock: if it took it, an interrupt could keep it."""
+    An interrupt leaves no lock behind that another thread needs (`_claim`, `locked`)."""
     outer: tuple[threading.Lock, ...] = getattr(_MINE, "turns", ())
     # What this thread's outer turns hold, only this thread changes.
     free = {i for i in map(id, over) if _TURNS.get(i) not in outer}
     turn = threading.Lock()
-    with turn:
-        while (other := _claim(free, turn, not outer)) is not None:
+
+    def run() -> R:
+        while not _claim(free, turn, not outer):
             if outer:
                 raise refusal()
-            while other.locked():
-                time.sleep(0.005)
+            time.sleep(0.005)  # then asks again: who goes first can change meanwhile
         try:
             _MINE.turns = (*outer, turn)
             return fn()
@@ -178,3 +180,5 @@ def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], 
             _MINE.turns = outer
             for i in free:  # still this turn's: another thread waits for it to end
                 _TURNS.pop(i, None)
+
+    return locked(turn, run)

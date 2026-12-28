@@ -252,9 +252,8 @@ def test_signals_at_any_time_leave_the_lock_free():
 
 
 ROOT = Path(__file__).resolve().parents[2]
-#: The locks that a `with` may take: a watchdog thread's, which no interrupt reaches, and
-#: a turn's own, which holds nothing until `_claim` has listed it.
-WITH = {("_checker.py", "sample"), ("_threads.py", "turn")}
+#: The lock that a `with` may take: a watchdog thread's, which no interrupt reaches.
+WITH = {("_checker.py", "sample")}
 
 
 def lock_names(tree: ast.AST) -> set[str]:

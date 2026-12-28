@@ -24,10 +24,9 @@ from urllib.parse import urlparse
 
 import pyarrow as pa
 
-from sverify._threads import locked, under
 from sverify.engines import Native, Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.engines.parts import fresh
+from sverify.engines.parts import fresh, under
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
@@ -225,8 +224,9 @@ def _claim(secret: str, scope: str, storage: object, credentials: object) -> Non
     _HELD[secret] = (scope, storage, digest)
 
 
+@under(lambda _: _HELD_LOCK)
 def _release(secret: str) -> None:
-    locked(_HELD_LOCK, lambda: _HELD.pop(secret, None))
+    _HELD.pop(secret, None)
 
 
 def attach_secret(

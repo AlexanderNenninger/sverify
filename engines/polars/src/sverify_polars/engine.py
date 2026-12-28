@@ -78,7 +78,7 @@ import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
-from sverify._threads import under
+from sverify.engines.parts import under
 from sverify.engines.plan import (
     function_names,
     quantile_fraction,

@@ -31,9 +31,9 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._threads import locked, under
 from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
+from sverify.engines.parts import under
 from sverify.sql.core import to_sql
 from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
 
@@ -215,11 +215,18 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
         _frame(table, spark).createOrReplaceTempView(name)
 
 
+@under(lambda *_: _VIEWS_LOCK)
 def _view_name(table: Any, spark: SparkSession) -> str:
     """The name of a temporary view for `table`: the one the session keeps for
     this Arrow table, whose rows never change, or one no other run uses."""
-    entry = locked(_VIEWS_LOCK, lambda: _VIEWS.setdefault(spark, {}).get(id(table)))
+    entry = _VIEWS.setdefault(spark, {}).get(id(table))
     return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
+
+
+@under(lambda _: _VIEWS_LOCK)
+def _dead(spark: SparkSession) -> list[str]:
+    """The views of the session's runs whose frames are gone."""
+    return _DEAD.setdefault(spark, [])
 
 
 @under(lambda _: _VIEWS_LOCK)
@@ -244,6 +251,7 @@ def _register(view: str, table: Any, spark: SparkSession) -> bool:
         put_tables({view: table}, spark)
         return True
 
+    @under(lambda: _VIEWS_LOCK)
     def register() -> bool:
         held = _VIEWS.setdefault(spark, {})
         entry = held.get(id(table))
@@ -255,7 +263,7 @@ def _register(view: str, table: Any, spark: SparkSession) -> bool:
         held[id(table)] = (view, weakref.ref(table))
         return False
 
-    return locked(_VIEWS_LOCK, register)
+    return register()
 
 
 #: Arrow tables of more bytes than this reach Spark as rows its executors build,
@@ -412,8 +420,7 @@ def _start(
     # frame derived from it holds. The finalizer only queues the names: no
     # call to the server from the garbage collector.
     df._plan._sverify_tables = [tables[name] for name in views]
-    dead = locked(_VIEWS_LOCK, lambda: _DEAD.setdefault(spark, []))
-    weakref.finalize(df._plan, dead.extend, fresh)
+    weakref.finalize(df._plan, _dead(spark).extend, fresh)
     return df
 
 

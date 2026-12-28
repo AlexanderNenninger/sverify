@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._threads import under
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import (
@@ -33,6 +32,7 @@ from sverify.engines.parts import (
     fresh,
     part_files,
     probed_footer_type,
+    under,
 )
 from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
