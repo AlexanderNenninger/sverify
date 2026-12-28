@@ -413,18 +413,18 @@ def _start(
     share: Spark's temporary views are the session's, and a view of a fixed
     name would be replaced by a run beside it (#4492, Y8, Y9). Spark's views
     take plain names, not the delta plans' `t$delta`."""
-    from sverify._run_schema import declared_columns
-    from sverify.engines.plan import read_tables, rename_tables
+    from sverify.engines.plan import objects, read_tables, rename_tables
 
     check_time_type(plan, spark)
     # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
     parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
     names = [n for n in read_tables(parsed) if n in tables]
-    declared = declared_columns(parsed)
-    typed = {
-        n: _typed(tables[n], {c.name for columns in declared.get(n, ()) for c in columns})
-        for n in names
-    }
+    # A schema's `names` also has the fields of a struct, which has no Spark type itself.
+    declared: dict[str, set[str]] = {n: set() for n in names}
+    for o in objects(parsed):
+        if "namedTable" in o and (n := ".".join(o["namedTable"]["names"])) in declared:
+            declared[n].update(o.get("baseSchema", {}).get("names", ()))
+    typed = {n: _typed(tables[n], declared[n]) for n in names}
     _sweep(spark)
     views = {name: _view_name(tables[name], spark) for name in names}
     rename_tables(parsed, views)
