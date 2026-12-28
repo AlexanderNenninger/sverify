@@ -211,8 +211,10 @@ def test_an_engine_s_label_reads_its_own_bound(monkeypatch, case: str) -> None:
     found = routes.translations()
     monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
     report = sv.verify(T.select("k", y=column), requires=WIDE)
-    engines = dict(report._engines or {})
-    outside = engines.pop("outside")["epsilon"]["y"]
+    verdicts = report._engines or {}
+    outside = verdicts["outside"]["epsilon"]["y"]
+    engines = {e: v for e, v in verdicts.items() if v["profile"]}
+    assert sorted(engines) == ["duckdb", "polars", "spark"]
     portable = (report._epsilon or {})["y"]
     if expected is None:
         assert all(v["epsilon"]["y"]["unbounded"] for v in engines.values())
