@@ -1,3 +1,0 @@
-### Two reads of one S3 directory no longer use each other's credentials on DuckDB
-
-DuckDB keeps its secrets for the whole database and, for a path, takes the one with the longest scope that matches it, so two scans of one S3 directory, or of a directory and one inside it, with different credentials could each read with the other's. A scan whose directory contains or is contained in the directory of a scan that is attached, with other credentials, now raises `RuntimeError` until that scan ends ([#6238](https://github.com/AlexanderNenninger/sverify/issues/6238)). The scans of one `Storage`, the same credentials and other directories run together as before. A connection that goes away without `drop` now drops its views, and with them their secrets.
