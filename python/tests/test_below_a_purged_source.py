@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -51,7 +52,7 @@ class Job:
 
     def start(self) -> None:
         c = self.condition
-        node = sv.transform(requires={"events": [c]})(self.node_step())
+        node = sv.transform(requires={"events": [c, ibis._.k < 100]})(self.node_step())
         below = sv.transform(requires={"node": [c]}, ensures=[c])(self.below_step())
         events = from_query(self.source.since, cursor_on="n", name="events")
         self.stored = node(events).write(DeltaSink(str(self.at / "node"), name="node"))
@@ -160,6 +161,7 @@ def test_a_node_that_starts_over_during_the_job(tmp_path: Path) -> None:
     job = Job(tmp_path, source, CAP)
     job.refresh()
     source.rows = rows(2, 3).rows
+    job.refresh()
     job.stored._stage = None
     started = job.refresh()
     assert SAID in started
