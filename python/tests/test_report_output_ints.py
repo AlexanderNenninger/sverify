@@ -146,6 +146,67 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
         assert all(rows[f"c{i}"] == rows[f"c{i + 1}"] for i in range(0, len(exprs), 2))
 
 
+#: Integers computed elsewhere, which an expression reads as a column.
+READ = {
+    "subquery": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t)",
+    "two subqueries": "SELECT {} AS o FROM (SELECT c FROM (SELECT GREATEST(a, a) AS c FROM t))",
+    "cte": "WITH u AS (SELECT if(n > 0, a, NULL) AS c FROM t) SELECT {} AS o FROM u",
+    "join": "SELECT {} AS o FROM t LEFT JOIN (SELECT n AS m, COALESCE(a, a) AS c FROM t) ON n = m",
+    "union": "SELECT {} AS o FROM (SELECT a AS c FROM t UNION ALL SELECT COALESCE(a, a) FROM t)",
+    "key": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t) GROUP BY c",
+    "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN n > 0 THEN a END) AS c FROM t)",
+    "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
+}
+#: The same computed where the cast is.
+DIRECT = ["max(CASE WHEN n > 0 THEN a END)", "min(a)", "lag(a) OVER (ORDER BY n)", "-a", "abs(a)"]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
+    """The cast stays also where it reads a column (#6447): only a table's own column, a
+    constant and another cast have the type they name without it."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    queries = [q.format("CAST(c AS SMALLINT)") for q in READ.values()]
+    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in DIRECT]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "n": [1, 2]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "n": "BIGINT"}},
+            requires={"t": ["a IS NULL OR a BETWEEN -9 AND 9", sv.unique("n")]},
+        )
+        assert report.output["o"].copy(nullable=True) == dt.int16, query
+        if (query, engine) != ("SELECT CAST(abs(a) AS SMALLINT) AS o FROM t", "polars"):
+            assert report.run(con, engine).schema.field("o").type == pa.int16(), query
+
+
+def test_a_cast_of_a_column_with_the_type_writes_nothing():
+    """Also through a subquery and as a grouping key: the plan keeps the bare column."""
+    from sverify import _plugins
+
+    for query in (
+        "SELECT {} AS o FROM (SELECT a AS c FROM t)",
+        "SELECT {} AS o FROM (SELECT CAST(COALESCE(a, a) AS SMALLINT) AS c FROM t)",
+        "SELECT {} AS o FROM (SELECT a AS c FROM t) GROUP BY c",
+        "SELECT {} AS o FROM (SELECT 5::SMALLINT AS c FROM t)",
+    ):
+        cast = query.format("CAST(c AS SMALLINT)")
+        schemas = {"t": ibis.schema({"a": "int16"})}
+        bare, kept = (
+            _plugins.lift_sql("duckdb", q, schemas, "duckdb").plan
+            for q in (query.format("c"), cast)
+        )
+        assert bare == kept, query
+        assert (
+            sv.verify(cast, tables={"t": {"a": "SMALLINT"}}).output["o"].copy(nullable=True)
+            == dt.int16
+        )
+
+
 @pytest.mark.parametrize("form", ["{v}", *(f for f in FORMS[:8] if "NULLIF" not in f)])
 def test_a_hugeint_is_a_decimal_and_an_unsigned_column_is_refused(form):
     """The rule is about signed integers of up to 64 bits (#350 has the others)."""

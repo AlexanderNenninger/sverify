@@ -351,7 +351,10 @@ class E:
     `i8 + (50 + 50)` are INTEGER (`duckdb-coerce-int-literal-width`).
 
     `whole_days`: an interval from columns that is a count of whole days
-    (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight."""
+    (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight.
+
+    `declared`: a column whose type the report gives as `type`
+    (`Column.declared`). See `gives_type`."""
 
     json: Json
     type: Any
@@ -359,6 +362,13 @@ class E:
     midnight: bool = False
     literal: bool = False
     whole_days: bool = False
+    declared: bool = False
+
+    @property
+    def gives_type(self) -> bool:
+        """Whether the plan's result has `type`: a declared column, a constant and a
+        cast do. Any other integer is a BIGINT there (ruling 114)."""
+        return self.declared or not self.json.keys().isdisjoint(("literal", "cast"))
 
     @property
     def constant(self) -> bool:
@@ -398,6 +408,9 @@ class Column:
     """The name as DuckDB shows it, where its case differs from `name`:
     names resolve without case, and an output column keeps the case of its
     definition (a table's column, an alias as written) (#3116)."""
+    declared: bool = False
+    """The report gives the column `type`: a table's column, or an output of a
+    SELECT that gives it (`E.gives_type`)."""
 
 
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.

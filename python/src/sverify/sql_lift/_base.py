@@ -310,7 +310,10 @@ class _Lift:
         rel = self.fetch(rel, node)
         if extra_keys:
             rel = emit_rel(rel, list(range(len(outs))))
-        return rel, [Column(None, n, e.type, w) for n, e, w in zip(names, outs, shown, strict=True)]
+        return rel, [
+            Column(None, n, e.type, w, e.gives_type)
+            for n, e, w in zip(names, outs, shown, strict=True)
+        ]
 
     def unnest(
         self, rel: Json, scope: list[Column], bound: Bound, explodes: list[sge.Explode]
@@ -674,7 +677,7 @@ class _Lift:
                 )
             names[: len(renamed)] = renamed
             cols = [
-                Column(alias, _normalized(c), t, c)
+                Column(alias, _normalized(c), t, c, declared=True)
                 for c, t in zip(names, schema.values(), strict=True)
             ]
             return read_rel(name, schema), cols
@@ -1138,7 +1141,10 @@ class _Lift:
             agg = self.grouping_sets(rel, keys, groups, sets, parts, groupings)
         types = [g.type for g in groups] + [t for _, t in parts] + [dt.int64] * len(groupings)
         bound = Bound(
-            {k: E(field_ref(i), types[i], midnight=groups[i].midnight) for i, k in enumerate(keys)},
+            {
+                k: E(field_ref(i), types[i], midnight=g.midnight, declared=g.gives_type)
+                for i, (k, g) in enumerate(zip(keys, groups, strict=True))
+            },
             grouped=True,
         )
         j = len(keys)
@@ -1839,7 +1845,8 @@ class _Lift:
                 )
             what = "unknown" if not found else "ambiguous"
             raise SqlUnsupported(f"{what} column {_shown(node)}", construct="COLUMN")
-        return E(field_ref(found[0]), scope[found[0]].type)
+        c = scope[found[0]]
+        return E(field_ref(found[0]), c.type, declared=c.declared)
 
     def to(self, e: E, t: Any, *, written: bool = False) -> E:
         """`e` as a `t`: a constant as a literal of `t`, else a cast. Once
