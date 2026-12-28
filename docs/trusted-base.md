@@ -60,13 +60,21 @@ the engine's profile applied to the core. Two things are assumed under it:
 - The engine computes what its profile states. The profile rests on the
   [engine facts](../engines/README.md).
 
-A proved run covers the expression lowering. The engine theorems are
+Lean proves the expression lowering. The engine theorems are
 `Rel.duckdb_sound`, `Rel.polars_sound` and `Rel.spark_sound`. Each
 expression of the lowered plan is a template. On the model of the engine's
 functions, the template's value is the portable profile's value. Lean's evaluator
-over the lowered plan gives the portable profile's rows. A route's `evidence` of
-`proved` means that every option the plan reads on that engine rests on
-such a theorem.
+over the lowered plan gives the portable profile's rows.
+
+A route's `evidence` is `proved` where the plan's result on the engine follows
+from the engine's profile, under the same two assumptions. It is `tested` in
+four cases, and `route.why` says which:
+
+- The profile states nothing for something the plan reads.
+- A row of the profile claims more than its facts state.
+- A step of the plan's own proof has no theorem, such as the error bound of a
+  single-precision column.
+- The engine comes from outside, and nothing vouches for its manifest's proofs.
 
 The writer is trusted code. It turns the lowered plan into DuckDB or Spark
 SQL, or into Polars calls. Its joins, windows, row numbering and reuse of
@@ -77,13 +85,10 @@ translation numbered a left join's input and read it twice, and the two
 reads could number the rows differently
 ([#3072](https://github.com/AlexanderNenninger/sverify/issues/3072)).
 
-Snowflake's written SQL is tested, not proved. `Engine.snowflake_sound` is
-about the plan its lowering writes, and the `sverify-snowflake` package's
-writer doesn't take its SQL from that lowering yet
-([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). A
-Snowflake row becomes `proved` again only where the lowering has an entry for
-it that the soundness theorem covers, and the SQL that runs is taken from that
-entry.
+`Engine.snowflake_sound` is about the plan Snowflake's lowering writes. The
+`sverify-snowflake` package's writer doesn't take its SQL from that lowering yet
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)), so tests
+alone check that SQL.
 
 ## Kernel-checked
 

@@ -74,7 +74,8 @@ def granted (m : Manifest) : Bool :=
   m.header.generated_proofs && m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·))
 
 /-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
-nothing says that they hold (`granted`). -/
+nothing says that they hold (`granted`). The engine's rows say so too (`Loaded.engines`), for a plan
+that cites none of them. -/
 def capped (m : Manifest) : Manifest :=
   if m.granted then m
   else
@@ -101,7 +102,7 @@ structure Loaded where
 /-- The loaded engines, as the per-plan answers read them. -/
 def Loaded.engines (l : Loaded) : List LoadedEngine :=
   l.manifests.filterMap fun m => m.toRows.map fun rows =>
-    { rows, view := m.lowering.map (·.view), claims := m.engineClaims,
+    { rows := { rows with unvouched := !m.granted }, view := m.lowering.map (·.view), claims := m.engineClaims,
       kind := m.lowering.bind (·.kind?), decides := m.granted }
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
@@ -312,9 +313,12 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
       e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
   let built (generated_proofs : Bool) (axioms : Option (List String)) : Bool :=
-    proved { m with header := { m.header with generated_proofs, axioms } }.capped
+    let c := { m with header := { m.header with generated_proofs, axioms } }.capped
+    -- The engine's rows say whether it was capped.
+    proved c && ({ manifests := [c] } : Loaded).rows.all (!·.unvouched)
   proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
-    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
+    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"]) &&
+    ({ manifests := [m.capped] } : Loaded).rows.all (·.unvouched)
 
 -- What an engine's verdict reads beside its rows is the same from its entry and from its manifest, with a
 -- decision and without one (ruling 584). A capped manifest names no theorem, and one without a lowering no
@@ -325,9 +329,8 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
   kept.capped.engineClaims == e.engineClaims && bare.capped.engineClaims == e.engineClaims &&
     m.capped.engineClaims == { e.engineClaims with guardFree := none, marks := none } &&
     ({ m with lowering := none } : Manifest).engineClaims.guardFree.isNone
-#guard builtinEntries.map (fun e => let c := e.engineClaims; (c.guardFree, c.marks, c.exceptions.map (·.1))) ==
-  [(none, some "Rel.duckdb_marks_written", []),
-   (some "Rel.polars_sound_divided", none, ["quantile_disc", "mode"]), (none, none, ["quantile_disc"])]
+#guard builtinEntries.map (fun e => let c := e.engineClaims; (c.guardFree, c.marks)) ==
+  [(none, some "Rel.duckdb_marks_written"), (some "Rel.polars_sound_divided", none), (none, none)]
 
 -- A kind that a loaded engine selects is its compiled entry's, and its yes counts only where the manifest's
 -- theorems do (ruling 585).

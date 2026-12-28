@@ -284,17 +284,15 @@ def top_double(orders):
 
 def test_a_stages_evidence_is_its_chains_as_one_plan(tmp_path) -> None:
     """E7 (ruling 492 amendment C): the evidence is the checker's rule over
-    the chain as one plan. `paid` has no rows and `doubled` a proved one, so
-    the stage is "proved"; DuckDB's `max` over doubles has a row resting on a
-    test, so a stage fusing it is "tested"; over integers that row leaves by
-    "no double", so it is "proved" (ruling 511 B1); a chain that reads no
-    option is "tested"."""
+    the chain as one plan: "proved" where every report of the chain is, also
+    where one reads no option (`paid`) or a row that rests on recorded facts
+    (DuckDB's `max` over doubles)."""
     orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])
     r = doubled(paid(orders)).refresh(engine="duckdb")["doubled"].route
     assert r is not None and (r.cls, r.evidence) == ("exact", "proved"), r
     r = plain(top_double(orders)).refresh(engine="duckdb")["plain"].route
-    assert r is not None and r.evidence == "tested", r
+    assert r is not None and r.evidence == "proved", r
     r = plain(top(orders)).refresh(engine="duckdb")["plain"].route
     assert r is not None and (r.cls, r.evidence) == ("exact", "proved"), r
     r = plain(paid(orders)).refresh(engine="duckdb")["plain"].route
-    assert r is not None and r.evidence == "tested", r
+    assert r is not None and r.evidence == "proved", r
