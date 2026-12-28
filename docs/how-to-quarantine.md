@@ -155,6 +155,12 @@ the quarantine table while the job isn't running.
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
 longer returns. The new row is then set aside alone, and the stored one stays.
+If a job stopped between its two writes, the quarantine table can list the
+stored row too, although the sink still has it. The new row's entry has the same
+key, so compare all the columns that the sink has. Delete the entry that equals
+the stored row while the job isn't running, and keep the other: it may be the
+only copy of the new row. If you can't tell them apart, leave both. The extra
+entry does no harm.
 
 ## Reading outcomes and alerts
 

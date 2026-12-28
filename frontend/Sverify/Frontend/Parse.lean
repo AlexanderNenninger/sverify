@@ -162,14 +162,82 @@ def oneof (what : String) (j : Json) (keys : List String) : J (String × Json) :
     let shown := if shown.length > 80 then (shown.take 80).toString ++ "…" else shown
     throw s!"unsupported {what}: {shown}"
 
+/-- **Refuses a field of `j` that the parser doesn't read** (#6406): `known` names those it reads
+and those that change no result. Read as absent, a field gives the plan another meaning. An empty
+one states nothing. -/
+def onlyFields (what : String) (j : Json) (known : List String) : J Unit :=
+  match j with
+  | .obj kvs => kvs.toList.forM fun (k, v) =>
+      if known.contains k || v == .null || v == .arr #[] then pure ()
+      else throw s!"{what}: the field '{k}' is not supported"
+  | _ => throw s!"{what}: expected an object, got {(j.compress.take 80).toString}"
+
+/-- An extension of `j`, at `key`, that only gives hints. An `enhancement` changes what a relation
+means, so a plan that has one is refused. -/
+def onlyHints (what : String) (j : Json) (key : String := "advancedExtension") : J Unit :=
+  match field? j key with
+  | some x => onlyFields s!"{what}'s {key}" x ["optimization"]
+  | none => pure ()
+
+#guard (onlyFields "x" (Json.mkObj [("a", 1), ("b", .null), ("c", .arr #[])]) ["a"]).isOk
+#guard !(onlyFields "x" (Json.mkObj [("a", 1), ("b", 0)]) ["a"]).isOk && !(onlyFields "x" 1 []).isOk
+
+/-- A call takes its input's rows and gives its result, in one phase. Another phase takes or gives an
+intermediate state. Substrait reads an unspecified phase as `INTERMEDIATE_TO_RESULT`, and sverify
+reads it as the whole aggregation, which is what producers that leave it out mean. -/
+def checkPhase (call : Json) : J Unit :=
+  match field? call "phase" with
+  | none | some (.str "AGGREGATION_PHASE_INITIAL_TO_RESULT")
+  | some (.str "AGGREGATION_PHASE_UNSPECIFIED") => pure ()
+  | some p => throw s!"unsupported aggregation phase: {p.compress}"
+
+/-- The fields of a relation of each kind that `parseRel` reads, beside those every kind has. A
+`bestEffortFilter` may be ignored. -/
+def relFields : String → List String
+  | "read" => ["baseSchema", "filter", "bestEffortFilter", "projection", "namedTable", "virtualTable"]
+  | "filter" => ["input", "condition"]
+  | "project" => ["input", "expressions"]
+  | "cross" => ["left", "right"]
+  | "join" => ["left", "right", "expression", "postJoinFilter", "type"]
+  | "fetch" => ["input", "offset", "offsetExpr", "count", "countExpr"]
+  | "set" => ["inputs", "op"]
+  | "sort" => ["input", "sorts"]
+  | "aggregate" => ["input", "groupings", "measures", "groupingExpressions"]
+  | "extensionSingle" => ["input", "detail"]
+  | _ => []
+
+/-- `parseRel` reads every field of the relation, or the field changes no result. -/
+def checkRelFields (kind : String) (r : Json) : J Unit := do
+  let what := s!"a relation '{kind}'"
+  onlyFields what r (["common", "advancedExtension"] ++ relFields kind)
+  onlyHints what r
+  if let some c := field? r "common" then
+    onlyFields s!"{what}'s common" c ["direct", "emit", "hint", "relAnchor", "advancedExtension"]
+    onlyHints s!"{what}'s common" c
+
+/-- Is `urn` an extension of Substrait's or of sverify's own? -/
+def knownUrn (urn : String) : Bool :=
+  urn.startsWith "extension:io.substrait:" || urn.startsWith "extension:io.sverify:"
+
 /-- Function anchors declared in `extensions`, mapped to their base name
-(`"lt:i64_i64"` ↦ `"lt"`). -/
+(`"lt:i64_i64"` ↦ `"lt"`). The parser reads a function by its name, so one declared under another
+producer's URN is refused: it may mean something else (#6433). sverify's own requests declare a URN
+for black boxes only, so a function without one, or whose reference no list declares, is read. That
+a function's URN is the one Substrait gives it is checked where a plan is imported
+(`Report.from_substrait`). -/
 def parseExtensions (plan : Json) : J (List (Nat × String)) := do
+  let urns ← (← arrD plan "extensionUrns").mapM fun u => do
+    pure (← natD u "extensionUrnAnchor", ((field? u "urn").bind (·.getStr?.toOption)).getD "")
   let exts ← arrD plan "extensions"
   exts.filterMapM fun e => do
     match field? e "extensionFunction" with
     | none => pure none
-    | some f => pure (some (← natD f "functionAnchor", ← (← field f "name").getStr?))
+    | some f =>
+      let name ← (← field f "name").getStr?
+      let ref ← natD f "extensionUrnReference"
+      if let some (_, urn) := urns.find? fun (a, urn) => a == ref && !knownUrn urn then
+        throw s!"the function '{name}' is from the extension '{urn}', which sverify doesn't know"
+      pure (some (← natD f "functionAnchor", name))
 
 /-- `"lt:i64_i64"` ↦ `"lt"` -/
 def baseName (name : String) : String := (name.splitOn ":").head!
@@ -2353,6 +2421,21 @@ def mkFloatCall : String → List Expr → J Expr
 def upscale (k : Nat) (x : Expr) : Expr :=
   if k = 0 then x else .bin .dmul x (.lit (.int (10 ^ k)))
 
+/-- `SUM · 10⁴ ÷ COUNT` on the columns `s` and `c`, divided first: with `q = SUM tdiv COUNT` and
+`r = SUM tmod COUNT`, `q · 10⁴ + (r · 10⁴ ÷ COUNT)`. A plan written for an engine holds it as
+`sverify_decimal_avg(SUM, COUNT)` (#5482). -/
+def _root_.Substrait.DecimalAvg.quotient (s c : Nat) : Expr :=
+  let r : Expr := .bin .dmod (.field s) (.field c)
+  let q : Expr := .bin .ddiv (.bin .dsub (.field s) r) (.field c)
+  .bin .dadd (.bin .dmul q (.lit (.int 10000))) (.bin .ddiv (.bin .dmul r (.lit (.int 10000))) (.field c))
+
+/-- The columns of the `SUM` and the `COUNT` that `e` divides first (`DecimalAvg.quotient`). -/
+def _root_.Substrait.DecimalAvg.quotient? (e : Expr) : Option (Nat × Nat) :=
+  match e with
+  | .bin .dadd (.bin .dmul (.bin .ddiv (.bin .dsub (.field s) _) _) _) (.bin .ddiv _ (.field c)) =>
+    if e == DecimalAvg.quotient s c then some (s, c) else none
+  | _ => none
+
 /-- The decimal type an argument is computed at: its own, an integer literal's
 own digits (D79: `DECIMAL(max 1 (digits |v|), 0)`, as the engines and both
 frontends type it), any other integer's `DECIMAL(19, 0)` (which holds every
@@ -2448,6 +2531,12 @@ def decimalCall (cols : List Kind) (name : String) (outTy : Json) (opts : List J
       if s₁ ≤ s then return some (.un (.dkind p s) (.bin .ddiv (upscale (s - s₁) a) b))
       else throw "sverify_decimal_div to a smaller scale is not supported"
     | _ => throw "sverify_decimal_div needs a DECIMAL output type"
+  -- sverify's own: a `SUM` by its `COUNT`, divided first, in a plan written for an engine.
+  | "sverify_decimal_avg", [.field a, .field b], [(_, s₁), (_, 0)] => match typeKind outTy with
+    | .dec p s =>
+      if s == s₁ + 4 then return some (.un (.dkind p s) (DecimalAvg.quotient a b))
+      else throw "sverify_decimal_avg has four more decimal places than its sum"
+    | _ => throw "sverify_decimal_avg needs a DECIMAL output type"
   | "negate", [a], [(p, s)] | "subtract", [a], [(p, s)] =>
     return some (.un (.decimal p s) (.bin .dsub (zeroFor a) a))
   | "abs", [a], [(p, s)] =>
@@ -3090,6 +3179,7 @@ unspecified, read as ascending with the NULL placement open, or be clustered
 order must state one. -/
 def parseSortKey (fns : List (Nat × String)) (cols : List Kind) (s : Json) (rel : Bool := false) :
     J SortKey := do
+  onlyFields "a sort field" s ["expr", "direction"]
   let col ← parseColumn fns cols "sort keys" (← field s "expr")
   match field? s "direction" with
     | some (.str "SORT_DIRECTION_ASC_NULLS_FIRST") => return { col, nullsFirst := true }
@@ -3121,7 +3211,11 @@ def checkDecimalAvgWidth (p s : Nat) (dbl : Bool) : J Unit := do
 to double; `COUNT(*)` may come with no argument. -/
 def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (mj : Json) :
     J (Measure × Option (Nat × Nat × Bool)) := do
+  onlyFields "a measure" mj ["measure", "filter"]
   let m ← field mj "measure"
+  onlyFields "an aggregate function" m
+    ["functionReference", "arguments", "options", "outputType", "phase", "sorts", "invocation"]
+  checkPhase m
   let anchor ← natD m "functionReference"
   let some name := fns.lookup anchor
     | throw s!"function reference {anchor} is not declared in extensions"
@@ -3356,13 +3450,29 @@ def parseBound (lower : Bool) (b : Option Json) : J FrameBound := do
   let unbounded : FrameBound := if lower then .unboundedPreceding else .unboundedFollowing
   let some b := b | return unbounded
   let offset (j : Json) : J Nat := do
+    onlyFields "a frame bound" j ["offset"]
     let k ← (field? j "offset").elim (pure 0) getInt
     if k < 0 then throw "negative frame offsets are not supported" else return k.toNat
-  match ← oneof "frame bound" b ["unbounded", "currentRow", "preceding", "following"] with
-  | ("unbounded", _) => return unbounded
-  | ("currentRow", _) => return .preceding 0
-  | ("preceding", j) => return .preceding (← offset j)
-  | (_, j) => return .following (← offset j)
+  let (kind, j) ← oneof "frame bound" b ["unbounded", "currentRow", "preceding", "following"]
+  onlyFields "a frame bound" b [kind]
+  match kind with
+  | "preceding" => return .preceding (← offset j)
+  | "following" => return .following (← offset j)
+  | _ =>
+    onlyFields "a frame bound" j []
+    return if kind == "unbounded" then unbounded else .preceding 0
+
+-- An absent `offset` is 0, and an `offsetExpr`, a second kind or a field of `CURRENT ROW` is refused.
+#guard
+  let bound (b : List (String × List (String × Json))) :=
+    (parseBound true (some (Json.mkObj (b.map fun (k, f) => (k, Json.mkObj f))))).toOption
+  bound [("preceding", [("offset", "2")])] == some (.preceding 2) &&
+    bound [("preceding", [])] == some (.preceding 0) &&
+    bound [("unbounded", [])] == some .unboundedPreceding &&
+    [bound [("preceding", [("offsetExpr", Json.mkObj [])])],
+      bound [("following", [("offset", "2"), ("offsetExpr", Json.mkObj [])])],
+      bound [("currentRow", [("offset", "2")])],
+      bound [("preceding", [("offset", "2")]), ("following", [("offset", "2")])]].all (· == none)
 
 /-- A window's frame. Offsets of a `RANGE` frame are in the unit of its one
 sort key, an integer, timestamp (microseconds) or date (days). -/
@@ -3392,6 +3502,9 @@ The frame matters to aggregates and `FIRST_VALUE`/`LAST_VALUE`/`NTH_VALUE`
 only; ranks and `ROW_NUMBER`, `LAG`, `LEAD` ignore it. -/
 def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (w : Json) :
     J (List Nat × List SortKey × List WinFn × Option (Nat × Nat × Bool)) := do
+  onlyFields "a window function" w ["functionReference", "arguments", "options", "outputType", "phase",
+    "sorts", "invocation", "partitions", "boundsType", "lowerBound", "upperBound"]
+  checkPhase w
   let anchor ← natD w "functionReference"
   let some name := fns.lookup anchor
     | throw s!"function reference {anchor} is not declared in extensions"
@@ -3406,7 +3519,10 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
   let part ← (← arrD w "partitions").mapM (parseColumn fns cols "partitions")
   let sort ← (← arrD w "sorts").mapM (parseSortKey fns cols)
   -- A variance's distribution may be a leading enum argument (`parseMeasure`).
-  let args := (← arrD w "arguments").filterMap (field? · "value")
+  let argJs ← arrD w "arguments"
+  let args := argJs.filterMap (field? · "value")
+  if args.length != argJs.length && !["variance", "std_dev"].contains (baseName name) then
+    throw s!"{baseName name} over a window takes values only, no enum or type argument"
   -- An instant takes `MIN`, `MAX` and `COUNT` (#1725): every other window function over one
   -- is refused, `LAG` and `FIRST_VALUE` among them.
   if !instantMeasures.contains (baseName name) then
@@ -3453,9 +3569,13 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
       | some (.str "ACCEPT_NULLS") | none => pure false
       | some p => throw s!"{baseName name}: null_handling {p.compress} is not supported"
     | _ => throw s!"{baseName name}: null_handling is given twice"
-  -- A value function's model keeps NULLs (#4441 W31).
-  if skip && ["lag", "lead", "first_value", "last_value", "nth_value"].contains (baseName name) then
-    throw s!"{baseName name} with IGNORE NULLS is not supported"
+  -- A value function's model keeps NULLs (#4441 W31), and a rank reads none. `parseMeasure` checks
+  -- an aggregate's other options.
+  if ["row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
+      "first_value", "last_value", "nth_value"].contains (baseName name) then
+    if skip then throw s!"{baseName name} with IGNORE NULLS is not supported"
+    if let some o := wopts.find? (!isNH ·) then
+      throw s!"{baseName name}: the option {((field? o "name").getD .null).compress} is not supported"
   let noArgs (f : WinFn) : J WinFn :=
     if args.isEmpty then pure f else throw s!"{baseName name} takes no arguments"
   -- The function, and for a decimal `AVG` the `COUNT` that goes with its `SUM`.
@@ -3775,6 +3895,8 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
             time columns of one other than microseconds, are not supported"
   let base ← match ← oneof "read type" r ["namedTable", "virtualTable"] with
     | ("namedTable", t) =>
+      onlyFields "a named table" t ["names", "advancedExtension"]
+      onlyHints "a named table" t
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
       -- The parser's own entries (`isInternalKey`) are no plan's table: its
@@ -4259,6 +4381,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
   let (kind, r) ← oneof "relation" j
     ["read", "filter", "project", "cross", "join", "fetch", "set", "sort", "aggregate",
       "extensionSingle"]
+  checkRelFields kind r
   let input := fun (k : String) => do parseRel fns (← field r k)
   let core ← match kind with
     | "read" => parseRead fns r
@@ -4390,6 +4513,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let groups ← match ← arrD r "groupings" with
         | [] => pure (some [])
         | [g] =>
+          onlyFields "a grouping" g ["expressionReferences", "groupingExpressions"]
           -- DataFusion writes `DISTINCT` as one empty grouping (which its own
           -- consumer rejects); without measures it can only mean all columns.
           if (field? g "expressionReferences").isNone && (field? g "groupingExpressions").isNone then
@@ -4554,7 +4678,7 @@ def divOk (tables : Tables) (inp : Rel) (p s : Nat) (num b : Expr) : Bool :=
     | some (px, sx) => s == sx + k && px + k ≤ p
     | none => false
 
-/-- Reads every `sverify_decimal_div` quotient of an expression as `dkind`
+/-- Reads every `sverify_decimal_div` and `sverify_decimal_avg` quotient of an expression as `dkind`
 where `ok` says its declared type holds the value, else as the checked `decimal`
 (which reports an overflow where the value has more digits). A lambda's body
 reads other columns, so it may hold none. -/
@@ -4563,6 +4687,9 @@ def _root_.Substrait.Expr.settleDivs (ok : Nat → Nat → Expr → Expr → Boo
     let n := n.settleDivs ok
     let b := b.settleDivs ok
     .un (if ok p s n b then .dkind p s else .decimal p s) (.bin .ddiv n b)
+  | .un (.dkind p s) q@(.bin .dadd _ _) => match DecimalAvg.quotient? q with
+    | some (a, b) => .un (if ok p s (upscale 4 (.field a)) (.field b) then .dkind p s else .decimal p s) q
+    | none => .un (.dkind p s) (q.settleDivs ok)
   | .un f a => .un f (a.settleDivs ok)
   | .bin f a b => .bin f (a.settleDivs ok) (b.settleDivs ok)
   | .ifThen c t e => .ifThen (c.settleDivs ok) (t.settleDivs ok) (e.settleDivs ok)
@@ -4666,6 +4793,7 @@ front end's they are as wide as their arguments. A division is read alike in bot
 `--write-engine` and `--write-sorts` read the written form (#5543). -/
 def parsePlan (s : String) (written : Bool := false) : J Plan := do
   let j ← Json.parse s
+  onlyHints "the plan" j "advancedExtensions"
   let fns ← parseExtensions j
   let some root := (← arrD j "relations").findSome? (field? · "root")
     | throw "plan has no root relation"

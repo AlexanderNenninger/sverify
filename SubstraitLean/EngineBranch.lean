@@ -82,15 +82,16 @@ theorem Rel.checkWF_congr (h : ∀ t, (c t).arity = (cat t).arity) (r : Rel) :
     exact ⟨Rel.wf_congr fun t => (h t).symm, Rel.wf_congr h⟩)
 
 omit [Boxes.Ambient] in
-theorem Rel.mayDouble_congr (h : ∀ t, (c t).arity = (cat t).arity) (tk : String → List Kind) :
-    ∀ r : Rel, r.mayDouble c tk = r.mayDouble cat tk
-  | .read t => by simp only [mayDouble, h t]
-  | .values _ _ => rfl
+theorem Rel.doubleSite_congr {c cat : Catalog} (h : ∀ t, (c t).arity = (cat t).arity)
+    (tk : String → List Kind) (o : String) : ∀ r : Rel, r.doubleSite c tk o = r.doubleSite cat tk o
+  | .read _ | .values _ _ => rfl
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
   | .unnest r _ | .window r _ _ _ | .aggregate r _ _ => by
-      simp only [mayDouble, mayDouble_congr h tk r]
+      simp only [doubleSite, keyPlaces, doubleSite_congr h tk o r, Rel.doubleCols_congr h tk r,
+        Rel.arity_congr h r]
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
-      simp only [mayDouble, mayDouble_congr h tk a, mayDouble_congr h tk b]
+      simp only [doubleSite, keyPlaces, doubleSite_congr h tk o a, doubleSite_congr h tk o b,
+        Rel.doubleCols_congr h tk a, Rel.doubleCols_congr h tk b]
 
 omit [Boxes.Ambient] in
 theorem Rel.mayList_congr (h : ∀ t, (c t).arity = (cat t).arity) (tk : String → List Kind) :
@@ -119,8 +120,8 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
 theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable)
     (os : List String) (r : Rel) : r.absorbersA c A F T tk u os = r.absorbersA cat A F T tk u os := by
-  simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.mayDouble_congr h, Rel.mayList_congr h,
-    Rel.nonEmptyAbsorbsA_congr h]
+  simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.noDoubleOptions, Rel.doubleSite_congr h,
+    Rel.mayList_congr h, Rel.nonEmptyAbsorbsA_congr h]
 
 theorem Engine.loweredPlanB_congr (h : ∀ t, (c t).arity = (cat t).arity) (u : ProfileTable)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind)

@@ -79,7 +79,6 @@ import pyarrow as pa
 
 from sverify import _plan_read, _support
 from sverify.engines.plan import (
-    avg_digits,
     function_names,
     quantile_fraction,
     stop_message,
@@ -99,7 +98,6 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _RIGHT,
     ALL_GUARDS,
     ASOF,
-    DEC_DIGITS,
     I64_MAX,
     I64_MIN,
     INSTANT,
@@ -440,10 +438,9 @@ class Measure:
             return pl.String
         if self.fn in _STAT_FNS:
             return pl.Float64
-        if self.fn in ("dsum", "davg"):
-            p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            rule = sum_digits if self.fn == "dsum" else avg_digits
-            return pl.Decimal(*rule((p, s)))
+        if self.fn == "dsum":
+            t = self.arg.dtype
+            return pl.Decimal(*sum_digits((t.precision, t.scale)))  # pyrefly: ignore
         if self.fn in ("fsum", "avg", "fmin", "fmax", "qcont"):
             return pl.Float64
         return materialize(self.arg.dtype)
@@ -560,27 +557,21 @@ class Measure:
             )
         if self.fn == "iavg":
             return NativeAgg({name: shims.avg_int_declared(v)}, r)
-        if self.fn in ("dsum", "davg"):
+        if self.fn == "dsum":
             # Polars's exact sum, a `Decimal(38, s)` (polars-decimal-arith),
             # 0 without values, which the plan's shim reads as NULL
             # (`Rel.aggShims`); the sum's digits are those of `SUM`'s type
-            # (`Measure.sumDigits`, #316), for `AVG` too.
+            # (`Measure.sumDigits`, #316).
             out = self.dtype
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
             digits = sum_digits((p, s))[0]
-            total, n = f"{name}_sum", f"{name}_n"
-            aggs = {total: v.sum(), n: v.count().cast(pl.Int64)}
+            total = f"{name}_sum"
+            aggs = {total: v.sum()}
             u = pl.col(total).to_physical()
             leaves = (u.abs() >= i128(10**digits)).fill_null(False)
             flags = ((leaves, SumOverflow, f"SUM leaves DECIMAL({digits}, {s})"),)
-            if self.fn == "dsum":
-                # NULL past the precision, where the guard raises.
-                return NativeAgg(aggs, pl.col(total).cast(out, strict=False), flags)
-            # `AVG`: the sum by the count at scale `s + 4`, half away from zero
-            # (`decimalAvgs`, `roundDivInt?`); Polars's `mean` is a `Float64`.
-            q, _ = shims.decimal_div_half_away(u, pl.col(n), 4)
-            avg = of_unscaled(q, s + 4).cast(out)
-            return NativeAgg(aggs, pl.when(pl.col(n) == 0).then(None).otherwise(avg), flags)
+            # NULL past the precision, where the guard raises.
+            return NativeAgg(aggs, pl.col(total).cast(out, strict=False), flags)
         if self.fn in ("fsum", "avg"):
             # One sum per group, which the result and the infinity flag
             # read (the optimizer's CSE is off).
@@ -1778,12 +1769,10 @@ class Translator:
             fn = "count"
         elif name == "sum" and t in (pl.Int64, pl.Float64):
             fn = "sum" if t == pl.Int64 else "fsum"
-        elif name in ("sum", "avg") and is_decimal(t):
-            # `SUM` has ten more digits, `AVG` four more and four more places
-            # (`Measure.kind`, `decimalAvgs`, #27).
-            if name == "avg" and t.precision + 4 > DEC_DIGITS:  # pyrefly: ignore
-                raise Unsupported("AVG of a DECIMAL of more than 34 digits is not supported")
-            fn = "dsum" if name == "sum" else "davg"
+        elif name == "sum" and is_decimal(t):
+            # Ten more digits (`Measure.kind`, #27). A decimal `AVG` is a `SUM` and a
+            # `COUNT` divided in the plan the checker writes (`sverify_decimal_avg`).
+            fn = "dsum"
         elif name == "avg" and t == pl.Float64:
             fn = "avg"
         elif name in ("variance", "std_dev") and t == pl.Float64:

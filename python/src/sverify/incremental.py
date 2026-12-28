@@ -97,6 +97,7 @@ from sverify import (
     _store,
     _touched,
 )
+from sverify._enums import refuse_unread
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of, table_changed, table_ids
 from sverify._meta import release
@@ -2303,7 +2304,10 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
-        """Plan the view, and how a batch changes it."""
+        """Plan the view, and how a batch changes it. Refused where a run is (`refuse_unread`),
+        before anything is computed."""
+        if not isinstance(query, str):
+            refuse_unread(query.schema())
         self._plan_strategy(query, standalone=standalone)
         self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
         """The plan has open choices (a `LIMIT`, a window over ties or a measure

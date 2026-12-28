@@ -1,4 +1,5 @@
 import Sverify.Engines.DivideFirst
+import Sverify.Engines.DoubleSites
 import Sverify.Engines.Engine
 import Sverify.Engines.Entry
 import Sverify.Engines.Generated
