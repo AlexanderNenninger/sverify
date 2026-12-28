@@ -1,6 +1,7 @@
 import Lean.Elab.Term
 import Sverify.Engines.DivideFirst
 import Sverify.Engines.LoweringBounds
+import Sverify.Engines.LoweringExport
 
 /-!
 # Exactness decisions as named kinds (#5015)
@@ -23,44 +24,70 @@ namespace Substrait
 
 variable [Boxes.Ambient]
 
-/-- Is the entry of `f` exact? None for a function the lowering refuses. -/
-def Lowering.exact? {p : Profile} (L : Lowering p) (f : BinFn) : Option Bool :=
-  (L.bin f).map (·.exact)
-
-/-- **A kind of exactness decision**, for any engine whose lowering meets its `needs` and `Claim`. -/
+/-- **A kind of exactness decision**, for any engine whose lowering meets its `needs` and `Claim`. It reads
+the lowering by its view, so a compiled entry and a manifest that is loaded are decided by one function. -/
 structure ExactKind where
   /-- The name an entry's manifest selects it by. -/
   name : String
   /-- The plan the engine lowers, of the plan as written. -/
   rewrite : Rel → Rel
+  /-- What the rewrite adds to a plan's written form that no front end writes: a function of the written
+  form with its arity, and what it computes of its arguments, for the engine's writer to render through
+  its own entries. -/
+  calls : List (String × Nat × Expr)
   /-- The rewrite gives the same rows on every catalog. -/
   same : ∀ (cat : Catalog) (r : Rel), (rewrite r).eval cat = r.eval cat
   /-- It raises nowhere the plan does not. -/
   not_raises : ∀ {cat : Catalog} {r : Rel}, ¬r.Raises Profile.reference cat →
     ¬(rewrite r).Raises Profile.reference cat
-  /-- What it asks of the entries, by their `exact` flags (`Lowering.exact?`). -/
-  needs : (BinFn → Option Bool) → Bool
+  /-- What it asks of the entries, by their `exact` flags. -/
+  needs : LoweringView → Bool
   /-- What it asks of the engine that no flag shows. -/
   Claim : ∀ {p : Profile}, Lowering p → Prop
   /-- The decision, on the plan as written. -/
-  decide : ∀ {p : Profile}, Lowering p → Catalog → (String → List AVal) → (String → List Fact) →
-    WindowKeys → Rel → Bool
+  decide : LoweringView → Catalog → (String → List AVal) → (String → List Fact) → WindowKeys → Rel → Bool
+  /-- A view that states no more gives no more: its yes is a yes of the fuller one. -/
+  mono : ∀ {V W : LoweringView}, V.Within W → ∀ {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {T : WindowKeys} {r : Rel}, decide V cat A F T r = true →
+      decide W cat A F T r = true
   /-- A plan it accepts, rewritten, is lowered exactly on the rows each expression is evaluated on. -/
-  sound : ∀ {p : Profile} {L : Lowering p}, needs L.exact? = true → Claim L →
+  sound : ∀ {p : Profile} {L : Lowering p}, needs L.view = true → Claim L →
     ∀ {cat : Catalog}, cat.WF → ∀ {A : String → List AVal} {F : String → List Fact},
     (∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row) →
     (∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) → ∀ {T : WindowKeys}, T.SoundAll cat →
-    ∀ {r : Rel}, r.WF cat → r.Small cat → decide L cat A F T r = true →
+    ∀ {r : Rel}, r.WF cat → r.Small cat → decide L.view cat A F T r = true →
       (rewrite r).ExprRowsAt (fun e row => L.ExactRow e row) cat
   /-- The rewrite leaves alone a plan lowered by exact entries, so the two decisions speak of one
   lowered plan. -/
-  fixed : ∀ {p : Profile} {L : Lowering p}, needs L.exact? = true → ∀ {r : Rel},
+  fixed : ∀ {p : Profile} {L : Lowering p}, needs L.view = true → ∀ {r : Rel},
     r.ExactOnB L = true → rewrite r = r
+  /-- The plan written for an engine is its own rewrite, so the engine renders it as it is. -/
+  written : ∀ (t : ProfileTable) (cat : Catalog) (r : Rel),
+    rewrite ((rewrite r).enginePlan t cat) = (rewrite r).enginePlan t cat
+  /-- The checks a run of the plan as written may stop on because the engine's entries are only what
+  `Claim` says, where the reference has a value (ruling 578), each by its kind and operation as
+  `sverify._stops` names them. It is a report about the engine, and no theorem reads it. -/
+  stops : Catalog → (String → List AVal) → (String → List Fact) → WindowKeys → Rel → List (String × String)
+
+/-- **The plan written for an engine is the one its claim names**, for a plan that exact entries alone
+accept: the checker rewrites and then writes the shims, `Engine.RunsWritten` the other way round (ruling
+585, A4). -/
+theorem ExactKind.enginePlan_eq (k : ExactKind) {p : Profile} {L : Lowering p} (hn : k.needs L.view = true)
+    {r : Rel} (h : r.ExactOnB L = true) (t : ProfileTable) (cat : Catalog) :
+    (k.rewrite r).enginePlan t cat = k.rewrite (r.enginePlan t cat) := by
+  have hw := k.written t cat r
+  rw [k.fixed hn h] at hw ⊢
+  exact hw.symm
+
+/-- The kind's rows in an engine's lowering table, beside the engine's templates: `calls`, each `written`. -/
+def ExactKind.rows (k : ExactKind) : List Lean.Json :=
+  k.calls.map fun (fn, arity, e) => Lean.Json.mkObj [("fn", Lean.Json.str fn), ("arity", arity),
+    ("written", true), ("template", LoweringExport.exprJson e)]
 
 /-- The kind an engine's lowering selects, with the proof of its claim. -/
 structure Lowering.ExactChoice {p : Profile} (L : Lowering p) where
   kind : ExactKind
-  needs : kind.needs L.exact? = true
+  needs : kind.needs L.view = true
   claim : kind.Claim L
   /-- The theorem `claim` is, by name: `exact_choice%` writes both from one identifier, and
   `#check_engine_profiles` compares the name's statement with the claim. -/
@@ -153,28 +180,89 @@ def DecimalAvg.quotientBounded (fs : List Fact) (s c : Nat) : Bool :=
 written: `Rel.ExactOnAB` with `Decimal128.productSafe`, except that a decimal `AVG` divided first
 (`DecimalAvg.avg?`) asks only that its argument be bounded (`DecimalAvg.quotientBounded`) and that
 the conversion applied to it be exact. -/
-def DecimalAvg.exactOn {p : Profile} (L : Lowering p) (cat : Catalog) (A : String → List AVal)
+def DecimalAvg.exactOn (V : LoweringView) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  r.ExactOnABWith L Decimal128.productSafe cat A F T fun r env e =>
+  r.ExactOnABWith V Decimal128.productSafe cat A F T fun r env e =>
     match DecimalAvg.avg? r e with
-    | some (k, s, c) => (L.un k).all (·.exact) &&
-        DecimalAvg.quotientBounded (r.ratioPart cat A F T) s c
-    | none => L.exactOnA Decimal128.productSafe env e
+    | some (k, s, c) => V.exact (.un k) && DecimalAvg.quotientBounded (r.ratioPart cat A F T) s c
+    | none => e.exactOnA V Decimal128.productSafe env
+
+/-- The kind of the check on a product of decimals that `Lowering.ProductWithin` doesn't cover. -/
+def Decimal128.wideProduct : String := "decimal product past 126 bits"
+
+/-- The products of `e` that may pass `2¹²⁶ - 1` and still fit their type, by the operands'
+descriptions, NULL aside. A type of 37 digits or fewer ends below that: a larger product is an
+overflow of the reference's own. A side of a comparison that the parser brings to the common scale is a
+product under `UnFn.dkind`, which no engine multiplies. A cast to 38 digits at a larger scale reads as a
+product by a power of ten, as `x * 10` does, and is listed although the engine casts: only the operand's
+scale tells the two apart. -/
+def Decimal128.productStops (fs : List Fact) (env : List AVal) : Expr → List (String × String)
+  | .lit _ | .field _ => []
+  | .un f a =>
+    let wide : Bool := match f, a with
+      | .decimal p _, .bin .dmul x y =>
+        38 ≤ p && match (x.absD env fs).int, (y.absD env fs).int with
+          | some ⟨some l₁, some h₁⟩, some ⟨some l₂, some h₂⟩ =>
+            decide (2 ^ 126 - 1 < max l₁.natAbs h₁.natAbs * max l₂.natAbs h₂.natAbs)
+          | _, _ => true
+      | _, _ => false
+    (if wide then [(wideProduct, "multiply")] else []) ++ productStops fs env a
+  | .bin _ a b => productStops fs env a ++ productStops fs env b
+  | .ifThen c t e => productStops fs env c ++ productStops fs env t ++ productStops fs env e
+  | .hof _ l b => productStops fs env l ++ productStops [] (AVal.top :: env) b
+
+/-- **Where a run may stop on a product that `Lowering.ProductWithin` doesn't cover** (ruling 578): a
+decimal `AVG` divided first whose argument isn't bounded (`DecimalAvg.quotientBounded`), and any
+other product of decimals by `Decimal128.productStops`. -/
+def DecimalAvg.stops (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (T : WindowKeys) : Rel → List (String × String)
+  | .read _ | .values _ _ => []
+  | .filter r c => products r [c] ++ stops cat A F T r
+  | .project r es =>
+    (es.flatMap fun e => match DecimalAvg.avg? r e with
+      | some (_, s, c) =>
+        if DecimalAvg.quotientBounded (r.ratioPart cat A F T) s c then [] else
+          [(Decimal128.wideProduct, "avg")]
+      | none => products r [e]) ++ stops cat A F T r
+  | .aggregate r gs ms => products r (gs ++ ms.flatMap Measure.exprs) ++ stops cat A F T r
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ | .window r _ _ _ =>
+    stops cat A F T r
+  | .cross a b | .unionAll a b => stops cat A F T a ++ stops cat A F T b
+  | .join a b _ on | .semi a b _ on =>
+    products (.cross a b) [on] ++ stops cat A F T a ++ stops cat A F T b
+where
+  /-- The stops of the expressions `es` over the rows of `r`. Most hold no product of decimals, and
+  their rows need no description. -/
+  products (r : Rel) (es : List Expr) : List (String × String) :=
+    if es.all fun e => !e.ctors.contains (.bin .dmul) then [] else
+      es.flatMap (Decimal128.productStops (r.facts cat F T) (r.aeval cat A F T))
+
+theorem DecimalAvg.exactOn_mono {V W : LoweringView} (h : V.Within W) {cat : Catalog}
+    {A : String → List AVal} {F : String → List Fact} {T : WindowKeys} {r : Rel}
+    (hx : DecimalAvg.exactOn V cat A F T r = true) : DecimalAvg.exactOn W cat A F T r = true := by
+  refine Rel.ExactOnABWith_mono h (fun r env e he => ?_) hx
+  cases ha : DecimalAvg.avg? r e with
+  | none =>
+    simp only [ha] at he ⊢
+    exact Expr.exactOnA_mono h he
+  | some q =>
+    simp only [ha, Bool.and_eq_true] at he ⊢
+    exact ⟨h.exact _ he.1, he.2⟩
 
 /-- What the divided quotient and the bound ask of a lowering's entries: `%`, `÷`, `-` and `+` of
 decimals exact, and a product that is one-sided. An engine whose product is exact lowers a decimal
 `AVG` as written. -/
-def DecimalAvg.needs (exact? : BinFn → Option Bool) : Bool :=
-  [BinFn.dmod, .ddiv, .dsub, .dadd].all (exact? · == some true) && exact? .dmul == some false
+def DecimalAvg.needs (V : LoweringView) : Bool :=
+  [BinFn.dmod, .ddiv, .dsub, .dadd].all (V.exact? · == some true) && V.exact? .dmul == some false
 
 theorem DecimalAvg.exact_of_needs {p : Profile} {L : Lowering p}
-    (h : DecimalAvg.needs L.exact? = true) :
+    (h : DecimalAvg.needs L.view = true) :
     ((L.bin .dmod).all (·.exact) = true ∧ (L.bin .ddiv).all (·.exact) = true ∧
       (L.bin .dsub).all (·.exact) = true ∧ (L.bin .dadd).all (·.exact) = true) ∧
       (L.bin .dmul).all (·.exact) = false := by
   have all_of {o : Option Bool} {b : Bool} (h : o = some b) : o.all id = b := by simp [h]
-  have key (f : BinFn) : (L.bin f).all (·.exact) = (L.exact? f).all id := by
-    simp only [Lowering.exact?]; cases L.bin f <;> rfl
+  have key (f : BinFn) : (L.bin f).all (·.exact) = (L.view.exact? f).all id := by
+    simp only [LoweringView.exact?, Lowering.view]; cases L.bin f <;> rfl
   simp only [DecimalAvg.needs, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
     beq_iff_eq] at h
   obtain ⟨⟨h1, h2, h3, h4⟩, h5⟩ := h
@@ -206,7 +294,7 @@ theorem DecimalAvg.exactRow_dmul {p : Profile} {L : Lowering p} (hL : L.ProductW
 /-- **The divide-first quotient is exact on the aggregate's rows** whose `SUM` and `COUNT`
 carry a bounded `ratio` fact, over fewer than `2⁶³` rows (ruling 320, B2). -/
 theorem DecimalAvg.exactRow_quotient {p : Profile} {L : Lowering p}
-    (hN : DecimalAvg.needs L.exact? = true) (hL : L.ProductWithin) {s c : Nat} {row : Row} {l h : Int}
+    (hN : DecimalAvg.needs L.view = true) (hL : L.ProductWithin) {s c : Nat} {row : Row} {l h : Int}
     (hM : max l.natAbs h.natAbs * 10000 ≤ 2 ^ 126 - 1) (hfact : (Fact.ratio s c ⟨some l, some h⟩).Holds row)
     (hn : ∀ x, (row.getD s .null).unscaled? = some x →
       ∃ n : Nat, 0 < n ∧ n < 2 ^ 63 ∧ row.getD c .null = .int n) :
@@ -280,14 +368,14 @@ theorem DecimalAvg.exactRow_quotient {p : Profile} {L : Lowering p}
 /-- **A plan `DecimalAvg.exactOn` accepts, divided first, is exact** on the rows it evaluates each
 expression on, where the inputs are described by `A` and `F` and the windows by `T`. -/
 theorem Rel.exprRowsAt_divideFirst {p : Profile} {L : Lowering p}
-    (hN : DecimalAvg.needs L.exact? = true) (hL : L.ProductWithin) {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    (hN : DecimalAvg.needs L.view = true) (hL : L.ProductWithin) {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat) :
-    ∀ {r : Rel}, r.WF cat → r.Small cat → DecimalAvg.exactOn L cat A F T r = true →
+    ∀ {r : Rel}, r.WF cat → r.Small cat → DecimalAvg.exactOn L.view cat A F T r = true →
       (DecimalAvg.divideFirst r).ExprRowsAt (fun e row => L.ExactRow e row) cat := by
   have ok : ∀ {r : Rel}, r.WF cat → ∀ {e : Expr},
-      L.exactOnA Decimal128.productSafe (r.aeval cat A F T) e = true →
+      e.exactOnA L.view Decimal128.productSafe (r.aeval cat A F T) = true →
       ∀ row ∈ r.eval cat, L.ExactRow e row := fun hw _ he row hr =>
     L.exactRow_of_exactOnA (Decimal128.productSafe_agrees hL)
       (Rel.aeval_sound (sz := false) hcat hA hF hT hw (by simp) row hr) he
@@ -327,7 +415,7 @@ theorem Rel.exprRowsAt_divideFirst {p : Profile} {L : Lowering p}
     have hfact := Rel.ratioPart_sound (sz := false) hcat hA hF hT hw.1 (by simp) row hr _ hf
     have hsize : (inp.eval cat).length < 2 ^ 63 := by
       cases inp <;> exact hs.1
-    exact ⟨hk, DecimalAvg.exactRow_quotient hN hL hM hfact (DecimalAvg.counted_of_mem hav hsize hr)⟩
+    exact ⟨L.exact_un_of_view hk, DecimalAvg.exactRow_quotient hN hL hM hfact (DecimalAvg.counted_of_mem hav hsize hr)⟩
   | aggregate r gs ms ih =>
     intro hw hs h
     simp only [DecimalAvg.exactOn, Rel.ExactOnABWith, Bool.and_eq_true, List.all_eq_true] at h
@@ -349,12 +437,12 @@ theorem Rel.exprRowsAt_divideFirst {p : Profile} {L : Lowering p}
     intro hw hs h
     simp only [DecimalAvg.exactOn, Rel.ExactOnABWith, Bool.and_eq_true] at h
     exact ⟨iha hw.1 hs.1 h.1.2, ihb hw.2.1 hs.2 h.2,
-      fun _ _ _ _ => L.exactRow_of_exactOn h.1.1 _⟩
+      fun _ _ _ _ => L.exactRow_of_exactOn ((Expr.allCalls_exact L _).mp h.1.1).1 _⟩
 
 /-- A plan lowered by exact entries has no decimal product where the product's entry is one-sided, so
 dividing first leaves it alone. -/
 theorem Rel.divideFirst_of_exactOnB {p : Profile} {L : Lowering p}
-    (hN : DecimalAvg.needs L.exact? = true) {r : Rel} (h : r.ExactOnB L = true) :
+    (hN : DecimalAvg.needs L.view = true) {r : Rel} (h : r.ExactOnB L = true) :
     DecimalAvg.divideFirst r = r :=
   Rel.divideFirst_eq_self fun e he r0 => by
     unfold DecimalAvg.divided
@@ -371,13 +459,17 @@ within 128 bits (rulings 296, 321 and 355). -/
 def ExactKind.decimalAvg : ExactKind where
   name := "decimal_avg_divided_first"
   rewrite := DecimalAvg.divideFirst
+  calls := [("sverify_decimal_avg", 2, DecimalAvg.quotient 0 1)]
   same := Rel.eval_divideFirst
   not_raises := Rel.not_raises_divideFirst
   needs := DecimalAvg.needs
   Claim L := L.ProductWithin
-  decide L := DecimalAvg.exactOn L
+  decide := DecimalAvg.exactOn
+  mono h _ _ _ _ _ := DecimalAvg.exactOn_mono h
   sound hN hL _ hcat _ _ hA hF _ hT _ hw hs h := Rel.exprRowsAt_divideFirst hN hL hcat hA hF hT hw hs h
   fixed hN _ h := Rel.divideFirst_of_exactOnB hN h
+  written := DecimalAvg.divideFirst_written
+  stops := DecimalAvg.stops
 
 /-- The kinds a manifest may select, by name. -/
 def ExactKind.all : List ExactKind := [.decimalAvg]

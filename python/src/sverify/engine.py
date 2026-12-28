@@ -661,7 +661,12 @@ def _shims_open(engine: str) -> bool:
     plans? The options are those a profile's row proves by `Rel.AllowedI.aggShims`
     in the checker's choices tables (`--options`), so this reads the tables, not
     a list kept here. Without the tables, or for an engine they don't have, it
-    answers yes and `engine_plan` asks the checker."""
+    answers yes and `engine_plan` asks the checker. So it does for an engine whose
+    plans the checker rewrites itself (`sql.lowering.rewrites`)."""
+    from sverify.sql import lowering
+
+    if lowering.rewrites(engine):
+        return True
     choices = options_table().get("choices") or {}
     if engine not in choices or "reference" not in choices:
         return True
