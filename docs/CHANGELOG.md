@@ -35,7 +35,7 @@ Faster:
 
 - A join written with commas is hashed. Of the 22 TPC-H queries at scale factor 0.3, 13 that ran for more than 20 seconds on DuckDB now take 11 to 290 milliseconds ([#5519](https://github.com/AlexanderNenninger/sverify/issues/5519)). A join with a function on its second key is hashed again too ([#5467](https://github.com/AlexanderNenninger/sverify/issues/5467)).
 - `verify` of a table with 180 mixed columns takes 1.6 seconds, where it took 38 ([#5515](https://github.com/AlexanderNenninger/sverify/issues/5515)). A query with 14 `LEFT JOIN`s, which took 70 seconds since 0.12.0, takes well under one ([#6378](https://github.com/AlexanderNenninger/sverify/issues/6378)).
-- Verifying `describe()` on a wide table takes about 1.2 times as long as in 0.12.2, for example 3.3 s instead of 2.6 s at 100 columns; up to 25 columns it is as fast as before.
+- Verifying `describe()` on a wide table takes about 1.2 times as long as in 0.12.2, for example 3.3 s instead of 2.6 s at 100 columns; up to 25 columns it is as fast as before ([#6485](https://github.com/AlexanderNenninger/sverify/issues/6485)).
 
 Lighter and clearer:
 
@@ -105,7 +105,7 @@ Reports, exit codes and exports:
 
 - With exit code 0, `status` in the JSON can be `checked` or `unverified`, and for a dbt project other than `proved` ([#5971](https://github.com/AlexanderNenninger/sverify/issues/5971), [Upgrading](upgrading.md#reports-exit-codes-and-exports)).
 - `openlineage.Upstream.schema` gives `unknown` for a Snowflake number without its scale ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262), [Upgrading](upgrading.md#reports-exit-codes-and-exports)).
-- sverify-dbt refuses a model with several statements ([#5295](https://github.com/AlexanderNenninger/sverify/issues/5295)), says `deterministic` less often ([#5976](https://github.com/AlexanderNenninger/sverify/issues/5976), [#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)), and leaves tests out of `sverify_proved` whose proof assumes what dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)) ([Upgrading](upgrading.md#reports-exit-codes-and-exports)).
+- sverify-dbt refuses a model with several statements ([#5295](https://github.com/AlexanderNenninger/sverify/issues/5295)), says `deterministic` less often ([#5976](https://github.com/AlexanderNenninger/sverify/issues/5976), [#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)), and leaves tests out of `sverify_proved` whose proof assumes what dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)), and those of models that read an incremental model ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)) ([Upgrading](upgrading.md#reports-exit-codes-and-exports)).
 - An ODCS `rowCount` with two comparisons is unread ([#5974](https://github.com/AlexanderNenninger/sverify/issues/5974)), and an OpenLineage query with one name in two namespaces is refused ([#5975](https://github.com/AlexanderNenninger/sverify/issues/5975)) ([Upgrading](upgrading.md#reports-exit-codes-and-exports)).
 - `to_sql` raises `RouteError` for a plan its writer can't read, and `sverify refresh` exits 4 there ([#5607](https://github.com/AlexanderNenninger/sverify/issues/5607)). `SinkKept` has the code `sink_kept` ([#5979](https://github.com/AlexanderNenninger/sverify/issues/5979)). `Issue.shown` names the aggregate ([#6351](https://github.com/AlexanderNenninger/sverify/issues/6351)), and `Report.from_json` refuses a report that contradicts itself ([#6007](https://github.com/AlexanderNenninger/sverify/issues/6007), [#3541](https://github.com/AlexanderNenninger/sverify/issues/3541)) ([Upgrading](upgrading.md#reports-exit-codes-and-exports)).
 - Export stored Substrait plans with widened integer arithmetic ([#5557](https://github.com/AlexanderNenninger/sverify/issues/5557)) or an Ibis `RANGE` frame without a bound ([#6165](https://github.com/AlexanderNenninger/sverify/issues/6165)) again, and ODCS contracts with an `INTERVAL '… ago'` ([#5295](https://github.com/AlexanderNenninger/sverify/issues/5295)). `Report.from_substrait` refuses fields that it doesn't read ([#6406](https://github.com/AlexanderNenninger/sverify/issues/6406)) and functions from extensions other than those `to_substrait` names ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)) ([Upgrading](upgrading.md#reports-exit-codes-and-exports)).
@@ -117,6 +117,10 @@ Gone, and engine packages:
 - An engine package registers an `EnginePlugin` under `sverify.engines` and is built for `PLUGIN_API` 20; one built for 19 is skipped with a warning ([#5004](https://github.com/AlexanderNenninger/sverify/issues/5004), [#5005](https://github.com/AlexanderNenninger/sverify/issues/5005), [#5006](https://github.com/AlexanderNenninger/sverify/issues/5006), [#5011](https://github.com/AlexanderNenninger/sverify/issues/5011), [#5649](https://github.com/AlexanderNenninger/sverify/issues/5649), [#6025](https://github.com/AlexanderNenninger/sverify/issues/6025), [Upgrading](upgrading.md#if-you-maintain-an-engine-package)).
 
 ### Known issues
+
+A failing test can be skipped:
+
+- sverify-dbt can list a failing test as proved and skippable if its model reads a seed whose `column_types` changed since the seed was built, and the project has no `target/catalog.json` ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). After changing a seed's types, run `dbt build --full-refresh`. We haven't run this way around.
 
 Rows can be wrong in a stored table, without a message:
 
@@ -2425,6 +2429,12 @@ A plan with a `MAX` and an `AVG` of doubles needs a shim on Polars, and its aver
 ### An imported plan's functions must come from the extensions sverify knows
 
 `Report.from_substrait` read a function by its name alone. A plan whose `add` was declared under another producer's extension, such as `extension:com.acme:weird`, was proved with Substrait's `add`. Now it refuses a function that isn't declared under the URN `to_substrait` writes for it, and names both. Exports of earlier versions are read as before. `substrait-check`, called directly, refuses a function declared under a URN that is neither Substrait's nor sverify's, and an `enhancement` on a named table ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).
+
+### sverify-dbt keeps the tests of an incremental model's readers in the build
+
+An incremental run inserts into the table that is there, whose columns may have older types than the model's current SQL gives. sverify-dbt proved the tests of a model that reads it over the current types, and listed them as ones `dbt build` may skip. After a type changed, `sverify_proved` could hold a test that fails: a `unique` test on `cast(amount as integer)`, where the table still has 1.20 and 1.40 in a `DECIMAL(10,2)` column. 0.12.2 has this bug too. Now every test of a model that reads an incremental model, directly or through other models, runs in `dbt build`. The report lists the proved ones as proved of the model's SELECT, with a note that names the incremental model. The same goes for the readers of an overridden materialization, and of one that sverify-dbt doesn't know ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)).
+
+This takes tests out of the selector in every project whose models read incremental models. On DuckDB and Snowflake, an enforced contract on a model in between that is materialized as a table brings the skips back for the models after it ([materializations](dbt-reference.md#materializations)).
 
 ### Two Ctrl-C within an instant no longer mix up the checker's answers
 

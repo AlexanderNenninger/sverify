@@ -1168,6 +1168,15 @@ stays finite, is no longer in the selector, since dbt doesn't check the assumpti
 ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). On the [measured projects](dbt-measurements.md) that takes out 6 of 177 tests. To have
 such a test skipped again, add an `accepted_range` test to the columns the model reads, and for a `SUM` a cap on the rows.
 
+#### sverify-dbt: tests of models that read an incremental model
+
+The tests of a model that reads an incremental model, directly or through other models, now always run in `dbt build`, so
+`sverify_proved` skips fewer tests ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)). The incremental model's table can keep older column types than its current SQL gives, and a
+proved test can fail on it. The same goes for models that read one whose materialization is overridden, or is one that sverify-dbt
+doesn't know. A few tests on later models can go from proved to not proved, where their proof rested on a test or constraint of such
+a model that doesn't stop the build. On DuckDB and Snowflake, an enforced contract on a model in between that is materialized as a
+table brings the skips back for the models after it ([materializations](dbt-reference.md#materializations)).
+
 #### sverify-dbt: `deterministic` and two arguments
 
 - `ModelResult.deterministic` is `False` for a model without a verdict, and where the engine's own rules leave a value open, such as a sum of

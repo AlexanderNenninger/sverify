@@ -101,6 +101,10 @@ class Engine:
     """How sverify-dbt reads a project's models for one adapter: the input
     tables it knows, by name, and each model's output types."""
 
+    creates_contract = False
+    """dbt creates a table that has an enforced contract with the declared column types, or
+    fails the build. False where no dbt run has shown it, as on Spark."""
+
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
         self.title = plugin.title or plugin.engine
@@ -263,6 +267,8 @@ class DuckDBEngine(Engine):
     memory budget. Running out of memory is the budget's error, never a
     model DuckDB cannot read."""
 
+    creates_contract = True
+
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
         self.con = duckdb.connect(config={**_limits()})
@@ -357,6 +363,7 @@ class LiftedEngine(Engine):
         """dbt compares a contract's column with the model's by the kind of its type alone,
         and the engine converts the values to the declared type, as the engine's package
         states of its column types (`_casts_contract`)."""
+        self.creates_contract = self.casts_contract
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
