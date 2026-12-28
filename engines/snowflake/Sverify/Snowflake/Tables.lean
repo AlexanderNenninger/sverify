@@ -306,4 +306,7 @@ theorem Rel.allowed_snowflake_core {cat : Catalog} {r : Rel} {out : Relation}
     (h : r.AllowedP Profile.snowflake.table cat out) : r.AllowedP Profile.core.table cat out :=
   Rel.AllowedP_mono Profile.snowflake_le_core h
 
+-- A clustered key has an order (`ProfileTable.sortedP_nil`; ruling 631, amendment E).
+#guard (Profile.snowflake.table).clusters
+
 end Substrait
