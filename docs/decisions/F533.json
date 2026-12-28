@@ -1,0 +1,13 @@
+{
+  "id": "F533",
+  "date": "2026-12-23",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A batch over a source that forgets rows is refused (`SinkKept`, nothing written) where a stored row of a group, partition or join key that it touches isn't what the view gives on the restored source. Purges that the stored rows can't show are limits that the docs name.",
+  "issues": [
+    5369
+  ],
+  "source": "fable-ruling-533-5369-a-resumed-node-over-a-source-that-forgot-rows.md",
+  "note": "Built in #5374. The limits: an average or another statistic that stays the same without some of its rows, a join's key that never had a partner, and a group hidden before the batch in the sink and in the restored source alike. A new group with no stored row is not refused for that alone. No row count of the source goes into the record: it wouldn't say whether a purge matters, and it would fire at each restart of a job that purges on purpose. Amendment A: an insert of a value that a DISTINCT already stores passes, its delete is refused; a bounded frame compares only the rows it reads. Amendment B: its times are accepted. Amendment C (2026-12-28): a group that a `HAVING` leaves out stays such a limit, documented and with a test, as the average does. Neither a stop nor a warning from a row count. It is asked again if a source can say itself that it lost rows, or if a node can go on from its stored rows."
+}
