@@ -105,6 +105,11 @@ class Engine:
     """dbt creates a table that has an enforced contract with the declared column types, or
     fails the build. False where no dbt run has shown it, as on Spark."""
 
+    recreates_seeds = False
+    """dbt creates the table of a seed with `full_refresh: true` anew in each build, with the
+    types of its `column_types`. False where no dbt run has shown it, as on Spark and
+    Snowflake."""
+
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
         self.title = plugin.title or plugin.engine
@@ -268,6 +273,7 @@ class DuckDBEngine(Engine):
     model DuckDB cannot read."""
 
     creates_contract = True
+    recreates_seeds = True
 
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
