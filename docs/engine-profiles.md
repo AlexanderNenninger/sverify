@@ -515,7 +515,8 @@ of one of two kinds:
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that
     reads `list_null_order` takes a value that may be one (`Rel.listSite`), so
-    the option never applies.
+    the option never applies there. A sort by a list, or a comparison of two,
+    has no basis.
 
 Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
