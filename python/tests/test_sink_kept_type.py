@@ -114,12 +114,37 @@ def test_a_sink_keeps_its_integer_type_where_the_reports_type_fits(form, kind, e
         table = read()
         assert table.schema.field("x").type == narrow
         assert sorted((r["id"], r["x"]) for r in table.to_pylist()) == rows
-    # A restarted job reads the kept type back.
-    again = src.pipe(_step(CASTS[form])).write(sink())
-    src.apply(Changes(inserts=_ints([5], [-32768])))
-    assert "overwrite" not in str(again.refresh(engine=engine))
-    assert read().schema.field("x").type == narrow
-    assert (5, -32768) in [(r["id"], r["x"]) for r in read().to_pylist()]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_restarted_job_resumes_from_the_kept_integer_type(kind, engine, tmp_path):
+    """The table's type differs from the one the engine returns, which is no reason to
+    compute the node again."""
+    pytest.importorskip(engine)
+    pytest.importorskip("deltalake")
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    uri = str(tmp_path / "t")
+    write_deltalake(uri, INTS)
+    sink, read = _sink(kind, tmp_path)
+
+    def job(expr):
+        return str(
+            DeltaSource(uri, name="t").pipe(_step(expr)).write(sink()).refresh(engine=engine)
+        )
+
+    job("a")
+    assert "overwrite" in job(CASTS["coalesce"])
+    for i, value in ((3, 32767), (4, None)):
+        write_deltalake(uri, _ints([i], [value]), mode="append")
+        report = job(CASTS["coalesce"])
+        assert "resumed from" in report and "overwrite" not in report
+    assert read().schema.field("x").type == (pa.int16() if kind == "delta" else pa.int32())
+    rows = sorted((r["id"], r["x"]) for r in read().to_pylist())
+    assert rows == [(1, 7), (2, None), (3, 32767), (4, None)]
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

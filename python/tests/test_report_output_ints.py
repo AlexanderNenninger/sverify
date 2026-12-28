@@ -146,6 +146,17 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
         assert all(rows[f"c{i}"] == rows[f"c{i + 1}"] for i in range(0, len(exprs), 2))
 
 
+@pytest.mark.parametrize("form", ["{v}", *(f for f in FORMS[:8] if "NULLIF" not in f)])
+def test_a_hugeint_is_a_decimal_and_an_unsigned_column_is_refused(form):
+    """The rule is about signed integers of up to 64 bits (#350 has the others)."""
+    query = "SELECT " + form.format(v="c") + " AS o FROM t"
+    report = sv.verify(query, tables={"t": {"n": "BIGINT", "c": "HUGEINT"}})
+    assert report.verdict == "proved"
+    assert report.output["o"].copy(nullable=True) == dt.Decimal(38, 0)
+    with pytest.raises(sv.errors.UnsupportedError, match="unsigned integers"):
+        sv.verify(query, tables={"t": {"n": "BIGINT", "c": "UTINYINT"}})
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_cast_and_the_same_expression_bare_keep_their_own_types(engine):
     """A record of one width per expression would take 40000 for a SMALLINT."""
