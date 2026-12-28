@@ -97,10 +97,11 @@ def _step(expr):
 @pytest.mark.parametrize("kind", ["delta", "iceberg"])
 @pytest.mark.parametrize("form", CASTS)
 def test_a_sink_keeps_its_integer_type_where_the_reports_type_fits(form, kind, engine, tmp_path):
+    pytest.importorskip("duckdb")
     pytest.importorskip(engine)
     sink, read = _sink(kind, tmp_path)
     src = StaticSource(INTS, name="t")
-    src.pipe(_step("a")).write(sink()).refresh(engine=engine)
+    src.pipe(_step("a")).write(sink()).refresh(engine="duckdb")  # Polars stores an int64
     narrow = pa.int16() if kind == "delta" else pa.int32()  # Iceberg has no int16
     assert read().schema.field("x").type == narrow
     node = src.pipe(_step(CASTS[form])).write(sink())
@@ -121,6 +122,7 @@ def test_a_sink_keeps_its_integer_type_where_the_reports_type_fits(form, kind, e
 def test_a_restarted_job_resumes_from_the_kept_integer_type(kind, engine, tmp_path):
     """The table's type differs from the one the engine returns, which is no reason to
     compute the node again."""
+    pytest.importorskip("duckdb")
     pytest.importorskip(engine)
     pytest.importorskip("deltalake")
     from deltalake import write_deltalake
@@ -131,12 +133,11 @@ def test_a_restarted_job_resumes_from_the_kept_integer_type(kind, engine, tmp_pa
     write_deltalake(uri, INTS)
     sink, read = _sink(kind, tmp_path)
 
-    def job(expr):
-        return str(
-            DeltaSource(uri, name="t").pipe(_step(expr)).write(sink()).refresh(engine=engine)
-        )
+    def job(expr, engine=engine):
+        node = DeltaSource(uri, name="t").pipe(_step(expr)).write(sink())
+        return str(node.refresh(engine=engine))
 
-    job("a")
+    job("a", "duckdb")  # Polars stores an int64
     assert "overwrite" in job(CASTS["coalesce"])
     for i, value in ((3, 32767), (4, None)):
         write_deltalake(uri, _ints([i], [value]), mode="append")
@@ -150,10 +151,11 @@ def test_a_restarted_job_resumes_from_the_kept_integer_type(kind, engine, tmp_pa
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("kind", ["delta", "iceberg"])
 def test_an_integer_the_stored_type_may_not_hold_takes_the_nodes_type(kind, engine, tmp_path):
+    pytest.importorskip("duckdb")
     pytest.importorskip(engine)
     sink, read = _sink(kind, tmp_path)
     src = StaticSource(INTS, name="t")
-    src.pipe(_step("a")).write(sink()).refresh(engine=engine)
+    src.pipe(_step("a")).write(sink()).refresh(engine="duckdb")  # Polars stores an int64
     src.pipe(_step("CAST(a AS BIGINT) + 40000")).write(sink()).refresh(engine=engine)
     assert read().schema.field("x").type == pa.int64()
     assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, 40007), (2, None)]
