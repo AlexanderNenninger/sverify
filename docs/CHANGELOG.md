@@ -120,7 +120,7 @@ Gone, and engine packages:
 Rows can be wrong in a stored table, without a message:
 
 - After a restart, a sink can hold more rows than a proved `max_rows` allows, if a `from_query` or `from_files` source no longer returns an old row ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)). Keep the old rows in the source. Seen on DuckDB with a Delta sink.
-- A guarantee about the whole table, such as `max_rows`, that you add after the node dropped final time buckets isn't checked against the rows in the sink ([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596), [#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Write the node with the new guarantee to a new sink. 0.12 does the same.
+- A proved guarantee about the whole table, such as `max_rows`, that you add after the node dropped final time buckets isn't checked against the rows in the sink ([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596), [#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Write the node with the new guarantee to a new sink. 0.12 does the same.
 - On Polars, an `IcebergSink` stores a `NULL` list of structs, or a `NULL` map with struct values, as an empty one, and an `IcebergSource` reads it as one ([#5794](https://github.com/AlexanderNenninger/sverify/issues/5794)). A `DeltaSink` keeps the `NULL`.
 - After a restart over a source that no longer returns its old rows, a node that reads another node's sink can count a row limit or a unique key as proved although the sink breaks it. Until this is fixed, run that node in a job of its own that reads the stored table with `DeltaSource`: it then checks the condition on the stored rows ([#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)).
 - An Iceberg table whose metadata has lost its earlier schemas may still have values of an old column under a reused name, and the node resumes ([#5853](https://github.com/AlexanderNenninger/sverify/issues/5853)). If you know of one, write the node to a new sink.
@@ -136,9 +136,18 @@ A run or refresh can stop, or change your session, without wrong rows:
 
 - In Ibis, a `BIGINT` column times a constant such as 0.1 times the column (`t.n * 0.1 * t.n`) is `proved`, but on Polars the run stops with `IntegerOverflow` if the column holds the smallest `BIGINT`, -2^63. DuckDB and Spark compute it. To run it on Polars, leave that value out with a bound, `requires={"t": [_.n.between(-(2**63 - 1), 2**63 - 1)]}`, or compute in double as 0.12 did, `t.n.cast("float64") * 0.1 * t.n`, whose last digits can differ ([#6448](https://github.com/AlexanderNenninger/sverify/issues/6448)).
 - On Spark, a proved query with a `FULL JOIN` or a `UNION ALL`, a constant column and an `ORDER BY` can stop with `PLAN_VALIDATION_FAILED` ([#5296](https://github.com/AlexanderNenninger/sverify/issues/5296)). Set `spark.sql.lightweightPlanChangeValidation` to `false`.
+- On Spark, a run stops when it reads an empty table that has a list or map column ([#6470](https://github.com/AlexanderNenninger/sverify/issues/6470)). 0.12.2 does the same.
+- On Spark, a run stops when a table it reads, or checks a bound on, has a `STRUCT` column, even if the query doesn't use that column ([#6471](https://github.com/AlexanderNenninger/sverify/issues/6471)). 0.12.2 does the same.
+- Spark can stop on an overflow or a division by zero between constants even if no row reaches it ([#6472](https://github.com/AlexanderNenninger/sverify/issues/6472)). sverify calls such a query `unproved`. 0.12.2 does the same.
 - Spark 4.3.0 can stop with a `ClassCastException` where a `UNION ALL` of small tables in memory is one side of a broadcast join without an equality. Set `spark.sql.autoBroadcastJoinThreshold` to `-1` ([Upgrading](upgrading.md#set-these-in-a-session-of-your-own)).
 - A run by engine name on Spark changes the settings of a session that the process already has ([#5494](https://github.com/AlexanderNenninger/sverify/issues/5494)). Pass your session, or stop it first.
 - After a vacuum removed files that were added since the job's last refresh, or over a table without a change feed, a job with `arrives_within` stops if the table has a row before the watermark, and the error says how to go on ([#5812](https://github.com/AlexanderNenninger/sverify/issues/5812)). Keep the table's old files longer than the longest time between two refreshes.
+- If two jobs refresh the same node with final time buckets at the same moment, and its sink is new or another program has changed it, one of them can stop with `SinkKept` and advise a new sink, although the table is right. Run it again; no new sink is needed ([#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)). This is new in 0.13: 0.12.2 goes on in both cases.
+
+Other limits:
+
+- Polars returns a `BLOB` column as `large_binary`, where DuckDB and Spark return `binary` ([#6473](https://github.com/AlexanderNenninger/sverify/issues/6473)). The values are the same, and 0.12.2 does the same.
+- On Snowflake, the tests of a model that reads `CURRENT_DATE` stay unproved ([#6467](https://github.com/AlexanderNenninger/sverify/issues/6467)).
 
 ### Verified runs on Snowflake go ahead on later versions, with a warning
 

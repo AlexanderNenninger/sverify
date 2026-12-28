@@ -185,6 +185,8 @@ A node that is computed again reads its sources in full, and its sink is written
 Write such a node to a new sink, and keep the old table until you've compared the two
 ([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)).
 
+If two jobs refresh the same node with final time buckets at the same moment, and its sink is new or another program has changed it, one of them can stop with `SinkKept` and advise a new sink, although the table is right. Run it again; no new sink is needed ([#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)). This is new in 0.13: 0.12.2 goes on in both cases.
+
 #### Nodes with final time buckets
 
 A node with final time buckets ([`arrives_within`](how-to-time-buckets.md)) that this release doesn't compute differently
@@ -1064,6 +1066,10 @@ sverify-dbt check --format json > check.json || exit 1
 ```
 
 The `status` of `sverify explain --format json` is `ok`, and so is `sverify.cli.ExitCode.PROVED.status`. `Meaning.line()` takes no argument any more.
+
+#### `Report.meaning` counts what a proof needs
+
+`Report.meaning` no longer says `proved` for a report that needs a precondition, `max_rows` or `unique` you haven't stated, so a script or test that reads `report.meaning.verdict` may now see `unproved`; add what the report names to `requires` ([#6326](https://github.com/AlexanderNenninger/sverify/issues/6326)).
 
 #### `to_sql` and `sverify refresh` for a lambda or a struct column
 
