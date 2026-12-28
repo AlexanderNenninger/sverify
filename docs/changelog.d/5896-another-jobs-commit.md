@@ -9,7 +9,7 @@ The first job then deleted the rows that it remembered, which weren't the stored
 goes on from the rows in the sink. A sum or mean alone was right in our
 runs.
 
-In 0.12.1 this happens with `DeltaSink`, also where both jobs run on Polars. With both on DuckDB
+In 0.12.1 and 0.12.2 this happens with `DeltaSink`, also where both jobs run on Polars. With both on DuckDB
 it didn't show in our runs. This release doesn't repair a sink that already holds a group twice,
 and a restart keeps both rows. To check one, count the rows per group key in the sink. If a key
 has more than one row, write the node to a new sink. The new sink lacks what the source no longer

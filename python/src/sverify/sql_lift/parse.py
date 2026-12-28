@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+import ibis
 import sqlglot as sg
 import sqlglot.expressions as sge
 from sqlglot.errors import ErrorLevel
@@ -532,9 +533,63 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
     _one_spelling(tree)
+    if s.context is not None:
+        _join_context(s, tree)
     _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
+
+
+def _join_context(s: Surface, tree: sge.Expr) -> None:
+    """Read an opaque clock (`Surface.context`) as a column of the context, whose one row
+    is cross-joined once to the SELECT that gives it as an output (ruling 632). The model
+    has no value for it, so every other use is refused, and so is an output of a SELECT
+    that groups, aggregates or takes DISTINCT: those would compare it."""
+    assert s.context is not None
+    opaque = {c for c, t in s.context.items() if ibis.dtype(t).is_binary()}
+    if not opaque:
+        return
+    # `qualify` has folded every name's case.
+    context = sge.to_identifier(_normalized(CONTEXT), quoted=True)
+    for sub in [n for n in tree.find_all(sge.Subquery) if CONTEXT in n.meta]:
+        written = sub.meta[CONTEXT]
+        col = context_column(written)
+        if col not in opaque:
+            continue
+        item = sub.parent if isinstance(sub.parent, sge.Alias) else sub
+        select = item.parent
+        output = isinstance(select, sge.Select) and item.arg_key == "expressions"
+        if not output or select.args.get("distinct") or _groups(select):
+            what = "in a SELECT that groups, aggregates or takes DISTINCT" if output else "here"
+            raise SqlUnsupported(
+                f"{_shown(written)} is not read {what}: {s.title} SQL's clock is of a type "
+                "whose value is not read yet, so a SELECT may only give it as an output column",
+                hint="pass the time in as a column or a constant",
+                issue=s.issue,
+                construct="function current_timestamp",
+                sql=_shown(written),
+            )
+        source = sge.Table(this=context.copy())
+        source.meta[INPUT] = True
+        from_ = select.args.get("from_")
+        if from_ is None:
+            select.set("from_", sge.From(this=source))
+        elif not any(
+            j.this.name == context.name for j in [from_, *(select.args.get("joins") or [])]
+        ):
+            select.append("joins", sge.Join(this=source, kind="CROSS"))
+        sub.replace(sge.column(_normalized(col), table=context.copy()))
+
+
+def _groups(select: sge.Select) -> bool:
+    """Whether `select` groups or aggregates its rows."""
+    if select.args.get("group") or select.args.get("having"):
+        return True
+    return any(
+        isinstance(n, sge.AggFunc) and not isinstance(n.parent, sge.Window)
+        for n in select.find_all(sge.AggFunc)
+        if n.find_ancestor(sge.Select) is select
+    )
 
 
 def _check_star_lists(tree: sge.Expr, catalog: MappingSchema, read: str) -> None:

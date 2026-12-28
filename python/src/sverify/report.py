@@ -48,6 +48,7 @@ from sverify import (
 from sverify import observation as _observation
 from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
+from sverify._enums import listed, refuse_unread
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
@@ -2502,6 +2503,7 @@ class Report:
         from sverify import _plugins, routes
 
         internal = self._plan("run")
+        refuse_unread(self.output)
         # Checked once, before anything runs; the run inside the binding skips it.
         values = self._param_values(params or {}) if _BINDING.get() is not con else {}
         if self._context is not None and _BINDING.get() is not con:
@@ -2515,6 +2517,7 @@ class Report:
                     c: repr(v) if c in values else str(v)
                     for c in row.column_names
                     for v in [row[c][0].as_py()]
+                    if c in values or not isinstance(v, bytes)  # an opaque `now`
                 }
                 held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
                 con.put(_context.CONTEXT, row)
@@ -3964,6 +3967,9 @@ def render_fact(abstract: dict, dtype: Any) -> str | None:
     elif dtype.is_interval():
         show = lambda k: str(timedelta(microseconds=k))  # noqa: E731
         noun = "an interval"
+    elif (name := listed(dtype)) is not None:
+        text = f"a value of type {name}, which sverify doesn't read"
+        return f"{text}, or NULL" if abstract.get("null") else text
     else:
         return None
     parts = []
@@ -4093,7 +4099,7 @@ def _needed(
 def proved_not_null(report: Report) -> list[str]:
     """The output columns `report` proves never NULL, in the output's order:
     those `Report.output` types as not nullable."""
-    return [c for c, t in report.output.items() if not getattr(t, "nullable", True)]
+    return [c for c, t in report.output.items() if str(t).startswith("!")]
 
 
 def _by_table(needs: Sequence[Needed]) -> dict[str, list[Condition]]:
