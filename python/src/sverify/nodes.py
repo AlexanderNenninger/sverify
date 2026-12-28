@@ -1322,31 +1322,29 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _last_record(sink: Sink) -> Stored | None:
-    """The last record of a Delta or Iceberg table that gives no state to
-    resume from: another writer changed its rows since (#4595). The rows are
-    no longer the record's, so none are read. Any sverify commit counts, as in
-    `_stored`: a sink that was given another name or `app_id` finds none of its
-    own (`Sink.contract`), over the same table."""
+def _foreign_record(view: IncrementalView, sink: Sink) -> tuple[Stored | None, bool]:
+    """Whether another writer changed the rows of a sink that gave no state before `view`
+    was loaded (#4595), and the last record there, whose rows aren't read, as they are no
+    longer the record's. A table with rows and no record is another writer's too. Any sverify
+    commit counts, as in `_stored`: a sink that was given another name or `app_id` finds
+    none of its own (`Sink.contract`), over the same table.
+
+    A state that is there by now is another sverify job's: it raises `ConcurrentWriteError`,
+    and the refresh reads the sink and the sources again (ruling 643). The state is asked
+    for last, so a commit between the two reads is never taken for another writer's."""
     from sverify.io._sink import _TableSink
 
     if not isinstance(sink, _TableSink) or sink._open() is None:
-        return None
+        return None, False
     source: Any = sink.source()
     record = source.contract()
-    if record is None:
-        return None
-    return Stored.of(sink.location, sink.location, record, pa.table({}))
-
-
-def _unrecorded(sink: Sink) -> bool:
-    """Whether `sink` is a table with rows and no record of sverify's."""
-    from sverify.io._sink import _TableSink
-
-    if not isinstance(sink, _TableSink) or sink._open() is None:
-        return False
-    source: Any = sink.source()
-    return source.contract() is None and source.snapshot().table.num_rows > 0
+    if record is None and source.snapshot().table.num_rows == 0:
+        return None, False
+    if (now := sink._stored()) is not None:
+        raise sink._overtaken(view, now)
+    return None if record is None else Stored.of(
+        sink.location, sink.location, record, pa.table({})
+    ), True
 
 
 def _first_line(e: Exception) -> str:
@@ -1863,8 +1861,10 @@ class _Stage:
         if found is None:
             if unread is not None:
                 why = why or UNCOMPARED
-            elif (found := _last_record(sink)) is not None or _unrecorded(sink):
-                why, moved, foreign = "another writer changed the table", False, True
+            else:
+                found, foreign = _foreign_record(stage.view, sink)
+                if foreign:
+                    why, moved = "another writer changed the table", False
         if why is not None:
             if why != UNCOMPARED:  # `_warn_unread` says that, with its warning
                 stage.view.resumed = f"computed: {why}"
