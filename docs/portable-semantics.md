@@ -922,7 +922,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   `QUALIFY` over `ROW_NUMBER`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
-  with constant characters, and casts between numbers, from a number to text and between
+  with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
+  leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;

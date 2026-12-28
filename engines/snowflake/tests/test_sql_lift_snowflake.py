@@ -26,6 +26,7 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
+from sverify.routes import RouteError
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
@@ -182,6 +183,15 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         " WHERE id < 4",
         [("", "x"), ("y", "y"), (None, "z")],
     ),
+    "upper and lower case": (
+        "SELECT UPPER(status) AS a, LOWER('ABc1 ') AS b, UPPER('') AS c, UPPER(NULL) AS d,"
+        " COALESCE(status, UPPER('z')) AS e FROM orders WHERE id < 4",
+        [
+            ("X", "abc1 ", "", None, "x"),
+            ("Y", "abc1 ", "", None, "y"),
+            (None, "abc1 ", "", None, "Z"),
+        ],
+    ),
     # A literal has no zeros after its last digit: `1.50` has the type of `1.5`.
     "a literal's zeros as text": (
         "SELECT NVL(cust, 0.0)::VARCHAR AS a, 1.50::VARCHAR AS b, 0.050::VARCHAR AS c,"
@@ -266,14 +276,64 @@ def test_a_query_gives_snowflakes_rows(name: str) -> None:
     assert rows(query) == sorted(want, key=repr)
 
 
+def test_nothing_is_proved_from_upper_or_lower() -> None:
+    """Snowflake's profile names the option it leaves open, with no basis, even where the
+    column's values are plain letters, and the writer refuses the function (ruling 641)."""
+
+    def verify(requires: list[Any], ensures: list[Any], **kw: Any) -> Any:
+        return sv.verify(
+            "SELECT id, UPPER(name) AS up FROM t",
+            tables={"t": {"id": "NUMBER(9,0)", "name": "VARCHAR"}},
+            dialect="snowflake",
+            semantics="snowflake",
+            requires={"t": requires},
+            ensures=ensures,
+            counterexamples=0,
+            **kw,
+        )
+
+    r = verify(
+        ["name IN ('a', 'b')", sv.unique("id")],
+        [sv.unique("id"), "up IS NULL OR up IS NOT NULL"],
+    )
+    assert r.meaning is not None and r.meaning.verdict == sv.Verdict.UNPROVED
+    assert "case_mapping" in r.meaning.open and "case_mapping" not in r.meaning.bases
+    assert all(c.proved for c in r.ensures)
+    with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
+        verify([], [], on_inferred="ignore").to_sql("snowflake")
+
+
 REFUSED: dict[str, tuple[str, str]] = {
     "a trim by a column": (
         "SELECT TRIM(status, status) AS a FROM orders",
         "the characters to trim are read as a constant only",
     ),
+    "a trim with a third argument": (
+        "SELECT TRIM(status, 'a', 'b') AS a FROM orders",
+        "TRIM takes at most two arguments",
+    ),
     "a trim by NULL": (
         "SELECT LTRIM(status, NULL) AS a FROM orders",
         "the characters to trim are read as a constant only",
+    ),
+    "upper case of a number": ("SELECT UPPER(id) AS a FROM orders", r"(?i)upper"),
+    "upper case under a collation": (
+        "SELECT UPPER(status COLLATE 'tr') AS a FROM orders",
+        "COLLATE",
+    ),
+    "initcap": ("SELECT INITCAP(status) AS a FROM orders", "INITCAP"),
+    # What turns an error into a value: nothing states that `UPPER` never raises.
+    "upper case in TRY_CAST": (
+        "SELECT TRY_CAST(UPPER(status) AS NUMBER(9, 0)) AS a FROM orders",
+        "TRY_CAST",
+    ),
+    "upper case in TRY_TO_NUMBER": (
+        "SELECT TRY_TO_NUMBER(UPPER(status)) AS a FROM orders",
+        "TRY_TO_NUMBER",
+    ),
+    "upper case in TRY_TO_DATE": (
+        "SELECT TRY_TO_DATE(LOWER(status)) AS a FROM orders",
+        "TRY_TO_DATE",
     ),
     "a trim of a number": ("SELECT TRIM(id) AS a FROM orders", r"(?i)trim"),
     "a nested CTE of an outer one's name": (
