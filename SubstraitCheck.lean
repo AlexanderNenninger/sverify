@@ -570,10 +570,11 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let resets (basis : String → String → Option String) : Bool := orders.isEmpty &&
+  let resets (basis : String → String → Option String) (X : List String) (S : TaintSources) : Bool :=
+    orders.isEmpty &&
     !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
-    T.resetTotal R.cat u X
-  let reset := !ok && resets basis
+    T.resetTotal R.cat u X S
+  let reset := !ok && resets basis X (.ofReset u X)
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
   -- that reach it.
@@ -581,13 +582,20 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let taintedBy (cols : List Nat) : List String :=
     (taints.filter fun (_, t) => !t.cleanFor cols).map (·.1)
   -- Ruling 631, amendment D: does a condition hold without the assumed absorber, so whatever the
-  -- assumed issues do (`contract_sound_profile`, `keys_sound_profile` and their `_reset`
-  -- variants, none of which has `AssumedHold`)? The table must say what the engine's own SQL
-  -- gives at such an issue. It does for a double (`float_overflow`), and not for a `SUM` past
-  -- its type (`overflow`), where DuckDB gives a wider integer: a report that lists one
-  -- vouches for no condition.
-  let own0 := orders.isEmpty && !ref.issues.any (·.1 == .sumWraps)
-  let reset0 := own0 && !ok0 && resets (a.readBasis u)
+  -- assumed issues do (`contract_sound_profile`, `keys_sound_profile` and their `_open`
+  -- variants, none of which has `AssumedHold`)? The table says what the engine's own SQL gives
+  -- at an overflow of a double (`float_overflow`), and not at a `SUM` past its type
+  -- (`overflow`), where DuckDB gives a wider integer. Where the report lists one, each `SUM` is a
+  -- source too, and nothing is claimed of the values it taints.
+  let wraps := ref.issues.any (·.1 == .sumWraps)
+  let X' := T.resetOptions R.cat u X₀ wraps
+  let G := (TaintSources.ofReset u X').orSums wraps
+  let taint' := T.taint G R.cat
+  -- `clusters` is what `Rel.AllowedOpen` asks of the table at a tainted sort
+  -- (`ProfileTable.sortedP_nil`); a loaded table may state nothing there.
+  let reset' := (wraps || !ok0) && u.clusters && resets (a.readBasis u) X' G
+  let without (cols : List Nat) : Bool :=
+    (ok0 && !wraps && orders.isEmpty) || (reset' && taint'.cleanFor cols)
   let n := T.arity R.cat
   let postCols := R.posts.flatMap fun q => q.mapping.map fun j => (postExpr n q.exprs j).cols
   let mark (k : String) (closed : Bool) (cols : Nat → Json → List Nat) : Json :=
@@ -599,8 +607,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
         -- `allowed` is `proved` (`check_proved_allowed`), under the profile too.
         let v := toJson (proved && (ok || here))
         let x := (x.setObjVal! "proved" v).setObjVal! "allowed" v
-        let x := x.setObjVal! "without_assumed" (toJson
-          (proved && own0 && (ok0 || (reset0 && taint.cleanFor c))))
+        let x := x.setObjVal! "without_assumed" (toJson (proved && without c))
         if proved && !ok && !here && reset then x.setObjVal! "tainted_by" (toJson (taintedBy c))
         else x)
     | .error _ => Json.arr #[]

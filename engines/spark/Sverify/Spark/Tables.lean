@@ -355,4 +355,7 @@ theorem Rel.allowed_spark_core {cat : Catalog} {r : Rel} {out : Relation}
     (h : r.AllowedP Profile.spark.table cat out) : r.AllowedP Profile.core.table cat out :=
   Rel.AllowedP_mono Profile.spark_le_core h
 
+-- A clustered key has an order (`ProfileTable.sortedP_nil`; ruling 631, amendment E).
+#guard (Profile.spark.table).clusters
+
 end Substrait

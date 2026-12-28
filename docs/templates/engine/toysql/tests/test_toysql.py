@@ -112,7 +112,12 @@ def test_toysql_is_proved_under_its_own_profile() -> None:
     step = sv.sql(
         QUERY, dialect="toysql", semantics="toysql", tables={"orders": orders}
     )
-    report = sv.verify(step, tables=SCHEMAS, semantics="toysql")
+    # Without the bound `amount + 1` may overflow, so nothing is proved, under no profile (#6326).
+    unbounded = sv.verify(step, tables=SCHEMAS, semantics="toysql")
+    assert unbounded.meaning is not None
+    assert unbounded.meaning.verdict == sv.Verdict.UNPROVED
+    bound = {"orders": ["amount < 1000"]}
+    report = sv.verify(step, tables=SCHEMAS, requires=bound, semantics="toysql")
     assert report.meaning is not None
     assert (report.meaning.semantics, report.meaning.verdict) == ("toysql", sv.Verdict.PROVED)
 
