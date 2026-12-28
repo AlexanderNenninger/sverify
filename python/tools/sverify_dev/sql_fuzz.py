@@ -53,6 +53,7 @@ import duckdb
 import pyarrow as pa
 
 import sverify as sv
+from sverify.cli._limits import Budget, BudgetExceeded
 from sverify.errors import PreconditionError
 from sverify_dev import untidy
 
@@ -132,6 +133,9 @@ def covers(engine: str) -> str:
 FLOOR = 0.2
 #: Fewer queries than this say nothing about the share.
 ENOUGH = 200
+#: The seconds one query may take, on DuckDB and through sverify together. Most take well
+#: under one; a query that fills Spark's heap never ends (#6483).
+LIMIT = 60.0
 
 
 def roles(table: untidy.Table) -> list[Out]:
@@ -1121,6 +1125,20 @@ def cause(detail: str) -> str:
 # --- the search -----------------------------------------------------------------------
 
 
+def outcome(databases: Databases, query: str, data: int) -> tuple[str, str]:
+    """`Databases.outcome` within `LIMIT` seconds, else `hangs`. A call that can't be
+    interrupted ends the process, after it prints the query."""
+    budget = Budget(LIMIT, lambda: print(f"hangs in a native call, data {data}: {query}"))
+    got = "hangs", ""
+    try:
+        with budget.armed():
+            got = databases.outcome(query, data)
+    except BudgetExceeded:
+        pass
+    # An engine may turn the interruption into an error of its own.
+    return ("hangs", f"takes over {LIMIT:g} s") if budget.exceeded else got
+
+
 def search(
     budget: float, seed: int = 0, queries: int | None = None, engine: str = "duckdb"
 ) -> tuple[list[dict[str, Any]], Counter[str], Counter[str]]:
@@ -1140,28 +1158,29 @@ def search(
         if counts.total() % QUERIES == QUERIES - 1:
             databases.use(tables := pair(rng))
         query, data = draw(rng, tables), rng.randrange(len(DATA))
-        kind, detail = databases.outcome(query, data)
+        kind, detail = outcome(databases, query, data)
         counts[kind] += 1
         if kind == "refused":
             refused[detail] += 1
         if kind in FINE or (kind == "stops" and cause(detail) in causes):
             continue
         causes.add(cause(detail))
-        # DuckDB's fatal errors end every connection of the process, sverify's own too.
-        fatal = "FatalException" in detail or "InternalException" in detail
+        # DuckDB's fatal errors end every connection of the process, sverify's own too, and
+        # an engine that hung may not answer again.
+        fatal = kind == "hangs" or "FatalException" in detail or "InternalException" in detail
         began = time.monotonic()
         least = (
             query
             if fatal
             else shrink(
-                query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+                query, lambda q, k=kind, d=data: outcome(databases, q, d)[0] == k, min(spare, 30)
             )
         )
         spare -= time.monotonic() - began
         f = {
             "oracle": kind,
             "sql": renamed(least),
-            "detail": (not fatal and databases.outcome(least, data)[1]) or detail,
+            "detail": (not fatal and outcome(databases, least, data)[1]) or detail,
             "query": query,
             "data": data,
             "tables": [table.record() for table in tables],
@@ -1209,7 +1228,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             raise SystemExit("a search with too few comparisons has no query to replay: run it")
         tables = [untidy.Table.read(table) for table in record["tables"]]
         databases = Databases(tables, record["engine"])
-        kind, detail = databases.outcome(record["sql"], record["data"])
+        kind, detail = outcome(databases, record["sql"], record["data"])
         print(kind, detail)
         raise SystemExit(kind == record["oracle"])
     found, counts, refused = search(args.budget, args.seed, engine=args.engine)

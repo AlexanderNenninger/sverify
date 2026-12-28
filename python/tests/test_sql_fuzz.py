@@ -3,6 +3,7 @@
 import json
 import random
 import re
+import time
 from collections import Counter
 
 import duckdb
@@ -165,6 +166,25 @@ def test_one_cause_stops_the_search_once(monkeypatch):
     monkeypatch.setattr(fuzz, "shrink", lambda query, holds, seconds: query)
     found, counts, _refused = fuzz.search(60, queries=20)
     assert len(found) == 2 and counts["stops"] == 20
+
+
+@pytest.mark.parametrize("own_error", [False, True])
+def test_a_query_that_never_ends_stops_the_search(monkeypatch, own_error):
+    """#6483: Spark hung on one, and the search with it. An engine may raise an error of
+    its own when it is interrupted."""
+
+    def never(self, query, data):
+        try:
+            time.sleep(60)
+        except BaseException:
+            if own_error:
+                return "stops", "run: raises RuntimeError: interrupted"
+            raise
+
+    monkeypatch.setattr(fuzz.Databases, "outcome", never)
+    monkeypatch.setattr(fuzz, "LIMIT", 0.2)
+    found, counts, _refused = fuzz.search(30, queries=20)
+    assert [f["oracle"] for f in found] == ["hangs"] and counts == {"hangs": 1}
 
 
 def test_a_shortened_query_keeps_its_sorts():
