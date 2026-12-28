@@ -294,26 +294,32 @@ def rowTheorems : List (String × List String) :=
    ("FloatBounds.StdModel.core_var_spark", ["stat_algo"]),
    ("FloatBounds.StdModel.core_cov_spark", ["stat_algo"])]
 
-/-- Is a proved row's theorem about the row (ruling 576)? A refused row has none: nothing runs, and
-a theorem could say only that the lowering has no entry. Another names a theorem about the
-lowering, or one `rowTheorems` lists at the row's option. -/
-def ObsRow.provedAt (option : String) (r : ObsRow) : Bool :=
-  match r.evidence with
-  | .proved thm _ => r.cls != .refused &&
-      (loweringTheorems.contains thm || ((rowTheorems.lookup thm).getD []).contains option)
+/-- Is the theorem of the evidence, if it has one, about `option` (ruling 576): one about the
+lowering, or one `rowTheorems` lists there? -/
+def Evidence.about (option : String) : Evidence → Bool
+  | .proved thm _ =>
+    loweringTheorems.contains thm || ((rowTheorems.lookup thm).getD []).contains option
   | _ => true
 
--- The rows whose theorem is not about them, by engine: none. A row at `overflow` that named the
--- theorem about a `SUM` of no values, and a refused row with a theorem, would be listed (#6093).
-#guard builtinEngines.flatMap (fun e => e.obs.filterMap fun (g, o, r) =>
-  if r.provedAt o then none else some (e.name, g, o)) == []
-#guard !((ObsRow.native []).proved "Shim.sum_empty_null").provedAt "overflow" &&
-  !({ ObsRow.native [] with cls := .refused }.proved "Rel.spark_sound").provedAt "rounding"
--- Every theorem of the list is some row's.
+/-- Is what the row cites about the row, for its class and for its reruns? A refused row has no
+theorem: nothing runs, and one could say only that the lowering has no entry. -/
+def ObsRow.cites (option : String) (r : ObsRow) : Bool :=
+  (r.cls != .refused || !r.evidence.isProved) && r.evidence.about option &&
+    r.rerunEvidence.about option
+
+-- The rows and the claims on reruns whose theorem is not about them, by engine: none (#6093).
+#guard builtinEngines.flatMap (fun e =>
+  (e.obs.filterMap fun (g, o, r) => if r.cites o then none else some (e.name, g, o)) ++
+    e.reruns.filterMap fun (g, o, _, ev) => if ev.about o then none else some (e.name, g, o)) == []
+#guard !((ObsRow.native []).proved "Shim.sum_empty_null").cites "overflow" &&
+  !({ ObsRow.native [] with cls := .refused }.proved "Rel.spark_sound").cites "rounding"
+-- Every theorem of the lists is cited.
 #guard
-  let named := builtinEngines.flatMap fun e => e.obs.filterMap fun (_, _, r) =>
-    match r.evidence with | .proved thm _ => some thm | _ => none
-  (rowTheorems.map (·.1) ++ loweringTheorems).all named.contains
+  let cited := builtinEngines.flatMap fun e =>
+    (e.obs.map (·.2.2.evidence) ++ e.reruns.map (·.2.2.2)).filterMap fun
+      | .proved thm _ => some thm
+      | _ => none
+  (rowTheorems.map (·.1) ++ loweringTheorems).filter (!cited.contains ·) == []
 
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
