@@ -183,7 +183,8 @@ def onlyHints (what : String) (j : Json) (key : String := "advancedExtension") :
 #guard !(onlyFields "x" (Json.mkObj [("a", 1), ("b", 0)]) ["a"]).isOk && !(onlyFields "x" 1 []).isOk
 
 /-- A call takes its input's rows and gives its result, in one phase. Another phase takes or gives an
-intermediate state. -/
+intermediate state. Substrait reads an unspecified phase as `INTERMEDIATE_TO_RESULT`, and sverify
+reads it as the whole aggregation, which is what producers that leave it out mean. -/
 def checkPhase (call : Json) : J Unit :=
   match field? call "phase" with
   | none | some (.str "AGGREGATION_PHASE_INITIAL_TO_RESULT")
@@ -214,14 +215,29 @@ def checkRelFields (kind : String) (r : Json) : J Unit := do
     onlyFields s!"{what}'s common" c ["direct", "emit", "hint", "relAnchor", "advancedExtension"]
     onlyHints s!"{what}'s common" c
 
+/-- Is `urn` an extension of Substrait's or of sverify's own? -/
+def knownUrn (urn : String) : Bool :=
+  urn.startsWith "extension:io.substrait:" || urn.startsWith "extension:io.sverify:"
+
 /-- Function anchors declared in `extensions`, mapped to their base name
-(`"lt:i64_i64"` ↦ `"lt"`). -/
+(`"lt:i64_i64"` ↦ `"lt"`). The parser reads a function by its name, so one declared under another
+producer's URN is refused: it may mean something else (#6433). sverify's own requests declare a URN
+for black boxes only, so a function without one, or whose reference no list declares, is read. That
+a function's URN is the one Substrait gives it is checked where a plan is imported
+(`Report.from_substrait`). -/
 def parseExtensions (plan : Json) : J (List (Nat × String)) := do
+  let urns ← (← arrD plan "extensionUrns").mapM fun u => do
+    pure (← natD u "extensionUrnAnchor", ((field? u "urn").bind (·.getStr?.toOption)).getD "")
   let exts ← arrD plan "extensions"
   exts.filterMapM fun e => do
     match field? e "extensionFunction" with
     | none => pure none
-    | some f => pure (some (← natD f "functionAnchor", ← (← field f "name").getStr?))
+    | some f =>
+      let name ← (← field f "name").getStr?
+      let ref ← natD f "extensionUrnReference"
+      if let some (_, urn) := urns.find? fun (a, urn) => a == ref && !knownUrn urn then
+        throw s!"the function '{name}' is from the extension '{urn}', which sverify doesn't know"
+      pure (some (← natD f "functionAnchor", name))
 
 /-- `"lt:i64_i64"` ↦ `"lt"` -/
 def baseName (name : String) : String := (name.splitOn ":").head!
@@ -3858,6 +3874,8 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
             time columns of one other than microseconds, are not supported"
   let base ← match ← oneof "read type" r ["namedTable", "virtualTable"] with
     | ("namedTable", t) =>
+      onlyFields "a named table" t ["names", "advancedExtension"]
+      onlyHints "a named table" t
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
       -- The parser's own entries (`isInternalKey`) are no plan's table: its

@@ -310,15 +310,41 @@ def test_a_consistent_partition_window_is_refused():
     assert "unsupported relation" in refusal(plan)
 
 
-@pytest.mark.parametrize("place", ["relation", "common", "plan"])
+@pytest.mark.parametrize("place", ["relation", "common", "plan", "table"])
 def test_an_enhancement_is_refused_and_a_hint_is_not(place):
     """An enhancement changes what the plan means; an optimization doesn't."""
     plan = window_plan()
     before = written_plan(json.dumps(plan))
     relation = next(n["project"] for n in walk(plan["relations"]) if "project" in n)
-    at = {"relation": relation, "common": relation.setdefault("common", {}), "plan": plan}[place]
+    table = next(n["namedTable"] for n in walk(plan["relations"]) if "namedTable" in n)
+    common = relation.setdefault("common", {})
+    at = {"relation": relation, "common": common, "plan": plan, "table": table}[place]
     key = "advancedExtensions" if place == "plan" else "advancedExtension"
     at[key] = {"optimization": [SCALE]}
     assert written_plan(json.dumps(plan)) == before
     at[key] = {"enhancement": SCALE}
     assert "the field 'enhancement' is not supported" in refusal(plan)
+
+
+@pytest.mark.parametrize(
+    ("urns", "refused"),
+    [
+        ([{"extensionUrnAnchor": 1, "urn": "extension:com.acme:weird"}], True),
+        ([{"extensionUrnAnchor": 1, "urn": "extension:io.substrait:functions_arithmetic"}], False),
+        ([{"extensionUrnAnchor": 2, "urn": "extension:com.acme:weird"}], False),
+        ([], False),
+    ],
+    ids=["foreign", "standard", "dangling", "missing"],
+)
+def test_a_function_under_a_foreign_extension_is_refused(urns, refused):
+    """The checker reads a function by its name, unless the plan declares it under another
+    producer's URN (#6433, ruling 638 R3 and R4)."""
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    plan = json.loads(json.dumps(to_substrait(t.select(s=t.a + t.b))))
+    plan["extensionUrns"] = urns
+    for x in plan["extensions"]:
+        x["extensionFunction"]["extensionUrnReference"] = 1
+    if refused:
+        assert "com.acme:weird" in refusal(plan) and "add" in refusal(plan)
+    else:
+        written_plan(json.dumps(plan))
