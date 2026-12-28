@@ -3061,8 +3061,9 @@ def _drop_torn(order: Sequence[Node]) -> None:
             # Else a restarted job may replace rows that a source forgot (#6429).
             if record is not None and may_have_expired(n._stage.view, n.sink, record):
                 restart = (
-                    " If the sources haven't changed since the sink's last commit, restart the "
-                    "job: it goes on from there."
+                    " If no source has a new version since the sink's last commit (a vacuum or a "
+                    f"compaction makes one too), restart the job: {n.name} goes on from there. A "
+                    "node that reads it raises if the job doesn't have every final bucket."
                 )
             raise SinkKept(
                 f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
