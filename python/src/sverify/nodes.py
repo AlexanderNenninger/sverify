@@ -1674,8 +1674,8 @@ def _refuse_uncounted(view: IncrementalView, sink: Sink) -> None:
     raise SinkKept(
         f"{view.name}: {', '.join(map(label, fell))} was proved from {view._rests_on}, which "
         f"doesn't bound the final buckets that the sink {sink.location} keeps, and it can't be "
-        "checked on them, as the sink can't be read back. Nothing was written. Keep the "
-        f"guarantee out of `ensures`, write the node to a new sink, or {READ_BACK}"
+        "checked on them, as the sink can't be read back. Nothing was written. Remove "
+        f"the guarantee from `ensures`, write the node to a new sink, or {READ_BACK}"
     )
 
 
