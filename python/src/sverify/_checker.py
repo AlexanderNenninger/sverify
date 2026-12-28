@@ -369,6 +369,9 @@ class _Checker:
         self.loaded: dict[str, Answer] = {}
         self.fatal: dict[tuple[_Build, Handed], Answer] = {}
         self.running = False  # a request
+        # The process may hold an answer that nobody read. It is never asked again: the next
+        # request would take that answer for its own, and each later one the one before it.
+        self.unread = False
         # Wakes the watchdog. Not an `Event`: a Ctrl-C can leave its lock held
         # (`_threads`), and the clean-up would wait for it (#6184).
         self.wake: queue.SimpleQueue[None] = queue.SimpleQueue()
@@ -398,7 +401,7 @@ class _Checker:
 
     def _running(self, path: str, build: _Build, manifests: tuple[Handed, ...]) -> None:
         """Have a process of this build that loaded `manifests`."""
-        here = self.proc is not None and self.proc.poll() is None
+        here = self.proc is not None and self.proc.poll() is None and not self.unread
         if not here or self.build != build or self.manifests != manifests:
             self._start(path, build, manifests)
 
@@ -408,6 +411,7 @@ class _Checker:
         self.proc = subprocess.Popen(
             [path, "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
         )
+        self.unread = False
 
     def _start(self, path: str, build: _Build, manifests: tuple[Handed, ...]) -> None:
         """Start a process and load `manifests` into it. Where one of them ends
@@ -466,6 +470,7 @@ class _Checker:
         try:
             self.running = True
             self.wake.put(None)
+            self.unread = True
             try:
                 self.proc.stdin.write(f"{flag} {len(data)}\n".encode() + data)
                 self.proc.stdin.flush()
@@ -478,6 +483,7 @@ class _Checker:
             out, err = self.proc.stdout.read(m), self.proc.stdout.read(k)
             if len(out) != m or len(err) != k:
                 raise _ExitedError("substrait-check --serve exited mid-answer")
+            self.unread = False
         except BaseException as e:
             self._done()
             self.close()
@@ -523,16 +529,19 @@ class _Checker:
                         proc.kill()
 
     def close(self) -> None:
-        if self.proc is not None:
-            self.proc.kill()
-            self.proc.wait()
+        """Stop the process. It is let go first: an interrupt in here can leave the lock of
+        its `Popen` held, which nobody may wait for then. If it isn't killed, it ends as its
+        input does."""
+        proc, self.proc = self.proc, None
+        if proc is not None:
+            proc.kill()
+            proc.wait()
             # Close the pipes too, or the interpreter warns at exit
             # (ResourceWarning: unclosed file).
-            for pipe in (self.proc.stdin, self.proc.stdout):
+            for pipe in (proc.stdin, proc.stdout):
                 if pipe is not None:
                     with contextlib.suppress(OSError):  # unsent bytes of a stopped request
                         pipe.close()
-            self.proc = None
 
     def forget(self) -> None:
         """In a forked child, start over without the parent's process. Its
