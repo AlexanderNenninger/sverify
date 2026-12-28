@@ -155,6 +155,8 @@ class _Checker:
             if r.relation_name and r.resource_type == "source"
         }
         """Sources by the parts of their relation name."""
+        self.writers = _writers(project.relations.values(), self.dialect)
+        """Per source over a table the project itself builds, the relation that writes it."""
 
     def run(self, select: set[str] | None) -> CheckResult:
         models = self.p.models
@@ -621,9 +623,10 @@ class _Checker:
 
     def _mark(self, m: Relation, res: ModelResult, inputs: list[Relation]) -> None:
         """Keep `m`'s tests in the build where it reads, directly or through other models,
-        a table dbt does not make anew: its columns may have older types than the ones the
-        proofs read. The mark goes on to `m`'s readers, unless dbt creates `m`'s table
-        with its contract's types (#6481, #6491, rulings 640 and 645)."""
+        a table dbt does not make anew before it: its columns may have older types than the
+        ones the proofs read, and a source's rows may be untested. The mark goes on to `m`'s
+        readers, unless dbt creates `m`'s table with its contract's types (#6481, #6491,
+        #6511, rulings 640, 645 and 647)."""
         found = [o for r in inputs for o in self._older(r)]
         older = list({r.unique_id: r for r in found}.values())
         if older:
@@ -631,7 +634,7 @@ class _Checker:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
             if m.contract or any(t.status == "proved" for t in res.tests):
-                res.notes.append(_older_types(older, self.engine))
+                res.notes += _older_types(older, self.writers, self.engine)
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
         elif older and not (
@@ -641,16 +644,19 @@ class _Checker:
             self.older[m.unique_id] = older
 
     def _older(self, r: Relation) -> list[Relation]:
-        """The relations dbt does not make anew that `r`'s column types come from. A source
-        has none: the project does not build its table, and its stated types are assumed."""
-        if r.resource_type in ("seed", "snapshot") and not self._made_anew(r):
+        """The relations dbt does not make anew that `r`'s column types come from."""
+        if not r.is_model and not self._made_anew(r):
             return [r]
         return self.older.get(r.unique_id, [])
 
     def _made_anew(self, r: Relation) -> bool:
-        """Whether each build makes the table or view of `r` anew, with the column types
-        sverify-dbt reads: a model's from its SELECT, a seed's from its `column_types`. A
-        snapshot's is never made anew."""
+        """Whether each build makes the table or view of `r` anew before its readers, with
+        the column types sverify-dbt reads: a model's from its SELECT, a seed's from its
+        `column_types`. A snapshot's is never made anew. A source's stated types are assumed,
+        and so is that its table doesn't change after its tests, unless the project itself
+        writes the table: no edge of dbt's graph orders that before the readers."""
+        if r.resource_type == "source":
+            return r.unique_id not in self.writers
         if r.resource_type == "seed":
             return (
                 r.full_refresh
@@ -1084,29 +1090,68 @@ def _unchecked(tests: list[str], issues: list[Any]) -> str:
     )
 
 
-def _older_types(older: list[Relation], engine: adapters.Engine) -> str:
+def _older_types(
+    older: list[Relation], writers: dict[str, Relation], engine: adapters.Engine
+) -> list[str]:
     """Why a model that reads `older`, directly or through other models, keeps its tests in
-    `dbt build` (`_Checker._mark`), and what ends that on `engine`."""
-    ends = []
-    if engine.recreates_seeds and (seeds := [r.ref for r in older if r.resource_type == "seed"]):
-        ends.append(
-            f"`full_refresh: true` in the config of {', '.join(seeds)}, with a type for each "
-            "column in `column_types`, removes this for a seed"
+    `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
+    over a table the project builds (`writers`), and one for the other relations."""
+    contract = (
+        "An enforced contract on a model in between that is materialized as a table removes this"
+    )
+    ends = [contract] if engine.creates_contract else []
+    notes = []
+    if own := [r for r in older if r.unique_id in writers]:
+        over = ", ".join(f"{r.ref} (written by {writers[r.unique_id].ref})" for r in own)
+        refs = ", ".join(dict.fromkeys(writers[r.unique_id].ref for r in own))
+        notes.append(
+            f"it reads {over}, directly or through other models: the project builds that table "
+            "itself, and dbt's graph has no edge from there to the source, so dbt may test the "
+            "source before it builds the table. The proofs assume the source's tests and "
+            "stated types, and dbt build keeps running this model's tests. Read the table with "
+            f"{refs} instead of source() to remove this"
         )
-    if engine.creates_contract:
-        ends.append(
-            "An enforced contract on a model in between that is materialized as a table "
-            "removes this"
-        )
-    return ". ".join(
-        [
-            f"it reads {', '.join(r.ref for r in older)}, directly or through other models, and "
+    if rest := [r for r in older if r.unique_id not in writers]:
+        if engine.recreates_seeds and (seeds := [r.ref for r in rest if r.resource_type == "seed"]):
+            ends.insert(
+                0,
+                f"`full_refresh: true` in the config of {', '.join(seeds)}, with a type for each "
+                "column in `column_types`, removes this for a seed",
+            )
+        notes.append(
+            f"it reads {', '.join(r.ref for r in rest)}, directly or through other models, and "
             "assumes the column types the project states or computes there: dbt does not make "
             "that table anew in each build, so it may have older types, and dbt build keeps "
-            "running this model's tests",
-            *ends,
-        ]
-    )
+            "running this model's tests"
+        )
+    notes[-1] = ". ".join([notes[-1], *ends])
+    return notes
+
+
+def _writers(relations: Iterable[Relation], dialect: str) -> dict[str, Relation]:
+    """The seed, model or snapshot that writes a source's table, by the source's id: their
+    relation names agree in each part both state, without their case. dbt gives an
+    ephemeral model no name, and leaves a disabled one out of the manifest's nodes."""
+    built: dict[str, list[tuple[sg.exp.Table, Relation]]] = {}
+    sources = []
+    for r in relations:
+        if not r.relation_name or r.materialized == "ephemeral":
+            continue
+        t = sg.exp.to_table(r.relation_name, dialect=dialect)
+        if r.resource_type == "source":
+            sources.append((t, r))
+        else:
+            built.setdefault(t.name.lower(), []).append((t, r))
+
+    def one(a: str, b: str) -> bool:
+        return not (a and b) or a.lower() == b.lower()
+
+    return {
+        s.unique_id: r
+        for t, s in sources
+        for o, r in built.get(t.name.lower(), [])
+        if one(t.db, o.db) and one(t.catalog, o.catalog)
+    }
 
 
 def _unordered(sources: list[Relation]) -> str:
