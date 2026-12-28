@@ -10,6 +10,12 @@ macro-paths: ["macros"]
 target-path: target
 clean-targets: [target, dbt_packages]
 
+# `dbt build` makes each seed's table anew, with the types in seeds/_seeds.yml. Without this
+# a table keeps the column types of the build that made it.
+seeds:
+  shop:
+    +full_refresh: true
+
 models:
   shop:
     staging:
