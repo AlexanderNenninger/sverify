@@ -275,7 +275,8 @@ class Project:
     materializations: dict[str, str] = field(default_factory=dict)
     """The materializations a project or an installed package overrides, each
     with the unique id of its macro (`view`: `macro.proj.materialization_view_duckdb`):
-    dbt builds a model so with that macro, not its own."""
+    dbt builds a model so with that macro, not its own. `seed` is also there where one
+    overrides a macro that makes a seed's table."""
 
     @property
     def models(self) -> list[Relation]:
@@ -445,6 +446,13 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         if pkg not in core
         and (m := re.fullmatch(rf"materialization_(\w+?)_(?:default|{adapter})", name))
     }
+    # The macros that dbt's seed materialization makes the table with (#6491).
+    makes_seed = re.compile(
+        rf"(?:(?:default|{adapter})__)?(?:create_csv_table|reset_csv_table|should_full_refresh)"
+    )
+    for pkg, name, uid in macros_:
+        if pkg not in core and makes_seed.fullmatch(name):
+            materializations.setdefault("seed", uid)
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
