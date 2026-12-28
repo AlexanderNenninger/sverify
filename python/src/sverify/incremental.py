@@ -3123,7 +3123,9 @@ class IncrementalView:
         if self._unlike() is None:
             return
         found = _joins.sides_of(self.query)
-        if isinstance(found, str) and self.by_row:
+        if isinstance(found, str) and (self.by_row or self.semi is not None):
+            # A semi or anti join replaces a stored row where a key comes back or
+            # is new, and which rows those are, only the key would tell (#6284).
             self._refuse_lost()
         if isinstance(found, str):
             if self._needed.outer and self._gone_files():
