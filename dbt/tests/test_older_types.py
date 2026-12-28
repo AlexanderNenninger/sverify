@@ -29,11 +29,11 @@ def _check(
     adapter: str = "duckdb",
     overrides: tuple[str, ...] = (),
     base: str = "source",
-    config: dict[str, Any] | None = None,
+    base_config: dict[str, Any] | None = None,
     catalog: str | None = None,
 ) -> CheckResult:
     """The check of a chain of models over one source, or a `base` of another kind with the
-    `config` and the type `catalog` in catalog.json, each reading the one before it. Each
+    `base_config` and the type `catalog` in catalog.json, each reading the one before it. Each
     has a `not_null` test, of its `severity` (None: no test), which follows from the
     source's. A model's `sql` has `{table}` for what it reads."""
     src = "source.shop.raw.o" if base == "source" else f"{base}.shop.o"
@@ -87,10 +87,11 @@ def _check(
         "resource_type": base,
         "name": "o",
         "source_name": "raw",
+        "package_name": "shop",
         "original_file_path": "o.csv",
         "relation_name": "o",
         "columns": {"id": {"data_type": "bigint"}},
-        "config": {"materialized": base} | (config or {}),
+        "config": {"materialized": base} | (base_config or {}),
     }
     if base == "seed":
         (root / "o.csv").write_text("id\n1\n", encoding="utf-8")
@@ -294,7 +295,7 @@ def test_the_readers_of_a_seed_keep_their_tests(
 ) -> None:
     """With or without a catalog, which describes the table of an earlier build."""
     result = _check(
-        tmp_path, READERS, base="seed", config=config, catalog=catalog, overrides=overrides
+        tmp_path, READERS, base="seed", base_config=config, catalog=catalog, overrides=overrides
     )
     for name in ("up", "down"):
         assert [t.status for t in result[name].tests] == ["proved"], str(result)
@@ -305,7 +306,7 @@ def test_the_readers_of_a_seed_keep_their_tests(
 
 
 def test_a_seed_made_anew_in_each_build_keeps_the_skips(tmp_path: Path) -> None:
-    result = _check(tmp_path, READERS, base="seed", config=ANEW)
+    result = _check(tmp_path, READERS, base="seed", base_config=ANEW)
     assert _skippable(result) == ["up_id", "down_id"]
     assert not _marked(result, "up")
 
@@ -315,13 +316,13 @@ def test_a_seed_made_anew_has_its_column_types(
     tmp_path: Path, config: dict[str, Any], type_: str
 ) -> None:
     """The catalog describes the table before this build."""
-    result = _check(tmp_path, READERS, base="seed", config=config, catalog="VARCHAR")
+    result = _check(tmp_path, READERS, base="seed", base_config=config, catalog="VARCHAR")
     assert str(result["up"].types["id"]) == type_
 
 
 def test_a_seed_on_spark_is_not_known_to_be_made_anew(tmp_path: Path) -> None:
     pytest.importorskip("sverify_spark")
-    result = _check(tmp_path, READERS, base="seed", config=ANEW, adapter="spark")
+    result = _check(tmp_path, READERS, base="seed", base_config=ANEW, adapter="spark")
     assert [t.status for t in result["down"].tests] == ["proved"]
     assert _marked(result, "up") and "full_refresh" not in str(result)
     assert _skippable(result) == []
@@ -330,7 +331,7 @@ def test_a_seed_on_spark_is_not_known_to_be_made_anew(tmp_path: Path) -> None:
 def test_the_readers_of_a_snapshot_keep_their_tests(tmp_path: Path) -> None:
     """dbt never makes its table anew, whatever `full_refresh` says."""
     config = {"full_refresh": True}
-    result = _check(tmp_path, READERS, base="snapshot", config=config, catalog="BIGINT")
+    result = _check(tmp_path, READERS, base="snapshot", base_config=config, catalog="BIGINT")
     assert [t.status for t in result["down"].tests] == ["proved"]
     assert _marked(result, "up") and _marked(result, "down")
     assert "in the config of" not in str(result)
@@ -379,13 +380,15 @@ def test_a_seed_whose_type_changed(make_project, anew: bool, catalog: bool) -> N
         {
             "seeds/s.csv": f"id,amount\n{values}",
             "seeds/_s.yml": seed(old),
-            "models/down.sql": "select id, cast(amount as integer) as a from {{ ref('s') }}\n",
-            "models/last.sql": "select a as b from {{ ref('down') }}\n",
+            "models/down.sql": "select cast(amount as integer) as a, amount from {{ ref('s') }}\n",
+            "models/last.sql": "select cast(amount as integer) as b from {{ ref('down') }}\n",
             "models/_m.yml": """\
             version: 2
             models:
               - name: down
-                columns: [{name: a, data_tests: [{unique: {config: {severity: warn}}}]}]
+                columns:
+                  - {name: a, data_tests: [{unique: {config: {severity: warn}}}]}
+                  - {name: amount, data_tests: [unique, not_null]}
               - name: last
                 columns: [{name: b, data_tests: [unique]}]
             """,
@@ -406,6 +409,6 @@ def test_a_seed_whose_type_changed(make_project, anew: bool, catalog: bool) -> N
     assert failed == (set() if anew else readers), status
     assert not failed & set(_skippable(result)), str(result)
     if anew:
-        assert set(_skippable(result)) == readers, str(result)
+        assert readers <= set(_skippable(result)), str(result)
     elif not catalog:
         assert readers <= {t.name for t in result.proved_tests}, str(result)
