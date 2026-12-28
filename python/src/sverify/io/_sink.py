@@ -201,9 +201,25 @@ class SinkChange:
 
     @property
     def _reported(self) -> Mapping[str, dt.DataType]:
-        """The types the node's report gives its columns; none without a report."""
-        prov = self._view._prov
-        return {} if prov is None else prov.report.output
+        """The types the node's report gives its columns; none without a report, or once
+        a table it reads holds an integer column at a type the reports don't cover: the
+        reports are those of the schemas that the node was built over."""
+        view = self._view
+        if view._prov is None:
+            return {}
+        steps = [view._prov]
+        for p in steps:
+            steps += [u for u in p.upstream if all(u is not q for q in steps)]
+            for name, schema in p.report.inputs.items():
+                if not view.con.has(table := p.inputs.get(name, name)):
+                    continue  # another step's result
+                now = view.con.schema(table)
+                for c, t in schema.items():
+                    if t.is_integer() and not (
+                        c in now.names and widens(now.field(c).type, t.to_pyarrow())
+                    ):
+                        return {}
+        return view._prov.report.output
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:

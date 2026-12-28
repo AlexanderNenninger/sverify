@@ -148,6 +148,47 @@ def test_a_restarted_job_resumes_from_the_kept_integer_type(kind, engine, tmp_pa
     assert rows == [(1, 7), (2, None), (3, 32767), (4, None)]
 
 
+STEPS = {
+    "ibis": [lambda t: t.select("id", x="a")],
+    "sql": [_step("a")],
+    "cast": [_step(CASTS["coalesce"].replace("SMALLINT", "INTEGER"))],
+    "two steps": [lambda t: t.filter(t.id > 0), _step("a")],
+}
+
+
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize("steps", STEPS)
+def test_a_wider_source_column_is_not_kept_at_the_old_type(steps, again, tmp_path):
+    """The node's report is of the source's old schema: its INTEGER says nothing of the
+    BIGINT that the source holds now. Only a cast in the query still promises one."""
+    pytest.importorskip("deltalake")
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    uri = str(tmp_path / "t")
+
+    def write(values, arrow):
+        table = pa.table({"id": pa.array([1, 2], pa.int64()), "a": pa.array(values, arrow)})
+        write_deltalake(uri, table, mode="overwrite", schema_mode="overwrite")
+
+    write([7, None], pa.int32())
+    sink, read = _sink("delta", tmp_path)
+    first, *others = STEPS[steps]
+    node = DeltaSource(uri, name="t").pipe(first)
+    for step in others:
+        node = node.pipe(step)
+    node = node.write(sink())
+    node.refresh(engine="duckdb")
+    if again:  # as after a check that fired
+        node._stage = None
+    wide = 9 if steps == "cast" else 2**40
+    write([wide, 8], pa.int64())
+    node.refresh(engine="duckdb")
+    assert read().schema.field("x").type == pa.int64()
+    assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, wide), (2, 8)]
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("kind", ["delta", "iceberg"])
 def test_an_integer_the_stored_type_may_not_hold_takes_the_nodes_type(kind, engine, tmp_path):
