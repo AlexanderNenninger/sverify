@@ -637,6 +637,16 @@ class Sink:
         stop._final = True
         return stop
 
+    def _overtaken(self, view: IncrementalView, now: Stored) -> ConcurrentWriteError:
+        """The error where another job stored `now` in a sink that had no state when this
+        refresh began to load `view` (ruling 643)."""
+        if view._as_now(now, self.keeps_retired).plan != view.digest:
+            return self._replanned()
+        return ConcurrentWriteError(
+            f"{self.location}: another sverify job committed to the sink while this refresh read "
+            "its sources. Nothing was written; the next refresh starts from that job's commit"
+        )
+
     # -- the quarantine table (#184) ------------------------------------------
 
     def _quarantine_default(self) -> Sink | None:

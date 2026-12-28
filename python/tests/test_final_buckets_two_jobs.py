@@ -16,8 +16,8 @@ from ibis import _
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify.errors import ConcurrentWriteError, PreconditionError, SverifyWarning
-from sverify.io import DeltaSink, DeltaSource
-from sverify.nodes import SinkKept
+from sverify.io import DeltaSink, DeltaSource, IcebergSink
+from sverify.nodes import SinkKept, _Stage
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -65,8 +65,30 @@ class Lake:
         def hourly(samples: Any) -> Any:
             return samples.group_by(hour=samples.ts.truncate("h")).aggregate(n=value(samples))
 
-        node = hourly(source(self.samples, name="samples")).write(DeltaSink(self.out))
+        node = hourly(source(self.samples, name="samples")).write(self.sink())
         return lambda: node.refresh(engine=self.engine)
+
+    def sink(self) -> Any:
+        return DeltaSink(self.out)
+
+    def meddle(self) -> None:
+        """Another program's change of a final bucket."""
+        DeltaTable(self.out).update({"n": "99"}, predicate=f"hour = '{T0 + timedelta(hours=1)}'")
+
+    def add_foreign(self) -> None:
+        """Another program's row in the sink."""
+        rows = self.stored()
+        one = {f.name: None for f in rows.schema} | {"hour": T0, "n": 99}
+        self.append(pa.Table.from_pylist([one], schema=rows.schema))
+
+    def append(self, rows: pa.Table) -> None:
+        write_deltalake(self.out, rows, mode="append")
+
+    def drop(self) -> None:
+        shutil.rmtree(self.out)
+
+    def stored(self) -> pa.Table:
+        return DeltaTable(self.out).to_pyarrow_table()
 
     def arrive(self, hour: float) -> None:
         write_deltalake(self.samples, self._rows([(hour, 1)]), mode="append")
@@ -77,7 +99,7 @@ class Lake:
         DeltaTable(self.samples).delete(f"ts < '{late}' and ts > '{T0 + timedelta(hours=2)}'")
 
     def rows(self) -> dict[int, int]:
-        rows = DeltaTable(self.out).to_pyarrow_table().to_pylist()
+        rows = self.stored().to_pylist()
         assert len({r["hour"] for r in rows}) == len(rows)
         return {r["hour"].hour: r["n"] for r in rows}
 
@@ -320,3 +342,188 @@ def test_open_buckets_of_a_source_that_is_another_table_are_replaced(tmp_path) -
     write_deltalake(lake.samples, lake._rows([(1.5, 1), (1.6, 1)]))
     job()
     assert lake.rows() == {1: 2}
+
+
+class IcebergLake(Lake):
+    """The sink is an Iceberg table."""
+
+    def __init__(self, root: Any, engine: str = "duckdb") -> None:
+        sql = pytest.importorskip("pyiceberg.catalog.sql")
+        super().__init__(root, engine)
+        self.catalog = sql.SqlCatalog("c", uri=f"sqlite:///{root}/c.db", warehouse=f"file://{root}")
+        self.catalog.create_namespace("db")
+
+    def sink(self) -> Any:
+        return IcebergSink(self.catalog, "db.out")
+
+    def stored(self) -> pa.Table:
+        return self.catalog.load_table("db.out").scan().to_arrow()
+
+    def append(self, rows: pa.Table) -> None:
+        self.catalog.load_table("db.out").append(rows)
+
+    def drop(self) -> None:
+        self.catalog.drop_table("db.out")
+
+
+def while_it_loads(monkeypatch: Any, *others: Callable[[], Any]) -> list[int]:
+    """Runs each of `others` after a load of a node, before the job looks at its sink
+    again: the first after the first load, and so on."""
+    load, left, loads = _Stage._load, list(others), [0]
+
+    def loaded(*args: Any, **kw: Any) -> Any:
+        stage = load(*args, **kw)
+        if not running:
+            loads[0] += 1
+            if left:
+                running.append(True)
+                try:
+                    left.pop(0)()
+                finally:
+                    running.clear()
+        return stage
+
+    running: list[bool] = []
+    monkeypatch.setattr(_Stage, "_load", staticmethod(loaded))
+    return loads
+
+
+both_lakes = pytest.mark.parametrize("kind", [Lake, IcebergLake])
+
+
+@both_lakes
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("sink", ["new", "changed by another writer", "new, restarted"])
+def test_a_job_that_is_overtaken_as_it_loads_goes_on_from_the_other_one(
+    tmp_path, monkeypatch, kind, engine, sink
+) -> None:
+    """#6469: it took the other job's commit for another writer's change, and stopped."""
+    lake = kind(tmp_path, engine)
+    other = lake.job()
+    if sink == "changed by another writer":  # before any bucket is final
+        DeltaTable(lake.samples).delete()
+        other()
+        lake.add_foreign()
+        for hour in (1, 10, 10.5):
+            lake.arrive(hour)
+    lake.arrive(13)
+    loads = while_it_loads(monkeypatch, other)
+    job = lake.job()
+    assert job().nodes[0].write.mode == "skipped"
+    assert loads == [2]
+    assert lake.rows() == {1: 1, 10: 2, 13: 1}
+    if "restarted" in sink:
+        job = lake.job()
+    lake.arrive(14)
+    job()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+
+
+@both_lakes
+@pytest.mark.parametrize("buckets", ["none final yet", "none"])
+def test_a_job_with_no_final_buckets_goes_on_from_the_other_one_too(
+    tmp_path, monkeypatch, kind, buckets
+) -> None:
+    lake = kind(tmp_path)
+    DeltaTable(lake.samples).delete()
+    lake.arrive(0.5)
+
+    def job() -> Callable[[], Any]:
+        if buckets == "none final yet":
+            return lake.job()
+
+        @sv.transform()
+        def plain(samples: Any) -> Any:
+            return samples.group_by("cpu").aggregate(n=samples.count())
+
+        node = plain(DeltaSource(lake.samples, name="samples")).write(lake.sink())
+        return lambda: node.refresh(engine=lake.engine)
+
+    while_it_loads(monkeypatch, job())
+    assert job()().nodes[0].write.mode == "skipped"
+    assert lake.stored().num_rows == 1
+
+
+@both_lakes
+def test_a_job_that_is_overtaken_twice_says_so(tmp_path, monkeypatch, kind) -> None:
+    """Three jobs: the second try finds no state either, as the table was dropped before
+    it, and is overtaken too."""
+    lake = kind(tmp_path)
+    lake.arrive(13)
+    loads, build = while_it_loads(monkeypatch, lake.job(), lake.job()), _Stage.build
+    job, stops = lake.job(), []
+
+    def dropped(*args: Any, **kw: Any) -> Any:
+        try:
+            return build(*args, **kw)
+        except ConcurrentWriteError:
+            stops.append(True)
+            if len(stops) == 1:
+                lake.drop()
+            raise
+
+    monkeypatch.setattr(_Stage, "build", staticmethod(dropped))
+    with pytest.raises(ConcurrentWriteError, match="another sverify job committed") as e:
+        job()
+    assert "Nothing was written" in str(e.value) and "new sink" not in str(e.value)
+    assert (len(stops), loads) == (2, [2])
+    assert lake.rows() == {1: 1, 10: 2, 13: 1}
+    assert job().nodes[0].write.mode == "skipped"
+
+
+def test_another_writers_change_after_the_other_jobs_commit_stops(tmp_path, monkeypatch) -> None:
+    """On Delta: an Iceberg sink keeps no final buckets."""
+    lake = Lake(tmp_path)
+    lake.arrive(13)
+    other = lake.job()
+
+    def both() -> None:
+        other()
+        lake.expire()
+        lake.meddle()
+
+    while_it_loads(monkeypatch, both)
+    with pytest.raises(SinkKept, match="another writer changed its rows"):
+        lake.job()()
+    assert lake.rows() == {1: 99, 10: 2, 13: 1}
+
+
+def test_rows_that_expire_between_the_two_tries_stay_in_the_sink(tmp_path, monkeypatch) -> None:
+    lake = Lake(tmp_path)
+    lake.arrive(13)
+    other = lake.job()
+
+    def both() -> None:
+        other()
+        lake.expire()
+
+    while_it_loads(monkeypatch, both)
+    job = lake.job()
+    job()
+    lake.arrive(14)
+    job()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+
+
+@both_lakes
+def test_another_plan_that_commits_as_a_job_loads_stops_it_at_once(
+    tmp_path, monkeypatch, kind
+) -> None:
+    """As at the write (ruling 567, amendment A): this job may be the older one."""
+    lake = kind(tmp_path)
+    lake.arrive(13)
+    loads = while_it_loads(monkeypatch, lake.job(peak))
+    with pytest.raises(ConcurrentWriteError, match="another plan committed"):
+        lake.job()()
+    assert loads == [1]
+    assert lake.rows() == {1: 1, 10: 4, 13: 1}
+
+
+@both_lakes
+def test_an_empty_table_is_the_other_jobs_state_too(tmp_path, monkeypatch, kind) -> None:
+    lake = kind(tmp_path)
+    DeltaTable(lake.samples).delete()
+    while_it_loads(monkeypatch, lake.job())
+    job = lake.job()
+    assert job().nodes[0].write.mode == "skipped"
+    assert lake.stored().num_rows == 0

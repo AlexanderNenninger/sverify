@@ -9,8 +9,9 @@
     6266,
     6284,
     6285,
-    4596
+    4596,
+    6453
   ],
   "source": "fable-ruling-628-one-rule-for-rows-the-sink-keeps-and-the-source-no-longer-returns.md",
-  "note": "Applies F468, F412 and F573; gathers F627. One function, `_retention.hypotheses`, answers for a fresh view that drops buckets, for its resume and for a resume over a source that forgets rows. Amendment A: a guarantee that the sink's record carries is not checked on the stored table at a resume, only on the rows each batch changes; one that it doesn't carry is, also one that is new at the restart (#4596). No record carries a row cap, so a cap that fell is counted at the restart. A step whose state is in neither the source nor the sink, such as a semi join, is compared before the first batch that changes it (F627, amendment C)."
+  "note": "Applies F468, F412 and F573; gathers F627. One function, `_retention.hypotheses`, answers for a fresh view that drops buckets, for its resume and for a resume over a source that forgets rows. Amendment A: a guarantee that the sink's record carries is not checked on the stored table at a resume, only on the rows each batch changes; one that it doesn't carry is, also one that is new at the restart (#4596). No record carries a row cap, so a cap that fell is counted at the restart. A step whose state is in neither the source nor the sink, such as a semi join, is compared before the first batch that changes it (F627, amendment C). Amendment B: a node that reads the sink asks the same function. Before the first restart it composes as proved; after one, what it took from a precondition about the whole source is checked on the stored table at the start and on each batch, and its report says so (#6453)."
 }

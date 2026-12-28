@@ -472,8 +472,8 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
 
 def test_a_tolerance_on_a_column_without_a_bound_is_refused() -> None:
     """A double `SUM` without a row cap has no bound (`"abs": null`), nor has a
-    value computed from one: a stated tolerance on it is not met, and its
-    route is `tested`, never `proved`."""
+    value computed from one: a stated tolerance on it is not met. Without
+    one nothing is claimed of the distance, so the route stays `proved`."""
     con = sv.connect()
     con.put("t", pa.table({"k": [1, 1, 2, 2], "x": [1.0, 2.0, 3.0, 5.0]}))
     t = con.table("t")
@@ -488,7 +488,8 @@ def test_a_tolerance_on_a_column_without_a_bound_is_refused() -> None:
         assert plain._epsilon is not None
         assert plain._epsilon[col]["unbounded"]
         plain.run(con, "duckdb")
-        assert plain.routes["duckdb"].evidence == "tested"
+        assert plain.routes["duckdb"].evidence == "proved"
+        assert plain.routes["duckdb"].bound_proved is None
         tight = sv.verify(expr, requires=req, ensures=tol)
         assert tight.verdict == sv.Verdict.UNPROVED
         assert f"{col} has no bound" in str(tight)

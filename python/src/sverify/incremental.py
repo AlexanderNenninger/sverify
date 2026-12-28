@@ -2773,7 +2773,7 @@ class IncrementalView:
         (`_retention.hypotheses`), of a view that resumed from `stored`: its sources
         may have forgotten rows (`Pipeline.unanswered`), or its sink keeps final
         buckets that a source expired (#4596). `resumed` says which and why."""
-        fell = self._fallen(stored.retention)
+        fell, self._rests_on = self._fallen(stored.retention, self.guarantees)
         if fell:
             self.resumed = (
                 f"{self.resumed}; {', '.join(map(label, fell))}: checked on the rows each batch "
@@ -2781,19 +2781,18 @@ class IncrementalView:
             )
         return fell
 
-    def _fallen(self, past: Mapping[str, Any] | None) -> list[Condition]:
-        """The guarantees that aren't proved of a sink's rows, whose record has the
-        `past` retention, and a batch's together. `_rests_on` says what they need."""
+    def _fallen(
+        self, past: Mapping[str, Any] | None, proved: Sequence[Condition]
+    ) -> tuple[list[Condition], str]:
+        """Those of `proved`, conditions on the view's rows, that aren't proved of a
+        sink's rows, whose record has the `past` retention, and a batch's together; and
+        the preconditions that their proofs need, for a message."""
         final = past is not None and past["expired"] != 0 and self.retention is None
         kept = _retention.hypotheses(self.requires, None if final else self.pipeline.unanswered)
-        fell = _retention.unproved_from(
-            self.query, self.requires, kept, self.guarantees, self.semantics
-        )
-        if fell:
-            held = {id(c) for cs in kept.values() for c in cs}
-            dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
-            self._rests_on = "; ".join(f"{label(c)} on {t}" for t, c in dropped)
-        return fell
+        fell = _retention.unproved_from(self.query, self.requires, kept, proved, self.semantics)
+        held = {id(c) for cs in kept.values() for c in cs}
+        dropped = [(t, c) for t, cs in self.requires.items() for c in cs if id(c) not in held]
+        return fell, "; ".join(f"{label(c)} on {t}" for t, c in dropped)
 
     def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:
         """Whether `state` differs from the view's recomputation on `new_tables`,
@@ -4680,6 +4679,28 @@ def _on_own_store[**P, R](
     return run
 
 
+@dataclass(frozen=True)
+class _Since:
+    """What a source says of the change since the version that a pipeline holds, whose
+    files are gone."""
+
+    change: pa.Table | None = None
+    """The change itself, consolidated. None: it can't say."""
+    assumes: str = ""
+    """What `change` rests on (`SourceBatch.assumes`)."""
+    added_from: Mapping[str, Any] | None = None
+    """Without `change`: that rows were only added, none NULL in the columns that
+    `arrives_within` reads, and each column's lower bound over them. A column without a
+    bound had no row added. None: it can't say."""
+
+    def all_after(self, col: str, mark: Any) -> bool:
+        """Whether the bound puts every row added at or after `mark`."""
+        if self.added_from is None:
+            return False
+        low = self.added_from.get(col)
+        return low is None or low >= mark
+
+
 class Pipeline:
     """Views that read each other, maintained together.
 
@@ -5447,7 +5468,7 @@ class Pipeline:
         self,
         changes: Mapping[str, pa.Table],
         moved: Mapping[str, _quarantine.Moves] | None = None,
-        gone: Mapping[str, pa.Table | None] | None = None,
+        gone: Mapping[str, _Since] | None = None,
     ) -> tuple[list[Discharged], dict, Counter[str]]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
@@ -5455,8 +5476,9 @@ class Pipeline:
         So a late row with a repeated key, set aside as it arrives, is never judged:
         released later, it is left out of a final bucket and counted in
         `released_final`. Of a table in `gone`, whose change has every row of the new
-        snapshot, the change that the source gives is judged (#5812); where it gives none,
-        a row before the watermark may be old or late, and is refused. Returns how, the
+        snapshot, the change that the source gives is judged (#5812), or else its bound of
+        the rows added since (ruling 637). Where it gives neither, a row before the
+        watermark may be old or late, and is refused. Returns how, the
         largest times seen after it, and how many rows of each view's final buckets
         expired: the commit adds them up, since a held batch comes again."""
         found: list[Discharged] = []
@@ -5464,8 +5486,9 @@ class Pipeline:
         dropped = Counter[str]()
         for t, kept in changes.items():
             moves = (moved or {}).get(t)
-            own = (gone or {}).get(t)
-            kept = kept if own is None else own
+            since = (gone or {}).get(t)
+            if since is not None and since.change is not None:
+                kept = since.change
             ch = kept if moves is None else moves.own(self.store)
             for c in self.requires.get(t, []):
                 if not isinstance(c, ArrivesWithin):
@@ -5500,19 +5523,21 @@ class Pipeline:
                         source=t,
                         condition=c,
                     )
-                if bad is not None and own is None and t in (gone or {}):
+                mark = _retention._back(before, c.lateness)
+                bounded = bad is not None and since is not None and since.all_after(c.col, mark)
+                if bad is not None and since is not None and since.change is None and not bounded:
                     raise PreconditionError(
                         f"{bad.late} row(s) of {t} have {c.col} before the watermark "
                         f"{_retention.show_time(bad.watermark)}, and may be old rows or late "
                         f"ones, which {label(c)} rules out: the files that this job last read "
-                        "are gone, and the source doesn't say what changed since. The batch was "
+                        "are gone, and the source doesn't say which rows are new. The batch was "
                         "rejected, nothing was applied. A restarted job computes the node from "
                         "the rows that the source has now; where its sink holds final buckets, "
                         "write the node to a new sink and keep this one as the record",
                         source=t,
                         condition=c,
                     )
-                if bad is not None:
+                if bad is not None and not bounded:
                     raise PreconditionError(
                         f"{bad.late} inserted row(s) of {t} violate {label(c)}: {c.col} before "
                         f"the watermark {_retention.show_time(bad.watermark)} (the latest "
@@ -5528,7 +5553,6 @@ class Pipeline:
                     if seen is not None and (before is None or seen > before):
                         latest[(t, c.col)] = seen
                     expired += self._moved_final(moves, c.col, ends)
-                mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
                     if mark is None
@@ -5537,6 +5561,10 @@ class Pipeline:
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
                     dropped.update({v.name: expired for v in retiring})
+                if since is not None and since.assumes:
+                    wm += f"; {since.assumes}"
+                if bounded:
+                    wm += "; the rows added since trusted to be after it by the source's statistics"
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
         return found, latest, dropped
 
@@ -5740,9 +5768,9 @@ class Pipeline:
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
-        vacuumed: dict[str, pa.Table | None] = {}
+        vacuumed: dict[str, _Since] = {}
         """The tables whose files of the version the pipeline holds are gone, each with
-        the change that its source gives (None: it can't say)."""
+        what its source says of the change since."""
         facts: dict[str, list[Fact]] = {}
         versions: dict[str, int] = {}
         snapshot_facts: dict[str, list[Fact]] = {}
@@ -5836,11 +5864,17 @@ class Pipeline:
                     ch = weighted(new, 1)
                     own = batch.changes
                     if own is not None:
-                        vacuumed[t] = self.store.consolidated(
-                            change_table(own, schema, batch.schema)
-                        )
+                        own_change = change_table(own, schema, batch.schema)
+                        vacuumed[t] = _Since(self.store.consolidated(own_change), batch.assumes)
                     else:
-                        vacuumed[t] = None
+                        cols = [
+                            c.col for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)
+                        ]
+                        bound = getattr(src, "_added_from", None) if cols else None
+                        vacuumed[t] = _Since(
+                            added_from=bound
+                            and bound(start, batch.end, self.table_ids.get(t), cols)
+                        )
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
                     # unseen as deletes: how many the source expired is lost.
@@ -6193,7 +6227,7 @@ class Pipeline:
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
         summed: Collection[str] = (),
-        gone: Mapping[str, pa.Table | None] | None = None,
+        gone: Mapping[str, _Since] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
@@ -6204,7 +6238,7 @@ class Pipeline:
         caller checked that the change's deletes exist. A change of a table
         in `summed` is consolidated already, and is not added up again. Of a table
         in `gone` the old rows can't be read, and every new one is an insert; its value is
-        the change that the source gives, or None. `moved` has what a quarantine did to
+        what the source says of the change. `moved` has what a quarantine did to
         the change of a table. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows

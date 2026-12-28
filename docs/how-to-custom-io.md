@@ -234,7 +234,7 @@ A query over a table whose owner deletes old rows no longer returns every row th
 
 After a restart, sverify has the rows that the source returns and the rows in the sink, and nothing else. That has two effects:
 
-- A precondition about the source as a whole, a key or a row limit such as `sv.max_rows`, holds of the rows it is checked on. An `ensures` that was proved from it is no longer proved for the stored rows and the new ones together, so each batch is checked for it. One that would break it raises `PostconditionError` and writes nothing. The report's `started` names such an `ensures` and the precondition.
+- A precondition about the source as a whole, a key or a row limit such as `sv.max_rows`, holds of the rows it is checked on. An `ensures` that was proved from it is no longer proved for the stored rows and the new ones together, so each batch is checked for it. One that would break it raises `PostconditionError` and writes nothing. The report's `started` names such an `ensures` and the precondition. A node that reads this node's sink gets the same: a key or a row limit that it requires of the stored table is checked on that table's rows, at the restart and with each batch.
 - A step that needs rows which are in neither can't go on for them, so the stored rows are compared before they are replaced, as described below.
 
 A required key, `sv.unique` or `sv.key`, is checked after a restart against the rows that the source still returns and, where the node passes the key's columns on, against the rows it stored. A new row with a stored key raises or holds the batch. With `on_violation="quarantine"` the new row is set aside, and the stored one stays. If the node drops or aggregates the key's columns, or its filter left the purged row out, nothing stored shows the key, so a new row with the same key passes. A key with a NULL also passes this way in a node with a join or an aggregate.
@@ -259,8 +259,8 @@ The comparison doesn't see each purge:
 
 - A purged row and a new one can cancel out in a count or a sum. A group of 5 rows that lost one and gained one counts 5 again, and the sink keeps 5 where it should hold 6.
 - An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
+- A filter over groups, `HAVING` in SQL, stores no row for a group that it leaves out, so nothing stored shows that such a group lost rows. With `HAVING COUNT(*) > 2`, a group whose only row is purged and that then gains three rows is stored with a count of 3, where 4 is right.
 - In a source of your own that sends deletes, one of two rows with the same value may have been purged. If the other one is deleted, a distinct count or a `DISTINCT` drops the value, although the purged row had it too. A window that keeps the latest row of each key can lose one in the same way.
-- A group that a filter hid from the sink before the purge and after it isn't in either.
 - A purged row that had no match in a join, or a value that `EXCEPT` left out, has no row in the sink. If its match arrives later, the join misses it, and an anti join keeps a row that it should leave out.
 - An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
 - An inner join whose key isn't among the node's columns, or a join that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.

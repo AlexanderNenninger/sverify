@@ -931,14 +931,14 @@
           ]
         },
         "issues": {
-          "description": "The issues that track the tested choices.",
+          "description": "The issues that track the choices a route is tested for.",
           "type": "array",
           "items": {
             "type": "integer"
           }
         },
         "theorem_facts": {
-          "description": "The facts the theorems rest on, where they prove the engine's model.",
+          "description": "The facts that say what the engine does, which a proof takes as given.",
           "type": "array",
           "items": {
             "type": "string"

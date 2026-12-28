@@ -289,6 +289,22 @@ def test_an_average_can_hide_the_purge(tmp_path: Path) -> None:
     assert held(out) == [(0, 7.0)]  # right: (2 + 4 + 6 + 10) / 4 = 5.5
 
 
+def test_a_having_can_hide_the_purge(tmp_path: Path) -> None:
+    """A documented limit, not the right result: `n > 2` leaves out the group of
+    one, so no stored row shows that it lost row 1, and its next count is wrong."""
+
+    def many(e: Any) -> Any:
+        t = e.group_by("par").aggregate(n=e.count())
+        return t.filter(t.n > 2)
+
+    rows, out = Rows(1, 2), tmp_path / "out"
+    query(rows).pipe(many).write(DeltaSink(str(out))).refresh()
+    assert held(out) == []
+    rows.ks[:] = [3, 5, 7]
+    query(rows).pipe(many).write(DeltaSink(str(out))).refresh()
+    assert held(out) == [(1, 3)]  # right: rows 1, 3, 5 and 7 make 4
+
+
 @pytest.mark.parametrize("how", ["inner", "semi"])
 def test_a_join_is_compared_by_its_key(tmp_path: Path, how: Any) -> None:
     facts, out = str(tmp_path / "facts"), tmp_path / "out"

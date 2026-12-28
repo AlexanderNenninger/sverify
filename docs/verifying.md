@@ -96,11 +96,11 @@ applies. To ask for one route, pass `route="translated"`, `"native"` or
     within the plan's bound;
   - `shim`: either, after a proved fix;
   - `refused`.
-- `route.evidence` says what the options the plan reads on that engine
-  rest on: a Lean proof about the engine's model (`proved`), or tests and
-  probes (`tested`). `route.theorems` names the proofs, and
-  `route.engine_facts` the engine facts behind them. The writer is tested on
-  every route.
+- `route.evidence` says whether the plan's result on that engine follows
+  from the engine's profile (`proved`) or not (`tested`).
+  `route.why` gives the reason, `route.theorems` names the proofs,
+  and `route.engine_facts` the engine facts behind them
+  ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 - A refusal raises `sverify.errors.RouteError` and names its reason: the
   options where the engine's choices differ, with the facts that record
   them. A plan verified under one engine and run on another says which
