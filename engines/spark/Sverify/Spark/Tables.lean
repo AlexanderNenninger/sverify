@@ -142,8 +142,10 @@ def Profile.spark.obs : ObsTable := [
     "Rel.spark_sound_or_raises"),
   (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
   (none, "rounding", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-ieee-arith-linux-x86-64", "spark-ieee-arith-macos-arm64", "spark-var-stddev"]).proved "Rel.spark_sound"),
+  -- `Rel.spark_sound` takes `round(x, d)` as Spark's own call with the reference's value, which it
+  -- is not (`Lowering.sparkRenderings`), so it is not this row's theorem (ruling 576).
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
-    note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
+    note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it." }).tracking 2544),
   (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
@@ -267,7 +269,10 @@ def Profile.spark.obs : ObsTable := [
     note := ObsRow.writerSortNote }).tracking 2544),
   -- Only starts from 1 reach Spark's `substring`, whose start 0 reads as 1
   -- (`Dialect.substring` of the writer).
-  (none, "negative_start", (ObsRow.native ["spark-substring"]).proved "Rel.spark_sound"),
+  -- Spark's `substring` reads a start of 0 as 1, where the portable semantics puts it left of the
+  -- string (spark-substring). The writer calls it with starts of at least 1 (a rendering), and
+  -- `Rel.spark_sound` takes the native call as the reference's.
+  (none, "negative_start", (ObsRow.native ["spark-substring"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
