@@ -1323,31 +1323,29 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
     return why
 
 
-def _last_record(sink: Sink) -> Stored | None:
-    """The last record of a Delta or Iceberg table that gives no state to
-    resume from: another writer changed its rows since (#4595). The rows are
-    no longer the record's, so none are read. Any sverify commit counts, as in
-    `_stored`: a sink that was given another name or `app_id` finds none of its
-    own (`Sink.contract`), over the same table."""
+def _foreign_record(view: IncrementalView, sink: Sink) -> tuple[Stored | None, bool]:
+    """Whether another writer changed the rows of a sink that gave no state before `view`
+    was loaded (#4595), and the last record there, whose rows aren't read, as they are no
+    longer the record's. A table with rows and no record is another writer's too. Any sverify
+    commit counts, as in `_stored`: a sink that was given another name or `app_id` finds
+    none of its own (`Sink.contract`), over the same table.
+
+    A state that is there by now is another sverify job's: it raises `ConcurrentWriteError`,
+    and the refresh reads the sink and the sources again (ruling 643). The state is asked
+    for last, so a commit between the two reads is never taken for another writer's."""
     from sverify.io._sink import _TableSink
 
     if not isinstance(sink, _TableSink) or sink._open() is None:
-        return None
+        return None, False
     source: Any = sink.source()
     record = source.contract()
-    if record is None:
-        return None
-    return Stored.of(sink.location, sink.location, record, pa.table({}))
-
-
-def _unrecorded(sink: Sink) -> bool:
-    """Whether `sink` is a table with rows and no record of sverify's."""
-    from sverify.io._sink import _TableSink
-
-    if not isinstance(sink, _TableSink) or sink._open() is None:
-        return False
-    source: Any = sink.source()
-    return source.contract() is None and source.snapshot().table.num_rows > 0
+    if record is None and source.snapshot().table.num_rows == 0:
+        return None, False
+    if (now := sink._stored()) is not None:
+        raise sink._overtaken(view, now)
+    return None if record is None else Stored.of(
+        sink.location, sink.location, record, pa.table({})
+    ), True
 
 
 def _first_line(e: Exception) -> str:
@@ -1881,8 +1879,10 @@ class _Stage:
         if found is None:
             if unread is not None:
                 why = why or UNCOMPARED
-            elif (found := _last_record(sink)) is not None or _unrecorded(sink):
-                why, moved, foreign = "another writer changed the table", False, True
+            else:
+                found, foreign = _foreign_record(stage.view, sink)
+                if foreign:
+                    why, moved = "another writer changed the table", False
         if why is not None:
             if why != UNCOMPARED:  # `_warn_unread` says that, with its warning
                 stage.view.resumed = f"computed: {why}"
@@ -3395,25 +3395,9 @@ def _with_chain(
 def _evidence(routes: Sequence[Route], verdicts: Sequence[Mapping[str, Any] | None]) -> Evidence:
     """The evidence of a stage's chain, as the checker gives one plan's
     (`engineJson` in `SubstraitLean/Realize.lean`, ruling 492 E3): "proved"
-    where some report reads an option and every report's route is "proved" or
-    its report has nothing left to prove (no rows, no option without a row,
-    no exception, nothing resting on a test); else "tested". A report reads
-    an option where it has rows, or where a dependency left its class by a
-    basis (`unreached`, not `kept`; ruling 511 B1). `routes` and
-    `verdicts` are the chain's, in order; a report without a verdict on the
-    engine is "tested"."""
-
-    def empty(v: Mapping[str, Any]) -> bool:
-        return not any(v.get(k) for k in ("rows", "without_row", "exceptions", "tested_because"))
-
-    def reads(v: Mapping[str, Any]) -> bool:
-        return bool(v.get("rows")) or any(u["kept"] is None for u in v.get("unreached", ()))
-
-    if any(v is None for v in verdicts):
-        return "tested"
-    vs = [v for v in verdicts if v is not None]
-    every = all(r.evidence == "proved" or empty(v) for r, v in zip(routes, vs, strict=True))
-    return "proved" if every and any(map(reads, vs)) else "tested"
+    where every report's route is; a report without a verdict on the engine is "tested"."""
+    known = all(v is not None for v in verdicts)
+    return "proved" if known and all(r.evidence == "proved" for r in routes) else "tested"
 
 
 def _coarsest(a: Lenses, b: Lenses) -> Lenses:

@@ -311,7 +311,8 @@ def test_a_running_checker_reads_a_manifest() -> None:
 
 def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
     """An engine package has no number in sverify's tracker to give (ruling 586): its rows and
-    its verdicts are those of the same manifest with one."""
+    its verdicts are those of the same manifest with one. The facts settle the label, and an
+    issue of a row that has them isn't listed (ruling 576 F)."""
     named = from_outside("polars", "mydb")
     manifest = json.loads(named)
     entries = [
@@ -326,8 +327,8 @@ def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
     [(code, plain)], [(code1, bare)] = under([named], asked), under([sealed(manifest)], asked)
     assert code == code1
     mine, theirs = bare["engines"]["mydb"], plain["engines"]["mydb"]
-    assert mine["facts"] and mine["issues"] == [] != theirs["issues"]
-    assert {**mine, "issues": None} == {**theirs, "issues": None}
+    assert mine["facts"] and mine["issues"] == []
+    assert mine == theirs
     assert without(bare, "mydb") == without(plain, "mydb")
 
 

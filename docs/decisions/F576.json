@@ -1,0 +1,16 @@
+{
+  "id": "F576",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "superseded",
+  "summary": "#6093: a row is proved only where a theorem covers the translation that runs, and a translation composed in Python lowers the label of the plans that read it.",
+  "issues": [
+    6093
+  ],
+  "superseded_by": [
+    "U-2026-12-27-what-proved-means"
+  ],
+  "source": "fable-ruling-576-6093-a-row-is-proved-only-where-what-runs-is-generated-from-lean-or-is-the-engines-own-call.md",
+  "note": "Its bookkeeping, which translations a theorem covers and which tests do, stays on the trusted-base page and in the tests."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "F643",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6469: where a sink gave no state before a job loaded its sources and holds a valid record after, another sverify job committed in between: the job raises ConcurrentWriteError, reads the sink and the sources again and goes on from that record. The one more try is shared with a race at the write. SinkKept with \"another writer changed its rows\" is raised only where the table's newest commit that changed rows carries no record of sverify's, or a table with rows has no record.",
+  "issues": [
+    6469
+  ],
+  "source": "fable-ruling-643-6469-a-job-that-finds-another-sverify-jobs-valid-commit-after-its-load-reads-again-once-as-at-a-lost-write.md",
+  "note": "Applies F567 (R2, R3), F464 and F621, which stay as they are. A foreign change that lands after the other job's commit still stops. Declined: raising a final ConcurrentWriteError at once, since the job would stop where 0.12.2 went on."
+}

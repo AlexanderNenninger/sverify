@@ -340,8 +340,8 @@ about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverif
 refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
 engines keep working. The checker does not run the proofs again. It counts them as tests where the build
 that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's
-[trusted base](trusted-base.md), or where the header lists no axioms. That the build ran and that the
-file is what it printed is trusted.
+[trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
+`tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
