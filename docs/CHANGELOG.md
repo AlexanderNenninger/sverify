@@ -35,7 +35,7 @@ Faster:
 
 - A join written with commas is hashed. Of the 22 TPC-H queries at scale factor 0.3, 13 that ran for more than 20 seconds on DuckDB now take 11 to 290 milliseconds ([#5519](https://github.com/AlexanderNenninger/sverify/issues/5519)). A join with a function on its second key is hashed again too ([#5467](https://github.com/AlexanderNenninger/sverify/issues/5467)).
 - `verify` of a table with 180 mixed columns takes 1.6 seconds, where it took 38 ([#5515](https://github.com/AlexanderNenninger/sverify/issues/5515)). A query with 14 `LEFT JOIN`s, which took 70 seconds since 0.12.0, takes well under one ([#6378](https://github.com/AlexanderNenninger/sverify/issues/6378)).
-- Verifying `describe()` on a wide table takes about 1.2 times as long as in 0.12.2, for example 3.3 s instead of 2.6 s at 100 columns; up to 25 columns it is as fast as before ([#6485](https://github.com/AlexanderNenninger/sverify/issues/6485)).
+- Slower: verifying `describe()` on a wide table takes about 1.2 times as long as in 0.12.2, for example 3.3 s instead of 2.6 s at 100 columns; up to 25 columns it is as fast as before ([#6485](https://github.com/AlexanderNenninger/sverify/issues/6485)).
 
 Lighter and clearer:
 
@@ -144,7 +144,7 @@ A run or refresh can stop, or change your session, without wrong rows:
 - On Spark, a run stops when it reads an empty table that has a list or map column ([#6470](https://github.com/AlexanderNenninger/sverify/issues/6470)). 0.12.2 does the same.
 - On Spark, a run stops when a table it reads, or checks a bound on, has a `STRUCT` column, even if the query doesn't use that column ([#6471](https://github.com/AlexanderNenninger/sverify/issues/6471)). 0.12.2 does the same.
 - Spark can stop on an overflow or a division by zero between constants even if no row reaches it ([#6472](https://github.com/AlexanderNenninger/sverify/issues/6472)). sverify calls such a query `unproved`. 0.12.2 does the same.
-- On Spark, a small query with arithmetic on doubles can use up the default 1 GB heap, and the run then hangs ([#6483](https://github.com/AlexanderNenninger/sverify/issues/6483)). `SVERIFY_MEMORY_LIMIT`, such as `4GB`, sets a higher limit. 0.12.2 does the same.
+- On Spark, a small query with arithmetic on doubles can use up the default 1 GB heap, and the run then usually hangs ([#6483](https://github.com/AlexanderNenninger/sverify/issues/6483)). `SVERIFY_MEMORY_LIMIT`, such as `4GB`, sets a higher limit in a session that sverify opens. In your own, set `spark.driver.memory` before Spark starts. 0.12.2 does the same.
 - Spark 4.3.0 can stop with a `ClassCastException` where a `UNION ALL` of small tables in memory is one side of a broadcast join without an equality. Set `spark.sql.autoBroadcastJoinThreshold` to `-1` ([Upgrading](upgrading.md#set-these-in-a-session-of-your-own)).
 - A run by engine name on Spark changes the settings of a session that the process already has ([#5494](https://github.com/AlexanderNenninger/sverify/issues/5494)). Pass your session, or stop it first.
 - After a vacuum removed files that were added since the job's last refresh, or over a table without a change feed, a job with `arrives_within` stops if the table has a row before the watermark, and the error says how to go on ([#5812](https://github.com/AlexanderNenninger/sverify/issues/5812)). Keep the table's old files longer than the longest time between two refreshes.
