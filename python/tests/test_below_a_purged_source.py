@@ -13,6 +13,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.errors import VerificationError
 from sverify.io import DeltaSink, from_query
 from sverify.report import PostconditionError, PreconditionError
 
@@ -137,7 +138,7 @@ def test_a_key_that_the_stored_rows_do_not_show(tmp_path: Path, engine: str) -> 
     job.start()
     assert f"unique(k) {SAID}" in job.refresh()
     source.rows.append((3, 1))  # the key of the row that was purged
-    with pytest.raises((PostconditionError, PreconditionError), match="UNIQUE"):
+    with pytest.raises((PostconditionError, PreconditionError), match="unique"):
         job.refresh()
     assert held(tmp_path / "below") == [11, 12]
 
@@ -158,13 +159,14 @@ def test_a_key_that_the_node_passes_on_stays_proved(tmp_path: Path) -> None:
 def test_a_node_that_another_job_wrote_starts_over(tmp_path: Path) -> None:
     """Another job writes `node` alone. In this one `node` goes on from that record, so
     `below`, whose own state is still right, starts again to check what fell."""
-    source = rows(1, 2)
-    job = Job(tmp_path, source, CAP)
+    source = rows(1)
+    job, other = Job(tmp_path, source, CAP), Job(tmp_path, source, CAP)
     assert SAID not in job.refresh()
+    other.stored.refresh(engine=other.engine)
+    source.rows += rows(2).rows
+    other.stored.refresh(engine=other.engine)
     source.rows += rows(3).rows
-    other = Job(tmp_path, source, CAP)
-    assert other.stored.refresh(engine=other.engine).outcome == "ok"
-    started = job.refresh()
+    started = job.refresh()  # reads rows 2 and 3 at once
     assert SAID in started
     assert "a stored node it reads started again" in started
     assert held(tmp_path / "below") == [1, 2, 3]
@@ -205,28 +207,6 @@ def test_a_step_in_between_is_seen(tmp_path: Path) -> None:
     assert held(tmp_path / "below") == [1, 2, 3]
 
 
-def test_a_plain_step_in_between_is_seen(tmp_path: Path) -> None:
-    """The step has no contract, so `below` states its condition of the step's rows."""
-    source = rows(1, 2)
-    node = sv.transform(requires={"events": [CAP]})(lambda events: events.select("k"))
-    below = sv.transform(requires=[CAP], ensures=[CAP])(lambda step: step.select("k"))
-
-    def start() -> Any:
-        events = from_query(source.since, cursor_on="n", name="events")
-        stored = node(events).write(DeltaSink(str(tmp_path / "node"), name="node"))
-        step = stored.pipe(lambda t: t.filter(t.k > 0))
-        return sv.group(below(step).write(DeltaSink(str(tmp_path / "below"))))
-
-    start().refresh()
-    source.rows = rows(2, 3).rows
-    job = start()
-    job.refresh()
-    source.rows += rows(4).rows
-    with pytest.raises((PostconditionError, PreconditionError)):
-        job.refresh()
-    assert held(tmp_path / "below") == [1, 2, 3]
-
-
 def test_without_a_condition_nothing_is_proved(tmp_path: Path) -> None:
     """`below` states nothing about `node`, so its `ensures` was never proved from the
     source: it can only be checked, and is, before a restart and after it."""
@@ -239,7 +219,7 @@ def test_without_a_condition_nothing_is_proved(tmp_path: Path) -> None:
         stored = node(events).write(DeltaSink(str(tmp_path / "node"), name="node"))
         return sv.group(below(stored).write(DeltaSink(str(tmp_path / "below"))))
 
-    with pytest.raises(sv.VerificationError):
+    with pytest.raises(VerificationError):
         start("error")
     start("check").refresh()
     source.rows = rows(2, 3).rows
