@@ -921,10 +921,11 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY` over `ROW_NUMBER`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and
-  `RTRIM`, and casts between numbers, from a
-  number to text and between dates and timestamps without a time zone;
-- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers;
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+  with constant characters, and casts between numbers, from a number to text and between
+  dates and timestamps without a time zone;
+- `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
+  and decimals;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
