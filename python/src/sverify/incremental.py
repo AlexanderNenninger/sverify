@@ -1650,7 +1650,6 @@ class StaticSource(Pipeable):
         self._check_above(version)
         self._set(table, version, self._log.emptied(version))
 
-    @under(lambda self, *_, **__: self._lock)
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
         order), as `version` (default: one above the current one).
@@ -1693,11 +1692,15 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        version = self.version + 1 if version is None else version
-        self._check_above(version)
-        change = change_table(changes, self.table.schema)
-        table = _apply_change(self.table, change, self.name)
-        self._set(table, version, self._log.plus(version, change))
+
+        def apply() -> None:
+            new = self.version + 1 if version is None else version
+            self._check_above(new)
+            change = change_table(changes, self.table.schema)
+            table = _apply_change(self.table, change, self.name)
+            self._set(table, new, self._log.plus(new, change))
+
+        locked(self._lock, apply)
 
     def _check_above(self, version: int) -> None:
         if version <= self.version:
