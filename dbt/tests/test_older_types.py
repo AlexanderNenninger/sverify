@@ -76,11 +76,9 @@ def _check(
         "nodes": nodes,
         "sources": {},
         "macros": {
-            f"macro.shop.materialization_{kind}_default": {
-                "name": f"materialization_{kind}_default",
-                "package_name": "shop",
-            }
+            f"macro.shop.{name}": {"name": name, "package_name": "shop"}
             for kind in overrides
+            for name in [kind if "csv" in kind else f"materialization_{kind}_default"]
         },
     }
     manifest["sources" if base == "source" else "nodes"][src] = {
@@ -287,8 +285,14 @@ READERS = [("up", {"materialized": "table"}), LAST]
         # dbt matches the key by its exact name, so it infers the column's type.
         (ANEW | {"column_types": {"ID": "bigint"}}, ()),
         (ANEW, ("seed",)),
+        (ANEW, ("default__reset_csv_table",)),
+        (ANEW, ("duckdb__create_csv_table",)),
+        (ANEW, ("reset_csv_table",)),
     ],
-    ids=["yaml", "column-types", "false", "untyped", "another-name", "overridden"],
+    ids=[
+        *("yaml", "column-types", "false", "untyped", "another-name", "overridden"),
+        *("reset-macro", "create-macro", "undispatched-macro"),
+    ],
 )
 def test_the_readers_of_a_seed_keep_their_tests(
     tmp_path: Path, config: dict[str, Any], overrides: tuple[str, ...], catalog: str | None
