@@ -83,6 +83,18 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
+@pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])
+def test_a_manifest_nothing_vouches_for_proves_no_route(engines, query) -> None:
+    """Ruling 576, M12: neither a plan that reads no option nor one whose rows have facts."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"generated_proofs": False}
+    engines(mydb=_sealed(manifest))
+    report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
+    verdict = routes.verdict(report, "mydb") or {}
+    assert (verdict["evidence"], verdict["tested_because"]) == ("tested", ["unvouched"])
+    assert routes._tested_because(verdict)[0].startswith("nothing vouches for the proofs")
+
+
 def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     edited = _copy("polars", "mydb")
     edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
