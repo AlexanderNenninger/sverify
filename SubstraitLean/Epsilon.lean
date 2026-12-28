@@ -1,5 +1,6 @@
 import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
+import Sverify.Engines.DoubleSites
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Core.NoDouble
@@ -234,7 +235,7 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   (`rule_threshold`): a filter, `CASE` or key on it keeps the same rows;
 * `exp a`, `a ≤ ha`: `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + t)`
   (`rule_exp`): the platform's `libm` on both sides, trusted to one ulp
-  (`NativeLink.exp`);
+  (`NativeLink.exp`), or the engine's own `exp`, which its `elemUlps` states as close;
 * `+ - * /` and `sqrt` are correctly rounded on both engines, as are
   integer-to-double conversions (the characterization's round 5), so an
   operation on exact inputs is exact there, Polars's literal division aside;
@@ -261,9 +262,16 @@ def fits (x : Rat) : Bool := x ≤ 1.0e308
 `TreeSum` and Kahan's sum (`StdModel.Summed`). -/
 def provedOrders : List String := ["SEQUENTIAL", "ANY", "PAIRWISE", "SCALED_CONSTANT", "COMPENSATED"]
 
+/-- Is every behaviour `e` allows at `option` one of `known`, those a theorem covers? Not where its
+table states none: a missing fact gives no bound (ruling 409, #6327). -/
+def _root_.Substrait.EngineProfile.allowsOnly (e : EngineProfile) (group option : String)
+    (known : List String) : Bool :=
+  let stated := e.table.allows group option []
+  !stated.isEmpty && stated.all known.contains
+
 /-- Does every engine of `es` sum doubles in one of the proved orders? -/
 def ordersProved (es : List EngineProfile) : Bool :=
-  es.all fun e => (e.table.allows "agg.fsum" "sum_order" []).all (provedOrders.contains ·)
+  es.all (·.allowsOnly "agg.fsum" "sum_order" provedOrders)
 
 /-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`, `core_var_spark`,
 `core_cov_spark`, `core_corr_spark`, `core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
@@ -287,9 +295,8 @@ is not among them: its statistics' columns are tested
 (`Report.epsilon[col].proved_on`). -/
 def statsProvedOn (group : String) (es : List EngineProfile) : List String :=
   es.filterMap fun e =>
-    let algos := e.table.allows group "stat_algo" []
     let given := (e.obs.row? group "stat_algo").any (·.evidence.given)
-    if algos.all (provedStatAlgos.contains ·) && given then some e.name else none
+    if e.allowsOnly group "stat_algo" provedStatAlgos && given then some e.name else none
 
 /-- The constants of the loosest `stat_algo` the engines `es` allow for
 `group`: Schubert and Gertz's where one allows `SCHUBERT_GERTZ`, else Chan's. -/
@@ -362,11 +369,10 @@ def resultMag (env : List AVal) (e : Expr) : Option Rat :=
     | .un (.fmath .acos) _ => some 3.1415926535897936
     | _ => none
 
-/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` and `exp` have none:
-`sqrt` is correctly rounded everywhere, and `exp` has its own rule in `exprEps` (`rule_exp`, one
-ulp on each side, which Java's specification gives `exp` too), so neither reaches `opExtra`. -/
+/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` has none: it is
+correctly rounded everywhere. -/
 def elemKey : Expr → Option String
-  | .un (.fmath .sqrt) _ | .un (.fmath .exp) _ => none
+  | .un (.fmath .sqrt) _ => none
   | .un (.fmath f) _ => some f.name
   | .bin .flogb _ _ => some "logb"
   | .bin .fpow _ _ => some "pow"
@@ -548,8 +554,10 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     return (ea + 2, pa)
-  | .un (.fmath .exp) a, held => do
-    -- `rule_exp`: the platform's `libm` on both sides, one ulp each.
+  | e@(.un (.fmath .exp) a), held => do
+    -- `rule_exp`: one ulp on each side, which the engine must state: the reference's `libm`, or a
+    -- bound S + R of at most 2 ulps (`opExtra` gives twice it).
+    guard ((← opExtra es engine e) ≤ 4)
     let (ea, pa) ← exprEps es engine env cols a held
     let ha ← hiOf env a
     let u := unitRound
@@ -661,8 +669,7 @@ def windowSumAlgos : List String := ["RECOMPUTE", "TREE", "RUNNING_ADD"]
 
 /-- Does every engine sum a window's frame by one of `windowSumAlgos`? -/
 def windowSumsBounded (es : List EngineProfile) : Bool :=
-  es.all fun e =>
-    (e.table.allows "win.agg" "window_sum_algo" []).all (windowSumAlgos.contains ·)
+  es.all (·.allowsOnly "win.agg" "window_sum_algo" windowSumAlgos)
 
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
@@ -873,21 +880,16 @@ def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED
 
 /-- Are the engine's double sums trees of additions (`signKept`)? Not where its table names no
 order: a missing fact gives no bound (ruling 409). -/
-def treeSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (signKept.contains ·)
+def treeSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" signKept
 
-#guard builtinEngines.all treeSums &&
-  !(builtinEngines.map fun e => { e with table := { e.table with choices := [] } }).any treeSums
+#guard builtinEngines.all treeSums
 
 /-- The `sum_order` behaviours that `FloatBounds.StdModel.FitSum` has: a tree of additions, with a
 constant run as one product. `EXACT`, a sum rounded once, and Kahan's sum are not among them. -/
 def sizedOrders : List String := ["ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
 
 /-- Do the engine's double sums have a size (`sizeBound`)? Not where its table names no order. -/
-def sizedSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (sizedOrders.contains ·)
+def sizedSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" sizedOrders
 
 #guard builtinEngines.all sizedSums && sizedOrders.all signKept.contains
 
@@ -1873,32 +1875,79 @@ def measureStops (e : EngineProfile) (m : Measure) (desc : Expr → AVal) (rows 
     | some _ => if (desc m.arg).kindOnly .int then [] else [("SUM overflow", "decimal sum")]
   | _ => []
 
+/-- Does `engine` give a position in a list in 32 bits, a later one as a negative number
+(duckdb-list-position-32-bits)? The engine that orders two lists by the position of their first
+difference does (`list_lt`). -/
+def countsIn32Bits (es : List EngineProfile) (engine : String) : Bool :=
+  (engineNamed? es engine).any fun e =>
+    (e.obs.row? "list.order" "list_null_order").any (·.shim == some "list_lt")
+
+/-- The positions of `e` that may pass `2³¹ − 1` (#6245, ruling 623): `list_position`'s, and that of
+the first difference of two lists, which is at most the shorter one's length. The writer orders two
+lists where one operand is of a list's kind (`Write.writeExpr`). `env` and `cols` describe the
+columns. -/
+def listStops (env : List AVal) (cols : List Write.WKind) : Expr → List Stop
+  | .lit _ | .field _ => []
+  | .un _ a => listStops env cols a
+  | .bin f a b =>
+    let long (e : Expr) : Bool := !(e.absD env []).card.hi.any (· < 2 ^ 31)
+    let ordered : List Stop :=
+      if [a, b].any (Write.wkind cols · matches .list _) && long a && long b
+      then [("list position beyond 2^31 - 1", "list order")] else []
+    let searched : List Stop :=
+      if long a then [("list position beyond 2^31 - 1", "list_position")] else []
+    listStops env cols a ++ listStops env cols b ++
+      match f with
+      | .listFn .position => searched
+      | .lt | .greatest | .least => ordered
+      | _ => []
+  | .ifThen c t e =>
+    listStops env cols c ++ listStops (c.refine env) cols t ++ listStops (c.refineNeg env) cols e
+  | .hof _ l b =>
+    let elem := match Write.wkind cols l with | .list k => k | _ => .other
+    listStops env cols l ++ listStops (AVal.top :: env) (elem :: cols) b
+
 /-- The checks a run of `r` on `engine` may stop on although the reference has a value there and
 that is at a limit of the engine (ruling 578): each operation that keeps its check against `±∞`
 (`engineKept`), whether the marks leave it out or not (#5425), unless the report lists it (`listed`),
-each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
-own (`measureStops`). -/
-def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
+each divisor that may be subnormal where the engine divides by its reciprocal, each position in a
+list where the engine counts in 32 bits (`listStops`), and each measure's own (`measureStops`). -/
+def engineStops (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
+    (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (listed : Issue × Expr → Bool) : Rel → List Stop
   | .read _ | .values _ _ => []
-  | .filter r c => at' r [c] ++ engineStops es engine cat A F T caps listed r
-  | .project r xs => at' r xs ++ engineStops es engine cat A F T caps listed r
+  | .filter r c => at' r [c] ++ engineStops es engine schemas cat A F T caps listed r
+  | .project r xs => at' r xs ++ engineStops es engine schemas cat A F T caps listed r
   | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
-    engineStops es engine cat A F T caps listed r
+    engineStops es engine schemas cat A F T caps listed r
   | .window r _ _ fns =>
-    measures r (WinFn.aggs fns) ++ engineStops es engine cat A F T caps listed r
+    lists r ((WinFn.aggs fns).flatMap Measure.exprs) ++ measures r (WinFn.aggs fns) ++
+      engineStops es engine schemas cat A F T caps listed r
   | .cross a b | .unionAll a b =>
-    engineStops es engine cat A F T caps listed a ++ engineStops es engine cat A F T caps listed b
+    engineStops es engine schemas cat A F T caps listed a ++
+      engineStops es engine schemas cat A F T caps listed b
   | .join a b _ c | .semi a b _ c =>
-    at' (Rel.cross a b) [c] ++ engineStops es engine cat A F T caps listed a ++
-      engineStops es engine cat A F T caps listed b
+    at' (Rel.cross a b) [c] ++ engineStops es engine schemas cat A F T caps listed a ++
+      engineStops es engine schemas cat A F T caps listed b
   | .aggregate r gs ms =>
     at' r (gs ++ ms.flatMap Measure.exprs) ++ measures r ms ++
-      engineStops es engine cat A F T caps listed r
+      engineStops es engine schemas cat A F T caps listed r
 where
   /-- The stops of the expressions `xs` over the rows of `r`. -/
-  at' (r : Rel) (xs : List Expr) : List Stop :=
+  at' (r : Rel) (xs : List Expr) : List Stop := doubles r xs ++ lists r xs
+  /-- The stops of their positions in lists. -/
+  lists (r : Rel) (xs : List Expr) : List Stop :=
+    -- `subExprs` follows no lambda.
+    if !countsIn32Bits es engine || xs.all fun x => (subExprs x).all fun
+      | .bin (.listFn .position) _ _ | .bin .lt _ _ | .bin .greatest _ _ | .bin .least _ _
+      | .hof _ _ _ => false
+      | _ => true then [] else
+    let cols := Write.relKinds schemas cat r
+    let env := r.aeval cat A F T
+    xs.flatMap (listStops env cols)
+  /-- The stops of their operations on doubles. -/
+  doubles (r : Rel) (xs : List Expr) : List Stop :=
     -- Most expressions hold no operation on doubles, and their rows need no description.
     if xs.all fun x => (subExprs x).all fun
       | .bin f _ _ => !f.makesInf
@@ -1953,24 +2002,28 @@ where
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
-/-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
-limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
-keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
-`Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
-engine with a marks theorem runs with marks (`EngineEntry.marks`), and the others write every
-check. -/
-def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
+/-- `"unchecked_on"` of the root `r`: for each of `engines`, judged among the profiles beside its
+name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops` and those of
+its lowering, `ownStops`: `ExactKind.stops`), each by its kind and operation, and,
+where it keeps one the reference leaves out (`Rel.marks`, with `ok`
+taking it out), its `"marks"` as `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without
+either is left out. Only an engine with a marks theorem runs with marks (`EngineClaims.marks`, the
+flag), and the others write every check. -/
+def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Rel → List Stop)))
+    (schemas : Write.Schemas)
+    (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (r : Rel) (reads : String → Bool) : Json :=
+    (caps : String → Option Nat) (r : Rel) : Json :=
   let base := r.marks cat A F T caps false
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
-  Json.mkObj <| engines.filterMap fun engine =>
-    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
+  Json.mkObj <| engines.filterMap fun (engine, es, reads, ownStops) =>
+    let listed (q : Issue × Expr) : Bool := issues.get.contains q
+    let stops := (engineStops es engine schemas cat A F T caps listed r ++ ownStops r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty
-    let marks := if reads engine && keepsMarked es engine cat A F T r base
+    let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
       some (engine, Json.mkObj (marks ++
@@ -1981,8 +2034,9 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
 #guard letI := Boxes.Ambient.none
   let v (lo hi : Float) : AVal :=
     { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
+  let schemas : Write.Schemas := { lookup := fun _ _ => .null }
   let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
-    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name
+    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name schemas
       (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
       (fun _ => false) r)
   let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
@@ -2338,6 +2392,18 @@ inductive WinSrc where
 -- DuckDB, Polars and Spark each sum a window's own values (duckdb-window-sum-order,
 -- polars-window-agg, spark-window-agg).
 #guard windowSumsBounded builtinEngines
+-- An engine that states nothing at these options has no bound that rests on them (#6327).
+#guard letI := Boxes.Ambient.none
+  builtinEngines.all fun e =>
+  let silent := { e with table := { e.table with choices := [] }, sameLibm := [], elemUlps := [] }
+  let env := [(Expr.lit (.float (FloatCode.ofInt 1))).absD [] []]
+  let exp (e : EngineProfile) : Option Bool :=
+    (exprEps [e] e.name env [some (0, true)] (.un (.fmath .exp) (.field 0))).map (·.2)
+  !ordersProved [silent] && !windowSumsBounded [silent] && !treeSums silent && !sizedSums silent &&
+    ["agg.var", "agg.stat"].all (fun g => (statsProvedOn g [silent]).isEmpty) &&
+    exp e == some true && exp silent == none &&
+    -- `rule_exp` allows one ulp on each side, so an engine further off has no bound.
+    exp { silent with elemUlps := [("exp", 3.5)] } == none
 
 /-- Why a window statistic of doubles, or a value computed from a window
 aggregate of doubles, has no bound, and what lifts it. -/
@@ -2635,14 +2701,6 @@ def mayListKind : Kind → Bool
   | .list _ | .struct _ | .other => true
   | _ => false
 
-/-- The sort keys a window function holds: the window's, by which a rank counts and a frame ends, and
-an ordered measure's. -/
-def WinFn.sortKeys : WinFn → List SortKey
-  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
-  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
-  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort
-  | .agg m sort _ => m.sort ++ sort
-
 /-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
 ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
@@ -2815,31 +2873,7 @@ where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
 section keyPlaces
-/-- A number for each relation, so that a new one doesn't compile without a line here, and
-`relPlans` then lacks a plan for it. -/
-private def relPlace : Rel → Nat
-  | .read _ => 0 | .values _ _ => 1 | .filter _ _ => 2 | .project _ _ => 3 | .emit _ _ => 4
-  | .cross _ _ => 5 | .join _ _ _ _ => 6 | .fetch _ _ _ => 7 | .unionAll _ _ => 8
-  | .window _ _ _ _ => 9 | .semi _ _ _ _ => 10 | .orderBy _ _ => 11 | .distinct _ => 12
-  | .aggregate _ _ _ => 13 | .unnest _ _ => 14
-
-/-- A plan for each relation, over tables of one column. -/
-private def relPlans : List Rel :=
-  let t : Rel := .read "t"
-  let same : Expr := .bin .eq (.field 0) (.field 1)
-  [t, .values 1 [], .filter t (.lit (.bool true)), .project t [.field 0], .emit t [0], .cross t t,
-    .join t t .inner same, .fetch t 0 none, .unionAll t t, .window t [0] [] [.rowNumber],
-    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t,
-    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }], .unnest t 0]
-
-/-- A measure of each kind, grouped by nothing and over a window. -/
-private def measurePlans : List (Bool × Rel) :=
-  let x : Expr := .field 0
-  [({ fn := .count, arg := x } : Measure), { fn := .count, arg := x, distinct := true },
-    { fn := .fsum, arg := x, distinct := true }, { fn := .mode, arg := x }].flatMap
-    fun m => [(m.comparesKeys, .aggregate (.read "t") [] [m]),
-      (m.comparesKeys, .window (.read "t") [] [] [.agg m [] .all])]
-
+open KeyPlaces (relPlace relPlans measurePlans) in
 -- **Every relation and measure that compares values as keys reads `rel.keys`, and the report
 -- counts it where they may hold a double, and only there** (#5621), at the top of the plan and
 -- below another relation.

@@ -84,6 +84,10 @@ def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(
     report = cc.report_of(next(c for c in CASES if c.id == case), cc.cat.load_schemas())
     v = (report._engines or {})["outside"]
     assert v["profile"] is False
+    # What it computes has no bound, and what every engine reads as it is has no proof (#6327).
+    for column in v["epsilon"].values():
+        assert column["unbounded"] or [b["value"] for b in column["bounds"].values()] == [0]
+        assert not any(b["proved"] for b in column["bounds"].values())
     route = routes.choose(report, "outside")
     if (words := NO_PROFILE[case]) is None:
         assert not route.refused, route.why

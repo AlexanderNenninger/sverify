@@ -4,6 +4,7 @@ nodes that read the stored one (#5865, #5873)."""
 
 from __future__ import annotations
 
+import shutil
 import warnings
 from collections import Counter
 from dataclasses import replace
@@ -18,6 +19,7 @@ import sverify as sv
 from sverify.errors import ConcurrentWriteError, SverifyWarning
 from sverify.io import DeltaSink, DeltaSource, Sink
 from sverify.nodes import SinkKept
+from test_torn_refresh import lines_of
 
 START = datetime(2026, 1, 1)
 FEED = {"delta.enableChangeDataFeed": "true"}
@@ -224,6 +226,85 @@ def test_a_restart_with_no_final_bucket_computes_the_sink_again(tmp_path):
     job.put(5)
     job.start()[0].refresh()
     assert job.stored() == [(4, 1), (5, 2)]
+
+
+def _torn_after_an_expiry(path, vacuumed: bool) -> tuple[Job, Any]:
+    """A job whose source expired 0:00, a final bucket, after the sink's last commit,
+    and whose next refresh a fault stopped part-way. With `vacuumed`, the source can't be
+    read at the version that the sink's record names."""
+    job = Job(path)
+    job.put(0, 1, 5)
+    node, _reads, _sink = job.start()
+    node.refresh()
+    kept = job.held["record"].retention
+    assert kept["final_through"] is not None and kept["expired"] == 0
+    job.expire(1)
+    job.put(6)
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    if vacuumed:
+        DeltaTable(job.source).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    assert job.stored() == [(0, 1), (1, 1), (5, 1)]
+    return job, node
+
+
+@pytest.mark.parametrize("vacuumed", [False, True], ids=["readable", "vacuumed"])
+def test_a_torn_job_ends_as_a_restarted_one_where_a_final_bucket_expired(tmp_path, vacuumed):
+    """Ruling 634: both compute the node again from what the source has now. A bucket
+    that expired since the last commit is lost from the sink, with a warning, which is
+    the limit of ruling 573, A3."""
+    ends = []
+    for how in ("torn", "restarted"):
+        (tmp_path / how).mkdir()
+        job, node = _torn_after_an_expiry(tmp_path / how, vacuumed)
+        if how == "restarted":
+            node = job.start()[0]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            done = node.refresh()
+        said = [str(w.message) for w in caught if w.category is SverifyWarning]
+        ends.append((job.stored(), said))
+        if how == "torn":
+            assert "started over, as the last refresh stopped part-way" in done["own"].started
+    assert ends[0] == ends[1]
+    rows, said = ends[0]
+    assert rows == [(1, 1), (5, 1), (6, 1)]
+    assert len(said) == 1 and "sources expired since the last commit are lost from it" in said[0]
+
+
+def _create_again(job: Job, *hours: int) -> None:
+    shutil.rmtree(job.source)
+    job.put(*hours)
+
+
+@pytest.mark.parametrize("hours", [(5, 5), (5, 6), (5, 9), (6,)], ids=str)
+def test_a_running_job_goes_on_where_no_bucket_was_final_and_its_source_is_new(tmp_path, hours):
+    """#6275: it stopped with a `ValueError` over final buckets that the sink didn't have."""
+    job = Job(tmp_path)
+    job.put(5)
+    _node, reads, _sink = job.start()
+    reads.refresh()
+    assert job.held["record"].retention["final_through"] is None
+    _create_again(job, *hours)
+    reads.refresh()
+    want = sorted(Counter(hours).items())
+    assert job.copied() == job.stored() == want
+    job.put(9)
+    reads.refresh()
+    want = sorted(Counter([*hours, 9]).items())
+    assert job.copied() == job.stored() == want
+
+
+def test_a_running_job_stops_over_final_buckets_where_its_source_is_new(tmp_path):
+    job = Job(tmp_path)
+    job.put(0, 1, 5)
+    node, _reads, _sink = job.start()
+    node.refresh()
+    want = job.stored()
+    _create_again(job, 5, 6)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="final buckets"):
+            node.refresh()
+        assert job.stored() == want
 
 
 @pytest.mark.parametrize("record", ["counted", "0.11's"])

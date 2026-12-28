@@ -117,7 +117,36 @@ def test_the_json_of_a_result_has_the_exit_the_cli_gives(monkeypatch, capsys):
     doc = result.to_dict()
     assert (doc["exit"], doc["status"]) == (cli.NOT_PROVED, "not_proved")
     assert doc["exit"] == _run(monkeypatch, result, "--format", "json")
-    assert result.to_dict(0)["status"] == "proved"  # an explicit exit stays
+    assert result.to_dict(0)["exit"] == 0  # an explicit exit stays
+
+
+@pytest.mark.parametrize("fail_on", ["contract", "never"])
+def test_a_passed_gate_is_no_proof(monkeypatch, capsys, fail_on):
+    """With exit 0 the `status` says what was proved, and `exit` alone what the
+    gate decided (#6325)."""
+    proved, bad = _model("good"), _model("bad")
+    proved.tests = [_t("not_null(x)", "proved")]
+    bad.tests = [_t("not_null(x)", "not_proved")]
+    result = _project(good=proved)
+    several = CheckResult(
+        project="p", root="/p", models=[proved], project_tests=[_t("total", "not_checked")]
+    )
+    for given, status in (
+        (result, "proved"),
+        (_project(good=proved, bad=bad), "not_proved"),
+        (_project(good=proved, rec=_refused()), "unsupported"),
+        (_project(bad=bad, rec=_refused()), "not_proved"),
+        (several, "not_proved"),
+        (_project(), "ok"),
+    ):
+        assert _run(monkeypatch, given, "--fail-on", fail_on, "--format", "json") == 0
+        doc = json.loads(capsys.readouterr().out)
+        assert (doc["exit"], doc["status"]) == (0, status)
+    broken, unchecked = _model("c"), _refused()
+    unchecked.enforced = True
+    assert _project(rec=unchecked).to_dict(0)["status"] == "not_proved"
+    broken.contract = [ContractIssue(column="z", problem="declared int, found text")]
+    assert _project(c=broken).to_dict(0)["status"] == "not_proved"
 
 
 def test_the_json_is_one_compact_line(monkeypatch, capsys):

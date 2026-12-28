@@ -2032,11 +2032,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.order's nan_order: max_nan_greatest"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "proved",
      "sequence": "proved",
@@ -2594,11 +2592,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.order's nan_order: max_nan_greatest"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "proved",
      "sequence": "proved",

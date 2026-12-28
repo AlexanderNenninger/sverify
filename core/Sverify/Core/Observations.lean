@@ -170,9 +170,9 @@ inductive Cls
   | refused
   deriving Repr, DecidableEq
 
-/-- What a row rests on. A row that is not a theorem names the issue that
-tracks its proof (#1131, #1166); `EngineProfile.tracked` requires it of every
-engine's rows, and the engine's version is its table's (`ProfileTable.version`). Each
+/-- What a row rests on. A row that is not a theorem may name the issue of sverify's tracker that
+tracks its proof (#1131, #1166); `EngineProfile.tracked` requires it of the engines sverify
+ships (ruling 586), and the engine's version is its table's (`ProfileTable.version`). Each
 fact of the engine was checked at a version its table was probed at, `version` or
 one of the engine's `EngineProfile.alsoProbed` (`python -m sverify_dev.facts`). -/
 inductive Evidence

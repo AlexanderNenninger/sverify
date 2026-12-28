@@ -390,6 +390,24 @@ def test_partition_values_with_awkward_characters_reach_their_rows(tmp_path):
     )
 
 
+@pytest.mark.parametrize("name", ["lake?", "lake*", "lake{1,2}", "lake[1]", "lake\\x"])
+def test_a_folder_named_like_a_pattern_is_read_as_itself(tmp_path, name):
+    """Hadoop reads `*`, `?`, `[`, `{` and `\\` in a path as a glob: a copy of the files in a
+    folder the name matches would add its rows (#6338). The scan is built by hand, since
+    delta-rs refuses some of these names."""
+    import shutil
+
+    schema = pa.schema([pa.field("id", pa.int64(), metadata={"PARQUET:field_id": "1"})])
+    folder = tmp_path / name
+    folder.mkdir()
+    pq.write_table(pa.table({"id": [1, 2]}, schema=schema), folder / "f.parquet")
+    for other in ("lake1", "lake2", "lakex", "lake_old"):
+        shutil.copytree(folder, tmp_path / other)
+    scan = Scan((str(folder / "f.parquet"),), pa.schema([("id", pa.int64())]))
+    got = spark_scan(session(), scan).toArrow()
+    assert sorted(got.column("id").to_pylist()) == [1, 2]
+
+
 def test_a_file_without_partition_values_raises(tmp_path):
     from dataclasses import replace
 

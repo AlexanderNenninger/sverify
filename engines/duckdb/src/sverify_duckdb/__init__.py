@@ -322,22 +322,24 @@ class DuckDBStore(WeightedSQL, Store[Any]):
                     keys = [c for c in state.schema.names if c != WEIGHT]
                     db.register("__sverify_change", change)
                     db.register("__sverify_merged", merged)
-                    try:
-                        same = _same_rows(keys, "s", "c")
-                        db.execute(
-                            f"DELETE FROM {state.ref} s WHERE EXISTS "
-                            f"(SELECT 1 FROM __sverify_change c WHERE {same})"
-                        )
-                        cols = ", ".join(_q(c) for c in state.schema.names)
-                        db.execute(
-                            f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
-                        )
-                    finally:
-                        db.unregister("__sverify_change")
-                        db.unregister("__sverify_merged")
+                    same = _same_rows(keys, "s", "c")
+                    db.execute(
+                        f"DELETE FROM {state.ref} s WHERE EXISTS "
+                        f"(SELECT 1 FROM __sverify_change c WHERE {same})"
+                    )
+                    cols = ", ".join(_q(c) for c in state.schema.names)
+                    db.execute(
+                        f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
+                    )
+                    # Not in a `finally`: DuckDB refuses it in an aborted transaction, and that
+                    # error would hide the first. The failed cursor's names go with it (#6407).
+                    db.unregister("__sverify_change")
+                    db.unregister("__sverify_merged")
                 db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                # A Ctrl-C after the COMMIT leaves no transaction: its error would hide it.
+                with contextlib.suppress(Exception):
+                    db.execute("ROLLBACK")
                 raise
 
     def retire(self, view, column: str, cutoff: object) -> int:
@@ -410,7 +412,7 @@ PLUGIN = EnginePlugin(
     engine="duckdb",
     title="DuckDB",
     profile=Profile(
-        translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
+        translation="sverify's DuckDB lowering and SQL writer",
         refuse_plan=_refuse_round_digits,
     ),
     dialect=_dialect,

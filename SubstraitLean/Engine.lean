@@ -34,6 +34,7 @@ def polarsLowered : LoweredEntry where
   profile := Profile.polars
   lowering := Lowering.polars
   families := Lowering.polarsFamilies
+  coverage := polarsOn.coverage
   familiesOf := Lowering.polars_families
   renderings := Lowering.polarsRenderings
   asks := Polars.asks
@@ -45,6 +46,8 @@ def duckdbLowered : LoweredEntry where
   profile := Profile.duckdb {}
   lowering := Lowering.duckdb
   families := Lowering.duckdbFamilies
+  mark := Lowering.dtruncMark
+  coverage := duckdbOn.coverage
   familiesOf := Lowering.duckdb_families
   renderings := Lowering.duckdbRenderings
 
@@ -53,6 +56,7 @@ def sparkLowered : LoweredEntry where
   profile := Profile.spark
   lowering := Lowering.spark
   families := Lowering.sparkFamilies
+  coverage := sparkOn.coverage
   familiesOf := Lowering.spark_families
   renderings := Lowering.sparkRenderings
   refusals := Lowering.sparkRefusals
@@ -80,7 +84,7 @@ def polarsEntry : EngineEntry :=
     lowered := some polarsLowered, lowers := Engine.polars_lowers
     guardFree := some (cited% fun hcat hA hF hT hl hwf hsmall hs hm hx =>
       Rel.polars_sound_divided hcat hA hF hT (Engine.polars_lower hl) hwf hsmall hs hm
-        (Bool.or_eq_true_iff.mp hx)) }
+        ((Bool.or_eq_true_iff.mp hx).imp_left fun h => (Rel.exactOnV_view.mp h).1)) }
 
 /-- Spark's entry. -/
 def sparkEntry : EngineEntry :=

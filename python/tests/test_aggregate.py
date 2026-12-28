@@ -392,7 +392,7 @@ def test_an_assumed_sum_names_its_column():
     t = ibis.table({"k": "!int64", "b": "int64"}, name="t")
     report = sv.verify(t.group_by("k").aggregate(s=(t.b * 2).sum()))
     assert [(i.expr, i.column) for i in report.assumed] == [("($1 * 2)", None)]
-    assert "assumes: SUM of b * 2 fits" in report.details()
+    assert "assumes: sum(b * 2) fits" in report.details()
 
 
 def test_a_bounded_sum_over_bounded_rows_is_proved_outright():

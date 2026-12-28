@@ -26,7 +26,7 @@ Its correctness (`Lowering.duckdb_exact`, `Rel.duckdb_shim_sound`) follows
 from the generic theorems of `engines/Sverify/Engines/Lowering.lean`. `duckdbOn.coverage`
 lists how each construct is lowered; the golden test
 `tests/lowering/duckdb.expected` records them (`substrait-check
---lowering-coverage`), so a change to the generator's output shows in review.
+--lowering-coverage-duckdb`), so a change to the generator's output shows in review.
 -/
 
 namespace Substrait
@@ -56,7 +56,8 @@ to 22 digits is `round(x * 10^d) / 10^d`, since DuckDB 2.0.1's own call lets the
 exact product decide a midpoint there (duckdb-round-digits-3, #2825). -/
 def Lowering.duckdbRenderings : List Rendering :=
   let test := "engines/duckdb/tests/test_duckdb_renderings.py"
-  [ { construct := "BinFn.listFn", hook := "list_fn", facts := ["duckdb-list-contains-null"], test },
+  [ { construct := "BinFn.listFn", hook := "list_fn",
+      facts := ["duckdb-list-contains-null", "duckdb-list-position-32-bits"], test },
     { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
     { construct := "BinFn.eq", hook := "decimal_compare",
@@ -79,11 +80,6 @@ def Lowering.duckdbRenderings : List Rendering :=
 #guard Rendering.onNative Lowering.duckdbRenderings duckdbOn.coverage
 
 variable [Boxes.Ambient]
-/-- The DuckDB table, exported. `"on"` names the setting of
-`error_on_division_by_zero` it is for (`sverify_duckdb.dialect.TABLE`). -/
-def Lowering.duckdbTableJson : Lean.Json :=
-  Lean.Json.mkObj [("on", LoweringExport.tableJson duckdbOn), ("floor", LoweringExport.floorJson)]
-
 /-- The generated lowering to DuckDB under its default settings. -/
 def Lowering.duckdb : Lowering (Profile.duckdb {}) := duckdbOn
 

@@ -1,0 +1,14 @@
+{
+  "id": "F625",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A restarted job keeps the quarantined rows that a source which forgets rows no longer returns: the first load splits what the source returns together with the copies that only the quarantine table has, by the rules as they are now. A delete that the source reports, or one in the quarantine table, takes a row out.",
+  "issues": [
+    5940,
+    6264
+  ],
+  "source": "fable-ruling-625-a-restart-keeps-the-quarantined-rows-that-only-the-quarantine-table-has.md",
+  "note": "Applies F573's principle to the quarantine table. Only the rows of a quarantine table that is the node's own are taken over. A repeated copy of a kept row stays set aside where the source forgot both. A policy that was removed lets every row pass, so the rows go to the node and the table is emptied (#5940). Where a job stopped between the quarantine's write and the sink's, the table is ahead: its rows stay, and one that the next batch brings again counts once, by the larger number. A copy that the lost batch deleted counts once, and a row that it released isn't lost. Amendment A (#6265): where the running job still knew a stored row that the source forgot, and set it aside for the lost batch's key, the restarted job leaves it in the sink and in the quarantine table. Dropping it from the table is declined: an equal second copy would go without a word. A new row with the key of a kept row that the source forgot: F627 (#6266)."
+}

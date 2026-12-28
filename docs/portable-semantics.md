@@ -82,7 +82,7 @@ Where the portable semantics departs from Substrait, and why:
 |---|---|---|
 | One zero at identity boundaries | Values stay IEEE's, `-0.0` included, and arithmetic gives IEEE's signed zeros. Where rows are compared or grouped (`=`, `<`, `ORDER BY`, the keys of `GROUP BY`, `DISTINCT`, joins and window partitions), `-0.0` and `0.0` are one value. | SQL users expect `-0.0 = 0.0`, and DuckDB, Polars and Spark normalise the zeros exactly there ([duckdb-R14](../engines/duckdb/facts/duckdb-R14.json), [spark-zero-sign](../engines/spark/facts/spark-zero-sign.json)). Substrait leaves the grouping and order of `-0.0` unspecified. |
 | One NaN | One NaN, equal to itself and greater than every number, `+∞` included. | DuckDB, Polars and Spark compare, group and sort NaN this way (`nan_equality` `NAN_IS_NAN`, `nan_order` `GREATEST` in their tables); IEEE's NaN, unequal to itself, would split `GROUP BY` and `DISTINCT` and drop rows from joins. |
-| The size hypothesis | Every string has fewer than 2³² characters (`Text.sizeCap`), every relation a window reads fewer than 2⁶² rows, and every relation an aggregate reads fewer than 2⁶³ rows (`Rel.Small`). | Substrait's types are unbounded; DuckDB's strings hold fewer than 2³² bytes, no machine's memory holds 2⁶² rows, `COUNT(*)` is a 64-bit integer in the portable semantics and in every engine, and the range analysis needs a bound for `CHARACTER_LENGTH`, `strpos`, `ROW_NUMBER` and `SUM`. |
+| The size hypothesis | Every string has fewer than 2³² characters (`Text.sizeCap`), every list fewer than 2⁶² elements (`Text.listCap`), every relation a window reads fewer than 2⁶² rows, and every relation an aggregate reads fewer than 2⁶³ rows (`Rel.Small`). | Substrait's types are unbounded; DuckDB's strings hold fewer than 2³² bytes; a list holds at most 2³⁷ elements on DuckDB ([exec-size-limits](../engines/duckdb/facts/duckdb-exec-size-limits.json)) and fewer than 2³¹ on Spark ([exec-size-limits](../engines/spark/facts/spark-exec-size-limits.json)), and Polars stops at 2³² where it builds a list ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)); no machine's memory holds 2⁶² rows, `COUNT(*)` is a 64-bit integer in the portable semantics and in every engine, and the range analysis needs a bound for `CHARACTER_LENGTH`, `strpos`, `cardinality`, `list_position`, `ROW_NUMBER` and `SUM`. |
 
 Engine quirks belong in the profiles, and the portable semantics has none. While
 sverify is on 0.x, a change to the portable semantics ships in a minor version bump.
@@ -923,7 +923,11 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a
   number to text and between dates and timestamps without a time zone;
-- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers.
+- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers;
+- `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
+- `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
+  column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
+  `DISTINCT` can't give one: select it from a CTE that does. `SYSDATE()` is refused.
 
 A number is the decimal it is, so `INT` is `NUMBER(38,0)`. Where Snowflake reads a text
 differently from the SQL standard, sverify follows Snowflake or refuses the text. For
@@ -938,9 +942,18 @@ table is listed with, so list tables with the names Snowflake shows. An expressi
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
 
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
-listed without its precision and scale. A query that uses such a column is refused, and
-the message names the column. The report names the versions and parameters the reading
-assumes.
+listed without its precision and scale. A CTE or a subquery may pass such a column on. A
+query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
+the message names the column.
+
+A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also
+be an output of the query, by its name or a `*`. List it by Snowflake's type name,
+`{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The
+one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
+with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
+give it as an output: `NUMBER(12,2)`.
+
+The report names the versions and parameters the reading assumes.
 
 The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).

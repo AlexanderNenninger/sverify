@@ -48,10 +48,11 @@ nothing there: `--options` lists each row's own evidence. `"class_basis"` and
 `"sorted_basis"` are `"computed"`: no theorem connects the class to the
 engine's refinement yet (#900). `"guard_free_theorem"` names the theorem by
 which the engine's translation runs a `guard_free` plan without its other
-guards (`EngineEntry.guardFree`), or is null where it keeps every guard.
+guards (`EngineClaims.guardFree`), or is null where it keeps every guard.
 `"marks_theorem"` names the theorem by which it runs the expressions the
-checker marked without their checks on a checked run (`EngineEntry.marks`,
-ruling 223), or is null where it keeps every check. `"transfer"` gives, per other profile a plan may be verified under,
+checker marked without their checks on a checked run (`EngineClaims.marks`,
+ruling 223), or is null where it keeps every check. A loaded engine's are those its
+manifest names (ruling 584). `"transfer"` gives, per other profile a plan may be verified under,
 the options where the engine allows a behaviour that profile does not
 (`transferB`, which `Rel.transfer_of_transferB` proves sound). `"sorted"`
 says whether the plan's result comes out of a sort.
@@ -191,7 +192,7 @@ def sources (es : List EngineProfile) : List EngineProfile :=
 
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)
-    (rowsExact : Bool) (entry : Option EngineEntry := none)
+    (rowsExact : Bool) (claims : EngineClaims := {})
     (floorsReciprocal : Unit → Bool := fun _ => false) (basisTheorems : List String := []) :
     Json :=
   let rows := rowsAt E ds
@@ -234,8 +235,8 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
       if r.evidence.given then r.evidence.facts else []).eraseDups),
     ("issues", toJson (rows.filterMap fun (_, r) =>
       if r.evidence.given then none else r.evidence.issue?).eraseDups),
-    ("guard_free_theorem", toJson ((entry.bind (·.guardFreeName?)).map reportedName)),
-    ("marks_theorem", toJson ((entry.bind (·.marksName?)).map reportedName)),
+    ("guard_free_theorem", toJson claims.guardFree),
+    ("marks_theorem", toJson claims.marks),
     ("version", toJson E.table.version),
     ("shims", Json.arr shims.toArray), ("observed", Json.arr observed.toArray),
     ("problems", Json.arr (refused ++ unstated ++ threshold).toArray),
@@ -381,6 +382,25 @@ def epsilonBounds (engine : Option String) (eps : Json) : Json :=
     ("proved", toJson true)]), ("rel", Json.mkObj [("value", toJson (0.5 : Float)),
     ("proved", toJson false)])]), ("unbounded", toJson false), ("why", .null)]
 
+/-- Every column's `ε` on an engine without a profile, which states nothing that a bound could rest
+on (rulings 409 and 456, #6327): a column that no engine of sverify's computes with an error keeps
+its zero, as no proof, and any other has no bound. -/
+def unstatedBounds (engine : String) (eps : Json) : Json :=
+  let bare (e : Json) : Json := match e.getObjVal? "bounds" with
+    | .ok (.obj kvs) =>
+      let zeros := kvs.toList.filter fun (_, b) => match b.getObjVal? "value" with
+        | .ok (.num n) => n.mantissa == 0
+        | _ => false
+      if zeros.isEmpty || zeros.length != kvs.toList.length then
+        Json.mkObj [("bounds", Json.mkObj []), ("unbounded", toJson true),
+          ("why", toJson s!"sverify has no profile of {engine}")]
+      else e.setObjVal! "bounds"
+        (Json.mkObj (zeros.map fun (k, b) => (k, b.setObjVal! "proved" (toJson false))))
+    | _ => e
+  match epsilonBounds none eps with
+  | .obj kvs => Json.mkObj (kvs.toList.map fun (c, e) => (c, bare e))
+  | j => j
+
 /-! ### What a postcondition observes of a realization (#1071, ruling 265)
 
 The class, the shims and the problems above describe what the engine's rows say. A
@@ -482,6 +502,12 @@ def epsCols (eps : Json) : List (String × EpsCol) :=
   | .obj kvs => kvs.toList.map fun (c, e) => (c, EpsCol.ofJson e)
   | _ => []
 
+#guard
+  let col (v : Float) : Json := Json.mkObj [("abs", toJson v), ("proved", toJson true)]
+  let got := unstatedBounds "x" (Json.mkObj [("a", col 0.5), ("b", col 0.0)])
+  (epsCols got).map (fun (c, e) => (c, e.unbounded, e.bounds.map (·.2.2))) ==
+    [("a", true, []), ("b", false, [false])]
+
 /-- A column with a bound above zero. -/
 def EpsCol.positive (e : EpsCol) : Bool := e.bounds.any fun (_, v, _) => v.mantissa != 0
 
@@ -574,7 +600,9 @@ def PProb.json : PProb × EpsCol → Json
 
 /-- Where the plan realizes the options, met against what the postcondition observes
 (`realization`). `v` is the engine's verdict (`engineJson`): its class, evidence, shims and
-problems are the start. -/
+problems are the start. `"observation"` is the coarsest over the observed rows whatever the
+class, so a shim beside one doesn't hide its tolerance (#6427); a row that a shim repairs here
+adds its doubles only. -/
 def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
     (v : Json) (stated : Seen) (eps : List (String × EpsCol)) (held : List (String × Nat)) :
     Json × List Json := Id.run do
@@ -594,11 +622,13 @@ def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
       let rest := { r.q with floats := .exact }
       let (pb, untested) := if planRow then planBound stated.floats eps held else ([], false)
       if untested then bounded := false
-      let gives : Seen := { q := rest, floats := if planRow then planTol eps else .exact }
-      seen := seen ++ [gives]
+      let missed := rest.coarserThan stated.q
+      let repaired := !missed.isEmpty && r.shim.isSome
+      let gives : Seen := { q := if repaired then Obs.exact else rest
+                            floats := if planRow then planTol eps else .exact }
+      if !repaired || planRow then seen := seen ++ [gives]
       if gives.floats != .exact && gives.floats != .plan then
         boundProved := boundProved ++ [!untested && allProved eps]
-      let missed := rest.coarserThan stated.q
       let loc := where_ d ++ [("facts", toJson r.evidence.facts)]
       if !missed.isEmpty then
         match r.shim with
@@ -612,10 +642,8 @@ def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
         if !told.contains p.1 then
           told := told ++ [p.1]
           problems := problems ++ [(PProb.json p).mergeObj (Json.mkObj loc)]
-  let gives : Option Seen :=
-    if worst == .observed then seen.head?.map fun x => seen.tail.foldl
-      (fun a b => { q := a.q.coarsest b.q, floats := a.floats.coarsest b.floats }) x
-    else none
+  let gives : Option Seen := seen.head?.map fun x => seen.tail.foldl
+    (fun a b => { q := a.q.coarsest b.q, floats := a.floats.coarsest b.floats }) x
   let proved := bounded && (v.getObjValAs? String "evidence").toOption == some "proved"
   let out := Json.mkObj [("class", toJson worst.name),
     ("evidence", toJson (if proved then "proved" else "tested")),
@@ -1006,7 +1034,7 @@ variable [Boxes.Ambient]
 profile here gets `unprofiledJson`. -/
 def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json)
     (rep : ContractCheck.Report) (robust : Json) (eps : Json)
-    (entryOf : String → Option EngineEntry := fun _ => none) :
+    (claimsOf : String → EngineClaims := fun _ => {}) :
     Except String (List (String × Json)) := do
   let some reads ← Epsilon.dependsReads P | return []
   let some plan := P.R.transform | return []
@@ -1075,8 +1103,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let unreached := based.map fun (d, b) =>
       Json.mkObj (where_ d ++ [("basis", toJson b), ("kept", toJson (keptAt E d b))])
     let because := testedBecause E input rep robust (Epsilon.domainsByRuleOn es P E.name)
-    let v := engineJson es E ds all (exact E.name) (entryOf E.name)
-      (fun _ => floors E.name)
+    let v := engineJson es E ds all (exact E.name) (claimsOf E.name) (fun _ => floors E.name)
       (if gone.isEmpty then [] else [basisTheorem])
     let proved := (v.getObjValAs? String "evidence").toOption == some "proved"
     let epsE := epsilonBounds (some E.name) eps
@@ -1112,7 +1139,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       else []
     | none => []
   let others := named.eraseDups.filter (fun n => !es.any (·.name == n)) |>.map fun n =>
-    let epsN := epsilonBounds (some n) eps
+    let epsN := unstatedBounds n eps
     -- Its integers are not this rule's (#4171): only rows that depend on a double.
     let rows := Epsilon.rowsExactOn es P n || !Epsilon.planRowDoubles P
     let probs := unprofiledProblems n heldNone (epsCols epsN) rows

@@ -309,6 +309,28 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
+def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
+    """An engine package has no number in sverify's tracker to give (ruling 586): its rows and
+    its verdicts are those of the same manifest with one."""
+    named = from_outside("polars", "mydb")
+    manifest = json.loads(named)
+    entries = [
+        e for _, (_, row) in manifest["rows"] for e in (row["evidence"], row["rerunEvidence"])
+    ]
+    entries += [e for _, (_, (_, e)) in manifest["profile"]["reruns"]]
+    tested = [e[k] for e in entries if isinstance(e, dict) for k in ("tested", "probed") if k in e]
+    assert any(t["issue"] for t in tested)
+    for t in tested:
+        t["issue"] = None
+    asked = request("SELECT x, COUNT(*) AS c FROM t GROUP BY x", requires=BOUNDED)
+    [(code, plain)], [(code1, bare)] = under([named], asked), under([sealed(manifest)], asked)
+    assert code == code1
+    mine, theirs = bare["engines"]["mydb"], plain["engines"]["mydb"]
+    assert mine["facts"] and mine["issues"] == [] != theirs["issues"]
+    assert {**mine, "issues": None} == {**theirs, "issues": None}
+    assert without(bare, "mydb") == without(plain, "mydb")
+
+
 def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     """An option that chooses a member without a rerun is information: the answer stays."""
     manifest = json.loads(from_outside("spark", "mydb"))
@@ -326,11 +348,9 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
 
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482), and claims no verdict
-    for its own run."""
+    table. It claims no verdict for its own run."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
     if "lift" in manifest:
         manifest["lift"]["ownVerdict"] = False
     for _, choice in manifest["table"]["choices"]:
@@ -555,10 +575,10 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
+    ["floor", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
 )
 def test_a_name_the_tables_use_is_refused(name: str) -> None:
-    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
+    """`floor` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
     text = from_outside("spark", name)
     load, lowering, lift = served(
         ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")

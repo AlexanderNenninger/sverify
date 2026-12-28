@@ -6,6 +6,7 @@ ibis-substrait (Apache License 2.0); `__init__.py` notes the changes.
 
 from __future__ import annotations
 
+import ctypes
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ from sverify.ibis_substrait._base import (
     CONSTANT_FIX,
     Exprs,
     _common,
+    _is_single,
     _unary,
     exact,
     refuse_nested,
@@ -24,6 +26,7 @@ from sverify.ibis_substrait._base import (
     rel,
     same_type,
 )
+from sverify.ibis_substrait._constructs import op_construct
 from sverify.plan_json import (
     Json,
     ProducerUnsupported,
@@ -232,17 +235,34 @@ def _array_position(x: Exprs, op: Any) -> Json:
         )
     lst, value = _elements(x, op.arg, elem), x(op.other, elem)
     found = cast_json(call("list_position", [lst, value]), dt.int64)
-    # A position is at most the list's length: where nothing bounds that, the subtraction is
-    # unproved, for an overflow that can't happen (#5484).
     at = call("subtract", [call("coalesce", [found, literal(0, dt.int64)]), literal(1, dt.int64)])
     null = call("or", [call("is_null", [lst]), call("is_null", [value])])
     return if_then([(null, literal(None, dt.int64))], at)
+
+
+def _holds_single(op: Any) -> bool:
+    """Whether `op` is a NULL, or a constant that a FLOAT holds exactly, a NaN too."""
+    if not isinstance(op, ops.Literal):
+        return bool(op.dtype.is_null())
+    v = op.value
+    return v is None or v != v or ctypes.c_float(v).value == v
 
 
 def _array(x: Exprs, op: Any) -> Json:
     """`[a, b]` as `list_prepend(a, list_prepend(b, []))`, the elements of a
     list that are not constants (#1910)."""
     refuse_nested(op, *op.exprs)
+    if op.dtype.value_type.is_float64() and _is_single(*op.exprs):
+        # DuckDB rounds each element to a FLOAT first, and Ibis casts that list to DOUBLE[].
+        for e in op.exprs:
+            if not exact(e).is_float32() and not _holds_single(e):
+                raise ProducerUnsupported(
+                    "a list of a float32 column and a number that DuckDB rounds to FLOAT (fp32) "
+                    "is not supported",
+                    'cast the float32 column with .cast("float64")',
+                    construct=op_construct(op),
+                    issue=417,
+                )
     out = literal([], op.dtype)
     for e in reversed(op.exprs):
         out = call("list_prepend", [x(e, op.dtype.value_type), out])

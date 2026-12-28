@@ -30,6 +30,10 @@ structure LoweredEntry where
   families : List Family
   /-- The cases are the lowering's own entries. -/
   familiesOf : ∀ [Boxes.Ambient], Family.Of families lowering
+  /-- The writer's own data on a family's template (`Family.json`). -/
+  mark : Family → Json → Json := fun _ => id
+  /-- How each construct is lowered, as the generated table lists it (`--lowering-coverage-<engine>`). -/
+  coverage : List (String × String × Nat) := []
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
   /-- What the engine's rendering of a function asks for, by the option: a call with a mode argument
@@ -54,6 +58,22 @@ def Lowering.ExactChoice.planOf {p : Profile} {L : Lowering p} : Option L.ExactC
 def LoweredEntry.lower (l : LoweredEntry) (r : Rel) : Option Rel :=
   (l.lowering.lowerRel? (Lowering.ExactChoice.planOf l.decision r)).toOption
 
+/-- The functions an engine writes with a template, and those its kind adds to the written plan
+(`ExactKind.rows`), as `--lowering-table` prints them. -/
+def LoweredEntry.tableJson (l : LoweredEntry) : Lean.Json :=
+  .arr (LoweringExport.tableRows l.lowering ++ (l.decision.map (·.kind.rows)).getD []).toArray
+
+/-- **The plan written for an engine is lowered as it stands** (ruling 585, amendment A): the kind's rewrite
+is written before the shims, and `LoweredEntry.lower`'s own rewrite of the result changes nothing. So what
+`Engine.RunsWritten` names for the written plan is what the engine's writer renders of it. -/
+theorem LoweredEntry.lower_written (l : LoweredEntry) (t : ProfileTable) (cat : Catalog) (r : Rel) :
+    l.lower ((Lowering.ExactChoice.planOf l.decision r).enginePlan t cat) =
+      (l.lowering.lowerRel? ((Lowering.ExactChoice.planOf l.decision r).enginePlan t cat)).toOption := by
+  unfold lower
+  cases l.decision with
+  | none => rfl
+  | some d => simp only [Lowering.ExactChoice.planOf, d.kind.written]
+
 /-- **`E` lowers every plan by `l?`**, where its entry states a lowering. So what the checker reads of the
 entry's lowering, and what a manifest prints of it, is of the plan `E.lower` gives, which `E.Sound`
 speaks of. -/
@@ -67,11 +87,11 @@ theorem Engine.LowersAs.of_same {E B : Engine} (h : ∀ r, E.lower r = B.lower r
   | none, _ => trivial
   | some _, hb => fun r => (h r).trans (hb r)
 
-/-- Is the plan lowered exactly: by exact entries (`Rel.ExactOnB`), or by the kind the engine
-selects (`decision`)? -/
+/-- Is the plan lowered exactly: lowered by exact entries alone (`Rel.exactOnV`), or by the kind the engine
+selects (`decision`)? Both read the lowering's view, as a loaded engine's answer does. -/
 def LoweredEntry.exactly (l : LoweredEntry) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  r.ExactOnB l.lowering || l.decision.any (·.kind.decide l.lowering cat A F T r)
+  r.exactOnV l.lowering.view || l.decision.any (·.kind.decide l.lowering.view cat A F T r)
 
 /-- **What an entry's `guardFree` claims**: a plan that `E` lowers exactly by `l` gives the reference's rows
 under `E`'s functions, its guards dropped, where every issue the plan may have is an assumed one. An engine
@@ -84,6 +104,32 @@ def Engine.GuardFree (E : Engine) : Option LoweredEntry → Prop
       r.WF cat → r.Small cat → r.looseSub = true →
       (r.mayIssues cat A F T false).all (·.1.assumed) = true → l.exactly cat A F T r = true →
       r'.eval cat E.impl = r.eval cat
+
+/-- **`exactly` loses no plan that runs**: one that the engine lowers and whose entries are exact is
+lowered by exact entries alone. A selected kind leaves it as it is (`ExactKind.fixed`). -/
+theorem LoweredEntry.exactOnV_of_lower {l : LoweredEntry} {r r' : Rel} (hl : l.lower r = some r')
+    (hx : r.ExactOnB l.lowering = true) : r.exactOnV l.lowering.view = true := by
+  refine Rel.exactOnV_view.mpr ⟨hx, ?_⟩
+  have hp : Lowering.ExactChoice.planOf l.decision r = r := by
+    cases h : l.decision with
+    | none => rfl
+    | some d => exact d.kind.fixed d.needs hx
+  simp only [lower, hp] at hl
+  simp [hl]
+
+/-- So `Engine.GuardFree` covers a plan of exact entries, whether or not they are said to be all there. -/
+theorem Engine.GuardFree.of_exactOnB {E : Engine} {l : LoweredEntry} (h : E.GuardFree (some l))
+    {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys} {r r' : Rel}
+    (hcat : cat.WF) (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) (hT : T.SoundAll cat)
+    (hl : l.lower r = some r') (hw : r.WF cat) (hs : r.Small cat) (ho : r.looseSub = true)
+    (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true)
+    (hx : (r.ExactOnB l.lowering ||
+      l.decision.any (·.kind.decide l.lowering.view cat A F T r)) = true) :
+    r'.eval cat E.impl = r.eval cat := by
+  refine h hcat hA hF hT hl hw hs ho hm ?_
+  simp only [LoweredEntry.exactly, Bool.or_eq_true] at hx ⊢
+  exact hx.imp (LoweredEntry.exactOnV_of_lower hl) id
 
 /-- **What an entry's `marks` claims** of the functions `w` that its writer writes: a plan whose marked
 expressions (`Rel.marks`) run without their checks gives the reference's rows, its arguments bound as

@@ -415,3 +415,17 @@ def test_an_argument_that_does_not_parse_leaves_the_other_tests(tmp_path: Path, 
     assert tests["not_null_id"].status == "proved"
     if on == "model.shop.stg_orders":
         assert tests["long"].status != "proved"
+
+
+@pytest.mark.parametrize(
+    ("adapter", "time"),
+    [
+        ("duckdb", "`'{{ run_started_at }}'::timestamptz`"),
+        ("spark", "`TIMESTAMP '{{ run_started_at }}'`"),
+    ],
+)
+def test_the_clocks_hint_names_forms_the_adapter_reads(adapter: str, time: str) -> None:
+    """Spark's front-end refuses `::timestamptz` (rulings 385 and 632)."""
+    hint = adapters.engine(adapter).clock_hint
+    assert time in hint
+    assert "`'{{ run_started_at.date() }}'::date`" in hint and "`{{ var() }}`" in hint

@@ -5,6 +5,7 @@ these tests walk it."""
 import importlib
 import json
 
+import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
@@ -12,7 +13,7 @@ from ibis import _
 import sverify as sv
 from sverify import routes
 from sverify._lean_eval import inline_tables, lean_values
-from sverify._stops import INFINITE, NAN, STOPS, route_line
+from sverify._stops import INFINITE, NAN, POSITION, STOPS, WIDE_PRODUCT, route_line
 from sverify.contracts import decode_double
 from sverify.engine import substrait_json
 from sverify.io import DeltaSink, StaticSource
@@ -27,11 +28,33 @@ NINES = "9" * 38
 SPREAD = ["d BETWEEN -3e153 AND 3e153", "e BETWEEN -3e153 AND 3e153"]
 APART = {"d": [-3e153, 3e153] * 20, "e": [-3e153, 3e153] * 20}
 
+LISTS = pa.list_(pa.int64())
+SCHEMA = pa.schema(
+    [
+        ("d", pa.float64()),
+        ("e", pa.float64()),
+        ("m", pa.decimal128(38, 0)),
+        ("n", pa.decimal128(19, 0)),
+        ("w", pa.decimal128(34, 0)),
+        ("l", LISTS),
+        ("k", LISTS),
+    ]
+)
+
+
+def decimal_mean(schema: pa.Schema = SCHEMA) -> ibis.Table:
+    """DuckDB's own `avg` of a decimal is a double, and Ibis's is a decimal."""
+    t = ibis.table(ibis.Schema.from_pyarrow(schema), name="t")
+    return t.aggregate(x=t.w.mean())
+
+
 #: The checks that one engine alone writes, by kind.
 ONLY = {
     NAN: ["polars"],
     "subnormal divisor": ["polars"],
     "quantile count beyond 10^14": ["duckdb"],
+    WIDE_PRODUCT: ["polars"],
+    POSITION: ["duckdb"],
 }
 
 
@@ -42,7 +65,7 @@ def mean(tail: str) -> str:
 #: For each check a query whose route lists it, the conditions on its columns, and data that meets
 #: them on which the run stops; None for the engine's own result of an operation, which passes the
 #: largest double only by a rounding of an uncapped mean (`test_partial_functions`).
-CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
+CASES: dict[tuple[str, str], tuple[str | ibis.Table, list[str], dict | None]] = {
     (INFINITE, "avg"): ("SELECT avg(d) AS x FROM t", WIDE, {"d": [BIG, BIG]}),
     # Finite for the 2^63 rows of the model, which no theorem on the order of a sum reaches.
     (INFINITE, "sum"): ("SELECT sum(d) AS x FROM t", ["d BETWEEN 0 AND 10"], None),
@@ -69,32 +92,49 @@ CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
         ["d BETWEEN 0 AND 10"],
         {"d": [1.0, 2.0, 3.0]},
     ),
+    (POSITION, "list_position"): (
+        "SELECT list_position(l, 3) AS x FROM t",
+        [],
+        {"l": [[1, 2, 3]]},
+    ),
+    (POSITION, "list order"): (
+        "SELECT l < k AS x FROM t",
+        [],
+        {"l": [[1, 2, 3]], "k": [[1, 2, 4]]},
+    ),
     ("SUM overflow", "decimal sum"): (
         "SELECT sum(m) AS x FROM t",
         [],
         # Polars sums per thread: among a few rows, no partial sum may leave 128 bits.
         {"m": [NINES] * 500 + [f"-{NINES}"] * 500},
     ),
+    (WIDE_PRODUCT, "avg"): (decimal_mean(), [], {"w": [f"{9 * 10**33}"]}),
+    # 9.5e18 squared is 9.025e37, of 38 digits and past 2^126.
+    (WIDE_PRODUCT, "multiply"): (
+        "SELECT n * n AS x FROM t",
+        [],
+        {"n": [f"{95 * 10**17}"]},
+    ),
 }
-
-SCHEMA = pa.schema([("d", pa.float64()), ("e", pa.float64()), ("m", pa.decimal128(38, 0))])
 
 
 def table(data: dict) -> pa.Table:
     """The test's table, NULL in a column that `data` leaves out."""
     n = len(next(iter(data.values())))
     text = {c: data.get(c, [None] * n) for c in SCHEMA.names}
-    read = {f.name: pa.string() if f.name == "m" else f.type for f in SCHEMA}
+    read = {f.name: pa.string() if pa.types.is_decimal(f.type) else f.type for f in SCHEMA}
     return pa.table({c: pa.array(text[c], read[c]) for c in SCHEMA.names}).cast(SCHEMA)
 
 
-def verified(sql: str, requires: list, **options) -> sv.Report:
+def verified(sql: str | ibis.Table, requires: list, **options) -> sv.Report:
     return sv.verify(
         sql, tables={"t": SCHEMA}, requires={"t": requires}, counterexamples=0, **options
     )
 
 
-def listed(sql: str, requires: list, engine: str = "duckdb", **options) -> tuple[str, ...]:
+def listed(
+    sql: str | ibis.Table, requires: list, engine: str = "duckdb", **options
+) -> tuple[str, ...]:
     route = routes.choose(verified(sql, requires, **options), engine)
     assert not route.refused, route.why
     return route.kept_checks
@@ -124,9 +164,16 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     report = verified(sql, requires)
     assert report.verdict is not sv.Verdict.UNPROVED
     route = routes.choose(report, engine)
+    if stop[0] == POSITION and engine != "duckdb":
+        assert route.refused
+        return
     if stop[1] == "power":  # Spark's route refuses it
         assert [i.kind for i in report.assumed] == [INFINITE]
         assert route_line(*stop) not in route.kept_checks
+        return
+    if stop == (WIDE_PRODUCT, "avg") and engine == "spark":  # rounds a step past 32 integer digits
+        assert "decimal division" in route.why
+        assert route.refused
         return
     assert not route.refused, route.why
     applies = engine in ONLY.get(stop[0], ENGINES)
@@ -137,6 +184,9 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     if stop[1] == "quantile_cont":
         # No test holds 10^14 rows.
         monkeypatch.setattr(importlib.import_module("sverify_duckdb.dialect"), "QUANTILE_ROWS", 2)
+    if stop[0] == POSITION:
+        # Nor a list that long.
+        monkeypatch.setattr(importlib.import_module("sverify_duckdb.dialect"), "POSITIONS", 2)
     con = sv.connect("duckdb")
     con.put("t", table(data))
     with pytest.raises(Exception) as raised:
@@ -158,12 +208,76 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
         ("SELECT sum(CAST(d AS DECIMAL(18, 2))) AS x FROM t", ["d BETWEEN 0 AND 10"]),
         ("SELECT quantile_cont(d, 0.5) AS x FROM t", ["d BETWEEN 0 AND 10"]),
         ("SELECT quantile_cont(d, 0.3) AS x FROM t", ["d BETWEEN 0 AND 10", sv.max_rows(1000)]),
+        ("SELECT n * n AS x FROM t", ["n BETWEEN 0 AND 9000000000000000000"]),
+        ("SELECT m * CAST(0.5 AS DECIMAL(2, 1)) AS x FROM t", ["m BETWEEN 0 AND 1000"]),
+        ("SELECT w > 0.0005 AS x FROM t", []),  # brought to one scale by the checker alone
     ],
-    ids=["capped mean", "constant", "range", "case", "narrow decimal", "median", "capped quantile"],
+    ids=[
+        "capped mean",
+        "constant",
+        "range",
+        "case",
+        "narrow decimal",
+        "median",
+        "capped quantile",
+        "bounded square",
+        "bounded product",
+        "compared at one scale",
+    ],
 )
 def test_a_check_that_cannot_fire_is_not_listed(sql, requires, engine):
     pytest.importorskip(f"sverify_{engine}")
     assert listed(sql, requires, engine) == ()
+
+
+@pytest.mark.parametrize("digits", [33, 34])
+def test_a_decimal_average_stops_past_126_bits_on_polars(digits):
+    """#5482: the checker's quotient is proved up to `(2^126 - 1) // 10^4`, and a type of 33 digits
+    ends below that."""
+    pytest.importorskip("sverify_polars")
+    schema = pa.schema([("w", pa.decimal128(digits, 0))])
+    report = sv.verify(decimal_mean(schema), counterexamples=0)
+    wide = route_line(WIDE_PRODUCT, "avg")
+    last = (2**126 - 1) // 10**4
+    assert last == 8507059173023461586584365185794205
+
+    def run(value: int, engine: str) -> list:
+        con = sv.connect("duckdb")
+        con.put("t", pa.table({"w": pa.array([f"{value}"], pa.string())}).cast(schema))
+        return pa.table(report.run(con, engine)).column("x").to_pylist()
+
+    assert (wide in routes.choose(report, "polars").kept_checks) == (digits == 34)
+    if digits == 33:
+        assert run(10**33 - 1, "polars") == [10**33 - 1]
+        return
+    assert run(last, "polars") == [last]
+    assert run(last + 1, "duckdb") == [last + 1]
+    with pytest.raises(Exception, match="the average is at most") as raised:
+        run(last + 1, "polars")
+    assert type(raised.value).__name__ == "WideProduct"
+
+
+@pytest.mark.parametrize(
+    ("sql", "requires"),
+    [
+        ("SELECT list_position(l, 3) AS x FROM t", ["len(l) < 100"]),
+        ("SELECT list_position([1, 2, 3], 3) AS x FROM t", []),
+        ("SELECT CASE WHEN len(l) < 100 THEN list_position(l, 3) END AS x FROM t", []),
+        # The shorter list bounds the position of the first difference.
+        ("SELECT l < k AS x FROM t", ["len(k) < 100"]),
+        ("SELECT d < e AS x FROM t", []),
+        ("SELECT list_contains(l, 3) AS x FROM t", []),
+    ],
+    ids=["length", "literal", "case", "one short list", "numbers", "contains"],
+)
+def test_a_position_that_fits_is_not_listed(sql, requires):
+    assert listed(sql, requires) == ()
+
+
+@pytest.mark.parametrize("fn", ["greatest", "least"])
+def test_the_greater_of_two_lists_lists_their_order(fn):
+    line = route_line(POSITION, "list order")
+    assert listed(f"SELECT {fn}(l, k) AS x FROM t", []) == (line,)
 
 
 @pytest.mark.parametrize("engine", ENGINES)

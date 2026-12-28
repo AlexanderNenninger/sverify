@@ -786,11 +786,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11356e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11356e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       },
       "snowflake": {
         "outcome": "refused",
@@ -798,7 +798,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11356e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       }
     },
     "pattern": "bound",
@@ -1129,7 +1129,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",

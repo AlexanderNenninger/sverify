@@ -103,17 +103,21 @@ end Request
 has no schema and `Value.null` no type, so equal relations may differ in what
 their plans declare (#6088). Compared are the parser's own entries
 (`isInternalKey`) that both plans have, and the types of the result's columns,
-as a run gives them (`Rel.kinds`, `Rel.outBits`). An integer `NULL` has no width
-here, since the parser keeps none (`declaredIntBits?`, #5403). -/
+as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
+struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). -/
 def typeConflict (T P : Plan) : Option String :=
-  let types := fun (s : Json) => (schemaKinds s, schemaBits false s)
+  let types := fun (s : Json) =>
+    (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
   let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
   if P.tables.any fun (t, _, _) => isInternalKey t &&
       match T.tables.lookup t, P.tables.lookup t with
       | some (_, s), some (_, s') => types s != types s'
       | _, _ => false then
     some "a constant"
-  else if result T != result P then some "a column of the result"
+  else if result T != result P ||
+      ((T.root.bits T.tables).zip (P.root.bits P.tables)).any fun (w, w') =>
+        w > 100 && w' > 100 && w != w' then
+    some "a column of the result"
   else none
 
 /-- `--confirm`'s answer to a request with a `proposal`. -/

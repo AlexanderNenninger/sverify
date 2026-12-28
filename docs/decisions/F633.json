@@ -1,0 +1,14 @@
+{
+  "id": "F633",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#6165: `to_substrait` leaves out the overflow guard of a RANGE frame over an integer key where the report is proved and the checker's own answer has no raise left, also none that a check of the run covers. The guard is recognised by building it, only as a filter directly above the window's projection. `Report.from_substrait` puts it back on every such frame before the checker sees the plan. The manifest lists the frame under `unexercised`, with the gap ST-20.",
+  "issues": [
+    6165,
+    6399
+  ],
+  "source": "fable-ruling-633-6165-the-export-leaves-out-a-range-frames-guard-that-is-dead-on-every-row-of-its-window-and-the-import-puts-it-back.md",
+  "note": "Amendment A (2026-12-27): the gap is the unset overflow of the bound's `add` or `subtract`. The older form, a guard around the window's value, isn't recognised, also in saved reports. It accepts #6399's fix, the guard above the window, so a frame inside a `CASE` is unproved without a bound on its key. Applies F572, F206 and F576; no Lean statement changes, and nothing is posted upstream."
+}

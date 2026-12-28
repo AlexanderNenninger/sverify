@@ -519,6 +519,17 @@ ISSUE_KINDS = frozenset(i["name"] for i in export("issues"))
 ISSUE_CONSTRUCTORS = frozenset(i["ctor"] for i in export("issues"))
 
 
+def said(error: BaseException) -> str:
+    """An engine's error for a finding's `detail`. A Spark error's `repr` says nothing, or only
+    which call failed: its message then, or the last `Caused by:` of its Java trace."""
+    text = str(error)
+    if causes := re.findall(r"^Caused by: (.+)$", text, re.MULTILINE):
+        return f"{type(error).__name__}: {causes[-1]}"
+    if text and repr(error) == f"{type(error).__name__}()":
+        return f"{type(error).__name__}: {text.splitlines()[0]}"
+    return repr(error)
+
+
 def named_issue(error: BaseException) -> str | None:
     """The kind of `Issue` an engine's typed runtime error names (a
     `RuntimeIssue`'s `issue`, or its base class's where its own is finer)."""
@@ -1097,7 +1108,7 @@ def check(
                         case = case_json((query, s.tables))
                         REPORT_ONLY.append({"engine": engine, "error": str(e)[:300], **case})
                     continue
-                found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
+                found(f"rows:{engine}", f"{engine} raises {said(e)} (Lean: {lean!r})")
                 continue
             got = _arrow_rows(out)
             if not rows_agree(engine, query, s.tables, lean, got):
@@ -1121,7 +1132,7 @@ def check(
             except Exception as e:  # noqa: BLE001 - recorded
                 # The portable semantics raises where the engines differ, and its report says so.
                 if not report_explains(s, report, e):
-                    found(f"portable:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
+                    found(f"portable:{engine}", f"{engine} raises {said(e)} (Lean: {lean!r})")
                 continue
             if not rows_agree(engine, query, s.tables, lean, got, means=means):
                 found(f"portable:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")

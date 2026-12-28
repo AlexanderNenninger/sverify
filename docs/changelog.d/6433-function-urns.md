@@ -1,0 +1,3 @@
+### An imported plan's functions must come from the extensions sverify knows
+
+`Report.from_substrait` read a function by its name alone. A plan whose `add` was declared under another producer's extension, such as `extension:com.acme:weird`, was proved with Substrait's `add`. Now it refuses a function that isn't declared under the URN `to_substrait` writes for it, and names both. Exports of earlier versions are read as before. `substrait-check`, called directly, refuses a function declared under a URN that is neither Substrait's nor sverify's, and an `enhancement` on a named table ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).

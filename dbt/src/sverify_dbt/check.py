@@ -131,6 +131,9 @@ class _Checker:
         """Unique ids of the tests proved of a model's SELECT only, not of
         the table dbt builds from it (an incremental run), or proved in a
         project with hooks."""
+        self.unchecked: set[str] = set()
+        """Unique ids of the tests whose proof assumes something that dbt does not
+        check (`Postcondition.without_assumed`): they run (`_unchecked`)."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -391,11 +394,17 @@ class _Checker:
         relation downstream: proved of its SELECT, which is the built relation
         only for a table or view without a hook. An incremental run appends to
         a table its SELECT's proof does not cover, and a hook may change it
-        (#4518)."""
+        (#4518). One whose proof assumes something dbt does not check is left out:
+        unlike a test, a constraint does not run (ruling 631)."""
         res = self.results.get(r.unique_id)
         if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
             return []
-        return [k for c in res.constraints if c.status == "proved" for k in c.conditions]
+        return [
+            k
+            for c in res.constraints
+            if c.status == "proved" and not c.must_run
+            for k in c.conditions
+        ]
 
     def _ephemeral_parents(self, t: Test) -> list[str]:
         """The ephemeral models a foreign key refers to: they have no table."""
@@ -431,7 +440,9 @@ class _Checker:
                 if not self._holds(t):
                     sev = t.severity.lower()
                     why = (
-                        "proved of its SELECT only, not of the built table"
+                        "proved under an assumption that dbt does not check"
+                        if t.unique_id in self.unchecked
+                        else "proved of its SELECT only, not of the built table"
                         if t.unique_id in self.select_only
                         else "not proved"
                     )
@@ -557,7 +568,7 @@ class _Checker:
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
-            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e))
+            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):
@@ -829,24 +840,26 @@ class _Checker:
                 return go(requires, _checked(ensures))
             except ConditionError as e:  # drop the conditions it names, prove the rest (#699)
                 if not self._drop(e, res, requires, ensures):
-                    res.refuse(_refusal(e))
+                    res.refuse(_refusal(e, self.engine))
                     return None
-            except UnsupportedError as e:  # a refusal after planning: the model or a condition
-                return self._isolate(go, res, requires, ensures, e)
-            except _AS_WRITTEN as e:  # a condition sverify rejects as written (#3159)
-                return self._isolate(go, res, requires, ensures, e)
+            # A refusal after planning, of the model or a condition, or a condition sverify
+            # rejects as written (#3159).
+            except (UnsupportedError, *_AS_WRITTEN) as e:
+                report = self._isolate(go, res, requires, ensures, e)
+                if report is None:
+                    res.refuse(_refusal(e, self.engine))
+                return report
 
     @staticmethod
     def _isolate(go: Any, res: ModelResult, requires: dict, ensures: list, first: Exception) -> Any:
         """A refusal `ConditionError` does not name (the checker's, after the
-        plans exist), or a condition sverify rejects: refuse the model if it
-        fails alone, else try each input test's and each test's conditions on
-        their own and leave out the ones that fail."""
+        plans exist), or a condition sverify rejects: None if the model fails
+        alone, so the caller refuses it, else the report without the input
+        tests and tests whose conditions fail on their own."""
         none = {t: [] for t in requires}
         try:
             go(none, [])
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
         for t, cs in requires.items() if isinstance(first, _AS_WRITTEN) else ():
@@ -868,7 +881,6 @@ class _Checker:
         try:
             return go(requires, _checked(ensures))
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
 
     @staticmethod
@@ -929,6 +941,8 @@ class _Checker:
                 tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
             elif not bad and not needed:
                 tr.status = "proved"
+                # The engine's rows meet it whatever an assumed issue does, or dbt runs it.
+                tr.must_run = bool(report.assumed) and not all(c.without_assumed for c in checked)
             elif not bad:
                 tr.status = "not_proved"
                 tr.why = "it holds, but the model may fail without the source tests under 'needs'"
@@ -945,6 +959,9 @@ class _Checker:
                 for n in c.needs:
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
+        if rest := [t for t in res.tests if t.must_run]:
+            self.unchecked.update(t.test for t in rest if t.test)
+            res.notes.append(_unchecked([t.label for t in rest], report.assumed))
         if m.contract:
             res.contract = self._contract(report, m, res)
 
@@ -997,6 +1014,24 @@ class _Checker:
 
 class _Unreadable(Exception):
     pass
+
+
+def _unchecked(tests: list[str], issues: list[Any]) -> str:
+    """Why a model keeps `tests` in `dbt build` where their proof assumes
+    that `issues` don't happen (`Report.assumed`). Under dbt nothing checks that. No
+    engine surely fails the build where one happens: DuckDB's integer `SUM` is a wider
+    integer (duckdb-R6), a double goes to infinity, and Spark raises at a partial
+    sum in some orders of the rows only (spark-sum-int; ruling 631)."""
+    kinds: dict[str, dict[str, None]] = {}
+    for i in issues:
+        kinds.setdefault(i.kind, {})[i.shown or i.expr] = None
+    named = "; ".join(f"no {k} at " + ", ".join(f"`{e}`" for e in es) for k, es in kinds.items())
+    cap = " and a cap on the rows" if "SUM overflow" in kinds else ""
+    return (
+        f"{', '.join(tests)}: proved under an assumption that dbt does not check ({named}), so "
+        f"dbt build keeps running {'it' if len(tests) == 1 else 'them'}. An `accepted_range` test "
+        f"on the columns the model reads{cap} can rule it out"
+    )
 
 
 def _unordered(sources: list[Relation]) -> str:
@@ -1281,17 +1316,7 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
-#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
-#: the run's start, or a var, as a constant the lift reads.
-_CLOCK_HINT = (
-    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
-    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
-    "which dbt compiles to a constant"
-)
-
-
-def _refusal(e: BaseException) -> str:
+def _refusal(e: BaseException, engine: adapters.Engine) -> str:
     """sverify's refusal of a model, in the user's terms: why sverify refuses
     it and what to do instead, from the refusal's fields (`why`, `hint`),
     never its message's words (#4945). Another exception keeps all of its
@@ -1300,7 +1325,7 @@ def _refusal(e: BaseException) -> str:
         return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    hint = _CLOCK_HINT if e.reads_clock else e.hint
+    hint = engine.clock_hint if e.reads_clock else e.hint
     why = " ".join(e.why.split()) or type(e).__name__
     return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
 

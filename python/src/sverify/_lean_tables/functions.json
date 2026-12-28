@@ -633,6 +633,15 @@
   "reads": "own"
  },
  {
+  "anchor": 128,
+  "area": "core",
+  "ctor": null,
+  "group": "dec.div",
+  "name": "sverify_decimal_avg",
+  "options": [],
+  "reads": "own"
+ },
+ {
   "anchor": 121,
   "area": "core",
   "ctor": null,

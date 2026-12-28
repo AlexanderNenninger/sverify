@@ -14,6 +14,9 @@ from collections.abc import Mapping
 
 INFINITE = "overflow to infinity"
 NAN = "variance computed as NaN"
+#: `Decimal128.wideProduct`, on an engine whose exactness kind divides a decimal `AVG` first.
+WIDE_PRODUCT = "decimal product past 126 bits"
+POSITION = "list position beyond 2^31 - 1"
 
 _RESULT = "the engine's own result stays within the largest double"
 _SUM = "every partial sum of a group stays within the largest double"
@@ -43,6 +46,14 @@ STOPS: Mapping[tuple[str, str], str] = {
     (NAN, "covariance"): _COVARIANCE,
     ("subnormal divisor", "divide"): "the divisor is not subnormal",
     ("quantile count beyond 10^14", "quantile_cont"): "a group has at most 10^14 values",
+    (WIDE_PRODUCT, "multiply"): (
+        "the product, in units of its last place, is at most 2^126 - 1 (about 8.5e37)"
+    ),
+    (WIDE_PRODUCT, "avg"): "the average is at most about 8.5e33 units of its values' last place",
+    **{
+        (POSITION, op): "of the lists it searches or orders, none has more than 2147483647 elements"
+        for op in ("list_position", "list order")
+    },
     # Not a check of sverify's: the engine's own error.
     ("SUM overflow", "decimal sum"): "every partial sum of a group stays within 128 bits",
 }

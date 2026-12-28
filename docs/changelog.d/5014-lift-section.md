@@ -6,5 +6,5 @@ behind each row. `--lift-table` prints the same rows, and names the portable tab
 `duckdb-portable` and `spark-portable`, in place of `reference` and `spark-reference`.
 `EngineProfile` also states `ownVerdict`, whether a verdict under the engine's own semantics stands
 for the engine's own run: DuckDB's does. An engine package adds `ownVerdict := false` to its
-`EngineProfile`, and until then its Lean sources don't build. The checker's protocol is 14
+`EngineProfile`, and until then its Lean sources don't build.
 ([#5014](https://github.com/AlexanderNenninger/sverify/issues/5014)).

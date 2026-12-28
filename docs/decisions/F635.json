@@ -1,0 +1,16 @@
+{
+  "id": "F635",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A column of a type the front end does not read may be an output of the query, by name or `*`, where the package has an entry that the service returns its values unchanged, NULL included. The package lists these types and their entries in one table, and every other such type stays refused as an output. A number listed without its precision and scale stays refused by the column's name. A report shows the type as listed and whether it can be NULL.",
+  "issues": [
+    3262
+  ],
+  "prs": [
+    6354
+  ],
+  "source": "fable-ruling-635-3262-a-column-of-a-type-the-front-end-does-not-read-may-be-an-output-where-a-fact-covers-its-carrying.md",
+  "note": "Amends F577 (its answer 5, on outputs), applies D67 and completes F632. An output of a SELECT that groups, aggregates or takes DISTINCT, a set operation and an `IS NULL` written in the query stay refused. A run on an engine is refused by the column's name unless that engine's own entry on carrying covers the type the table holds. sverify-dbt does not compare a contract's type for such a column, and says so."
+}

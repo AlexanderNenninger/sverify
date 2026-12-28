@@ -145,12 +145,6 @@ structure Manifest.LoweringTable where
   decisions : List Manifest.Decision := []
   deriving ToJson, FromJson, BEq
 
-/-- `Lowering.exact?` of a stated lowering. -/
-def Manifest.LoweringTable.exact? (l : Manifest.LoweringTable) (f : BinFn) : Option Bool :=
-  match l.bin.lookup f with
-  | some (.native exact _) | some (.template _ exact _) => some exact
-  | some (.refused _) | none => none
-
 /-- How a SQL construct lifts: the Substrait expression over its arguments (field references `0`,
 `1`, …), or for an aggregate its measures and the expression that finishes them, as
 `--lift-table` prints them; or why the lift refuses it. -/
@@ -279,15 +273,22 @@ def LoweringTable.of (l : LoweredEntry) (missing : List (String × List String))
     decisions := l.decision.toList.map fun d =>
       { kind := d.kind.name, claim := reportedName d.claimName } }
 
-/-- The functions the lowering writes with a template, as `--lowering-table` prints an engine's
-(`LoweringExport.tableJson`). -/
-def LoweringTable.tableJson (l : LoweringTable) : Json :=
+/-- The kind of exactness decision a printed lowering selects, by its name (`Manifest.decisionProblem?`
+holds it to the kind's needs). Its rewrite gives the same rows whatever the engine (`ExactKind.same`), so
+it needs no proof of the engine's. -/
+def LoweringTable.kind? [Boxes.Ambient] (l : LoweringTable) : Option ExactKind :=
+  l.decisions.head?.bind fun d => ExactKind.all.find? (·.name == d.kind)
+
+/-- The functions the lowering writes with a template and those of its kind (`ExactKind.rows`), as
+`--lowering-table` prints an engine's (`LoweredEntry.tableJson`). -/
+def LoweringTable.tableJson [Boxes.Ambient] (l : LoweringTable) : Json :=
   let row (fn : String) (arity : Nat) : Form Substrait.Expr → Option Json
     | .template tmpl .. => some (Json.mkObj [("fn", Json.str fn), ("arity", arity),
         ("template", LoweringExport.exprJson tmpl)])
     | _ => none
   Json.arr ((l.un.filterMap fun (f, x) => row (LoweringExport.unName f) 1 x) ++
-    l.bin.filterMap fun (f, x) => row (LoweringExport.binName f) 2 x).toArray
+    (l.bin.filterMap fun (f, x) => row (LoweringExport.binName f) 2 x) ++
+    ((l.kind?.map (·.rows)).getD [])).toArray
 
 /-- Is the entry one the engine runs? -/
 def _root_.Substrait.Form.runs {T : Type} : Form T → Bool
@@ -470,20 +471,193 @@ def isOwn (m : Manifest) (own : Unit → List Manifest) : Bool :=
     schema := b.header.schema, engine := b.header.engine, versions := b.header.versions,
     version_range := b.header.version_range } }
 
+end Manifest
+
+/-! ## A manifest's view -/
+
+/-- An entry, as a manifest states it, of the function that `call` calls natively. -/
+def Form.view (call : Expr) : Form Expr → Option LoweringView.Entry
+  | .native exact _ => some ⟨exact, true⟩
+  | .template t exact _ => some ⟨exact, t == call⟩
+  | .refused _ => none
+
+/-- A function's scale is one the families are proved for (`Family.Of`). -/
+def UnFn.familyStated : UnFn → Bool
+  | .dtrunc k | .dround k => decide (k ≤ Family.maxScale)
+  | _ => true
+
+/-- An entry of a family, of the function that `call` calls natively. -/
+def Family.Stated.view (call : Expr) (s : Family.Stated) : LoweringView.Entry := ⟨s.2.1, s.1 == call⟩
+
+namespace Manifest
+
+/-- **What the per-plan answers read of a manifest's lowering.** A function that it refuses, or that it
+doesn't state, has no entry. -/
+def LoweringTable.view (l : LoweringTable) : LoweringView
+  | .un f => match Family.un l.families f with
+    | some s => if f.familyStated then s.map (·.view (.un f (.field 0))) else none
+    | none => (l.un.lookup f).bind (·.view (.un f (.field 0)))
+  | .bin f => match Family.bin l.families f with
+    | some s => s.map (·.view (.bin f (.field 0) (.field 1)))
+    | none => (l.bin.lookup f).bind (·.view (.bin f (.field 0) (.field 1)))
+  | .agg _ | .hof _ => none
+
+theorem lookup_map_self {α β : Type} [BEq α] [LawfulBEq α] {g : α → β} {a : α} {b : β} :
+    ∀ {xs : List α}, (xs.map fun x => (x, g x)).lookup a = some b → b = g a
+  | [], h => by simp at h
+  | x :: xs, h => by
+    simp only [List.map_cons, List.lookup_cons] at h
+    split at h
+    · rename_i hx
+      rw [← Option.some.inj h, eq_of_beq hx]
+    · exact lookup_map_self h
+
+variable [Boxes.Ambient]
+
+/-- **What a printed lowering states of a function is the compiled entry's.** -/
+theorem LoweringTable.view_of {l : LoweredEntry} {missing : List (String × List String)}
+    {c : Functions.Ctor} {x : LoweringView.Entry} (h : (LoweringTable.of l missing).view c = some x) :
+    l.lowering.view c = some x := by
+  match c with
+  | .agg _ | .hof _ => cases h
+  | .un f =>
+    simp only [LoweringTable.view] at h
+    split at h
+    · rename_i s hs
+      split at h
+      · rename_i hk
+        rw [Lowering.view]
+        have := l.familiesOf.un f s
+          (fun k hf => by rcases hf with rfl | rfl <;> simpa [UnFn.familyStated] using hk) hs
+        rw [← this] at h
+        simpa [Family.Stated.view, Option.map_map, Function.comp_def] using h
+      · cases h
+    · obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.mp h
+      have hy := lookup_map_self hy
+      subst hy
+      rw [Lowering.view]
+      cases hm : missingReason missing (.un f) with
+      | some _ => simp [hm, Form.view] at hx
+      | none =>
+        cases he : l.lowering.un f with
+        | none => simp [hm, he, Form.view] at hx
+        | some e =>
+          simp only [hm, he] at hx
+          split at hx <;> rename_i ht <;> simpa [Form.view, ht] using hx
+  | .bin f =>
+    simp only [LoweringTable.view] at h
+    split at h
+    · rename_i s hs
+      rw [Lowering.view]
+      have := l.familiesOf.bin f s hs
+      rw [← this] at h
+      simpa [Family.Stated.view, Option.map_map, Function.comp_def] using h
+    · obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.mp h
+      have hy := lookup_map_self hy
+      subst hy
+      rw [Lowering.view]
+      cases hm : missingReason missing (.bin f) with
+      | some _ => simp [hm, Form.view] at hx
+      | none =>
+        cases he : l.lowering.bin f with
+        | none => simp [hm, he, Form.view] at hx
+        | some e =>
+          simp only [hm, he] at hx
+          split at hx <;> rename_i ht <;> simpa [Form.view, ht] using hx
+
+/-- **A kind's yes over the printed lowering is its yes over the compiled one.** -/
+theorem LoweringTable.decide_of {l : LoweredEntry} {missing : List (String × List String)}
+    {k : ExactKind} {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys}
+    {r : Rel} (h : k.decide (LoweringTable.of l missing).view cat A F T r = true) :
+    k.decide l.lowering.view cat A F T r = true :=
+  k.mono (fun _ _ => view_of) h
+
+/-- A plan that the printed lowering says is lowered exactly, the compiled one lowers exactly. -/
+theorem LoweringTable.exactOnV_of {l : LoweredEntry} {missing : List (String × List String)} {r : Rel}
+    (h : r.exactOnV (LoweringTable.of l missing).view = true) : r.exactOnV l.lowering.view = true := by
+  simp only [Rel.exactOnV, List.all_eq_true] at h ⊢
+  refine fun e he => Expr.allCalls_mono (fun c hc => ?_) (h e he)
+  obtain ⟨x, hx, hb⟩ := (Option.any_eq_true ..).mp hc
+  exact (Option.any_eq_true ..).mpr ⟨x, view_of hx, hb⟩
+
+/-- A plan of native calls alone by the printed lowering is one by the compiled one. -/
+theorem LoweringTable.nativeOnV_of {l : LoweredEntry} {missing : List (String × List String)} {r : Rel}
+    (h : r.nativeOnV (LoweringTable.of l missing).view = true) :
+    r.nativeOnV l.lowering.view = true := by
+  simp only [Rel.nativeOnV, List.all_eq_true] at h ⊢
+  refine fun e he => Expr.allCalls_mono (fun c hc => ?_) (h e he)
+  obtain ⟨x, hx, hb⟩ := (Option.any_eq_true ..).mp hc
+  exact (Option.any_eq_true ..).mpr ⟨x, view_of hx, hb⟩
+
+end Manifest
+
+/-- **What an engine's verdict reads beside its rows** (ruling 584): the theorems by which a run there may
+leave out checks, by name. A compiled entry gives one (`EngineEntry.engineClaims`), and so does a
+manifest (`Manifest.engineClaims`). -/
+structure EngineClaims where
+  /-- The theorem of `EngineEntry.guardFree`. -/
+  guardFree : Option String := none
+  /-- The theorem of `EngineEntry.marks`. -/
+  marks : Option String := none
+  deriving BEq
+
+def EngineEntry.engineClaims (e : EngineEntry) : EngineClaims where
+  guardFree := e.guardFreeName?.map reportedName
+  marks := e.marksName?.map reportedName
+
+/-- A manifest's claims, once it is `Manifest.capped`. The guard-free theorem speaks of the engine's
+lowering, so a manifest without one has none. It covers a run only of a plan that `exact_lowering` says yes
+to (`LoadedEngine.exactly`). -/
+def Manifest.engineClaims (m : Manifest) : EngineClaims where
+  guardFree := m.lowering.bind fun _ => m.theorems.bind (·.guardFree)
+  marks := m.theorems.bind (·.marks)
+
+/-- What a checker answers for a loaded engine from (#5012): its rows, its lowering where its manifest
+states one, and its claims. -/
+structure LoadedEngine where
+  rows : EngineProfile
+  view : Option LoweringView
+  claims : EngineClaims
+  /-- The kind the engine selects: the plan it runs is the kind's rewrite. -/
+  kind : ∀ [Boxes.Ambient], Option ExactKind := none
+  /-- Does the kind's yes count? It rests on the kind's claim, which no entry shows, so it counts only where
+  the manifest's theorems do (`Manifest.granted`, ruling 585). -/
+  decides : Bool := false
+
+/-- Is the plan lowered exactly by a loaded engine, by its exact entries or by the kind it selects? A yes is
+its compiled entry's yes (`LoadedEngine.exactly_of`). -/
+def LoadedEngine.exactly [Boxes.Ambient] (e : LoadedEngine) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
+  e.view.any fun V => r.exactOnV V || (e.decides && e.kind.any (·.decide V cat A F T r))
+
+/-- **An engine loaded from its own printed lowering says yes to no plan its compiled entry doesn't.** -/
+theorem LoadedEngine.exactly_of [Boxes.Ambient] {e : LoadedEngine} {l : LoweredEntry}
+    {missing : List (String × List String)} (hv : e.view = some (Manifest.LoweringTable.of l missing).view)
+    (hk : ∀ k, e.kind = some k → ∃ d, l.decision = some d ∧ d.kind = k)
+    {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys} {r : Rel}
+    (h : e.exactly cat A F T r = true) : l.exactly cat A F T r = true := by
+  simp only [exactly, hv, Option.any_some, Bool.or_eq_true, Bool.and_eq_true] at h
+  simp only [LoweredEntry.exactly, Bool.or_eq_true]
+  refine h.imp Manifest.LoweringTable.exactOnV_of fun ⟨_, h⟩ => ?_
+  obtain ⟨k, hk', h⟩ := (Option.any_eq_true ..).mp h
+  obtain ⟨d, hd, rfl⟩ := hk k hk'
+  exact (Option.any_eq_true ..).mpr ⟨d, hd, Manifest.LoweringTable.decide_of h⟩
+
+namespace Manifest
+
 /-- Why `m`'s decisions are refused, or none. An engine selects at most one kind, one this sverify
-knows, whose needs its own entries meet. Only the manifests the checker prints itself (`own`) may
-select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). -/
-def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option String :=
+knows, whose needs its own entries meet, and lists the functions its plans then hold among those it runs. -/
+def decisionProblem? (m : Manifest) : Option String :=
   letI := Boxes.Ambient.none
   match m.decisions with
   | [] => none
-  | [d] => match ExactKind.all.find? (·.name == d.kind) with
+  | [d] => match m.lowering.bind (·.kind?) with
     | none => some s!"{d.kind}: a kind this sverify does not know"
     | some k =>
-      if !m.lowering.any (k.needs ·.exact?) then
+      if !m.lowering.any (k.needs ·.view) then
         some s!"{d.kind}: the lowering's entries are not what the kind needs"
-      else if m.isOwn own then none
-      else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
+      else (k.calls.find? fun (fn, _) => !m.functions.extra.contains fn).map fun (fn, _) =>
+        s!"{d.kind}: the engine's plans hold {fn}, which functions.extra does not list"
   | ds => some s!"{ds.length} kinds: an engine selects at most one"
 
 /-- The first function of the lowering this sverify does not know, by its key. -/
@@ -547,7 +721,9 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
   if m.profile.any (·.sameLibm == some []) then throw "profile.sameLibm: names no fact"
   if m.theorems.isSome && m.table.isNone then
     throw "table: missing: a manifest with theorems has it too"
-  if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
+  if m.lowering.isNone && m.theorems.any (·.guardFree.isSome) then
+    throw "theorems.guardFree: the theorem is about the engine's lowering, and the manifest states none"
+  if let some why := m.decisionProblem? then throw s!"lowering.decisions: {why}"
 
 /-- Read a manifest: `decode` and `sections`. `own` are the manifests the checker prints itself. The
 checks of its claims are `Manifest.load`'s. -/

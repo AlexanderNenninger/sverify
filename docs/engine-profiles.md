@@ -27,18 +27,21 @@ agree (`Rel.duckdb_sound`).
 
 The portable semantics also makes a size hypothesis. Integers have their declared
 widths, and so do lengths, positions and ranks. The portable semantics assumes the
-bounds of [Overrides](portable-semantics.md#overrides) on strings, windows
+bounds of [Overrides](portable-semantics.md#overrides) on strings, lists, windows
 and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
 - `Text.sizeCap` caps `CHARACTER_LENGTH`, `strpos`, `levenshtein` and
   `ascii` at `2³²`, a cap no real string reaches.
+- `Text.listCap` caps `cardinality` and `list_position` at `2⁶²`, a cap no list
+  reaches.
 - `Rel.Small` is a hypothesis of `Rel.mayIssues_sound`,
   `Rel.guardFree_sound` and `Rel.duckdb_sound`.
 
 With the hypothesis, and with input columns bounded by their types, the
 range analysis proves that `ROW_NUMBER() - 1`, Ibis's `find`
-(`strpos - 1`) and sverify's floor division do not overflow. Arithmetic the
+(`strpos - 1`) and `index` (`list_position - 1`), and sverify's floor division
+do not overflow. Arithmetic the
 plan does on its own values (`amount * 2`) needs a precondition, which
 sverify infers.
 
@@ -155,7 +158,7 @@ The search tests each candidate on sample arguments under both profiles. A
 tactic proves the first candidate that passes for all arguments, and the
 search adds it as a declaration, so the kernel checks it. A construct with
 no entry shows as `missing` in the coverage report
-(`substrait-check --lowering-coverage`), recorded in the golden test
+(`substrait-check --lowering-coverage-duckdb`), recorded in the golden test
 `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It
@@ -435,6 +438,8 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
+`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
+
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
 value the portable semantics chose.
@@ -501,8 +506,11 @@ of one of two kinds:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
     `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
-  - `no double`: no double occurs, so `zero_sign`, `nan_order` and
-    `nan_equality` never apply;
+  - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
+    `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
+    that reads the option has an operand or a result that may be one
+    (`Rel.doubleSite`), so a column of doubles that the plan only carries or
+    never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, so `list_null_order` never
@@ -823,12 +831,17 @@ groups:
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
   empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
-  must bound every elementary function of one argument except `sqrt` and `exp`, which have rules of
-  their own. It may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
+  must bound every elementary function of one argument except `sqrt`, which is correctly rounded. An
+  `exp` bounded by more than 2 ulps gives a plan that calls it no bound. Count the portable profile's share of the
+  `exp` entry as 1: the proof needs at most one ulp on each side, and the entry holds only the sum. `elemUlps` may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
-(`ExactKind`). The checker's per-plan answers read it. Without it each is the
+(`ExactKind`). An engine that selects `ExactKind.decimalAvg` gets each decimal `AVG` as
+`sverify_decimal_avg(SUM, COUNT)` in the plan it runs. It lists that name in `functions.extra`, and its writer renders
+the template that `--lowering-table` gives for it, each call by the engine's own entry.
+
+The checker's per-plan answers read `lowered`. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
 
@@ -907,8 +920,8 @@ sound. It writes its entry with `engine_entry%` from that theorem and checks
 the entry with `#check_engine_profiles`.
 
 `#check_engine_profiles` fails the build unless every theorem the entry's
-rows name exists and the rows are well-formed, within the core, consistent,
-evidenced and tracked. The package then builds
+rows name exists and the rows are well-formed, within the core, consistent
+and evidenced. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which its `Profile` names. An engine with a profile,

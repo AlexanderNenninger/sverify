@@ -385,16 +385,19 @@ structure EngineProfile where
   is the portable route's and cites the portable verdict. No default: each engine states it. -/
   ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
-  `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
+  `exp`, `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos`, `atan`, `pow` and `atan2`, S + R in ulps, at least 0, the engine's distance from the exact value
   (from its source) plus the reference's (ruling 132). The plan's bound adds
-  twice this per call. Without `sameLibm`, `logb`, `pow` and `atan2` may
+  twice this per call; `exp`'s, by `rule_exp`, only up to 2.
+  For `exp` the reference's R counts as 1: the rule needs at most one ulp on each side, and this field
+  holds only the sum.
+  Without `sameLibm`, `logb`, `pow` and `atan2` may
   be left out, and a plan that calls one then has no bound (`elemBounded`). -/
   elemUlps : List (String × Rat) := []
   /-- What reruns give at options without an observation row (ruling 291). -/
   reruns : RerunTable := []
   /-- Does nothing vouch for the proofs behind the profile? So for a manifest from outside whose build
-  didn't check them, or that rests on an axiom sverify doesn't trust (`Manifest.vouched`): no route
+  didn't check them, or that rests on an axiom sverify doesn't trust (`Manifest.granted`): no route
   on the engine is proved (ruling 576, M12). -/
   unvouched : Bool := false
 
