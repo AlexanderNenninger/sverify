@@ -152,14 +152,13 @@ def spark_type(t: pa.DataType) -> str:
 
 def arrow_type(t: pa.DataType) -> pa.DataType:
     """The Arrow type Spark reads as `spark_type(t)`: 64-bit integers and
-    doubles, microsecond timestamps, plain strings and lists."""
+    doubles, microsecond timestamps, plain strings and lists. `spark_type` has
+    refused every other type."""
     if pa.types.is_integer(t):
         return pa.int64()
     if pa.types.is_floating(t):
         return pa.float64()
     if pa.types.is_timestamp(t):
-        if t.unit == "ns":
-            raise TypeError(f"{t}: {NANOS}")
         # An instant comes back at UTC, sverify's session's zone.
         return pa.timestamp("us", None if t.tz is None else "UTC")
     if pa.types.is_time(t):
@@ -319,10 +318,9 @@ def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     holds the rows only as long as something refers to it: no view names it."""
     schema = ", ".join(f"{SPARK.quote(f.name)} {spark_type(f.type)}" for f in table.schema)
     target = pa.schema([pa.field(f.name, arrow_type(f.type)) for f in table.schema])
-    # One chunk: `createDataFrame` of a table with an empty chunk loses the
-    # rows after it (SP-8).
-    # An empty table keeps no chunk at all, and `createDataFrame` stops on a list or
-    # map column without one (SP-15).
+    # One chunk: `createDataFrame` of a table with an empty chunk loses the rows
+    # after it (SP-8), and stops on a list or map column without any (SP-15), which
+    # `cast` can make of an empty column.
     data = table.cast(target).combine_chunks() if table.num_rows else target.empty_table()
     key = "spark.sql.execution.arrow.localRelationThreshold"
     with setting(spark, key, str(LOCAL_RELATION_BYTES)):
