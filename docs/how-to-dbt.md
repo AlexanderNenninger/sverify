@@ -108,7 +108,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 ### Why a test can stay unproved
 
 - **`CURRENT_DATE`.** The tests of a model that reads it stay unproved so far, even if the model only selects. The report says that Snowflake's profile leaves `list_null_order` open. Models that read this model aren't affected.
-- **A `FLOAT` as a key.** The tests of a model that groups by a `FLOAT` column stay unproved, because Snowflake's profile leaves `zero_sign` open. A `FLOAT` column that the model doesn't use, or only passes on, changes nothing.
+- **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 
