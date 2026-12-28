@@ -2921,12 +2921,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- (`analysis/Sverify/Analysis/Safety.lean`). A double goes to 64 bits first (#5501).
     if target == .int && (k == .int || k == .float) then
       let bits' := intBits (← field c "type")
-      -- Arithmetic already checked at a width that fits (the writer's
-      -- `checkedNarrow`): the cast changes nothing.
-      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e
-        else if bits' < 64 && !orNull then checkedOperands fns cols bits bits' input e else e
-      if let .un (.wrap n) _ := e then
-        if n ≤ bits' then return e
+      if k == .int && bits' < 64 && !orNull then
+        -- The writer's cast around its own arithmetic is that arithmetic's check. Any other
+        -- cast is kept: only it states the column's type (ruling 114, #6447).
+        let e' := checkedOperands fns cols bits bits' input e
+        if e' != e then return e'
+      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e else e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
     if target == k && target != .other then return e
     throw s!"unsupported cast from {repr k} to {repr target}"
@@ -3882,23 +3882,10 @@ partial def nullBits? (j : Json) : Option Nat :=
   if let some js := caseBranches? j then return (← js.mapM nullBits?).foldl max 0
   else ((field? j "literal").bind (field? · "null")).bind intTagBits?
 
-/-- Is `e` a `CASE` whose branches are casts to a narrow integer and constants, at least one a
-cast? Its expression states the casts' widths, whatever columns it reads. -/
-def isCaseOfCasts (e : Expr) : Bool :=
-  let rec branches : Expr → List Expr
-    | .ifThen _ t e => branches t ++ branches e
-    | e => [e]
-  let cast : Expr → Bool
-    | .un (.narrow _) _ | .un (.narrowOrNull _) _ => true
-    | _ => false
-  let bs := branches e
-  e matches .ifThen .. && bs.any cast && bs.all fun b => cast b || b matches .lit _
-
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
-nothing (#1934, #1968). A `CASE` of casts to `SMALLINT` is recorded too: `Expr.outBits` gives
-64 for it, and only its entry says 16 (#6447). Projections with the same
+nothing (#1934, #1968). Projections with the same
 expressions share an entry, which has the widest integer of them: a `BIGINT` read as an
 `INTEGER` overflows too soon, and an `INTEGER` read as a `BIGINT` has its value (#5988,
 #6186). So a `BIGINT` constant is recorded too where the plan has a narrower one
@@ -3920,8 +3907,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
   let own (e : Expr) (d : Option Nat) (b : Nat) : Option Nat :=
-    d.filter fun n =>
-      n != b || isCaseOfCasts e || narrow && (e matches .lit (.int _)) && n == 64
+    d.filter fun n => n != b || narrow && (e matches .lit (.int _)) && n == 64
   if prev.isNone && !es.contains (.lit .null) &&
     widths.all (fun (e, single, d, b) => !single && (own e d b).isNone) then return
   let none' := Json.mkObj []
@@ -3979,33 +3965,6 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       declaredProjectBits tables Expr.colBits (.pure [.bool, k]) [64, w] [e]
     bits .int 16 == [64] && bits .float 32 == [32]
   | .error _ => false
-
--- A `CASE` of casts to `SMALLINT` is one in the result as in the arithmetic around it (#6447),
--- and a `CASE` with a `BIGINT` constant stays one beside the same with a `TINYINT` one. A
--- `CASE` of constants alone, or with a column, is 64 bits in the result.
-#guard letI := Boxes.Ambient.none
-  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
-  let case_ (t e : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" t]), ("else", e)])
-  let lit (t : String) := o "literal" (o t (Json.num 1))
-  let cast := o "cast" (Json.mkObj [("type", o "i16" (Json.mkObj [])),
-    ("input", o "selection" (Json.mkObj []))])
-  let own := [64, 64]
-  let bits (e : Expr) (js : List Json) : Option (List Nat × List Nat) :=
-    match (js.forM fun j => recordDeclaredBits [] own [j] [e] : P Unit).run [] with
-    | .ok (_, tables) =>
-      let of := fun eb => declaredProjectBits tables eb (.pure [.bool, .int]) own [e]
-      some (of Expr.colBits, of fun _ => Expr.outBits)
-    | .error _ => none
-  let of (e : Expr) : Expr := .ifThen (.field 0) (.un (.narrow 16) (.field 1)) e
-  let narrow := case_ cast (lit "i8")
-  let wide := case_ cast (lit "i64")
-  bits (of (.lit .null)) [case_ cast (o "literal" (o "null" (o "i16" (Json.mkObj []))))] ==
-      some ([16], [16]) &&
-    bits (of (.lit (.int 1))) [narrow] == some ([16], [16]) &&
-    [[wide, narrow], [narrow, wide]].all (bits (of (.lit (.int 1))) · == some ([64], [64])) &&
-    (bits (.ifThen (.field 0) (.lit (.int 1)) (.lit (.int 0))) [case_ (lit "i8") (lit "i8")]).map
-      (·.2) == some [64] &&
-    (bits (of (.field 1)) [case_ cast (o "selection" (Json.mkObj []))]).map (·.2) == some [64]
 
 -- A `FLOAT` constant is one beside a `DOUBLE` of its value in either order, and says nothing of
 -- a `DOUBLE` column's or an integer's expression (#6122).

@@ -97,56 +97,76 @@ def test_an_explicit_integer_cast_has_the_width_it_names(engine):
     assert dict(report.output) == run_types(report, engine)
 
 
-FLOOR = "CAST(floor(x) AS SMALLINT)"
-CASE = "CASE WHEN x BETWEEN -32768 AND 32767 THEN {} END"
+TYPES = {"TINYINT": "int8", "SMALLINT": "int16", "INTEGER": "int32", "BIGINT": "int64"}
+#: An integer from an integer, a double and a column of the type itself.
+SOURCES = ["CAST(n AS {t})", "CAST(floor(x) AS {t})", "{t}_c"]
+FORMS = [
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} END",
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} ELSE NULL END",
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} ELSE {v} END",
+    "if(n BETWEEN 0 AND 9, {v}, NULL)",
+    "COALESCE({v}, {v})",
+    "NULLIF({v}, 2)",
+    "GREATEST({v}, {v})",
+    "LEAST({v}, {v})",
+]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize(
-    ("query", "width"),
-    [
-        (CASE.format(FLOOR), "int16"),
-        (CASE.format("CAST(round(x) AS INTEGER)"), "int32"),
-        ("CASE WHEN x BETWEEN 0 AND 9 THEN CAST(ceil(x) AS TINYINT) END", "int8"),
-        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE 0::SMALLINT END", "int16"),
-        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE NULL::SMALLINT END", "int16"),
-        (f"if(x BETWEEN 0 AND 9, {FLOOR}, NULL)", "int16"),
-        (f"CAST({CASE.format(FLOOR)} AS SMALLINT)", "int16"),
-        ("CASE WHEN n BETWEEN 0 AND 9 THEN CAST(n AS SMALLINT) END", "int16"),
-        (f"CASE WHEN x BETWEEN 0 AND 9 THEN {FLOOR} ELSE 5000000000 END", "int64"),
-    ],
-)
-def test_a_case_of_casts_has_the_width_they_name(query, width, engine):
-    """The checker tracked the cast's width and no longer stated it of the result (#6447)."""
+@pytest.mark.parametrize("t", TYPES)
+def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
+    """Ruling 644 (#6447): `CASE`, `COALESCE`, `NULLIF`, `GREATEST` and `LEAST` give an int64,
+    also of casts, and a cast around them the type it names. Both stand in one plan."""
     if engine == "spark":
         from spark_session import session
 
         session()  # skips without pyspark or a JVM
-    tables = {"t": {"x": "float64", "n": "int64"}}
-    report = sv.verify(f"SELECT {query} AS c FROM t", tables=tables)
-    assert report.verdict == "proved", report
-    assert report.output["c"].copy(nullable=True) == dt.dtype(width)
-    con = sv.connect()
-    rows = {"x": pa.array([1.0, None, 40000.0]), "n": pa.array([1, None, 40000], pa.int64())}
-    con.put("t", pa.table(rows))
-    out = report.run(con, engine)
-    assert out.schema.field("c").type == getattr(pa, width)()
-    assert 1 in out["c"].to_pylist()
-
-
-def test_a_case_of_constants_or_columns_is_int64():
-    """Only casts name a type (ruling 114): Ibis types `ifelse(1, 0)` int8."""
-    t = table()
+    forms = [f.format(v=s.format(t=t)) for f in FORMS for s in SOURCES]
+    exprs = [e for f in forms for e in (f, f"CAST({f} AS {t})")]
+    query = ", ".join(f"{e} AS c{i}" for i, e in enumerate(exprs))
+    schema = {"n": "int64", "x": "float64", f"{t}_c": TYPES[t]}
     report = sv.verify(
-        t.select(
-            one=(t.a > 0).ifelse(1, 0),
-            col=(t.a > 0).ifelse(t.a, t.b),
-            cast=(t.b.between(0, 9)).ifelse(t.b.cast("int8"), 0),
-        ),
-        on_inferred="ignore",
+        f"SELECT {query} FROM t",
+        tables={"t": schema},
+        requires={"t": ["n BETWEEN 0 AND 100 AND x BETWEEN 0 AND 100"]},
     )
-    types = {c: str(ty.copy(nullable=True)) for c, ty in report.output.items()}
-    assert types == {"one": "int64", "col": "int64", "cast": "int8"}
+    assert report.verdict == "proved", report
+    want = ["int64", TYPES[t]] * len(forms)
+    assert [str(ty.copy(nullable=True)) for ty in report.output.values()] == want
+    for n in ([1, 20, None], []):
+        con = sv.connect()
+        x = pa.array(n, pa.float64())
+        columns = [pa.array(n, pa.int64()), x, pa.array(n, getattr(pa, TYPES[t])())]
+        con.put("t", pa.table(dict(zip(schema, columns, strict=True))))
+        out = report.run(con, engine)
+        assert [str(f.type) for f in out.schema] == want
+        rows = out.to_pydict()
+        assert all(rows[f"c{i}"] == rows[f"c{i + 1}"] for i in range(0, len(exprs), 2))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_cast_and_the_same_expression_bare_keep_their_own_types(engine):
+    """A record of one width per expression would take 40000 for a SMALLINT."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    case = "CASE WHEN {} > 0 THEN {} END"
+    a, n = case.format("a", "a"), case.format("n", "n")
+    query = (
+        f"SELECT CAST({a} AS SMALLINT) AS c, {a} AS d FROM (SELECT a FROM t) "
+        f"UNION ALL SELECT 0 AS c, {n} AS d FROM (SELECT n FROM t)"
+    )
+    report = sv.verify(query, tables={"t": {"a": "int16", "n": "int64"}})
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7], pa.int16()), "n": pa.array([40000], pa.int64())}))
+    assert sorted(report.run(con, engine)["d"].to_pylist()) == [7, 40000]
+    one = sv.verify(
+        "SELECT CAST(a + a AS SMALLINT) AS c, a + a AS d FROM t",
+        tables={"t": {"a": "int16"}},
+        requires={"t": ["a BETWEEN 0 AND 9"]},
+    )
+    assert [str(ty.copy(nullable=True)) for ty in one.output.values()] == ["int16", "int64"]
 
 
 def test_a_timestamp_difference_does_not_run():
