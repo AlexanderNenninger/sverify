@@ -1,0 +1,14 @@
+{
+  "id": "F644",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "An integer column is narrow in the report and the run where it is a source's column passed through, a constant by itself, or where its outermost expression is a cast to that type that the front-end hands on; every other computed integer is int64, a bare CASE, COALESCE, NULLIF, GREATEST or LEAST among them, also of constants. An existing sink keeps an integer column's stored type where the report's type fits in it; a new sink stores the engine's type.",
+  "issues": [
+    6447,
+    6500
+  ],
+  "source": "fable-ruling-644-6447-a-bare-case-coalesce-nullif-or-greatest-of-narrow-integers-is-a-computed-integer-and-an-explicit-cast-around-it-gives-its-type.md",
+  "note": "Applies F114's rule for explicit casts to SQL's casts to the operand's own type, and F339's kept schema to integers (amendment C). One width per expression stays After 1.0 (F253). Ibis drops a cast to the type it already gives, a stated limit. Whether sinks store the report's type is open in #6500."
+}
