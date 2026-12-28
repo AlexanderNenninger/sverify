@@ -374,7 +374,8 @@ class _Checker:
         self.wake: queue.SimpleQueue[None] = queue.SimpleQueue()
         # Held over a memory sample and its kill, and to end a request: a
         # sample then never outlives the request it was taken in.
-        self.sample = threading.Lock()
+        # An `RLock` knows whether this thread has it: `_done` relies on that.
+        self.sample = threading.RLock()
         self.over: int | None = None
         self.cap = 0  # the running request's memory cap in MB: the watchdog reads it here
         self.watchdog: threading.Thread | None = None
@@ -494,9 +495,16 @@ class _Checker:
         return code, out.decode(), err.decode()
 
     def _done(self) -> None:
-        """The request is over: the watchdog acts on it no more."""
-        with self.sample:
+        """The request is over: the watchdog acts on it no more. Not a `with`, whose
+        end an interrupt can skip on 3.14 (`_threads._claim`)."""
+        try:
+            self.sample.acquire()
             self.running = False
+        finally:
+            try:  # noqa: SIM105 - an interrupt in `suppress`, which is Python, would keep the lock
+                self.sample.release()
+            except RuntimeError:  # the interrupt came before the lock was taken
+                pass
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
