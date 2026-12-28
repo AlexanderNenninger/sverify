@@ -953,9 +953,16 @@ one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses 
 with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
 give it as an output: `NUMBER(12,2)`.
 
+`+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
+`NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of
+more than 12 digits after the point, is refused. A result of more than 38 digits is an
+error in the portable semantics, and a guarantee is proved only where none can occur. So
+`id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
+or a column type of fewer digits.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend
