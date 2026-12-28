@@ -107,7 +107,8 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 ### Why a test can stay unproved
 
-- **A column in the source.** If a table has a `FLOAT` column, or one of a type sverify doesn't read, such as `VARIANT` or `TIME`, most tests stay unproved on a model that filters, joins or groups the table's rows, even where the model doesn't use the column. The report says that Snowflake's profile leaves `zero_sign` open ([#6403](https://github.com/AlexanderNenninger/sverify/issues/6403)). A staging model that only selects the other columns is proved as usual, and models that read it instead of the source aren't affected. The same goes for a model that reads `CURRENT_DATE`, and for one that adds a load stamp and also filters, joins or, in a CTE, groups. The stamp's column does the same to later models that read it. To avoid that, add the stamp in a last model that only selects.
+- **`CURRENT_DATE`.** The tests of a model that reads it stay unproved so far, even if the model only selects. The report says that Snowflake's profile leaves `list_null_order` open. Models that read this model aren't affected.
+- **A `FLOAT` as a key.** The tests of a model that groups by a `FLOAT` column stay unproved, because Snowflake's profile leaves `zero_sign` open. A `FLOAT` column that the model doesn't use, or only passes on, changes nothing.
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 
