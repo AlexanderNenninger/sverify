@@ -510,8 +510,8 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
-(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
-occurs (`Absorbers.unmodelledBasis`). A sort, or a comparison
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and no site
+that reads it may hold one (`Absorbers.unmodelledBasis`). A sort, or a comparison
 of lists, leaves them unproved too, where the table leaves the reference's order of what is ordered
 (`ordersOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
@@ -846,15 +846,17 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
     -- judged with everywhere, and the marks of the two roots, as each engine that reads them keeps
     -- them (#5230, #6141).
     let engines := claims.map fun (e, c) => (e, speaksFor own loadedRows (some e), c.marks.isSome)
+    let planSchemas := (R.transform.map Write.planSchemas).getD { lookup := fun _ _ => .null }
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps
-              p.writtenRoot
+            Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+              R.caps p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson engines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson engines planSchemas R.cat K.cols K.facts (K.windows R.cat)
+            R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     let source := wide.source

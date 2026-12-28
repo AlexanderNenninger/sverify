@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 169 entries ([README](README.md)). 39 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 172 entries ([README](README.md)). 40 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -13,6 +13,7 @@ Sverify's upstream ledger holds 169 entries ([README](README.md)). 39 are bugs t
 | [DD-16](bugs/DD-16.json) | DuckDB | A cast of a date-only string with a trailing space to TIMESTAMP fails, though DATE and full timestamps accept it | duckdb 2.0.1, duckdb nightly 2.0.2.dev2611230823, duckdb main 06afe9150a (2026-11-30) |
 | [DD-26](bugs/DD-26.json) | DuckDB | A raising filter over INTERSECT or EXCEPT runs on both inputs, and raises on a row that isn't in the result | duckdb 2.0.1 (2026-12-23) |
 | [DD-28](bugs/DD-28.json) | DuckDB | A raising condition on a join key is copied to the other table, and raises on a row that the join drops | duckdb 2.0.1 (2026-12-24) |
+| [DD-29](bugs/DD-29.json) | DuckDB | `list_position` gives a negative number for an element past position 2^31 - 1 | duckdb 2.0.1 (2026-12-27) |
 | [PL-8](bugs/PL-8.json) | Polars | Docs: float division by a literal or one-row divisor does not follow IEEE 754 as documented | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-9](bugs/PL-9.json) | Polars | Docs: `round`'s `half_` modes do not round to the nearest value (2.675 gives 2.68) | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-10](bugs/PL-10.json) | Polars | Docs: `nan_max` and `nan_min` describe numpy's `nanmax` and `nanmin` backwards | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
@@ -134,17 +135,17 @@ What was reported upstream and where it stands, with how sverify handles each.
 
 | Project | report | filed | fixed | duplicate | not-a-bug | spec-gap | unverified | total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| DuckDB | 5 | 6 | 10 | 2 | 2 | 0 | 3 | 28 |
+| DuckDB | 6 | 6 | 10 | 2 | 2 | 0 | 3 | 29 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
-| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
+| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 3 | 14 |
 | SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
 | Ibis | 12 | 0 | 0 | 8 | 0 | 0 | 9 | 29 |
 | delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
-| Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 39 | 21 | 31 | 25 | 12 | 15 | 26 | 169 |
+| Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
+| total | 40 | 21 | 31 | 25 | 12 | 16 | 27 | 172 |
 
 The classes:
 
@@ -162,4 +163,4 @@ fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [
 
 not-a-bug: [DD-2](bugs/DD-2.json), [DD-15](bugs/DD-15.json), [PL-1](bugs/PL-1.json), [PL-3](bugs/PL-3.json), [PL-4](bugs/PL-4.json), [PL-13](bugs/PL-13.json), [SG-2](bugs/SG-2.json), [DF-5](bugs/DF-5.json), [DF-7](bugs/DF-7.json), [DF-23](bugs/DF-23.json), [DF-24](bugs/DF-24.json), [DF-25](bugs/DF-25.json).
 
-spec-gap: [ST-1](bugs/ST-1.json), [ST-2](bugs/ST-2.json), [ST-3](bugs/ST-3.json), [ST-4](bugs/ST-4.json), [ST-5](bugs/ST-5.json), [ST-6](bugs/ST-6.json), [ST-7](bugs/ST-7.json), [ST-8](bugs/ST-8.json), [ST-9](bugs/ST-9.json), [ST-10](bugs/ST-10.json), [ST-11](bugs/ST-11.json), [ST-12](bugs/ST-12.json), [ST-16](bugs/ST-16.json), [ST-17](bugs/ST-17.json), [ST-18](bugs/ST-18.json).
+spec-gap: [ST-1](bugs/ST-1.json), [ST-2](bugs/ST-2.json), [ST-3](bugs/ST-3.json), [ST-4](bugs/ST-4.json), [ST-5](bugs/ST-5.json), [ST-6](bugs/ST-6.json), [ST-7](bugs/ST-7.json), [ST-8](bugs/ST-8.json), [ST-9](bugs/ST-9.json), [ST-10](bugs/ST-10.json), [ST-11](bugs/ST-11.json), [ST-12](bugs/ST-12.json), [ST-16](bugs/ST-16.json), [ST-17](bugs/ST-17.json), [ST-18](bugs/ST-18.json), [ST-20](bugs/ST-20.json).

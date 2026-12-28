@@ -301,17 +301,41 @@ def _with_weight(z: pa.Table, weight: Any) -> pa.Table:
     return z.set_column(z.num_columns - 1, WEIGHT, weight)
 
 
-def apply_keys(pool: pa.Table, keys: Sequence[Any], *, store: Store) -> _Split:
+KEY_STORED = "stored, and the source no longer returns that row"
+"""Of a key: why a row with it is refused, though no row of the source has it."""
+
+
+def stored_reason(row: Mapping[str, Any], cols: Sequence[str]) -> str:
+    """Why `row` is set aside, whose key a stored row has."""
+    return f"{_show_key(row, cols)} is already {KEY_STORED}"
+
+
+def apply_keys(
+    pool: pa.Table,
+    keys: Sequence[Any],
+    *,
+    store: Store,
+    stored: Mapping[str, pa.Table] | None = None,
+) -> _Split:
     """The rows of the consolidated weighted table `pool` whose key occurs
     on one distinct row, for each key in turn among the rows left; the
     others, with why. Identical rows count once: one copy of such a row is
     kept (a redelivered duplicate is not a second row) and the other copies
-    are set aside."""
+    are set aside. A row whose key is in `stored` (by the key's label) is set
+    aside too: the row that has it is stored, and stays (ruling 627)."""
     bad_parts: list[pa.Table] = []
     conditions: list[list[str]] = []
     reasons: list[str] = []
     ok = pool
     for k in keys:
+        if stored is not None and k._label in stored:
+            hits = store.key_indices(ok, k.cols, stored[k._label])
+            if len(hits):
+                bad = ok.take(hits)
+                bad_parts.append(bad)
+                conditions += [[k._label]] * bad.num_rows
+                reasons += [stored_reason(r, k.cols) for r in bad.to_pylist()]
+                ok = ok.filter(_call("invert", _is_in(_indices(ok.num_rows), hits)))
         once = _with_weight(ok, pa.repeat(pa.scalar(1, pa.int64()), ok.num_rows))
         distinct = store.key_counts(once, k.cols)
         if not distinct:
@@ -518,11 +542,12 @@ def split_batch(
     *,
     store: Store,
     check: RowCheck | None = None,
+    stored: Mapping[str, pa.Table] | None = None,
 ) -> Moves:
     """Split a source-level batch (`change`, a weighted table, relative to
     `kept ⊎ quarantined`) into the base table's change and the new rows set
     aside, so that afterwards the base table is `kept(S')` and the rows set
-    aside `Q(S')`."""
+    aside `Q(S')`. `stored` is for `apply_keys`."""
     at = datetime.now(UTC)
     change = store.consolidated(change)
     q = quarantined.copy()
@@ -582,7 +607,7 @@ def split_batch(
         )
         if has_negative(pool):
             raise ValueError("changes delete rows that are not in the table")
-        second = apply_keys(pool, keys, store=store)
+        second = apply_keys(pool, keys, store=store, stored=stored)
         delta = store.consolidated(second.ok, negated(old))
         # Copies that left the base table: held before, no longer kept (a
         # redelivered copy set aside beside the kept row took nothing out).

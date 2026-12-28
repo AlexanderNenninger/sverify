@@ -62,7 +62,7 @@ Kind = (
 
 #: The constructors of `Substrait.Issue` (`core/Sverify/Core/Issue.lean`), which a
 #: guard that raises names, and the guards that are not an issue, `UNISSUED`:
-#: DuckDB's quantile position limit (#900).
+#: DuckDB's limits on a quantile's position (#900) and on a position in a list (#6245).
 #: `tests/test_guards_issues.py` checks the list against the Lean source.
 GuardIssue = Literal[
     "divByZero",
@@ -78,10 +78,11 @@ GuardIssue = Literal[
     "nonAscii",
     "caseDiffers",
     "quantilePosition",
+    "listPosition",
 ]
 
 #: The guards of `GuardIssue` that no `Issue` reports yet.
-UNISSUED = frozenset({"quantilePosition"})
+UNISSUED = frozenset({"quantilePosition", "listPosition"})
 
 #: The issue a shim's `raise` message names (`UnFn.raise`); `"raised"` for any other.
 _RAISED: dict[str, GuardIssue] = {

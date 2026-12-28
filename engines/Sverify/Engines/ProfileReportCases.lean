@@ -1,7 +1,7 @@
 import Sverify.Engines.ProfileReport
 import Sverify.Analysis.Guards
 import Sverify.Analysis.Safety
-import Sverify.Engines.NoDouble
+import Sverify.Engines.DoubleSites
 import Sverify.Core.NoList
 import Sverify.Analysis.TaintReset
 import Sverify.Engines.NonzeroDivisor
@@ -343,146 +343,16 @@ theorem Rel.not_hitsAll_of_noIssues {cat : Catalog} (hcat : cat.WF) {A : String 
   have := Rel.mayIssues_sound_all hcat hA hF hT hwf hsm p hp
   rw [hm] at this; exact absurd this (List.not_mem_nil)
 
-/-! ## A2: options only doubles read, in a plan without doubles -/
+/-! ## A2: options only doubles read, in a plan without doubles
 
-/-- The options A2 absorbs (ruling 309, S4): those of `floatOnlyOptions` that
-`AllowedP` does not interpret, whose scope needs a double (`optionScope_floatOnly`). -/
-def doubleOptions : List String := ["zero_sign", "nan_order", "nan_equality"]
+`Rel.not_hitsAll_of_doubleSite` (`DoubleSites.lean`) is the basis, by sites. -/
 
-omit [Boxes.Ambient] in
-theorem doubleOptions_floatOnly {o : String} (ho : o ∈ doubleOptions) :
-    o ∈ floatOnlyOptions ∧ o ∉ aggInterpreted := by
-  simp only [doubleOptions, List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl <;> simp [floatOnlyOptions, aggInterpreted]
-
-/-- A call without doubles is in no double option's scope. -/
-theorem InScope.false_of_noDouble {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions)
-    {c : Ctor} {args : List Value} (ha : ∀ v ∈ args, v.hasDouble = false)
-    (hr : (c.result args).hasDouble = false) {q : Option Nat} : ¬InScope os c args q := by
-  rintro ⟨_, -, _, -, o, -, ho, hs⟩
-  obtain ⟨hf, hi⟩ := doubleOptions_floatOnly (hos o ho)
-  rw [optionScope_floatOnly hf hi ha hr] at hs
-  exact Bool.false_ne_true hs
-
-/-- On a row without doubles, an expression without doubles calls nothing in a
-double option's scope. -/
-theorem Expr.not_hits_of_noDouble {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions) :
-    ∀ {e : Expr}, e.mayDouble = false → ∀ {row : Row}, (∀ v ∈ row, v.hasDouble = false) →
-      ¬e.Hits (InScope os) row
-  | .lit _, _, _, _, h | .field _, _, _, _, h => h.elim
-  | .un f a, he, row, hr, h => by
-    simp only [Expr.mayDouble, Bool.or_eq_false_iff] at he
-    rcases h with h | h
-    · exact not_hits_of_noDouble hos he.2 hr h
-    · refine InScope.false_of_noDouble hos (fun v hv => ?_) ?_ h
-      · rw [List.mem_singleton.mp hv]; exact Expr.eval_hasDouble he.2 hr
-      · exact Expr.eval_hasDouble (e := .un f a) (by simp [Expr.mayDouble, he]) hr
-  | .bin f a b, he, row, hr, h => by
-    simp only [Expr.mayDouble, Bool.or_eq_false_iff] at he
-    rcases h with h | h | h
-    · exact not_hits_of_noDouble hos he.1.2 hr h
-    · exact not_hits_of_noDouble hos he.2 hr h
-    · refine InScope.false_of_noDouble hos (fun v hv => ?_) ?_ h
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-        rcases hv with rfl | rfl
-        · exact Expr.eval_hasDouble he.1.2 hr
-        · exact Expr.eval_hasDouble he.2 hr
-      · exact Expr.eval_hasDouble (e := .bin f a b) (by simp [Expr.mayDouble, he]) hr
-  | .ifThen c t e, he, row, hr, h => by
-    simp only [Expr.mayDouble, Bool.or_eq_false_iff] at he
-    simp only [Expr.Hits] at h
-    rcases h with h | h
-    · exact not_hits_of_noDouble hos he.1.1 hr h
-    · split at h
-      · exact not_hits_of_noDouble hos he.1.2 hr h
-      · exact not_hits_of_noDouble hos he.2 hr h
-  | .hof _ _ _, he, _, _, _ => by simp [Expr.mayDouble] at he
-
-/-- The reference's results hold no double where the plan holds none. -/
-theorem Rel.noDoubles_of_allowed {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
-    (hk : cat.HasKinds tk) {r : Rel} (hd : r.mayDouble cat tk = false) {i : Relation}
-    (h : r.Allowed cat i) : NoDoubles i :=
-  (Rel.allowedI_noDouble (Impl.within_reference.mpr rfl) hcat hk hd
-    (fun p _ => ProfileTable.leAt_refAt_target (os := floatOnlyOptions) (fun _ _ _ _ => rfl) fun _ b hb =>
-      ⟨b, hb, by simp [behaviourLe]⟩)
-    ((Rel.allowedI_reference cat r i).mpr h)).2
-
-/-- An aggregate without doubles over rows without doubles is in no double
-option's scope. -/
-theorem Measure.not_inScope_of_noDouble {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions)
-    {m : Measure} (hm : m.mayDouble = false) {s : Relation} (hs : NoDoubles s) {q : Option Nat} :
-    ¬InScope os (.agg m.fn) (m.inputs s) q := by
-  simp only [Measure.mayDouble, Bool.or_eq_false_iff] at hm
-  have hv := Measure.inputs_hasDouble hm.1.2 hs
-  have ha := AggFn.apply_hasDouble hm.1.1 hv
-  exact InScope.false_of_noDouble hos hv (by simpa [Functions.Ctor.result] using ha)
-
-/-- **A2** (ruling 309, S4): a plan without doubles calls nothing in a double
+/-- **A2** (ruling 309, S4), for a plan without doubles: it calls nothing in a double
 option's scope, on any reference result of its inputs. -/
 theorem Rel.not_hitsAll_of_noDouble {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
-    (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions) :
-    ∀ {r : Rel}, r.mayDouble cat tk = false → ¬r.HitsAll cat (InScope os)
-  | .read _, _, h | .values _ _, _, h => h.elim
-  | .filter r c, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | ⟨i, hi, row, hrow, hh⟩
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1 h
-    · exact Expr.not_hits_of_noDouble hos hd.2 (Rel.noDoubles_of_allowed hcat hk hd.1 hi row hrow) hh
-  | .project r es, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1 h
-    · exact Expr.not_hits_of_noDouble hos (by simpa using hd.2 e he)
-        (Rel.noDoubles_of_allowed hcat hk hd.1 hi row hrow) hh
-  | .emit r _, hd, h | .fetch r _ _, hd, h | .orderBy r _, hd, h | .distinct r, hd, h
-  | .unnest r _, hd, h => not_hitsAll_of_noDouble hcat hk hos (r := r) hd h
-  | .cross a b, hd, h | .unionAll a b, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | h
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1 h
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.2 h
-  | .join a b _ on, hd, h | .semi a b _ on, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
-    rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1.1 h
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1.2 h
-    · refine Expr.not_hits_of_noDouble hos hd.2 (fun v hv => ?_) hh
-      rcases List.mem_append.mp hv with hv | hv
-      · exact Rel.noDoubles_of_allowed hcat hk hd.1.1 hx xr hxr v hv
-      · exact Rel.noDoubles_of_allowed hcat hk hd.1.2 hy yr hyr v hv
-  | .window r _ _ fns, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1 h
-    · simp only [WinFn.aggs, List.mem_filterMap] at hm
-      obtain ⟨f, hf, hfm⟩ := hm
-      cases f <;> simp only [reduceCtorEq, Option.some.injEq] at hfm
-      subst hfm
-      exact Measure.not_inScope_of_noDouble hos (by simpa [WinFn.mayDouble] using hd.2 _ hf)
-        (fun row hrow => Rel.noDoubles_of_allowed hcat hk hd.1 hi row (hs row hrow)) hh
-  | .aggregate r gs ms, hd, h => by
-    simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
-    · exact not_hitsAll_of_noDouble hcat hk hos hd.1.1 h
-    · have hrow' := Rel.noDoubles_of_allowed hcat hk hd.1.1 hi row hrow
-      rcases List.mem_append.mp he with he | he
-      · exact Expr.not_hits_of_noDouble hos (by simpa using hd.1.2 e he) hrow' hh
-      · obtain ⟨m, hm, he⟩ := List.mem_flatMap.mp he
-        have hmd := hd.2 m hm
-        simp only [Measure.mayDouble, Bool.or_eq_false_iff, Bool.not_eq_true] at hmd
-        simp only [Measure.exprs, List.mem_append, List.mem_cons, List.mem_map] at he
-        rcases he with (rfl | he) | ⟨k, -, rfl⟩
-        · exact Expr.not_hits_of_noDouble hos hmd.1.2 hrow' hh
-        · cases hf : m.filter with
-          | none => simp [hf] at he
-          | some c =>
-            simp only [hf, Option.toList_some, List.mem_singleton] at he
-            subst he
-            exact Expr.not_hits_of_noDouble hos (by simpa [hf] using hmd.2) hrow' hh
-        · exact hh.elim
-    · have hgs : ∀ row ∈ grp, row ∈ i := fun row h => mem_of_mem_aggGroups hgrp h
-      exact Measure.not_inScope_of_noDouble hos (by simpa using hd.2 m hm)
-        (fun row hrow => Rel.noDoubles_of_allowed hcat hk hd.1.1 hi row (hgs row (hp.mem_iff.mp hrow))) hh
+    (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions) {r : Rel}
+    (hwf : r.WF cat) (hd : r.mayDouble cat tk = false) : ¬r.HitsAll cat (InScope os) :=
+  Rel.not_hitsAll_of_doubleSite hcat hk hos hwf fun o _ => Rel.doubleSite_of_mayDouble o hwf hd
 
 /-! ## No list: the option only lists read, in a plan without lists (ruling 310 (1)) -/
 
@@ -897,16 +767,31 @@ def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
   ((r.reads.filter fun p => !u.withinB Profile.reference.table p).map (·.2.1)).eraseDups
 
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
-none (A1), whether no double occurs (A2), whether no aggregate group of an
+none (A1), the options on doubles that no site of the plan reads on a double (A2), whether no aggregate group of an
 empty-group option is empty ((c)), whether no list or struct occurs
 (ruling 310 (1)), and whether every divisor is a nonzero constant where
 the engine's table gives a zero one an extra behaviour (ruling 458). -/
 structure Absorbers where
   issues : Bool
-  noDouble : Bool
+  noDouble : List String
   nonEmpty : Bool
   noList : Bool
   nonzeroDiv : Bool
+
+/-- The options on doubles that no site of `r` reads on a double (`Rel.doubleSite`), where `os` asks
+for one. -/
+def Rel.noDoubleOptions (r : Rel) (cat : Catalog) (tk : String → List Kind) (os : List String) :
+    List String :=
+  if os.any (· ∈ doubleOptions) then doubleOptions.filter fun o => !r.doubleSite cat tk o else []
+
+omit [Boxes.Ambient] in
+theorem Rel.mem_noDoubleOptions {r : Rel} {cat : Catalog} {tk : String → List Kind}
+    {os : List String} {o : String} (h : o ∈ r.noDoubleOptions cat tk os) :
+    o ∈ doubleOptions ∧ r.doubleSite cat tk o = false := by
+  unfold Rel.noDoubleOptions at h
+  split at h
+  · simpa using List.mem_filter.mp h
+  · simp at h
 
 /-- Each absorber's analysis runs only where `os` holds an option it absorbs:
 `&&` stops at the first `false`. -/
@@ -914,7 +799,7 @@ def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Stri
     (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String) : Absorbers where
   issues := os.any (· ∈ issueOptions) && r.mayIssues cat A F T false == [] && r.closedB &&
     r.looseSub && r.distinctFree && r.issueAbsorbs (os.filter (· ∈ issueOptions))
-  noDouble := os.any (· ∈ doubleOptions) && !r.mayDouble cat tk
+  noDouble := r.noDoubleOptions cat tk os
   nonEmpty := os.contains "empty_group_aggregates" && r.closedB && r.nonEmptyAbsorbs cat A F T
   noList := os.any (· ∈ listOptions) && !r.mayList cat tk
   nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
@@ -923,7 +808,7 @@ def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Stri
 unreached, or `none` where none does. -/
 def Absorbers.basis (a : Absorbers) (o : String) : Option String :=
   if a.issues && o ∈ issueOptions then some "unreached: issue"
-  else if a.noDouble && o ∈ doubleOptions then some "no double"
+  else if o ∈ a.noDouble then some "no double"
   else if a.nonEmpty && o == "empty_group_aggregates" then some "non-empty"
   else if a.noList && o ∈ listOptions then some "no list"
   else if a.nonzeroDiv && o == "on_division_by_zero" then some "nonzero divisor"
@@ -934,7 +819,7 @@ def Absorbers.byIssues (a : Absorbers) (os : List String) : List String :=
   if a.issues then os.filter (· ∈ issueOptions) else []
 
 def Absorbers.byNoDouble (a : Absorbers) (os : List String) : List String :=
-  if a.noDouble then os.filter (· ∈ doubleOptions) else []
+  os.filter (· ∈ a.noDouble)
 
 def Absorbers.byNonEmpty (a : Absorbers) (os : List String) : List String :=
   if a.nonEmpty then os.filter (· == "empty_group_aggregates") else []
@@ -1006,6 +891,9 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
   let osZ := a.byNonzeroDiv os
+  have hD : ∀ o ∈ osD, o ∈ r.noDoubleOptions cat tk os := fun o ho => by
+    have h : o ∈ a.noDouble := by simpa using (List.mem_filter.mp ho).2
+    exact h
   have hsub : ∀ o ∈ r.untransferred u, o ∈ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) := fun o ho => by
     simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
       Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append]
@@ -1021,7 +909,7 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         o ∈ listOptions ∨ o = "on_division_by_zero" := by
       rcases ho with ho | ho | ho | ho | ho | ho
       · split at ho <;> simp_all
-      · split at ho <;> simp_all
+      · exact .inr (.inl (Rel.mem_noDoubleOptions (hD o ho)).1)
       · split at ho <;> simp_all
       · split at ho <;> simp_all
       · split at ho <;> simp_all
@@ -1048,14 +936,9 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         hwf hsm hc hl' hd hab hm
     · have : osI = [] := by simp [osI, Absorbers.byIssues, hi]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnD : ¬r.HitsAll cat (InScope osD) := by
-    by_cases hd : a.noDouble = true
-    · have hosD : osD = os.filter (· ∈ doubleOptions) := by simp [osD, Absorbers.byNoDouble, hd]
-      rw [hosD]
-      exact Rel.not_hitsAll_of_noDouble hcat hk (fun o ho => by simpa using (List.mem_filter.mp ho).2)
-        (by simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.not_eq_true'] at hd; exact hd.2)
-    · have : osD = [] := by simp [osD, Absorbers.byNoDouble, hd]
-      rw [this]; exact Rel.not_hitsAll_nil
+  have hnD : ¬r.HitsAll cat (InScope osD) :=
+    Rel.not_hitsAll_of_doubleSite hcat hk (fun o ho => (Rel.mem_noDoubleOptions (hD o ho)).1) hwf
+      fun o ho => (Rel.mem_noDoubleOptions (hD o ho)).2
   have hnE : ¬r.HitsAll cat (InScope osE) := by
     by_cases he : a.nonEmpty = true
     · have hosE : osE = os.filter (· == "empty_group_aggregates") := by
@@ -1530,12 +1413,13 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
 
 /-- The basis of a read at an option `AllowedI` does not read the engine's table at
 (`ProfileTable.unmodelled`). What the engine does there is not in the model, so no absorber
-over the model's results answers for it (ruling 289 N2), but one: an option only doubles are
-in the scope of (`doubleOptions`), in a plan in which no double occurs. Every call there is
-outside the option's scope (`Rel.not_hitsAll_of_noDouble`), and an engine's claim
-(`Engine.Runs`) at such an option is about the calls in its scope alone (ruling 579 R4). -/
+over the model's results answers for it (ruling 289 N2), but one: an option on doubles that no
+site of the plan reads on a double. Every call is then outside the option's scope
+(`Rel.not_hitsAll_of_doubleSite`), no key place compares a double (`Rel.keyValue_noDouble`), and an
+engine's claim (`Engine.Runs`) at such an option is about the calls in its scope alone
+(ruling 579 R4). -/
 def Absorbers.unmodelledBasis (a : Absorbers) (o : String) : Option String :=
-  if a.noDouble && o ∈ doubleOptions then some "no double" else none
+  if o ∈ a.noDouble then some "no double" else none
 
 /-- A read's basis for the report: `Absorbers.basis`, and at an unmodelled option
 `Absorbers.unmodelledBasis`, so any other unmodelled read fails closed. -/
@@ -1543,21 +1427,21 @@ def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Opti
   if u.unmodelled.contains (g, o) then a.unmodelledBasis o else a.basis o
 
 -- A table whose keys compare zeros as IEEE does, which `AllowedI` does not read: the read has
--- a basis where no double occurs, and fails closed where one may, whatever else holds.
+-- a basis where no site reads it on a double, and fails closed where one may, whatever else holds.
 #guard letI := Boxes.Ambient.none
   let t : ProfileTable := { Profile.reference.table with choices :=
     (some "rel.keys", "zero_sign", .oneOf ["IEEE"]) :: Profile.reference.table.choices }
   let all : Absorbers :=
-    { issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true }
+    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzeroDiv := true }
   t.unmodelled.contains ("rel.keys", "zero_sign") &&
     all.readBasis t "rel.keys" "zero_sign" == some "no double" &&
-    (({ all with noDouble := false } : Absorbers).readBasis t "rel.keys" "zero_sign").isNone &&
+    (({ all with noDouble := [] } : Absorbers).readBasis t "rel.keys" "zero_sign").isNone &&
     all.readBasis t "cmp" "zero_sign" == some "no double"
 
 -- No other option has a basis where it is unmodelled, though every absorber holds.
 #guard
   let all : Absorbers :=
-    { issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true }
+    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzeroDiv := true }
   (issueOptions ++ listOptions ++ ["empty_group_aggregates", "on_division_by_zero",
     "window_sum_algo"]).all fun o => (all.unmodelledBasis o).isNone
 

@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 import sqlglot
 import sqlglot.expressions as sge
@@ -18,12 +19,13 @@ import sverify as sv
 from _sql_lift import NAME_QUERIES, ODD_NAMES, assert_names_are_only_names
 from sverify import _plugins, openlineage
 from sverify._lean_eval import lean_values, with_tables
-from sverify._unsupported import ConditionError
+from sverify._unsupported import ConditionError, UnsupportedError
 from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
+from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeType
+from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -283,8 +285,8 @@ REFUSED: dict[str, tuple[str, str]] = {
         "no ORDER BY",
     ),
     "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
-    "a zoned column": ("SELECT tz FROM raw", "the column TZ of RAW"),
-    "a zoned column in a star": ("SELECT * FROM raw", "the column TZ of RAW"),
+    "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
+    "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
     "a text beside a number": ("SELECT id FROM orders WHERE id = status", "not supported"),
     "a text with a length": ("SELECT status::VARCHAR(1) AS s FROM orders", "longer than the type"),
@@ -492,7 +494,7 @@ def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     """A cast to `NUMBER` has scale 0, but a column listed as one may have any (F577).
     The refusal says what to write."""
     with pytest.raises(Unsupported, match=r"the column C of T is .*`data_type: number\(12,2\)`"):
-        sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
+        sv.verify("SELECT MAX(c) AS m FROM t", tables={"t": {"c": name}}, dialect="snowflake")
 
 
 def test_a_double_is_compared_and_grouped() -> None:
@@ -543,11 +545,28 @@ LEFT_ALONE = {
     "a union of names": "SELECT a, b FROM t UNION SELECT b, a FROM u",
 }
 
+#: What a refusal says of a column listed as each.
+WHY = {
+    "VARIANT": "is of type VARIANT, which is not read .* leave the column out",
+    "NUMBER": r"is a NUMBER listed without its precision and scale; .*number\(12,2\)",
+    "TIMESTAMP_LTZ": "is of type TIMESTAMP_LTZ, which is not read .* only give it as an output",
+}
+
+#: Queries that give one as an output, with the outputs that are one.
+OUTPUTS = {
+    "a name": ("SELECT v FROM t", "V"),
+    "another name": ("SELECT v AS p, a FROM t WHERE a > 0", "P"),
+    "a star": ("SELECT * FROM t", "V"),
+    "a star through CTEs": (
+        "WITH s AS (SELECT * FROM t), r AS (SELECT * FROM s) SELECT r.* FROM r",
+        "V",
+    ),
+    "a join": ("SELECT t.v, u.v AS p FROM t LEFT JOIN u ON t.a = u.a", "VP"),
+    "a sort by another column": ("SELECT v FROM t ORDER BY a LIMIT 1", "V"),
+}
+
 #: Queries that use one.
 USED = {
-    "a name": "SELECT v FROM t",
-    "a star": "SELECT * FROM t",
-    "a star through CTEs": "WITH s AS (SELECT * FROM t), r AS (SELECT * FROM s) SELECT r.* FROM r",
     "IS NULL": "SELECT a FROM t WHERE v IS NULL",
     "through a CTE": "WITH s AS (SELECT v AS p, a FROM t) SELECT a FROM s WHERE p = 1",
     "a cast": "SELECT v::VARCHAR AS c FROM t",
@@ -590,18 +609,55 @@ def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str
         assert ('"binary"' in plan) == (name != "another table")
 
 
+#: A name of each type of `CARRIED`, whose entry covers it as an output (ruling 635).
+CARRIED_NAMES = {"TIMESTAMPLTZ": ("TIMESTAMP_LTZ", "sf-ev-060")}
+
+
+def test_each_carried_type_has_its_entry() -> None:
+    assert {t: e for t, (_, e) in CARRIED_NAMES.items()} == CARRIED
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", OUTPUTS)
+@pytest.mark.parametrize("listed", [n for n, _ in CARRIED_NAMES.values()])
+def test_a_column_not_read_may_be_an_output(listed: str, name: str, place: str) -> None:
+    """It is an opaque column of the result (D67) of the type as listed, and every other
+    keeps its type."""
+    query, opaque = OUTPUTS[name]
+    schema = lift_snowflake(query, _placed(place, listed), "portable").schema
+    assert {c.upper() for c, t in schema.items() if t.is_binary()} - {"W"} == set(opaque)
+    assert {str(t) for t in schema.values() if t.is_binary()} == {listed}
+
+
+@pytest.mark.parametrize("name", OUTPUTS)
+@pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
+def test_a_column_of_another_type_not_read_is_refused_as_an_output(listed: str, name: str) -> None:
+    query, _ = OUTPUTS[name]
+    with pytest.raises(Unsupported, match=f"the column [VP] of [TURS] {WHY[listed]}"):
+        lift_snowflake(query, _placed("middle", listed), "portable")
+
+
+@pytest.mark.parametrize(
+    "listed",
+    ["TIMESTAMP_LTZ(3)", "timestamp_ltz", "TIMESTAMPLTZ", "TIMESTAMP WITH LOCAL TIME ZONE"],
+)
+def test_every_name_of_a_carried_type_is_carried(listed: str) -> None:
+    schema = lift_snowflake("SELECT v FROM t", _placed("middle", listed), "portable").schema
+    assert [str(t) for t in schema.values()] == [listed]
+
+
 @pytest.mark.parametrize("place", PLACES)
 @pytest.mark.parametrize("name", USED)
 def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
-    for listed in ("VARIANT", "NUMBER"):
-        with pytest.raises(Unsupported, match=r"the column [VWP] of [TUSR] .*number\(12,2\)"):
+    for listed, why in WHY.items():
+        with pytest.raises(Unsupported, match=f"the column [VWP] of [TUSR] {why}"):
             lift_snowflake(USED[name], _placed(place, listed), "portable")
 
 
 @pytest.mark.parametrize("place", PLACES)
 def test_a_sort_by_the_position_of_a_column_not_read_is_refused(place: str) -> None:
     query = "SELECT a FROM (SELECT v, a FROM t ORDER BY 1 LIMIT 1) AS s"
-    with pytest.raises(Unsupported, match="V orders binary values"):
+    with pytest.raises(Unsupported, match="V orders VARIANT values"):
         lift_snowflake(query, _placed(place, "VARIANT"), "portable")
 
 
@@ -610,7 +666,10 @@ def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
     schemas = _placed("middle", listed)
     lift_snowflake("SELECT b FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
-        lift_snowflake("SELECT v FROM t", schemas, "portable")
+        lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+    if listed != "TIMESTAMP_LTZ":
+        with pytest.raises(Unsupported, match="the column V of T"):
+            lift_snowflake("SELECT * FROM t", schemas, "portable")
 
 
 @pytest.mark.parametrize("listed", ["json", "decimal", "timestamp('UTC')", "time", "array<int64>"])
@@ -618,7 +677,188 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
     schemas = {"t": ibis.schema({"v": listed, "a": "int64"})}
     lift_snowflake("SELECT a FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
-        lift_snowflake("SELECT v FROM t", schemas, "portable")
+        lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+
+
+# -- the clock (ruling 632) ---------------------------------------------------
+
+STAMPS = ["CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "GETDATE()", "LOCALTIMESTAMP"]
+
+
+@pytest.mark.parametrize("stamp", [*STAMPS, "LOCALTIMESTAMP()", "SYSTIMESTAMP()"])
+def test_the_clock_is_an_opaque_output(stamp: str) -> None:
+    lifted = lift_snowflake(f"SELECT id, {stamp} AS at FROM orders", SCHEMAS, "portable")
+    assert lifted.schema["AT"].is_binary()
+    assert lifted.context is not None and set(lifted.context) == {"now", "today"}
+
+
+STAMPED = {
+    "a load stamp": (
+        "WITH r AS (SELECT *, CURRENT_TIMESTAMP() AS at FROM cust) SELECT * FROM r",
+        1,
+    ),
+    "two in one SELECT": ("SELECT id, GETDATE() AS a, CURRENT_TIMESTAMP AS b FROM cust", 1),
+    "one in each of two CTEs": (
+        "WITH a AS (SELECT id, GETDATE() AS x FROM cust), b AS (SELECT id, GETDATE() AS y "
+        "FROM orders) SELECT a.id, x, y FROM a JOIN b ON a.id = b.id",
+        2,
+    ),
+    "beside a join": (
+        "SELECT o.id, GETDATE() AS at FROM orders o LEFT JOIN cust c ON o.cust = c.id "
+        "ORDER BY o.id LIMIT 3",
+        1,
+    ),
+    "beside a window": (
+        "SELECT id, GETDATE() AS at, ROW_NUMBER() OVER (PARTITION BY cust ORDER BY id) AS r "
+        "FROM orders",
+        1,
+    ),
+    "above an aggregate": (
+        "WITH s AS (SELECT cust, COUNT(*) AS n FROM orders GROUP BY cust) "
+        "SELECT *, GETDATE() AS at FROM s",
+        1,
+    ),
+    "without a FROM": ("SELECT CURRENT_TIMESTAMP() AS at", 1),
+    "two without a FROM": ("SELECT CURRENT_TIMESTAMP() AS a, GETDATE() AS b", 1),
+}
+
+
+@pytest.mark.parametrize("name", STAMPED)
+def test_the_clocks_row_is_joined_once_to_each_select(name: str) -> None:
+    query, reads = STAMPED[name]
+    plan = json.dumps(lift_snowflake(query, SCHEMAS, "portable").plan)
+    assert plan.count('"names": ["sverify_context"]') == reads
+    assert '"max"' not in plan
+
+
+COMPARED = {
+    "a filter": "SELECT id FROM orders WHERE CURRENT_TIMESTAMP() > CURRENT_TIMESTAMP()",
+    "a cast": "SELECT CURRENT_TIMESTAMP()::DATE AS d FROM orders",
+    "a function": "SELECT COALESCE(CURRENT_TIMESTAMP(), NULL) AS d FROM orders",
+    "an aggregate": "SELECT MAX(CURRENT_TIMESTAMP()) AS d FROM orders",
+    "a grouped SELECT": (
+        "SELECT cust, COUNT(*) AS n, CURRENT_TIMESTAMP() AS at FROM orders GROUP BY cust"
+    ),
+    "beside an aggregate": "SELECT COUNT(*) AS n, CURRENT_TIMESTAMP() AS at FROM orders",
+    "DISTINCT": "SELECT DISTINCT id, CURRENT_TIMESTAMP() AS at FROM orders",
+    "UNION ALL": (
+        "SELECT id, CURRENT_TIMESTAMP() AS at FROM orders "
+        "UNION ALL SELECT id, CURRENT_TIMESTAMP() AS at FROM cust"
+    ),
+    "a scalar subquery": "SELECT id, (SELECT CURRENT_TIMESTAMP()) AS at FROM orders",
+    "IN": "SELECT id FROM orders WHERE id IN (SELECT CURRENT_TIMESTAMP())",
+    "SYSDATE": "SELECT id, SYSDATE() AS at FROM orders",
+    "a precision": "SELECT id, CURRENT_TIMESTAMP(3) AS at FROM orders",
+}
+
+
+@pytest.mark.parametrize("name", COMPARED)
+def test_another_use_of_the_clock_is_refused(name: str) -> None:
+    with pytest.raises(Unsupported, match="is not read") as e:
+        lift_snowflake(COMPARED[name], SCHEMAS, "portable")
+    assert e.value.reads_clock
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "WITH s AS (SELECT id, GETDATE() AS at FROM orders) SELECT id FROM s WHERE at > at",
+        "WITH s AS (SELECT id, GETDATE() AS at FROM orders) SELECT at, COUNT(*) FROM s GROUP BY at",
+        "SELECT id, GETDATE() AS at FROM orders ORDER BY at",
+    ],
+)
+def test_a_stamp_is_carried_and_never_used(query: str) -> None:
+    with pytest.raises(
+        Unsupported, match=r"the column AT of S |AT orders \S*TIMESTAMP_LTZ\S* values"
+    ):
+        lift_snowflake(query, SCHEMAS, "portable")
+
+
+def test_snowflake_has_no_now() -> None:
+    with pytest.raises(Unsupported, match=r"no function NOW\(\)"):
+        lift_snowflake("SELECT id, NOW() AS at FROM orders", SCHEMAS, "portable")
+
+
+def test_a_stamp_keeps_the_key_and_is_never_null() -> None:
+    report = sv.verify(
+        "WITH r AS (SELECT *, CURRENT_TIMESTAMP() AS _loaded_at FROM t) SELECT * FROM r",
+        tables={"t": {"id": "INT"}},
+        requires={"t": [sv.unique("id"), "id IS NOT NULL"]},
+        ensures=[sv.unique("id"), "_loaded_at IS NOT NULL"],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    assert [c.portable for c in report.ensures] == [True, True]
+
+
+def test_a_run_has_no_value_for_a_stamp() -> None:
+    report = sv.verify(
+        "SELECT id, CURRENT_TIMESTAMP() AS at FROM t",
+        tables={"t": {"id": "INT"}},
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    con = sv.connect()
+    con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
+    with pytest.raises(UnsupportedError, match="gives column AT as an output, of type TIMESTAMP"):
+        report.run(con)
+
+
+def _node(query: str) -> Any:
+    t = pa.table({"id": pa.array([Decimal(1)], pa.decimal128(18, 0))})
+    return StaticSource(t, name="t").pipe(sv.sql(query, dialect="snowflake"))
+
+
+@sv.transform()
+def _renamed(s: Any) -> Any:
+    return s.rename(b="AT")
+
+
+@pytest.mark.parametrize("rename", [False, True])
+def test_a_node_never_stores_a_stamp(rename: bool) -> None:
+    """A step after the stamp keeps its type, so it is refused there too."""
+    node = _node("SELECT id, CURRENT_TIMESTAMP() AS at FROM t")
+    node = node.pipe(_renamed) if rename else node
+    with pytest.raises(UnsupportedError, match="as an output, of type TIMESTAMP_LTZ"):
+        node.refresh()
+
+
+def test_a_node_stores_the_date() -> None:
+    node = _node("SELECT id, CURRENT_DATE AS a FROM t")
+    node.refresh()
+    assert str(node.table.schema()["A"]) == "date"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, CURRENT_DATE AS a FROM t",
+        "SELECT id, a FROM (SELECT id, CURRENT_DATE AS a, CURRENT_TIMESTAMP() AS at FROM t)",
+    ],
+)
+def test_a_query_that_gives_only_the_date_runs(query: str) -> None:
+    report = sv.verify(query, tables={"t": {"id": "INT"}}, dialect="snowflake", counterexamples=0)
+    con = sv.connect()
+    con.create("t", ibis.schema({"id": "decimal(38, 0)"}), [(Decimal(1),)])
+    before = datetime.datetime.now(datetime.UTC).date()
+    [row] = report.run(con).to_pylist()
+    after = datetime.datetime.now(datetime.UTC).date()
+    assert row["id"] == 1 and before <= row["A"] <= after
+    assert "the last run bound today = " in report.details()
+
+
+def test_the_date_is_read_in_the_clocks_range() -> None:
+    report = sv.verify(
+        "SELECT id, CURRENT_DATE AS d FROM t WHERE day <= CURRENT_DATE()",
+        tables={"t": {"id": "INT", "day": "DATE"}},
+        ensures=["d IS NOT NULL", "d >= DATE '1900-01-01'"],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    assert report.verdict == "proved"
+    # The timestamp has no range: nothing computes with it.
+    assert "now >=" not in report.details()
+    assert "today >= DATE '1900-01-01'" in report.details()
 
 
 @pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
@@ -723,6 +963,25 @@ def test_a_run_takes_an_unread_column_of_any_type(v: str, n: str, values: tuple)
     requires = {"t": ["v IS NOT NULL", "n IS NOT NULL"]}
     r = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires=requires)
     assert r.run(con).to_pylist() == [{"id": Decimal(5), "g": "y"}]
+
+
+@pytest.mark.parametrize("query", ["SELECT id, seen FROM t", "SELECT * FROM t WHERE id > 0"])
+def test_an_unread_output_has_its_listed_type_and_no_run(query: str) -> None:
+    """The report never calls it binary, and a run is refused by the column's name: no
+    engine is known to return such a value unchanged (ruling 635)."""
+    listed = {"t": {"id": "NUMBER(18,0)", "seen": "TIMESTAMP_LTZ(3)"}}
+    r = sv.verify(query, tables=listed, dialect="snowflake")
+    assert {c.lower(): str(t) for c, t in r.output.items()}["seen"] == "TIMESTAMP_LTZ(3)"
+    assert "seen: a value of type TIMESTAMP_LTZ(3), which sverify doesn't read, or NULL" in str(r)
+    assert "binary" not in str(r).lower() + r.details().lower()
+    assert "TIMESTAMP_LTZ(3)" in sv.Report.from_json(r.to_json()).to_json()
+    assert '"seen"' in r.to_sql("snowflake")
+    con = sv.connect()
+    at = datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC)
+    schema = ibis.schema({"id": "decimal(18, 0)", "seen": "timestamp('UTC')"})
+    con.create("t", schema, [(Decimal(1), at)])
+    with pytest.raises(UnsupportedError, match="gives column seen as an output, of type"):
+        r.run(con)
 
 
 def test_the_written_sql_names_no_unread_column() -> None:

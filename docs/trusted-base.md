@@ -184,7 +184,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 |---|---|---|---|---|
 | DuckDB | `BinFn.ddiv` | `decimal_div` | [duckdb-decimal-div-rendering](../engines/duckdb/facts/duckdb-decimal-div-rendering.json) | `engines/duckdb/tests/test_duckdb_decimal_div.py` |
 | DuckDB | `UnFn.froundTo` | `float_round_to` | [duckdb-round-digits-3](../engines/duckdb/facts/duckdb-round-digits-3.json) | `python/tests/test_round_midpoints.py`, at 1 to 22 digits |
-| DuckDB | `BinFn.listFn` | `list_fn` | [duckdb-list-contains-null](../engines/duckdb/facts/duckdb-list-contains-null.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.listFn` | `list_fn` | [duckdb-list-contains-null](../engines/duckdb/facts/duckdb-list-contains-null.json), [duckdb-list-position-32-bits](../engines/duckdb/facts/duckdb-list-position-32-bits.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
 | DuckDB | `BinFn.pair` | `pair` | [duckdb-list-value-null](../engines/duckdb/facts/duckdb-list-value-null.json) | the same |
 | DuckDB | `BinFn.substr` | `substring` | [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) | the same |
 | DuckDB | `BinFn.eq` | `decimal_compare` | [duckdb-decimal-compare-scale](../engines/duckdb/facts/duckdb-decimal-compare-scale.json) | the same |
@@ -521,6 +521,10 @@ Sverify's words claim no more than these theorems give
   This repository's tests never run the text on Snowflake. A run on a session checks
   the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
   whether a column has a collation.
+  `CURRENT_TIMESTAMP` and `CURRENT_DATE` are columns of the context source, as in the other
+  dialects. That Snowflake gives each one value per statement, never NULL, is trusted
+  (`sf-ev-009`). The timestamp is an opaque column (ruling 632): a proof reads
+  only that it isn't NULL.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
@@ -571,6 +575,13 @@ Sverify's words claim no more than these theorems give
     wide as its arguments in both, so the written form casts the dividend of a 64-bit
     division to `i64` where both operands are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
+
+  The parser reads a function by its name. `substrait-check` reads sverify's internal
+  form, which declares an extension URN for black boxes only, so it refuses a function
+  declared under a URN that is neither Substrait's nor sverify's, and accepts one without a
+  declared URN. It isn't an importer: `Report.from_substrait` is,
+  and it reads a function only under the URN that `to_substrait` writes for it
+  ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser
   reads, of the 23 then (2026-11-23), even after names were resolved. A
@@ -676,6 +687,13 @@ Sverify's words claim no more than these theorems give
   (`list_position - 1`) are proved not to overflow without a precondition.
   `amount * 2` needs one, which sverify infers. The hypothesis overrides Substrait
   ([the size hypothesis](portable-semantics.md#overrides)).
+- Where DuckDB runs SQL text of your own under `semantics="duckdb"`, a position that
+  `list_position`, `array_position` or `array_indexof` gives past element 2³¹ − 1 of a list
+  isn't the model's: DuckDB gives a negative number
+  ([fact](../engines/duckdb/facts/duckdb-list-position-32-bits.json),
+  [#6245](https://github.com/AlexanderNenninger/sverify/issues/6245)). The route lists the
+  condition among its checks at run time (`Route.kept_checks`), but your text holds no check. The
+  SQL that sverify writes, the order of two lists included, raises for a list that long.
 - The frontends produce the plan the user meant. They are the Ibis producer
   (`python/src/sverify/ibis_substrait/`) and the SQLGlot lift for DuckDB's
   SQL (`python/src/sverify/sql_lift/`). The lift writes each function's
@@ -982,9 +1000,11 @@ Sverify's words claim no more than these theorems give
      (`ProfileTable.unmodelled`, none on DuckDB, Polars and Spark), the claim
      covers only plans with no value in the option's scope. An engine that
      tells `-0.0` from `0.0` in its keys is claimed to run its model where
-     the plan has no double. There the report gives the option the basis
-     `no double`; on any other plan that reads it, it stays open. The engine
-     may still get a double where the plan has none, from another option that
+     no key of the plan may be a double. There the report gives the option
+     the basis `no double`; on any other plan that reads it, it stays open.
+     That an engine compares keys at the places `Rel.keyPlaces` lists, and
+     nowhere else, is part of the claim. The engine
+     may still get a double at a key where the plan has none, from another option that
      is open, such as an integer average it returns as a double. A value an
      open option moves is covered by the taint: where it is a key, the
      conditions the key can reach are not proved.

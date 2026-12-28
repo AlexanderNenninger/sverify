@@ -322,19 +322,19 @@ class DuckDBStore(WeightedSQL, Store[Any]):
                     keys = [c for c in state.schema.names if c != WEIGHT]
                     db.register("__sverify_change", change)
                     db.register("__sverify_merged", merged)
-                    try:
-                        same = _same_rows(keys, "s", "c")
-                        db.execute(
-                            f"DELETE FROM {state.ref} s WHERE EXISTS "
-                            f"(SELECT 1 FROM __sverify_change c WHERE {same})"
-                        )
-                        cols = ", ".join(_q(c) for c in state.schema.names)
-                        db.execute(
-                            f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
-                        )
-                    finally:
-                        db.unregister("__sverify_change")
-                        db.unregister("__sverify_merged")
+                    same = _same_rows(keys, "s", "c")
+                    db.execute(
+                        f"DELETE FROM {state.ref} s WHERE EXISTS "
+                        f"(SELECT 1 FROM __sverify_change c WHERE {same})"
+                    )
+                    cols = ", ".join(_q(c) for c in state.schema.names)
+                    db.execute(
+                        f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
+                    )
+                    # Not in a `finally`: DuckDB refuses it in an aborted transaction, and that
+                    # error would hide the first. The failed cursor's names go with it (#6407).
+                    db.unregister("__sverify_change")
+                    db.unregister("__sverify_merged")
                 db.execute("COMMIT")
             except BaseException:
                 # A Ctrl-C after the COMMIT leaves no transaction: its error would hide it.

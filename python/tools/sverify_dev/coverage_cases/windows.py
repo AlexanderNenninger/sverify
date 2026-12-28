@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import ibis
+from ibis import _
 
 from sverify_dev.coverage_cases._common import (
     Case,
@@ -100,8 +101,9 @@ CASES: list[Case] = [
         "windows",
         "rolling sum (range)",
         V,
-        lambda: t.mutate(
-            s=t.id.sum().over(ibis.range_window(order_by="qty", preceding=2, following=0))
+        # The frame's bound needs a bound on its key (#5721).
+        lambda: t.filter(t.qty.between(0, 1000)).mutate(
+            s=_.id.sum().over(ibis.range_window(order_by="qty", preceding=2, following=0))
         ),
     ),
     case(

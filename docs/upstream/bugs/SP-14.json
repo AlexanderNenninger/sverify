@@ -1,0 +1,28 @@
+{
+  "id": "SP-14",
+  "project": "spark",
+  "kind": "bug",
+  "version": "4.3.0",
+  "status": "unverified",
+  "status_note": "Reproduces on 4.3.0. A web search found no report of it. Spark's tracker itself wasn't searched, nor its master tried.",
+  "title": "UNION ALL of in-memory tables in a CROSS JOIN fails with a ClassCastException on UnionExec.children",
+  "summary": [
+    "A query fails with `java.lang.ClassCastException: cannot assign instance of scala.collection.generic.DefaultSerializationProxy to field org.apache.spark.sql.execution.UnionExec.children`. In the failing cases a UNION ALL of small in-memory tables (LocalTableScan) is one side of a broadcast nested loop join, and the aggregate above reads no column of the union: `SELECT DISTINCT TRUE`, or `GROUP BY` a column of the other side.",
+    "With `spark.sql.adaptive.enabled` or `spark.sql.codegen.wholeStage` false, or `spark.sql.autoBroadcastJoinThreshold` at -1, the query runs. The same queries over Parquet files run too, as do those that read a column of the union."
+  ],
+  "repro": "`CREATE TEMP VIEW w AS SELECT * FROM VALUES (1L, 'B'), (-3L, 'a') AS t(k, v)`, then `SELECT DISTINCT TRUE AS c FROM (SELECT k FROM w UNION ALL SELECT k FROM w) q CROSS JOIN (SELECT 1 AS z) z` fails as above. With `spark.sql.codegen.wholeStage=false` it returns one row, true.",
+  "handling": "None: the run stops with Spark's error and returns no rows. The nightly fuzz names this record for such a finding.",
+  "found_by": "The nightly fuzz of 2026-12-27, findings b6f1cfa1a8de and 096d3d13521c (seed 27502)",
+  "files": [
+    "python/tools/sverify_dev/fuzz_explained.json"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-27",
+      "against": {
+        "pyspark": "4.3.0"
+      },
+      "note": "repro run on the pinned release"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "F634",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A node whose state a fault left torn is asked what a restarted one is asked: over a sink that can't be read back, the record's count of expired rows decides. Above zero or unknown it stops with `SinkKept`; at zero the node is computed again, with the warning of a restart where the record names final buckets.",
+  "amends": [
+    "F573"
+  ],
+  "issues": [
+    6318,
+    6275
+  ],
+  "source": "fable-ruling-634-6318-a-node-torn-by-a-fault-is-asked-what-a-restarted-one-is-asked.md",
+  "note": "Applies F573 (amendments A and E) and F625. Amends the wording of F573's amendment A3: rows of final buckets that expire after the sink's last commit are lost, with the warning, where the job is next computed again from its sources, after a restart or after a refresh that a fault stopped part-way. A torn node still stops over a source that forgets rows and over an upstream stored node that may hold more; a restarted one goes on there with a warning (F566)."
+}

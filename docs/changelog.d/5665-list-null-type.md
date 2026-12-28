@@ -4,4 +4,4 @@
 
 ### Fixed: a nested list literal that starts with a list of `NULL`s keeps its values
 
-`[[CAST(NULL AS DOUBLE)], [1.5]]` was `proved`, and its SQL for DuckDB returned `[[NULL], [2]]`; dates and timestamps came back as integers ([#6391](https://github.com/AlexanderNenninger/sverify/issues/6391)). Its SQL for Spark had the same fault. The writer took the type of the literal from its first list. 0.12.1 and earlier have the fault: if a query has such a literal, verify and run it again.
+`[[CAST(NULL AS DOUBLE)], [1.5]]` was `proved`, and its SQL for DuckDB returned `[[NULL], [2]]`; dates and timestamps came back as integers ([#6391](https://github.com/AlexanderNenninger/sverify/issues/6391)). Its SQL for Spark had the same fault. The writer took the type of the literal from its first list. 0.12.2 and earlier have the fault: if a query has such a literal, verify and run it again.
