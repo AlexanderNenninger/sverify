@@ -871,9 +871,10 @@ def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 /-- The widths of a projection's columns: the declared one where the source
 plan recorded one, `eb` (`colBits`, or `outBits`) elsewhere. The same expressions may stand
 over other columns, so a recorded integer's width says nothing of a double (#5576), and a
-recorded `FLOAT` nothing of an integer or of what is a `DOUBLE` there (#6122). -/
+recorded `FLOAT` nothing of an integer or of what is a `DOUBLE` there (#6122). In the
+`result`, an integer `CASE` is 64 bits whatever its constants declare (ruling 644). -/
 def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind))
-    (bs : List Nat) (es : List Expr) : List Nat :=
+    (bs : List Nat) (es : List Expr) (result : Bool := false) : List Nat :=
   let declared : List Json :=
     if declaresFor tables "$projectBits" es.length then
       match tables.lookup (projectBitsKey es) with
@@ -885,7 +886,8 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
       if isSingle ty then
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble bs then 32 else eb ks bs e
       else match intTagBits? ty with
-        | some n => if holdsDouble ks.get e then eb ks bs e else n
+        | some n =>
+          if holdsDouble ks.get e || result && e matches .ifThen .. then eb ks bs e else n
         | none => eb ks bs e
     | none => eb ks bs e
 
@@ -914,7 +916,7 @@ functions that return an argument's value only `MIN` and `MAX` have its width he
 551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
   r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
-    (·.kinds tables) (declaredProjectBits tables fun _ => Expr.outBits)
+    (·.kinds tables) (declaredProjectBits tables (fun _ => Expr.outBits) (result := true))
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind

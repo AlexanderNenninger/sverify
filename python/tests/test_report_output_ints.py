@@ -109,6 +109,8 @@ FORMS = [
     "NULLIF({v}, 2)",
     "GREATEST({v}, {v})",
     "LEAST({v}, {v})",
+    "CASE WHEN n > 0 THEN 1 ELSE 0 END",
+    "CASE WHEN n > 0 THEN 1::{t} ELSE 0::{t} END",
 ]
 
 
@@ -121,7 +123,7 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
         from spark_session import session
 
         session()  # skips without pyspark or a JVM
-    forms = [f.format(v=s.format(t=t)) for f in FORMS for s in SOURCES]
+    forms = [f.format(v=s.format(t=t), t=t) for f in FORMS for s in SOURCES]
     exprs = [e for f in forms for e in (f, f"CAST({f} AS {t})")]
     query = ", ".join(f"{e} AS c{i}" for i, e in enumerate(exprs))
     schema = {"n": "int64", "x": "float64", f"{t}_c": TYPES[t]}

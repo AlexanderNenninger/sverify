@@ -1,0 +1,3 @@
+### Breaking: a cast around a computed integer gives its type, and every bare `CASE` is a `BIGINT`
+
+In SQL, `CAST(COALESCE(a, b) AS SMALLINT)` over `SMALLINT` columns gives a `SMALLINT` column. The cast had no effect before, because the operand has that type in DuckDB, and the column was a `BIGINT` ([#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). Without a cast, a `CASE`, `if`, `COALESCE`, `NULLIF`, `GREATEST` or `LEAST` of integers is a `BIGINT` on every engine, also a `CASE` of constants, which was an `INTEGER`. The values stay the same, and `report.output` names the new types.
