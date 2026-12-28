@@ -428,4 +428,7 @@ theorem Polars.key_zero_member (k : Int) (hk : k = FloatCode.negZero ∨ k = 0) 
     rcases hk with rfl | rfl <;> rcases hx with rfl | rfl <;>
       simp [Row.canon, Value.canonV_float, hz, h0]
 
+-- A clustered key has an order (`ProfileTable.sortedP_nil`; ruling 631, amendment E).
+#guard (Profile.polars.table).clusters
+
 end Substrait

@@ -374,4 +374,7 @@ theorem Rel.allowed_duckdb_core (s : DuckDBSettings) {cat : Catalog} {r : Rel} {
     (h : r.AllowedP (Profile.duckdb.table s) cat out) : r.AllowedP Profile.core.table cat out :=
   Rel.AllowedP_mono (Profile.duckdb_le_core s) h
 
+-- A clustered key has an order (`ProfileTable.sortedP_nil`; ruling 631, amendment E).
+#guard (Profile.duckdb.table {}).clusters
+
 end Substrait
