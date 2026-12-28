@@ -79,7 +79,7 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 ### What is read
 
-`+`, `-`, `*` and `SUM` of numbers are read, and `/`, `%`, `AVG`, most window functions, text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
+`+`, `-`, `*`, `SUM` of numbers and `TRIM` are read, and `/`, `%`, `AVG`, most window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
 A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits.
 
