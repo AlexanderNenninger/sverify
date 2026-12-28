@@ -1347,8 +1347,9 @@ class Report:
             are in Lean's notation, and nothing is known of the Ibis types.
 
         Raises:
-            ValueError: The plan carries no sverify contract, or the
-                checker rejects the plan.
+            ValueError: The plan carries no sverify contract, declares a
+                function under another extension than `to_substrait` does,
+                or the checker rejects it.
         """
         return _hooks.export()._recheck(data)
 
