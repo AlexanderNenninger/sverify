@@ -184,7 +184,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 |---|---|---|---|---|
 | DuckDB | `BinFn.ddiv` | `decimal_div` | [duckdb-decimal-div-rendering](../engines/duckdb/facts/duckdb-decimal-div-rendering.json) | `engines/duckdb/tests/test_duckdb_decimal_div.py` |
 | DuckDB | `UnFn.froundTo` | `float_round_to` | [duckdb-round-digits-3](../engines/duckdb/facts/duckdb-round-digits-3.json) | `python/tests/test_round_midpoints.py`, at 1 to 22 digits |
-| DuckDB | `BinFn.listFn` | `list_fn` | [duckdb-list-contains-null](../engines/duckdb/facts/duckdb-list-contains-null.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
+| DuckDB | `BinFn.listFn` | `list_fn` | [duckdb-list-contains-null](../engines/duckdb/facts/duckdb-list-contains-null.json), [duckdb-list-position-32-bits](../engines/duckdb/facts/duckdb-list-position-32-bits.json) | `engines/duckdb/tests/test_duckdb_renderings.py` |
 | DuckDB | `BinFn.pair` | `pair` | [duckdb-list-value-null](../engines/duckdb/facts/duckdb-list-value-null.json) | the same |
 | DuckDB | `BinFn.substr` | `substring` | [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) | the same |
 | DuckDB | `BinFn.eq` | `decimal_compare` | [duckdb-decimal-compare-scale](../engines/duckdb/facts/duckdb-decimal-compare-scale.json) | the same |
@@ -676,6 +676,13 @@ Sverify's words claim no more than these theorems give
   (`list_position - 1`) are proved not to overflow without a precondition.
   `amount * 2` needs one, which sverify infers. The hypothesis overrides Substrait
   ([the size hypothesis](portable-semantics.md#overrides)).
+- Where DuckDB runs SQL text of your own under `semantics="duckdb"`, a position that
+  `list_position`, `array_position` or `array_indexof` gives past element 2³¹ − 1 of a list
+  isn't the model's: DuckDB gives a negative number
+  ([fact](../engines/duckdb/facts/duckdb-list-position-32-bits.json),
+  [#6245](https://github.com/AlexanderNenninger/sverify/issues/6245)). The route lists the
+  condition among its checks at run time (`Route.kept_checks`), but your text holds no check. The
+  SQL that sverify writes, the order of two lists included, raises for a list that long.
 - The frontends produce the plan the user meant. They are the Ibis producer
   (`python/src/sverify/ibis_substrait/`) and the SQLGlot lift for DuckDB's
   SQL (`python/src/sverify/sql_lift/`). The lift writes each function's

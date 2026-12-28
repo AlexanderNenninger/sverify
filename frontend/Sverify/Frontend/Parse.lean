@@ -3854,9 +3854,16 @@ def kindSchemaType : Kind → Json
   | .bool => Json.mkObj [("bool", Json.mkObj [])]
   | .int => Json.mkObj [("i64", Json.mkObj [])]
   | .dec p s => Json.mkObj [("decimal", Json.mkObj [("precision", p), ("scale", s)])]
-  | _ => Json.mkObj []
+  | .timeNs => Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])]
+  | .timeTz => Json.mkObj [("precisionTimestampTz", Json.mkObj [("precision", 6)])]
+  | .timeTzNs => Json.mkObj [("precisionTimestampTz", Json.mkObj [("precision", 9)])]
+  | .list k => Json.mkObj [("list", Json.mkObj [("type", kindSchemaType k)])]
+  | .struct ks => Json.mkObj [("struct", Json.mkObj [
+      ("types", Json.arr (ks.attach.map fun ⟨k, _⟩ => kindSchemaType k).toArray)])]
+  | .other | .opaque => Json.mkObj []
 
-#guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0].all fun k =>
+#guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0, .timeNs, .timeTz,
+    .timeTzNs, .list .str, .list (.list (.dec 9 2)), .struct [.int, .list .date]].all fun k =>
   typeKind (kindSchemaType k) == k
 
 /-- A `DECIMAL(9, 2)` column `m` in a union with a column of `NULL`s, which says nothing of the
@@ -4038,21 +4045,18 @@ def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
 
 /-- Record the kinds a projection's source plan declares (`recordKinds`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
-or typed `NULL` (#96), a decimal one included (#1904). -/
+or typed `NULL` (#96). A `NULL` keeps any type: engines otherwise read it as
+untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`, a list #6370), and the writer
+pads a set's input with a decimal one (a full outer join's branch, #1904). -/
 def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : List Json)
     (es : List Expr) : P Unit := do
   recordKinds es <| (ejs.zip es).map fun (j, e) =>
     let k := declaredKind fns j
     if e.columnBranch cols then Kind.other
-    else if [Kind.int, .other].contains (e.kind cols) &&
-        [Kind.float, .time, .date, .tod, .str, .bool].contains k then k
-    -- A typed `NULL` of a decimal type, which the writer pads a set's input with
-    -- (a full outer join's branch, #1904): a cast of the column reads back.
-    else if e.kind cols == .other && (match k with | .dec .. => true | _ => false) then k
-    -- A typed `NULL` of an integer type, which engines otherwise read as
-    -- untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`).
-    else if e.kind cols == .other && k == .int then k
-    else Kind.other
+    else match e.kind cols with
+      | .other => k
+      | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
+      | _ => .other
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 

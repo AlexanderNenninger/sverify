@@ -22,6 +22,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
+from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
@@ -108,6 +109,30 @@ def breaking_rows(
 
     writer = optional(lambda s: s.sink_writer(), store)
     return None if writer is None else writer.breaking_rows(rows, conditions)
+
+
+def row_checks(contract: Contract) -> dict[str, str]:
+    """What a sink's table promises of every row it holds, by constraint
+    name: the contract's CHECK constraints and its NOT NULL columns."""
+    import sqlglot as sg
+
+    out = dict(contract.checks)
+    for col in contract.not_null:
+        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql(SQL_DIALECT)} IS NOT NULL"
+    return out
+
+
+def breaks_constraints(location: str, contract: Contract, broken: dict[str, int]) -> Exception:
+    """The error for rows that break the constraints the sink would commit."""
+    from sverify.report import PostconditionError
+
+    checks = row_checks(contract)
+    what = "; ".join(f"{n} row(s) break {checks[k]}" for k, n in broken.items())
+    return PostconditionError(
+        f"{location}: {what}, which the table would promise of every row; nothing "
+        "was committed. The proof rests on what the sources say of their rows: "
+        "check that each source's files meet its constraints and statistics"
+    )
 
 
 def _footer_nulls(metas: list[pq.FileMetaData], column: str) -> int | None:
@@ -220,6 +245,17 @@ class SinkChange:
             if name is not None and (n := violations(view.table, c, view.engine)):
                 out[name] = n
         return out
+
+    def _broken(self, rows: pa.Table) -> dict[str, int]:
+        """How many of the Arrow `rows` to write break each constraint of the
+        contract, by name, where any do. Where no engine reads one of them as
+        SQL, each guarantee's plan runs over the state (`_checks_broken`,
+        #5768)."""
+        broken = breaking_rows(rows, row_checks(self.contract), self._view.store)
+        if broken is not None:
+            return broken
+        nulls = {f"{c} NOT NULL": rows.column(c).null_count for c in self.contract.not_null}
+        return self._checks_broken() | {name: n for name, n in nulls.items() if n}
 
     def _nulls_broken(self, metas: list[pq.FileMetaData], location: str) -> dict[str, int]:
         """How many NULLs each NOT NULL column of the contract has in the

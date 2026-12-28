@@ -8,8 +8,7 @@ on the key proves it ([#6165](https://github.com/AlexanderNenninger/sverify/issu
 `Report.to_sql` still writes it for an engine.
 
 A stored node with such a window is computed again once, since its plan has the new check.
-Its sources are read in full at the first refresh, and its sink is written in full. SQL
-nodes don't change
+Its sources are read in full at the first refresh, and its sink is written in full
 ([#5721](https://github.com/AlexanderNenninger/sverify/issues/5721)).
 
 The refresh raises `SinkKept`, and writes nothing, where the sink holds rows that the
