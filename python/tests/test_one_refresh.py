@@ -415,3 +415,81 @@ def test_a_forked_child_does_not_wait_for_the_parents_threads():
     leave.set()
     thread.join(30)
     assert code == 0
+
+
+class Queue:
+    """Turns over one object, by name in the order they ran, and one that holds it first."""
+
+    def __init__(self) -> None:
+        self.thing, self.ran, self.free = object(), [], threading.Event()
+        self.threads: list[threading.Thread] = []
+        self.start("first", self.free.wait)
+        until(lambda: self.ran == ["first"])
+
+    def turn(self, name: str, then: Callable[[], Any] = lambda: None) -> None:
+        alone([self.thing], lambda: (self.ran.append(name), then()), Stuck)
+
+    def start(self, name: str, then: Callable[[], Any] = lambda: None) -> None:
+        self.threads.append(threading.Thread(target=self.turn, args=(name, then), daemon=True))
+        self.threads[-1].start()
+
+    def wait(self, name: str) -> None:
+        """A further turn, once it is in the queue."""
+        before = len(_threads._WAITING)
+        self.start(name)
+        until(lambda: len(_threads._WAITING) == before + 1)
+
+    def end(self) -> list[str]:
+        self.free.set()
+        for t in self.threads:
+            t.join(10)
+        return self.ran
+
+
+def until(true: Callable[[], bool]) -> None:
+    end = time.monotonic() + 10
+    while not true():
+        assert time.monotonic() < end
+        time.sleep(0.001)
+
+
+def test_turns_come_in_the_order_they_were_asked_for():
+    """#6479: a thread that looked at the right moment went first, so others starved."""
+    queue, names = Queue(), [str(i) for i in range(6)]
+    for name in names:
+        queue.wait(name)
+    assert queue.end() == ["first", *names]
+    assert not _threads._WAITING
+
+
+def test_an_interrupted_wait_gives_up_its_place(monkeypatch):
+    queue, sleep, me = Queue(), time.sleep, threading.get_ident()
+
+    def interrupt(seconds: float) -> None:
+        if threading.get_ident() == me:
+            raise KeyboardInterrupt
+        sleep(seconds)
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(_threads.time, "sleep", interrupt)
+        queue.turn("interrupted")
+    queue.wait("next")
+    assert queue.end() == ["first", "next"]
+    assert not _threads._WAITING
+
+
+def test_a_turn_inside_another_does_not_queue():
+    """It can't wait, since its outer turn may hold what the one before it needs."""
+    a, b, ran = object(), object(), []
+
+    def outer() -> None:
+        waits = threading.Thread(target=lambda: alone([a, b], lambda: ran.append("both"), Stuck))
+        waits.start()
+        until(lambda: len(_threads._WAITING) == 1)
+        alone([b], lambda: ran.append("inner"), Stuck)  # nobody has `b`, though one waits for it
+        threads.append(waits)
+
+    threads: list[threading.Thread] = []
+    alone([a], outer, Stuck)
+    threads[0].join(10)
+    assert ran == ["inner", "both"]

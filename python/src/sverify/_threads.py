@@ -106,6 +106,9 @@ _CLAIMING = threading.Lock()
 _TURNS: dict[int, threading.Lock] = {}
 """The turn that holds each object, by its id. A turn is a lock that its thread holds for as
 long as it runs, so an entry whose lock is free holds nothing, however its turn ended."""
+_WAITING: dict[threading.Lock, set[int]] = {}
+"""The turns that wait, first come first served, and what each needs. An entry whose lock
+is free waits no more: an interrupt ended it."""
 _MINE = threading.local()
 """`turns`: the turns this thread is in, one inside another."""
 
@@ -115,6 +118,7 @@ def _forked() -> None:
     global _CLAIMING
     _CLAIMING = threading.Lock()
     _TURNS.clear()
+    _WAITING.clear()
 
 
 if hasattr(os, "register_at_fork"):  # not on Windows
@@ -122,23 +126,38 @@ if hasattr(os, "register_at_fork"):  # not on Windows
 
 
 @under(lambda *_: _CLAIMING)
-def _claim(over: set[int], turn: threading.Lock) -> threading.Lock | None:
-    """Give `turn` all the objects of `over`, by id, or none and return a turn that has one.
+def _claim(over: set[int], turn: threading.Lock, wait: bool) -> threading.Lock | None:
+    """Give `turn` all the objects of `over`, by id, or none and return a turn that goes
+    first: one that has an object, or, with `wait`, one that has waited longer for it.
 
-    All in one call (`dict.update`), so an interrupt can't leave it half done."""
-    turns = filter(None, map(_TURNS.get, over))
-    if (other := next(filter(methodcaller("locked"), turns), None)) is None:
-        _TURNS.update(dict.fromkeys(over, turn))
-    return other
+    An interrupt in here leaves nothing behind: `turn` is free then, and its entries
+    count no more."""
+    for other in filter(None, map(_TURNS.get, over)):
+        if other.locked():
+            _WAITING.update({turn: over} if wait else {})
+            return other
+    if wait:
+        for other, needs in list(_WAITING.items()):
+            if other is turn:
+                break
+            if not other.locked():
+                del _WAITING[other]
+            elif needs & over:
+                _WAITING[turn] = over
+                return other
+    _TURNS.update(dict.fromkeys(over, turn))
+    _WAITING.pop(turn, None)
+    return None
 
 
 def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], Exception]) -> R:
     """`fn()`, once no other thread is in a turn over any object of `over`.
 
     A turn takes all its objects at once, or none and waits, so threads can't wait for
-    each other in a circle. A turn inside another turn of its thread shares that one's
-    objects. It can't wait for further ones, as the outer turn holds some meanwhile, so
-    where another thread has one it raises `refusal()`, and `fn` doesn't run.
+    each other in a circle. Those that wait for an object get it in the order they came
+    (#6479). A turn inside another turn of its thread shares that one's objects. It can't
+    wait for further ones, as the outer turn holds some meanwhile, so where another thread
+    has one it raises `refusal()`, and `fn` doesn't run.
 
     An interrupt leaves no lock behind that another thread needs (`_claim`). A thread that
     waits only looks at the other turn's lock: if it took it, an interrupt could keep it."""
@@ -147,7 +166,7 @@ def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], 
     free = {i for i in map(id, over) if _TURNS.get(i) not in outer}
     turn = threading.Lock()
     with turn:
-        while (other := _claim(free, turn)) is not None:
+        while (other := _claim(free, turn, not outer)) is not None:
             if outer:
                 raise refusal()
             while other.locked():
