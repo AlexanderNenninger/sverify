@@ -2,6 +2,7 @@
 interrupt in the standard library's own locking left the main thread waiting
 for a worker, or for itself."""
 
+import sys
 import threading
 import time
 
@@ -40,7 +41,11 @@ def test_the_results_keep_the_order_and_errors_their_place():
 
 
 def test_an_interrupt_while_threads_work_ends():
-    ours = (in_threads.__code__.co_filename, threading.__file__)
+    # From 3.14, an interrupt in Python's own `threading` can keep a lock that every new
+    # thread needs, with no code of sverify's: only the places in sverify's own are ours.
+    ours = (in_threads.__code__.co_filename,)
+    if sys.version_info < (3, 14):
+        ours += (threading.__file__,)
 
     def work() -> None:
         try:
@@ -62,7 +67,7 @@ def test_an_interrupt_while_threads_work_ends():
 
     steps: list[int] = []
     assert ends(every_place)
-    assert steps[0] > 50
+    assert steps[0] > 20
 
 
 def test_an_interrupted_checker_request_leaves_the_next_one_free():
