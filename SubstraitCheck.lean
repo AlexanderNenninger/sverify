@@ -58,8 +58,10 @@ table has DuckDB's templates under `duckdb`, as every other engine's (#5020). 26
 (#6353, ruling 631). 28: the plan written for Polars holds a decimal `AVG` as
 `sverify_decimal_avg`, whose row of the lowering table is `written`, and `unchecked_on` lists a
 decimal product past 126 bits (#5482). 29: an engine states how close its `exp` is (`elemUlps`),
-and one without a profile has no bound (#6327). -/
-def protocol : Nat := 29
+and one without a profile has no bound (#6327). 30: an
+engine's evidence is `proved` where its profile carries the plan, and `tested_because` names every
+reason where it isn't; the verdict has no `exceptions` (#6093). -/
+def protocol : Nat := 30
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

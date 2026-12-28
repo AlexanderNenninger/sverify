@@ -1,0 +1,13 @@
+{
+  "id": "F576.F",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A route is tested in three cases only: the engine's profile states nothing for something the plan reads, a row claims more than its facts state, or something the verdict claims has no theorem. Each tested route says its reason in words. A column without a bound lowers no label, and a tolerance on it stays unproved.",
+  "issues": [
+    6093
+  ],
+  "source": "fable-ruling-576-6093-a-row-is-proved-only-where-what-runs-is-generated-from-lean-or-is-the-engines-own-call.md",
+  "note": "Amendments F and G, which apply the maintainer's definition."
+}

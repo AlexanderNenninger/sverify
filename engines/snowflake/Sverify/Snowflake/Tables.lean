@@ -14,11 +14,10 @@ value, the row is `.any` at that option: `overflow` (integers are
 lowering's templates realize the reference's values there; what they refuse
 is `Lowering.snowflake_refuses`.
 
-No observation row is proved (ruling 554). `Rel.snowflake_sound` is about the
+No observation row names a theorem. `Rel.snowflake_sound` is about the
 plan the lowering writes, and the package's SQL writer doesn't take its SQL from
-it yet (#2979): it also writes some functions the lowering refuses. A row is
-proved again once the lowering has an entry for what it is about and the SQL
-that runs is taken from that entry. A row whose value or guard a lemma is about
+it yet (#2979): it also writes some functions the lowering refuses. A plan's label
+takes the rows' facts as given (`Evidence.given`). A row whose value or guard a lemma is about
 names it in its note (`ObsRow.valueBy`, `ObsRow.guardBy`).
 -/
 
@@ -151,9 +150,13 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
-  (none, "sum_order", ({ ObsRow.approxWithin "plan" ["sf-ev-042", "sf-ev-001"] with
+  -- No fact says how a double SUM is added up, so none covers the bound for every number of rows
+  -- (ruling 509, A3), of a run or of a rerun; `sf-ev-042`, `sf-ev-001` and `sf-ev-015` are what was
+  -- measured.
+  (none, "sum_order", ({ ObsRow.approxWithin "plan" [] with
+    evidence := .tested []
     rerun := some { floats := .within "plan" },
-    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"] }).tracking 3855),
+    rerunEvidence := .tested [] }).tracking 3855),
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-045", "sf-ev-046"] with
     rerun := some { floats := .within "plan" },
     rerunEvidence := .tested ["sf-ev-046", "sf-ev-015"],

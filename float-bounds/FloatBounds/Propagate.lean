@@ -35,7 +35,9 @@ A source mark (D52) adds its band to the argument's error: `rule_mark`.
 Each rule assumes the exact results do not overflow, `F + Δ ≤ maxFinite`.
 `exp` is the platform's `libm` on both sides, trusted to one ulp
 (`NativeLink.exp`): `rule_exp`, from `|exp x − exp y| ≤ exp M · |x − y|`. The
-other elementary functions (`log`, `sin`, …) have no rule here.
+other elementary functions (`log`, `sin`, …) have a rule on equal inputs only,
+from each side's recorded accuracy in ulps: `rule_elem`,
+`2 (S + R) u (m + tiny)`.
 -/
 
 @[expose] public section
@@ -269,6 +271,22 @@ theorem rule_exp {a a' εa ha r e : ℝ} (hεa : |a' - a| ≤ εa) (hha : a ≤ 
         have := mul_le_mul_of_nonneg_left (add_le_add_right hEa tiny) (by positivity : (0 : ℝ) ≤ 2 * u)
         linarith
     _ = _ := by ring
+
+/-- **An elementary function on equal inputs**, whose exact value `y` has `|y| ≤ m`: the engine's `e`
+within `S` ulps and the reference's `r` within `R`, an ulp of `y` at most `2u (|y| + tiny)`. They are
+within `2 (S + R) u (m + tiny)` of each other. -/
+theorem rule_elem {y r e S R m : ℝ} (hS : 0 ≤ S) (hR : 0 ≤ R) (hm : |y| ≤ m)
+    (he : |e - y| ≤ S * (2 * u * (|y| + tiny))) (hr : |r - y| ≤ R * (2 * u * (|y| + tiny))) :
+    |e - r| ≤ 2 * (S + R) * u * (m + tiny) := by
+  have hu := u_pos
+  have hulp : 2 * u * (|y| + tiny) ≤ 2 * u * (m + tiny) :=
+    mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+  calc |e - r| ≤ |e - y| + |r - y| := by
+        have := abs_sub_le e y r; rwa [abs_sub_comm y r] at this
+    _ ≤ S * (2 * u * (m + tiny)) + R * (2 * u * (m + tiny)) :=
+        add_le_add (he.trans (mul_le_mul_of_nonneg_left hulp hS))
+          (hr.trans (mul_le_mul_of_nonneg_left hulp hR))
+    _ = 2 * (S + R) * u * (m + tiny) := by ring
 
 /-! ## Exact and step functions (#568)
 
