@@ -12,7 +12,6 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
-import re
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -351,7 +350,7 @@ class _Checker:
             return None
         for r in inputs:
             missing = self.incomplete.get(r.unique_id) or {}
-            if used := [c for c in missing if re.search(rf"\b{re.escape(c)}\b", str(e))]:
+            if used := [c for c in missing if f"the column {c} of " in str(e)]:
                 listed = ", ".join(f"{c} ({t})" for c, t in missing.items())
                 return (
                     f"sverify cannot check it: it uses {', '.join(used)} of {r.ref}, whose type "

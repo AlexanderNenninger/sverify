@@ -66,6 +66,7 @@ from sverify._retention import (
     by_time_bucket,
     could_drop,
     may_have_dropped,
+    whole,
 )
 from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning
@@ -82,6 +83,7 @@ from sverify.conditions import (
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
+    _UNCHECKABLE,
     BatchRefresh,
     IncrementalView,
     Pipeline,
@@ -809,6 +811,16 @@ class Node:
             self.name, None, route=route, status=_status(self, route), transform=_made_by(self)
         )
         out.credentials = self._stage_credentials()
+        if self._stage is not None and self._stage.read != (now := _views_read(leaves)):
+            # A stored node it reads started over from its sink during the job.
+            above = _unproved_above(self, leaves)
+            was = self._stage.above
+            if [(t, *map(label, cs)) for t, (cs, _) in above.items()] != [
+                (t, *map(label, cs)) for t, (cs, _) in was.items()
+            ]:
+                _drop(self, "a stored node it reads started again")
+            else:
+                self._stage.read = now
         first = self._stage is None
         before = {} if self._stage is None else dict(self._stage.view.versions)
         start = functools.partial(self._start, out, leaves, versions, engine, sink, target, audit)
@@ -901,7 +913,16 @@ class Node:
         for src in stage.pipe.sources.values():
             if hasattr(src, "_resumed"):
                 src._resumed(self)
-        out.started = stage.view.resumed or "computed"
+        out.started = "; ".join(
+            [
+                stage.view.resumed or "computed",
+                *(
+                    f"{', '.join(map(label, cs))} on {t}: checked on its stored rows and on each "
+                    f"batch. It was proved from {needs}, {_UNCHECKABLE}"
+                    for t, (cs, needs) in stage.above.items()
+                ),
+            ]
+        )
         if self._again is not None:
             out.started += f"; started over, as {self._again}"
             self._again = None
@@ -1667,10 +1688,13 @@ def _refuse_uncounted(view: IncrementalView, sink: Sink) -> None:
     read back: nothing can check it on them (ruling 639, R5)."""
     record = sink.contract()
     past = None if record is None or not sink.keeps_retired else record.retention
-    if past is None or not (fell := view._fallen(past)):
+    if past is None:
+        return
+    fell, needs = view._fallen(past, view.guarantees)
+    if not fell:
         return
     raise SinkKept(
-        f"{view.name}: {', '.join(map(label, fell))} was proved from {view._rests_on}, which "
+        f"{view.name}: {', '.join(map(label, fell))} was proved from {needs}, which "
         f"doesn't bound the final buckets that the sink {sink.location} keeps, and it can't be "
         "checked on them, as the sink can't be read back. Nothing was written. Remove "
         f"the guarantee from `ensures`, write the node to a new sink, or {READ_BACK}"
@@ -1800,6 +1824,43 @@ def _kept(
     )
 
 
+def _views_read(leaves: Sequence[Node]) -> dict[str, str]:
+    """By stored node of the job among `leaves`, which view computes it now."""
+    return {
+        leaf.name: leaf._stage.view._token
+        for leaf in leaves
+        if isinstance(leaf, _Stored) and leaf._stage is not None
+    }
+
+
+def _unproved_above(node: Node, leaves: Sequence[Node]) -> dict[str, tuple[list[Condition], str]]:
+    """By stored node of the job that `node` reads, the conditions about its whole table
+    that the proof of `node` took from the stored node's proof, and that aren't proved of
+    the rows its sink holds since the job started again, with what they were proved from
+    (ruling 628, amendment B). They are checked on the table, as a source's are."""
+    stored = {
+        leaf.name: leaf._stage.view
+        for leaf in leaves
+        if isinstance(leaf, _Stored) and leaf._stage is not None
+    }
+    wide: dict[str, dict[str, Condition]] = {}
+    prov = _lookup(node._query()._expr.op())
+    chain = [] if prov is None else [prov]
+    for p in chain:
+        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+        for name, t in p.inputs.items():
+            if t in stored:
+                own = {label(g) for g in stored[t].guarantees}  # its own stage checks them
+                found = {label(c): c for c in p.assumptions.get(name, ()) if whole(c)}
+                wide.setdefault(t, {}).update({k: c for k, c in found.items() if k not in own})
+    fallen = {
+        t: stored[t]._fallen(stored[t].past_retention, list(cs.values()))
+        for t, cs in wide.items()
+        if cs
+    }
+    return {t: f for t, f in fallen.items() if f[0]}
+
+
 class _Stage:
     """One incremental view and the pipeline around it: the state of a node."""
 
@@ -1809,6 +1870,10 @@ class _Stage:
         """The batch it caught up with when it was built (`_caught_up`)."""
         self.restarts: dict[str, int] = {}
         """`_restarts` of its sources when it was built."""
+        self.above: dict[str, tuple[list[Condition], str]] = {}
+        """`_unproved_above` when it was built."""
+        self.read: dict[str, str] = {}
+        """`_views_read` when `above` was found."""
         self.aside: tuple[pa.Table, dict[str, Any]] | None = None
         """The node's quarantine table and its record, as last read or written."""
         self.aside_held: dict[str, Quarantined] | None = None
@@ -1931,8 +1996,10 @@ class _Stage:
         query = node._query()._expr
         root = query.op()
         bound: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
+        above = _unproved_above(node, leaves)
         if (prov := _lookup(root)) is not None:
-            _register(bound.op(), prov)
+            external = {t: [*prov.external.get(t, ()), *cs] for t, (cs, _) in above.items()}
+            _register(bound.op(), replace(prov, external={**prov.external, **external}))
         aside = _seed(pipe, node, target, resume)
         name = node.name
         view_name = fresh(name, versions)
@@ -1953,6 +2020,7 @@ class _Stage:
                 return _Stage._load(node, leaves, versions, engine, resume, found, target=target)
         pipe.seal()  # the rows of an Arrow-fed source move into the store at the first load
         stage = _Stage(pipe, view)
+        stage.above, stage.read = above, _views_read(leaves)
         stage.aside = aside
         stage.use(engine)
         return stage
