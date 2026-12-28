@@ -112,14 +112,17 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
         assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
-    # No theorem covers the SQL the package's writer writes (ruling 554).
+    # No row names a theorem: none covers the SQL the package's writer writes (#2979).
     assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
-    """Each observation row names its ids."""
+    """Each observation row names its ids, but the double sum's: no fact covers its bound
+    for every number of rows (ruling 509, A3)."""
     for r in tables["choices"]["snowflake"]:
-        if "class" in r and r["option"] != "clustered":
+        if "class" in r and r["option"] == "sum_order":
+            assert not r["facts"], r
+        elif "class" in r and r["option"] != "clustered":
             assert r["facts"], r
             assert all(f.startswith("sf-ev-") for f in r["facts"]), r
 
@@ -163,10 +166,12 @@ def test_plans_without_doubles_are_proved_under_snowflake() -> None:
     assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
-def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
-    """Even one the plan never outputs."""
+def test_a_double_the_plan_never_compares_leaves_nothing_open() -> None:
+    """Ruling 636: `zero_sign` counts where a double may be compared, not in a carried column."""
     t = _table()
-    m = _meaning(t.filter(t.i > 0).select("k", "i"))
+    m = _meaning(t.filter(t.i > 0))
+    assert m.verdict != sv.Verdict.UNPROVED and m.bases == {"zero_sign": "no double"}, m
+    m = _meaning(t.filter(t.x > 0))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
@@ -259,8 +264,9 @@ def test_a_sort_by_a_double_is_open() -> None:
     for key in ("x", ibis.desc("x")):
         m = _meaning(t.order_by([key, "i"]).limit(1))
         assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
-    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
-    assert "zero_sign" not in m.open, m
+    for t in (_ints(), _table()):
+        m = _meaning(t.order_by(["k", "i"]).limit(1))
+        assert "zero_sign" not in m.open, m
 
 
 @pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
@@ -274,21 +280,50 @@ def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str
         assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
 
 
+_SITES = ibis.schema({"i": "int64", "x": "float64", "li": "array<int64>", "lx": "array<float64>",
+                      "si": "struct<a: int64>", "sx": "struct<a: float64>"})  # fmt: skip
+
+#: A plan that compares a double (read, made by a cast or a literal, or held in a list or a
+#: struct), beside the same one over integers.
+COMPARED = {
+    "two columns": (lambda t: t.filter(t.x > t.x + 1.0), lambda t: t.filter(t.i > t.i + 1)),
+    "cast": (lambda t: t.filter(t.i.cast("float64") < t.i), lambda t: t.filter(t.i * 2 < t.i)),
+    # Ibis writes `0.5` as a decimal.
+    "literal": (lambda t: t.filter(t.i < 1e300), lambda t: t.filter(t.i < 1)),
+    "list": (lambda t: t.filter(t.lx == t.lx), lambda t: t.filter(t.li == t.li)),
+    "struct": (lambda t: t.filter(t.sx == t.sx), lambda t: t.filter(t.si == t.si)),
+}
+
+
+@pytest.mark.parametrize(("double", "integer"), COMPARED.values(), ids=COMPARED)
+def test_a_double_that_is_compared_leaves_zero_sign_open(double, integer) -> None:
+    """Ruling 636: each site that may meet a double keeps `zero_sign` open, and the same site
+    over integers has the basis `no double`, in one table with both."""
+    con = sv.connect()
+    con.create("t", _SITES, [])
+    m = _meaning(double(con.table("t")))
+    assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
+    m = _meaning(integer(con.table("t")))
+    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+
+
 KEYED = {
-    "group": lambda t: t.group_by("k").aggregate(n=t.i.count()),
-    "distinct": lambda t: t.select("k").distinct(),
-    "join": lambda t: t.join(t.view(), "k").select("k"),
-    "window": lambda t: t.select("k", r=ibis.row_number().over(group_by="k", order_by="i")),
+    "group": lambda t, c: t.group_by(c).aggregate(n=t.i.count()),
+    "distinct": lambda t, c: t.select(c).distinct(),
+    "join": lambda t, c: t.join(t.view(), c).select(c),
+    "window": lambda t, c: t.select(c, r=ibis.row_number().over(group_by=c, order_by="i")),
 }
 
 
 @pytest.mark.parametrize("plan", KEYED.values(), ids=KEYED)
 def test_keys_without_a_double_leave_nothing_open(plan) -> None:
     """`zero_sign` at the keys is unmodelled (`rel.keys`), but only doubles are in its
-    scope (ruling 579 R4). The same plan over a table with a double stays open there."""
-    m = _meaning(plan(_ints()))
-    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
-    m = _meaning(plan(_table()))
+    scope (ruling 579 R4). A double column beside the key changes nothing (ruling 636); as
+    the key it stays open there."""
+    for t in (_ints(), _table()):
+        m = _meaning(plan(t, "k"))
+        assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+    m = _meaning(plan(_table(), "x"))
     assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
 
 
@@ -344,8 +379,8 @@ def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.Mo
     product may overflow, which no check on the data covers, so `overflow` stays open, and
     Snowflake's average of integers is no integer (`avg_int_result`)."""
 
-    def per_key(t: ibis.Table) -> ibis.Table:
-        return t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
+    def per_key(t: ibis.Table, key: str = "k") -> ibis.Table:
+        return t.group_by(key).aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
 
     def bases(m: dict) -> set[str | None]:
         return {o["basis"] for o in m["options"] if o["option"] == "zero_sign"}
@@ -369,8 +404,10 @@ def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.Mo
     assert [e["proved"] for e in m["ensures"]] == [False], m
     assert "avg_int_result" in m["ensures"][0]["tainted_by"], m
 
-    # A double in the table leaves the key open, and with it the whole plan.
-    m = _own(monkeypatch, per_key(_table()), ensures)
+    # A double in the table changes nothing (ruling 636). As the key it leaves `zero_sign` open,
+    # and with it the whole plan.
+    assert bases(_own(monkeypatch, per_key(_table()), ensures)) == {"no double"}
+    m = _own(monkeypatch, per_key(_table(), "x"), ensures)
     assert None in bases(m), m
     assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [(False, None)] * 2, m
 
@@ -404,7 +441,7 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     route = routes.choose(r, "snowflake")
     assert (route.taken, route.cls) == ("translated", "shim"), route
     assert any("int_sum_exact" in s for s in route.shims), route.shims
-    assert "Engine.snowflake_sound" in route.why, route.why
+    assert "with shims where Snowflake differs" in route.why, route.why
 
 
 def test_the_checker_is_snowflakes() -> None:

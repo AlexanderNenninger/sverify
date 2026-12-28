@@ -194,11 +194,22 @@ def test_a_test_runs_where_an_assumed_value_picks_the_rows(
     assert [(t.status, t.skippable) for t in result["m"].tests] == [("proved", False)], str(result)
 
 
-def test_a_key_beside_a_sum_of_integers_still_runs(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kind", ["bigint", "decimal(18, 2)"])
+def test_a_key_beside_an_exact_sum_is_skipped_and_the_sums_own_test_runs(
+    tmp_path: Path, kind: str
+) -> None:
     """DuckDB's table says that the `SUM` raises, which is true of sverify's SQL and not of
-    dbt's (ruling 631, amendment A)."""
-    result = _check(tmp_path, "duckdb", *SUM, G)
-    assert [(t.status, t.skippable) for t in result["m"].tests] == [("proved", False)]
+    dbt's (ruling 631, amendment A). The proof of the key holds for any value there."""
+    columns, sql, source = SUM
+    tests: Tests = [*G, ("unique", "g", {}), *NOT_NULL]
+    result = _check(tmp_path, "duckdb", {**columns, "x": kind}, sql, source, tests)
+    assert [(t.status, t.skippable) for t in result["m"].tests] == [
+        ("proved", True),
+        ("proved", True),
+        ("proved", False),
+    ], str(result)
+    [note] = result["m"].notes
+    assert note.startswith("not_null(s): proved under an assumption that dbt does not check")
 
 
 @pytest.mark.parametrize(

@@ -48,6 +48,7 @@ from sverify import (
 from sverify import observation as _observation
 from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
+from sverify._enums import listed, refuse_unread
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
@@ -197,15 +198,17 @@ class Meaning:
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
     """The verdict under that profile: PROVED where no option is `open` and
-    every postcondition holds on every result the profile allows;
+    the report is proved, every postcondition and runtime error counted (the
+    profile's proof rests on the portable one);
     PROVED_WITH_CHECKS where that rests on the issues the report assumes
     (`Report.assumed`), which the job checks on the data before it uses the
     result; UNPROVED otherwise (#4949)."""
     bases: dict[str, str]
     """Each option where the profile allows more than the portable semantics, and why
     it does not change the verdict: `"unreached: issue"` (the plan raises
-    nowhere there), `"no double"` (only doubles read the option),
-    `"non-empty"` (no group of the aggregate is empty), `"no list"` (only
+    nowhere there), `"no double"` (nothing in the plan
+    that reads the option meets a double), `"non-empty"` (no group of the
+    aggregate is empty), `"no list"` (only
     lists and structs read the option), `"nonzero divisor"` (every division
     where the profile allows more has a nonzero constant as its divisor) or
     `"unreached: issue (assumed, checked on the data)"` (the plan raises
@@ -243,19 +246,13 @@ class Meaning:
             _portable=j.get("portable"),
         )
 
-    def line(self, portable: bool) -> str:
-        """The verdict in one line, beside the portable route's (`portable`)."""
+    def line(self) -> str:
+        """The verdict in one line."""
         if self._portable is not None:
             return self._own_line()
         if self.verdict == Verdict.UNPROVED:
             return f"under {self.semantics}'s own profile: not proved{self._why}"
-        checks = self._checks
-        if portable:
-            return f"under {self.semantics}'s own profile: proved{checks}"
-        return (
-            f"under {self.semantics}'s own profile: proved{checks}, though not on the portable "
-            "route, which runs rest on"
-        )
+        return f"under {self.semantics}'s own profile: proved{self._checks}"
 
     @property
     def _why(self) -> str:
@@ -642,6 +639,11 @@ class Confirmation:
 
     def __getstate__(self) -> dict[str, Any]:
         raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
+#: The kind of an issue where an engine's own profile raises and the reference's
+#: does not (ruling 378 R1).
+OWN_RAISE = "own_raise"
 
 
 @dataclass(frozen=True)
@@ -1345,8 +1347,9 @@ class Report:
             are in Lean's notation, and nothing is known of the Ibis types.
 
         Raises:
-            ValueError: The plan carries no sverify contract, or the
-                checker rejects the plan.
+            ValueError: The plan carries no sverify contract, declares a
+                function under another extension than `to_substrait` does,
+                or the checker rejects it.
         """
         return _hooks.export()._recheck(data)
 
@@ -2502,6 +2505,7 @@ class Report:
         from sverify import _plugins, routes
 
         internal = self._plan("run")
+        refuse_unread(self.output)
         # Checked once, before anything runs; the run inside the binding skips it.
         values = self._param_values(params or {}) if _BINDING.get() is not con else {}
         if self._context is not None and _BINDING.get() is not con:
@@ -2515,6 +2519,7 @@ class Report:
                     c: repr(v) if c in values else str(v)
                     for c in row.column_names
                     for v in [row[c][0].as_py()]
+                    if c in values or not isinstance(v, bytes)  # an opaque `now`
                 }
                 held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
                 con.put(_context.CONTEXT, row)
@@ -3092,6 +3097,25 @@ class Report:
         (`_own_open`): what a run, a route and a refusal read."""
         return self.deterministic and not self._own_open
 
+    def _settle_meaning(self) -> None:
+        """Hold `meaning` to what the report proves. The checker's answer to it
+        covers the row conditions and the keys; what is decided beside them
+        (`max_rows`, `references`, a runtime error, a precondition the proof
+        needs) leaves the verdict unproved under every profile (#6326). The
+        portable verdict beside an engine's own still counts as proved a
+        postcondition that only the engine's options leave open, and passes over
+        a runtime error of the engine alone. An error only the portable profile
+        has is not listed (ruling 451)."""
+        if (m := self.meaning) is None:
+            return
+        own = m.verdict if self._proved else Verdict.UNPROVED
+        portable = m._portable and (
+            not self.needs
+            and all(i.kind == OWN_RAISE for i in self.errors)
+            and all(self._holds(c) or c._profile_open for c in self.ensures)
+        )
+        self.meaning = replace(m, verdict=own, _portable=portable)
+
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
         return [c for c in self.ensures if not (self._holds(c) or c.checked)]
@@ -3133,15 +3157,18 @@ class Report:
 
     def _evidence_lines(self) -> list[str]:
         """An `evidence:` line per engine a run has not taken the plan to
-        yet: its class there, and whether a theorem proves it or a test of
-        the engine's facts stands for it (`routes.evidence_on`)."""
+        yet: its class there, and how well the engine is known to agree with the
+        portable semantics (`routes.evidence_on`)."""
         from sverify import routes as _routes
 
         lines = []
         for e, got in _routes.evidence_on(self).items():
             if e in self.routes or got.problems or got.evidence is None:
                 continue
-            lines.append(f"evidence: {e} {got.cls}, {_routes.evidence_text(got, e)}")
+            text = _routes.evidence_text(got, e)
+            # Beside an unproved plan the word speaks of the engine alone.
+            text = text if self._proved else f"agreement with the portable semantics {text}"
+            lines.append(f"evidence: {e} {got.cls}, {text}")
         return lines
 
     def _observes_lines(self) -> list[str]:
@@ -3615,7 +3642,7 @@ class Report:
         lines += [f"note: {n}" for n in self.notes]
         lines.append(f"semantics: {self.semantics}")
         if self.meaning is not None:
-            lines.append(self.meaning.line(self._proved))
+            lines.append(self.meaning.line())
         lines += [f"  {_transfer_failure(f, self.semantics)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
@@ -3945,6 +3972,9 @@ def render_fact(abstract: dict, dtype: Any) -> str | None:
     elif dtype.is_interval():
         show = lambda k: str(timedelta(microseconds=k))  # noqa: E731
         noun = "an interval"
+    elif (name := listed(dtype)) is not None:
+        text = f"a value of type {name}, which sverify doesn't read"
+        return f"{text}, or NULL" if abstract.get("null") else text
     else:
         return None
     parts = []
@@ -4074,7 +4104,7 @@ def _needed(
 def proved_not_null(report: Report) -> list[str]:
     """The output columns `report` proves never NULL, in the output's order:
     those `Report.output` types as not nullable."""
-    return [c for c, t in report.output.items() if not getattr(t, "nullable", True)]
+    return [c for c, t in report.output.items() if str(t).startswith("!")]
 
 
 def _by_table(needs: Sequence[Needed]) -> dict[str, list[Condition]]:

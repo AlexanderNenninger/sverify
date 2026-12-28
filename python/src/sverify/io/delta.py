@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import takewhile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import unquote, urlparse
@@ -223,6 +224,7 @@ _SAME_CONFIG = {
 }
 CDF_KEY = "delta.enableChangeDataFeed"
 # The actions of a commit that touch no row. A kind that isn't here may.
+_FILES = {"add", "remove", "cdc"}
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
 
 
@@ -346,24 +348,34 @@ def _changed_since(
     set to `false` to indicate that an action when combined with other actions
     in the same atomic version only rearranges existing data or adds new
     statistics." """
-    metadata = False
+    later = list(later)
     for commit in later:
-        for kind, action in (item for a in commit["actions"] for item in a.items()):
-            if kind in ("add", "remove", "cdc"):
-                if action.get("dataChange") is not False:
-                    return ROWS_CHANGED
-            elif kind not in _ROWLESS:
-                version = commit["version"]
-                return f"another writer's commit v{version} may have changed rows ({kind!r})"
-            metadata |= kind == "metaData"
-    if metadata:
-        try:
-            before = _columns(at(own))
-        except (DeltaError, OSError) as e:
-            return f"the table can't be read at v{own}, sverify's last commit ({first_line(e)})"
-        if _columns(dt) != before:
-            return "another writer changed the table's columns"
-    return None
+        for kind, _action in _may_change(commit):
+            if kind in _FILES:
+                return ROWS_CHANGED
+            version = commit["version"]
+            return f"another writer's commit v{version} may have changed rows ({kind!r})"
+    try:
+        same = _same_columns(dt, own, later, at)
+    except (DeltaError, OSError) as e:
+        return f"the table can't be read at v{own}, sverify's last commit ({first_line(e)})"
+    return None if same else "another writer changed the table's columns"
+
+
+def _may_change(commit: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
+    """The actions of a commit, each with its kind, that may change rows (ruling 541)."""
+    for kind, action in (item for a in commit["actions"] for item in a.items()):
+        rearranges = kind in _FILES and action.get("dataChange") is False
+        if not rearranges and kind not in _ROWLESS:
+            yield kind, action
+
+
+def _same_columns(
+    dt: DeltaTable, since: int, later: Iterable[dict[str, Any]], at: Callable[[int], DeltaTable]
+) -> bool:
+    """Whether the commits `later` than version `since` left the columns as they were."""
+    metadata = any("metaData" in a for commit in later for a in commit["actions"])
+    return not metadata or _columns(dt) == _columns(at(since))
 
 
 def _table_id(dt: DeltaTable) -> str:
@@ -885,6 +897,38 @@ class DeltaSource(_TableSource):
         when = datetime.fromtimestamp(c["timestamp"] / 1000, UTC)
         return f"v{c['version']}, {c['operation']}, {when:%Y-%m-%d %H:%M:%S} UTC"
 
+    def _added_from(
+        self, since: int, until: int, table_id: str | None, columns: Sequence[str]
+    ) -> dict[str, Any] | None:
+        """Where the commits after version `since` up to `until` only added rows, none
+        of them NULL in `columns`: a lower bound of each column over those rows, by the
+        log and its statistics alone, as the files may be gone (ruling 637). Without a
+        column if no row was added. None where the log can't show that, or where the
+        table at `until` isn't the one of `table_id`."""
+        lowest: dict[str, Any] = {}
+        try:
+            dt = self._at(until)
+            if _table_id(dt) != table_id:
+                return None
+            later = list(takewhile(lambda c: c["version"] > since, _history(dt, until)))
+            if len(later) != until - since or not _same_columns(dt, since, later, self._at):
+                return None
+            for commit in later:
+                changing = list(_may_change(commit))
+                if any(kind != "add" for kind, _action in changing):
+                    return None
+                files = file_stats(self._at(commit["version"])) if changing else {}
+                for _kind, action in changing:
+                    stats = files.get(action["path"], {})
+                    for c in columns:
+                        s = stats.get(c)
+                        if s is None or s.lo is None or s.nulls != 0:
+                            return None
+                        lowest[c] = min(lowest.get(c, s.lo), s.lo)
+        except (DeltaError, OSError, ValueError):
+            return None
+        return lowest
+
     def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
         """Raise unless every commit after `since` up to `end` wrote its
         changes to the feed. delta-rs reads appends of a table without CDF
@@ -1317,6 +1361,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             None if vacuum_retention is None else duration(vacuum_retention, "vacuum_retention")
         )
         self._missing: dict[str, str] = {}
+        self._stale: list[str] = []
         """The contract's CHECK constraints the table lacks, during a write."""
 
     def source(self) -> DeltaSource:
@@ -1559,9 +1604,18 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _opened(self, table: DeltaTable, created: bool, change: SinkChange) -> DeltaTable:
         dt = table if created else self._set_properties(table)
-        self._missing = self._constraints(dt, change.contract, replace=created or change.replace)
+        self._missing, self._stale = self._constraints(
+            dt, change.contract, replace=created or change.replace
+        )
         _refuse_misread(self.location, change.schema, self._missing, change.contract.not_null)
         return dt
+
+    def _drop_stale(self, dt: DeltaTable) -> None:
+        """Drop the constraints that the new rows need not meet. Each is a commit of
+        its own, so a replace calls this last before its commit of the rows: a write
+        that is refused leaves the table's constraints as they were (#5767)."""
+        for k in self._stale:
+            dt.alter.drop_constraint(k, commit_properties=_ONCE)
 
     def _commit_properties(self, contract: Contract) -> CommitProperties:
         """What a commit records: the contract and the transaction
@@ -1662,8 +1716,9 @@ class DeltaSink(_TableSink[DeltaTable]):
         # The files are the table's from here: a CHECK whose commit fails
         # leaves them, and the next refresh adds it (#4320).
         if self._missing:
-            # `create_write_transaction` leaves `table` at the version it read.
-            self._add_missing(table, change.contract, read + 1)
+            # `create_write_transaction` leaves `table` at the version it wrote on,
+            # which `_drop_stale` moved past `read`.
+            self._add_missing(table, change.contract, table.version() + 1)
         return out
 
     def _commit_replace(
@@ -1692,6 +1747,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         first = self._replacing(contract)
         metrics = _native_metrics(mode, rows, 0, 0, len(actions), 0, started)
         self._check(dt, contract, read)
+        self._drop_stale(dt)
         dt.create_write_transaction(
             actions,
             mode="overwrite",
@@ -1741,6 +1797,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             if broken:
                 raise breaks_constraints(self.location, contract, broken)
             self._check(dt, contract, read)
+            self._drop_stale(dt)
             before = dt.version()
             write_deltalake(
                 dt,
@@ -1868,12 +1925,14 @@ class DeltaSink(_TableSink[DeltaTable]):
         )
         return inserted, deleted
 
-    def _constraints(self, dt: DeltaTable, contract: Contract, *, replace: bool) -> dict[str, str]:
-        """The contract's CHECK constraints the table lacks. A constraint of
-        an earlier contract that this one does not prove is an error: the
-        table would promise what the view no longer guarantees. Unless the
-        rows are replaced (`replace`): then the constraints a `DeltaSink`
-        added (`_added_constraints`) are dropped."""
+    def _constraints(
+        self, dt: DeltaTable, contract: Contract, *, replace: bool
+    ) -> tuple[dict[str, str], list[str]]:
+        """The contract's CHECK constraints the table lacks, and the names of those to
+        drop, which this changes nothing of. A constraint of an earlier contract that this
+        one does not prove is an error: the table would promise what the view no longer
+        guarantees. Unless the rows are replaced (`replace`): then the constraints a
+        `DeltaSink` added (`_added_constraints`) are dropped."""
         have = _stored_constraints(dt)
         stale = {
             k: v
@@ -1887,10 +1946,9 @@ class DeltaSink(_TableSink[DeltaTable]):
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
                 "add them to the view's `ensures`, or drop them from the table"
             )
-        for k in stale:
-            dt.alter.drop_constraint(k, commit_properties=_ONCE)
-            del have[k]
-        return {k: v for k, v in contract.checks.items() if k not in have}
+        return {k: v for k, v in contract.checks.items() if k not in have or k in stale}, list(
+            stale
+        )
 
     def _merge(
         self,

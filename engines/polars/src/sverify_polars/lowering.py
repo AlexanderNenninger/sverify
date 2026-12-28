@@ -45,6 +45,15 @@ from sverify._checker import decode_double
 Json = Any
 
 
+def divide_decimals(x: pl.Expr, n: pl.Expr) -> pl.Expr:
+    """`x / n` of unscaled decimals, rounded half away from zero (`BinFn.ddiv`,
+    `roundDivInt?`), NULL for a zero or NULL `n`: Polars's own division rounds to even
+    (polars-decimal-arith), so this is a rendering, trusted as docs/trusted-base.md says."""
+    from sverify_polars import shims
+
+    return pl.when(n != 0).then(shims.decimal_div_half_away(x, n, 0)[0])
+
+
 def _wide(e: pl.Expr) -> pl.Expr:
     return e.cast(pl.Int128)
 
@@ -74,6 +83,7 @@ _BINARY: dict[str, Callable[[pl.Expr, pl.Expr], pl.Expr]] = {
     # Exact below 2¹²⁷ (polars-int-arith): `Polars.dmulTemplate` calls it only
     # where `Polars.dmul_bound` proves the product within 2¹²⁶ - 1.
     "dmul": lambda a, b: _wide(a) * _wide(b),
+    "Substrait.BinFn.ddiv": divide_decimals,
     # Int64's `+`, `-`, `*`, which wrap past 64 bits (polars-int-arith): the
     # profile raises there, and the templates call them only inside 64 bits.
     "add": lambda a, b: a + b,
@@ -167,6 +177,31 @@ def render(
     if tmpl is None:
         return None
     return render_template(tmpl, args, raise_, fn)
+
+
+def render_written(
+    fn: str,
+    args: Sequence[pl.Expr],
+    raise_: Callable[[str, pl.Expr], None],
+    bind: Callable[[pl.Expr], pl.Expr] = lambda e: e,
+) -> pl.Expr:
+    """`fn` of the arguments, a function that only the plan the checker writes for Polars
+    holds (`ExactKind.calls`), on unscaled decimals. Its template is an expression of the
+    model, so each call in it is written by Polars's own entry, as `Lowering.lowerE` does.
+    An entry's template reads an operand several times: `bind` makes each a column of its
+    own first (`Exprs.bind`)."""
+    from sverify.sql import lowering as table_export
+
+    def go(t: Json) -> pl.Expr:
+        if "field" in t:
+            return bind(args[t["field"]])
+        if "int" in t:
+            return pl.lit(int(t["int"]), pl.Int128)
+        name, xs = t["fn"], [bind(go(a)) for a in t["args"]]
+        e = render(name, xs, raise_)
+        return _BINARY[name](*xs) if e is None else e
+
+    return go(table_export.table("polars")[fn])
 
 
 def render_template(

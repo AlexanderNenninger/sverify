@@ -311,7 +311,8 @@ def test_a_running_checker_reads_a_manifest() -> None:
 
 def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
     """An engine package has no number in sverify's tracker to give (ruling 586): its rows and
-    its verdicts are those of the same manifest with one."""
+    its verdicts are those of the same manifest with one. The facts settle the label, and an
+    issue of a row that has them isn't listed (ruling 576 F)."""
     named = from_outside("polars", "mydb")
     manifest = json.loads(named)
     entries = [
@@ -326,8 +327,8 @@ def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
     [(code, plain)], [(code1, bare)] = under([named], asked), under([sealed(manifest)], asked)
     assert code == code1
     mine, theirs = bare["engines"]["mydb"], plain["engines"]["mydb"]
-    assert mine["facts"] and mine["issues"] == [] != theirs["issues"]
-    assert {**mine, "issues": None} == {**theirs, "issues": None}
+    assert mine["facts"] and mine["issues"] == []
+    assert mine == theirs
     assert without(bare, "mydb") == without(plain, "mydb")
 
 
@@ -348,11 +349,9 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
 
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482), and claims no verdict
-    for its own run."""
+    table. It claims no verdict for its own run."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
     if "lift" in manifest:
         manifest["lift"]["ownVerdict"] = False
     for _, choice in manifest["table"]["choices"]:

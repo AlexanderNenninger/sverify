@@ -1,0 +1,13 @@
+{
+  "id": "F585",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5482: a decimal `AVG` that an engine divides first is divided by the checker. The plan `--write-engine` writes for an engine whose lowering selects the kind holds `sverify_decimal_avg`, and the engine renders the checker's template through its own entries. A manifest from outside may select a kind: its plan is rewritten either way, and the kind's yes counts only where the manifest's theorems do.",
+  "issues": [
+    5482
+  ],
+  "source": "fable-ruling-585-5482-the-plan-that-runs-is-the-one-the-checker-divided.md",
+  "note": "No new manifest field, and `PLUGIN_API` stays 20 while no release carries it. `ExactKind.decide` reads the lowering's view, so a compiled entry and a loaded manifest share one decision. `Engine.RunsWritten` keeps its definition: `DecimalAvg.divideFirst_written` shows that the written plan is its own rewrite, without a hypothesis (amendment A, A4). Q8: a decimal `AVG` on Polars may cost up to about twice its earlier time. An average of 34 digits past `(2^126 - 1) // 10^4` units of its last place (about 8.5e33) had a value on Polars and is now a stop at the engine's limit, which the route lists (ruling 578)."
+}

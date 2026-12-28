@@ -88,7 +88,9 @@ bucket](#final-time-buckets):
   ([tie order](portable-semantics.md#tie-order-and-determinism)).
 - `max_rows`, `arrives_within` and the other conditions on a table as a whole
   have no rule for which rows break them. A batch that breaks one holds the
-  node, as `"hold"` does, and the report says why.
+  node, as `"hold"` does, and the report says why. After a restart, they are
+  checked on the rows that the source still returns
+  ([purged sources](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
 
 Every precondition holds on the rows kept, so the node's contract holds on
 what it reads. A Lean theorem proves this for the rule, on the snapshot with
@@ -139,7 +141,8 @@ source version that set it aside, when, and the node. Each write records the
 node's epoch and source versions. Sverify writes the table before the node's
 sink, so the table never lags the data it explains. A row that passes again
 leaves the table after the sink's write; if a job stops in between, the row is
-in both, with no conditions here, until the next refresh. The table's format is
+in both, with no conditions here, until the next refresh. If only some of its
+copies leave, they have a row of their own until then. The table's format is
 stable within 1.x ([1.x stability](stability.md)).
 
 The table may have the only copy of a row, if its source no longer returns
@@ -148,6 +151,16 @@ removed. A restarted job keeps such a row in quarantine, as a running job
 does. If you change the rules, it's judged by the new ones like any other row,
 and goes to the node if it passes. To remove a row for good, delete it from
 the quarantine table while the job isn't running.
+
+After a restart, a new row can have the [key of a stored
+row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
+longer returns. The new row is then set aside alone, and the stored one stays.
+If a job stopped between its two writes, the quarantine table can list the
+stored row too, although the sink still has it. The new row's entry has the same
+key, so compare all the columns that the sink has. Delete the entry that equals
+the stored row while the job isn't running, and keep the other: it may be the
+only copy of the new row. If you can't tell them apart, leave both. The extra
+entry does no harm.
 
 ## Reading outcomes and alerts
 

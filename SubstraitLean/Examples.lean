@@ -365,6 +365,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Expr.uncast_eval
 #print axioms Substrait.keys_sound_profile
 #print axioms Substrait.keys_sound_profile_reset
+#print axioms Substrait.keys_sound_profile_open
+#print axioms Substrait.contract_sound_profile_open
 #print axioms Substrait.keys_sound_profile_assumed
 #print axioms Substrait.Rel.ranges_sound_all
 #print axioms Substrait.partners_le_one_range

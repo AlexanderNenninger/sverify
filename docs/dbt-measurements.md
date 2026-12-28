@@ -196,19 +196,9 @@ dbt 1.12.6 with dbt-duckdb ran each project on homelab (12 cores, 15 GB, shared 
 | calitp | 628 | 10 | 349 | 0 | 0 | 0 | 349 | 21.0 | 240 |
 | All nine | 2,449 | 557 | 6,384 | 185 | 965 | 141 | 5,093 | | |
 
-Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)), which takes 6 of the 177 (3%):
+Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). None of the 177 is such a test: a model may sum integers or decimals past their type, and the tests that the sum doesn't reach are proved without assuming that it stays in range ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
-| Project | Skipped in the run | Now run | Skipped now |
-|---|--:|--:|--:|
-| jaffle_shop | 5 | 0 | 5 |
-| hubspot | 47 | 3 | 44 |
-| stripe | 4 | 2 | 2 |
-| snowflake-demo | 7 | 0 | 7 |
-| cagov | 7 | 0 | 7 |
-| mitodl | 107 | 1 | 106 |
-| All | 177 | 6 | 171 |
-
-Every project ran on DuckDB. Each project in this table was checked again on 2026-12-27, and the tests that now run are these 6. Stripe's 2 were measured apart, since its whole check doesn't finish ([#6378](https://github.com/AlexanderNenninger/sverify/issues/6378)). Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, so the table keeps the run's own counts. The 6 tests name no sum: they test keys and group columns, but their models sum integers or decimals, beside which every test still runs ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)). The table leaves out a later rule: a project with hooks skips no test ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
+Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run's own. They leave out a later rule: a project with hooks skips no test ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
 
 None of the nine projects enforces a model contract, so the run checked no contract. Snowflake's demo declares its keys with `dbt_constraints` tests, which sverify-dbt counts as tests.
 

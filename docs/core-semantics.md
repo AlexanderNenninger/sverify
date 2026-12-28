@@ -374,7 +374,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | core | `int.bit` | `bitwise_and`, `bitwise_or`, `bitwise_xor` | none |
 | core | `int.shift` | `bitwise_shift_left`, `bitwise_shift_right` | `shift_range` |
 | core | `dec.arith` | `add`, `subtract`, `multiply`, `negate`, `abs` on decimals | `overflow` (`ERROR` only), `decimal_rescale` |
-| core | `dec.div` | `divide` on decimals, `sverify_decimal_div` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer (how a windowed `AVG` is written), is read ([Reference semantics, Decimals](portable-semantics.md#decimals)) |
+| core | `dec.div` | `divide` on decimals, `sverify_decimal_div`, `sverify_decimal_avg` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer rounded once to the declared scale (how a windowed `AVG` is written), is read; `sverify_decimal_avg`, a `SUM` by its `COUNT` at four more places in the steps that keep a product within 128 bits, is only in the plan the checker writes for an engine whose manifest selects `decimal_avg_divided_first` ([Reference semantics, Decimals](portable-semantics.md#decimals)) |
 | core | `dec.mod` | `modulus` on decimals | `division_type` (`FLOOR` on Polars), `on_division_by_zero` ([D62](decisions.md#d62--of-decimals-is-the-truncated-remainder-at-the-common-scale)) |
 | core | `fp.arith` | `add`, `subtract`, `multiply` on doubles | `rounding`, `nan_creation`, `zero_sign`, `float_overflow` |
 | core | `fp.neg` | `negate` on doubles (exact) | `zero_sign` |
@@ -713,7 +713,7 @@ renamed them `exact`, `observed` and `observed`.
 
    Lean theorems prove `ε` for a double `SUM` and `AVG` under every
    summation order the engines use. They also prove its propagation
-   through `+`, `−`, `×` and `/`. Elementary functions stay tested
+   through `+`, `−`, `×` and `/`. Elementary functions take the accuracy the engine's profile records
    ([Float error bounds](float-bounds.md#the-engines-orders-and-epsilon)).
 4. Each of the three after a shim: a written flag, a rewrite or a guard,
    mostly for the reference's value choices.
@@ -1193,8 +1193,9 @@ engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.
 Where a plan reads an option on the list, the report leaves it open. The
 exception is an option only doubles are in the scope of (`zero_sign`,
-`nan_order`, `nan_equality`) in a plan in which no double occurs: the report
-then gives it the basis `no double` (`Absorbers.unmodelledBasis`).
+`nan_order`, `nan_equality`), where nothing in the plan that reads it, a call
+or a key, may meet a double: the report then gives it the basis `no double`
+(`Absorbers.unmodelledBasis`).
 Polars's `zero_sign` at keys left the list once probed
 (`polars-join-float-keys`,
 [#2539](https://github.com/AlexanderNenninger/sverify/issues/2539)).

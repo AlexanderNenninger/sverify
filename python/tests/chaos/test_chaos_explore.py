@@ -29,6 +29,7 @@ import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, given, note, seed, settings
@@ -36,10 +37,12 @@ from hypothesis import strategies as st
 
 from _events import (
     FIXED,
+    HELD,
     OPEN,
     SAVED,
     SETTINGS,
     Change,
+    Fault,
     Known,
     Maintain,
     Meddle,
@@ -47,9 +50,7 @@ from _events import (
     Restart,
     Sample,
     Timeline,
-    events,
     known,
-    play,
     result,
 )
 from _faults import POINTS_BY_KIND, Faults
@@ -113,15 +114,16 @@ def run(world: World, rounds) -> None:
 # -- events in any order (`_events`) --------------------------------------------
 
 
-def play_in(name: str, script) -> Timeline:
+def play_in(name: str, script) -> Any:
     """Play `script` in the setting `name`."""
     root = Path(tempfile.mkdtemp(prefix="chaos-"))
     world = SETTINGS[name].world(root / "w").create()
     try:
-        play(world, list(script))
+        world.play(list(script))
     finally:
         shutil.rmtree(root, ignore_errors=True)
         SAVED.clear()
+        HELD.clear()
     return world
 
 
@@ -135,7 +137,7 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
     @settings(
         max_examples=max_examples, deadline=None, suppress_health_check=[HealthCheck.too_slow]
     )
-    @given(script=events(SETTINGS[name]))
+    @given(script=SETTINGS[name].events())
     def scripts(script):
         scenario["setup"] = {"name": name, "script": script}
         try:
@@ -144,7 +146,8 @@ def explore(scenario, name: str, max_examples: int, number: int) -> None:
             if (issue := known(script, e)) is None:
                 e.add_note(
                     f"SVERIFY_CHAOS_SEED={number} finds it again. This plays it alone:\n\n"
-                    f"from _events import *\nfrom test_chaos_explore import play_in\n\n\n"
+                    f"from _columns import *\nfrom _events import *\n"
+                    f"from test_chaos_explore import play_in\n\n\n"
                     f"def test_it():\n    play_in({name!r}, {script!r})\n"
                 )
                 raise
@@ -191,7 +194,8 @@ def orders(issues: dict[int, Known]):
 @pytest.mark.in_ci
 @orders(FIXED)
 def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
-    play_in(FIXED[issue].setting, script)
+    for _i in range(FIXED[issue].tries):
+        play_in(FIXED[issue].setting, script)
 
 
 @pytest.mark.in_ci
@@ -199,18 +203,65 @@ def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
 def test_the_events_of_an_open_issue_still_fail(issue, script):
     """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
     with pytest.raises(Exception) as failed:  # noqa: B017, PT011
-        play_in(OPEN[issue].setting, script)
+        for _i in range(OPEN[issue].tries):
+            play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
 
 
 @pytest.mark.in_ci
-@pytest.mark.parametrize("final", [True, False])
-def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(final):
+def test_a_group_that_stopped_may_have_written_a_changed_table():
+    """`kept` is written and sets the bad row aside, and then `hourly` stops at that
+    row. The source drops it, and the quarantine table rightly keeps it."""
+    play_in("query", [Change("spoil"), Meddle("kept"), Refresh(), Change("arrive", 2)])
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize(
+    ("before", "final"),
+    [
+        ([], False),
+        ([Change("arrive", 3)], True),
+        # The row that made the bucket final is gone; the bucket stays final.
+        ([Change("arrive", 3), Refresh(), Change("take_back")], True),
+    ],
+    ids=["open", "final", "taken-back"],
+)
+def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(before, final):
     """F464: it stops though the source has every row, and goes on without a final bucket."""
-    arrive = [Change("arrive", 3)] if final else []
-    world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
+    world = play_in("delta", [*before, Refresh(), Restart(), Change("vacuum")])
     assert (("vacuum", "SinkKept") in world.ends) == final
-    assert world.has_final() == final
+    assert world.final == final
+
+
+@pytest.mark.in_ci
+def test_a_job_that_a_fault_stopped_while_it_resumed_goes_on_at_the_next_refresh():
+    """Over final buckets the stop is a `SinkKept`, for that refresh only."""
+    fault = Fault("state.put", "after")
+    play_in(
+        "delta", [Change("arrive", 5), Refresh(), Restart(), Refresh(node="hourly", fault=fault)]
+    )
+
+
+@pytest.mark.in_ci
+def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
+    """Its record doesn't count rows that expired since the last refresh, so they go
+    (ruling 573, amendment A). #5865 is the same with a refresh in between."""
+    play_in(
+        "own", [Change("arrive", 6), Refresh(), Change("expire"), Restart(), Change("arrive", 1)]
+    )
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("before", [[], [Meddle("kept")]], ids=["unchanged", "changed"])
+@pytest.mark.parametrize("point", ["quarantine", "cursor"])
+def test_the_quarantine_keeps_the_rows_of_a_refresh_that_never_reached_the_sink(point, before):
+    """The bad row is set aside, and a fault stops the refresh before `kept` is written
+    with the good rows. The source drops the bad row, and the quarantine keeps it."""
+    last = Fault("delta.overwrite", "after") if before else Fault("delta.committed", "before", 3)
+    fault = last if point == "quarantine" else Fault("cursor.record")
+    rows = [Change("arrive", 2), Change("spoil"), Change("arrive", 1)]
+    world = play_in("query", [*rows, *before, Refresh(node="kept", fault=fault)])
+    assert any(k.cpu < 0 for k in world.built_from["kept"].values())
 
 
 @pytest.mark.in_ci
@@ -267,4 +318,4 @@ def test_only_a_row_that_a_job_may_have_forgotten_can_be_missing(monkeypatch, wh
     if where == "source":
         world.rows, world.expired = [old, new], []
     monkeypatch.setattr(world, "stored", lambda node: result(node, [new]))
-    assert world.settle("kept", 1, None, True) == right
+    assert world.settle("kept", 1, True) == right

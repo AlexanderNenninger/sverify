@@ -9,7 +9,7 @@ profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
 With it, `semantics="snowflake"` is verifiable. The proof is
 `Engine.snowflake_sound` over the generated lowering `Lowering.snowflake`.
 sverify's Snowflake writer does not read that lowering until #2979, so the SQL
-a run executes is not yet proved (`TRANSLATION`).
+a run executes is checked by tests alone.
 
 `$SVERIFY_SNOWFLAKE_CHECKER` overrides the checker. In a checkout without a
 build of the package, the lake build next to it (`.lake/build/bin/`) serves.
@@ -26,7 +26,11 @@ from pathlib import Path
 from typing import Any
 
 import ibis.expr.datatypes as dt
+import sqlglot as sg
+import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import SnowflakeType as IbisSnowflakeType
+from ibis.backends.sql.datatypes import _to_sqlglot_types
+from ibis.formats.pyarrow import _to_pyarrow_types
 
 from sverify.engines import (
     EnginePlugin,
@@ -216,11 +220,51 @@ def reads(t: Any) -> bool:
     )
 
 
+#: The types the front-end doesn't read of which a query may give a column as an output,
+#: each with the entry that Snowflake returns its values unchanged, NULL included, through
+#: a projection, a filter, sort or join on other columns, a limit and a table built from
+#: the SELECT (ruling 635). A column of any other such type is refused as an output.
+CARRIED = {"TIMESTAMPLTZ": "sf-ev-060"}
+
+
+class Unread(dt.Binary):
+    """The type of a column that the front-end doesn't read, with the name the schema gives
+    it. The column is opaque (D67): the plan has it as `binary` and keeps it in its place, so
+    every other column keeps its own, and no step may use its value."""
+
+    listed: str = "unknown"
+
+    def __str__(self) -> str:
+        return ("" if self.nullable else "!") + self.listed
+
+    @property
+    def carried(self) -> bool:
+        """Whether a query may give such a column as an output (`CARRIED`)."""
+        try:
+            t = sg.parse_one(self.listed, into=sge.DataType, dialect="snowflake")
+        except sg.errors.SqlglotError:
+            return False
+        return t.this.name in CARRIED
+
+    @property
+    def number(self) -> bool:
+        """Whether it is a number listed without its precision and scale."""
+        try:
+            return SnowflakeType.from_string(self.listed).is_decimal()
+        except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
+            return False
+
+
+# Ibis finds the Arrow and the SQL type by the class itself, not by the class it extends.
+_to_pyarrow_types[Unread] = _to_pyarrow_types[dt.Binary]
+_to_sqlglot_types[Unread] = _to_sqlglot_types[dt.Binary]
+
+
 def opaque(t: Any) -> dt.DataType:
-    """`t` as a column's type: itself, or binary where the front-end doesn't read it
-    (`reads`). A binary column is opaque (D67): the plan keeps it in its place, so every
-    other column keeps its own, and no step may use its value."""
-    return t if reads(t) else dt.Binary(nullable=t.nullable)
+    """`t` as a column's type: itself, or `Unread` where the front-end doesn't read it."""
+    if reads(t) or isinstance(t, Unread):
+        return t
+    return Unread(listed=str(t.copy(nullable=True)), nullable=t.nullable)
 
 
 class SnowflakeColumn(SnowflakeType):
@@ -237,8 +281,12 @@ class SnowflakeColumn(SnowflakeType):
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
         got = super().from_string(text, nullable)
         if got.is_decimal() and not _FULL_NUMBER.fullmatch(text.strip()):
-            return dt.Binary(nullable=got.nullable)
-        return opaque(got)
+            return Unread(listed=text.strip(), nullable=got.nullable)
+        return got if reads(got) else Unread(listed=text.strip(), nullable=got.nullable)
+
+    @classmethod
+    def to_string(cls, dtype: dt.DataType) -> str:
+        return dtype.listed if isinstance(dtype, Unread) else super().to_string(dtype)
 
 
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
@@ -254,9 +302,7 @@ FRONT_END = SQLFrontEnd("snowflake", _lift, assumes=ASSUMES, types=SnowflakeColu
 
 #: What a route through this profile rests on, as its line names it.
 TRANSLATION = (
-    "sverify's Snowflake SQL writer, with shims where Snowflake differs from the "
-    "portable semantics; Engine.snowflake_sound proves the generated lowering, and until the "
-    "writer reads it (#2979) the written SQL is not proved"
+    "sverify's Snowflake SQL writer, with shims where Snowflake differs from the portable semantics"
 )
 
 

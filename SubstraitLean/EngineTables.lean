@@ -84,7 +84,7 @@ def polarsSettings : List EngineSetting := [
 def polarsFunctions : EngineFunctions :=
   { extra := ["array_agg", "string_agg", "first", "last", "arg_min", "arg_max", "list_prepend",
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
-      "sverify_pair", "regexp_extract", "regexp_replace"]
+      "sverify_pair", "sverify_decimal_avg", "regexp_extract", "regexp_replace"]
     window := ["variance", "std_dev", "string_agg"]
     guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
     refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
@@ -192,7 +192,7 @@ def sparkRows : EngineProfile :=
     sameLibm := [],
     context := some (.perStatement "spark-current-timestamp-per-query"),
     functions := sparkFunctions, settings := sparkSettings,
-    elemUlps := [("ln", 1.0 + 1.0), ("log10", 1.0 + 2.0), ("log2", 2.5 + 2.5), ("logb", 3.0 + 2.5),
+    elemUlps := [("exp", 1.0 + 1.0), ("ln", 1.0 + 1.0), ("log10", 1.0 + 2.0), ("log2", 2.5 + 2.5), ("logb", 3.0 + 2.5),
       ("sin", 1.0 + 1.0), ("cos", 1.0 + 1.0), ("tan", 1.0 + 3.0),
       ("asin", 1.0 + 1.0), ("acos", 1.0 + 1.0), ("atan", 1.0 + 1.0)] }
 
@@ -270,9 +270,9 @@ def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List S
 #guard Functions.groups.all fun (_, os) => !os.contains "nan_kind"
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
-(`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
+(`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere. -/
 def elemNames : List String :=
-  (FMath.all.filter fun f => f != .sqrt && f != .exp).map (·.name) ++ ["logb", "pow", "atan2"]
+  (FMath.all.filter (· != .sqrt)).map (·.name) ++ ["logb", "pow", "atan2"]
 
 /-- The elementary functions without a bound on the engine: neither the reference's (`sameLibm`)
 nor in `elemUlps`. A plan that calls one gets no bound there (`Epsilon.opExtra`, ruling 409). -/
@@ -283,8 +283,7 @@ def EngineProfile.elemNoBound (e : EngineProfile) : List String :=
 def elemOptional : List String := ["logb", "pow", "atan2"]
 
 /-- Is the engine's `elemUlps` complete and possible: does every elementary function of one
-argument have a bound, and is none negative? `sqrt` is correctly rounded and `exp` has `rule_exp`
-(one ulp on each side), so neither is among them. -/
+argument but `sqrt`, which is correctly rounded, have a bound, and is none negative? -/
 def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
   e.elemUlps.all (fun (_, ulps) => decide (0 ≤ ulps)) && e.elemNoBound.all (elemOptional.contains ·)
 

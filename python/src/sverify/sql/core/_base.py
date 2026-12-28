@@ -62,7 +62,7 @@ Kind = (
 
 #: The constructors of `Substrait.Issue` (`core/Sverify/Core/Issue.lean`), which a
 #: guard that raises names, and the guards that are not an issue, `UNISSUED`:
-#: DuckDB's quantile position limit (#900).
+#: DuckDB's limits on a quantile's position (#900) and on a position in a list (#6245).
 #: `tests/test_guards_issues.py` checks the list against the Lean source.
 GuardIssue = Literal[
     "divByZero",
@@ -78,10 +78,11 @@ GuardIssue = Literal[
     "nonAscii",
     "caseDiffers",
     "quantilePosition",
+    "listPosition",
 ]
 
 #: The guards of `GuardIssue` that no `Issue` reports yet.
-UNISSUED = frozenset({"quantilePosition"})
+UNISSUED = frozenset({"quantilePosition", "listPosition"})
 
 #: The issue a shim's `raise` message names (`UnFn.raise`); `"raised"` for any other.
 _RAISED: dict[str, GuardIssue] = {
@@ -2717,12 +2718,24 @@ def _interval_lit(j: Any) -> tuple[int, int] | None:
     return None
 
 
+def _holds_struct(ty: Any) -> bool:
+    """Whether a type is a struct, or a list of them at any depth."""
+    match _plan_read.type_kind(ty):
+        case "struct", _:
+            return True
+        case "list", elem:
+            return _holds_struct(elem)
+    return False
+
+
 def _const_literal(j: dict) -> Const:
     kind, v = _plan_read.literal(j, Unsupported)
     match kind:
         case "bool" | "str":
             return Const(kind, v, kind=kind)
         case "null":
+            if _holds_struct(v):
+                raise WriterUnsupported("a NULL of a struct type has no SQL form yet (#94)")
             # Lean writes every NULL whose kind it does not know as an `i64`
             # one, so that type says nothing (an outer join's padding is one).
             k = _type_kinds(v)[1]
@@ -4394,6 +4407,12 @@ class _Parser:
                         "sverify_decimal_div needs a DECIMAL type of a larger scale"
                     )
                 return DecOp("div", (a, b), declared.p, declared.s)
+            case "sverify_decimal_avg", _, _:
+                raise WriterUnsupported(
+                    "this SQL writer has no form of sverify_decimal_avg, the divided AVG of a "
+                    "decimal that the checker writes for an engine whose manifest selects "
+                    "decimal_avg_divided_first"
+                )
             case _, [a, b], _ if name in _COMPARISONS:
                 # SQL compares decimals of any scales, and with integers, exactly.
                 return _call(name, [a, b])

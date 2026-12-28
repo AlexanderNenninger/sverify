@@ -423,7 +423,8 @@ def without_ids(scan: Scan, file: str) -> Unsupported:
 def _refuse_without_ids(scan: Scan, db: duckdb.DuckDBPyConnection) -> None:
     """Refuse a scan by field id with a file that has none: `read_parquet`
     would give NULL in each of its columns (#5922)."""
-    every = "[" + ", ".join(map(lit, (*scan.files, *(e.file for e in scan.equality)))) + "]"
+    files = (*scan.files, *(e.file for e in scan.equality))
+    every = "[" + ", ".join(lit(_exact(f)) for f in files) + "]"
     bare = db.execute(
         f"SELECT min(file_name) FROM (SELECT file_name FROM parquet_schema({every}) "
         "GROUP BY 1 HAVING count(field_id) = 0)"

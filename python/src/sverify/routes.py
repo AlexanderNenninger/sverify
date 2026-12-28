@@ -72,7 +72,7 @@ from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._meta import release as _release
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
-from sverify.observation import Lenses, Within
+from sverify.observation import Lenses, Within, rounded_up
 
 if TYPE_CHECKING:
     from sverify.report import Report
@@ -141,11 +141,6 @@ _IGNORES: Mapping[str, str] = {
 }
 
 
-def _short(x: float) -> str:
-    """A bound to two significant digits: `2e-07` for 1.998e-07."""
-    return f"{float(f'{x:.2g}'):g}"
-
-
 def observed_text(obs: Lenses) -> str:
     """What an observed route's results agree with the portable semantics up to, in
     words: "doubles within abs=2e-07, rows in any order"."""
@@ -157,7 +152,7 @@ def observed_text(obs: Lenses) -> str:
         if name == "floats":
             if isinstance(v, Within):
                 bounds = ", ".join(
-                    f"{k}={_short(b) if k != 'ulps' else b}"
+                    f"{k}={b if k == 'ulps' else f'{rounded_up(b, 2):g}'}"
                     for k in ("abs", "rel", "ulps")
                     if (b := getattr(v, k)) is not None
                 )
@@ -250,19 +245,19 @@ class Route:
     `docs/core-semantics.md`): `"exact"`, `"observed"` (equal
     to a result the portable semantics allows up to `observation`), `"shim"`, or
     `"refused"` for a refusal; the worst over the options the proof depends
-    on; `"exact"` where the tables give no class for those options (the
-    translation's tests stand for them). None only for a run with
+    on; `"exact"` where the tables give no class for those options. None only for a run with
     `unverified=True`, which no proof reaches."""
     evidence: Evidence | None = None
-    """`"proved"` where every option's class is proved in Lean, `"tested"`
-    where one rests on anything else: a test, a probe, a row without
-    evidence. None where no class applies (a refusal, an unverified run),
-    and for a `"native"` or `"transfer"` route, which records none; but a native
-    route is `"tested"` where a function with a domain, such as `sqrt`, reads a
-    double the engine rounds, and no theorem says that its argument stays inside.
-    It speaks of the options alone: the writer that prints the lowered plan
-    (its joins, windows, row numbering and reused inputs) is tested on every
-    route (`docs/trusted-base.md`, "What a proved engine run covers")."""
+    """How well the engine's result is known to agree with the one the plan was
+    verified on: `"proved"` where the agreement follows from what the engine's profile
+    states, else `"tested"`, with the reason in `why`. The profile, which rests on
+    recorded and measured facts, is taken as given, and sverify's own translation as
+    correct (`docs/trusted-base.md`, "What a proved engine run covers"). It says
+    nothing of the plan's guarantees: `Report.verdict` does. None where no class applies
+    (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which
+    records none; but a native route is `"tested"` where a function with a domain, such as
+    `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays
+    inside."""
     shims: tuple[str, ...] = ()
     """The shims the translation writes for this plan, by option."""
     shim_texts: tuple[str, ...] = ()
@@ -273,9 +268,9 @@ class Route:
     required one; the route was refused unless the engine's run-to-run
     variation refines it."""
     rerun_evidence: Evidence | None = None
-    """`"proved"` where every option's run-to-run variation is in the
-    tables and proved, `"tested"` where one rests on a test or an unproved
-    bound; None without `reproducible`. An option without a statement
+    """`"proved"` where the tables state every option's run-to-run variation,
+    on recorded facts or a theorem, `"tested"` where a bound the rerun must meet has no
+    theorem; None without `reproducible`. An option without a statement
     refuses the route (`rerun_unknown`)."""
     read_routes: dict[str, tuple[ReadRoute, str]] = field(default_factory=dict)
     """How the engine reads each input table, by name: its `ReadRoute` and
@@ -287,10 +282,11 @@ class Route:
     in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by
     `Report.run`: the in-memory engine's facts hold for those."""
     lenses: Lenses | None = None
-    """For an `"observed"` route: the observation up to which the engine's
-    result equals one the portable semantics allows, the coarsest over the options
-    the proof depends on (rows as a multiset, a tolerance on doubles from
-    the plan's bound, …). None for the other classes."""
+    """The observation up to which the engine's result equals one the
+    portable semantics allows, the coarsest over the options the proof
+    depends on (rows as a multiset, a tolerance on doubles from the plan's
+    bound, …). Set for an `"observed"` route, and for a `"shim"` route where
+    another option leaves such a difference; None where no option does."""
     bound_proved: bool | None = None
     """Whether the tolerance in `observation` rests on a bound Lean proves
     (`Report._epsilon`); False where it rests on a test; None without one."""
@@ -314,10 +310,9 @@ class Route:
     but not probed (D70): the proof stands, and the engine step assumes this
     version computes what the probed one does. None on a probed version."""
     issues: tuple[int, ...] = ()
-    """The issues that track the tested choices (`"issue"` of a tested row)."""
+    """The issues that track the choices a route is tested for."""
     theorem_facts: tuple[str, ...] = ()
-    """The facts the theorems rest on, where they prove the engine's model
-    (`Rel.polars_sound` of `Polars.impl`): those facts say the engine is it."""
+    """The facts that say what the engine does, which a proof takes as given."""
     settings: tuple[tuple[str, Any], ...] = ()
     """The engine settings the route was checked under, by name, as read
     from the session the run uses (`check_settings`): the settings its
@@ -347,8 +342,12 @@ class Route:
         out = self.cls or _KIND_TEXT.get(self.taken, self.taken)
         if self.cls == "shim" and self.shim_texts:
             out += f" ({'; '.join(dict.fromkeys(self.shim_texts))})"
-        if self.cls == "observed" and self.lenses is not None:
-            out += f": {observed_text(self.lenses)}"
+        if self.lenses is not None:
+            seen = observed_text(self.lenses)
+            if self.cls == "observed":
+                out += f": {seen}"
+            elif seen != "equal":
+                out += f"; {seen}"
         if self.evidence:
             out += "; evidence " + evidence_text(self, self.engine)
         if self.exact_run:
@@ -436,14 +435,13 @@ def probed_version(engine: str) -> str | None:
 
 
 def evidence_text(x: Route | Realized, engine: str) -> str:
-    """The evidence of a route's class (or a realization's) in words: the
-    theorems for a proof, and where they prove the engine's model, the facts
-    that say the engine is that model; the engine version, the facts
-    and the issues that track them for a test. The numbers are of sverify's own tracker, so
-    they are printed for its own engines only (ruling 586)."""
+    """The evidence of a route's class (or a realization's) in words: for a proof the
+    theorems, and the facts that say what the engine does; for a test the engine version,
+    the facts, the issues that track them, and why it is no proof. The numbers are of
+    sverify's own tracker, so they are printed for its own engines only (ruling 586)."""
     from sverify._engines import _engine_extras
 
-    if x.evidence == "proved":
+    if x.evidence == "proved":  # of the engine's agreement, never of the plan
         # An exact run's theorems have their own words (`exact_run_text`).
         names = [t for t in x.theorems if t not in getattr(x, "exact_run", ())]
         out = "proved" + (f" by {', '.join(names)}" if names else "")
@@ -458,6 +456,8 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
             cited += [f"#{i}" for i in x.issues]
         if cited:
             out += f" ({'; '.join(cited)})"
+        if because := getattr(x, "tested_because", ()):
+            out += f": {'; '.join(because)}"
     if unprobed := getattr(x, "unprobed_version", None):
         # D70: the engine step assumes this version computes what the probed one does.
         out += f"; this run is on {unprobed}, unprobed"
@@ -720,15 +720,18 @@ def _bounds(eps: Mapping[str, Any]) -> dict[str, tuple[float, bool]]:
     return {k: (_up(b["value"]), bool(b["proved"])) for k, b in eps["bounds"].items()}
 
 
+def _shown_bounds(bounds: Mapping[str, tuple[float, bool]]) -> str:
+    """A column's `ε` in words, rounded up to six digits, with what is not proved
+    marked."""
+    return ", ".join(
+        f"{k}={rounded_up(v, 6):g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items()
+    )
+
+
 def _smallest(bounds: Mapping[str, tuple[float, bool]]) -> str:
     """The smallest round tolerance a column's `ε` meets, as code."""
     kind = "rel" if "rel" in bounds else next(iter(bounds))
-    v = bounds[kind][0]
-    # One significant digit, rounded up, so that the bound stays met.
-    smallest = float(f"{v:.0e}")
-    if smallest < v:
-        smallest = float(f"{v * 1.5:.0e}")
-    return f"sv.within({kind}={smallest:g})"
+    return f"sv.within({kind}={rounded_up(bounds[kind][0], 1):g})"
 
 
 #: Why #568's threshold rule refuses a plan, as `realization` words it; ruling 275
@@ -748,6 +751,32 @@ _THRESHOLD = (
 #: Why a route is tested (the checker's `"tested_because"`): a function with a domain reads a
 #: double the engine rounds, kept inside by a step no theorem covers.
 BY_RULE = "domain_by_rule"
+
+#: The reasons for a tested route, in words.
+_BECAUSE = {
+    BY_RULE: (
+        "a function with a domain reads a rounded double, and no theorem says that its "
+        "argument stays inside"
+    ),
+    "robust_by_facts": "a guarantee reads a rounded double by a step without a theorem",
+    "bound": "a column's error bound has no theorem",
+    "row_without_facts": "a row of the engine's profile has no evidence that covers it",
+    "no_profile": "sverify has no profile of the engine",
+    "unvouched": (
+        "nothing vouches for the proofs of the engine's manifest: the build that printed it "
+        "didn't check them, or they rest on an axiom that sverify doesn't trust"
+    ),
+}
+
+
+def _tested_because(v: Mapping[str, Any]) -> tuple[str, ...]:
+    """Why a translated route by the checker's verdict `v` is tested, in words; the checker
+    gives the codes (`"tested_because"`)."""
+    codes = [*(v.get("tested_because") or ()), *(v.get("realized") or {}).get("tested_because", ())]
+    unknown = ", ".join(_where(d["group"], d["option"]) for d in v.get("without_row", ()))
+    words = {**_BECAUSE, "without_row": f"no recorded fact says what the engine does at {unknown}"}
+    return tuple(dict.fromkeys(words[c] for c in codes))
+
 
 #: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
 #: `SubstraitLean/Epsilon.lean`), by their Substrait names, as the message writes them.
@@ -892,7 +921,7 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     """The checker's verdict on the report's plan on `engine` (`"engines"`,
     `SubstraitLean/Realize.lean`); None where it gives none. An engine
     without a profile in the checker has one too (`"profile": false`): the
-    translation's tests stand for the plan, where its doubles are not in
+    plan is tested there, where its doubles are not in
     play; a held double the plan computes, or rows that depend on one, are
     its problems (`no_profile_doubles`, #4171)."""
     return (report._engines or {}).get(engine)
@@ -949,12 +978,6 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
         raise ValueError(f"the checker gave an unknown class {worst!r} on {engine}")
     shims = [f"{_where(x['group'], x['option'])}: {x['shim']}" for x in got.get("shims", ())]
     texts = [x["text"] for x in got.get("shims", ())]
-    # A function the writer translates outside every proof, named by the checker (#2824). The
-    # verdict carries them beside `realized`, not inside it.
-    for x in verdict.get("exceptions", ()):
-        text = f"the writer's translation, outside every proof ({', '.join(x['facts'])})"
-        shims.append(f"{x['function']}: {text}")
-        texts.append(text)
     problems = [_problem(engine, p, report) for p in got.get("problems", ())]
     seen = got.get("observation")
     return Realized(
@@ -970,6 +993,7 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
         tuple(verdict.get("issues", ())),
         tuple(verdict.get("proved_facts", ())),
         tuple(texts),
+        _tested_because(verdict),
     )
 
 
@@ -1072,14 +1096,14 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     bounds = {b["kind"]: (_up(b["value"]), bool(b["proved"])) for b in p["bounds"]}
     if code == "held":
         label = report.ensures[p["condition"]].label
-        shown = ", ".join(f"{k}={v:g}" for k, (v, _) in bounds.items())
+        shown = _shown_bounds({k: (v, True) for k, (v, _) in bounds.items()})
         text = (
             f"the postcondition {label} reads {col}, which is within {shown} of the "
             f"portable profile's value: write it as sv.approx({label}), or state "
             f"sv.equivalent(floats={_smallest(bounds)}) in ensures"
         )
         return f"{where}: {text}{cited}"
-    shown = ", ".join(f"{k}={v:g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items())
+    shown = _shown_bounds(bounds)
     want = str(stated.floats) if isinstance(stated.floats, Within) else "exact doubles"
     text = (
         f"{col} is within {shown} of the portable profile's value, and the postcondition "
@@ -1106,11 +1130,13 @@ class Realized(NamedTuple):
     probed_version: str | None = None
     """The engine version the rows' facts were probed at (`"version"`)."""
     issues: tuple[int, ...] = ()
-    """The issues that track the tested rows (`"issue"`)."""
+    """The issues that track the rows a proof doesn't take as given (`"issues"`)."""
     theorem_facts: tuple[str, ...] = ()
-    """The facts the proved rows' theorems rest on (`"proved_facts"`)."""
+    """The facts of the rows a proof takes as given (`"proved_facts"`)."""
     shim_texts: tuple[str, ...] = ()
     """What each of `shims` does (`"text"`)."""
+    tested_because: tuple[str, ...] = ()
+    """Why a translated run is tested, in words (`_tested_because`)."""
 
 
 def plan_bound(epsilon: Mapping[str, Mapping[str, Any]] | None) -> Within | None:
@@ -1180,9 +1206,7 @@ def evidence_on(report: Report) -> dict[str, Realized]:
 
 def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     """The evidence of a translated route: `got`'s, and tested where the
-    checker says a translated run rests on a test (`"tested_because"`: a
-    postcondition that holds on the engine's doubles by its facts, or on the
-    portable profile's orders only)."""
+    checker says a translated run rests on a test (`"tested_because"`)."""
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
@@ -1555,9 +1579,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
         )
     if code == "not_met":
         bounds = {b["kind"]: (_up(b["value"]), bool(b["proved"])) for b in p["bounds"]}
-        shown = ", ".join(
-            f"{k}={v:g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items()
-        )
+        shown = _shown_bounds(bounds)
         return (
             f"{where}: two runs on {engine} are within {shown} of each other on "
             f"{p['column']}, and a rerun must reproduce {want}: pass "
@@ -1885,6 +1907,9 @@ def choose(
         if gives is not None and gives.rows == "sequence" and not report._sequence_determined:
             # The reference leaves open the order of an unsorted result and of tied sort keys.
             gives = replace(gives, rows="multiset")
+        evidence = translated_evidence(v or {}, got)
+        if evidence == "tested" and got.tested_because:
+            reason += f"; tested: {'; '.join(got.tested_because)}"
         return Route(
             e,
             kind,
@@ -1894,7 +1919,7 @@ def choose(
             tuple(notes),
             (),
             got.cls,
-            translated_evidence(v or {}, got),
+            evidence,
             got.shims,
             got.shim_texts,
             reproducible,

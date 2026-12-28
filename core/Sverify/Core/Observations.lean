@@ -201,6 +201,15 @@ def Evidence.issue? : Evidence → Option Nat
   | .tested _ i | .probed _ i => i
   | _ => Option.none
 
+/-- Does the evidence say what the engine does, so that a plan's proof takes the row as given
+(the maintainer's answer of 2026-12-27)? A theorem or recorded facts do, whether or not a proof of
+ours covers how sverify translates. Not a row without either, such as one that claims more than its
+facts state. -/
+def Evidence.given : Evidence → Bool
+  | .proved .. => true
+  | .tested ids _ | .probed ids _ => !ids.isEmpty
+  | .none => false
+
 /-- The evidence with `n` as the issue tracking its proof, where it is no proof. -/
 def Evidence.tracking (n : Nat) : Evidence → Evidence
   | .tested ids _ => .tested ids (some n)

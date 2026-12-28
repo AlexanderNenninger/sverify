@@ -429,6 +429,34 @@ def test_a_float32_constant_is_the_decimal_ibis_writes(name):
     assert ours == ibis_rows
 
 
+NESTED: dict[str, Any] = {
+    "ifelse": lambda t, e: ibis.ifelse(t.k == 1, None, e),
+    "ifelse first": lambda t, e: ibis.ifelse(t.k != 1, e, None),
+    "cases": lambda t, e: ibis.cases((t.k == 1, None), (t.k == 2, e), else_=None),
+    "coalesce": lambda t, e: ibis.coalesce(None, e),
+    "greatest": lambda t, e: ibis.greatest(e, L(0.05, "float32")),
+}
+
+
+@pytest.mark.parametrize("inner", list(NESTED))
+@pytest.mark.parametrize("outer", list(NESTED))
+def test_a_float32_constant_in_nested_branches_is_a_float32(outer, inner):
+    """It was the DECIMAL 0.1 where no branch says FLOAT. DuckDB casts here, as Ibis's own cast
+    of a DECIMAL(3, 2) result is Arrow's, which gives 0.09999999403953552 for 0.10."""
+    data = pa.table({"k": [1, 2, 3]})
+    t = ibis.table(ibis.memtable(data).schema(), name="t")
+    query = t.select("k", q=NESTED[outer](t, NESTED[inner](t, K)))
+    con, duck = sv.connect(), duckdb.connect()
+    con.put("t", data)
+    duck.register("t", data)
+    ours = sv.verify(query, on_inferred="ignore").run(con, "duckdb")
+    theirs = duck.sql(f"SELECT k, q::FLOAT AS q FROM ({ibis.to_sql(query, 'duckdb')})")
+    assert (
+        ours.schema.field("q").type == query.schema().to_pyarrow().field("q").type == pa.float32()
+    )
+    assert rows(ours.to_pylist()) == rows(theirs.to_arrow_table().to_pylist())
+
+
 def test_a_float32_constant_that_an_outer_join_may_miss_is_refused():
     """Its column holds NULL too, so it is not the constant."""
     t = ibis.table({"i": "int64"}, name="t")

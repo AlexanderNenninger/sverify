@@ -49,6 +49,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
+- Where a vacuum removed the source files that a running job read last, the
+  table's change feed tells an old row from a late one. If the feed can't, the
+  Delta log may still show that rows were only added, and none before the
+  watermark: the refresh trusts the log's file statistics and goes on.
+  Otherwise a row before the watermark rejects the batch. Keep the source's old
+  files longer than the longest gap between refreshes.
 - A bucket that ends at or before the watermark is final. A Lean theorem
   proves that no admissible batch changes a final bucket, for every measure.
   So the final buckets kept in the sink and the open ones in the state add
@@ -87,7 +93,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   holds of the sink. One about the output as a whole, such as `max_rows` or
   `unique`, holds only where its proof needs no precondition about the whole
   source: `unique` on the bucket always does. Where one needs it, the node
-  keeps every bucket, and the report says why. A node that reads the sink
+  keeps every bucket, and the report says why. If you add it to a node whose
+  sink already keeps expired buckets, it is checked on the stored rows and on
+  each batch, as over
+  [a source whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged).
+  A sink that can't be read back stops the restart with `SinkKept`, since
+  nothing can check its rows. A node that reads the sink
   likewise proves nothing about it from a precondition about the whole
   source.
 - After the sink has written a refresh, the node drops the final buckets

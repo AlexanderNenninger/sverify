@@ -326,7 +326,7 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
     obj [("precisionTimestamp", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
   | .instantNs, .ts ns =>
     obj [("precisionTimestampTz", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
-  | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
+  | .instant, .null | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
   | .date, .null => obj [("null", obj [("date", obj [])])]
   | .interval, .null => obj [("null", obj [("intervalDayToSecond", obj [("precision", toJson 6)])])]
   | .list _, .null => obj [("null", kindType k.toKind)]
@@ -339,6 +339,13 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
   | .dec p _, .dec s m => writeDecimal p s m
   | .dec _ _, .null => obj [("null", kindType k.toKind)]
   | _, v => writeValue v
+
+-- A `NULL` of every kind reads back as that kind (#6370).
+#guard [Kind.int, .float, .time, .timeTz, .timeNs, .timeTzNs, .date, .tod, .str, .bool, .dec 27 2,
+    .list .str, .list (.list .timeTz), .struct [.int, .list .date]].all fun k =>
+  match (writeLitBody (.ofKind k) .null).getObjVal? "null" with
+  | .ok ty => Parse.typeKind ty == k
+  | .error _ => false
 
 /-- A literal of kind `k`. An integer `NULL` is `CAST(NULL AS BIGINT)`: a bare
 `i64` null is what the writer gives a `NULL` of unknown kind, which readers
@@ -529,16 +536,26 @@ def fitCall [Widths] (cols : List WKind) (anchor : Nat) (n : IntWidth) (pref : S
       (obj [(Parse.intTagFor n.bits, obj [("nullability", "NULLABILITY_NULLABLE")])]) "overflow" pref
   else callOpt anchor (wideArgs cols args) "overflow" pref
 
+/-- `e` as a decimal `AVG` divided first (`DecimalAvg.quotient`): its declared type, and the columns of
+its `SUM` and its `COUNT`. -/
+def dividedAvg? : Expr → Option (Nat × Nat × Nat × Nat)
+  | .un (.dkind p s) q | .un (.decimal p s) q => (DecimalAvg.quotient? q).map fun (a, c) => (p, s, a, c)
+  | _ => none
+
 /-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
 at the top should be written as. `narrow`: `e` is a division under `UnFn.wrap`, checked at its
 operands' width, which its text leaves out where a `CASE` stands around it. -/
 def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow : Bool := false) :
     Json :=
-  match e with
+  let column (i : Nat) : Json := obj [("selection", obj [
+    ("directReference", obj [("structField", obj [("field", toJson i)])]),
+    ("rootReference", obj [])])]
+  -- A decimal `AVG` divided first, which only the plan written for an engine holds (#5482).
+  if let some (p, s, a, c) := dividedAvg? e then
+    callTyped (fn "sverify_decimal_avg") [column a, column c] (decType p s)
+  else match e with
   | .lit v => writeLit ctx v
-  | .field i => obj [("selection", obj [
-      ("directReference", obj [("structField", obj [("field", toJson i)])]),
-      ("rootReference", obj [])])]
+  | .field i => column i
   -- Decimals (#27): see above. The operands of `+`, `-` and comparisons
   -- are written without their `upscale`.
   | .un (.decimal p s) (.lit (.int m)) => decimalLit p s m

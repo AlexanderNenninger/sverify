@@ -12,7 +12,6 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
-import re
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -142,6 +141,9 @@ class _Checker:
         sverify needs (`NUMBER`), each with that type."""
         self.converted: dict[str, str] = {}
         """Per model, why its contract's table may hold other values than its SELECT."""
+        self.older: dict[str, list[str]] = {}
+        """Per model whose readers may meet other column types than `_ensure_relation`
+        gives them, the models dbt does not make anew that they come from (`_mark`)."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
@@ -328,7 +330,9 @@ class _Checker:
 
     def _cast_to(self, m: Relation, res: ModelResult) -> dict[str, str | None] | None:
         """The types of an enforced contract dbt creates `m`'s table with, by the model's
-        columns; None where it creates none so (a view has its SELECT's types)."""
+        columns; None where it creates none so (a view has its SELECT's types). An
+        incremental model's table may be older than its contract: `_mark` keeps its
+        readers' tests in the build (#6481)."""
         if not m.contract or m.materialized not in ("table", "incremental"):
             return None
         declared = {self._name(c): c.data_type for c in m.columns.values()}
@@ -346,7 +350,7 @@ class _Checker:
             return None
         for r in inputs:
             missing = self.incomplete.get(r.unique_id) or {}
-            if used := [c for c in missing if re.search(rf"\b{re.escape(c)}\b", str(e))]:
+            if used := [c for c in missing if f"the column {c} of " in str(e)]:
                 listed = ", ".join(f"{c} ({t})" for c, t in missing.items())
                 return (
                     f"sverify cannot check it: it uses {', '.join(used)} of {r.ref}, whose type "
@@ -369,12 +373,7 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if (
-            r.is_model
-            and r.contract
-            and r.materialized == "table"
-            and "table" not in self.p.materializations
-        ):
+        if self._contract_table(r):
             # The table's DDL enforces them (a view's DDL, an incremental
             # model's older table, and whatever an override builds, may not).
             for c in r.columns.values():
@@ -568,7 +567,7 @@ class _Checker:
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
-            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e))
+            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):
@@ -589,6 +588,7 @@ class _Checker:
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
+        self._mark(m, res, inputs)
         self._settle(m, res, unordered)
         return res
 
@@ -615,6 +615,35 @@ class _Checker:
             if t.status == "proved" and t.test:
                 (self.select_only if t.must_run else self.proved).add(t.test)
 
+    def _mark(self, m: Relation, res: ModelResult, inputs: list[Relation]) -> None:
+        """Keep `m`'s tests in the build where it reads, directly or through other models,
+        a table dbt does not make anew: its columns may have older types than the SELECT
+        the proofs read. The mark goes on to `m`'s readers, unless dbt creates `m`'s table
+        with its contract's types (#6481, ruling 640)."""
+        older = list(dict.fromkeys(ref for r in inputs for ref in self.older.get(r.unique_id, [])))
+        if older:
+            for t in res.tests + res.constraints:
+                t.must_run = True
+            self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
+            if m.contract or any(t.status == "proved" for t in res.tests):
+                res.notes.append(_older_types(older, self.engine.creates_contract))
+        if not self._made_anew(m):
+            self.older[m.unique_id] = [m.ref]
+        elif older and not (
+            # No issue: the readers' types are the contract's.
+            self._contract_table(m) and self.engine.creates_contract and res.contract == []
+        ):
+            self.older[m.unique_id] = older
+
+    def _made_anew(self, m: Relation) -> bool:
+        """Whether each build makes `m`'s table or view anew from its SELECT."""
+        kind = "view" if m.materialized is None else m.materialized  # dbt's default
+        return kind in ("table", "view") and kind not in self.p.materializations
+
+    def _contract_table(self, r: Relation) -> bool:
+        """Whether each build creates `r`'s table under its enforced contract."""
+        return r.is_model and r.contract and r.materialized == "table" and self._made_anew(r)
+
     def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not
         give, so a test proved of the SELECT stays in `dbt build`; None for a
@@ -622,7 +651,9 @@ class _Checker:
         keeps = "so dbt build keeps running them"
         if m.unique_id in self.converted:
             return f"{self.converted[m.unique_id]}: its tests hold for its SELECT, {keeps}"
-        kind = m.materialized or "view"  # dbt's default
+        if self._made_anew(m):
+            return None
+        kind = m.materialized or "view"
         if kind in self.p.materializations:
             return (
                 f"its materialization `{kind}` is overridden by "
@@ -641,12 +672,10 @@ class _Checker:
                 + f") can still break them, {keeps} (proving the incremental branch is a "
                 "follow-up)"
             )
-        if m.materialized not in ("table", "view", None):  # None: dbt's default, a view
-            return (
-                f"materialized as {m.materialized}, which may write rows its SELECT does not "
-                f"give: its tests hold for its SELECT, {keeps}"
-            )
-        return None
+        return (
+            f"materialized as {kind}, which may write rows its SELECT does not "
+            f"give: its tests hold for its SELECT, {keeps}"
+        )
 
     def _converts(self, m: Relation, res: ModelResult) -> str | None:
         """Why the table dbt creates with `m`'s contract may hold other values than its
@@ -840,24 +869,26 @@ class _Checker:
                 return go(requires, _checked(ensures))
             except ConditionError as e:  # drop the conditions it names, prove the rest (#699)
                 if not self._drop(e, res, requires, ensures):
-                    res.refuse(_refusal(e))
+                    res.refuse(_refusal(e, self.engine))
                     return None
-            except UnsupportedError as e:  # a refusal after planning: the model or a condition
-                return self._isolate(go, res, requires, ensures, e)
-            except _AS_WRITTEN as e:  # a condition sverify rejects as written (#3159)
-                return self._isolate(go, res, requires, ensures, e)
+            # A refusal after planning, of the model or a condition, or a condition sverify
+            # rejects as written (#3159).
+            except (UnsupportedError, *_AS_WRITTEN) as e:
+                report = self._isolate(go, res, requires, ensures, e)
+                if report is None:
+                    res.refuse(_refusal(e, self.engine))
+                return report
 
     @staticmethod
     def _isolate(go: Any, res: ModelResult, requires: dict, ensures: list, first: Exception) -> Any:
         """A refusal `ConditionError` does not name (the checker's, after the
-        plans exist), or a condition sverify rejects: refuse the model if it
-        fails alone, else try each input test's and each test's conditions on
-        their own and leave out the ones that fail."""
+        plans exist), or a condition sverify rejects: None if the model fails
+        alone, so the caller refuses it, else the report without the input
+        tests and tests whose conditions fail on their own."""
         none = {t: [] for t in requires}
         try:
             go(none, [])
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
         for t, cs in requires.items() if isinstance(first, _AS_WRITTEN) else ():
@@ -879,7 +910,6 @@ class _Checker:
         try:
             return go(requires, _checked(ensures))
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
 
     @staticmethod
@@ -1030,6 +1060,23 @@ def _unchecked(tests: list[str], issues: list[Any]) -> str:
         f"{', '.join(tests)}: proved under an assumption that dbt does not check ({named}), so "
         f"dbt build keeps running {'it' if len(tests) == 1 else 'them'}. An `accepted_range` test "
         f"on the columns the model reads{cap} can rule it out"
+    )
+
+
+def _older_types(refs: list[str], contract_ends: bool) -> str:
+    """Why a model that reads `refs`, directly or through other models, keeps its tests in
+    `dbt build` (`_Checker._mark`), and whether a contract ends that (`creates_contract`)."""
+    return (
+        f"it reads {', '.join(refs)}, directly or through other models, and assumes the column "
+        "types of the current SQL there: dbt does not make that table anew from its SELECT in "
+        "each build, so it may have older types, and dbt build keeps running this model's "
+        "tests"
+        + (
+            ". An enforced contract on a model in between that is materialized as a table "
+            "removes this"
+            if contract_ends
+            else ""
+        )
     )
 
 
@@ -1315,17 +1362,7 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
-#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
-#: the run's start, or a var, as a constant the lift reads.
-_CLOCK_HINT = (
-    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
-    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
-    "which dbt compiles to a constant"
-)
-
-
-def _refusal(e: BaseException) -> str:
+def _refusal(e: BaseException, engine: adapters.Engine) -> str:
     """sverify's refusal of a model, in the user's terms: why sverify refuses
     it and what to do instead, from the refusal's fields (`why`, `hint`),
     never its message's words (#4945). Another exception keeps all of its
@@ -1334,7 +1371,7 @@ def _refusal(e: BaseException) -> str:
         return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    hint = _CLOCK_HINT if e.reads_clock else e.hint
+    hint = engine.clock_hint if e.reads_clock else e.hint
     why = " ".join(e.why.split()) or type(e).__name__
     return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
 

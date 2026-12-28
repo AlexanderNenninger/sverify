@@ -45,9 +45,9 @@ def snowflake : EngineEntry :=
 #check_engine_profiles [snowflake]
 #guard snowflake.rows.tracked
 
--- No row is proved (ruling 554). A row is proved only where the lowering has an entry for
--- what the row is about, covered by `Engine.snowflake_sound`, and the SQL that runs is taken
--- from that entry. The package's writer takes none of its SQL from the lowering yet (#2979).
+-- No row names a theorem of its own: a theorem would be about the lowering's entry, and the
+-- package's writer takes none of its SQL from the lowering yet (#2979). A plan's label does not
+-- ask for one (`Evidence.given`).
 #guard Profile.snowflake.obs.all fun (_, _, r) => r.evidence matches .tested .. | .probed .. | .none
 
 -- `string_agg`'s row states that Snowflake differs over no values (ruling 626): the general row at

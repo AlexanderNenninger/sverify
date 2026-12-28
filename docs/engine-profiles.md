@@ -340,8 +340,8 @@ about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverif
 refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
 engines keep working. The checker does not run the proofs again. It counts them as tests where the build
 that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's
-[trusted base](trusted-base.md), or where the header lists no axioms. That the build ran and that the
-file is what it printed is trusted.
+[trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
+`tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
@@ -506,8 +506,11 @@ of one of two kinds:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
     `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
-  - `no double`: no double occurs, so `zero_sign`, `nan_order` and
-    `nan_equality` never apply;
+  - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
+    `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
+    that reads the option has an operand or a result that may be one
+    (`Rel.doubleSite`), so a column of doubles that the plan only carries or
+    never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, so `list_null_order` never
@@ -828,12 +831,17 @@ groups:
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
   empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
-  must bound every elementary function of one argument except `sqrt` and `exp`, which have rules of
-  their own. It may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
+  must bound every elementary function of one argument except `sqrt`, which is correctly rounded. An
+  `exp` bounded by more than 2 ulps gives a plan that calls it no bound. Count the portable profile's share of the
+  `exp` entry as 1: the proof needs at most one ulp on each side, and the entry holds only the sum. `elemUlps` may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
-(`ExactKind`). The checker's per-plan answers read it. Without it each is the
+(`ExactKind`). An engine that selects `ExactKind.decimalAvg` gets each decimal `AVG` as
+`sverify_decimal_avg(SUM, COUNT)` in the plan it runs. It lists that name in `functions.extra`, and its writer renders
+the template that `--lowering-table` gives for it, each call by the engine's own entry.
+
+The checker's per-plan answers read `lowered`. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
 

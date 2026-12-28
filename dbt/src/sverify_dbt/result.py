@@ -38,8 +38,10 @@ class TestResult:
     must_run: bool = False
     """Whether `dbt build` must run the test though it is proved: True for a
     test of a model whose built table is not its SELECT's rows alone (an
-    incremental model, or another materialization than a table or view),
-    for every test of a project with a pre-hook or post-hook, for a test
+    incremental model, or another materialization than a table or view), for
+    every test of a model that reads such a table, directly or through others,
+    whose columns may have older types, for
+    every test of a project with a pre-hook or post-hook, for a test
     proved from tests that dbt may not run before it (an unordered
     upstream), for a test whose proof assumes something that dbt
     does not check (`ModelResult.assumed`), and for a test that stores its
@@ -256,8 +258,8 @@ class CheckResult:
 
     @property
     def skippable(self) -> list[TestResult]:
-        """The proved tests `dbt build` may skip (`proved` less an incremental
-        model's tests that its incremental runs can still break)."""
+        """The proved tests `dbt build` may skip (`proved` less those that must run,
+        `TestResult.must_run`)."""
         return [t for t in self.proved_tests if not t.must_run]
 
     @property
@@ -357,6 +359,10 @@ class CheckResult:
 
         if exit_code is None:
             exit_code = self._exit()
+        # Exit 0 says only that the gate passed. The status says what was proved, in the
+        # words of the strictest gate's exit (#6325).
+        found = exit_code or self._exit("refused")
+        status = "proved" if self.models and not found else EXIT_STATUS.get(found, "error")
 
         items = []
         for m in self.models:
@@ -370,7 +376,7 @@ class CheckResult:
             "sverify": version("sverify"),
             "command": "check",
             "exit": exit_code,
-            "status": EXIT_STATUS.get(exit_code, "error"),
+            "status": status,
             "file": self.root,
             "target": None,
             "items": items,
