@@ -41,7 +41,7 @@ def test_the_results_keep_the_order_and_errors_their_place():
 
 
 def test_an_interrupt_while_threads_work_ends():
-    # From 3.14, an interrupt in Python's own `threading` can keep a lock that every new
+    # From 3.14, one placed in Python's own `threading` can keep a lock that every new
     # thread needs, with no code of sverify's: only the places in sverify's own are ours.
     ours = (in_threads.__code__.co_filename,)
     if sys.version_info < (3, 14):
