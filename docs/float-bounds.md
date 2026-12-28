@@ -317,7 +317,9 @@ the bound the checker proves on that column (`ε`, below).
   `VARIANCE` or `STDDEV`, a partial sum of the products of the deviations under a
   `COVAR`, a `CORR` whose spreads leave the range above,
   a subnormal divisor on Polars, a `QUANTILE_CONT` of more than 10^14 values on
-  DuckDB, and a decimal `SUM` whose partial sums leave 128 bits
+  DuckDB, a decimal `SUM` whose partial sums leave 128 bits, and on Polars a
+  product of decimals past 2^126 - 1 in units of its last place, also in the
+  quotient of an `AVG` of a `DECIMAL` with 34 digits
   ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` still speak of the
   portable semantics. A kept check writes every guard of its operation today,
   so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per

@@ -42,6 +42,17 @@ def _templates(engine: str, at: object) -> Mapping[str, Json]:
     return {e["fn"]: e["template"] for e in _export()[engine]}
 
 
+@functools.lru_cache(maxsize=16)
+def _written(engine: str, at: object) -> bool:
+    return any(e.get("written") for e in _export().get(engine) or ())
+
+
+def rewrites(engine: str) -> bool:
+    """Does the checker rewrite the plans it writes for `engine`, with functions no front
+    end's plan holds (`ExactKind.calls`)?"""
+    return _written(engine, tables_at())
+
+
 def asks(engine: str) -> Mapping[tuple[str, str], str]:
     """What an engine's rendering of a function asks for (ruling 282's C8): the
     behaviour by function and option, from `--lowering-table`'s

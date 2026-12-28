@@ -150,7 +150,7 @@ def binFns : List BinFn := finite_values% BinFn
 
 variable [Boxes.Ambient]
 /-- The entries of a table that are not the native call. -/
-def tableJson {p : Profile} (L : Lowering p) : Json :=
+def tableRows {p : Profile} (L : Lowering p) : List Json :=
   let un := unFns.filterMap fun f => (L.un f).bind fun e =>
     let native := Expr.un f (.field 0)
     if e.tmpl == native then none
@@ -161,7 +161,7 @@ def tableJson {p : Profile} (L : Lowering p) : Json :=
     if e.tmpl == native then none
     else some (Json.mkObj [("fn", Json.str (binName f)), ("arity", (2 : Nat)),
       ("template", exprJson e.tmpl)])
-  Json.arr (un ++ bin).toArray
+  un ++ bin
 
 end LoweringExport
 

@@ -339,10 +339,9 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - The claim is what the entries' `exact` flags can't show. For `decimal_avg_divided_first`
   it is that the decimal product is the reference's within 2¹²⁶ - 1 and at `NULL`. A build
   checks that the named theorem states it.
-- The reader refuses a kind it does not know, a kind whose needs the lowering's own
-  entries don't meet, and any decision in a manifest the checker doesn't print itself.
-  Nobody would apply the kind's rewrite to the plan such an engine runs
-  ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).
+- The reader refuses a kind it does not know and a kind whose needs the lowering's own
+  entries don't meet. Until the amendment of 2026-12-27 it also refused any decision in a
+  manifest the checker doesn't print itself.
 
 ## Amendment, 2026-12-24: the checks at load (#5011)
 
@@ -368,8 +367,8 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A loaded engine has tables and no Lean model. `exact_lowering`, `exact_route` and `d77_branch` are read
   from its manifest's `lowering` and rows (#5020): a yes is the yes of the entry the manifest was printed
   from (`Request.exactRoute_of_printed`, `LoweringTable.exactOnV_of`). A function that the manifest refuses or
-  doesn't state is a no, and so is a plan that only a kind in `decisions` accepts, since a loaded engine
-  selects none (#5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
+  doesn't state is a no. A plan that only a kind in `decisions` accepts is a yes where the manifest's proofs count
+  (the amendment of 2026-12-27 on #5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
   branch explain it and aren't among the answers: a loaded engine may get fewer reasons than its compiled entry.
 - Its proved rows count as tested, and its theorems grant nothing, where its build did not check
   the generated proofs, or they rest on an axiom outside sverify's trusted base
@@ -455,13 +454,26 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A loaded engine's `guard_free_theorem` and `marks_theorem` are its manifest's `theorems.guardFree` and
   `theorems.marks`, so its runs may leave out the checks that a compiled engine's may. `unchecked_on` lists it
   where its manifest names a marks theorem. A manifest whose proofs don't count (`Manifest.capped`) names neither.
-- `guard_free_theorem` will be passed on also where `lowering.decisions` selects a kind. Such a manifest from outside is
-  still refused at load ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)), so this holds once that
-  refusal goes. A run leaves out its guards only where `exact_lowering` is a yes. For a loaded engine that yes is by exact entries alone, and the kind's rewrite
-  leaves such a plan as it is (`ExactKind.fixed`), so the theorem speaks of the plan that runs.
+- `guard_free_theorem` is passed on also where `lowering.decisions` selects a kind. A run leaves out its guards only
+  where `exact_lowering` is a yes, and the theorem speaks of the plan that runs: the checker writes the kind's rewrite.
 - A manifest that names `theorems.guardFree` and has no `lowering` is refused: the theorem is about the lowering.
 - The package says that its code can leave the checks out: `Profile.guard_free_theorem` names the theorem of the
   writer without guards, and a runner that takes marks declares the keyword `unchecked`. Without them a run keeps
   every check.
 - The functions that rest on a named exception of the writer (`renderings`) are named for a loaded engine too, which
   makes such a plan's evidence `tested`.
+
+## Amendment, 2026-12-27: a loaded engine may select a kind (#5482, ruling 585)
+
+- A manifest from outside may have `lowering.decisions`. The reader still refuses two kinds, an unknown one and one
+  whose needs the entries don't meet. It also refuses one whose functions `functions.extra` doesn't list: for
+  `decimal_avg_divided_first`, `sverify_decimal_avg`.
+- The checker applies the kind's rewrite, so the plan `--write-engine` writes for the engine holds
+  `sverify_decimal_avg(SUM, COUNT)` for each decimal `AVG`. That needs no trust, since the rewrite gives the same rows
+  for every engine (`ExactKind.same`), so it doesn't depend on whether the manifest's proofs count.
+- A yes that only the kind gives rests on its claim, so it counts where the manifest's theorems do
+  (`Manifest.granted`, which `Manifest.capped` reads too). Elsewhere the engine runs the same plan with its guards.
+- `--lowering-table` has a row for the function, with `"written": true` and its template. The template is an expression
+  of the model, and the engine's writer renders each call in it by the engine's own entry. A writer without a form of
+  it raises `WriterUnsupported`: sverify's SQL writers do.
+- `lowering.decisions` keeps its shape, and `PLUGIN_API` stays 20.

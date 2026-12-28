@@ -1,5 +1,6 @@
 import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
+import Sverify.Engines.DoubleSites
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Core.NoDouble
@@ -1999,21 +2000,23 @@ where
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
 /-- `"unchecked_on"` of the root `r`: for each of `engines`, judged among the profiles beside its
-name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops`), each by
-its kind and operation, and, where it keeps one the reference leaves out (`Rel.marks`, with `ok`
+name, the checks its run may stop on at a limit of the engine (`"kept"`, `engineStops` and those of
+its lowering, `ownStops`: `ExactKind.stops`), each by its kind and operation, and,
+where it keeps one the reference leaves out (`Rel.marks`, with `ok`
 taking it out), its `"marks"` as `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without
 either is left out. Only an engine with a marks theorem runs with marks (`EngineClaims.marks`, the
 flag), and the others write every check. -/
-def uncheckedOnJson (engines : List (String × List EngineProfile × Bool)) (schemas : Write.Schemas)
+def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Rel → List Stop)))
+    (schemas : Write.Schemas)
     (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (r : Rel) : Json :=
   let base := r.marks cat A F T caps false
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
-  Json.mkObj <| engines.filterMap fun (engine, es, reads) =>
+  Json.mkObj <| engines.filterMap fun (engine, es, reads, ownStops) =>
     let listed (q : Issue × Expr) : Bool := issues.get.contains q
-    let stops := (engineStops es engine schemas cat A F T caps listed r).eraseDups
+    let stops := (engineStops es engine schemas cat A F T caps listed r ++ ownStops r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty
@@ -2683,14 +2686,6 @@ def mayListKind : Kind → Bool
   | .list _ | .struct _ | .other => true
   | _ => false
 
-/-- The sort keys a window function holds: the window's, by which a rank counts and a frame ends, and
-an ordered measure's. -/
-def WinFn.sortKeys : WinFn → List SortKey
-  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
-  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
-  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort
-  | .agg m sort _ => m.sort ++ sort
-
 /-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
 ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
@@ -2863,31 +2858,7 @@ where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
 section keyPlaces
-/-- A number for each relation, so that a new one doesn't compile without a line here, and
-`relPlans` then lacks a plan for it. -/
-private def relPlace : Rel → Nat
-  | .read _ => 0 | .values _ _ => 1 | .filter _ _ => 2 | .project _ _ => 3 | .emit _ _ => 4
-  | .cross _ _ => 5 | .join _ _ _ _ => 6 | .fetch _ _ _ => 7 | .unionAll _ _ => 8
-  | .window _ _ _ _ => 9 | .semi _ _ _ _ => 10 | .orderBy _ _ => 11 | .distinct _ => 12
-  | .aggregate _ _ _ => 13 | .unnest _ _ => 14
-
-/-- A plan for each relation, over tables of one column. -/
-private def relPlans : List Rel :=
-  let t : Rel := .read "t"
-  let same : Expr := .bin .eq (.field 0) (.field 1)
-  [t, .values 1 [], .filter t (.lit (.bool true)), .project t [.field 0], .emit t [0], .cross t t,
-    .join t t .inner same, .fetch t 0 none, .unionAll t t, .window t [0] [] [.rowNumber],
-    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t,
-    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }], .unnest t 0]
-
-/-- A measure of each kind, grouped by nothing and over a window. -/
-private def measurePlans : List (Bool × Rel) :=
-  let x : Expr := .field 0
-  [({ fn := .count, arg := x } : Measure), { fn := .count, arg := x, distinct := true },
-    { fn := .fsum, arg := x, distinct := true }, { fn := .mode, arg := x }].flatMap
-    fun m => [(m.comparesKeys, .aggregate (.read "t") [] [m]),
-      (m.comparesKeys, .window (.read "t") [] [] [.agg m [] .all])]
-
+open KeyPlaces (relPlace relPlans measurePlans) in
 -- **Every relation and measure that compares values as keys reads `rel.keys`, and the report
 -- counts it where they may hold a double, and only there** (#5621), at the top of the plan and
 -- below another relation.

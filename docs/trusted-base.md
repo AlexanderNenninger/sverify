@@ -328,7 +328,7 @@ place, and what retires it.
 | Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/surface.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
 | Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the portable profile's raises, except a raise inside a window, and one on a join pair that the key index skips | |
-| Polars's divided `AVG` | `decimal_div`, `decimal_div_half_away` | `engines/polars/src/sverify_polars/expr.py`, `shims.py` | A decimal `AVG` runs as the quotient `DecimalAvg.divideFirst` writes. The theorem (`Rel.polars_sound_divided`) is about the plan Lean rewrites, and Python computes the same quotient on its own, compared by tests (`engines/polars/tests/test_polars_decimal.py`) | The plan that runs comes from the checker, rewritten ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)) |
+| Polars's decimal division | `divide_decimals`, `decimal_div`, `decimal_div_half_away` | `engines/polars/src/sverify_polars/lowering.py`, `expr.py`, `shims.py` | `BinFn.ddiv`, a quotient of unscaled decimals rounded half away from zero, in 128-bit integers (`Polars.decimal_div_half_away`): Polars's own division rounds half to even ([polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json)). `divide_decimals` writes the two divisions of a decimal `AVG`'s quotient; the quotient is the checker's (`DecimalAvg.quotient`), in the plan it writes for Polars. `decimal_div` writes `sverify_decimal_div`, the scaling by a power of ten included. Compared with exact integers by `engines/polars/tests/test_polars_decimal.py` | An entry of `Lowering.polars` for `ddiv` |
 | plugins | `EnginePlugin` (`Profile.checker`, `Runner.run`, `dialect`, `sql`) | `python/src/sverify/_plugins.py` | An engine package's checker, runner and dialect, and the functions and settings its checker states, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for. Its checker's registry entry proves that the engine lowers by the lowering it states (`Engine.LowersAs`). The theorems the entry cites are about its `Engine`, which its build checks (`Cited`, `EngineEntry.checkClaims`). That the functions `marks` speaks of are those the package's writer writes, and that its writer computes the lowered plan, is taken as written. For an engine loaded from a manifest a run rests on both where the manifest names `theorems.guardFree` or `theorems.marks`, and on the file coming from a build that checked them ([#5025](https://github.com/AlexanderNenninger/sverify/issues/5025)) | |
 | plugins | `Profile.refuse_plan` | `python/src/sverify/_plugins.py`, `python/src/sverify/contracts.py` | That a plan with a function whose value on the engine the choice table doesn't state never reaches the checker under that engine's semantics. The table's rows then hold only for the plans the package admits: DuckDB's refuses `round(x, d)` at 1 to 22 digits, `string_agg` under Snowflake's and Polars's (`UNSTATED` in `sverify_snowflake` and `sverify_polars`). The checker, asked directly, doesn't refuse them | |
 | engines | DuckDB 2.0, Polars 2.2, Spark 4.3 | | That the engine returns a result its table allows for the plan it is given (`Engine.Runs`, [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)) | Each engine's facts and replays test it |
@@ -521,6 +521,10 @@ Sverify's words claim no more than these theorems give
   This repository's tests never run the text on Snowflake. A run on a session checks
   the parameters; `verify` and `sverify check` alone check none of them. Nothing checks
   whether a column has a collation.
+  `CURRENT_TIMESTAMP` and `CURRENT_DATE` are columns of the context source, as in the other
+  dialects. That Snowflake gives each one value per statement, never NULL, is trusted
+  (`sf-ev-009`). The timestamp is an opaque column (ruling 632): a proof reads
+  only that it isn't NULL.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
   widths live in the parser. The proof of a later step trusts these decimal
@@ -571,6 +575,13 @@ Sverify's words claim no more than these theorems give
     wide as its arguments in both, so the written form casts the dividend of a 64-bit
     division to `i64` where both operands are narrower (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
+
+  The parser reads a function by its name. `substrait-check` reads sverify's internal
+  form, which declares an extension URN for black boxes only, so it refuses a function
+  declared under a URN that is neither Substrait's nor sverify's, and accepts one without a
+  declared URN. It isn't an importer: `Report.from_substrait` is,
+  and it reads a function only under the URN that `to_substrait` writes for it
+  ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser
   reads, of the 23 then (2026-11-23), even after names were resolved. A
@@ -989,9 +1000,11 @@ Sverify's words claim no more than these theorems give
      (`ProfileTable.unmodelled`, none on DuckDB, Polars and Spark), the claim
      covers only plans with no value in the option's scope. An engine that
      tells `-0.0` from `0.0` in its keys is claimed to run its model where
-     the plan has no double. There the report gives the option the basis
-     `no double`; on any other plan that reads it, it stays open. The engine
-     may still get a double where the plan has none, from another option that
+     no key of the plan may be a double. There the report gives the option
+     the basis `no double`; on any other plan that reads it, it stays open.
+     That an engine compares keys at the places `Rel.keyPlaces` lists, and
+     nowhere else, is part of the claim. The engine
+     may still get a double at a key where the plan has none, from another option that
      is open, such as an integer average it returns as a double. A value an
      open option moves is covered by the taint: where it is a key, the
      conditions the key can reach are not proved.

@@ -9,6 +9,7 @@ tell them apart: halves, a product's scale, an `AVG`'s rounding.
 
 import json
 import math
+import random
 from decimal import Decimal as D
 
 import ibis
@@ -22,7 +23,7 @@ from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as polars_engine
-from sverify_polars import shims
+from sverify_polars import expr, shims
 
 TABLES = {
     "t": pa.table(
@@ -203,6 +204,60 @@ def test_division_rounds_half_away_from_zero(x, n, k):
     expected = (2 * num + den) // (2 * den) * (1 if (x < 0) == (n < 0) else -1)
     assert not flagged
     assert got == expected
+
+
+def test_a_divided_average_is_the_checkers_quotient() -> None:
+    """`DecimalAvg.quotient`, node by node, is `roundDivInt? (x · 10⁴) n`: its divisions are
+    never of a product past 128 bits. It raises where `BinFn.dmul`'s entry does, past
+    `2¹²⁶ - 1`, or past the declared digits, and an average of up to 33 digits never does."""
+    rng = random.Random(5482)
+    rows: list[tuple[int | None, int | None]] = [
+        (None, 3), (None, 0), (1, None), (7, 0), (5, 2), (-5, 2), (1, 3), (-1, 3), (2, 3),
+        (10**38 - 1, 1), (1 - 10**38, 1), (10**38 - 1, 2**63 - 1), (2**126 // 10**4, 1),
+        (2**126 // 10**4 + 1, 1),
+    ]  # fmt: skip
+    counts = (1, 2, 3, 7, 10**6, 2**63 - 1)
+    rows += [
+        (rng.choice((-1, 1)) * rng.randrange(10 ** rng.randrange(1, 39)), rng.choice(counts))
+        for _ in range(5000)
+    ]
+    df = pl.DataFrame(rows, schema={"x": pl.Int128, "n": pl.Int64}, orient="row")
+    total = expr.Val(expr.of_unscaled(pl.col("x"), 2), pl.Decimal(38, 2))
+    v = expr.decimal_avg(total, expr.Val(pl.col("n"), pl.Int64), 38, 6)
+    flag = pl.any_horizontal(i.flag for i in v.issues)
+    for (x, n), (q, raised) in zip(
+        rows, df.select(v.expr.to_physical().alias("q"), flag.alias("r")).rows(), strict=True
+    ):
+        if x is None or not n:
+            assert (q, raised) == (None, False), (x, n)
+            continue
+        size = (2 * abs(x) * 10**4 + n) // (2 * n)
+        assert raised == (abs(x) // n * 10**4 >= 2**126 or size >= 10**38), (x, n)
+        assert not raised or abs(x) // n >= 10**33
+        assert raised or q == (size if x >= 0 else -size), (x, n)
+
+
+@pytest.mark.parametrize("keys", [[], ["k"]])
+def test_only_polars_plans_hold_the_divided_average(keys: list[str]) -> None:
+    """Ruling 585 Q4: the plan the checker writes for an engine that selects no kind is
+    as before. Polars's holds the quotient once, reads back as itself, and is not divided
+    again (`ExactKind.written`)."""
+    from sverify._checker import run_checker
+    from sverify.engine import engine_plan
+    from sverify.sql.core import to_sql
+    from sverify.sql.core._base import Unsupported
+
+    g = ibis.table({"k": "int64", "x": "decimal(10,2)"}, name="g")
+    plan = written_plan(to_substrait_json(g.aggregate(r=g.x.mean(), by=[g[k] for k in keys])))
+    for engine in ("duckdb", "spark"):
+        assert "sverify_decimal_avg" not in engine_plan(plan, engine)
+    divided = engine_plan(plan, "polars")
+    assert divided.count('"sverify_decimal_avg') == 1
+    code, again, _ = run_checker(("--write-sorts",), divided)
+    assert (code, again) == (0, divided)
+    assert engine_plan(divided, "polars").count('"sverify_decimal_avg') == 1
+    with pytest.raises(Unsupported, match="sverify_decimal_avg runs on polars only"):
+        to_sql(divided, "duckdb")
 
 
 @pytest.mark.parametrize(

@@ -321,6 +321,20 @@ def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: s
     assert re.search("another type for a (constant|column of the result)", verdict.reason or "")
 
 
+def test_a_plan_that_gives_a_list_in_the_result_another_type_is_refused():
+    """A list of FLOATs beside one of DOUBLEs, where no constant's entry differs (#6188)."""
+    query = "SELECT array_agg(x ORDER BY id) AS xs FROM (SELECT id, 0.5::FLOAT AS x FROM t) u"
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+    verdict, _ = proposers.confirm(report, Script((), plan))
+    assert verdict == Confirmation("confirmed", ("replay",))
+    other = json.loads(json.dumps(plan).replace("fp32", "fp64"))
+    assert other != plan
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+    assert "another type for a column of the result" in (verdict.reason or "")
+
+
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():
     import time
 

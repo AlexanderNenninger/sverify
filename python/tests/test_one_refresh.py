@@ -327,22 +327,29 @@ def test_an_interrupt_leaves_no_turn_behind():
     ours, nth = _threads.__file__, 0
     while interrupted(nth := nth + 1, twice, lambda code: code.co_filename == ours):
         assert at_once([lambda: alone([b, a], lambda: None, Stuck)]) == []
-        assert _threads._MINE.turns == ()
+        assert getattr(_threads._MINE, "turns", ()) == ()  # unset before a first turn
     assert nth > 20
 
 
 INTERRUPTED = """
-import os, random, signal, threading, time
+import faulthandler, os, random, signal, threading, time
 from sverify import _threads
 
 def interrupt(*_):
     raise KeyboardInterrupt
 
 def watch():
-    seen = -1
-    while seen != turns:
+    # A lock left behind is held for good. A busy machine stands still for a while only, so
+    # looks are counted, not seconds: they stop too while the whole process does.
+    seen, same = -1, 0
+    while same < 30:
+        same = same + 1 if seen == turns else 0
         seen = turns
-        time.sleep(5)
+        time.sleep(1)
+    held = [k for k, turn in _threads._TURNS.items() if turn.locked()]
+    print("no turn after", turns, "claiming:", _threads._CLAIMING.locked(), "held:", held)
+    print("ids:", id(a), id(b), flush=True)
+    faulthandler.dump_traceback()
     os._exit(3)
 
 a, b, turns = object(), object(), 0
@@ -368,8 +375,12 @@ os._exit(_threads._CLAIMING.locked())
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
 @pytest.mark.skipif(sys.version_info[:2] == (3, 14), reason="Python 3.14 loses any `with lock`")
 def test_signals_at_any_time_leave_no_turn_behind():
-    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock."""
-    assert subprocess.run([sys.executable, "-c", INTERRUPTED], timeout=60).returncode == 0
+    """With real signals, which also arrive where a loop goes back: 3.13 kept the lock.
+
+    Without coverage: a signal in its tracer leaves its own lock held for good (#6445)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_PROCESS_")}
+    ran = subprocess.run([sys.executable, "-c", INTERRUPTED], env=env, timeout=120)
+    assert ran.returncode == 0  # what the script printed says where it stood still
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork here")

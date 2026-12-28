@@ -7,6 +7,1549 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## After 0.12.2
+
+Most jobs need three things: the extra for their engine, a default engine if two are installed, and on Spark one more setting in a
+session of their own. Read [what the first refresh does](#what-the-first-refresh-does) before you upgrade a job that stores tables.
+
+### Install the extra for your engine
+
+#### SQL and DuckDB need the `duckdb` extra
+
+`pip install sverify` no longer brings `sverify-duckdb`, which reads SQL
+([#3396](https://github.com/AlexanderNenninger/sverify/issues/3396)). If you
+use DuckDB, or write a query or a condition as SQL, upgrade with the extra:
+
+```bash
+pip install -U 'sverify[duckdb]'
+```
+
+Name the extra in your `requirements.txt` or `pyproject.toml` too. Without it,
+`sv.sql`, a SQL query given to `verify`, a condition such as `"amount > 0"`,
+`semantics="duckdb"` and `report.to_sql` raise `EngineMissingError`, an `ImportError` that says what to
+install. `pip install -U sverify` alone leaves the old `sverify-duckdb`
+installed, and `pip check` fails.
+
+Nothing changes for:
+
+- Ibis expressions with Ibis conditions under the portable semantics, which
+  verify in the plain install;
+- `sverify[polars]`, `sverify[spark]`, `sverify[snowflake]` and `sverify-dbt`,
+  whose usual install commands still bring the reader for SQL.
+
+`sverify.odcs.read` works in the plain install. The rules it reads are SQL
+conditions, so verifying with them needs `sverify[duckdb]`.
+
+If you pass `extras` to the check action, such as `extras: delta`, and your
+pipelines use SQL, add `duckdb`: `extras: duckdb,delta`.
+
+#### Catch `EngineMissingError` where no engine is installed
+
+If your code catches the `ValueError` that `sv.connect()`, or a run without an
+`engine`, raised where no engine is installed, catch
+`sverify.errors.EngineMissingError`, an `ImportError`, in its place
+([#3396](https://github.com/AlexanderNenninger/sverify/issues/3396)). A
+`SVERIFY_ENGINE` that names no engine, and several engines with none chosen,
+still raise `ValueError`.
+
+```python
+import sverify as sv
+from sverify.errors import EngineMissingError
+
+try:
+    con = sv.connect()
+except EngineMissingError as e:
+    print(e)  # names the extra to install
+```
+
+#### Install the package of each engine that a call names
+
+Install the package of each engine your calls name, even where nothing runs
+([#6015](https://github.com/AlexanderNenninger/sverify/issues/6015)). Where it
+is missing, a check under `semantics="duckdb"` and an Ibis table bound to a
+DuckDB, Polars or Snowflake backend now raise
+`sverify.errors.EngineMissingError`:
+
+```bash
+pip install sverify-duckdb
+```
+
+`sverify-duckdb` installs without DuckDB itself, so a CI machine that runs no
+queries can still check plans under DuckDB's rules. Unbound Ibis tables
+(`ibis.table(...)`) under the portable semantics need no engine package.
+
+### Name the default engine
+
+A call that names no engine (`sv.connect()`, `Node.refresh()`, `sverify refresh`
+without `--engine`) used to run on DuckDB. With DuckDB and Polars both
+installed, such a call now raises an error that names them. The `polars` extra
+installs both: `sverify[polars]` brings DuckDB with it. With DuckDB alone,
+nothing changes. Set the engine once, to `duckdb` as before or to `polars`:
+
+```bash
+export SVERIFY_ENGINE=duckdb
+```
+
+Or name it in the call: `sv.connect("duckdb")`, `node.refresh(engine="duckdb")`
+or `sverify refresh --engine duckdb`
+([#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
+
+### Set these in a session of your own
+
+A session that sverify opens itself already has the settings below.
+
+#### Spark: exclude `InferFiltersFromConstraints`
+
+Sverify refuses every run on a Spark session of your own that doesn't exclude the optimizer rule
+`InferFiltersFromConstraints`, with an `EngineSettingsError`. The rule evaluates a filter on a join key for rows that the
+join drops, so a proved plan could stop with an arithmetic overflow ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)).
+Add it to the session's list before the run:
+
+```python
+spark.conf.set(
+    "spark.sql.optimizer.excludedRules",
+    spark.conf.get("spark.sql.optimizer.excludedRules", "")
+    + ",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints",
+)
+```
+
+#### Spark 4.3.0: a `UNION ALL` in a join can stop with a `ClassCastException`
+
+Spark 4.3.0 can stop with a `ClassCastException` that names `UnionExec.children`. It happens where a `UNION ALL` of small
+tables in memory is one side of a broadcast join without an equality, and the aggregate above reads no column of the
+union. No wrong rows come of it, and tables in Parquet files aren't affected. Sverify's own session can
+stop too. If you meet it, turn off broadcast joins in a session of your own, and pass that session:
+
+```python
+spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "-1")
+```
+
+#### DuckDB: leave `ieee_floating_point_ops` on
+
+Sverify refuses every run on DuckDB while its setting `ieee_floating_point_ops` is off,
+also for a plan without doubles. Before, most plans ran with a warning. The setting is on by
+default. If you turned it off, turn it on again before the run:
+
+```sql
+SET GLOBAL ieee_floating_point_ops = true
+```
+
+#### DuckDB: one S3 directory, one set of credentials
+
+A scan raises `RuntimeError` while another scan with other credentials is attached to the same S3 directory, to one inside it or to one
+around it. DuckDB could read either with the other's secret ([#6238](https://github.com/AlexanderNenninger/sverify/issues/6238)).
+Give both sources one `Storage`, or run them one after the other.
+
+#### Snowflake: two parameters stop a run
+
+Sverify refuses every run on a Snowflake session of your own where `DEFAULT_NULL_ORDERING`
+isn't `LAST` or `TIMESTAMP_TYPE_MAPPING` isn't `TIMESTAMP_NTZ`, also for a query that isn't
+written in Snowflake SQL. Before, such a run went ahead: the first parameter only warned, and
+the second wasn't checked. Both have these values by default. If yours differ, set them back
+before the run:
+
+```sql
+ALTER SESSION SET DEFAULT_NULL_ORDERING = 'LAST', TIMESTAMP_TYPE_MAPPING = 'TIMESTAMP_NTZ'
+```
+
+A connection that sverify opens itself needs nothing.
+
+#### Snowflake: lift the result limit
+
+Sverify refuses every run on a Snowflake session of your own where `ROWS_PER_RESULTSET`
+isn't 0, Snowflake's default. Before, such a run went ahead. If your account, user or session
+sets a limit, lift it before the run:
+
+```sql
+ALTER SESSION SET ROWS_PER_RESULTSET = 0
+```
+
+A connection that sverify opens itself needs nothing.
+
+### What the first refresh does
+
+The first refresh with this release computes some stored nodes again. `started` in the refresh's report says why:
+`sverify changed what this plan computes`, with the issue, or `the plan changed`. For a source of your own without `restore`, it can say `could not resume from …: s no longer keeps v1 (latest: v2)`. The nodes concerned are in the notes of
+this group, and in the notes further down that say so. Every other node resumes.
+
+#### When the first refresh stops
+
+A node that is computed again reads its sources in full, and its sink is written in full. The refresh stops with
+`SinkKept`, and writes nothing, in two cases:
+
+- The node drops its final time buckets, and one of them may exist only in the table: see
+  [Nodes with final time buckets](#nodes-with-final-time-buckets).
+- The node reads a source that may forget rows, such as `from_query`, and a stored row isn't in the new result. A
+  corrected row looks the same as a lost one, so this stops also where the source still has every row.
+
+Write such a node to a new sink, and keep the old table until you've compared the two
+([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)).
+
+#### Nodes with final time buckets
+
+A node with final time buckets ([`arrives_within`](how-to-time-buckets.md)) that this release doesn't compute differently
+resumes as before. If this page says that a node is computed again, its first refresh computes it at the source versions
+that its table recorded, and replaces the table. This includes the final buckets, and works while the sources still have
+all their rows.
+
+The refresh stops with `SinkKept`, and writes nothing, if a final bucket may exist only in the table:
+
+- The table's record counts rows of final buckets that the source has deleted, or can't say how many.
+- Sverify 0.11 or earlier wrote the record, so it doesn't name the final buckets. If a later release has refreshed the
+  table since, the count can still be unknown.
+- A source no longer has the recorded version, for example after a vacuum, and the table has a final bucket.
+- An Iceberg source's column names were used again ([#5732](https://github.com/AlexanderNenninger/sverify/issues/5732)), and the table has a final bucket.
+
+Write the node to a new sink, and keep the old table as the record. The new sink holds only what the sources still have.
+
+A node that also reads a source that forgets rows, such as `from_query`, has a second reason to stop: a stored row is
+missing from the new result.
+
+#### Nodes that 0.12.2 refreshed, and are computed again
+
+A node that 0.12.2 has refreshed resumes, unless its query is one of these. A condition that sets rows aside
+(`on_violation="quarantine"`) counts as part of the query. The stored rows were right, except where the entry says
+otherwise.
+
+- A query that divides, if its node runs on Polars and a `DOUBLE` occurs in the query: in a column
+  of a table it reads, used or not, in a cast or in a constant. Dividing integers with `/` counts,
+  since it casts them to `DOUBLE`. Polars rounded a quotient by a constant differently from DuckDB
+  and Spark, in its last digit
+  ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). A query on Polars with
+  `percent_rank` or `cume_dist` is touched too: over a single partition their last digit could be
+  off, so that a filter such as `p <= 0.7` lost or kept a row wrongly
+  ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a
+  node resumes. If Polars stored the table and you now refresh it on another engine, write to a new
+  sink: a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
+- A query that divides narrower integers at 64 bits, as in `a::BIGINT // b` over `INTEGER`
+  columns, also where its rows were right
+  ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)). A Substrait plan
+  whose 64-bit integer arithmetic states `overflow` as `SILENT` or `SATURATE` over narrower
+  operands counts too.
+- A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a constant and an untyped `NULL`, as in
+  `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, and an Ibis `nullif` with a `NULL` of another type than the
+  column, such as `t.a.nullif(ibis.null("float64"))` over an integer column
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)).
+- A query with `x NOT IN (SELECT …)`, with `x IN (SELECT …)` as a column, or with a number beside
+  an untyped `NULL` next to a subquery. Its rows were right and stay the same.
+- An Ibis query that computes on integers with a constant such as `0.1`, or sums a column that holds such a constant
+  ([its note](#integers-with-a-constant-such-as-01-are-exact)). Rows can change.
+- A query that makes a column of `NULL`s and reads it beside a value of another type
+  ([its note](#a-typed-null-in-a-result-column-keeps-its-type)). DuckDB and Spark could store a wrong value.
+- A query over a source with a `where` ([its note](#a-sources-where-is-read-in-utc)). Rows can change on a host outside UTC.
+- A query named in one of the other notes of this group, or in a note further down that says its node is computed again.
+
+#### Nodes that 0.12.1 or earlier refreshed last
+
+If you skip 0.12.2, its list of queries applies to you as well: see
+[Some stored tables are computed again](#some-stored-tables-are-computed-again) in the section on 0.12.2, which also says
+which of these tables can hold wrong rows and how to tell.
+
+#### Lists, structs and maps from a source of your own
+
+A node over a source of your own without `restore` is computed again once if that source has a list, struct or map column, also
+if the query doesn't read the column ([#6086](https://github.com/AlexanderNenninger/sverify/issues/6086)). `started` says `could not resume from …: s no longer keeps v1 (latest: v2)`. The
+refresh after that one resumes. A source with plain columns only resumes at once.
+
+#### Tables with a column named like one of sverify's own
+
+An earlier release may have stored wrong rows for a node if
+
+- its query outputs a column named `__sverify_file` or `__sverify_pos`
+  ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801));
+- it reads a Delta table that is partitioned by a column named `file`, which DuckDB read wrong
+  ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)), or was when the node last read it;
+- a table it reads, a step of its query or its output has a column named `__lo`, `__hi`, `__olo`
+  or `__ohi` ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)), or named
+  `__weight` ([#5870](https://github.com/AlexanderNenninger/sverify/issues/5870)).
+
+The names count in any case, so `FILE` is one of them. The first refresh with this release computes
+such a node again, also if its rows are right or another engine stored them. `started` in the
+refresh's report says `sverify changed what this plan computes`, with the issue. The next refresh
+resumes as usual.
+
+Upgrade and refresh first if you want to rename such a column in a step of your query. Afterwards
+nothing shows the old name. If you have renamed it already, run `refresh(audit=True)` once, which
+raises `AuditError` if the stored rows differ.
+
+The refresh can [stop](#when-the-first-refresh-stops) where rows could be lost.
+
+#### Decimals of different places in a `union` or a `CASE`
+
+A stored node counts as changed if its Ibis query has a `union` or a `CASE` whose decimal
+inputs differ in decimal places, such as a column beside a product of decimals or the
+remainder of one. Its stored rows can be wrong
+([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). Its next refresh computes
+it again, or stops with `SinkKept` where [only the table has a row](#when-the-first-refresh-stops). A `union` of columns with the same decimal
+places keeps its plan, and SQL nodes don't change.
+
+#### A regular expression with a dash at the edge of a class
+
+A stored node is computed again once if its Ibis query calls `re_search`,
+`re_extract` or `re_replace` with a `-` that starts or ends a character class, as in
+`t.phone.re_search("^[a-z0-9-]+$")`. Sverify now stores that pattern as
+`[a-z0-9\-]`, which matches the same text, so the node's plan reads as changed.
+Its sources are read in full at the first refresh, and its sink is written in full.
+SQL nodes don't change
+([#4656](https://github.com/AlexanderNenninger/sverify/issues/4656)).
+
+#### SQL joins on a second key with a function
+
+A stored node is computed again once at its first refresh if its SQL joins on a
+second key with a function, in the `ON` of a join or in a correlated `EXISTS` or
+`IN`: `trim`, `ltrim`, `rtrim`, `||`, `length`, `replace`, `coalesce`, `nullif`,
+or a cast of a number to a double or to text. An example is
+`t JOIN u ON t.f = u.f AND trim(t.s) = trim(u.s)`. Its rows are the same, and
+the join is hashed from then on. You don't have to change anything
+([#5467](https://github.com/AlexanderNenninger/sverify/issues/5467)).
+
+#### Windows and aggregates that may choose among ties refresh as a whole
+
+A node that may choose among tied rows, such as a window whose `ORDER BY` may leave ties or an aggregate with `arbitrary()`, no longer recomputes only the groups or partitions a batch touches. Each refresh with new data computes it as a whole, because the kept rows could stop matching the input. This also holds for a window whose data has no ties, if sverify can't tell: the key that shows it has to be declared. On a table of a million rows, a refresh after one deleted row took 0.14 s instead of 0.07 s on DuckDB, and 0.12 s instead of 0.07 s on Polars.
+
+To recompute only the touched partitions of a window again, end the window's `ORDER BY` in a key, and declare the key with `sv.unique` if you haven't:
+
+```python
+@sv.transform(requires={"readings": [sv.unique("device_id", "ts")]})
+def with_previous(readings):
+    w = ibis.window(group_by="device_id", order_by="ts")
+    return readings.mutate(previous=readings.temperature.lag(1).over(w))
+```
+
+`node.status()` names a node that this concerns: "no touched groups: it may choose among tied rows".
+
+#### Repair: a CHECK constraint that was dropped while a job ran
+
+A node that reads a Delta table with a CHECK constraint under a filter or a join may hold wrong rows if the constraint was dropped or loosened while a job of 0.12.2 or earlier ran, or after it, and rows that it would have refused arrived since ([#5710](https://github.com/AlexanderNenninger/sverify/issues/5710)). Sverify doesn't look for them in a stored table. To repair such a sink, write the node to a new sink, and keep the old table until you've compared them: the new sink reads every source in full, as it is now, so it doesn't have rows that a source has lost. This release no longer uses a CHECK constraint to skip rows.
+
+#### Repair: a source of your own that lost its first batch
+
+A source of your own that returned a record batch reader, or an Arrow stream, from its first `read()` and declared no `schema=` could store a table without the rows of that first batch ([#5728](https://github.com/AlexanderNenninger/sverify/issues/5728)): every release with sources of your own had this. Sources with `schema=`, `from_query`, the file sources and `from_frame` are not affected. To check a table, refresh with `refresh(audit=True)`: the audit compares the source's batches with its table read again in full, and stops with an `AuditError` where they differ.
+
+To repair a table, upgrade. A source without `restore` is computed again at its next restart, with no change on your side. A source with `restore` resumes from the sink's record, so write its node to a new sink and keep the old table as the record.
+
+### A refresh stops where only the sink has a row
+
+`SinkKept` is a `ValueError`, and its code is `sink_kept`, where it was `error` ([#5979](https://github.com/AlexanderNenninger/sverify/issues/5979)).
+Import it from `sverify.errors`. A job that compares the code compares it with the new one.
+
+#### A recomputed node that lacks a stored row
+
+A refresh after a restart can raise `SinkKept` where it replaced the sink's rows
+before. This concerns a node that reads a source whose old rows can go without sverify
+seeing a delete: a `from_query` query with a cursor, `from_files`, or a `Source` of
+your own with `restore`. If the node is computed again and a stored row isn't in the
+new result, nothing is written.
+
+That now includes a query that you changed, which used to be replaced with a warning.
+A changed query over such a source usually needs a new sink, as a changed measure or a
+new column changes the stored rows. Write the node to a new sink to compute it from
+what is left, and keep the old one as the record. To go on at the same place, move the
+old table away and refresh again.
+
+A job that went on until now can stop, and then stops at every refresh: one whose node
+reads both such a source and a Delta or Iceberg table, if rows of the table were updated
+and a vacuum then removed the files of the version that the job had read. sverify can't
+tell an updated row from one that the source no longer returns. Write the node to a new
+sink, and keep the old table until you have compared the two. To avoid the stop, keep the
+table's old files (Delta's retention, an Iceberg table's snapshots) for longer than the
+job ever goes without a refresh.
+
+If the message names a condition without a stable text, state the condition as an Ibis
+deferred (`_.amount >= 0`) or SQL before the source purges any rows.
+
+#### New rows for a group whose source rows are gone
+
+A restarted job over a `from_query` source, or one of your own with `restore`, can now stop with `SinkKept`: new rows change a stored group, and the source no longer returns all the rows it was computed from. Before, the group was replaced by what was left. Have the query return every row of a group that can still change, or write the node to a new sink. To find groups that an earlier version has replaced already, compare the sink with the rows from before the purge; the source can't show them any more ([Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
+
+A node with final time buckets that resumes on rows sverify 0.11 stored isn't compared, and its report says so: a double that 0.11 rounded would look like a purged row. Write it to a new sink to have this check.
+
+#### Nodes refreshed one by one over a shared source
+
+If you refresh the nodes of one job one by one over a shared `from_query` source, each now goes on from its own record after a
+restart ([#5358](https://github.com/AlexanderNenninger/sverify/issues/5358)). A node still stops with `SinkKept` in two cases. If a row that the job had read has left the source before that node's turn, give the node a source object of its own, or refresh the nodes together with `sv.group`. If a new row changes a group that lost rows, neither helps: have the query return every row of a group that can still change, or write the node to a new sink ([Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged)). The changelog of
+0.12.2 says that `sv.group` doesn't help there. That holds for 0.12: upgrade before you rely on it.
+
+If you wrote a source with `restore`, check that its `read(since)` starts at `since`. sverify can now call `restore` between two reads, on a copy that shares your consumer or connection. A `read` that goes on from where a consumer stands would read rows again, and a sink would store them twice.
+
+#### Files that were removed after they were read
+
+If a file that `from_files` had read was removed, such as moved to an archive, a restart computed each stored node again from the files that were left, and the table lost the rows of that file. The node now goes on from its stored rows. A file that you renamed or moved inside the directory counts as removed and as new, and its rows are stored twice. A restart no longer repairs that, so archive files outside the directory. A file that went to a subfolder of its folder, such as `archive/`, raises `SinkKept`, also while the job runs. If the whole directory moved, a restart raises `SinkKept`; give the source the old directory, or write to a new sink. If you removed a file to have its rows leave the table, write the node to a new sink instead, or move the old table away and refresh again.
+
+Without the file, sverify can't build a node again: new rows for a group that has rows of the file raise `SinkKept`, and `refresh(audit=True)` raises `AuditError`. New rows also raise `SinkKept` in a join whose other side lost a file, a filter over groups and an average of a stored group. Each names the files. Put them back to go on ([Files that were read and removed](how-to-custom-io.md#files-that-were-read-and-removed)).
+
+#### Nodes that read a node that has moved
+
+A refresh can now stop where 0.12 replaced a sink without a message: if a node reads
+a stored node that has moved to a new sink, and a stored row is missing from its new
+result. It raises `SinkKept`, writes nothing, and names the ways on. Write that
+node to a new sink too, and keep the old table until you have compared the two
+([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)). New
+data that changed one of its rows stops it as well
+([#5249](https://github.com/AlexanderNenninger/sverify/issues/5249)).
+
+If you upgrade from 0.11 and change a node on a `DeltaSink` in the same step, the stored
+rows are compared with the new result, and the refresh stops if one is missing. That
+holds for any change of the query and for a node that now reads a table in memory. To
+avoid it, refresh the node once as it was, and change it afterwards. A query in SQL that
+groups by a time bucket is compared also if you didn't change it: 0.11 recorded only a
+digest of the plan, which can't tell it from one that you have just rewritten. It stops
+only where a fix since 0.11 corrects one of its rows ([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250),
+[#5252](https://github.com/AlexanderNenninger/sverify/issues/5252)).
+
+#### Checks over stored rows keep every time bucket
+
+A node over a source with [`arrives_within`](how-to-time-buckets.md) that checks
+`sv.rows_per`, `sv.non_overlapping` or `sv.references` with
+`on_unproved="check"` now keeps every time bucket, since the check needs the
+stored rows. Such a node resumes from a table of an earlier release. If its
+source then deletes the rows of a final bucket, or no longer has the version
+that the table was computed from, the refresh stops with `SinkKept` and
+writes nothing. Write the node to a new sink, and keep the old table until you
+have compared them: it may hold buckets whose rows the source no longer has.
+
+#### Quarantined rows in the count of expired rows
+
+Up to 0.12, a sink's record counted a row as expired if quarantine set it aside after its time
+bucket was final ([#5890](https://github.com/AlexanderNenninger/sverify/issues/5890)). The count
+stays in the record. So after a change of the node's plan, the first refresh can stop with
+`SinkKept` ("the sources expired … of their rows") although the source still has every row. No
+stored row is wrong. If you know that the source is complete, write the node to a new sink, and
+keep the old table until you've compared them.
+
+#### `arrives_within` on another time column
+
+If you move a node's `arrives_within` to another column and its sink holds final buckets of the earlier one, the refresh
+raises `SinkKept` and writes nothing ([#5866](https://github.com/AlexanderNenninger/sverify/issues/5866)). A late row could replace a final
+row before. Put `arrives_within` back on the earlier column, or write the node to a new sink.
+
+### Queries that need a bound or a cast
+
+#### Casts of doubles to `INTEGER` and narrower
+
+A cast of a double to `INTEGER`, `SMALLINT` or `TINYINT`, such as
+`CAST(round(x) AS INTEGER)`, needs a bound that fits the type. A plan whose bound is wider was
+`proved` and is now `unproved`, since a value outside the range stops the run on the engine
+([#5501](https://github.com/AlexanderNenninger/sverify/issues/5501)). A plan that states no
+bound on `x` was `unproved` already.
+
+| The cast | The bound you state | Now |
+|---|---|---|
+| `CAST(floor(x) AS SMALLINT)`, also in a `WHERE` | `x BETWEEN 0 AND 1000000` | `unproved` |
+| `CAST(round(x) AS INTEGER)` | `x BETWEEN 0 AND 1e10` | `unproved` |
+| `CAST(round(x * 100) AS INTEGER)` | `x BETWEEN 0 AND 1e10` | `unproved` |
+| `CAST(round(SUM(x)) AS INTEGER)` | `x BETWEEN 0 AND 1000000`, at most a million rows | `unproved` |
+| `CAST(round(x) AS SMALLINT)` | `x BETWEEN 0 AND 100` | `proved`, as before |
+
+Change one of these:
+
+- State the bound your data keeps, if it fits the type:
+  `requires={"t": ["x BETWEEN -32768 AND 32767"]}`. Sverify checks it before the run.
+- Cast to a wider type that your bound fits: `INTEGER` for values up to 1000000, `BIGINT` for
+  values up to 1e10.
+- Keep the rows outside the range and give them NULL:
+  `CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END`.
+  The column is a `BIGINT` then, where 0.12.2 gave a `SMALLINT` ([#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). To keep the narrow type, state a bound or clamp the value. A table that 0.12.2 stored has a `BIGINT` column already.
+- Clamp them: `CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)`. This changes the
+  result without a message: 40000 becomes 32767, and so does NaN; NULL becomes -32768.
+
+#### Casts of doubles to a wide decimal
+
+The bound of a cast to a wide decimal has to stay below the type's edge, where DuckDB stops
+([#5502](https://github.com/AlexanderNenninger/sverify/issues/5502)). `CAST(x AS DECIMAL(38, 10))` with `x BETWEEN 0 AND 1e28` was `proved` and no
+longer is. State a bound below the edge:
+
+```python
+sv.verify(
+    "SELECT CAST(x AS DECIMAL(38, 10)) AS d FROM t",
+    tables={"t": {"x": "float64"}},
+    requires={"t": ["x BETWEEN 0 AND 9.999999999999997e27"]},
+)
+```
+
+Other precisions have the same edge. The error's hint proposes a bound that fits.
+
+#### A `RANGE` window over an integer key in Ibis
+
+An Ibis window with a `range` frame and an offset over an integer key, such as
+`ibis.range_window(preceding=1, following=0, order_by="k")`, is no longer proved without a
+bound on the key, since the run can overflow at the end of the key's type. State the bound
+your keys have, such as `requires={"r": [_.k.between(0, 1_000_000)]}`; the report
+suggests one.
+
+A stored node with such a window is computed again once, since its plan has the new check.
+Its sources are read in full at the first refresh, and its sink is written in full
+([#5721](https://github.com/AlexanderNenninger/sverify/issues/5721)).
+
+The refresh can [stop](#when-the-first-refresh-stops) where rows could be lost.
+
+#### A `RANGE` window inside `CASE`, `AND` or `OR` in SQL
+
+A SQL window with a `RANGE` frame and an offset over an integer key now needs a bound on the
+key also where the query reads the window's value only on some rows: in a `CASE` branch, or
+after an `AND` or `OR`. `CASE WHEN qty BETWEEN 0 AND 1000 THEN count(*) OVER (ORDER BY qty
+RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) END` was proved, but DuckDB computes the frame on
+every row, and a key at the end of its type stopped the run. State the bound your keys have,
+such as `requires={"t": ["qty BETWEEN 0 AND 1000"]}`, or filter the rows in a subquery below
+the window.
+
+A stored SQL node with any such frame, in a `CASE` or not, is computed again once, since the
+check has another place in its plan. Its sources are read in full at the first refresh, and
+its sink is written in full
+([#6399](https://github.com/AlexanderNenninger/sverify/issues/6399)).
+
+The refresh can [stop](#when-the-first-refresh-stops) where rows could be lost.
+
+#### Conditions over an earlier step need an `ensures`
+
+A pipeline of several transforms can stop with `VerificationError` where 0.12 proved it
+([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)). 0.12 took some bounds from
+Ibis's type of an earlier step's column, which can be too small for the values. If the bound is
+true, state it in the `ensures` of the step that computes the column:
+
+| The later step | 0.12 took for granted | State in the earlier step |
+| --- | --- | --- |
+| `ensures=[_.v <= 100_000]` over `v = quantity * rate`, an `int8` and a decimal | `v` has the digits of the decimal | `ensures=[_.v <= 100_000]` |
+| `v.sum()` or `v.mean()` over `v = x + d`, a double and a decimal | `v` is a decimal, so never infinite | `ensures=[_.v.between(0, 2e6)]` |
+
+The earlier step proves the bound from its own `requires`, such as `_.rate.between(0, 1)`.
+Arithmetic, casts and other aggregates over such a sum of a double and a decimal need the same
+bound as `v.sum()`. Comparisons with a column, sums of decimals and arithmetic on integers need
+no change.
+
+A call also stops with `UnsupportedError` if its input is a plain Ibis expression that sverify can't
+read, such as one with `t.s.hash()`, and that expression computes a decimal column. sverify can't
+tell how many digits the column needs. Compute the decimal column in a `sv.transform` of its own
+first, and add the hash to its result.
+
+A decimal column that such an expression only reads doesn't stop the call: through filters, sorts,
+samples, joins, group keys, `min`, `max`, and unions of decimals with the same number of places.
+Any other operation on the column, such as `fill_null`, counts as computing it. Do it in the
+`sv.transform` too, or leave the column out with `drop`.
+
+A table that an earlier release stored may hold a row that breaks a condition this release
+no longer proves, or a value that a checked run would have refused. The stored values are the
+ones the query gives, so a node resumes as before and isn't computed again for this. To test a
+condition on the table, count the rows that break it, for example
+`SELECT count(*) FROM low WHERE NOT (p <= 0)`.
+
+One kind of node is computed again once, at its first refresh, though its stored values are right:
+one with arithmetic over a `greatest` or `least` of two decimal types, or of a decimal and an
+integer, such as `greatest(e, d) * greatest(e, d)`. Its plan now has the wider type
+([#5908](https://github.com/AlexanderNenninger/sverify/issues/5908)). The refresh can
+[stop](#when-the-first-refresh-stops) where rows could be lost.
+
+#### The order of lists and structs under `semantics="duckdb"`
+
+A plan that orders lists or structs (`<`, `<=`, `>`, `>=`, `BETWEEN`, `greatest`, `least`) under
+`semantics="duckdb"` is no longer proved, and its run is refused. Its result was the portable
+one, NULL where a NULL element decides the order, and not DuckDB's. To keep that result, verify
+the plan with `semantics="portable"`, the default:
+
+```python
+report = sv.verify(query)
+```
+
+#### Rounded doubles in roots, logarithms and divisors under `semantics="duckdb"`
+
+Under `semantics="duckdb"`, a plan is `unproved` where a sum, a mean or a statistic of doubles goes into a call that DuckDB's
+rounding can push out of range: `sqrt`, `ln` and the other logarithms, `asin`, `acos`, `pow`, a divisor, or a cast and the
+arithmetic on it. The error's kind is `own_raise`, and it names the call
+([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)). Clamp the argument:
+
+| No longer proved | Write |
+|---|---|
+| `sqrt(0.1 - AVG(x))`, with every `x` at most `0.1` | `sqrt(greatest(0.1 - AVG(x), 0))` |
+| `1.0 / d`, where `d` is such a value | `1.0 / greatest(d, 1e-300)` |
+| `CAST(ceil(m) AS TINYINT)`, where `m` is the mean of an `x BETWEEN 0 AND 127` | `CAST(ceil(least(m, 127)) AS TINYINT)` |
+
+You can also ask first in a `CASE` or with `NULLIF`, or state bounds in `requires` that keep the value clear of the edge. A
+`SUM` or an `AVG` may need a row cap, `sv.max_rows`, as well.
+
+#### A `SUM` over rows or values that a rounded double picks
+
+A run under an engine's own semantics raises `PreconditionError` where the report assumes that a `SUM` fits its type, and a
+rounded double decides which rows or values it adds up: `SUM(n)` over the group with the smallest `SUM(x)`, or
+`SUM(CASE WHEN a > 1 THEN n END)` over an `AVG(x) AS a`. The check and the run could each see other rows
+([#5272](https://github.com/AlexanderNenninger/sverify/issues/5272),
+[#5615](https://github.com/AlexanderNenninger/sverify/issues/5615)). State bounds that rule the overflow out:
+
+```python
+report = sv.verify(
+    "SELECT SUM(CASE WHEN a > 1 THEN n END) AS s "
+    "FROM (SELECT k, AVG(x) AS a, MAX(n) AS n FROM t GROUP BY k)",
+    tables={"t": {"k": "int64", "x": "float64", "n": "int64"}},
+    requires={"t": ["n BETWEEN 0 AND 1000000", sv.max_rows(1_000_000)]},
+    semantics="duckdb",
+)
+```
+
+To run without the check, pass `on_inferred="warn"`.
+
+#### A sort by a double under `semantics="substrait"`
+
+Under `semantics="substrait"`, a plan that sorts by a double is no longer proved, since Substrait leaves NaN's place in the order
+open ([#5626](https://github.com/AlexanderNenninger/sverify/issues/5626)). Verify it under the portable semantics, the default, or sort by a
+column of another type:
+
+```python
+report = sv.verify(expr)  # was semantics="substrait"
+```
+
+Under the other semantics such a plan can move from `proved` to `tested` evidence. Its result stays the same. The checker
+also refuses a Substrait plan that calls `list_contains` or `list_position` where either argument may hold a double, and a sort by
+a struct on Polars raises `RouteError`.
+
+#### A Substrait plan that mixes types in one column
+
+A plan whose `CASE`, `UNION`, `coalesce`, `greatest`, `least` or list has values of different types is refused, also where they
+are decimals with different numbers of places ([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). Sverify's SQL and Ibis front
+ends write the casts themselves, so this concerns plans that another producer wrote. The error names both types and the cast:
+have the producer cast each value to that type, such as `DECIMAL(9, 2)` and `DECIMAL(12, 3)` to `DECIMAL(12, 3)`.
+
+### Ibis: `float32` columns and decimal constants
+
+0.12.2 already refuses some computations on a `float32` constant's column, or on `greatest`, `least`, `clip` and `first` of `float32`
+columns. These notes hold for every such form. One cast helps in nearly all of them: `t.f.cast("float64")`.
+
+#### Comparing a `float32` column with a constant
+
+An Ibis expression that compares a float32 column with a constant can give other rows.
+The constant is rounded to single precision and compared there, as Ibis does on DuckDB.
+Before, the column was widened to a double, so `t.f == 0.1` never held
+([#5483](https://github.com/AlexanderNenninger/sverify/issues/5483)). SQL queries are not
+affected. To keep the old result, cast the column:
+
+```python
+t.filter(t.f.cast("float64") > 0.1)
+```
+
+A float32 constant with an exponent is a double to DuckDB too, so
+`t.f == ibis.literal(1e-05, "float32")` finds no row now. Write
+`ibis.literal(1e-05).cast("float32")`.
+
+A stored node with such a comparison counts as changed. Its next refresh computes it
+again, or stops with `SinkKept` where [only the table has a row](#when-the-first-refresh-stops). A node that had the cast already has the
+plan 0.12 wrote, and resumes.
+
+#### Arithmetic on a `float32` column
+
+Ibis expressions that compute on a float32 column stop with an `UnsupportedError`, which
+shows the same expression with the cast to write
+([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)):
+
+| Stops | Write |
+|---|---|
+| `t.f / 2`, also `//` and `%` | `t.f.cast("float64") / 2` |
+| `t.f + 0.1`, also `-` and `*` with such a constant | `t.f.cast("float64") + 0.1` |
+| `t.f.fill_null(0.0).sum()`, also `mean`, `var`, `std`, `median` | `t.f.cast("float64").fill_null(0.0).sum()` |
+| `t.f.clip(lower=ibis.literal(1e-05, "float32"))`, a bound with an exponent | `t.f.cast("float64").clip(lower=1e-05)` |
+| `t.f > t.n * 0.1`, or beside a column that holds a constant | `t.f.cast("float64") > t.n * 0.1` |
+
+`t.f.sum()` alone, and the other statistics of a float32 column, were refused before and
+still are. The same cast helps.
+
+`t.f.fill_null(0.1)` still runs, and so do `coalesce`, `ifelse`, `cases`, `greatest` and
+`least` with a constant. The constant is rounded to single precision now, so 0.1 comes out
+as 0.10000000149011612. To keep it exact, cast the column first:
+`t.f.cast("float64").fill_null(0.1)`.
+
+A stored node resumes once the cast is written, since its plan is then the one 0.12 wrote
+without it. Without the cast, a node with a filled constant counts as changed: its next
+refresh computes it again, or stops with `SinkKept` where [only the table has a row](#when-the-first-refresh-stops).
+
+#### Computing on a `float32` that a function returns
+
+A query that computes on a `float32` value returned by `greatest`, `least`, `any_value`
+(Ibis's `arbitrary`), `first`, `last`, `mode`, `arg_min`, `arg_max` or `quantile_disc`
+stops with an `UnsupportedError`. Cast the value to `float64`
+([#5576](https://github.com/AlexanderNenninger/sverify/issues/5576)):
+
+| Stops | Write |
+|---|---|
+| `ibis.greatest(t.f, t.g) * 2.5` | `ibis.greatest(t.f, t.g).cast("float64") * 2.5` |
+| `t.f.arbitrary()`, then `sum`, `mean` or `round` of it | `t.f.arbitrary().cast("float64")` |
+| `t.l[0].round(2)` of an `array<float32>` | `t.l[0].cast("float64").round(2)` |
+| `any_value(f)::DECIMAL(9, 2)` in SQL | `any_value(f)::DOUBLE::DECIMAL(9, 2)` |
+
+`min` and `max` of a `float32` column were refused here before. Returning, comparing and
+grouping by such a value still works without the cast, and so does every `float64` column.
+In a query over a table with a `float32` column, or that names a `float32` elsewhere, a
+`float64` field of a struct that has `float32` fields too stops as well, since sverify doesn't
+know its type. A cast to `float64` doesn't help there, since Ibis drops it.
+Write the value to a sink of its own as a column, and compute on it in the next node: a node
+without a sink stores nothing, and the next one is refused too.
+
+#### A list of a `float32` column and a constant
+
+`ibis.array([t.f, 0.1])` of a `float32` column `f` and a constant that a `float32` can't hold
+exactly stops with an `UnsupportedError`. Write `ibis.array([t.f.cast("float64"), 0.1])`
+([#6374](https://github.com/AlexanderNenninger/sverify/issues/6374)).
+
+#### Computing on a column that holds a `float32` constant
+
+`round`, `ceil`, `floor`, `abs`, `-v`, `v ** v` and a cast to `decimal` stop with an
+`UnsupportedError` on a column that holds a `float32` constant or NULL beside other values, as
+they do on a table's `float32` column. Cast the column to `float64` first
+([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)):
+
+| Stops | Write |
+|---|---|
+| `u.v.round(2)` after `u = a.union(b)`, where `a.v` is a `float32` constant or NULL and `b.v` a `float32` column | `u.v.cast("float64").round(2)` |
+| `u.v.round(2)` after `u = t.select(v=ibis.ifelse(t.k < 2, ibis.literal(0.1, "float32"), ibis.null("float32")))` | `u.v.cast("float64").round(2)` |
+| `u.v.abs()`, `-u.v`, `u.v.ceil()`, `u.v.floor()` or `u.v ** u.v` on either column | the same with `u.v.cast("float64")` for `u.v` |
+| `u.v.cast("decimal(9, 4)")` on either column | `u.v.cast("float64").cast("decimal(9, 4)")` |
+
+A stored node with such a query stops at its next refresh, before it writes, and its table
+stays as it was. With the cast in the query, the next refresh computes the node again from
+the rows its sources return now. Over a `from_query` source that no longer gives a stored
+row, it stops with `SinkKept` and writes nothing: write the node to a new sink then.
+
+#### Integers with a constant such as `0.1` are exact
+
+An Ibis expression that computes `+`, `-`, `*` or `%` on integers with a constant written
+like `0.1` is computed exactly, as Ibis on DuckDB computes it
+([#5616](https://github.com/AlexanderNenninger/sverify/issues/5616)). It was computed in
+double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row with 3 now.
+
+- To keep the old reading, cast the column: `t.n.cast("float64") * 0.1`. Ibis drops the cast
+  of the product, `(t.n * 0.1).cast("float64")`, since it types that a float64 already.
+- A stored node with such an expression counts as changed: its next refresh computes it
+  again, or stops with `SinkKept` where [only the table has a row](#when-the-first-refresh-stops). With the column cast, its plan is the one
+  0.12 wrote, and it resumes.
+- An Ibis node that sums a column with such a constant, as in
+  `t.mutate(z=ibis.literal(0.25))` and `z.sum()`, counts as changed too. 0.12.0 and 0.12.1
+  could store that sum rounded to an integer
+  ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). The refresh corrects
+  it, and gives "the plan changed" as its reason, where a SQL node names #6056. Over a
+  `from_query` source it stops with `SinkKept` if the stored sum isn't the right one.
+- `median` and `quantile` of such a number, and a list of them, stop with an
+  `UnsupportedError`. The same cast helps.
+- The sum of such a number, `(t.n * 0.1).sum()`, can be `proved_with_checks` where it was
+  `proved`: a check that the decimal sum fits its type runs with it.
+- Two forms are no longer proved, and refused until they are: a constant modulo a column,
+  `0.1 % (t.n + 200)`, and a product with a constant of two decimal places, `t.n * 0.12 * t.n` over an `int64`, which asks for
+  a bound on `n`. The same cast helps, in the modulo of the whole divisor:
+  `(t.n + 200).cast("float64")`.
+- A float32 constant, `ibis.literal(0.1, "float32")`, stands for 0.1 beside a double and no
+  longer for 0.10000000149011612. Refused now are its `min` and `max`, its column after a
+  join, in a `union` with another such constant or compared with a float32 column, and
+  `ibis.greatest(t.f, ibis.literal(1e-05, "float32"))` used in a later step. Write
+  `ibis.literal(0.1).cast("float32")` for a constant that is a float32 on every engine.
+- Polars and Spark compute such a number after a shim, where they needed none: `t.x / (t.n + 0.5)`
+  is `shim` for both in the report, and was `observed` on Polars and `exact` on Spark.
+- A stored view that counts distinct values, or groups by such a number, is kept by touched
+  groups, and `distinct()` of one is recomputed and diffed. Its refreshes can read more rows.
+- Exact numbers take longer. For 5 million rows, `t.mutate(x=t.n * 0.1)` took 0.15 s on
+  DuckDB and 0.07 s on Polars, where the doubles took 0.03 s and 0.01 s; the sum took 0.05 s
+  and 0.57 s in place of 0.02 s and 0.01 s. The cast of the column gives the old speed.
+
+#### Unnested decimals stay decimals
+
+Arithmetic on an unnested decimal in Ibis (`t.unnest("a")`, then `u.a * u.a` or
+`u.a + 1`) gives a decimal, where it gave a double whose last digits could be
+wrong. If you kept a result of such a query, run it again. To keep a double
+column, cast the result: `(u.a * u.a).cast("float64")`
+([#6110](https://github.com/AlexanderNenninger/sverify/issues/6110)).
+
+The next refresh of a stored node with such a query computes it again from the
+rows its sources return now, and its column becomes a decimal. Over a
+`from_query` source it does so only if the source still gives every stored row,
+with the same value. If a value was rounded or a row is gone, each refresh stops
+with `SinkKept` and writes nothing. Write the node to a new sink then, and keep
+the old table until you've compared the two. Do the same before you refresh if a
+stored table may hold final time buckets whose rows are gone.
+
+On an unnested `float32`, `u.a * 0.1` and `u.a.sum()` are refused: cast the
+column first, as in `u.a.cast("float64").sum()`.
+
+### Queries that are refused
+
+#### The order of an `ENUM` column
+
+A SQL query that orders a column declared as an `ENUM` is refused. For the text's order,
+which sverify proved up to now, cast the column:
+
+```sql
+SELECT max(CAST(status AS VARCHAR)) AS last FROM orders
+```
+
+For the `ENUM`'s own order, rank its values:
+
+```sql
+SELECT id FROM orders ORDER BY CASE status WHEN 'open' THEN 1 WHEN 'paid' THEN 2 END, id
+```
+
+#### `TIME WITH TIME ZONE` columns
+
+A `TIME WITH TIME ZONE` column is refused, where sverify read it as a `TIME` without its offset.
+Convert it in a view, or in the query that reads the source, for what you do with it:
+
+```sql
+CREATE VIEW shops_v AS
+SELECT
+  id,
+  opens::TIME AS opens_clock,                -- the clock time, as sverify read it before
+  CAST(opens AS VARCHAR) AS opens_text,      -- to compare for equality, group or join
+  epoch_us(opens::TIME) - 1000000 * extract('timezone' FROM opens) AS opens_order,
+  extract('timezone' FROM opens) AS opens_offset
+FROM shops
+```
+
+`ORDER BY opens_order, opens_offset DESC` is DuckDB's order of the column. If a stored table comes
+from a query that sorted, compared or joined on such a column, compute it again from the view.
+
+#### `sv.equivalent()` where the sign of a zero is open
+
+`sv.equivalent()` tells `-0.0` from `0.0`, and sverify now refuses to run such a contract on
+an engine that leaves the sign of a zero open: arithmetic on doubles on Polars, and on every
+engine a `MIN`, a `MAX` and a `DISTINCT` or `GROUP BY` key of doubles. If the sign doesn't
+matter to you, say so:
+
+```python
+ensures=[sv.equivalent(zeros="canon")]
+```
+
+If it does, [fix the zero in an outer query](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member).
+A contract without `sv.equivalent` reads both zeros as one and isn't affected.
+
+#### `* RENAME` of a name that the star doesn't give
+
+DuckDB SQL refuses a `* RENAME (zz AS y)` where the star gives no column `zz`. DuckDB runs
+it and renames nothing, and so did sverify up to 0.12. Check the name, or drop it from the
+list:
+
+```sql
+SELECT * RENAME (amount AS total) FROM orders
+```
+
+It also refuses a `* RENAME` of the right table's key under `USING`, which DuckDB passes over
+and sverify applied. Name the key without its table:
+
+```sql
+SELECT * RENAME (customer_id AS customer) FROM orders JOIN customers USING (customer_id)
+```
+
+#### `BETWEEN` of two texts and a date
+
+`'2024-02-29' BETWEEN '2024-01-01' AND due` is refused in DuckDB SQL where `due` is a `DATE`, `TIME` or `TIMESTAMP`, as DuckDB refuses to
+run it ([#5461](https://github.com/AlexanderNenninger/sverify/issues/5461)). Give the texts their type:
+
+```sql
+SELECT id FROM orders WHERE DATE '2024-02-29' BETWEEN DATE '2024-01-01' AND due
+```
+
+#### A column list or a `NATURAL JOIN` over a type sverify can't read
+
+A table can have a column of a type that sverify can't read, such as `UUID` or `INTERVAL`. A column list or a `NATURAL JOIN` over
+it is refused, since the column takes part in both ([#6382](https://github.com/AlexanderNenninger/sverify/issues/6382)). Name the columns you
+need in a subquery, and the join's key in `USING`:
+
+| Refused | Write |
+|---|---|
+| `FROM z r(x, y, w)` | `FROM (SELECT a, b FROM z) AS r(x, w)` |
+| `FROM x NATURAL JOIN y` | `FROM x JOIN y USING (a)` |
+
+A `NATURAL JOIN` over such a subquery is still refused.
+
+With a `STRUCT` column, both forms are proved and run on Polars, but DuckDB refuses to run them ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)). The forms on the right run on both.
+On 0.12.2, `FROM z r(x, y)` over such a table could give another column's values: run such a query again.
+
+#### `lag` and `lead` with a default of another type
+
+In Ibis, `t.i.lag(1, 2.5)` over an integer column is refused, and so is an integer default over a date or a timestamp
+([#5903](https://github.com/AlexanderNenninger/sverify/issues/5903)). Write a default of the column's type, or cast the column in an earlier
+step:
+
+```python
+w = ibis.window(order_by=ibis._.ts)
+t.mutate(f=t.i.cast("float64")).mutate(previous=ibis._.f.lag(1, 2.5).over(w))
+t.mutate(previous=t.day.lag(1, ibis.date("1970-01-01")).over(w))
+```
+
+A default without a fraction, such as `2.0`, still works over an integer column.
+
+#### A `NULL` of a struct type
+
+`SELECT NULL::ROW(i BIGINT, j VARCHAR)` no longer runs, and `to_sql` raises `RouteError`
+([#6370](https://github.com/AlexanderNenninger/sverify/issues/6370)). Its column had lost the struct type. Leave the column out, or make one
+`NULL` for each field: `NULL::BIGINT AS i, NULL::VARCHAR AS j`. The same holds for a list of structs.
+
+#### Spark SQL: `* EXCLUDE`, `* REPLACE`, `* RENAME` and `* ILIKE`
+
+Spark rejects these, `* EXCEPT` without parentheses, and a comma with nothing after it, and `verify` now refuses them too
+([#5397](https://github.com/AlexanderNenninger/sverify/issues/5397)). To leave a column out, write `* EXCEPT`. For the others, name the columns:
+
+```sql
+SELECT * EXCEPT (amount) FROM orders        -- was * EXCLUDE (amount)
+SELECT id, amount AS total FROM orders      -- was * RENAME (amount AS total)
+```
+
+#### Spark SQL: two `NULL` columns without a type
+
+`EXCEPT`, `INTERSECT` and a comparison of two untyped `NULL` columns are refused, since Spark doesn't match their `NULL`s
+([#5471](https://github.com/AlexanderNenninger/sverify/issues/5471)). A type on one side is enough:
+
+```sql
+SELECT id, CAST(NULL AS INT) AS n FROM orders
+EXCEPT
+SELECT order_id, NULL AS n FROM returns
+```
+
+#### Spark SQL: window functions in `ORDER BY`, and column lists
+
+Three more forms that Spark rejects are refused ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499),
+[#5437](https://github.com/AlexanderNenninger/sverify/issues/5437)):
+
+| Refused | Write |
+|---|---|
+| `SELECT id FROM t ORDER BY row_number() OVER (ORDER BY ts)` | `SELECT id, row_number() OVER (ORDER BY ts) AS rn FROM t ORDER BY rn` |
+| `(SELECT a, b FROM t) s(x)`, a list shorter than its query | `(SELECT a, b FROM t) s(x, y)` |
+| `((SELECT a FROM t) y, u) s` | `(SELECT a FROM t) y JOIN u ON true` |
+
+`row_number()` is an `INT` in Spark, so the query in the first row is proved only with a bound on the table's rows:
+`requires={"t": [sv.max_rows(2**31 - 1)]}`.
+
+#### An integer `RANGE` offset over a key that isn't a number or a date
+
+In DuckDB SQL and Spark SQL, an integer offset of a `RANGE` frame over a timestamp, a time, a text, a boolean or a list is refused
+([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)). Over a timestamp in DuckDB SQL, write an interval:
+
+```sql
+SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM events
+```
+
+For other keys, order by a number that you compute first.
+
+#### `string_agg` under `semantics="polars"`
+
+Expect `verify` under `semantics="polars"` to raise `UnsupportedError` for a plan with `string_agg` (Ibis `group_concat`): Polars's `str.join` over no values gives an empty string, where the portable semantics gives NULL. Verify the plan under `semantics="portable"`; a run on Polars is unchanged ([#6273](https://github.com/AlexanderNenninger/sverify/issues/6273)).
+
+#### `string_agg` under `semantics="snowflake"`
+
+Expect `verify` under `semantics="snowflake"` to raise `UnsupportedError` for a plan with `string_agg` (Ibis `group_concat`): Snowflake's `LISTAGG` over no values gives an empty string, where the portable semantics gives NULL. Verify the plan under `semantics="portable"` ([#6273](https://github.com/AlexanderNenninger/sverify/issues/6273)).
+
+#### A power with a column as its exponent on Polars
+
+A node on Polars whose query has `x ** y`, `pow` or `power` of doubles, where the exponent isn't a
+constant in the call, stops with an `UnsupportedError` at its first refresh with this release
+([#6045](https://github.com/AlexanderNenninger/sverify/issues/6045)). A constant that the query
+first puts in a column counts as a column. So does such a power in a condition that sets rows aside
+(`on_violation="quarantine"`). The stored table stays as it is. An earlier release could stop such a
+node at a small update.
+
+- If the exponent is always the same, write it in the call, as in `x ** 3.0`.
+- Otherwise refresh the node on DuckDB or Spark, into a new sink: the table that Polars wrote can
+  hold other last digits, and a refresh of it there could stop too.
+
+### Column types and names that change
+
+#### A typed `NULL` in a result column keeps its type
+
+`SELECT NULL::BIGINT AS c` gives a `BIGINT` column, where 0.12 gave a `TINYINT`. The same holds
+for `NULL::SMALLINT` and `NULL::INTEGER`, and for `ibis.null("int64")`. If a consumer relies on the
+narrow type, cast the column. A `NULL` without a type is still a `TINYINT` column. To choose another
+type, state it where the `NULL` is made: `NULL::VARCHAR`, or `ibis.null("string")`.
+
+A stored node whose query makes a column of `NULL`s and reads it beside a value of another type, as
+in `t.mutate(n=ibis.null()).select(c=ibis._.n.fill_null("007"))`, is computed again at the first
+refresh. On DuckDB and Spark, 0.12 stored the number 7 there
+([#5630](https://github.com/AlexanderNenninger/sverify/issues/5630)). If its source has lost rows
+since, the refresh stops with a `SinkKept` error: write the node to a new sink.
+
+#### Names that hold `$`, `@` or `:`, and the case of a `USING` key
+
+Sverify reads each table and column name as it is written ([#6359](https://github.com/AlexanderNenninger/sverify/issues/6359)):
+
+- An input of `sv.sql` that you declare as `main.$o` no longer serves a query of `main.o`. Declare `main.o`.
+- `SELECT *` over a table with both `id` and `$id` returns both columns. It was proved with `id` alone. Verify and run such a query again.
+- The key of a `JOIN … USING` or a `NATURAL JOIN` keeps the case of its column: `Zq`, where it was `zq`. A sink, a contract or a reader
+  sees the column under that name. To keep the earlier name, write it in the query: `SELECT Zq AS zq`.
+
+### Sources, sinks and quarantine tables
+
+#### A precondition that a dropped row breaks
+
+A job whose Delta or Iceberg source holds a row that breaks a precondition, and
+that an earlier release didn't see because the query drops the row, raises
+`PreconditionError` at its next batch, as it does at a restart. Correct the row in
+the source, or state a looser precondition.
+
+#### A required key is checked against stored rows
+
+After a restart, `sv.unique` on a `from_query` or `from_files` source is also checked against the rows that the sink holds, if the node passes the key's
+columns on ([#6266](https://github.com/AlexanderNenninger/sverify/issues/6266)). A new row with the key of a row that the source has lost raises
+`PreconditionError`, or is held or set aside as `on_violation` says. Before, it was stored beside the old row. To find keys that are stored twice, group
+the node's table by the key and list the groups with more than one row. Correct the new row in the source, or drop the key from `requires` if it no longer holds.
+
+#### A source's `where` is read in UTC
+
+A source's `where` on a column with a time zone was read in the host's zone by every path but DuckDB's first read of a Delta source ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). It is now read in UTC on every path, so the same rows come from any host. Affected: a Delta or Iceberg source with a `where` that compares a zoned column with a time without an offset (`ts >= '2026-01-01'`, `year(ts) = 2026`, a cast to `DATE`), read on a host outside UTC. A bound with an offset never depended on the host. Every node over a source with a `where` is computed again, since a `where` is no part of the plan.
+
+The refresh can [stop](#when-the-first-refresh-stops) where rows could be lost. A node that keeps every bucket loses the rows the source deleted, as with any delete.
+
+#### A source's `where` must be about the row alone
+
+A `DeltaSource` or `IcebergSource` whose `where` is not a fact about the row alone raises a `ValueError` where the source is built: one that reads the clock or the connection (`now()`, `current_date`, `current_timestamp`), a random value, a window, an aggregate or a subquery; that calls a function DuckDB does not list, such as one of your own, or a DuckDB macro that reads any of these (`ago`, `geomean`); or that has text after the condition (`LIMIT`, `QUALIFY`, a second statement). Move the condition into the node's query, which is computed on every refresh: `DeltaSource(uri, where="ts > now() - INTERVAL 7 DAY")` becomes `t.filter(t.ts.cast("timestamp") > ibis.now() - ibis.interval(days=7))` inside the transform. The node's plan then differs, so its first refresh computes it again. A table built under such a `where` lacks the rows it held back. If the source no longer has every row that the table stores, the refresh stops with `SinkKept` and writes nothing: write the node to a new sink, and keep the old table until you have compared the two ([#5740](https://github.com/AlexanderNenninger/sverify/issues/5740)).
+
+#### Files with other columns, and doubles rounded to float
+
+A `from_files` source without `schema=` now raises `ValueError` for a file whose columns, or the fields of whose structs, differ from those of the files it read before. Before, it read the file under the first file's schema: a renamed column was NULL and a new one dropped. A JSON file whose rows leave out an optional key is such a file. Give the source `schema=` to read files that differ, and the next refresh goes on.
+
+A source also raises where a double would be rounded to a float: a Parquet file with a `double` column where the first files had a `float`, also with `schema=`, and a batch whose double doesn't round-trip through a `float` column. Declare the column `double` in the schema, or cast the column in the reader.
+
+#### NaN in a float cursor
+
+A `from_query` source whose `cursor_on` column is a float now raises `ValueError` for a batch with a NaN in it, where the read went on and the NaN row could be lost at a restart. Remove the NaN rows from the query, or give them a number.
+
+#### Iceberg columns that were dropped, renamed or added again
+
+A node that reads an Iceberg table is computed again once, at its first refresh, if a column of that table was ever dropped and added again under the same name, or renamed onto another column's old name. Earlier releases may have stored the old column's values there. An `IcebergSink` did this to its own table when a changed node gave a column another type or made it nullable, so nodes reading such a table are included. Other nodes resume as before. If the table's metadata no longer lists its earlier schemas, for example after an expiry that removed them, sverify can't tell whether a name was used again, and the node resumes too. If you know of such a change, check the node with `refresh(audit=True)`. Don't run 0.12 beside the new release on a node that is computed again: 0.12 takes the new record for another table's and replaces the rows without looking for lost ones.
+
+Rows deleted from the Iceberg table since are gone from the result, as after any refresh. Where the old rows may be the only copy of something, the job stops with `SinkKept` and writes nothing: if the node also reads a source that may no longer return its old rows, such as a query with a cursor, and a stored row is missing from the new result, or if the sink holds final time buckets. This can happen at the upgrade although you changed nothing. Write the node to a new sink and keep the old table as the record, or move the old table away and refresh again.
+
+If somebody drops, renames or adds again a column of an `IcebergSink`'s table, the next refresh now replaces the table's rows and brings the node's columns back. The report names the column. If the node reads a source that may no longer return its old rows, and a stored row is missing from the result, the job stops with `SinkKept` instead and writes nothing. In 0.12 a running job sometimes wrote on into the renamed column, and a restarted one always failed with a `ValueError`. To rename a stored column, rename it in the node.
+
+#### Iceberg files without field ids
+
+A refresh raises an error that names the file if a tool added a Parquet file without field ids to an Iceberg table and set no name mapping.
+DuckDB and Polars read its columns as `NULL` before ([#5922](https://github.com/AlexanderNenninger/sverify/issues/5922)). Set the table property
+`schema.name-mapping.default`, as pyiceberg's `add_files` does, or rewrite the file. Delta tables with column mapping by id
+are checked the same way.
+
+#### An Iceberg sink checks what it promises
+
+`IcebergSink` raises `PostconditionError` and commits nothing where a row breaks a condition the node guarantees, as `DeltaSink` does
+([#5768](https://github.com/AlexanderNenninger/sverify/issues/5768)). It happens where a source's files break a CHECK constraint that the source
+declares. Correct the rows in the source.
+
+#### Nanoseconds in a Delta sink
+
+`DeltaSink` stores a nanosecond timestamp in microseconds. A value that doesn't fit exactly stops the refresh with a `ValueError`,
+where its last digits were cut before ([#5512](https://github.com/AlexanderNenninger/sverify/issues/5512)). Cast the column to microseconds
+before sverify reads it, since a query can't.
+
+#### A `StaticSource` change that a `float32` column can't hold
+
+`StaticSource.apply` raises `ValueError` for an Arrow table with a `float64` value that the table's `float32` column can't hold
+([#5698](https://github.com/AlexanderNenninger/sverify/issues/5698)). It rounded the value before. If you want the rounding, cast the change first:
+
+```python
+rows = pa.table({"x": [0.1]}).cast(pa.schema([("x", pa.float32())]))
+source.apply(Changes(inserts=rows))
+```
+
+#### Two nodes that name one quarantine table
+
+If two nodes name the same table with `.write(sink, quarantine=...)`, the refresh now raises `ValueError`, since each write replaced the other node's rows. Give each node a table of its own, or leave `quarantine` out to get one next to its sink. The same error comes if you gave a node's sink another `name` and it names its quarantine table: name a new table, or move the old one away. `quarantine=` with the sink's own table is refused when you write the node.
+
+### Reports, exit codes and exports
+
+#### `status` in the JSON of `sverify refresh` and `sverify check`
+
+With exit code 0, the `status` in the JSON of `sverify refresh` and `sverify check` is no longer always `proved`. It is `checked` where a postcondition is only checked on the data (`on_unproved="check"`), and `unverified` where a refresh ran a node whose contract isn't proved (`on_unproved="warn"`). A job that compares it with `"proved"` now fails for such nodes. To accept them as before, test the exit code, which stays 0:
+
+```bash
+sverify refresh pipeline.py:daily --format json > refresh.json || exit 1
+```
+
+#### `status` in the JSON of `sverify-dbt check`
+
+With exit code 0, the `status` in the JSON of `sverify-dbt check` (and of `sverify check` on a dbt project) is `proved` only if every test and constraint is proved. A job that compares it with `"proved"` now fails for a project with unproved tests. To accept what `--fail-on` accepts, test the exit code, which stays the same:
+
+```bash
+sverify-dbt check --format json > check.json || exit 1
+```
+
+The `status` of `sverify explain --format json` is `ok`, and so is `sverify.cli.ExitCode.PROVED.status`. `Meaning.line()` takes no argument any more.
+
+#### `to_sql` and `sverify refresh` for a lambda or a struct column
+
+`to_sql` raises `RouteError`, where it raised `UnsupportedError`, for a plan with a lambda over a list or a struct column on DuckDB and
+Spark. `sverify refresh` of such a node exits 4, where it exited 3 ([#5607](https://github.com/AlexanderNenninger/sverify/issues/5607)).
+Polars runs plans with a lambda.
+
+#### A saved report that contradicts itself
+
+`Report.from_json` raises `ValueError` for a document whose findings don't add up to the verdict it states, such as one that was edited
+([#6007](https://github.com/AlexanderNenninger/sverify/issues/6007), [#3541](https://github.com/AlexanderNenninger/sverify/issues/3541)). Verify the query
+again and save the new report. Reports that sverify wrote read as before.
+
+#### The name of an assumed overflow
+
+`Issue.shown` names an assumed overflow by its aggregate: `sum(b * 2)`, where it was `b * 2`, and in SQL `avg`, where it was `mean`
+([#6351](https://github.com/AlexanderNenninger/sverify/issues/6351)). Update a script that compares the text.
+
+#### Export stored Substrait plans again
+
+Three kinds of plan that `Report.to_substrait` wrote have to be exported again:
+
+- Integer arithmetic that a cast widens, such as `a::BIGINT + b` over `INTEGER` columns, or Ibis's `t.a + t.b`. It was written at 32 bits,
+  and a consumer could stop where the query has a value ([#5557](https://github.com/AlexanderNenninger/sverify/issues/5557)).
+- A division widened the same way ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
+- An Ibis window with a `range` frame over an integer key without a bound. It reads back as not proved. Verify the query with a
+  bound first, such as `requires={"t": [_.qty.between(0, 1000)]}` ([#6165](https://github.com/AlexanderNenninger/sverify/issues/6165)).
+
+#### Substrait plans with fields that sverify doesn't read
+
+`Report.from_substrait` and `substrait-check` refuse a plan with a field that the checker doesn't read, such as an `offset_expr` in a window's
+frame, an aggregation phase other than `INITIAL_TO_RESULT`, an unknown option of a window function or an `enhancement`
+([#6406](https://github.com/AlexanderNenninger/sverify/issues/6406)). The field was ignored before. Have the producer leave it out. No plan that
+sverify writes has one.
+
+#### `openlineage.Upstream.schema` and a bare `NUMBER`
+
+`openlineage.Upstream.schema` gives the type `unknown` for a Snowflake column that the event
+lists as `NUMBER`, `DECIMAL` or `NUMERIC` without precision and scale. Before, it gave
+`decimal(38, 0)`, which is wrong for a column with a scale. If you pass such a schema to
+`verify(tables=…)`, state the column's type yourself:
+
+```python
+# skip: needs an upstream dataset
+tables = {"orders": {**upstream.schema, "AMOUNT": "decimal(12, 2)"}}
+```
+
+#### OpenLineage inputs of one name in two namespaces
+
+Verifying an OpenLineage query raises `UnsupportedError` if two of its inputs have one name in two namespaces, since the query names a table by its
+name alone ([#5975](https://github.com/AlexanderNenninger/sverify/issues/5975)). One schema replaced the other before. Pass `sv.verify` the query with a name
+of its own for each table.
+
+#### ODCS contracts with two comparisons or an interval
+
+- A `rowCount` rule with two comparisons, `mustBeGreaterThan` beside `mustBeLessOrEqualTo`, is reported as unread, and an error under
+  `strict=True` ([#5974](https://github.com/AlexanderNenninger/sverify/issues/5974)). To have the upper bound read as `sv.max_rows`, write it as a
+  rule of its own. The lower bound stays unread, so `strict=True` still refuses the contract.
+
+  ```yaml
+  quality:
+    - {metric: rowCount, mustBeLessOrEqualTo: 1000}
+    - {metric: rowCount, mustBeGreaterThan: 0}
+  ```
+
+- If you exported a contract from a condition with `INTERVAL '… ago'`, export it again: the published rule has the interval's sign
+  reversed ([#5295](https://github.com/AlexanderNenninger/sverify/issues/5295)). Such an interval is refused now. Write a subtraction:
+  `placed - INTERVAL 1 DAY`.
+
+#### sverify-dbt: models with several statements or a lone `PIVOT`
+
+sverify-dbt refuses a compiled model that holds more than one statement, and one that is a lone `PIVOT` statement
+([#5295](https://github.com/AlexanderNenninger/sverify/issues/5295)). Keep one `SELECT` in the model, and move another statement, such as a `COPY … TO`, to
+a hook. Write a pivot as conditional aggregates:
+
+```sql
+SELECT
+  customer,
+  sum(CASE WHEN status = 'paid' THEN amount END) AS paid,
+  sum(CASE WHEN status = 'open' THEN amount END) AS open
+FROM {{ ref('orders') }}
+GROUP BY customer
+```
+
+#### sverify-dbt: the selector `sverify_proved` names fewer tests
+
+`dbt build --exclude selector:sverify_proved` can run more tests than before. A test whose proof assumes that a `SUM` fits its type, or that a double
+stays finite, is no longer in the selector, since dbt doesn't check the assumption
+([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). On the [measured projects](dbt-measurements.md) that takes out 6 of 177 tests. To have
+such a test skipped again, add an `accepted_range` test to the columns the model reads, and for a `SUM` a cap on the rows.
+
+#### sverify-dbt: `deterministic` and two arguments
+
+- `ModelResult.deterministic` is `False` for a model without a verdict, and where the engine's own rules leave a value open, such as a sum of
+  doubles ([#5976](https://github.com/AlexanderNenninger/sverify/issues/5976), [#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)).
+- `sverify_dbt.check` raises `ValueError` for a negative `counterexamples`, and for a `target_path` beside a loaded `Project`. Give `target_path` to
+  `sverify_dbt.load` ([#5977](https://github.com/AlexanderNenninger/sverify/issues/5977), [#5981](https://github.com/AlexanderNenninger/sverify/issues/5981)).
+
+#### Verdicts under `semantics="snowflake"`
+
+Under `semantics="snowflake"`, `report.meaning` is `unproved` for a plan that casts a double or a decimal to an integer, sorts by a double, or collects values into a list. `report.meaning.open` names the option it leaves open ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262), [#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)). `report.verdict` and the SQL sverify writes for Snowflake rest on the portable semantics, so they stay as they are.
+
+`to_sql("snowflake")` and runs on Snowflake refuse a window partitioned by a list of doubles, under any semantics. Partition by a key without doubles.
+
+#### Reports on Snowflake say tested
+
+A report on Snowflake calls its route tested where it said proved, since no theorem covers the SQL that `sverify-snowflake` writes ([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). The SQL and the results stay the same. If your code or CI looks for a proved route on Snowflake, expect tested there.
+
+### Names that are gone
+
+#### Arrow Flight
+
+`FlightSource`, `sverify.io.flight`, `sverify.testing.FlightLog` and the `flight` extra
+(`pip install 'sverify[flight]'`) are removed.
+
+To go on reading a Flight server, use one of these:
+
+- A subclass of `sverify.io.Source` that reads the server in its own `read(since)`
+  ([Writing your own sources and sinks](how-to-custom-io.md)).
+- 0.12's `sverify/io/flight.py`, copied into your project. It needs `pyarrow` built with Flight,
+  as the PyPI wheels are, and its source keeps its cursors, so a sink it wrote goes on. It uses private names of sverify, so a later release may break the copy.
+
+A node whose sink holds a table `FlightSource` wrote stops at its next refresh with a
+`ValueError`, and writes nothing. A source of your own can't resume from the batch numbers in
+that table's cursor: write the node to a new sink, and keep the old table as the record.
+`pip` warns that sverify has no `flight` extra: drop it from your requirements.
+
+#### `display.show` and `display.table`
+
+`sverify.display.show` and `sverify.display.table` are removed. Show rows with `display.arrow(table)`, and rows with weights with `display.zset(rows, columns)`. `sverify.display` is internal, for the tour's notebooks.
+
+#### `sverify-dbt suggest --output`
+
+`sverify-dbt suggest --output FILE` is removed, and so is `-o`. Let the shell write the file: `sverify-dbt suggest . > FILE`.
+
+#### `sverify_polars.engine.Unsupported`
+
+A plan run on Polars with `sverify.engines.run` that calls a function Polars doesn't run, such as `md5` or `levenshtein`, raises `sverify.errors.UnsupportedError` itself. Before, it raised Polars's subclass of it, `sverify_polars.engine.Unsupported`. `except sverify.errors.UnsupportedError` catches both. If your code catches the subclass, catch `UnsupportedError` instead.
+
+### If you maintain an engine package
+
+The plugin interface goes from 19 to 20: `PLUGIN_API` is 20 and `PLUGIN_API_OLDEST` is 20, so sverify skips a package built for 19, with an
+`EnginePluginWarning`. The checker's protocol is 27, so rebuild your checker against this release's Lean sources. This change
+came without a release of notice, before the plugin interface's
+[one release of notice](stability.md#the-python-api) holds. [Build an engine plugin](build-an-engine-plugin.md) builds a package for 20.
+
+#### The record is `EnginePlugin`, in `sverify.engines`
+
+`ProfilePlugin` is `EnginePlugin`, and the module `sverify.profiles` is gone. `Runtime` is split in two: a `Runner` runs plans, and a `Store` keeps an
+incremental pipeline's state ([#5004](https://github.com/AlexanderNenninger/sverify/issues/5004), [#5006](https://github.com/AlexanderNenninger/sverify/issues/5006)). For 0.12:
+
+```python
+from sverify.profiles import ProfilePlugin, Runtime
+from sverify_duckdb.weighted import WeightedSQL
+
+class MyRuntime(WeightedSQL, Runtime):
+    run = staticmethod(run_plan)
+    version = staticmethod(engine_version)
+
+    def merge(self, plan, schema, a, b, *, keep): ...
+
+PLUGIN = ProfilePlugin("mydb", built_for=19, runtime=MyRuntime, fired_check=fired)
+```
+
+For this release, with every field of the record by keyword:
+
+```python
+from sverify.engines import EnginePlugin, Runner, Store
+from sverify_duckdb import WeightedSQL
+
+class MyStore(WeightedSQL, Store):
+    def merge(self, plan, schema, a, b, *, keep): ...
+
+PLUGIN = EnginePlugin(
+    engine="mydb",
+    built_for=20,
+    runner=Runner(run=run_plan, version=engine_version, fired_check=fired),
+    store=MyStore,
+)
+```
+
+- `Profile`, `Runner`, `Store`, `SQLFrontEnd`, `Lifted`, `Setting`, `Finite`,
+  `PLUGIN_API`, `PLUGIN_API_OLDEST`, `plugins`, `installed` and `dialect_tables`
+  come from `sverify.engines`.
+- `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type` come from
+  `sverify.engines.parts`.
+- `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38` come from
+  `sverify.engines.plan`.
+- The warning `ProfilePluginWarning` is `EnginePluginWarning`, in
+  `sverify.errors`.
+- `ProfilePlugin(default=True)` has no successor: `SVERIFY_ENGINE` names the default engine
+  ([#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
+
+#### The entry-point group is `sverify.engines`
+
+Register the record under the entry-point group `sverify.engines`, where it was
+`sverify.profiles`, and reinstall the package:
+
+```toml
+[project.entry-points."sverify.engines"]
+toysql = "sverify_toysql:PLUGIN"
+```
+
+Sverify skips an engine registered only under the old group, with an
+`EnginePluginWarning` that names the package
+([#5004](https://github.com/AlexanderNenninger/sverify/issues/5004)).
+
+#### `Runner` and `Store`
+
+- The class attributes of `Runtime` (`run`, `local`, `credentials`,
+  `read_route` and the others) are fields of `Runner` with the same names.
+  They take plain functions, without `staticmethod`. `run` is required.
+- `fired_check` moves from the record to `Runner`.
+- The methods of `Runtime` are methods of `Store`, unchanged.
+- An engine that keeps no state leaves `store` out. Sverify skips a plugin whose
+  store leaves an operation abstract, or that names a store and no runner, with
+  an `EnginePluginWarning`.
+- `Store` has two new optional methods for your engine. State
+  `memory_limit_error` to have your engine's out-of-memory error raised as
+  sverify's `MemoryLimitError`, and `in_place` if `apply` changes a state in
+  place. Two more, `content_digest` and `filter_rows`, are only asked of DuckDB's
+  store, so leave them out
+  ([#3396](https://github.com/AlexanderNenninger/sverify/issues/3396)).
+- Test your store with `sverify.testing.assert_store(MyStore)`.
+- `WeightedSQL`, the operations that group rows, comes from `sverify_duckdb`
+  ([#5006](https://github.com/AlexanderNenninger/sverify/issues/5006)).
+
+#### `refuses` lists what the engine refuses
+
+Move what your dialect refuses into the
+record: `Dialect.refusals` is gone, and `EnginePlugin.refuses` lists every
+function the engine refuses. Each entry is the reason and what tracks it, `""`
+where the engine refuses the function for good:
+
+```python
+PLUGIN = EnginePlugin(
+    engine="toysql",
+    refuses={"atan2": ("Toy SQL's ATAN2 loses the sign of a zero", "")},
+    ...,
+)
+```
+
+Sverify no longer reads a `refusals` left on the dialect. That includes one a
+dialect inherits: if yours subclasses Spark's, state Spark's `atan2` in your own
+record. Rename `Profile(refuse=...)` to `Profile(refuse_plan=...)`
+([#5005](https://github.com/AlexanderNenninger/sverify/issues/5005)).
+
+#### Functions and settings come from the checker
+
+Remove these fields from its record. Sverify
+reads each from the engine's checker or manifest, where the plugin's Lean entry
+states it:
+
+| Removed | Where the Lean entry states it |
+|---|---|
+| `EnginePlugin.functions` | `EngineProfile.functions.extra` |
+| `EnginePlugin.window_functions` | `EngineProfile.functions.window` |
+| `EnginePlugin.guards` | `EngineProfile.functions.guards` |
+| `settings` of `Profile` | `EngineProfile.settings` |
+| `context_fact` of `Profile` | `EngineProfile.context`, `perStatement` |
+| `context_refused` of `Profile` | `EngineProfile.context`, `refused` |
+
+The packages `sverify_duckdb`, `sverify_polars`, `sverify_spark` and
+`sverify_snowflake` no longer export `SETTINGS`. Read an engine's settings with
+`sverify.engines.plan.settings_of("<engine>")`.
+
+Ship the checker or manifest with a record that has a `profile`. Where the
+checker in use doesn't know the profile, a call that needs one of these facts
+raises `sverify.errors.EngineMissingError`
+([#5011](https://github.com/AlexanderNenninger/sverify/issues/5011)).
+
+`verify(semantics="<engine>")` raises the same error, an `ImportError`, where the
+checker in use has no such profile. It raised a `ValueError` before, so an
+`except ValueError` around the call no longer catches it:
+
+```python
+# skip: needs an engine package without its checker
+from sverify.errors import EngineMissingError
+
+try:
+    report = sv.verify(expr, semantics="snowflake")
+except EngineMissingError as e:
+    print(e)
+```
+
+#### A dialect has its engine's name
+
+An engine plugin's dialect has the engine's name. If your plugin writes another engine's SQL, rename the dialect; otherwise writing SQL for the engine raises `PluginConflictError`:
+
+```python
+from dataclasses import replace
+
+from sverify_duckdb import PLUGIN as DUCKDB
+
+PLUGIN = EnginePlugin(engine="acme", dialect=lambda: replace(DUCKDB.dialect(), name="acme"), ...)
+```
+
+#### The Lean entry
+
+Your package's Lean entry (`EngineEntry`) and its rows (`EngineProfile`) state `sameLibm` as the list of the
+engine facts that say the engine's doubles call the platform's `libm`. Write `sameLibm := ["myengine-libm"]` for
+`true`, with the fact's id, and `sameLibm := []` for `false`. The bounds stay as they were
+([#5649](https://github.com/AlexanderNenninger/sverify/issues/5649)).
+
+The field `lowered`, which states the engine's lowering, is new and optional. An entry that has it also proves that its engine lowers by it. Add
+`lowers`, a proof of the engine's `LowersAs`: `fun _ => rfl` where the engine's `lower` is written as `(lowering.lowerRel? r).toOption`. For
+an engine that runs on another one, write `myEntry.runsOn duckdbEntry fun _ => rfl` in place of both.
+
+Two more fields have no default, so your Lean sources don't build until you state them. Write `exactRuns := none` where it was `false`, and the name of the
+theorem that covers the engine's exact run where it was `true`. Write `ownVerdict := false`, unless a verdict under the engine's own semantics
+stands for its own run ([#3574](https://github.com/AlexanderNenninger/sverify/issues/3574), [#5014](https://github.com/AlexanderNenninger/sverify/issues/5014)).
+
+#### Smaller changes
+
+- The first column of `Scan.partitions` is the file, under a name that no column of the table has. Read it by position, or with
+  `Scan.partition_values()` and `Scan.partition_columns()` ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
+- The checker refuses a negative bound in `elemUlps` ([#5993](https://github.com/AlexanderNenninger/sverify/issues/5993)), and an engine profile whose table has no
+  answer at an option that a plan can read ([#5114](https://github.com/AlexanderNenninger/sverify/issues/5114)).
+- `substrait-check --entry` is gone. A function with a parameter is a case with holes in the lowering, which
+  `sverify.sql.lowering.entry` reads.
+- `--lowering-coverage` is `--lowering-coverage-duckdb`, `--lowering-table` names DuckDB's templates `duckdb`, where it said `on`, and `--lift-table` names the
+  portable tables `duckdb-portable` and `spark-portable` ([#5020](https://github.com/AlexanderNenninger/sverify/issues/5020), [#5014](https://github.com/AlexanderNenninger/sverify/issues/5014)).
+
+## From 0.12.1 to 0.12.2
+
+0.12.2 fixes wrong results of 0.12.1 and changes no API.
+
+### A table that Polars wrote from widened arithmetic
+
+A table that Polars wrote may hold wrong rows if its query widens integer columns before it
+adds, subtracts, multiplies or negates them, as in `max(a::BIGINT + b::BIGINT)` over
+`INTEGER` columns or `(t.a + t.a).max()` in Ibis, and has an aggregate or a window function
+anywhere, `DISTINCT` and `UNION` included
+([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). It concerns results
+past the columns' own type, past 2,147,483,647 for `INTEGER`, and versions 0.10.0 to
+0.12.1 at least. The first refresh with 0.12.2 computes such a node again, or stops where
+that could lose rows: "Some stored tables are computed again" says which queries count and
+when it stops. DuckDB and Spark wrote no wrong rows, since the run stopped there.
+
+### Some stored tables are computed again
+
+This release corrects the result of some queries that 0.12.1 or an earlier release may have
+stored wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
+report says `sverify changed what this plan computes`, with the issue. Every other
+node resumes as before. These queries are touched, on every engine, also where the
+engine computed them right:
+
+- A query that casts a column or an expression to `float64` and reads a table with a
+  `float32` column, also one that the query doesn't use
+  ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query that has an aggregate or a window function and adds, subtracts, multiplies or
+  negates integers, if a type narrower than `BIGINT` occurs in it: a column of a table it
+  reads, used or not, or a cast, as in `max(j::INTEGER::BIGINT + j)`. Arithmetic on the
+  result of a subquery, a join or another calculation then counts whatever its type
+  ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
+  `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
+- A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a `NULL` and another value,
+  if sverify can't tell from the plan that both have one type
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
+  `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
+  `x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
+  `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
+  refresh.
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
+  that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
+  product or of a constant
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a
+  filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a
+  cast to more decimal places than either factor has, and neither does a query with one
+  aggregate over another. SQL nodes are touched too, though their rows were right. A node that
+  reads such a table resumes, and gets the corrected rows once the table has them.
+- A query with a `SUM` and a `DOUBLE` constant that may be what a column holds, as in
+  `SELECT sum(z) FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)`
+  ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). A constant that is only an operand doesn't count, as in
+  `sum(x * 0.5)`, nor does one beside a `DOUBLE` column, as in `sum(coalesce(x, 0.0))`. On DuckDB
+  and Spark such a node stored the sum as an integer, 10 for 10.5; its column is `DOUBLE` after the
+  refresh, also where the integer was right.
+
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
+`sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
+as 0.3900 does for 0.3885. One such value can be right; a column where most groups
+that a refresh changed end so isn't. To be sure, run the query on the source and compare.
+
+A query that casts a computed `float32` to `float64` is computed again too, and `started`
+says `the plan changed`: the cast stands on a `float32` that a function gives, such as `greatest`,
+`least`, `any_value`, `first`, `last`, `arg_max`, `arg_min` (`max_by`, `min_by`) or
+`quantile_disc`, on an element of a `float32` list (`l[1]`, `unnest(l)`), or on a subquery's column
+that holds one of these. Examples are `greatest(f, g)::DOUBLE * least(f, g)::DOUBLE` and
+`l[1]::DOUBLE * l[2]::DOUBLE`
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). A right table among
+them is computed again as well. A table that Polars or Spark wrote was right. One that DuckDB
+wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two
+values that are `float32` before the cast: the engine computed it in single precision, about
+7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a
+`float64` column were right. On DuckDB, `x::DOUBLE * x::DOUBLE` could also be wrong where the `float32` column `x` came
+from the first of two joined subqueries, the second had an integer cast to `BIGINT` at the same position, and both had
+an otherwise equal computed column. Such a table is computed again at the first refresh, and `started` says
+`the plan changed`.
+
+A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
+same cases, and its node is computed again too.
+
+Some touched nodes can't be computed again without a risk to rows that only the
+table holds, and the refresh stops with a `SinkKept` error before it writes:
+
+- a node whose time buckets are final (`arrives_within`), if its source has deleted rows of
+  those buckets and the node was refreshed since, if the source version it last read is
+  gone, for example after a vacuum, or if 0.11 or earlier first wrote the table;
+- a node over a source that may forget rows, such as `from_query`, if a stored row
+  isn't in the new result. A corrected row looks the same as a lost one, so this
+  stops also where the source still has every row.
+
+Any other node with final buckets is computed again once and keeps them.
+
+A node in this list stops at every refresh, also where its table is right, and nothing is written.
+0.12.2 has no way to refresh the same table again. You can:
+
+- Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
+- Write the node to a new sink. The new table holds only what the source still has. If the
+  source has lost rows, the old table is the only record of them: keep it, and read those
+  rows from there. They are right if the old table can't be wrong by the lists above.
+  If it could be wrong, compare the two tables where both have a row.
+
+A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
+It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if Polars
+wrote it, for those with a `NULL` (#5504) or a sum of a constant's column (#6056) if DuckDB or
+Spark did, for a computed `float32` (#5572) if DuckDB did, and for a product of decimals (#5678)
+on every engine, once a later refresh has changed the table. Its record looks like that of a table
+that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
+stops in the two cases above and needs a new sink.
+
+### An Ibis query that computes on a `float32` constant's column, or on a `greatest`, `least`, `clip` or `first` of `float32`, is refused
+
+An Ibis query with `+`, `-`, `*`, `**`, `round`, `median` or `quantile` over a `float32` constant's column, or over a
+`greatest`, `least`, `clip` or `first` of `float32` columns, constant or not, is refused, also where 0.12.1 computed it
+right ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)). A refresh of its node stops before it
+writes, and the table stays as it was. Cast the column to `float64` before the arithmetic. A table that 0.12.1 wrote
+with Polars, or on any engine with `greatest`, `least`, `clip` or `first`, can hold wrong values in the columns computed
+this way: compute it again after the change, since sverify doesn't detect such tables.
+
+### A query with a `CASE` of nothing but `NULL`s can stop
+
+A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2: an `if` whose two branches are always
+`NULL`, one of them a `CASE` on a constant condition, in a query with a subquery, such as
+`if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`. The error says "Cannot mix values of type
+VARCHAR and BIGINT in CASE expression". Write `NULL` in place of the `CASE`. We tried this one form with DuckDB.
+
+### A column declared as `DECIMAL(5)`
+
+A column declared as `DECIMAL(5)` is a `DECIMAL(5,0)` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)). If a proof relied on its three decimal
+places, declare the scale the column has, such as `DECIMAL(8,3)`.
+
+### A stored table with a cast to `DECIMAL(10)[]`
+
+A cast of a list to decimals without a scale, such as `CAST(y AS DECIMAL(10)[])`, gave the elements
+three decimal places instead of none
+([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)). A table stored from such a
+query can hold `1.500` where DuckDB gives `2`, or rows that a filter on these values chose. You are
+affected if a node's query has a cast to `DECIMAL(p)[]` or `NUMERIC(p)[]`, with one number, and one of
+these is true:
+
+- the cast is of a `DECIMAL(p,3)[]` with the same `p`;
+- the node has `on_unproved="warn"` and ran on Polars, whatever numbers the list holds. A list of
+  whole numbers was stored with the right values, but as `DECIMAL(p,3)[]`.
+
+If the table stores the list itself, you see the fault in its type: `DECIMAL(p,3)[]`, where the cast
+asks for `DECIMAL(p)[]`.
+
+What the next refresh does depends on the node:
+
+- With `on_unproved="warn"` on Polars, it computes the table again, with the right values. Over a
+  source that may forget rows, such as `from_query`, it stops with `SinkKept` if a stored row isn't in
+  the new result.
+- Any other node stops with an error before it writes. The table keeps its wrong rows until you
+  rewrite the query and refresh it.
+
+Cast single elements, which rounds as DuckDB does:
+
+```sql
+SELECT id, CAST(y[1] AS DECIMAL(10)) AS first FROM t
+```
+
+If you want the decimal places, state them, `CAST(y AS DECIMAL(10,3)[])`: the stored rows are then
+right as they are. After a rewrite that changes rows, a node over a source that may forget rows,
+such as `from_query`, stops with `SinkKept`. Write it to a new sink, and keep the old table until you
+have compared the two. This fix leaves every other stored table as it is.
+
 ## From 0.12.0 to 0.12.1
 
 0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of

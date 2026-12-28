@@ -1,6 +1,6 @@
 import SubstraitLean.ContractCheck
 import Sverify.Analysis.Refines
-import Sverify.Engines.LoweringView
+import Sverify.Engines.Manifest
 import Sverify.Engines.NoDouble
 import Sverify.Engines.Transfer
 import SubstraitLean.Engine
@@ -542,14 +542,14 @@ and ruling 282 Q2), or by the decision the engine selects (`LoweredEntry.decisio
 `Rel.ExactOnDiv`, rulings 296 and 355). The report's `exact_lowering` of the plan as written and
 `run_exact_lowering` of the plan to run. A guard-free run on Polars needs it (`Engine.PolarsSide`), and Spark's
 first branch (`Engine.SparkSide`). An engine that is not named is not lowered exactly, as far as the checker
-knows. A loaded engine's answer is read from its manifest, by exact entries alone: a yes is its compiled entry's
-yes (`Manifest.LoweringTable.exactOnV_of`), and a plan it doesn't lower is a no. -/
+knows. A loaded engine's answer is read from its manifest: a yes is its compiled entry's yes
+(`LoadedEngine.exactly_of`). -/
 def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (entries : List EngineEntry)
     (loaded : List LoadedEngine) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) : Json :=
   Json.mkObj <| (entries.filterMap fun e => e.lowered.map fun l =>
     (e.name, Lean.toJson (l.exactly cat A F T r))) ++
-      loaded.map fun e => (e.rows.name, Lean.toJson (e.view.any r.exactOnV))
+      loaded.map fun e => (e.rows.name, Lean.toJson (e.exactly cat A F T r))
 
 /-- The report's `run_plan` (the plan in the writer's JSON, or null),
 `run_rules` (the names of the rules that fired in it, empty where it is null),

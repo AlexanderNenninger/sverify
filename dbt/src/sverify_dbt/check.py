@@ -568,7 +568,7 @@ class _Checker:
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
-            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e))
+            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):
@@ -840,24 +840,26 @@ class _Checker:
                 return go(requires, _checked(ensures))
             except ConditionError as e:  # drop the conditions it names, prove the rest (#699)
                 if not self._drop(e, res, requires, ensures):
-                    res.refuse(_refusal(e))
+                    res.refuse(_refusal(e, self.engine))
                     return None
-            except UnsupportedError as e:  # a refusal after planning: the model or a condition
-                return self._isolate(go, res, requires, ensures, e)
-            except _AS_WRITTEN as e:  # a condition sverify rejects as written (#3159)
-                return self._isolate(go, res, requires, ensures, e)
+            # A refusal after planning, of the model or a condition, or a condition sverify
+            # rejects as written (#3159).
+            except (UnsupportedError, *_AS_WRITTEN) as e:
+                report = self._isolate(go, res, requires, ensures, e)
+                if report is None:
+                    res.refuse(_refusal(e, self.engine))
+                return report
 
     @staticmethod
     def _isolate(go: Any, res: ModelResult, requires: dict, ensures: list, first: Exception) -> Any:
         """A refusal `ConditionError` does not name (the checker's, after the
-        plans exist), or a condition sverify rejects: refuse the model if it
-        fails alone, else try each input test's and each test's conditions on
-        their own and leave out the ones that fail."""
+        plans exist), or a condition sverify rejects: None if the model fails
+        alone, so the caller refuses it, else the report without the input
+        tests and tests whose conditions fail on their own."""
         none = {t: [] for t in requires}
         try:
             go(none, [])
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
         for t, cs in requires.items() if isinstance(first, _AS_WRITTEN) else ():
@@ -879,7 +881,6 @@ class _Checker:
         try:
             return go(requires, _checked(ensures))
         except _REJECTED:
-            res.refuse(_refusal(first))
             return None
 
     @staticmethod
@@ -1315,17 +1316,7 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
-#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
-#: the run's start, or a var, as a constant the lift reads.
-_CLOCK_HINT = (
-    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
-    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
-    "which dbt compiles to a constant"
-)
-
-
-def _refusal(e: BaseException) -> str:
+def _refusal(e: BaseException, engine: adapters.Engine) -> str:
     """sverify's refusal of a model, in the user's terms: why sverify refuses
     it and what to do instead, from the refusal's fields (`why`, `hint`),
     never its message's words (#4945). Another exception keeps all of its
@@ -1334,7 +1325,7 @@ def _refusal(e: BaseException) -> str:
         return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    hint = _CLOCK_HINT if e.reads_clock else e.hint
+    hint = engine.clock_hint if e.reads_clock else e.hint
     why = " ".join(e.why.split()) or type(e).__name__
     return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
 

@@ -11,11 +11,6 @@ The bound is needed even if a later step drops the window's column, as in `m.sel
 `m.count()`.
 Frames over rows, timestamps and dates, and `range` frames without an offset, don't change.
 
-This stops working: `Report.to_substrait` no longer exports any Ibis query with a `range`
-frame and an offset over an integer key, even where a bound on the key proves it. The plan
-carries the check, which Substrait has no function for. The same query in SQL was already
-refused ([#6165](https://github.com/AlexanderNenninger/sverify/issues/6165)).
-
 Polars now runs such a frame from SQL too. It refused every one with an offset over an
 integer key. Where a key's bound leaves its type, the run stops on Polars as on DuckDB. A
 key that the query itself makes narrower than 64 bits, such as `CAST(k AS INTEGER)`, is
