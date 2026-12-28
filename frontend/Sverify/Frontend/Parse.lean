@@ -3103,12 +3103,15 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- (`analysis/Sverify/Analysis/Safety.lean`). A double goes to 64 bits first (#5501).
     if target == .int && (k == .int || k == .float) then
       let bits' := intBits (← field c "type")
-      if k == .int && bits' < 64 && !orNull then
-        -- The writer's cast around its own arithmetic is that arithmetic's check. Any other
-        -- cast is kept: only it states the column's type (ruling 114, #6447).
-        let e' := checkedOperands fns cols bits bits' input e
-        if e' != e then return e'
-      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e else e
+      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e
+        else if bits' < 64 && !orNull then checkedOperands fns cols bits bits' input e else e
+      -- Arithmetic already checked at a width that fits (the writer's `checkedNarrow`): the
+      -- cast changes nothing. Around a call that states its type, or another cast, it is the
+      -- query's own, and only it says the column's type (ruling 114, #6447).
+      let typed := (field? input "cast").isSome ||
+        ((field? input "scalarFunction").bind (field? · "outputType")).isSome
+      if let .un (.wrap n) _ := e then
+        if n ≤ bits' && (bits' == 64 || !typed) then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
     if target == k && target != .other then return e
     throw s!"unsupported cast from {repr k} to {repr target}"

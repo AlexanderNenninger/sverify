@@ -1569,10 +1569,10 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   let (a, b) : Expr × Expr := (.bin .add (.field 0) (.field 0), .bin .add (.field 1) (.field 1))
   let wrap (n : Nat) (e : Expr) : Expr := .un (.wrap n) e
   let narrow (n : Nat) (e : Expr) : Expr := .un (.narrow n) e
-  [narrow 32 b, narrow 16 a, narrow 8 b, narrow 16 (wrap 32 a), .un (.narrowOrNull 32) a,
-    .un (.narrowOrNull 32) b].all (fun e => reads e e) &&
-    reads (narrow 32 a) (wrap 32 a) && reads (wrap 32 b) (narrow 32 b) &&
-    reads (narrow 32 (wrap 16 b)) (wrap 16 b)
+  [narrow 32 b, narrow 16 a, narrow 8 b, narrow 16 (wrap 32 a), narrow 32 (wrap 16 b),
+    narrow 16 (wrap 16 b), .un (.narrowOrNull 32) a, .un (.narrowOrNull 32) b].all
+      (fun e => reads e e) &&
+    reads (narrow 32 a) (wrap 32 a) && reads (wrap 32 b) (narrow 32 b)
 
 /-- Does writing `p.root` and parsing it back give the same plan? With `statesWidths` false, also
 where no call says that it is wider than its arguments. -/
