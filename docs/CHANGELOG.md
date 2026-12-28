@@ -120,7 +120,7 @@ Gone, and engine packages:
 
 A failing test can be skipped:
 
-- sverify-dbt can list a failing test as proved and skippable if its model reads a seed whose `column_types` changed since the seed was built, and the project has no `target/catalog.json` ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). After changing a seed's types, run `dbt build --full-refresh`. We haven't run this way around.
+- sverify-dbt can list a failing test as proved and skippable if its model reads a seed, directly or through other models, after the seed's `column_types` changed ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). A plain `dbt build` keeps the seed's old table, a build in a new schema or with `--full-refresh` makes a new one, and sverify-dbt can take the types of the other one from the YAML or `target/catalog.json`. After such a change, don't skip the tests of models that read the seed until you have run `dbt build --full-refresh` and then `dbt docs generate`. We haven't run this way around.
 
 Rows can be wrong in a stored table, without a message:
 
