@@ -521,10 +521,6 @@ class Timeline:
                 )
                 if done:
                     self.anew.pop(job, None)
-        elif aside and not done and now == before:
-            # It stopped between its two writes, so only the quarantine has the new rows.
-            bad = {r.k: r for r in right[0] if r.cpu < 0 and r.k in aside}
-            self.built_from.setdefault(node, {}).update(bad)
         if wrote:
             for other, read in self.read.items():
                 read[node].clear()  # each job goes on from this table
@@ -532,6 +528,13 @@ class Timeline:
                     for ks in read.values():
                         ks.update(dict.fromkeys(ks, False))
         return over is not None
+
+    def set_aside(self) -> None:
+        """A refresh stopped, perhaps between `kept`'s two writes: its quarantine has
+        rows then that its table was not built from yet, and keeps them."""
+        aside = self.aside() or ()
+        bad = {r.k: r for r in (*self.rows, *self.expired) if r.cpu < 0 and r.k in aside}
+        self.built_from.setdefault("kept", {}).update(bad)
 
     def meddle(self, node: str) -> None:
         """Another writer deletes the first row of a stored table."""
@@ -737,6 +740,8 @@ def refresh(world: Timeline, event: Refresh) -> bool:
         world.anew[event.job] = "crashed"
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
+    if failed is not None and "kept" in asked:
+        world.set_aside()
     for n in asked:
         # A group that stopped names no writes, though some of its nodes were written.
         idle = modes.get(n, "skipped") == "skipped" and world.stored(n) == world.seen.get(n)
@@ -886,6 +891,9 @@ def _two_jobs(script: list[Event]) -> bool:
     )
 
 
+#: The other job refreshes while this one computes.
+OTHER_JOB = Fault("engine.run", does="other_job")
+
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
@@ -919,6 +927,18 @@ OPEN = {
             isinstance(e, SinkKept)
             and "an earlier refresh stopped part-way" in str(e)
             and any(isinstance(x, Refresh) and x.fault is not None for x in script)
+        ),
+    ),
+    # The other job's commit is taken for another writer's.
+    6469: Known(
+        "query",
+        (Change("arrive", 8), Meddle("hourly"), Refresh(node="hourly", fault=OTHER_JOB)),
+        lambda script, e: (
+            isinstance(e, SinkKept)
+            and "another writer changed its rows" in str(e)
+            and any(
+                isinstance(x, Refresh) and x.fault and x.fault.does == "other_job" for x in script
+            )
         ),
     ),
     6041: Known(
