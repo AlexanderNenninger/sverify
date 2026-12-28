@@ -82,8 +82,8 @@ RULES: Mapping[str, str] = {
     "Qualify": "sf-ev-051",
     "Window": "sf-ev-051",
     "RowNumber": "sf-ev-035",
-    "Lag": "sf-ev-051",
-    "Lead": "sf-ev-051",
+    "Lag": "sf-ev-046",
+    "Lead": "sf-ev-046",
     # Values
     "Literal": "sf-ev-058",
     "Null": "sf-ev-052",
