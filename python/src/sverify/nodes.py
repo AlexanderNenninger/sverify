@@ -66,6 +66,7 @@ from sverify._retention import (
     by_time_bucket,
     could_drop,
     may_have_dropped,
+    may_have_expired,
 )
 from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning
@@ -3039,8 +3040,6 @@ def _loses_rows(node: _Stored, view: IncrementalView) -> bool:
     """Whether `node`, computed again as a restarted job would, may lose rows that
     its sink alone has. Of the sink's final buckets its record says whether the
     sources had expired rows; the write asks the same (`refuse_unread_final`)."""
-    from sverify._retention import may_have_expired
-
     sink = node.sink
     if not sink.keeps_retired or sink._reads_back() or (record := sink.contract()) is None:
         return False
@@ -3058,12 +3057,20 @@ def _drop_torn(order: Sequence[Node]) -> None:
         if n._stage is None or not n._stage.pipe.torn:
             continue
         if isinstance(n, _Stored) and _loses_rows(n, n._stage.view):
+            record, restart = n.sink.contract(), ""
+            # Else a restarted job may replace rows that a source forgot (#6429).
+            if record is not None and may_have_expired(n._stage.view, n.sink, record):
+                restart = (
+                    " Restart the job first: it goes on if its sources can still be read at the "
+                    "versions that the sink's record names, and stops if they can't."
+                )
             raise SinkKept(
                 f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
                 f"the sink {n.sink.location} holds. Nothing was written: the sink keeps retired "
                 "rows that the sources may no longer have, and can't be read back, so the node "
-                "would replace them. Write the node to a new sink and keep this one as the "
-                "record, or implement source() and set writes_atomically = True on its class"
+                f"would replace them.{restart} To compute it from what is left, write the node to "
+                "a new sink and keep this one as the record, or implement source() and set "
+                "writes_atomically = True on its class"
             )
         _drop(n, "the last refresh stopped part-way")
 

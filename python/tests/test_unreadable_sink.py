@@ -271,6 +271,36 @@ def test_a_torn_job_ends_as_a_restarted_one_where_a_final_bucket_expired(tmp_pat
     assert len(said) == 1 and "sources expired since the last commit are lost from it" in said[0]
 
 
+@pytest.mark.parametrize("readable", [True, False], ids=["readable", "vacuumed"])
+def test_a_torn_job_says_to_restart_where_the_record_counts_expired_rows(tmp_path, readable):
+    """#6429: the restarted job goes on while the source can be read at the version that
+    the sink's record names. Else it stops too, and a new sink is the way on."""
+    job = Job(tmp_path)
+    job.put(0, 1, 5)
+    node, _reads, _sink = job.start()
+    node.refresh()
+    job.expire(1)
+    node.refresh()
+    assert job.held["record"].retention["expired"] == 1
+    want = [(0, 1), (1, 1), (5, 1)]
+    job.put(6)
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    if not readable:
+        job.expire(2)
+        DeltaTable(job.source).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    with pytest.raises(SinkKept, match="Restart the job first: .* write the node to a new sink"):
+        node.refresh()
+    assert job.stored() == want
+    node = job.start()[0]
+    if readable:
+        node.refresh()
+        assert job.stored() == [*want, (6, 1)]
+    else:
+        with pytest.raises(SinkKept, match="Write the node to a new sink"):
+            node.refresh()
+        assert job.stored() == want
+
+
 def _create_again(job: Job, *hours: int) -> None:
     shutil.rmtree(job.source)
     job.put(*hours)
