@@ -110,6 +110,12 @@ RULES: Mapping[str, str] = {
     "Nullif": "sf-ev-052",
     "Cast": "sf-ev-057",
     "DPipe": "sf-ev-006",
+    "Trim": "sf-ev-061",
+    # The entry states the type of the result and the value on NULL. It doesn't state that
+    # they raise on no input: that comes with the table of the case mapping. Until then no
+    # construct that turns an error into a value (`TRY_CAST`) may read them (ruling 641 B).
+    "Upper": "sf-ev-003",
+    "Lower": "sf-ev-003",
     # Aggregates
     "Count": "sf-ev-056",
     "Min": "sf-ev-056",
@@ -414,10 +420,12 @@ def _bind_aliases(tree: Any) -> Any:
 
 # -- constructs ---------------------------------------------------------------
 
-#: What an argument of `COALESCE` after the first may hold: it can't raise.
+#: What an argument of `COALESCE` after the first may hold: it can't raise. Of `UPPER` and
+#: `LOWER` that isn't stated. If one raises, the statement fails and stores no row, and
+#: `case_mapping` stays open in the report (ruling 641 B2).
 _NEVER_RAISES = (
     *(sge.Column, sge.Identifier, sge.Literal, sge.Null, sge.Boolean, sge.Paren),
-    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe),
+    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe, sge.Trim, sge.Upper, sge.Lower),
 )
 
 
@@ -659,7 +667,7 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return len(known) == len(operands) and all(map(_number, known))
     if construct == "Neg":
         return all(map(_number, known))
-    if construct == "DPipe":
+    if construct in ("DPipe", "Trim", "Upper", "Lower"):
         return all(t.is_string() for t in known)
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
@@ -825,6 +833,20 @@ def _widened(e: E) -> Any:
     if e.constant and e.value is not None:
         return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
     return dt.Decimal(*_digits(e.type), nullable=True)
+
+
+def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`TRIM`, `LTRIM` and `RTRIM`: of spaces only, or of the characters a constant lists."""
+    if isinstance(node.args.get("position"), sge.Expression):  # SQLGlot's place for a third one
+        raise _refuse(f"{_sql(node)}: TRIM takes at most two arguments", "leave it out", "TRIM")
+    chars = node.args.get("expression")
+    if chars is not None and not (isinstance(chars, sge.Literal) and chars.is_string):
+        raise _refuse(
+            f"{_sql(node)}: the characters to trim are read as a constant only",
+            "write them as a text in quotes",
+            "TRIM",
+        )
+    return SHARED[sge.Trim](lf, node, sub, scope)
 
 
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1043,14 +1065,18 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
+    sge.Trim: _trim,
     **dict.fromkeys((*_EQUALITY, *_ORDER, sge.In, sge.Between), _compared),
 }
 
 
 @functools.cache
 def snowflake_sql() -> Surface:
-    """Snowflake's SQL as the lift reads it. Its own semantics is the portable
-    semantics: no construct of `RULES` reads an option the two differ on."""
+    """Snowflake's SQL as the lift reads it. A construct of `RULES` may read an option that
+    Snowflake's table leaves open, as `UPPER` and `LOWER` read `case_mapping`. Its entry then
+    states the type of the result and its value on NULL, and the checker's verdict under
+    Snowflake's own profile (`Report.meaning`) names the option, with no basis, so that
+    nothing is proved from the value there (ruling 641)."""
     return Surface(
         "snowflake",
         "Snowflake",

@@ -170,6 +170,27 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id::VARCHAR || '/' || amount::TEXT AS s FROM orders WHERE id < 3",
         [("1/1.50",), ("2/-2.50",)],
     ),
+    # Spaces only, or any of the characters given; a tab stays.
+    "trims": (
+        "SELECT '<' || TRIM('  a b ') || '>' AS a, LTRIM('xyaxy', 'xy') AS b,"
+        " RTRIM('aé é', ' é') AS c, TRIM('\ta ') AS d, TRIM('xx', 'x') AS e, TRIM('a', '') AS f"
+        " FROM cust WHERE id = 10",
+        [("<a b>", "axy", "a", "\ta", "", "a")],
+    ),
+    "a trim of NULL, and as a later argument": (
+        "SELECT TRIM(status, 'x') AS a, COALESCE(status, TRIM(' z ')) AS b FROM orders"
+        " WHERE id < 4",
+        [("", "x"), ("y", "y"), (None, "z")],
+    ),
+    "upper and lower case": (
+        "SELECT UPPER(status) AS a, LOWER('ABc1 ') AS b, UPPER('') AS c, UPPER(NULL) AS d,"
+        " COALESCE(status, UPPER('z')) AS e FROM orders WHERE id < 4",
+        [
+            ("X", "abc1 ", "", None, "x"),
+            ("Y", "abc1 ", "", None, "y"),
+            (None, "abc1 ", "", None, "Z"),
+        ],
+    ),
     # A literal has no zeros after its last digit: `1.50` has the type of `1.5`.
     "a literal's zeros as text": (
         "SELECT NVL(cust, 0.0)::VARCHAR AS a, 1.50::VARCHAR AS b, 0.050::VARCHAR AS c,"
@@ -255,6 +276,38 @@ def test_a_query_gives_snowflakes_rows(name: str) -> None:
 
 
 REFUSED: dict[str, tuple[str, str]] = {
+    "a trim by a column": (
+        "SELECT TRIM(status, status) AS a FROM orders",
+        "the characters to trim are read as a constant only",
+    ),
+    "a trim with a third argument": (
+        "SELECT TRIM(status, 'a', 'b') AS a FROM orders",
+        "TRIM takes at most two arguments",
+    ),
+    "a trim by NULL": (
+        "SELECT LTRIM(status, NULL) AS a FROM orders",
+        "the characters to trim are read as a constant only",
+    ),
+    "upper case of a number": ("SELECT UPPER(id) AS a FROM orders", r"(?i)upper"),
+    "upper case under a collation": (
+        "SELECT UPPER(status COLLATE 'tr') AS a FROM orders",
+        "COLLATE",
+    ),
+    "initcap": ("SELECT INITCAP(status) AS a FROM orders", "INITCAP"),
+    # What turns an error into a value: nothing states that `UPPER` never raises.
+    "upper case in TRY_CAST": (
+        "SELECT TRY_CAST(UPPER(status) AS NUMBER(9, 0)) AS a FROM orders",
+        "TRY_CAST",
+    ),
+    "upper case in TRY_TO_NUMBER": (
+        "SELECT TRY_TO_NUMBER(UPPER(status)) AS a FROM orders",
+        "TRY_TO_NUMBER",
+    ),
+    "upper case in TRY_TO_DATE": (
+        "SELECT TRY_TO_DATE(LOWER(status)) AS a FROM orders",
+        "TRY_TO_DATE",
+    ),
+    "a trim of a number": ("SELECT TRIM(id) AS a FROM orders", r"(?i)trim"),
     "a nested CTE of an outer one's name": (
         "WITH a AS (SELECT id FROM orders), b AS (WITH a AS (SELECT id FROM cust)"
         " SELECT id FROM a) SELECT id FROM b",
