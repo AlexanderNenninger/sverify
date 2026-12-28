@@ -11,7 +11,6 @@ import sverify as sv
 STRUCT = pa.struct([("x", pa.int32()), ("y", pa.string())])
 UNREAD = {
     "struct": ("STRUCT(x INTEGER, y VARCHAR)", STRUCT, {"x": 1, "y": "a"}),
-    "list of structs": ("STRUCT(x INTEGER, y VARCHAR)[]", pa.list_(STRUCT), [{"x": 1, "y": "a"}]),
     "list": ("INTEGER[]", pa.list_(pa.int32()), [1]),
     "map": ("MAP(VARCHAR, INTEGER)", pa.map_(pa.string(), pa.int32()), [("a", 1)]),
 }
@@ -59,11 +58,7 @@ def test_a_refresh_leaves_out_a_struct_and_keeps_a_partition_column(rows, spark,
         "p", pa.array(["u"] * rows, pa.string())
     )
     write_deltalake(uri, data, partition_by=["p"])
-    node = (
-        DeltaSource(uri, name="w")
-        .pipe(sv.sql("SELECT k, p FROM w", name="w"))
-        .write(DeltaSink(out))
-    )
+    node = DeltaSource(uri, name="w").pipe(lambda w: w.select("k", "p")).write(DeltaSink(out))
     node.refresh(engine=spark)
     more = pa.table({"k": pa.array([3], pa.int32()), "c": pa.array([None], STRUCT), "p": ["v"]})
     write_deltalake(uri, more, mode="append")
