@@ -120,7 +120,7 @@ Gone, and engine packages:
 
 Rows can be wrong in a stored table, without a message:
 
-- After a restart, a sink can hold more rows than a proved `max_rows` allows, if a `from_query` or `from_files` source no longer returns an old row ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)). Keep the old rows in the source. Seen on DuckDB with a Delta sink.
+- After a restart, a sink can hold more rows than a proved `max_rows` allows, if a `from_query` or `from_files` source no longer returns an old row ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)). Keep the old rows in the source. Seen on DuckDB, Polars and Spark with a Delta sink.
 - A proved guarantee about the whole table, such as `max_rows`, that you add after the node dropped final time buckets isn't checked against the rows in the sink ([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596), [#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Write the node with the new guarantee to a new sink. 0.12 does the same.
 - On Polars, an `IcebergSink` stores a `NULL` list of structs, or a `NULL` map with struct values, as an empty one, and an `IcebergSource` reads it as one ([#5794](https://github.com/AlexanderNenninger/sverify/issues/5794)). A `DeltaSink` keeps the `NULL`.
 - After a restart over a source that no longer returns its old rows, a node that reads another node's sink can count a row limit or a unique key as proved although the sink breaks it. Until this is fixed, run that node in a job of its own that reads the stored table with `DeltaSource`: it then checks the condition on the stored rows ([#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)).
@@ -2128,6 +2128,8 @@ has no place. sverify writes neither.
 
 At an unlucky moment, Ctrl-C in a refresh, or another interrupt, could make sverify hang until a second one: it waited for a lock that the first had left held. This could happen in three places: with DuckDB's cursors, in a request to the checker, and while a Delta table's log is read. The stored tables weren't affected. The first two are in 0.12.1 and 0.12.2 as well ([#6184](https://github.com/AlexanderNenninger/sverify/issues/6184)).
 
+On Python 3.14, Python itself can keep a lock if the interrupt arrives just as the lock is taken. sverify's lock around a refresh is safe from that, but its other locks aren't yet. If sverify hangs after Ctrl-C on 3.14, restart the process.
+
 Threads of your own that run on DuckDB now work at the same time, where one used to wait for another.
 
 ### An INTEGER cast to BIGINT keeps its 64 bits beside another subquery
@@ -2423,6 +2425,12 @@ A plan with a `MAX` and an `AVG` of doubles needs a shim on Polars, and its aver
 ### An imported plan's functions must come from the extensions sverify knows
 
 `Report.from_substrait` read a function by its name alone. A plan whose `add` was declared under another producer's extension, such as `extension:com.acme:weird`, was proved with Substrait's `add`. Now it refuses a function that isn't declared under the URN `to_substrait` writes for it, and names both. Exports of earlier versions are read as before. `substrait-check`, called directly, refuses a function declared under a URN that is neither Substrait's nor sverify's, and an `enhancement` on a named table ([#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)).
+
+### Two Ctrl-C within an instant no longer mix up the checker's answers
+
+If a second Ctrl-C arrived in the fraction of a millisecond in which sverify cleaned up after a first one, and the same process went on, a request to the checker could get another request's answer. A verdict could be wrong that way, and sverify keeps verdicts on disk. 0.12.2 has this bug too. It is very unlikely, and nobody has reported it. Now sverify starts a new checker process whenever an answer may be left unread.
+
+0.13.0 doesn't read verdicts that an earlier version stored. If you stay on an earlier version and may have hit this, delete the folder `checker` in the [proof cache](how-to-command-line.md#checking-without-running) (`~/.cache/sverify` by default) ([#6486](https://github.com/AlexanderNenninger/sverify/issues/6486)).
 
 ## 0.12.2 (2026-12-26)
 
