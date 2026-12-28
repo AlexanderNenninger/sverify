@@ -1808,7 +1808,7 @@ _HOOKED = {
     version: 2
     seeds:
       - name: ids
-        config: {column_types: {id: bigint}}
+        config: {full_refresh: true, column_types: {id: bigint}}
         columns:
           - {name: id, data_tests: [not_null]}
     """,
