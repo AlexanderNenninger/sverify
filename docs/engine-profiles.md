@@ -833,8 +833,9 @@ groups:
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
   empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
-  must bound every elementary function of one argument except `sqrt` and `exp`, which have rules of
-  their own. It may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
+  must bound every elementary function of one argument except `sqrt`, which is correctly rounded. An
+  `exp` bounded by more than 2 ulps gives a plan that calls it no bound. Count the portable profile's share of the
+  `exp` entry as 1: the proof needs at most one ulp on each side, and the entry holds only the sum. `elemUlps` may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
