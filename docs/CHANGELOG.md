@@ -35,6 +35,7 @@ Faster:
 
 - A join written with commas is hashed. Of the 22 TPC-H queries at scale factor 0.3, 13 that ran for more than 20 seconds on DuckDB now take 11 to 290 milliseconds ([#5519](https://github.com/AlexanderNenninger/sverify/issues/5519)). A join with a function on its second key is hashed again too ([#5467](https://github.com/AlexanderNenninger/sverify/issues/5467)).
 - `verify` of a table with 180 mixed columns takes 1.6 seconds, where it took 38 ([#5515](https://github.com/AlexanderNenninger/sverify/issues/5515)). A query with 14 `LEFT JOIN`s, which took 70 seconds since 0.12.0, takes well under one ([#6378](https://github.com/AlexanderNenninger/sverify/issues/6378)).
+- Verifying `describe()` on a wide table takes about 1.2 times as long as in 0.12.2, for example 3.3 s instead of 2.6 s at 100 columns; up to 25 columns it is as fast as before.
 
 Lighter and clearer:
 
