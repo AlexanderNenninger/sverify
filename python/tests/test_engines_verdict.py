@@ -7,8 +7,10 @@ whether the result comes out of a sort.
 from __future__ import annotations
 
 import json
+from typing import cast
 
 import ibis
+import ibis.expr.types as ir
 import pytest
 from ibis import _
 
@@ -190,7 +192,7 @@ OWN_BOUND = {
     "sin": (T.x.sin(), ["spark"]),
     "cos": (T.x.cos(), ["spark"]),
     "atan": (T.x.atan(), ["spark"]),
-    "sin of NULL": (ibis.null("float64").sin(), ["spark"]),
+    "sin of NULL": (cast(ir.FloatingScalar, ibis.null("float64")).sin(), ["spark"]),
     "a sum with an exact column": (T.x.sin() + 1.0, ["spark"]),
     "an exact column": (T.x + 1.0, ["duckdb", "polars", "spark"]),
     "sin of an inexact argument": (T.x.sin().sin(), None),
