@@ -30,12 +30,14 @@ import sqlglot as sg
 import sqlglot.expressions as sge
 
 from _repo import needs_repo
+from _sql_lift import NAME_QUERIES, ODD_NAMES, assert_names_are_only_names
 from sverify._lean_eval import lean_values, with_tables
+from sverify.engines.plan import settings_of
 from sverify.plan_json import Unsupported
 from sverify.routes import _options_json
 from sverify.sql_lift import lift_table
 from sverify.testing import LeanRaised, canonical
-from sverify_spark import ASSUMES, SETTINGS
+from sverify_spark import ASSUMES
 from sverify_spark import sql as spark_sql_module
 from sverify_spark.engine import put_tables
 from sverify_spark.sql import RULES, lift_spark, spark_profile, spark_sql
@@ -373,9 +375,17 @@ def test_the_profile_is_lean_profile_spark() -> None:
 
 
 def test_the_report_names_every_setting_the_reading_assumes() -> None:
-    """C1: the front end's label names the version and each setting."""
-    for s in SETTINGS:
-        assert f"{s.name}=" in ASSUMES
+    """C1: the front end's label names the version, and each setting the checker
+    states with the value the profile holds under."""
+    settings = settings_of("spark")
+    values = [s.expected[0] for s in settings]
+    named = [str(v).lower() if isinstance(v, bool) else v for v in values]
+    pairs = [x.partition("=") for x in ASSUMES.partition(" SQL under ")[2].split(", ")]
+    listed = {name: value for name, _, value in pairs}
+    # The label spells a value as Spark does, the checker in lower case.
+    assert {k: v.lower() for k, v in listed.items()} == {
+        s.name: v for s, v in zip(settings, named, strict=True)
+    }
 
 
 @pytest.mark.parametrize("query", list(DOUBLE_QUERIES.values()), ids=list(DOUBLE_QUERIES))
@@ -2209,3 +2219,11 @@ def test_a_timestamp_declared_by_its_name_is_in_microseconds() -> None:
         " AND n = CAST(d AS TIMESTAMP_NTZ) AND CAST(z AS TIMESTAMP_LTZ) = z"
     )
     assert lift_spark(query, {"t": schema}).schema["q"] == ibis.dtype("timestamp(6)")
+
+
+@pytest.mark.parametrize("shape", [s for s in NAME_QUERIES if s not in {"exclude"}])
+@pytest.mark.parametrize("name", ODD_NAMES)
+def test_an_odd_name_is_only_a_name(name: str, shape: str) -> None:
+    """SQLGlot parses the names of its schema, and read `$id` as `id` (#6359).
+    The shapes left out are refused under any name."""
+    assert_names_are_only_names(lambda q, s: lift_spark(q, s, "portable"), "spark", name, shape)

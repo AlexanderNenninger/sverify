@@ -49,6 +49,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
+- Where a vacuum removed the source files that a running job read last, the
+  table's change feed tells an old row from a late one. If the feed can't, the
+  Delta log may still show that rows were only added, and none before the
+  watermark: the refresh trusts the log's file statistics and goes on.
+  Otherwise a row before the watermark rejects the batch. Keep the source's old
+  files longer than the longest gap between refreshes.
 - A bucket that ends at or before the watermark is final. A Lean theorem
   proves that no admissible batch changes a final bucket, for every measure.
   So the final buckets kept in the sink and the open ones in the state add
@@ -58,12 +64,16 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   refresh of several nodes (`sv.group`), a 15-minute node can keep a delete
   as an expiry while an hourly node rejects the batch, because the row's hour
   is still open. An expiry is the source's
-  own retention (a `FlightSource` floor, a Delta `VACUUM` of old
+  own retention (a Delta `VACUUM` of old
   partitions). The views and their sinks keep those buckets as they were,
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the
   source received, less the deletes at or after the watermark. A Lean
-  theorem proves it (see [the proved theorems](proved-theorems.md)).
+   theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
+   that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   A final bucket also stays as it was if
+   [quarantine](how-to-quarantine.md#final-time-buckets) later sets one of its
+   rows aside or releases one. Such a row is neither expired nor late.
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
@@ -83,7 +93,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   holds of the sink. One about the output as a whole, such as `max_rows` or
   `unique`, holds only where its proof needs no precondition about the whole
   source: `unique` on the bucket always does. Where one needs it, the node
-  keeps every bucket, and the report says why. A node that reads the sink
+  keeps every bucket, and the report says why. If you add it to a node whose
+  sink already keeps expired buckets, it is checked on the stored rows and on
+  each batch, as over
+  [a source whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged).
+  A sink that can't be read back stops the restart with `SinkKept`, since
+  nothing can check its rows. A node that reads the sink
   likewise proves nothing about it from a precondition about the whole
   source.
 - After the sink has written a refresh, the node drops the final buckets
@@ -114,6 +129,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
+- If you move `arrives_within` to another time column, and the sink already
+  holds final buckets of the earlier one, the next refresh raises a
+  `ValueError` and writes nothing. Put it back on the earlier column, or write
+  the node to a new sink and keep the old one as the record.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops its final buckets
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They
@@ -135,8 +154,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   a final bucket an earlier contract allowed, stops the job before it writes,
   with the row and the guarantee in the error.
 
-The refresh still recomputes the aggregate from the source, and keeps the
-buckets after the last one retired. Windows over time with bounded frames,
+A refresh maintains the open buckets as it maintains any group: from a state
+per group where the aggregate has one, or by recomputing the groups that the
+batch touches ([what refresh maintains](how-to-nodes.md#maintaining-a-node-incrementally)).
+Windows over time with bounded frames,
 and interval joins, keep every bucket. Bounded state for them is tracked in
 [issue #294](https://github.com/AlexanderNenninger/sverify/issues/294).
 
@@ -172,7 +193,7 @@ from deltalake import DeltaTable
 rollup.refresh()
 DeltaTable("lake/samples").delete("host = 'b' and ts < '2026-11-03 02:00:00'")
 DeltaTable("lake/hourly").delete("host = 'b' and hour < '2026-11-03 02:00:00'")
-rollup.refresh()  # the same node object
+rollup.refresh()  # the same node object; it warns that rows of final buckets are gone
 left = DeltaTable("lake/hourly").to_pyarrow_table().to_pylist()
 print(sorted(r["hour"].hour for r in left if r["host"] == "b"))
 # [2, 3, 4]
@@ -188,3 +209,9 @@ rows don't come back, and the other rows in the final buckets stay. In a bucket
 that is still open, a row that you delete only in the sink does come back, so
 delete it from the source too. The deleted rows stay in the tables' earlier
 versions until a `VACUUM`.
+
+The refresh warns how many rows are gone from final buckets, whoever deleted
+them. If that was a mistake, read the rows from the table's earlier version and
+write them elsewhere: the next refresh raises `SinkKept` if you restore the
+table to that version. It also does if someone added a row to a final bucket or
+changed one there.

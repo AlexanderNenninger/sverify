@@ -8,6 +8,7 @@ stand-in for `substrait-check --serve` answers them in the same format."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -16,10 +17,13 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 
 import sverify as sv
@@ -27,21 +31,30 @@ import sverify.engines
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
+from sverify.engine import engine_plan, written_plan
 from sverify.errors import PluginConflictError, UnsupportedError
+from sverify.sql.core import to_sql
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 
 
 def _copy(engine: str, name: str) -> dict[str, Any]:
     """The checker's manifest of its own `engine` as one of `name`, sealed
-    again. It selects no decision, which the checker applies to its own engines
-    alone (#5482)."""
+    again. It claims no verdict for its own run."""
     path = str(_checker.checker_path())
     text = subprocess.run([path, "--manifest", engine], capture_output=True, check=True).stdout
     manifest = json.loads(text)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
+    if "lift" in manifest:
+        manifest["lift"]["ownVerdict"] = False
     return _sealed(manifest)
+
+
+def generated_proofs() -> bool:
+    """Did the checker's own build check the generated proofs?"""
+    path = str(_checker.checker_path())
+    done = subprocess.run([path, "--build"], capture_output=True, text=True, check=True)
+    return done.stdout == "generated proofs checked\n"
 
 
 def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -52,7 +65,6 @@ def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
     return manifest | {"header": header | {"seal": hashlib.sha256(text.encode()).hexdigest()}}
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     """Two engines from outside, side by side, each judged by its own table."""
     engines(mydb=_copy("polars", "mydb"), sparky=_copy("spark", "sparky"))
@@ -63,22 +75,26 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     choices = _checker.lean_table("options")["choices"]
     stated = {e: [(r["group"], r["option"], r["choice"]) for r in choices[e]] for e in choices}
     assert stated["mydb"] == stated["polars"] != stated["sparky"] == stated["spark"]
-    # The format is a preview, so a proof from outside counts as a test.
+    # A proof from outside counts where the build that printed the manifest checked its own.
     evidence = {e: {r.get("evidence") for r in choices[e]} for e in choices}
-    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    assert ("proved" in evidence["mydb"]) == generated_proofs()
     templates = _checker.lean_table("lowering-table")
     assert templates["mydb"] == templates["polars"]
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
-def test_the_checker_says_that_the_format_is_a_preview(engines) -> None:
-    _checker._warn_preview.cache_clear()
-    engines(mydb=_copy("polars", "mydb"))
-    with pytest.warns(_plugins.EnginePluginWarning, match=r"a preview \(schema 0\)"):
-        _plugins.plugins()["mydb"]
+@pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])
+def test_a_manifest_nothing_vouches_for_proves_no_route(engines, query) -> None:
+    """Ruling 576, M12: neither a plan that reads no option nor one whose rows have facts."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"generated_proofs": False}
+    engines(mydb=_sealed(manifest))
+    report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
+    verdict = routes.verdict(report, "mydb") or {}
+    assert (verdict["evidence"], verdict["tested_because"]) == ("tested", ["unvouched"])
+    assert routes._tested_because(verdict)[0].startswith("nothing vouches for the proofs")
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     edited = _copy("polars", "mydb")
     edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
@@ -92,7 +108,6 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
     """#5018: each loaded engine's package and seal, which a report read back keeps."""
     query = T.mutate(y=T.x + 1)
@@ -112,7 +127,6 @@ def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
     assert line in back.details().splitlines()
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
     install_plugins, tmp_path: Path
 ) -> None:
@@ -133,7 +147,6 @@ def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
         _plugins.plugins()["misspelt"]
 
 
-@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     """Ruling 547: the report's bound speaks for sverify's engines alone."""
     m = ibis.table({"g": "int64", "v": "float64"}, name="m")
@@ -148,6 +161,219 @@ def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*sv.verify"):
         routes.epsilon_on(before, "mydb")
     assert routes.epsilon_on(before, "polars")
+
+
+def _without(option: str, name: str) -> dict[str, Any]:
+    """Spark's manifest as `name`, with no word on `option`."""
+    manifest = _copy("spark", name)
+    manifest["table"]["choices"] = [c for c in manifest["table"]["choices"] if c[1][0] != option]
+    if option == "sum_order":  # what its window sums then say more than the model reads
+        manifest["profile"]["unmodelled"] = [["win.agg", "window_sum_algo"]]
+    return _sealed(manifest)
+
+
+def test_a_bound_is_proved_only_from_what_the_manifest_states(engines) -> None:
+    """#6327: an option that a manifest leaves out proves no bound that rests on it."""
+    m = ibis.table({"g": "int64", "i": "int64", "v": "float64"}, name="m")
+    window = ibis.window(group_by="g", order_by="i", preceding=2, following=0)
+    queries = {
+        "sum_order": m.group_by("g").agg(a=m.v.sum()),
+        "window_sum_algo": m.select(a=m.v.sum().over(window)),
+        "stat_algo": m.group_by("g").agg(a=m.v.var()),
+    }
+    engines(whole=_copy("spark", "whole"), **{o: _without(o, o) for o in queries})
+    conditions = [ibis._.v.between(-10, 10), sv.max_rows(1000)]
+    for option, query in queries.items():
+        report = sv.verify(query, requires=conditions)
+        for engine in ("spark", "whole", option):
+            bounds = (routes.verdict(report, engine) or {})["epsilon"]["a"]["bounds"]
+            proved = bool(bounds) and all(b["proved"] for b in bounds.values())
+            assert proved == (engine != option), (option, engine, bounds)
+
+
+def test_a_manifest_states_how_close_its_exp_is(engines) -> None:
+    """#6327: without the portable `libm`, `exp`'s bound rests on what the engine states."""
+    m = ibis.table({"v": "float64"}, name="m")
+    query, conditions = m.select(a=m.v.exp()), [ibis._.v.between(-10, 10), sv.max_rows(1000)]
+    ulps = _copy("spark", "x")["profile"]["elemUlps"]
+
+    def stating(name: str, exp: list[list[str]]) -> dict[str, Any]:
+        manifest = _copy("spark", name)
+        manifest["profile"]["elemUlps"] = [e for e in ulps if e[0] != "exp"] + exp
+        return _sealed(manifest)
+
+    engines(
+        silent=stating("silent", []),
+        close=stating("close", [["exp", "2/1"]]),
+        far=stating("far", [["exp", "3/1"]]),
+    )
+    with pytest.raises(PluginConflictError, match=r"profile\.elemUlps: no bound for exp: "):
+        _plugins.plugins()["silent"]
+    report = sv.verify(query, requires=conditions)
+    found = {
+        e: (routes.verdict(report, e) or {})["epsilon"]["a"] for e in ("spark", "close", "far")
+    }
+    assert found["spark"] == found["close"]
+    assert found["close"]["bounds"]["abs"]["proved"]
+    assert found["far"]["unbounded"] and not found["far"]["bounds"]
+
+
+def _checked(manifest: dict[str, Any], proofs: bool = True) -> dict[str, Any]:
+    """`manifest` as a build prints it that checked the generated proofs, or didn't. A plain
+    `lake build` of the checker lists the proofs it left out as `sorryAx`."""
+    header = manifest["header"]
+    axioms = [a for a in header["axioms"] if a != "sorryAx"]
+    return _sealed(manifest | {"header": header | {"generated_proofs": proofs, "axioms": axioms}})
+
+
+X = ibis.table({"k": "int64", "x": "float64", "y": "float64"}, name="t")
+BOUNDED = {"t": [ibis._.x.between(-1e6, 1e6), ibis._.y.between(1.0, 1e6)]}
+
+
+def test_a_loaded_engine_has_the_theorems_its_manifest_names(engines) -> None:
+    """Ruling 584: what a run on it may leave out is what the compiled entry's may, and
+    nothing where the build that printed the manifest didn't check its proofs."""
+    engines(
+        mydb=_checked(_copy("duckdb", "mydb")),
+        capped=_checked(_copy("duckdb", "capped"), proofs=False),
+        lazy=_checked(_copy("polars", "lazy")),
+        lazy_capped=_checked(_copy("polars", "lazy_capped"), proofs=False),
+    )
+    report = sv.verify(X.select(v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    answers = report._engines or {}
+    names = ("guard_free_theorem", "marks_theorem")
+    # An engine whose checker isn't this one may answer from its package's record.
+    stated = {e: tuple(answers[e].get(n) for n in names) for e in answers}
+    assert stated["mydb"] == stated["duckdb"] == (None, "Rel.duckdb_marks_written")
+    assert stated["lazy"] == stated["polars"] == ("Rel.polars_sound_divided", None)
+    assert stated["capped"] == stated["lazy_capped"] == (None, None)
+    for marks in (report._unchecked_on or {}).values():
+        assert (marks or {}).get("mydb") == (marks or {}).get("duckdb")
+        assert "capped" not in (marks or {})
+
+
+def _run_as(engine: str, own: str, path: Path, **profile: str) -> tuple[EnginePlugin, list[Any]]:
+    """A record of `engine` that runs as sverify's `own`, and the keywords of its runs."""
+    ran: list[Any] = []
+    runner = _plugins.plugins()[own].runner
+    assert runner is not None and runner.run_tables is not None
+    run, run_tables = runner.run, runner.run_tables
+
+    @functools.wraps(run)
+    def spy(*args: Any, **kw: Any) -> Any:
+        ran.append(kw)
+        return run(*args, **kw)
+
+    def tables(*args: Any, **kw: Any) -> Any:
+        ran.append(kw)
+        return run_tables(*args, **kw)
+
+    record = EnginePlugin(
+        engine=engine,
+        profile=Profile(manifest=path, translation=f"{own}'s", **profile),  # type: ignore[arg-type]
+        runner=replace(runner, run=spy, run_tables=tables, session=None),
+        built_for=PLUGIN_API,
+    )
+    return record, ran
+
+
+def test_a_loaded_engine_runs_marked_expressions_without_their_checks(
+    install_plugins, tmp_path: Path
+) -> None:
+    """Ruling 584 R5: DuckDB's runner under another name gets DuckDB's marks, and gives its
+    rows, the rows of a run with every check."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("duckdb", "mydb")))
+    record, ran = _run_as("mydb", "duckdb", path)
+    install_plugins(("mydb", record))
+    report = sv.verify(X.select(X.k, v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1, 2], "x": [1.0, -2.5, 0.0], "y": [1.0, 2.0, 1e6]}))
+    rows = report.run(con, "mydb").to_pylist()
+    marks = ran[-1]["unchecked"]
+    assert report._run_plan is None and report.internal_plan is not None
+    assert marks is not None
+    assert marks == report._marks_of(written_plan(report.internal_plan), "duckdb")
+    plan = report._plan_to_run("translated", checked=True, engine="mydb")
+    assert "overflow to infinity" in to_sql(plan, "duckdb")
+    assert "overflow to infinity" not in to_sql(plan, "duckdb", unchecked=marks)
+    assert rows == report.run(con, "duckdb").to_pylist()
+    assert rows == report.run(con, "mydb", check_requires=False).to_pylist()
+    assert ran[-1].get("unchecked") is None
+
+
+def test_a_runner_that_takes_no_marks_runs_with_every_check(
+    install_plugins, tmp_path: Path
+) -> None:
+    """The manifest names a marks theorem, and the package's runner declares no `unchecked`."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("duckdb", "mydb")))
+    record, _ = _run_as("mydb", "duckdb", path)
+    ran: list[Any] = []
+    own = _plugins.plugins()["duckdb"].runner
+    assert own is not None and record.runner is not None
+
+    def run(
+        con: Any,
+        plan: str,
+        session: Any,
+        *,
+        keep: Any,
+        finite: Any,
+        tie_free: Any,
+        rows: Any = "sequence",
+    ) -> Any:
+        ran.append(plan)
+        return own.run(con, plan, session, keep=keep, finite=finite, tie_free=tie_free, rows=rows)
+
+    install_plugins(("mydb", replace(record, runner=replace(record.runner, run=run))))
+    report = sv.verify(X.select(X.k, v=X.x * X.y + X.x / X.y), requires=BOUNDED)
+    assert (report._engines or {})["mydb"]["marks_theorem"]
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1], "x": [1.0, -2.5], "y": [1.0, 2.0]}))
+    assert report.run(con, "mydb").to_pylist() == [{"k": 0, "v": 2.0}, {"k": 1, "v": -6.25}]
+    assert ran
+
+
+@pytest.mark.parametrize("proofs", [True, False])
+def test_a_loaded_engine_runs_the_plan_its_kind_divides(
+    install_plugins, tmp_path: Path, proofs: bool
+) -> None:
+    """Ruling 585: an engine whose manifest selects a kind runs the plan the checker
+    rewrites. Without its guards only where the build checked the manifest's proofs; the
+    plan and the rows are the same with them."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy"), proofs=proofs))
+    record, ran = _run_as("lazy", "polars", path, guard_free_theorem="Rel.polars_sound_divided")
+    install_plugins(("lazy", record))
+    con = sv.connect()
+    values = pa.array([Decimal("12.35"), Decimal("-0.05"), None], pa.decimal128(10, 2))
+    con.put("t", pa.table({"a": values}))
+    t = con.table("t")
+    report = sv.verify(t.aggregate(m=t.a.mean()))
+    assert report._guard_free, report
+    exact = report._exact_lowering or {}
+    assert (exact["polars"], exact["lazy"]) == (True, proofs)
+    assert report._run_plan is None and report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert engine_plan(plan, "lazy") == engine_plan(plan, "polars")
+    assert "sverify_decimal_avg" in engine_plan(plan, "lazy")
+    assert report.run(con, "lazy").to_pylist() == [{"m": Decimal("6.150000")}]
+    assert bool(ran[-1].get("guard_free")) is proofs
+
+
+@pytest.mark.parametrize("named", ["Rel.polars_sound_divided", ""])
+def test_a_guard_free_run_needs_the_theorem_of_manifest_and_record(
+    install_plugins, tmp_path: Path, named: str
+) -> None:
+    """A record that names no theorem has no writer without guards, so its runs keep them."""
+    _write(path := tmp_path / "lazy.json", _checked(_copy("polars", "lazy")))
+    record, ran = _run_as("lazy", "polars", path, guard_free_theorem=named)
+    install_plugins(("lazy", record))
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    bounded = {"t": [ibis._.a.between(0, 1000), ibis._.b.between(1, 1000)]}
+    report = sv.verify(t.select(q=t.a // t.b), requires=bounded)
+    con = sv.connect()
+    con.put("t", pa.table({"a": [6, 9, 1000], "b": [3, 1, 100]}))
+    assert report.run(con, "lazy").to_pylist() == [{"q": 2}, {"q": 9}, {"q": 10}]
+    assert ran[-1].get("guard_free", False) is bool(named)
 
 
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
@@ -175,8 +401,8 @@ def load(texts):
             continue
         if m.get("dies"):
             os._exit(3)
-        what = ("refused",) if "refused" in m else ("seal", "preview")
-        out.append({{k: m[k] for k in ("engine", *what) if k in m}})
+        what = "refused" if "refused" in m else "seal"
+        out.append({{k: m[k] for k in ("engine", what) if k in m}})
     names = [e["engine"] for e in out]
     for e in out:
         if "seal" in e and names.count(e["engine"]) > 1:
@@ -422,16 +648,6 @@ def test_the_tables_with_rows_by_engine_come_from_the_process(log: Path, engines
         "lowering-table",
         "lift-table",
     }
-
-
-def test_a_preview_warns_at_the_engines_first_use(log: Path, engines) -> None:
-    _checker._warn_preview.cache_clear()
-    engines(mydb=_named("mydb", preview="schema 0"), other=_named("other"))
-    with pytest.warns(_plugins.EnginePluginWarning, match=r"'mydb' is a preview \(schema 0\)") as w:
-        for _ in range(2):
-            _plugins.plugins()["mydb"]
-            _plugins.plugins()["other"]
-    assert len(w) == 1
 
 
 def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:

@@ -39,7 +39,7 @@
       "type": "boolean"
     },
     "verdict": {
-      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string.",
+      "description": "Report.verdict: \"proved\" (no run raises), \"proved_with_checks\" (a run stops where a check of the assumed issues fails on the data) or \"unproved\". In format 2 this held the first line of the report, which summary holds from format 3, so a reader accepts any string. From format 3 on, Report.from_json refuses a document whose verdict is not the one its findings add up to.",
       "type": "string"
     },
     "summary": {
@@ -440,7 +440,7 @@
       }
     },
     "transfer": {
-      "description": "Under semantics=\"substrait\", the options where the portable profile's proof does not carry over; null under the other profiles.",
+      "description": "Under semantics=\"substrait\" or \"duckdb\", the options where the portable profile's proof does not carry over; null under the other profiles.",
       "type": [
         "array",
         "null"
@@ -634,6 +634,10 @@
                   "description": "Proved on every result the portable semantics allows, whichever values the plan's open measures take. Absent: false.",
                   "type": "boolean"
                 },
+                "without_assumed": {
+                  "description": "It holds whatever happens at the report's assumed issues, under the engine's own semantics (Postcondition.without_assumed). Absent: false.",
+                  "type": "boolean"
+                },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
                   "type": "boolean"
@@ -672,6 +676,17 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "depends": {
+                  "description": "The components of an observation the condition's value depends on (Postcondition.depends). Absent: not known.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ties": {
+                  "description": "Unproved only because rows may tie in an ORDER BY (Postcondition.ties). Absent: false.",
+                  "type": "boolean"
                 },
                 "approx": {
                   "type": "boolean"
@@ -894,6 +909,13 @@
             "type": "string"
           }
         },
+        "exact_run": {
+          "description": "Those of theorems that cover the run end to end, on the engine's exact route (Route.exact_run). Absent: none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "theorems": {
           "description": "The Lean theorems that prove those choices, where they are proved.",
           "type": "array",
@@ -909,14 +931,14 @@
           ]
         },
         "issues": {
-          "description": "The issues that track the tested choices.",
+          "description": "The issues that track the choices a route is tested for.",
           "type": "array",
           "items": {
             "type": "integer"
           }
         },
         "theorem_facts": {
-          "description": "The facts the theorems rest on, where they prove the engine's model.",
+          "description": "The facts that say what the engine does, which a proof takes as given.",
           "type": "array",
           "items": {
             "type": "string"
@@ -960,7 +982,7 @@
           }
         },
         "kept_checks": {
-          "description": "The run-time checks the run keeps although the reference proves the operation finite, each by its kind and operation; absent where it keeps none, and before 0.13.",
+          "description": "The run-time checks the run keeps although the semantics the plan is verified under has a value, each by its kind, its operation and what it needs of the data; absent where it keeps none, and before 0.13.",
           "type": "array",
           "items": {
             "type": "string"

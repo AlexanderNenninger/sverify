@@ -144,7 +144,9 @@ Sverify reads a warehouse dataset's types as that warehouse names them,
 and knows the warehouse by the dataset's namespace. `INTEGER` is 64 bits in
 BigQuery (`bigquery`) and 32 in Postgres (`postgres://…`). In Snowflake
 (`snowflake://…`) it is a decimal of 38 digits, like every Snowflake
-integer, and `NUMBER(p, 0)` is a decimal of `p` digits (#3165).
+integer, and `NUMBER(p, 0)` is a decimal of `p` digits (#3165). A Snowflake
+`NUMBER` without precision and scale is `unknown`, since the column may have
+any scale.
 
 ```python
 # Another pipeline, in another repository, reads what `shop` wrote.
@@ -169,6 +171,11 @@ input datasets. A query is the `sql` job facet (the query and its
 `sverify.verify` takes a `Query` as it takes a SQL string. The schema
 facets are the tables, and `requires`, `ensures` and `counterexamples`
 work as they do for a SQL string.
+
+A Snowflake event may name a column's type without its precision and scale
+(`NUMBER`), as dbt's catalog does. Sverify refuses a query that uses such a
+column. Pass the query's text to `sv.sql(…, dialect="snowflake")` with the
+full types instead.
 
 ```python
 import sverify as sv

@@ -50,10 +50,7 @@ def shown_files(text: str) -> list[tuple[Path, str]]:
 def _install(site: Path) -> dict[str, str]:
     """The environment of a process with the package installed: its
     `.dist-info` in `site`, made from its `pyproject.toml`, and its sources
-    on the path. The checker is sverify's own, whatever the package's
-    profile names."""
-    from sverify import _checker
-
+    on the path."""
     project = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     info = site / f"{project['name'].replace('-', '_')}-{project['version']}.dist-info"
     info.mkdir(parents=True)
@@ -72,7 +69,6 @@ def _install(site: Path) -> dict[str, str]:
     return {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(p for p in path if p),
-        "SVERIFY_CHECKER": str(_checker.checker_path()),
     }
 
 
@@ -112,8 +108,15 @@ def test_the_installed_package_and_the_tutorial_run(tmp_path: Path) -> None:
     assert runs, "the tutorial runs no example"
     (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (tmp_path / "test_the_tutorial.py").write_text(
-        "from pathlib import Path\n\nfrom test_readme import run_blocks\n\n\n"
-        "def test_the_tutorial_s_examples_run():\n"
+        # The examples run with the record the reader has before the step that adds
+        # the profile: from there on Toy SQL needs its checker.
+        "from dataclasses import replace\nfrom pathlib import Path\n\n"
+        "import sverify_toysql\nfrom sverify import _plugins\n"
+        "from test_readme import run_blocks\n\n\n"
+        "def test_the_tutorial_s_examples_run(monkeypatch):\n"
+        "    record = replace(sverify_toysql.PLUGIN, profile=None)\n"
+        "    monkeypatch.setattr(sverify_toysql, 'PLUGIN', record)\n"
+        "    _plugins._changed()\n"
         f"    run_blocks(Path({str(PAGE)!r}), {runs!r})\n",
         encoding="utf-8",
     )

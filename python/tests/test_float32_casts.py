@@ -113,10 +113,13 @@ NO_FLOAT = {
     "integers": "bitwise_and bitwise_or bitwise_shift_left bitwise_shift_right bitwise_xor",
     "booleans": "and not or",
     "lists": "all_match any_match array_length cardinality filter flatten transform",
+    "a list and a value of its element type, never two numbers": "list_contains list_position "
+    "list_prepend",
     "no argument, or a constant": "cume_dist dense_rank ntile percent_rank rank row_number",
     "nothing in a front end's plan: the checker's own": "greatest least nanvl "
-    "sverify_decimal_div sverify_pair sverify_raise sverify_split_first",
+    "sverify_decimal_avg sverify_decimal_div sverify_pair sverify_raise sverify_split_first",
     "a FLOAT, for a list, which has no cast to DOUBLE": "array_agg",
+    "a value that may hold a double, until #348": "list_contains list_position",
 }
 
 

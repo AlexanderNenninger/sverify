@@ -244,9 +244,11 @@ def suggested(needs: Any) -> dict[str, list[Any]]:
 
 # -- findings: SARIF's result shape (#793) --------------------------------------
 
-#: The issues' kinds, by their rule ids (`Issue.rule`), and the DuckDB `AVG`
-#: decision's (`report.SOURCE_THRESHOLD`).
-_KINDS = {i["rule"]: i["name"] for i in export("issues")} | {"source_threshold": "source_threshold"}
+#: The issues' kinds, by their rule ids (`Issue.rule`), and the two whose kind is its own
+#: rule id: `report.SOURCE_THRESHOLD` and `report.OWN_RAISE`.
+_KINDS = {i["rule"]: i["name"] for i in export("issues")} | {
+    kind: kind for kind in ("source_threshold", "own_raise")
+}
 
 
 #: The rule ids of the reasons whose Python name differs (B3).
@@ -318,7 +320,8 @@ def issue(d: Mapping[str, Any], assumed: bool = False) -> Issue:
     return Issue(
         _KINDS.get(rule, rule.replace("_", " ")),
         p.get("shown") or "",
-        d.get("level") == "error",
+        # An assumed issue is an error the run checks for: its level is `note`.
+        assumed or d.get("level") == "error",
         hint=p.get("hint"),
         column=p.get("column"),
         constant=p.get("constant", False),
@@ -353,11 +356,14 @@ def checked_json(c: Postcondition) -> Json:
             **({"raises": list(c._raises)} if c._raises else {}),
             **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
             **({"allowed": True} if c.allowed else {}),
+            **({"without_assumed": True} if c.without_assumed else {}),
             "checked": c.checked,
             **({"robust": True, "robust_on": list(c.robust_on)} if c.robust else {}),
             "ignores": list(c.ignores),
             "reads": None if c.reads is None else list(c.reads),
             "nullable": None if c.nullable is None else list(c.nullable),
+            **({} if c.depends is None else {"depends": list(c.depends)}),
+            **({"ties": True} if c.ties else {}),
             "approx": c.approx,
             "needs": [needed_json(n) for n in c.needs],
             "counterexample": None
@@ -397,12 +403,16 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         reads=None if p.get("reads") is None else tuple(p["reads"]),
         approx=p.get("approx", False),
         nullable=None if p.get("nullable") is None else tuple(p["nullable"]),
+        # Unknown, as the checker's None, in a report written before #6009.
+        depends=None if p.get("depends") is None else tuple(p["depends"]),
+        ties=p.get("ties", False),
         detail=p.get("detail"),
         _profile_open=tuple(p.get("profile_open", ())),
         _profile_why=p.get("profile_why"),
         _raises=tuple(p.get("raises", ())),
         _open_measure=p.get("open_measure"),
         allowed=p.get("allowed", False),
+        without_assumed=p.get("without_assumed", False),
         robust=p.get("robust", False),
         robust_on=tuple(p.get("robust_on", ())),
     )
@@ -448,6 +458,7 @@ def route_json(r: Route) -> Json:
         for k, v in (
             ("engine_facts", list(r.engine_facts)),
             ("theorems", list(r.theorems)),
+            ("exact_run", list(r.exact_run)),
             ("probed_version", r.probed_version),
             ("issues", list(r.issues)),
             ("theorem_facts", list(r.theorem_facts)),
@@ -550,6 +561,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         evidence=d.get("evidence"),
         engine_facts=tuple(d.get("engine_facts", ())),
         theorems=tuple(d.get("theorems", ())),
+        exact_run=tuple(d.get("exact_run", ())),
         probed_version=d.get("probed_version"),
         unprobed_version=d.get("unprobed_version"),
         settings=tuple(sorted((d.get("settings") or {}).items())),
@@ -679,7 +691,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
             f"the report's JSON has format {fmt}, which {wrote} and this version does not "
             f"read: verify the plan again with this version of sverify (format {FORMAT})"
         )
-    said = _reply.saved_verdict(d)
+    said = _reply.saved_verdict(d, fmt)
     inferred: dict[str, list[Any]] = {}
     for t, cs in (d.get("inferred") or {}).items():
         out = []
@@ -750,11 +762,14 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
-    if report._proved is not said:
-        raise ValueError(
-            f"the report's JSON says proved: {json.dumps(said)}, and what it lists adds up to "
-            f"{json.dumps(report._proved)}: the file was changed or cut after sverify wrote it"
-        )
+    report._settle_meaning()  # 0.12 and older wrote the checker's answer alone (#6326)
+    holds = {"proved": report._proved, "verdict": str(report.verdict)}
+    for key, was in said.items():
+        if holds[key] != was:
+            raise ValueError(
+                f"the report's JSON says {key}: {json.dumps(was)}, and what it lists adds up to "
+                f"{json.dumps(holds[key])}: the file was changed or cut after sverify wrote it"
+            )
     return report
 
 

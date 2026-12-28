@@ -79,6 +79,31 @@ def test_a_model_refused_before_it_is_read_keeps_its_tests(make_project) -> None
     assert "DuckDB cannot plan the compiled SQL" in (res["bad"].refused or "")
     assert statuses(res["bad"]) == {"unique(x)": "not_checked", "not_null(x)": "not_checked"}
     assert "2 test(s)" in res.summary()
+    assert not res["bad"].deterministic  # no verdict, so no claim (#5976)
+    refused = [i for i in res.to_dict()["items"] if i["refused"]]
+    assert refused and not any(i["deterministic"] for i in refused)
+
+
+def test_a_refused_model_is_not_deterministic(result: sverify_dbt.CheckResult) -> None:
+    """A model with no verdict under dbt's engine profile is not shown as
+    deterministic (#5976)."""
+    assert not result["org_depth"].deterministic
+    assert not sverify_dbt.ModelResult(
+        name="m", unique_id="model.p.m", path="m.sql", ref="m"
+    ).deterministic
+
+
+def test_a_negative_counterexample_budget_is_an_error(shop: Path) -> None:
+    """The budget is checked before any model, as `sv.verify` checks it (#5977)."""
+    with pytest.raises(ValueError, match="counterexamples"):
+        sverify_dbt.check(shop, counterexamples=-1)
+
+
+def test_target_path_belongs_to_load(shop: Path) -> None:
+    """A loaded `Project` has its target directory: a second one is refused
+    instead of ignored (#5981)."""
+    with pytest.raises(ValueError, match="target_path"):
+        sverify_dbt.check(sverify_dbt.load(shop), target_path="staging")
 
 
 def test_a_surrogate_key_is_never_null(result: sverify_dbt.CheckResult) -> None:
@@ -599,7 +624,7 @@ def test_an_incremental_models_tests_are_never_skippable(make_project, config: s
     assert [t.skippable for t in res["p"].tests] == [False, False]
     assert not res.skippable
     assert "dbt build may skip them" not in str(res)
-    assert "proved of its SELECT, not of the built table (dbt build still runs them)" in str(res)
+    assert "proved of its SELECT, and dbt build still runs them" in str(res)
 
 
 def test_a_warn_test_of_an_incremental_model_is_not_assumed_downstream(make_project) -> None:
@@ -779,6 +804,20 @@ def test_needs_become_suggested_source_tests(make_project, capsys) -> None:
     assert "# arr: overflow in `mrr * 12` otherwise" in text
     assert main(["suggest", str(root)]) == 0
     assert capsys.readouterr().out == text
+
+
+@pytest.mark.parametrize(
+    ("option", "file"), [(["--output", "tests.yml"], "tests.yml"), (["-o"], "FILE")]
+)
+def test_suggest_output_is_removed_and_says_what_to_write(option, file, tmp_path, capsys):
+    """#6063: the shell writes the file. The error comes before the project is read."""
+    with pytest.raises(SystemExit) as stop:
+        main(["suggest", str(tmp_path), *option])
+    assert stop.value.code == 2
+    assert f"--output is removed: end the command with `> {file}`" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["suggest", "--help"])
+    assert "--output" not in capsys.readouterr().out
 
 
 def test_a_seed_takes_its_types_from_the_catalog_of_the_loaded_table(make_project):
@@ -1734,6 +1773,7 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
     its own hint (`UnsupportedError.reads_clock`, #3681)."""
     from sverify.errors import UnsupportedError
 
+    from sverify_dbt import adapters
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
@@ -1742,7 +1782,7 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
         hint="its own hint",
         why=f"{construct} is not supported",
     )
-    got = _refusal(e)
+    got = _refusal(e, adapters.engine("duckdb"))
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock
 
 
@@ -1751,12 +1791,13 @@ def test_a_refusal_is_worded_from_its_fields_not_its_message() -> None:
     that says something else is never read."""
     from sverify.errors import UnsupportedError
 
+    from sverify_dbt import adapters
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
         "function f is not supported yet; message words", why="the reason", hint="the exit"
     )
-    assert _refusal(e) == "sverify cannot check it: the reason; the exit"
+    assert _refusal(e, adapters.engine("duckdb")) == "sverify cannot check it: the reason; the exit"
 
 
 #: A seed `ids` (typed, its `id` tested not_null) and a model `m` reading it,

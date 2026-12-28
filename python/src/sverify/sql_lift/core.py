@@ -105,8 +105,8 @@ def _boolean(lf: _Lift, node: sge.Boolean, sub: Sub, scope: list[Column]) -> E:
 
 
 def _null(lf: _Lift, node: sge.Null, sub: Sub, scope: list[Column]) -> E:
-    # Typed where it is used (`to`); alone, an INTEGER NULL.
-    return E(literal(None, dt.int32), dt.null, None)
+    # Typed where it is used (`to`); alone, an untyped NULL.
+    return E(literal(None, dt.null), dt.null, None)
 
 
 def _paren(lf: _Lift, node: sge.Paren, sub: Sub, scope: list[Column]) -> E:
@@ -151,6 +151,8 @@ def _date_plus_days(name: str, a: E, b: E) -> E:
             f"DATE {'+' if name == 'add' else '-'} {b.value} days leaves DuckDB's date range",
             construct=name.upper(),
         )
+    if a.constant and a.value is None:  # a DATE still: with an interval it is a TIMESTAMP (#6370)
+        return a
     micros = int(b.value) * 86_400_000_000
     day = E(interval_json(0, micros), dt.Interval(unit=IntervalUnit.MICROSECOND), (0, micros))
     try:
@@ -531,7 +533,7 @@ def _always_null(lf: _Lift, args: list[E]) -> E:
     """A function's NULL, where its arguments make it one whatever they are: typed
     where it is used (`null_as`), as DuckDB's `"NULL"`. The arguments stay in
     conditions, for the errors they may raise."""
-    null = literal(None, dt.int32)
+    null = literal(None, dt.null)
     reads = [e if not e.type.is_null() else lf.to(e, dt.int32) for e in args if not e.constant]
     if not reads:
         return E(null, dt.null, None)

@@ -43,8 +43,12 @@ Running:
 * `NotIncrementalError` (`not_incremental`): a plan has no verified delta
   rules.
 * `ConcurrentWriteError` (`concurrent_write`): another process committed to
-  a sink while this refresh wrote it; the write was not committed, and the
-  next refresh recovers.
+  a sink while this refresh wrote it, or read it for another node; that
+  write was not committed, and the next refresh recovers.
+* `SinkKept` (`sink_kept`): a refresh would replace rows the sink may hold
+  the only copy of, and writes nothing; `.rows` has some of them,
+  where sverify has read them. A
+  `ValueError`.
 * `UnsupportedError` (`unsupported`): sverify refuses the input; the SQL
   lift, the Ibis producer, the checker, the SQL writer and the Polars
   translator all raise it (or a subclass), saying which construct. A
@@ -74,9 +78,10 @@ Setup:
 
 * `CheckerVersionError` (`checker_version`): the `substrait-check` binary
   is older or newer than this sverify.
-* `EngineMissingError` (`engine_missing`): an engine a call names (to run
+* `EngineMissingError` (`engine_missing`): the engine a call needs (to run
   on, to read SQL in, or to verify under) is an extra that is not
-  installed; the message names the extra. An `ImportError`.
+  installed, and the message names the extra; or its package is installed
+  without the checker or manifest that knows its profile. An `ImportError`.
 * `EngineVersionError` (`engine_version`), `EngineVersionWarning`: an
   engine's version is not one its profile's facts were probed at (D70: an
   unprobed patch warns, a version outside the probed minors refuses).
@@ -129,6 +134,7 @@ from sverify._unsupported import (
 if _TYPE_CHECKING:
     from sverify._checker import CheckerVersionError
     from sverify._plugins import EnginePluginWarning
+    from sverify._retention import SinkKept
     from sverify.conditions import AuditError, PreconditionError
     from sverify.contracts import CompositionError, UnprovedWarning
     from sverify.engine import NotIncrementalError, SQLError
@@ -174,6 +180,7 @@ _HOME = {
     "RouteError": "sverify.routes",
     "SchemaError": "sverify.incremental",
     "SecretError": "sverify.io._secrets",
+    "SinkKept": "sverify._retention",
     "SQLError": "sverify.engine",
     "UnprovedWarning": "sverify.contracts",
     "UnverifiedRunError": "sverify.report",
@@ -215,6 +222,7 @@ __all__ = [
     "RouteError",
     "SchemaError",
     "SecretError",
+    "SinkKept",
     "SQLError",
     "SverifyDeprecationWarning",
     "SverifyError",

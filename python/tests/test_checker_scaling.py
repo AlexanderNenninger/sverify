@@ -81,20 +81,21 @@ WIDE = textwrap.dedent(
             **{x: t[x] * 2 if x in numeric else t[x] for x in t.columns}
         )  # arithmetic on every numeric column
 
-    def seconds(kind, n):
-        best = None
-        for rep in range(3):
-            start = time.perf_counter()
-            sv.verify(query(kind, n, rep))
-            took = time.perf_counter() - start
-            best = took if best is None else min(best, took)
-            if took > 10:  # past the noise of a runner: one call is evidence enough
-                break
-        return best
+    def seconds(kind, n, rep):
+        start = time.perf_counter()
+        sv.verify(query(kind, n, rep))
+        return time.perf_counter() - start
 
-    seconds("describe", 4)  # starts the checker and loads its tables outside the timing
-    kind = sys.argv[1]
-    print(json.dumps({n: seconds(kind, n) for n in (60, 180)}))
+    seconds("describe", 4, 0)  # starts the checker and loads its tables outside the timing
+    kind, limit = sys.argv[1], float(sys.argv[2])
+    ratios = []
+    for rep in range(0, 10, 2):
+        before = seconds(kind, 60, rep)
+        wide = seconds(kind, 180, rep)
+        ratios.append(wide / min(before, seconds(kind, 60, rep + 1)))
+        if ratios[-1] < limit:
+            break
+    print(json.dumps(ratios))
     """
 )
 
@@ -108,20 +109,28 @@ def test_a_wide_named_table_stays_within_its_scaling_limit(kind, limit):
     0.11.0 and 44.8 s in 0.12.0, and a GROUP BY with a SUM and an AVG per
     column, or arithmetic on every column, about three times as long as before
     (#5420, #5421). The limit is the ratio of the time at 180 columns to the
-    time at 60, each the minimum of up to three calls with the proof cache off
-    and a query of its own, so that neither a second run nor the checker's
-    memory of a query hides the cost. Measured on one box: main takes 4.6 times
-    as long for `describe()`, 16 for the GROUP BY and 24 for the arithmetic
-    (the last two are cubic in the width, as they were in 0.11.0); 0.12.0 took
-    9.2, 63 and 56. The limits, 7 and 35, lie between."""
+    time at 60, with the proof cache off and a query of its own for each call,
+    so that neither a second run nor the checker's memory of a query hides the
+    cost.
+
+    The runner's other work changes the time of a call by up to 1.8 times
+    (#6288). So each round times 60 columns right before and right after 180,
+    and takes the quicker of the two: a runner that stays slow keeps the ratio.
+    A round over the limit is timed again, up to five times, and the test fails
+    when all are over it. Measured on three GitHub runners: main takes 4.9 to
+    5.5 times as long for `describe()`, 15 to 17 for the GROUP BY and 7 to 8
+    for the arithmetic; 0.12.0 took 9.5 to 9.9, 58 to 64 and 57 to 59. The
+    limits, 7 and 35, lie between. With other work that starts and stops at
+    random, 96 runs of `describe()` on main needed at most two rounds, and
+    none of 15 rounds on 0.12.0 came under 7.9."""
     env = {**os.environ, "SVERIFY_CACHE": "off"}
     out = subprocess.run(
-        [sys.executable, "-c", WIDE, kind],
+        [sys.executable, "-c", WIDE, kind, str(limit)],
         check=True,
         capture_output=True,
         text=True,
         timeout=900,
         env=env,
     ).stdout
-    by_width = json.loads(out.splitlines()[-1])
-    assert by_width["180"] / by_width["60"] < limit, (kind, by_width)
+    ratios = json.loads(out.splitlines()[-1])
+    assert min(ratios) < limit, (kind, ratios)

@@ -35,6 +35,34 @@ default included.
 
 namespace Substrait
 
+/-- **A theorem cited by name for the claim `P`.** `cited% t` is the only way to one: it reads the name off
+the proof `t`, so a name never stands beside a proof that another theorem gave. -/
+structure Cited (P : Prop) where
+  private mk ::
+  proof : P
+  name : Lean.Name
+
+open Lean Elab Term Meta in
+/-- `cited% t`: the proof `t` of the claim, cited by the theorem that `t` applies to its arguments. -/
+elab "cited% " t:term : term <= ty => do
+  let .app (.const ``Cited _) P ← whnfR (← instantiateMVars ty)
+    | throwError "cited%: a `Cited` is expected here"
+  let proof ← elabTermEnsuringType t P
+  synthesizeSyntheticMVarsNoPostponing
+  let proof ← instantiateMVars proof
+  let rec applied : Lean.Expr → Option Name
+    | .lam _ _ b _ | .mdata _ b | .letE _ _ _ b _ => applied b
+    | e => e.getAppFn.constName?
+  let some n := applied proof | throwError "cited%: the proof applies no theorem"
+  let .thmInfo _ ← getConstInfo n | throwError "cited%: {n} is no theorem"
+  return mkApp3 (mkConst ``Cited.mk) P proof (toExpr n)
+
+/-- The theorem by which an engine's writer leaves out the checks of the expressions the checker marked. -/
+structure UncheckedMarks where
+  /-- What the functions the writer writes compute. Taken as written, as the writer is. -/
+  writes : ∀ [Boxes.Ambient], Profile
+  cited : Cited (∀ [Boxes.Ambient], writes.MarksUnchecked)
+
 /-- An engine as the checker is built with it: the engine, the side
 condition under which its run is sound, and the proof of that. -/
 structure EngineEntry where
@@ -62,15 +90,25 @@ structure EngineEntry where
   executes : String := ""
   /-- Later versions the engine's profile holds at (`EngineProfile.alsoProbed`). -/
   alsoProbed : List String := []
+  /-- The versions the engine's profile holds at (`EngineProfile.versionRange`). -/
+  versionRange : Option (String × String) := none
+  /-- What the engine's clock gives (`EngineProfile.context`). -/
+  context : Option ContextFact := none
+  /-- The functions it runs or refuses beside its lowering (`EngineProfile.functions`). -/
+  functions : EngineFunctions := {}
+  /-- The settings its facts hold under (`EngineProfile.settings`). -/
+  settings : List EngineSetting := []
   /-- Functions the engine has no expression for (`EngineProfile.missing`). -/
   missing : List (String × List String) := []
-  /-- Do the engine's doubles call the reference's `libm`? (`EngineProfile.sameLibm`)
-  No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
+  /-- The facts that the engine's doubles call the reference's `libm` (`EngineProfile.sameLibm`).
+  No default: `engine_entry%` writes `[]`, so an entry that states nothing has no bound
   on an elementary function (ruling 409). -/
-  sameLibm : Bool
+  sameLibm : List String
   /-- The theorem that covers the engine's exact run (a plan on `Request.exactRoute`, as written).
   (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `none`. -/
   exactRuns : Option Lean.Name
+  /-- The theorem that covers the keys of such a run (`EngineProfile.exactKeys`). -/
+  exactKeys : Option Lean.Name := none
   /-- Does a verdict under the engine's own semantics stand for its own run?
   (`EngineProfile.ownVerdict`) No default: `engine_entry%` writes `false`. -/
   ownVerdict : Bool
@@ -86,6 +124,15 @@ structure EngineEntry where
   manifest (`LoweredEntry`). Without it each of them is the cautious one: no plan is lowered
   exactly, none takes branch (i) of D77 or the exact route, and every check is written. -/
   lowered : Option LoweredEntry := none
+  /-- The engine lowers every plan by `lowered`. -/
+  lowers : ∀ [Boxes.Ambient], engine.LowersAs lowered := by intro _; exact True.intro
+  /-- The theorem by which the engine's translation runs a plan whose report is `guard_free`
+  without its other guards, keeping the assumed issues'. Without one it keeps every guard. -/
+  guardFree : Option (Cited (∀ [Boxes.Ambient], engine.GuardFree lowered)) := none
+  /-- The theorem by which the engine's translation runs the expressions the checker marked
+  (`Rel.marks`) without their checks, the one against `±∞` included, on a checked run (ruling
+  223). Without one it keeps every check of every expression. -/
+  marks : Option UncheckedMarks := none
 
 open Lean Elab Term Meta in
 /-- The entry whose proof is the constant `thm`, with `ps` its unmodelled list. -/
@@ -99,7 +146,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" [] [] false none false [] [] none)
+    (by decide +kernel) [] "" [] none none {} [] [] [] none none false [] [] none trivial none none)
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -115,10 +162,6 @@ elab "engine_entry% " thm:ident : term => do
 @[inherit_doc elabEngineEntry]
 elab "engine_entry% " thm:ident " unmodelled " ps:term:max : term => elabEngineEntry thm ps
 
-/-- A name as the checker reports it, without the `Substrait` namespace. -/
-def reportedName (n : Lean.Name) : String :=
-  (n.replacePrefix `Substrait .anonymous).toString
-
 /-- The tables the checker reports for `e`: the engine's choices, and its
 observation rows with what reruns give. They are read at
 `Boxes.Ambient.none`: an engine's table and rows do not depend on the
@@ -127,20 +170,44 @@ every catalogue. -/
 def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
   letI := Boxes.Ambient.none
   { table := e.engine.table, obs := withReruns e.engine.obs, shims := e.shims,
-    executes := e.executes, alsoProbed := e.alsoProbed, missing := e.missing,
-    sameLibm := e.sameLibm, exactRuns := e.exactRuns, ownVerdict := e.ownVerdict, elemUlps := e.elemUlps,
-    reruns := e.reruns }
+    executes := e.executes, alsoProbed := e.alsoProbed, versionRange := e.versionRange,
+    context := e.context, functions := e.functions, settings := e.settings, missing := e.missing,
+    sameLibm := e.sameLibm, exactRuns := e.exactRuns, exactKeys := e.exactKeys,
+    ownVerdict := e.ownVerdict, elemUlps := e.elemUlps, reruns := e.reruns }
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
 
+/-- The theorem of `guardFree`, by name. -/
+def EngineEntry.guardFreeName? (e : EngineEntry) : Option Lean.Name := e.guardFree.map (·.name)
+
+/-- The theorem of `marks`, by name. -/
+def EngineEntry.marksName? (e : EngineEntry) : Option Lean.Name := e.marks.map (·.cited.name)
+
 /-- The entry with the parts of `r` the engine's proof does not fix: its shims, where it
-executes, the versions it was also probed at, the functions it lacks, its elementary
+executes, the versions it was also probed at or holds at, what its clock gives, the functions it
+runs, refuses or lacks, its settings, its elementary
 functions' bounds and what reruns give. An engine's rows are
 written once, and its entry takes them from there. -/
 def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
   { e with shims := r.shims, executes := r.executes, alsoProbed := r.alsoProbed,
-           missing := r.missing, sameLibm := r.sameLibm, exactRuns := r.exactRuns,
+           versionRange := r.versionRange, context := r.context, functions := r.functions,
+           settings := r.settings,
+           missing := r.missing, sameLibm := r.sameLibm, exactRuns := r.exactRuns, exactKeys := r.exactKeys,
            ownVerdict := r.ownVerdict,
            elemUlps := r.elemUlps, reruns := r.reruns }
+
+/-- **The entry of an engine that runs on `base`** (ruling 447): `e` lowered as `base` is, given that the
+two engines lower every plan alike (`fun _ => rfl` for an engine that is `base`'s under another name).
+The theorems by which `base`'s translation leaves out checks stay behind, and so do those of its exact runs,
+which `withRows` may have copied: they are about `base`. -/
+def EngineEntry.runsOn (e base : EngineEntry)
+    (h : ∀ [Boxes.Ambient] (r : Rel), e.engine.lower r = base.engine.lower r) : EngineEntry :=
+  { e with
+    exactRuns := if e.exactRuns == base.exactRuns then none else e.exactRuns
+    exactKeys := if e.exactRuns == base.exactRuns then none else e.exactKeys
+    lowered := base.lowered
+    lowers := Engine.LowersAs.of_same h base.lowers
+    guardFree := none
+    marks := none }
 
 end Substrait

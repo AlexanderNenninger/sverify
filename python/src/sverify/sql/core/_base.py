@@ -20,7 +20,15 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 if TYPE_CHECKING:
     from sverify._plugins import Finite
 
-from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
+from sverify import (
+    _case_tables,
+    _decimals,
+    _functions,
+    _plan_read,
+    _stops,
+    _support,
+    black_box,
+)
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
@@ -54,7 +62,7 @@ Kind = (
 
 #: The constructors of `Substrait.Issue` (`core/Sverify/Core/Issue.lean`), which a
 #: guard that raises names, and the guards that are not an issue, `UNISSUED`:
-#: DuckDB's quantile position limit (#900).
+#: DuckDB's limits on a quantile's position (#900) and on a position in a list (#6245).
 #: `tests/test_guards_issues.py` checks the list against the Lean source.
 GuardIssue = Literal[
     "divByZero",
@@ -70,10 +78,11 @@ GuardIssue = Literal[
     "nonAscii",
     "caseDiffers",
     "quantilePosition",
+    "listPosition",
 ]
 
 #: The guards of `GuardIssue` that no `Issue` reports yet.
-UNISSUED = frozenset({"quantilePosition"})
+UNISSUED = frozenset({"quantilePosition", "listPosition"})
 
 #: The issue a shim's `raise` message names (`UnFn.raise`); `"raised"` for any other.
 _RAISED: dict[str, GuardIssue] = {
@@ -231,11 +240,11 @@ class Dialect:
     """The engine's own function for each context column, at its native type,
     as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP",
     "timestamp[us, tz=UTC]"), ...}`): `Report.to_sql` binds the context to
-    them (ruling 395). Set only where the engine fact `Profile.context_fact`
+    them (ruling 395). Set only where the engine fact `_checker.EngineEntry.context_fact`
     names says the value is never NULL as well, as the context's knowledge
     does (ruling 391, M5). Empty: `to_sql` refuses a plan that reads the
     context for this dialect, as an out-of-tree dialect does until it brings
-    its own evidence. `Profile.context_fact` alone gates the run, which binds
+    its own evidence. That fact alone gates the run, which binds
     a literal."""
 
     not_yet: ClassVar[str] = OPEN_COVERAGE
@@ -343,6 +352,11 @@ class Dialect:
 
     def cast(self, sql: str, kind: Kind) -> str:
         return f"CAST({sql} AS {self.type_name(kind)})"
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """Raise `Unsupported` if a table's column cannot have this kind, as `type_name` says.
+        A dialect that reads a type it doesn't write overrides this."""
+        self.type_name(_asked(kind, self.decimals))
 
     def result_kind(self, kind: Kind | None) -> None:
         """Raise `Unsupported` if a result column cannot have this kind."""
@@ -1060,9 +1074,9 @@ class Dialect:
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
-        measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the portable profile's value
-        (`momentNum_shift`)."""
+        measure's argument over the group `partition` (its keys as `canon_key`
+        writes them), or None for `x` itself. A shift by a constant per group keeps the
+        portable profile's value (`momentNum_shift`)."""
         return None
 
     def keeps_nulls(self, fn: str) -> bool:
@@ -1156,6 +1170,13 @@ class Dialect:
         ordinal, is not needed."""
         return f"SUM({v})"
 
+    def bool_extreme(self, fn: str, v: str, over: str) -> str:
+        """`AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of
+        1 and 0, FALSE below TRUE."""
+        as_int = self.case_when(v, self.int_lit(1), self.int_lit(0))
+        inner = self.case_when(f"{v} IS NULL", self.null("int"), as_int)
+        return f"({fn}({inner}){over and ' ' + over} = {self.int_lit(1)})"
+
     def float_extreme(self, fn: str, v: str, over: str) -> str:
         """`AggFn.min`/`max` (`fn` is `MIN` or `MAX`) of the doubles of `v`, over
         the window `over` or the group: by their codes, NaN above `+∞` (#371)."""
@@ -1221,6 +1242,23 @@ class Dialect:
         if isinstance(kind, Lst) and not self.list_sort_keys:
             raise self.not_written("sort keys with lists", "#3004")
         return f"{expr} {'DESC' if desc else 'ASC'} NULLS {'FIRST' if nulls_first else 'LAST'}"
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        """The key `expr`, a value of `kind`, in the form in which values the reference
+        holds equal are one, for an engine that tells some apart where it sorts or
+        partitions rows (Snowflake: `-0.0` and `0.0`).
+
+        The writer calls it on each column a window, a deduplication, the first row
+        per value of a DISTINCT measure or a shift by the group's mean (`stat_input`)
+        partitions by, and on the value key of a sort; the NaN rank reads `expr`.
+        Group keys, join keys and comparisons don't pass through it, and only the key
+        is rewritten: the column a query returns stays raw.
+
+        An override's result is equal to `expr` wherever the reference holds two
+        values apart, keeps their order, and is NULL exactly when `expr` is. An engine
+        package outside this repository that relies on it needs a sverify that calls it
+        (0.13 on)."""
+        return expr
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         parts = []
@@ -1814,7 +1852,11 @@ def kinds(r: Rel) -> list[Kind | None]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return kinds(a) + kinds(b)
         case UnionAll(inputs=xs):
-            return kinds(xs[0])
+            ks = kinds(xs[0])
+            if not any(isinstance(k, Dec) for k in ks):
+                return ks
+            arms = zip(ks, *map(kinds, xs[1:]), strict=True)
+            return [functools.reduce(lambda k, o: _widest(k, lambda: o), c) for c in arms]
         case Unnest(input=i, col=c):
             ks = kinds(i)
             k = ks[c]
@@ -1849,7 +1891,8 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            return lean_kinds(xs[0])
+            arms = zip(*map(lean_kinds, xs), strict=True)
+            return [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in arms]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
@@ -1954,31 +1997,24 @@ def _get(ks: list, i: int) -> Any:
     return ks[i] if i < len(ks) else None
 
 
-def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
-    if v is None:
+def _lean_lit_kind(e: Lit) -> LeanKind:
+    """`litKind`: a constant's kind is its value's. An interval is an integer of
+    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    if e.value is None:
         return "other"
-    if isinstance(v, bool):
-        return "bool"
-    # A list's, from its first element (`.list (v :: _)`); an empty one says nothing.
-    if isinstance(v, tuple):
-        return Lst(_lean_lit_kind(v[0])) if v else "other"
-    return "str" if isinstance(v, str) else "int"
-
-
-def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
-    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
-    date and a decimal from an integer."""
-    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
-        return lean_expr_kind(e, cols)
+    if isinstance(e.value, tuple):
+        elem = e.kind.elem if isinstance(e.kind, Lst) else None
+        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+    if e.kind in (None, "interval"):
+        return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
     """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
     `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = _branch_kind(a, cols)
-    return _branch_kind(b, cols) if k == "other" else k
+    k = lean_expr_kind(a, cols)
+    return lean_expr_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2006,8 +2042,8 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return "int"
         case Un(op="dtof"):
             return "float"
-        case Lit(value=v):
-            return _lean_lit_kind(v)
+        case Lit():
+            return _lean_lit_kind(e)
         case Field(index=i):
             return cols[i] if i < len(cols) else "other"
         case Un(op="neg", arg=a):
@@ -2038,7 +2074,9 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case Un():
             return "bool"
         case Bin(op="greatest" | "least", left=a, right=b):
-            return _or_kind(b, a, cols) if isinstance(a, Lit) else _or_kind(a, b, cols)
+            if isinstance(a, Lit) or isinstance(b, Lit):
+                return _or_kind(b, a, cols) if isinstance(a, Lit) else _or_kind(a, b, cols)
+            return _wider(lean_expr_kind(a, cols), lambda: lean_expr_kind(b, cols))
         case Bin(op="add" | "sub" | "mul", left=a, right=b):
             return lean_expr_kind(b if isinstance(a, Lit) else a, cols)
         case Bin(op=op) if op in BIN_KINDS:
@@ -2052,16 +2090,66 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=t, orelse=o):
             k = lean_expr_kind(t, cols)
             if k == "other":
-                return _branch_kind(o, cols)
+                return lean_expr_kind(o, cols)
             return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
 def _widest(k: Any, other: Callable[[], Any]) -> Any:
-    """A `CASE`'s kind from its first branch's `k`: decimal branches of one scale
-    give the most digits (`Expr.kind`, #2693); `other` is the rest's kind."""
+    """The kind of a value that is one of two: the first's, `k`, and of two decimals of one
+    scale the one with more digits (#2693, #6309). `other` gives the second's, asked for only
+    beside a decimal: a long `CASE` would be walked at each of its levels."""
     if isinstance(k, Dec) and isinstance(o := other(), Dec) and o.s == k.s:
         return Dec(max(k.p, o.p), k.s)
     return k
+
+
+def _untyped(v: Any) -> bool:
+    """Whether a literal's value is NULL or a list, at any depth, of nothing else."""
+    return v is None or isinstance(v, tuple) and all(map(_untyped, v))
+
+
+def _innermost(k: Kind | None) -> Kind | None:
+    return _innermost(k.elem) if isinstance(k, Lst) else k
+
+
+def _says_nothing(e: Expr) -> bool:
+    """Whether `e` can only be NULL, or a list of nothing else. The checker writes such a list
+    back as BIGINT's (`Write.writeValue`: a NULL says nothing), whatever type the plan gave it,
+    so its type is that of what it stands beside (#5665, #6391)."""
+    match e:
+        case Lit(value=v, kind=k):
+            if v is None and isinstance(k, Lst):  # a NULL list, of BIGINTs or of a known type
+                return _innermost(k) in (None, "int")
+            return k is None if v is None else _untyped(v)
+        case Un(op="raise"):
+            return True
+        case Un(op="list_elem" | "flatten", arg=a):
+            return _says_nothing(a)
+        case Bin(op="list_prepend" | "list_concat", left=a, right=b) | If(then=a, orelse=b):
+            return _says_nothing(a) and _says_nothing(b)
+    return False
+
+
+def _typed(e: Expr, k: Kind) -> Expr:
+    """`e`, of which `_says_nothing` holds, with NULLs of the kind that makes it a `k`. No cast
+    does it on every engine: Spark casts no list of BIGINTs to one of dates."""
+    match e:
+        case Lit():
+            return replace(e, kind=k)
+        case Un(op="list_elem" | "flatten", arg=a):
+            return replace(e, arg=_typed(a, Lst(k)))
+        case Bin(op="list_prepend", left=a, right=b) if isinstance(k, Lst) and k.elem:
+            return replace(e, left=_typed(a, k.elem), right=_typed(b, k))
+        case Bin(op="list_concat", left=a, right=b):
+            return replace(e, left=_typed(a, k), right=_typed(b, k))
+        case If(then=a, orelse=b):
+            return replace(e, then=_typed(a, k), orelse=_typed(b, k))
+    return e
+
+
+def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
+    """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
+    return other() if k == "other" else _widest(k, other)
 
 
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
@@ -2086,8 +2174,12 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
             return k.elem if isinstance(k, Lst) else None
         case Bin(op="list_prepend", left=x, right=lst):
             k = expr_kind(lst, cols)
-            return k if isinstance(k, Lst) and k.elem is not None else Lst(expr_kind(x, cols))
+            if isinstance(k, Lst) and k.elem is not None and not _says_nothing(lst):
+                return k
+            return Lst(expr_kind(x, cols))
         case Bin(op="list_concat", left=a, right=b):
+            if _says_nothing(a):
+                a, b = b, a
             k = expr_kind(a, cols)
             return k if isinstance(k, Lst) and k.elem is not None else expr_kind(b, cols)
         case Un(op="add_months", param=k):
@@ -2106,10 +2198,13 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
             if ka == "time" and kb == "time":
                 return "interval"
             return ka if ka in ("time", "interval") or kb is None else kb
-        case Bin(op="mul" | "greatest" | "least", left=a, right=b):
-            if e.op != "mul" and _only_null(a):
-                a, b = b, a
+        case Bin(op="mul", left=a, right=b):
             return expr_kind(a, cols) or expr_kind(b, cols)
+        case Bin(op="greatest" | "least", left=a, right=b):
+            if _says_nothing(a):
+                a, b = b, a
+            k = expr_kind(a, cols)
+            return _widest(k, lambda: expr_kind(b, cols)) if k else expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
         case Bin(op="pair"):
@@ -2119,32 +2214,10 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
-            if _only_null(t):
-                t, o = o, t
+            if _says_nothing(t):
+                return expr_kind(o, cols) or expr_kind(t, cols)
             kt = expr_kind(t, cols)
-            if _only_null(o):
-                return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
-
-
-def _nulls_at(e: Expr, k: Kind) -> Expr:
-    """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
-    if isinstance(e, If):
-        return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
-    if isinstance(e, Bin):
-        return replace(e, left=_nulls_at(e.left, k), right=_nulls_at(e.right, k))
-    return Lit(None, k)
-
-
-def _only_null(e: Expr) -> bool:
-    """A `NULL` constant, or a `CASE`, `greatest` or `least` of nothing else. Its kind says little:
-    the checker writes a `NULL` without a type as an integer, so beside another operand it has that
-    one's (#5504)."""
-    if isinstance(e, If):
-        return _only_null(e.then) and _only_null(e.orelse)
-    if isinstance(e, Bin) and e.op in ("greatest", "least"):
-        return _only_null(e.left) and _only_null(e.right)
-    return isinstance(e, Lit) and e.value is None
 
 
 # --------------------------------------------------------------------------
@@ -2319,8 +2392,7 @@ _ARITHMETIC_FNS = (
 
 def _declared_double(fns: dict[int, str], j: Any) -> bool:
     """`Parse.doubleJ`: does the JSON expression `j` declare a double, though
-    its parsed expression may be a double's code, which `lean_expr_kind`
-    calls an integer (#205, #341)?"""
+    its parsed expression may not say so, as a typed `NULL` (#205, #341)?"""
     if not isinstance(j, dict):
         return False
     if isinstance(lit := j.get("literal"), dict):
@@ -2376,6 +2448,19 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
             lean, sql = _type_kinds(elem)
             return Lst(lean), Lst(sql)
     return "other", None
+
+
+def _asked(kind: Kind | None, decimals: bool) -> Kind:
+    """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
+    every dialect has, stands for a type the model doesn't know (a binary column), and for a
+    decimal without `decimals` (`Dialect.decimals`). There `type_name` refuses the arithmetic,
+    not a type the engine lacks, so the column is still read; the exception goes when the last
+    dialect computes decimals."""
+    if isinstance(kind, Lst):
+        return Lst(_asked(kind.elem, decimals))
+    if kind is None or (isinstance(kind, Dec) and not decimals):
+        return "int"
+    return kind
 
 
 def _lean_type_kind(ty: Any) -> LeanKind:
@@ -2591,7 +2676,7 @@ def _year_months(ym: dict) -> int:
     return _plan_read.year_months(ym, Unsupported)
 
 
-#: `Parse.decimalPassThrough`: functions the integer path computes on
+#: `Parse.returnsOperandFns`: functions the integer path computes on
 #: decimals of one scale, keeping their type.
 _DECIMAL_PASS_THROUGH = (
     "coalesce", "greatest", "least", "nullif", "greatest_skip_null", "least_skip_null",
@@ -2634,12 +2719,24 @@ def _interval_lit(j: Any) -> tuple[int, int] | None:
     return None
 
 
+def _holds_struct(ty: Any) -> bool:
+    """Whether a type is a struct, or a list of them at any depth."""
+    match _plan_read.type_kind(ty):
+        case "struct", _:
+            return True
+        case "list", elem:
+            return _holds_struct(elem)
+    return False
+
+
 def _const_literal(j: dict) -> Const:
     kind, v = _plan_read.literal(j, Unsupported)
     match kind:
         case "bool" | "str":
             return Const(kind, v, kind=kind)
         case "null":
+            if _holds_struct(v):
+                raise WriterUnsupported("a NULL of a struct type has no SQL form yet (#94)")
             # Lean writes every NULL whose kind it does not know as an `i64`
             # one, so that type says nothing (an outer join's padding is one).
             k = _type_kinds(v)[1]
@@ -2717,7 +2814,8 @@ def _list_lit(lit: Any) -> Lit:
                 raise WriterUnsupported("a list element that is not a constant")
         vals.append(e.value)
         ks.append(e.kind)
-    elem = next((k for k in ks if k is not None), None)
+    known = [(v, k) for v, k in zip(vals, ks, strict=True) if k is not None]
+    elem = next((k for v, k in known if not _untyped(v)), known[0][1] if known else None)
     if elem is None:
         # A list of NULLs is of the type its NULLs are written with (`[NULL]` of
         # `unnest(keep_empty=True)`, #1917), though a lone NULL says nothing.
@@ -3327,8 +3425,7 @@ class _Parser:
                     "add", "subtract", "multiply", "divide", "modulus", "negate", "abs", "power",
                     "floor", "ceil", "round", *DOUBLE_FNS,
                 )  # fmt: skip
-                # A double literal is its code in Lean, which `lean_expr_kind`
-                # calls an integer; its declared kind says double (`doubleJ`).
+                # A `NULL` of a double says so only by its declared kind (`doubleJ`).
                 has_float = any(
                     lean_expr_kind(e, cols.lean) == "float" or _declared_double(self.fns, a)
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -4311,6 +4408,12 @@ class _Parser:
                         "sverify_decimal_div needs a DECIMAL type of a larger scale"
                     )
                 return DecOp("div", (a, b), declared.p, declared.s)
+            case "sverify_decimal_avg", _, _:
+                raise WriterUnsupported(
+                    "this SQL writer has no form of sverify_decimal_avg, the divided AVG of a "
+                    "decimal that the checker writes for an engine whose manifest selects "
+                    "decimal_avg_divided_first"
+                )
             case _, [a, b], _ if name in _COMPARISONS:
                 # SQL compares decimals of any scales, and with integers, exactly.
                 return _call(name, [a, b])
@@ -4404,8 +4507,7 @@ class _Parser:
             sort = (SortKey(by.index, name == "arg_max", False),)
             keep = Un("not", Un("is_null", by))
             cond = keep if cond is None else Bin("and", cond, keep)
-        # A double constant is its code, which `lean_expr_kind` calls an
-        # integer (#205): its declared kind says double (#341).
+        # A `NULL` of a double says so only by its declared kind (#205, #341).
         value_args = args[:1] if len(args) == 2 and name != "count" else args
         k = (
             "float"
@@ -5696,12 +5798,20 @@ class _Writer:
                 if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
+                read = [i for i in range(n) if keep is None or i in keep]
+                for i in read:
+                    try:
+                        d.read_kind(r.kinds[i])
+                    except Unsupported as e:
+                        where = f"column {columns[i]} of table {'.'.join(name)}"
+                        why = f"{where}: {e.why}"
+                        raise Unsupported(f"{where}: {e}", hint=e.hint, why=why) from e
                 enums = self.enums.get(".".join(name), ())
                 items = [
                     f"{self.as_text(col, r.kinds[i]) if col in enums else d.quote(col)} "
                     f"AS {self.c(i)}"
                     for i, col in enumerate(columns)
-                    if keep is None or i in keep
+                    if i in read
                 ]
                 if ordered:
                     ordinal = d.row_ordinal()
@@ -6044,7 +6154,8 @@ class _Writer:
                     column_of[x] = c
                     items.append(f"{x} AS {c}")
                 if ms.fn in VAR_FNS and not ms.distinct:
-                    shifted = d.stat_input(x, g_sql)
+                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                    shifted = d.stat_input(x, part)
                     if shifted is not None:
                         t_cols[j] = d.quote(f"t{j}")
                         items.append(f"{shifted} AS {t_cols[j]}")
@@ -6110,8 +6221,10 @@ class _Writer:
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
                 if not ms.distinct or native(ms):
                     continue
-                part = [*keys, col(c)]
-                order = [self.asc(self.ordinal(b))] if needs else part
+                raw = [*keys, col(c)]
+                part_kinds = [*g_kinds, expr_kind(ms.arg, ks)]
+                part = [d.canon_key(x, k) for x, k in zip(raw, part_kinds, strict=True)]
+                order = [self.asc(self.ordinal(b))] if needs else raw
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
                 value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
                 items.append(f"{value} AS {dc}")
@@ -6303,6 +6416,7 @@ class _Writer:
                     d.case_when(none, d.null("float"), engine),
                     nan_free=clean,
                     result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
+                    stops="corr" if m.fn == "corr" else "covariance",
                 )
                 if m.fn == "corr" and d.finite:
                     # Where the reference has a number, an engine's NULL is the
@@ -6321,7 +6435,12 @@ class _Writer:
                     )
                     value = d.case_when(
                         f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
-                        d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
+                        d.raise_(
+                            _stops.stop_message(_stops.INFINITE, "corr"),
+                            f"MIN({x})",
+                            "float",
+                            "infinite",
+                        ),
                         value,
                     )
                 if not d.guards:
@@ -6358,6 +6477,7 @@ class _Writer:
                     shape(engine),
                     nan_free=self.no_nan_count(v),
                     result=shape(d.clamp_stat(m.fn, engine)),
+                    stops="variance",
                 )
                 if not d.guards:
                     return value
@@ -6373,8 +6493,7 @@ class _Writer:
         # `Value.le`: strings by code point (no collation), FALSE < TRUE.
         f = "MIN" if m.fn == "min" else "MAX"
         if kind == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            return f"({f}({d.case_when(f'{v} IS NULL', d.null('int'), as_int)}) = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, "")
         if kind == "float":
             return d.float_extreme(f, v, "")
         return f"{f}({v})"
@@ -6490,7 +6609,8 @@ class _Writer:
                 "GROUP BY " + ", ".join(keys),
             )
         first = d.quote("first")
-        over = d.over(keys, [self.asc(self.ordinal(a))])
+        part = [d.canon_key(x, k) for x, k in zip(keys, ks, strict=True)]
+        over = d.over(part, [self.asc(self.ordinal(a))])
         items = self.passthrough(a, n, True) + [f"{d.row_number(over)} AS {first}"]
         b = self.alias()
         return self.select(
@@ -6525,7 +6645,7 @@ class _Writer:
 
         def order() -> tuple[list[str], list[str], list[str]]:
             """The partition, the sort keys (the peers) and the keys the node orders by."""
-            partition = [col(p) for p in part]
+            partition = [d.canon_key(col(p), ks[p]) for p in part]
             peers: list[str] = []
             for k in sort:
                 for x, kind in self.sort_exprs(col(k.col), ks[k.col]):
@@ -6792,9 +6912,7 @@ class _Writer:
                 return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
-            as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
-            inner = d.case_when(f"{v} IS NULL", d.null("int"), as_int)
-            return f"({f}({inner}) {w} = {d.int_lit(1)})"
+            return d.bool_extreme(f, v, w)
         if expr_kind(m.arg, ks) == "float":
             return d.float_extreme(f, v, w)
         return f"{f}({v}) {w}"
@@ -6817,6 +6935,7 @@ class _Writer:
             shape(engine),
             nan_free=self.no_nan_count(v, w),
             result=shape(d.clamp_stat(fn, engine)),
+            stops="variance",
         )
         if not d.guards:
             return value
@@ -6829,9 +6948,10 @@ class _Writer:
     def sort_exprs(self, x: str, kind: Kind | None) -> list[tuple[str, Kind | None]]:
         """Expressions (and their kinds) that sort like `Value.le` on a column,
         NULL exactly when the value is NULL."""
+        key = self.d.canon_key(x, kind)
         if kind != "float" or self.d.nan_orders:
-            return [(x, kind)]
-        return [(self.d.float_rank(x), "int"), (x, "float")]
+            return [(key, kind)]
+        return [(self.d.float_rank(x), "int"), (key, "float")]
 
     def check_refs(self, e: Expr, n: int) -> None:
         match e:
@@ -6919,6 +7039,8 @@ class _Writer:
         def kind(x: Expr) -> Kind | None:
             return expr_kind(x, cols)
 
+        if ctx and _innermost(ctx) and _says_nothing(e) and kind(e) not in (None, ctx):
+            e = _typed(e, ctx)
         match e:
             case Lit():
                 return self.lit(e, ctx)
@@ -7109,10 +7231,8 @@ class _Writer:
             case Bin(op="greatest" | "least" as op, left=a, right=b):
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
-                if k := kind(e):
-                    a, b = (_nulls_at(x, k) if _only_null(x) else x for x in (a, b))
                 ka, kb = kind(a), kind(b)
-                k = ka or kb
+                k = (kb or ka) if _says_nothing(a) else (ka or kb)
                 d.require_ordered(k)
                 if isinstance(ka, Dec) or isinstance(kb, Dec):
                     d.decimal_pair(op.upper(), ka, kb)
@@ -7146,7 +7266,6 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
-                t, o = (_nulls_at(x, k) if k and _only_null(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
@@ -7490,7 +7609,7 @@ class _Writer:
         total = d.case_when(f"{count} = {d.int_lit(0)}", d.null("float"), total)
         # A sum its inputs do not explain (#575, ruling 417), kept without guards.
         infs = (d.float_eq(top, d.float_lit(math.inf)), d.float_eq(low, d.float_lit(-math.inf)))
-        total = self.agg_finite(total, infs, low, nan_free)
+        total = self.agg_finite(total, infs, low, nan_free, stops="avg" if fn == "avg" else "sum")
         if not d.guards:
             return total
         # `+∞` and `-∞` would sum to NaN, which no operation creates (#257).
@@ -7505,6 +7624,8 @@ class _Writer:
         dep: str | None = None,
         nan_free: str | None = None,
         result: str | None = None,
+        *,
+        stops: str,
     ) -> str:
         """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
@@ -7520,7 +7641,9 @@ class _Writer:
 
         `result` is what is returned where nothing raises (None: `value`): a
         statistic's clamped form, so that the check reads the engine's own
-        number, which a clamp would turn from `-∞` into `0` or `±1`."""
+        number, which a clamp would turn from `-∞` into `0` or `±1`. `stops` is the
+        operation by which `sverify._stops` names the check, whose condition the
+        error then gives."""
         d = self.d
         result = value if result is None else result
         if not d.finite:
@@ -7536,9 +7659,8 @@ class _Writer:
         )
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
-        return d.case_when(
-            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), result
-        )
+        said = _stops.stop_message(_stops.INFINITE, stops)
+        return d.case_when(cond, d.raise_(said, dep or value, "float", "infinite"), result)
 
     def finite(self, sql: str, args: list[str]) -> str:
         """`sql`, raising where its finite arguments `args` (those that are not

@@ -23,19 +23,24 @@ this form:
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
+* `settings_of` lists the settings the engine's profile holds under
+  (`sverify.engines.Setting`), as the checker states them.
 * `asof_joins` lists the as-of joins of such a plan, for a translation that
   runs each as the engine's own as-of join (a SQL writer does so itself).
 
 For an engine that reads the plan itself, outside SQL:
 
 * `function_names` maps the plan's function anchors to their names.
+* `objects` lists the JSON objects of a plan, at any depth.
 * `quantile_fraction` reads a quantile's fraction exactly, for an engine
   that finds its neighbours by integer arithmetic.
 * `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
   types of `SUM`, `AVG` and `%`, as `(precision, scale)`.
 * `MIN_MOD_GUARD` and `RANGE_GUARD` are the messages of the guards an engine
-  lists (`EnginePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
+  lists (its profile's `functions.guards`), and `DECIMAL_MOD_38` the model's refusal of a
   decimal `%` past 38 digits, which an engine's own refusal repeats.
+* `stop_message` is the error of a check at the engine's own limit, where the portable
+  semantics has a value: a route lists the same check in the same words.
 """
 
 from __future__ import annotations
@@ -47,9 +52,11 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
 from sverify._plan_read import function_names, objects, quantile_fraction
+from sverify._stops import stop_message
 from sverify._unsupported import DECIMAL_MOD_38, MIN_MOD_GUARD, RANGE_GUARD
 
 if TYPE_CHECKING:
+    from sverify._engine_settings import settings_of
     from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
     from sverify.incremental import delta_plans
     from sverify.sql.core import asof_joins
@@ -59,6 +66,7 @@ if TYPE_CHECKING:
 # types) does not load them.
 _LAZY = {
     "engine_plan": "sverify.engine",
+    "settings_of": "sverify._engine_settings",
     "read_tables": "sverify.engine",
     "substrait_json": "sverify.engine",
     "written_plan": "sverify.engine",
@@ -133,9 +141,10 @@ def to_sql(
 
 def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     """`tables` with each Arrow table read at the width the plan declares: a
-    float32 column the plan declares double, and an integer column narrower than
-    its declared type, are cast to the declared type, so no engine does the plan's
-    arithmetic in the narrower type. Other inputs are returned as they are."""
+    float32, integer or decimal column narrower than its declared type is cast to
+    that type, also as the elements of a list or the fields of a struct, so no
+    engine does the plan's arithmetic in the narrower type. Other inputs are
+    returned as they are."""
     import pyarrow as pa
 
     from sverify._run_schema import declared_columns, widened
@@ -167,9 +176,12 @@ __all__ = [
     "delta_plans",
     "engine_plan",
     "function_names",
+    "objects",
     "quantile_fraction",
     "read_tables",
     "rename_tables",
+    "settings_of",
+    "stop_message",
     "substrait_json",
     "widen_tables",
     "to_sql",

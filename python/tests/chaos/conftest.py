@@ -1,12 +1,13 @@
 """The chaos suite: crash injection into pipeline execution (`poe
 test-chaos`). Every test here is marked `chaos`, which a run selects only
-when its `-m` names it (`tests/conftest.py`), so `poe test`, `poe test-all`
-and CI leave the suite out.
+when its `-m` names it (`tests/_suite.py`), so `poe test`, `poe test-all`
+and CI leave the suite out, except for the few short tests marked `in_ci`.
 
 A test that fails appends one record to the run's ledger as soon as it
 finishes (`sverify_dev.chaos`): the fault, the setup (from the `scenario`
 fixture), the outcome and the invariant. Scenarios that recover write
-nothing; the run ends with a count of each. A failure whose signature
+nothing; the run ends with a count of each, and of how the scripts of the
+explorer ended (`scenario["ends"]`). A failure whose signature
 `known.json` lists is reported as an expected failure, with its issue; a
 new one fails.
 """
@@ -39,7 +40,7 @@ def pytest_report_header(config: pytest.Config) -> str | None:
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
-        if "chaos" in item.path.parts:
+        if "chaos" in item.path.parts and not item.get_closest_marker("in_ci"):
             item.add_marker("chaos")
 
 
@@ -60,9 +61,13 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Any:
         return
     if call.when == "teardown" or not item.get_closest_marker("chaos"):
         return
-    if not report.failed:
-        return
     scenario = getattr(item, "_chaos_scenario", {})
+    ends = scenario.pop("ends", None)
+    if not report.failed:
+        if ends:  # those of a failed test count its shrinking too
+            lines = (f"\n  {n:6} {end}" for end, n in sorted(ends.items()))
+            report.user_properties.append((_ENDS, "".join(lines)))
+        return
     rec = record(item, call, scenario)
     chaos.append(chaos.ledger_path(), rec)
     if rec["known"] is not None:
@@ -71,6 +76,8 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Any:
 
 
 _COUNTS = "chaos_counts"
+_ENDS = "chaos_ends"
+_LINES: list[str] = []
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -78,6 +85,9 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     if "chaos" not in report.keywords:
         return
     counts = _counts()
+    for name, ends in report.user_properties:
+        if name == _ENDS:
+            _LINES.append(f"{report.nodeid}: how its scripts and their refreshes ended{ends}")
     if report.when == "call" or (report.when == "setup" and not report.passed):
         if hasattr(report, "wasxfail") or report.failed:
             kind = "known" if hasattr(report, "wasxfail") else "new"
@@ -99,6 +109,8 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
     counts = _counts()
     if not counts or hasattr(terminalreporter.config, "workerinput"):
         return
+    for line in _LINES:
+        terminalreporter.write_line(line)
     ran = counts.get("recovered", 0) + counts.get("known", 0) + counts.get("new", 0)
     terminalreporter.write_line(
         f"chaos: {ran} scenario(s) ran, {counts.get('recovered', 0)} recovered, "

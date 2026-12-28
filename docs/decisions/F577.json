@@ -1,0 +1,19 @@
+{
+  "id": "F577",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A SQL front end reads a number as the decimal it is, also at scale 0, and refuses by name each construct it has no entry for. A catalog type without its scale is no answer: the YAML's type stands for it if it is complete, else the use is refused by the column's name. Settings a front end cannot check are named assumptions, and a project whose hooks change one is refused.",
+  "issues": [
+    3262
+  ],
+  "prs": [
+    6147,
+    6196,
+    6231,
+    6256
+  ],
+  "source": "fable-ruling-577-3262-reading-snowflake-sql-six-design-answers.md",
+  "note": "Applies D54, F375, F289, F309 and F552; F579 replaced its answer on the zeros at keys. Amendment A (2026-12-27): an integer type's name states scale 0, so it counts as complete, and a bare `number`, `decimal` or `numeric` does not. For an engine whose package states that a contracted table is built at the declared types, the contract's types are compared by what the table holds: another kind of type is an issue; a declared number with other digits is compared only where the package has an entry for the engine's conversion, and is otherwise a note, with the tests kept in `dbt build`. Models downstream read the declared types. F635 amends its answer 5: an opaque column may be an output where the package has an entry for its carrying."
+}

@@ -4,6 +4,7 @@ skips its write, and its own rows may differ from the stored ones in a double
 
 from __future__ import annotations
 
+import shutil
 import warnings
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import DUCKDB_POLARS, PROFILED
 
 pytest.importorskip("deltalake")
 
@@ -42,6 +44,24 @@ class Backwards(DeltaSource):
         snap = super().snapshot(version)
         rows = snap.table
         return replace(snap, table=rows.take(list(reversed(range(rows.num_rows)))))
+
+
+class OneStepOff(DeltaSource):
+    """The same table, each 0.5 read as a hair more but in group 1, so that every other
+    sum differs, as adding in another order can make it. How an engine adds is chance:
+    with three threads, Polars gave both jobs equal sums in 60 of 60 groups."""
+
+    def _native(self, version=None):
+        return None
+
+    def snapshot(self, version=None):
+        snap = super().snapshot(version)
+        x = [
+            r["x"] + 2**-52 if r["x"] == 0.5 and r["g"] != 1 else r["x"]
+            for r in snap.table.to_pylist()
+        ]
+        at = snap.table.schema.get_field_index("x")
+        return replace(snap, table=snap.table.set_column(at, "x", pa.array(x, pa.float64())))
 
 
 def _put(tmp_path, rows):
@@ -131,6 +151,78 @@ def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
     again.refresh()
     assert [g for g, *_ in _rows(out)] == [1, 2, 3]
     assert _rows(out) == _own(again)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
+@pytest.mark.parametrize("landed", [False, True], ids=["another job's", "its own"])
+@pytest.mark.parametrize("changed", [1, 2], ids=["same row", "other row"])
+def test_a_commit_after_a_failed_write_may_be_another_jobs(
+    tmp_path, out, monkeypatch, changed, landed, batch_first, engine
+):
+    """The sink holds the state of the write that raised (#5896). The job reads whose
+    commit that is (#5972): from its own it goes on, and another job's rows differ. The
+    next batch changes a group whose row is the same in both, or one that isn't."""
+    # These add up exactly in any order, for both jobs.
+    groups = range(1, 6)
+    _put(tmp_path, [(g, x) for x in (1.0, 0.5, 0.25) for g in groups])
+    late = _job(tmp_path, out, OneStepOff)
+    kind = type(late.sink)
+    write = kind.write
+
+    def failing(self, change):
+        if landed:
+            write(self, change)
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(kind, "write", failing)
+        late.refresh(engine=engine)
+    if not landed:
+        _job(tmp_path, out).refresh(engine=engine)
+        pairs = list(zip(_own(late), _rows(out), strict=True))
+        assert [a[0] for a, b in pairs if a[1] != b[1]] == [2, 3, 4, 5]
+        assert all(a[2] == b[2] for a, b in pairs)
+    if not batch_first:
+        assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
+        assert _own(late) == _rows(out)
+    for g in (6, 7):
+        _put(tmp_path, [(changed, 2.0), (g, 7.0)])
+        mode = late.refresh(engine=engine).nodes[0].write.mode
+        assert mode != "overwrite" or not landed
+        assert [k for k, *_ in _rows(out)] == list(range(1, g + 1))
+        assert _rows(out) == _own(late)
+    assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
+
+
+@sv.transform(requires={"t": REQUIRES})
+def sums(t):
+    return t.group_by("g").aggregate(s=t.x.sum(), a=t.x.mean())
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_sum_alone_is_the_same_in_both_jobs(tmp_path, out, monkeypatch, engine):
+    """Without a MIN or MAX beside it, sverify keeps the exact sum, so another job's commit
+    has the rows of the write that raised, and the next change goes on from it (#5896)."""
+    _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in range(1, 61)])
+    late = _job(tmp_path, out, Backwards, sums)
+
+    def failing(self, change):
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(type(late.sink), "write", failing)
+        late.refresh(engine=engine)
+    _job(tmp_path, out, node=sums).refresh(engine=engine)
+
+    def held():
+        return sorted((r["g"], r["s"], r["a"]) for r in out[1]().to_pylist())
+
+    assert held() == _own(late)
+    _put(tmp_path, [(1, 2.0), (61, 7.0)])
+    write = late.refresh(engine=engine).nodes[0].write
+    assert write is not None and write.mode != "overwrite"
+    assert held() == _own(late) and len(held()) == 61
 
 
 def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
@@ -333,3 +425,83 @@ def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops,
             node.refresh()
         said = [w for w in caught if "may leave a row in it twice" in str(w.message)]
         assert len(said) == (0 if readable else 1)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("quiet", [False, True], ids=["moved on", "a quiet refresh first"])
+def test_another_jobs_commit_of_the_same_state_is_not_its_own(tmp_path, out, quiet, engine):
+    """#5972: no write fails. The other job replaces rows that a third party
+    deleted, at the versions of this job's commit and with other sums."""
+    _put(tmp_path, [(g, x) for x in (1.0, 0.5, 0.25) for g in (1, 2, 3)])
+    first, other = _job(tmp_path, out, OneStepOff), _job(tmp_path, out)
+    first.refresh(engine=engine)
+    before = _rows(out)
+    sink = out[0]()
+    table = DeltaTable(sink.uri) if isinstance(sink, DeltaSink) else sink._open()
+    table.delete("g = 3")
+    other.refresh(engine=engine)
+    assert _rows(out) != before, "the two jobs must differ in a sum"
+    if quiet:
+        first.refresh(engine=engine)
+        assert _own(first) == _rows(out)
+    _put(tmp_path, [(2, 2.0), (4, 7.0)])
+    first.refresh(engine=engine)
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3, 4]
+    assert _rows(out) == _own(first)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_table_created_again_at_the_same_version_is_another_state(tmp_path, out, engine):
+    """#5731: the first job wrote its change onto the rows that the other job had
+    computed from the new table, so a row was in the sink twice."""
+    kept = sv.transform()(lambda t: t.select("g", "x"))
+
+    def rows():
+        return sorted((r["g"], r["x"]) for r in out[1]().to_pylist())
+
+    _put(tmp_path, [(1, 10.0)])
+    first, other = (_job(tmp_path, out, node=kept) for _job_no in range(2))
+    first.refresh(engine=engine)
+    shutil.rmtree(tmp_path / "t")
+    _put(tmp_path, [(1, 20.0)])
+    other.refresh(engine=engine)
+    assert rows() == [(1, 20.0)]
+    _put(tmp_path, [(2, 30.0)])
+    for _again in range(2):
+        first.refresh(engine=engine)
+        assert rows() == [(1, 20.0), (2, 30.0)]
+
+
+def test_a_job_knows_its_rows_after_maintenance(tmp_path, out):
+    """Maintenance records the write's contract and id again, in a commit of its own."""
+    _put(tmp_path, NEAR)
+    job = _job(tmp_path, out)
+    job.refresh()
+    for restart in (False, True):
+        _put(tmp_path, [(3, 7.0)])
+        job.refresh()
+        out[0]().maintain()
+        again = _job(tmp_path, out) if restart else job
+        _put(tmp_path, [(4, 7.0)])
+        assert again.refresh().nodes[0].write.mode != "overwrite"
+        assert _rows(out) == _own(again)
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["to its state", "past it"])
+def test_a_job_that_catches_up_has_the_rows_of_the_sink(tmp_path, out, batch):
+    """The other job's record is ahead (ruling 571): this one reads its rows where
+    it comes to the same state, and replaces them where it goes past it."""
+    _put(tmp_path, [(2, 5.0)])
+    late, ahead = _job(tmp_path, out, Backwards), _job(tmp_path, out)
+    late.refresh()
+    _put(tmp_path, NEAR[:3])
+    ahead.refresh()
+    if batch:
+        _put(tmp_path, [(1, 2.0)])
+    mode = late.refresh().nodes[0].write.mode
+    assert mode == ("overwrite" if batch else "skipped")
+    assert _own(late) == _rows(out)
+    _put(tmp_path, [(1, 4.0), (3, 7.0)])
+    assert late.refresh().nodes[0].write.mode != "overwrite"
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    assert _own(late) == _rows(out)

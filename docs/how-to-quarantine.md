@@ -74,7 +74,8 @@ node.quarantined()  # the rows set aside, with _conditions, _reason, _source_ver
 ## Which rows are set aside
 
 The rows set aside depend on the source's rows alone, so a refresh batch by
-batch and a recompute agree:
+batch and a recompute agree, except in a [final time
+bucket](#final-time-buckets):
 
 - A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value
   sets, inferred bounds).
@@ -87,7 +88,9 @@ batch and a recompute agree:
   ([tie order](portable-semantics.md#tie-order-and-determinism)).
 - `max_rows`, `arrives_within` and the other conditions on a table as a whole
   have no rule for which rows break them. A batch that breaks one holds the
-  node, as `"hold"` does, and the report says why.
+  node, as `"hold"` does, and the report says why. After a restart, they are
+  checked on the rows that the source still returns
+  ([purged sources](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
 
 Every precondition holds on the rows kept, so the node's contract holds on
 what it reads. A Lean theorem proves this for the rule, on the snapshot with
@@ -102,10 +105,28 @@ the row out of the quarantine, and the updated row is judged again. A key that i
 on one row again lets that row through. The report counts what each refresh
 set aside, released and saw deleted upstream.
 
+### Final time buckets
+
+A node with `arrives_within` never changes a [final
+bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
+
+- If a second copy of an `id` arrives after the first one's bucket is final,
+  both rows are set aside, and the bucket still counts the first. The report
+  lists it as already published and kept (`retracted_final`).
+- If you then delete one copy upstream, the other is released. If its bucket is
+  final, the bucket stays as it is, whether or not it counts the row
+  (`released_final`). That includes a row that arrived late: quarantine set it
+  aside before its time was checked, so it doesn't hold the node.
+
+In both cases a recomputation over a complete source gives the other answer:
+it leaves out a row that is set aside, and counts one that was released.
+
 ## Storing set-aside rows
 
-A stored node writes the rows it sets aside to a table next to its sink.
-The table's name is the sink's URI, or Iceberg identifier, with
+A stored node writes the rows it sets aside to a table next to its sink,
+where the sink has one by default: a Delta table by path or an Iceberg
+table. A Unity Catalog table and a sink of your own have none, and keep
+the rows in memory unless `write` names a `quarantine`. The table's name is the sink's URI, or Iceberg identifier, with
 `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names
 another table, and `quarantine=False` keeps the rows in memory.
 
@@ -118,8 +139,28 @@ The table has one row per distinct row set aside. Each row holds the source,
 the row as JSON, its copies, the conditions it breaks, the reason, the
 source version that set it aside, when, and the node. Each write records the
 node's epoch and source versions. Sverify writes the table before the node's
-sink, so the table never lags the data it explains. The table's format is
+sink, so the table never lags the data it explains. A row that passes again
+leaves the table after the sink's write; if a job stops in between, the row is
+in both, with no conditions here, until the next refresh. If only some of its
+copies leave, they have a row of their own until then. The table's format is
 stable within 1.x ([1.x stability](stability.md)).
+
+The table may have the only copy of a row, if its source no longer returns
+it: a query over a table that is purged, or a folder whose old files are
+removed. A restarted job keeps such a row in quarantine, as a running job
+does. If you change the rules, it's judged by the new ones like any other row,
+and goes to the node if it passes. To remove a row for good, delete it from
+the quarantine table while the job isn't running.
+
+After a restart, a new row can have the [key of a stored
+row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
+longer returns. The new row is then set aside alone, and the stored one stays.
+If a job stopped between its two writes, the quarantine table can list the
+stored row too, although the sink still has it. The new row's entry has the same
+key, so compare all the columns that the sink has. Delete the entry that equals
+the stored row while the job isn't running, and keep the other: it may be the
+only copy of the new row. If you can't tell them apart, leave both. The extra
+entry does no harm.
 
 ## Reading outcomes and alerts
 

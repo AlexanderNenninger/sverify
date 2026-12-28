@@ -1,0 +1,13 @@
+{
+  "id": "F636",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "The basis \"no double\" holds per option and per site: `zero_sign`, `nan_order` and `nan_equality` are unreached where no site of the plan that reads the option, a call, an aggregate or a place an engine compares keys, has an operand or a result that `Rel.doubleCols` marks as possibly a double. A column of doubles that the plan only carries or never uses is no reason to leave a verdict open.",
+  "issues": [
+    6403
+  ],
+  "source": "fable-ruling-636-6403-a-read-on-doubles-is-unreached-where-no-site-that-reads-it-has-an-operand-that-may-hold-a-double.md",
+  "note": "It refines F154 and applies D67, F309, F579 and F561. That an engine compares keys only at the places `Rel.keyPlaces` lists is the model's statement (F579 R4). `nearFree` and the tests for exact runs stay on `Rel.mayDouble`."
+}

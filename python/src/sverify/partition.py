@@ -48,9 +48,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import struct
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from typing import Any, Literal, overload
@@ -62,10 +62,11 @@ from sverify._keys import canonical_key
 from sverify._plan_read import column_names, objects
 from sverify._run_schema import table_problems
 from sverify._scan import _is_binary, _is_text
+from sverify._threads import in_threads
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
 from sverify.engine import checker_failed, run_checker, sorts_stated, writer_plan
-from sverify.observation import Lenses, Within
+from sverify.observation import Lenses, Within, rounded_up
 
 #: The table the combining plan reads the shards' results from.
 PARTIALS = "__partials"
@@ -601,7 +602,7 @@ def run_sharded(
             their defaults, so a lens that asks for more (`rows="sequence"`,
             say) is refused. Default None: exact.
         max_workers: The number of threads running shards in parallel.
-            Default: `ThreadPoolExecutor`'s default.
+            Default: four more than the machine's processors, at most 32.
         tolerance: Return a `Sharded`: the result, with the tolerance τ of
             each split double per row (see the module docstring). Default:
             False.
@@ -623,7 +624,7 @@ def run_sharded(
     """
     from sverify import _plugins
 
-    plugin = _plugins.find(SHARD_ENGINE)
+    plugin = _plugins.need(SHARD_ENGINE)
     run_tables = plugin.runner.run_tables if plugin is not None and plugin.runner else None
     if run_tables is None:
         raise ImportError(f"run_sharded runs on {SHARD_ENGINE}: install sverify[{SHARD_ENGINE}]")
@@ -638,6 +639,8 @@ def run_sharded(
 
     if not shards:
         raise ValueError("run_sharded needs at least one shard")
+    if max_workers is not None and max_workers < 1:
+        raise ValueError(f"max_workers={max_workers}: run_sharded needs at least one thread")
     from sverify._context import CONTEXT
 
     sharded = list(shards[0])
@@ -683,8 +686,8 @@ def run_sharded(
     def run(shard: Mapping[str, pa.Table]) -> pa.Table:
         return run_tables(partial, {**common, **shard})
 
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        parts = list(pool.map(run, shards))
+    workers = min(32, (os.cpu_count() or 1) + 4) if max_workers is None else max_workers
+    parts = list(in_threads(run, shards, workers))
     partials = pa.concat_tables(parts)
     result = run_tables(combine, {PARTIALS: partials})
     if not tolerance and not isinstance(floats, Within):
@@ -723,7 +726,7 @@ def _check_within(sharded: Sharded, w: Within) -> None:
             )
             if not tau <= allowed:
                 raise ValueError(
-                    f"run_sharded: {col!r} in row {i} is within {tau:.3g} of Lean's value, "
-                    f"which {w} does not cover; state a looser tolerance, or "
+                    f"run_sharded: {col!r} in row {i} is within {rounded_up(tau, 3):g} of "
+                    f"Lean's value, which {w} does not cover; state a looser tolerance, or "
                     "floats='plan' to accept the proved bound"
                 )

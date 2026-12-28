@@ -1,0 +1,3 @@
+### A folder named with `*` or `?` is no pattern
+
+A table in a folder whose name holds `*` or `?` was read with the rows of every other folder that the name matches as a pattern. With a Delta table in `lake?` and a copy of it in `lake2`, a node over the first stored each row twice, without an error, on DuckDB, Polars and Spark. On Spark the same held for `[` and `{`. Releases 0.12.1 and 0.12.2 do so too. Each data file is read by its own name now ([#6338](https://github.com/AlexanderNenninger/sverify/issues/6338)). A refresh with `audit=True` reports a table that already holds such rows, with an `AuditError`. Write the node to a new sink then.

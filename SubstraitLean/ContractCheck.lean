@@ -10,6 +10,7 @@ import Sverify.Analysis.Semantic
 import Sverify.Frontend.Write
 import Sverify.Core.WriteSorts
 import Sverify.Frontend.Bind
+import Sverify.Frontend.NullColumns
 import Sverify.Analysis.Infer
 import Sverify.Analysis.Rows
 import Sverify.Analysis.Bytes
@@ -179,10 +180,7 @@ def typeEnv : Nat → Json → AVal
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
 
-def schemaEnv (schema : Json) : List AVal :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (typeEnv 8)
-  | none => []
+def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
 /-- A type without its `typeVariationReference`s, which sverify doesn't read
 and producers may leave out or spell `0`. -/
@@ -193,10 +191,7 @@ partial def dropVariations : Json → Json
   | j => j
 
 /-- A `baseSchema`'s column types, each with its nullability. -/
-def schemaTypes (schema : Json) : List Json :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map dropVariations
-  | none => []
+def schemaTypes (schema : Json) : List Json := (columnTypes schema).map dropVariations
 
 /-- A `baseSchema`'s column types, each with its nullability, and its column
 names: what two reads of one table must agree on (#3604). The names too
@@ -330,7 +325,7 @@ def _root_.Substrait.Infer.Bounds.json (b : Infer.Bounds) : Json :=
   Json.mkObj [("needs",
       Json.arr (b.needs.map need ++ b.nes.map needNe ++ b.notNull.map needNotNull ++
         b.text.map needText).toArray),
-    ("split", Lean.toJson b.split),
+    ("split", Lean.toJson b.split), ("lambdas", Lean.toJson b.lambdas),
     ("why", match b.why with | some w => Lean.toJson w | none => .null)]
 
 structure Report where
@@ -504,36 +499,88 @@ def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (c
   plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
     fun kinds e => !(e.kind kinds).isStrictTime
 
-/-- **The root the checker writes for a plan** (`--write`): the plan with the
-arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
-writers' guards read a column where they would copy a call, where that parses
-back as itself; decimal arithmetic stays as the parser read it (#27). -/
-def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
-  let bound := plan.boundRoot plan.catalog
-  if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
+/-- Is a `NULL` one of the values that `e` may give? -/
+def _root_.Substrait.Expr.mayBeNullLit : Expr → Bool
+  | .lit v => v == .null
+  | .ifThen _ t e => t.mayBeNullLit || e.mayBeNullLit
+  | _ => false
+
+/-- The projections of a plan, each with its input, the lowest first. -/
+def _root_.Substrait.Rel.projections : Rel → List (Rel × List Expr)
+  | .read _ | .values _ _ => []
+  | .project r es => r.projections ++ [(r, es)]
+  | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.projections
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.projections ++ b.projections
+
+/-- `plan` with the root `r`, each reference to a column of `NULL`s that has no type of its
+own replaced by the `NULL` (`Rel.fillNulls`, #5630, ruling 556). A projection keeps the kinds
+the source plan declares for it (`Write.declaredKinds`): they hang on the text of its
+expressions, which the rewrite changes. -/
+def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : Rel) : Parse.Plan :=
+  let ps := Write.planSchemas plan
+  let cat := plan.catalog
+  let kinds := fun r => (Write.relKinds ps cat r).map Write.WKind.toKind
+  let filled := r.fillNulls cat kinds
+  if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
+  { plan with
+    root := filled
+    -- The rewrite keeps the plan's form, so the two plans' projections pair up.
+    tables := (r.projections.zip filled.projections).foldl (init := plan.tables)
+        fun tables ((below, es), (below', es')) =>
+      let ks := Write.declaredKinds ps cat 64 below es
+      let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64 below' es'
+      if ks.isEmpty || now == ks then tables
+      else match (Parse.recordKinds es' ks).run tables with
+        | .ok (_, t) => t
+        | .error _ => tables }
+
+/-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
+(`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so
+the writers' guards read a column where they would copy a call, where that parses back as
+itself; decimal arithmetic stays as the parser read it (#27). A plan with a call that
+has to say its width (`Write.wideArgs`) keeps its arguments where they stand: it was written so
+before the text could say it, and a stored table's record holds that text (#5552). -/
+def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
+  let bound := plan.filled (plan.boundRoot plan.catalog)
+  if plan.root.decimalOps || !Write.roundtrips bound (statesWidths := false) then
+    let own := plan.filled plan.root
+    -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
+    -- doesn't parse back either (`max` of a `NULL`).
+    if own.root == plan.root || Write.roundtrips own || !Write.roundtrips plan then own else plan
   else bound
 
-/-- **The written form of a plan**, as `--write` gives it: `writtenRoot` with every sort
+/-- The root of `writtenPlan`. -/
+def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
+  plan.writtenPlan.root
+
+/-- **The written form of a plan**, as `--write` gives it: `writtenPlan` with every sort
 key's placement stated (`Rel.writeSorts`, ruling 289 O1). The error says what the writer
 can't state: decimal arithmetic that doesn't parse back as itself (#27), or the filter of a
-window measure (ruling 353). -/
-def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) : Except String Rel :=
+window measure (ruling 353), or a column that stands beside a value of another type
+(`Write.mixedRefusal?`). -/
+def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) :
+    Except String Parse.Plan :=
   if plan.root.decimalOps && !Write.roundtrips plan then
     .error "this decimal arithmetic cannot be written for the engines yet (#27)"
   else
-    let r := plan.writtenRoot.writeSorts
-    if r.windowFiltersWritable then .ok r
-    else .error "a window measure's filter cannot be written (ruling 353)"
+    let w := plan.writtenPlan
+    let r := w.root.writeSorts
+    if !r.windowFiltersWritable then
+      .error "a window measure's filter cannot be written (ruling 353)"
+    else match Write.mixedRefusal? (Write.planSchemas w) w.catalog r with
+      | some why => .error why
+      | none => .ok { w with root := r }
 
 /-- A plan the checker made, for an engine to run as it is: `"plan"` in the written form
 (`Plan.written`), and where it has none `"refused"` with the reason beside the plan as the
 checker holds it, which a run then refuses. -/
 def _root_.Substrait.Parse.Plan.writtenJson [Boxes.Ambient] (plan : Parse.Plan) :
     List (String × Json) :=
-  let write (r : Rel) := Write.writePlan (Write.planSchemas plan) plan.catalog r plan.names
+  let write (p : Parse.Plan) := Write.writePlan (Write.planSchemas p) p.catalog p.root p.names
   match plan.written with
-  | .ok r => [("plan", write r)]
-  | .error e => [("plan", write plan.root), ("refused", Lean.toJson e)]
+  | .ok p => [("plan", write p)]
+  | .error e => [("plan", write plan), ("refused", Lean.toJson e)]
 
 /-- Does `e` occur in `t`? -/
 partial def _root_.Substrait.Expr.hasSub (e : Expr) (t : Expr) : Bool :=
@@ -625,8 +672,11 @@ def Report.json (r : Report) : Json :=
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
-        ("bound", match r.bounds.find? (fun (i', e', _) => i' == i && e' == e) with
-          | some (_, _, b) => b.json
+        -- A column's bound before an element's, which reads the same in a list (#5664).
+        ("bound",
+          let bs := r.bounds.filterMap fun (i', e', b) => if i' == i && e' == e then some b else none
+          match (bs.find? (·.lambdas == 0)).or bs.head? with
+          | some b => b.json
           | none => .null)]).toArray),
     ("inferred", Json.arr (r.inferred.map need ++ r.inferredNes.map needNe ++
       r.inferredNotNull.map needNotNull ++ r.inferredText.map needText).toArray),
@@ -1092,7 +1142,7 @@ the plan's kinds `ks` (`Row.HasKinds`, which `Rel.kinds_sound` gives a
 well-kinded plan's output), a postcondition is robust under `q` when `q`
 coarsens none of its components but zeros and the order of elements, and the
 order of elements only where no column it reads other than through
-`cardinality` may hold a list: the `listy` test of `postIgnores`. -/
+`cardinality` or `isNull` (`Expr.listCols`) may hold a list: the `listy` test of `postIgnores`. -/
 theorem Expr.robust_of_kinds {q : Obs} {ctx : ObsCtx} {e : Expr} {ks : List Kind}
     (h : (e.dependsC ctx).all (fun c => c == "zeros" || c == "elements" || !q.coarsens c) = true)
     (hl : q.coarsens "elements" = true →
@@ -1179,7 +1229,7 @@ the observation's ignored components it depends on, but for `"zeros"`
 (`Expr.robust_of_depends_canon`) and `"floats"` under the plan's bound or an
 `approx` condition (`floatsOk`). `"elements"` stays where the condition reads
 a column that may hold a list (`mayHoldList`) other than as the argument of
-`cardinality` (`Expr.listCols`): the checker spares it only where every such
+`cardinality` or `isNull` (`Expr.listCols`): the checker spares it only where every such
 column holds no list, which `Expr.robust_of_kinds` proves sound on rows of the
 plan's kinds (#2005). -/
 def postIgnores (cat : Catalog) (tables : Tables) (r : Rel) (n : Nat) (coarsens : List String)
@@ -1199,9 +1249,9 @@ def postIgnores (cat : Catalog) (tables : Tables) (r : Rel) (n : Nat) (coarsens 
         let base := (e.dependsC ctx).eraseDups.filter fun c =>
           c != "zeros" && c != "elements" && coarsens.contains c && !(c == "floats" && floatsOk)
         -- A lens that ignores the order of a list's elements ignores it in
-        -- every list the condition reads but through `cardinality` (#2005): a
-        -- position (`list_position(l, a) = 1`) changes between lens-equal
-        -- results, a length does not (`Expr.eval_congr_card`). Only a column
+        -- every list the condition reads but through `cardinality` and `isNull` (#2005,
+        -- #6349): a position (`list_position(l, a) = 1`) changes between lens-equal results,
+        -- a length and a NULL do not (`Expr.eval_congr_seesNoOrder`). Only a column
         -- that cannot hold a list is spared.
         let listy := coarsens.contains "elements" &&
           e.listCols.any fun c => mayHoldList (ks.getD c .other)
@@ -1346,6 +1396,16 @@ structure Request where
   transform : Option Plan
   tables : Tables
 
+/-- The first table that `reads` reads under another schema than `tables` has
+for it. Every read of a table declares the same column types, nullability and
+names, since the entry in `tables` is the table's environment for every
+analysis. The parser's own entries (`isInternalKey`; it refuses a plan's table
+named so) are keyed by their contents, and it merges their schemas where reads
+differ. -/
+def schemaConflict (tables reads : Tables) : Option String :=
+  (reads.find? fun (t, n, s) => !isInternalKey t &&
+    (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s).map (·.1)
+
 /-- Read a request: its plans, their tables (one schema per table), and the
 preconditions, each plan a selection of conditions from one table. -/
 def parse (input : Json) : Except String Request := do
@@ -1364,15 +1424,8 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  -- Every read of a table declares the same column types and nullability:
-  -- the first read's schema is the table's environment for every analysis.
-  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
-  -- named so) are keyed by their contents, and it merges their schemas where
-  -- reads differ.
-  for (t, n, s) in reads do
-    if isInternalKey t then continue
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
-      throw s!"table {t} has different schemas in different plans"
+  if let some t := schemaConflict tables reads then
+    throw s!"table {t} has different schemas in different plans"
   -- Keys name columns by position (`natListsOk`).
   let keys := match (input.getObjVal? "keys").toOption with
     | some (.obj kvs) => kvs.toList
@@ -1526,9 +1579,9 @@ def foreignKeysOf : ForeignKeys :=
 
 /-- The semantics a request may name whose verdict a native run realizes: SQL lifted
 with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
-An engine's profile states it (`EngineProfile.ownVerdict`), and a `#guard` over the built-in
-engines (`SubstraitCheck.lean`) holds this list to that: `Request.underReference` is a function of the
-request alone, so it reads the list here until the checker loads its engines' manifests (#5012). -/
+An engine's profile states it (`EngineProfile.ownVerdict`), and `#check_engine_profiles` holds this list
+to every entry. It is a list and not read from the entries, since this file and the proofs above it import no
+engine. A manifest from outside can't state it. -/
 def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
 
 /-- Is the request's plan read under the reference, with its run the portable route? It
@@ -1755,8 +1808,8 @@ its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
-  | some p, some (q, cols) => Json.mkObj [
-      ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
+  | some p, some (q, cols) => let w := p.filled q; Json.mkObj [
+      ("plan", Write.writePlan (Write.planSchemas w) R.cat w.root.writeSorts
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
       ("standalone", Lean.toJson (R.assumedStandaloneIn K)),

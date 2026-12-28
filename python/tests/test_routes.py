@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import ibis
 import pyarrow as pa
@@ -386,6 +387,40 @@ def test_the_route_carries_the_checker_s_evidence(con) -> None:
     assert (r.probed_version, r.issues) == ("2.1.1", (1166,))
     assert str(r).endswith("; evidence tested at 2.1.1 (facts polars-a, polars-b; #1166)")
     assert report_json.route(report_json.route_json(r)) == r
+    # Another engine's number is no issue of sverify's tracker (ruling 586).
+    assert str(replace(r, engine="mydb")).endswith("at 2.1.1 (facts polars-a, polars-b)")
+
+
+def test_a_tested_route_says_why(con) -> None:
+    """Every reason the checker gives is worded, and a row's own words are kept as they are."""
+    from sverify import report_json
+
+    t = con.table("t")
+    report = sv.verify(t.select("k"))
+    r = _on_polars(
+        report,
+        evidence="tested",
+        tested_because=["without_row", "domain_by_rule", "robust_by_facts", "row_without_facts"],
+        without_row=[{"group": "str.ascii", "option": "non_ascii_text"}],
+        realized={
+            "class": "exact",
+            "evidence": "tested",
+            "tested_because": ["bound"],
+            "shims": [],
+            "problems": [],
+            "observation": None,
+            "bound_proved": None,
+        },
+    )
+    assert r.evidence == "tested"
+    assert "; tested: no recorded fact says what the engine does at" in r.why
+    assert "non_ascii_text" in r.why and r.why.endswith("a column's error bound has no theorem")
+    line = next(x for x in report.details().splitlines() if x.startswith("evidence: polars"))
+    assert line.endswith(r.why.split("; tested: ")[1])
+    assert report_json.route(report_json.route_json(r)) == r
+    # A proved row's facts say what the engine does, with or without a theorem.
+    r = _on_polars(report, proved_facts=["polars-a"])
+    assert str(r).endswith("; evidence proved on polars's model (facts polars-a)")
 
 
 def test_a_proof_of_the_engine_s_model_names_its_facts(con) -> None:

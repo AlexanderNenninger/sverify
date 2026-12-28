@@ -9,13 +9,17 @@ checker: the wheel's, or a lake build of `engines/snowflake`.
 
 from __future__ import annotations
 
+import json
+
 import ibis
 import pytest
 from ibis import _
 
 import sverify as sv
 import sverify_snowflake
-from sverify import _engine_settings, routes
+from sverify import _checker, _engine_settings, contracts, routes
+from sverify.engines import UnsupportedError
+from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -33,6 +37,9 @@ DEFAULTS = {
     "TIME_INPUT_FORMAT": "AUTO",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
+    "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "ROWS_PER_RESULTSET": "0",
+    "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
 
@@ -96,21 +103,26 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "canon_key",
         "null_order",
         "sort on the keys",
     }
+    sort, keys = rows[("rel.sort", "zero_sign")], rows[("rel.keys", "zero_sign")]
+    assert sort["shim"] == keys["shim"] == "canon_key"
+    assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
-        assert shims[name]["evidence"] == "proved"
-        assert shims[name]["theorem"] == f"Snowflake.{name}"
-    # The float rows are tested, not proved.
-    for option in ("sum_order", "window_sum_algo", "stat_algo"):
-        assert rows[(None, option)]["evidence"] == "tested"
+        assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
+    # No row names a theorem: none covers the SQL the package's writer writes (#2979).
+    assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
-    """Each observation row names its ids."""
+    """Each observation row names its ids, but the double sum's: no fact covers its bound
+    for every number of rows (ruling 509, A3)."""
     for r in tables["choices"]["snowflake"]:
-        if "class" in r and r["option"] != "clustered":
+        if "class" in r and r["option"] == "sum_order":
+            assert not r["facts"], r
+        elif "class" in r and r["option"] != "clustered":
             assert r["facts"], r
             assert all(f.startswith("sf-ev-") for f in r["facts"]), r
 
@@ -154,19 +166,250 @@ def test_plans_without_doubles_are_proved_under_snowflake() -> None:
     assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
-def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
-    """Even one the plan never outputs."""
+def test_a_double_the_plan_never_compares_leaves_nothing_open() -> None:
+    """Ruling 636: `zero_sign` counts where a double may be compared, not in a carried column."""
     t = _table()
-    m = _meaning(t.filter(t.i > 0).select("k", "i"))
+    m = _meaning(t.filter(t.i > 0))
+    assert m.verdict != sv.Verdict.UNPROVED and m.bases == {"zero_sign": "no double"}, m
+    m = _meaning(t.filter(t.x > 0))
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
-def test_every_grouping_is_open_at_its_keys() -> None:
-    """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
-    even a string key leaves it open."""
+#: Per function the profile refuses, its calls: without keys, grouped, over a window, ….
+UNSTATED_CALLS = {
+    "string_agg": {
+        "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
+        "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
+        "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
+        "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
+        # The issue's plan (#6273): whether it is NULL is what differs.
+        "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
+    },
+}
+
+#: What verifies a plan under a semantics. Each asks the checker through one step
+#: (`contracts`'s `plan`), which calls `Profile.refuse_plan`.
+WAYS = {
+    "verify": lambda f, t: sv.verify(f(t), semantics="snowflake"),
+    "transform": lambda f, t: sv.transform(semantics="snowflake")(f)(t),
+}
+
+
+def test_each_function_the_profile_refuses_has_a_plan() -> None:
+    assert set(UNSTATED_CALLS) == set(sverify_snowflake.UNSTATED)
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize(("fn", "call"), [(f, c) for f, cs in UNSTATED_CALLS.items() for c in cs])
+def test_a_function_the_table_cannot_state_is_refused(fn: str, call: str, way: str) -> None:
+    """The table's row at the function holds only for the plans the profile
+    admits, so the refusal is what keeps such a plan from being proved (ruling 626)."""
+    with pytest.raises(UnsupportedError) as e:
+        WAYS[way](UNSTATED_CALLS[fn][call], _table())
+    assert sverify_snowflake.UNSTATED[fn] in str(e.value), e.value
+
+
+def test_the_refusal_of_string_agg_names_the_difference() -> None:
+    why = sverify_snowflake.UNSTATED["string_agg"]
+    for words in ("string_agg", "over no values", "an empty string", "gives NULL", "'portable'"):
+        assert words in why, why
+
+
+def test_the_table_states_the_difference_of_string_agg(tables: dict) -> None:
+    """The row says what Snowflake gives over no values, so a portable report calls no
+    route to Snowflake exact there."""
+    row = _rows(tables["choices"]["snowflake"])[("agg.seq", "tie_order")]
+    assert "an empty string" in row["note"] and "gives NULL" in row["note"], row
+    r = sv.verify(UNSTATED_CALLS["string_agg"]["global"](_table()))
+    v = (r._engines or {})["snowflake"]
+    assert v["class"] == "refused", v
+    refused = [(x["group"], x["option"]) for x in v["problems"] if x["code"] == "option_refused"]
+    assert refused == [("agg.seq", "tie_order")], v
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
+    """Snowflake's refusal moves no other verdict."""
+    plan = UNSTATED_CALLS["string_agg"]["is null"](_table())
+    r = sv.verify(plan, semantics=semantics)
+    assert r.verdict == sv.Verdict.PROVED, r
+
+
+@pytest.mark.parametrize("kind", ["float64", "decimal(12,2)"])
+def test_a_cast_to_an_integer_is_open(kind: str) -> None:
+    """Snowflake's `CAST` rounds 0.7 to 1, where the reference truncates to 0. The SQL the
+    package writes truncates first; Snowflake's own cast does not."""
+    t = ibis.table({"v": kind}, name="t")
+    r = sv.verify(
+        t.select(n=t.v.cast("int64")),
+        requires={"t": ["v >= 0", "v < 0.75"]},
+        ensures=["n = 0"],
+        semantics="snowflake",
+    )
+    m = r.meaning
+    assert m is not None and m.semantics == "snowflake", r
+    assert m.verdict == sv.Verdict.UNPROVED and "float_to_int" in m.open, m
+
+
+def test_an_empty_list_aggregate_is_open() -> None:
+    """Snowflake's `ARRAY_AGG` of no values is `[]`, the reference's NULL."""
+    t = _ints()
+    m = _meaning(t.aggregate(a=t.i.collect()))
+    assert m.verdict == sv.Verdict.UNPROVED and "empty_group_aggregates" in m.open, m
+
+
+def test_a_sort_by_a_double_is_open() -> None:
+    """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
+    t = _table()
+    for key in ("x", ibis.desc("x")):
+        m = _meaning(t.order_by([key, "i"]).limit(1))
+        assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
+    for t in (_ints(), _table()):
+        m = _meaning(t.order_by(["k", "i"]).limit(1))
+        assert "zero_sign" not in m.open, m
+
+
+@pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
+def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str]) -> None:
+    """The key has one zero (`canon_key`), so the route is taken even where the
+    postcondition tells `-0.0` from `0.0`, and it names the shim."""
+    expr = _table().select("i", "x").order_by(keys).limit(1)
+    for ensures in ([], [sv.equivalent()]):
+        route = routes.choose(sv.verify(expr, ensures=ensures), "snowflake")
+        assert not route.refused, route
+        assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
+
+
+_SITES = ibis.schema({"i": "int64", "x": "float64", "li": "array<int64>", "lx": "array<float64>",
+                      "si": "struct<a: int64>", "sx": "struct<a: float64>"})  # fmt: skip
+
+#: A plan that compares a double (read, made by a cast or a literal, or held in a list or a
+#: struct), beside the same one over integers.
+COMPARED = {
+    "two columns": (lambda t: t.filter(t.x > t.x + 1.0), lambda t: t.filter(t.i > t.i + 1)),
+    "cast": (lambda t: t.filter(t.i.cast("float64") < t.i), lambda t: t.filter(t.i * 2 < t.i)),
+    # Ibis writes `0.5` as a decimal.
+    "literal": (lambda t: t.filter(t.i < 1e300), lambda t: t.filter(t.i < 1)),
+    "list": (lambda t: t.filter(t.lx == t.lx), lambda t: t.filter(t.li == t.li)),
+    "struct": (lambda t: t.filter(t.sx == t.sx), lambda t: t.filter(t.si == t.si)),
+}
+
+
+@pytest.mark.parametrize(("double", "integer"), COMPARED.values(), ids=COMPARED)
+def test_a_double_that_is_compared_leaves_zero_sign_open(double, integer) -> None:
+    """Ruling 636: each site that may meet a double keeps `zero_sign` open, and the same site
+    over integers has the basis `no double`, in one table with both."""
+    con = sv.connect()
+    con.create("t", _SITES, [])
+    m = _meaning(double(con.table("t")))
+    assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
+    m = _meaning(integer(con.table("t")))
+    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+
+
+KEYED = {
+    "group": lambda t, c: t.group_by(c).aggregate(n=t.i.count()),
+    "distinct": lambda t, c: t.select(c).distinct(),
+    "join": lambda t, c: t.join(t.view(), c).select(c),
+    "window": lambda t, c: t.select(c, r=ibis.row_number().over(group_by=c, order_by="i")),
+}
+
+
+@pytest.mark.parametrize("plan", KEYED.values(), ids=KEYED)
+def test_keys_without_a_double_leave_nothing_open(plan) -> None:
+    """`zero_sign` at the keys is unmodelled (`rel.keys`), but only doubles are in its
+    scope (ruling 579 R4). A double column beside the key changes nothing (ruling 636); as
+    the key it stays open there."""
+    for t in (_ints(), _table()):
+        m = _meaning(plan(t, "k"))
+        assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+    m = _meaning(plan(_table(), "x"))
+    assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
+
+
+def test_a_grouping_without_a_double_is_proved() -> None:
     t = _ints()
     m = _meaning(t.group_by("k").aggregate(n=t.i.count()))
-    assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+    assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
+
+
+def _int_averages(node: object, avg: frozenset[int] = frozenset()) -> int:
+    """Declare the output of every `AVG` in the plans of `node` an integer, which no
+    lift writes from SQL, and say how many there are."""
+    if isinstance(node, list):
+        return sum(_int_averages(x, avg) for x in node)
+    if not isinstance(node, dict):
+        return 0
+    if exts := node.get("extensions"):
+        fns = [e["extensionFunction"] for e in exts if "extensionFunction" in e]
+        avg = frozenset(f["functionAnchor"] for f in fns if f["name"].split(":")[0] == "avg")
+    found = [m["measure"] for m in node.get("measures", [])]
+    found = [m for m in found if m["functionReference"] in avg]
+    for m in found:
+        m["outputType"] = {"i64": {"nullability": "NULLABILITY_NULLABLE"}}
+    return len(found) + sum(_int_averages(x, avg) for x in node.values())
+
+
+def _own(monkeypatch: pytest.MonkeyPatch, expr: ibis.Table, ensures: list) -> dict:
+    """The checker's `meaning` of `expr` under Snowflake's own profile, with each `AVG`
+    declared an integer. The reference proves every postcondition."""
+    seen: list[dict] = []
+    real = contracts.run_checker
+
+    def spy(args: tuple[str, ...], text: str) -> tuple[int, str, str]:
+        # The first request alone: the others are about a part of the plan, or add an
+        # inferred precondition.
+        if seen or args != ("--contract",):
+            return real(args, text)
+        request = json.loads(text)
+        assert _int_averages([request["transform"], request["ensures"]])
+        code, out, err = real(args, json.dumps(request))
+        seen.append(json.loads(out))
+        return code, out, err
+
+    with monkeypatch.context() as m:
+        m.setattr(contracts, "run_checker", spy)
+        sv.verify(expr, ensures=ensures, semantics="snowflake", on_inferred="ignore")
+    assert all(e["proved"] for e in seen[0]["ensures"]), seen[0]["ensures"]
+    return seen[0]["meaning"]
+
+
+def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key without a double doesn't stop the verdict per condition (ruling 384). The
+    product may overflow, which no check on the data covers, so `overflow` stays open, and
+    Snowflake's average of integers is no integer (`avg_int_result`)."""
+
+    def per_key(t: ibis.Table, key: str = "k") -> ibis.Table:
+        return t.group_by(key).aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
+
+    def bases(m: dict) -> set[str | None]:
+        return {o["basis"] for o in m["options"] if o["option"] == "zero_sign"}
+
+    ensures = [_.n >= 0, (_.s > 0).ifelse(1, 0) >= 0]
+    m = _own(monkeypatch, per_key(_ints()), ensures)
+    assert bases(m) == {"no double"}, m
+    # The sum names the average's option too: an integer `SUM` shares the group `agg.isum` with
+    # the average, and the taint ignores an option's scope (ruling 384, S4).
+    assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [
+        (True, None),
+        (False, ["overflow", "avg_int_result"]),
+    ], m
+
+    # As a key, the average is a double on Snowflake, whose zeros the engine may keep apart.
+    # The plan has no double, so `zero_sign` keeps its basis, and the taint takes the proof
+    # (ruling 579, amendment B).
+    keyed = per_key(_ints())
+    m = _own(monkeypatch, keyed.group_by("a").aggregate(m=keyed.n.count()), [_.m >= 0])
+    assert bases(m) == {"no double"}, m
+    assert [e["proved"] for e in m["ensures"]] == [False], m
+    assert "avg_int_result" in m["ensures"][0]["tainted_by"], m
+
+    # A double in the table changes nothing (ruling 636). As the key it leaves `zero_sign` open,
+    # and with it the whole plan.
+    assert bases(_own(monkeypatch, per_key(_table()), ensures)) == {"no double"}
+    m = _own(monkeypatch, per_key(_table(), "x"), ensures)
+    assert None in bases(m), m
+    assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [(False, None)] * 2, m
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:
@@ -198,11 +441,10 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     route = routes.choose(r, "snowflake")
     assert (route.taken, route.cls) == ("translated", "shim"), route
     assert any("int_sum_exact" in s for s in route.shims), route.shims
-    assert "Engine.snowflake_sound" in route.why, route.why
+    assert "with shims where Snowflake differs" in route.why, route.why
 
 
 def test_the_checker_is_snowflakes() -> None:
-    from sverify import _checker
 
     assert _checker.checker_path().name == "substrait-check-snowflake"
 
@@ -220,17 +462,82 @@ def test_a_session_parameter_refuses_the_run(report: sv.Report) -> None:
         routes.check_settings("snowflake", values, report._depends)
 
 
-def test_the_null_ordering_only_warns(report: sv.Report) -> None:
-    values = {**DEFAULTS, "DEFAULT_NULL_ORDERING": "FIRST"}
-    with pytest.warns(routes.EngineSettingsWarning, match="DEFAULT_NULL_ORDERING"):
+def test_the_checker_states_what_snowflake_runs() -> None:
+    """The functions, guard and clock fact stand in the Lean entry alone (#5011)."""
+    entry = _checker.engine_entry(sverify_snowflake.PROFILE)
+    assert (entry.functions, entry.window_functions) == (frozenset(), frozenset())
+    assert (entry.guards, entry.context_fact) == ((RANGE_GUARD,), "sf-ev-009")
+
+
+def test_the_snapshot_is_what_the_checker_prints() -> None:
+    from sverify_dev import generated
+
+    assert not generated.ENTRIES["lean-snowflake"].stale(), "run poe regen-snowflake-table"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("DEFAULT_NULL_ORDERING", "FIRST"), ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ")],
+)
+def test_a_parameter_the_front_end_assumes_refuses_the_run(
+    report: sv.Report, name: str, value: str
+) -> None:
+    """Snowflake SQL is read at these parameters' defaults (F577)."""
+    with pytest.raises(EngineSettingsError, match=f"{name}.*ALTER SESSION SET"):
+        routes.check_settings("snowflake", {**DEFAULTS, name: value}, report._depends)
+
+
+@pytest.mark.parametrize("value", ["1000", None])
+def test_a_limit_on_the_rows_of_a_result_refuses_the_run(
+    report: sv.Report, value: str | None
+) -> None:
+    """The limit may cut the rows a run fetches (#6235), and those of `SHOW PARAMETERS`
+    too: a parameter missing there refuses the run as well. Snowflake writes the number
+    without quotes."""
+    with pytest.raises(EngineSettingsError, match="ALTER SESSION SET ROWS_PER_RESULTSET = 0`") as e:
+        routes.check_settings(
+            "snowflake", {**DEFAULTS, "ROWS_PER_RESULTSET": value}, report._depends
+        )
+    assert "sverify refuses every run" in str(e.value)
+
+
+def test_a_session_sverify_opens_has_the_profiles_parameters() -> None:
+    """Each setting a run checks, but the bundles, which no session sets."""
+    from sverify_snowflake.engine import SESSION
+
+    for s in _engine_settings.settings_of("snowflake"):
+        if s.name != "BEHAVIOR_CHANGE_BUNDLES":
+            value = SESSION[s.name].strip("'")
+            assert _engine_settings._norm(value) in s.expected, s.name
+
+
+@pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])
+def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: str) -> None:
+    values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+    with pytest.warns(routes.EngineSettingsWarning, match=f"BUNDLES is '{enabled}'"):
         routes.check_settings("snowflake", values, report._depends)
 
 
-def test_another_snowflake_version() -> None:
-    """A version the profile is not stated for is refused."""
-    first = sverify_snowflake.VERSIONS[0]
-    with pytest.raises(EngineVersionError, match=first):
-        routes.check_version("snowflake", "11.0.0")
+def test_no_bundle_or_a_known_one_is_silent() -> None:
+    for enabled in ("none", "2026_07"):
+        values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+        assert _engine_settings.differences("snowflake", values) == []
+
+
+@pytest.mark.parametrize("version", ["10.40.200", "10.43.1", "10.99.0"])
+def test_a_later_snowflake_version_warns(version: str) -> None:
+    """Nobody chooses the version of a service (ruling 552): inside the range a run
+    goes ahead, and the warning names the last version the profile is stated for."""
+    last = sverify_snowflake.VERSIONS[-1]
+    with pytest.warns(routes.EngineVersionWarning, match=f"computes what {last} does"):
+        assert routes.check_version("snowflake", version)
+
+
+@pytest.mark.parametrize("version", ["10.40.101", "9.40.102", "11.0.0"])
+def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
+    lo, hi = sverify_snowflake.VERSION_RANGE
+    with pytest.raises(EngineVersionError, match=f">={lo},<{hi}"):
+        routes.check_version("snowflake", version)
 
 
 def test_semantics_is_checked() -> None:

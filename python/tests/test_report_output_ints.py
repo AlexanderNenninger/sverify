@@ -10,6 +10,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.routes import RouteError
 
 SCHEMA = {"a": "int8", "b": "int16", "c": "timestamp", "s": "string", "d": "timestamp"}
 
@@ -102,3 +103,71 @@ def test_a_timestamp_difference_does_not_run():
     report = sv.verify(t.select(x=t.c - t.d), on_inferred="ignore")
     with pytest.raises(ValueError, match="Arrow interval type is not supported"):
         run_types(report, "duckdb")
+
+
+PRODUCT = "a::BIGINT * a::BIGINT"
+WIDE = f"SELECT {PRODUCT} AS o FROM t GROUP BY"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT 1 AS o UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        f"SELECT 1 AS o UNION ALL {WIDE} CUBE ({PRODUCT})",
+        f"SELECT 1 AS o UNION ALL {WIDE} GROUPING SETS (({PRODUCT}), ())",
+        f"SELECT * FROM (VALUES (1)) v(o) UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        f"SELECT a AS o FROM t UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        f"SELECT o - 1 AS o FROM (SELECT 1 AS o UNION ALL {WIDE} ROLLUP ({PRODUCT}))",
+    ],
+)
+def test_a_union_with_grouping_sets_keeps_its_bigint(query, engine):
+    # The cast of the INTEGER branch and the column of a grouping set read the
+    # same in the model, `$0`, and the cast's width was dropped (#5988).
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    report = sv.verify(query, tables={"t": {"a": "int32"}})
+    assert report.verdict == "proved", report
+    assert report.output["o"] == dt.int64
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([2_000_000_000, 3], pa.int32())}))
+    if engine == "polars" and "VALUES" in query:
+        # Polars refuses `VALUES (1)` beside any BIGINT branch, also without a grouping set.
+        with pytest.raises(RouteError, match="union column 0 of Int32 and Int64"):
+            report.run(con, engine)
+        return
+    out = report.run(con, engine)
+    assert out.schema.field("o").type == pa.int64()
+    assert max(v for v in out["o"].to_pylist() if v is not None) >= 3_999_999_999_999_999_999
+
+
+WIDTHS = {
+    "column": ("a", "CAST(a AS BIGINT)", 4_000_000_000_000_000_000),
+    "constant": ("CAST(100 AS TINYINT)", "CAST(100 AS BIGINT)", 10_000),
+    "case": (
+        "CASE WHEN z > 0 THEN CAST(100 AS TINYINT) ELSE CAST(50 AS TINYINT) END",
+        "CASE WHEN z > 0 THEN CAST(100 AS BIGINT) ELSE CAST(50 AS BIGINT) END",
+        10_000,
+    ),
+}
+
+
+@pytest.mark.parametrize("wide_first", [True, False])
+@pytest.mark.parametrize("name", list(WIDTHS))
+def test_two_subqueries_with_equal_expressions_keep_the_wider_integer(name, wide_first):
+    # The two projections read the same in the model and share one recorded width (#6186).
+    narrow, wide, product = WIDTHS[name]
+    parts = [
+        f"(SELECT {wide} AS n, z + 1 AS y FROM t) p",
+        f"(SELECT {narrow} AS m, z + 1 AS w FROM t) q",
+    ]
+    query = f"SELECT n * n AS r FROM {' CROSS JOIN '.join(parts if wide_first else parts[::-1])}"
+    report = sv.verify(query, tables={"t": {"a": "int32", "z": "int64"}}, on_inferred="ignore")
+    con = sv.connect()
+    rows = {"a": pa.array([2_000_000_000], pa.int32()), "z": [1]}
+    con.put("t", pa.table(rows))
+    out = report.run(con, "duckdb")
+    assert out.schema.field("r").type == pa.int64()
+    assert out["r"].to_pylist() == [product]

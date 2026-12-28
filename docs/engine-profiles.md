@@ -27,18 +27,21 @@ agree (`Rel.duckdb_sound`).
 
 The portable semantics also makes a size hypothesis. Integers have their declared
 widths, and so do lengths, positions and ranks. The portable semantics assumes the
-bounds of [Overrides](portable-semantics.md#overrides) on strings, windows
+bounds of [Overrides](portable-semantics.md#overrides) on strings, lists, windows
 and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
 - `Text.sizeCap` caps `CHARACTER_LENGTH`, `strpos`, `levenshtein` and
   `ascii` at `2³²`, a cap no real string reaches.
+- `Text.listCap` caps `cardinality` and `list_position` at `2⁶²`, a cap no list
+  reaches.
 - `Rel.Small` is a hypothesis of `Rel.mayIssues_sound`,
   `Rel.guardFree_sound` and `Rel.duckdb_sound`.
 
 With the hypothesis, and with input columns bounded by their types, the
 range analysis proves that `ROW_NUMBER() - 1`, Ibis's `find`
-(`strpos - 1`) and sverify's floor division do not overflow. Arithmetic the
+(`strpos - 1`) and `index` (`list_position - 1`), and sverify's floor division
+do not overflow. Arithmetic the
 plan does on its own values (`amount * 2`) needs a precondition, which
 sverify infers.
 
@@ -155,7 +158,7 @@ The search tests each candidate on sample arguments under both profiles. A
 tactic proves the first candidate that passes for all arguments, and the
 search adds it as a declaration, so the kernel checks it. A construct with
 no entry shows as `missing` in the coverage report
-(`substrait-check --lowering-coverage`), recorded in the golden test
+(`substrait-check --lowering-coverage-duckdb`), recorded in the golden test
 `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It
@@ -324,8 +327,10 @@ reads such a file back, and says why where it refuses one. `Manifest`
 ([`Manifest.lean`](../engines/Sverify/Engines/Manifest.lean)) is the format: each section is a Lean
 structure, with one key per field.
 
-The header names the engine and its versions, the schema, the build, and the sverify whose sources the
-claims were proved against (`substrait-check --model` prints the checker's own). Its seal is the
+The header names the engine and its versions, the schema, the build, the axioms that the manifest's
+theorems rest on, and the sverify whose sources the claims were proved against (`substrait-check --model`
+prints the checker's own). `functions` and `settings` say which functions the engine runs that not every
+engine runs, and which session settings its facts hold under. Its seal is the
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
@@ -333,10 +338,10 @@ Sverify's own checker can load the manifest of an engine from outside, which its
 (`Profile.manifest`). It loads every installed manifest when it starts, whichever engine it is asked
 about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverify/pull/5631)). Where it
 refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
-engines keep working. This is a preview, to try the format with: the schema is 0, a manifest's proofs
-count as tests, sverify warns at the engine's first use, and the release that completes the format
-refuses it. Until then, a published package brings a checker of its own
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+engines keep working. The checker does not run the proofs again. It counts them as tests where the build
+that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's
+[trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
+`tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
@@ -433,6 +438,8 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
+`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
+
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
 value the portable semantics chose.
@@ -499,8 +506,11 @@ of one of two kinds:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
     `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
-  - `no double`: no double occurs, so `zero_sign`, `nan_order` and
-    `nan_equality` never apply;
+  - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
+    `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
+    that reads the option has an operand or a result that may be one
+    (`Rel.doubleSite`), so a column of doubles that the plan only carries or
+    never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, so `list_null_order` never
@@ -757,8 +767,8 @@ register there too:
 Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
 DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`,
 `engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`,
-`sverify-polars` and `sverify-spark`. `sverify` installs `sverify-duckdb`,
-and `sverify[polars]` and `sverify[spark]` the others.
+`sverify-polars` and `sverify-spark`. Each is installed by its extra, such
+as `sverify[duckdb]`.
 `tests/test_engines_table.py` checks that with the entry points gone,
 sverify names no engine.
 
@@ -816,23 +826,38 @@ groups:
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
   with `rerun_unknown`. `ownVerdict` (whether a
   verdict under the engine's own semantics stands for its own run; `false`
-  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, the theorem that covers
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (the facts
+  that the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
-  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
-  none, so an entry that states nothing claims no bound.
+  functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
+  empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
+  must bound every elementary function of one argument except `sqrt`, which is correctly rounded. An
+  `exp` bounded by more than 2 ulps gives a plan that calls it no bound. Count the portable profile's share of the
+  `exp` entry as 1: the proof needs at most one ulp on each side, and the entry holds only the sum. `elemUlps` may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
-lowering, its entries flagged Lean-exact, the theorems by which the translation
-leaves out checks, and the kind of exactness decision it selects, if any
-(`ExactKind`). The checker's per-plan answers read it. Without it each is the
+lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
+(`ExactKind`). An engine that selects `ExactKind.decimalAvg` gets each decimal `AVG` as
+`sverify_decimal_avg(SUM, COUNT)` in the plan it runs. It lists that name in `functions.extra`, and its writer renders
+the template that `--lowering-table` gives for it, each call by the engine's own entry.
+
+The checker's per-plan answers read `lowered`. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
 
-The checker takes `lowered` as written: nothing ties the lowering or the two theorems to
-the engine's `Engine`. An engine that selects a kind must lower the plan the kind
-rewrites, which nothing checks. `#check_engine_profiles` refuses a name that is no
-theorem's, and a decision whose theorem doesn't state the kind's claim.
+An entry with `lowered` proves that the cases of a function with a parameter are the lowering's
+(`familiesOf`), and in its field `lowers` that its engine lowers every plan by it, after the
+rewrite of the kind it selects (`Engine.LowersAs`). The engine's manifest prints that lowering, and an
+entry without one gives a manifest without one. `EngineEntry.runsOn` gives an engine that runs on another
+the other's lowering, for a proof that the two lower alike.
+
+Every theorem an entry names is about its engine. `guardFree` and `marks`, by which the engine's writer
+leaves out checks, hold their proofs: `cited% t` writes the proof `t` and the name of the theorem it applies
+(`Engine.GuardFree`, `Profile.MarksUnchecked`). The claim of `guardFree` is about the entry's lowering, so an entry that states
+`lowered` over `engine_entry%` states `guardFree` too, `none` where its writer keeps every guard. `exactRuns`, `exactKeys` and a decision's theorem are
+names, and `#check_engine_profiles` refuses one that is no theorem, or whose statement isn't the field's claim of
+the entry (`EngineEntry.checkClaims`). `with_axioms%`, which a checker that prints manifests is built with, runs the
+same check. What `marks` takes as written is that the profile it names is what the writer writes.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
@@ -874,9 +899,12 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. DuckDB's
+later versions are not Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's
+profile, so its own verdict stands for none. -/
 def toysql : EngineEntry :=
-  (engine_entry% Engine.toy_sound).withRows duckdbRows
+  EngineEntry.runsOn { (engine_entry% Engine.toy_sound).withRows duckdbRows with
+    alsoProbed := [], ownVerdict := false } duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 ```
@@ -885,15 +913,15 @@ It has three layers:
 
 - `Engine.toy` is an `Engine`: the engine's name, its profile and table of options, its lowering `lower` from a plan to the plan it runs, and its functions `impl`, with the proof `within` that those functions stay within the table. Toy SQL's takes all of them from DuckDB's.
 - `Engine.toy_sound` states `Engine.Sound`: wherever the engine lowers a plan `r` to `r'` and the side condition holds of `r`, the rows `r'` computes with the engine's functions (`impl`) are a result the reference allows for `r`. The model evaluates `r'` with `impl`, built from the engine's facts, and does not run the engine. The side condition is part of the claim; Toy SQL's is `Engine.NoRaiseSide`, that the lowered plan does not raise.
-- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows. `#check_engine_profiles` checks the entry's rows.
+- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows, but for the versions DuckDB was also probed at and the claim that a verdict under its own semantics stands for its own run. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
 
 The package's Lean side requires this repository and proves its engine
 sound. It writes its entry with `engine_entry%` from that theorem and checks
 the entry with `#check_engine_profiles`.
 
 `#check_engine_profiles` fails the build unless every theorem the entry's
-rows name exists and the rows are well-formed, within the core, consistent,
-evidenced and tracked. The package then builds
+rows name exists and the rows are well-formed, within the core, consistent
+and evidenced. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which its `Profile` names. An engine with a profile,
@@ -1058,9 +1086,12 @@ semantics and takes no Polars defaults:
 - Doubles divide by a reciprocal: Polars divides a column by a one-row
   divisor by multiplying with its reciprocal, which rounds differently
   ([polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json),
-  [PL-3](upstream/bugs/PL-3.json)). A divisor Polars holds at the frame's
-  height (a grouping key, arithmetic over one, any divisor over at most one
-  row: `Rel.polarsHeld`) divides exactly; every other division takes the
+  [PL-3](upstream/bugs/PL-3.json)). sverify writes every divisor at the
+  dividend's length, so that Polars divides exactly
+  ([polars-exact-division](../engines/polars/facts/polars-exact-division.json)).
+  The bound counts only a divisor Polars holds at the frame's
+  height by itself (a grouping key, arithmetic over one, any divisor over at
+  most one row: `Rel.polarsHeld`) as exact; every other division takes the
   reciprocal's bound. A table's column is not one: a caller's frame or a
   partition can hold it as one value.
 
@@ -1176,6 +1207,9 @@ matches Lean:
 Where Snowflake can't match, the plan is refused
 (`UnsupportedError`), or the query raises when it would answer differently:
 
+- `string_agg` (`LISTAGG`) is refused, by `verify` under
+  `semantics="snowflake"` too: over no values Snowflake gives an empty
+  string, where Lean gives NULL.
 - Snowflake tables have no row order, so the writer refuses Lean's list
   order (`row_ordinal`), which `rows="sequence"` asks for.
 - Under `rows="sequence"`, a window over ties is refused, unless a report

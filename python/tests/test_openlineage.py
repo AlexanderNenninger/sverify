@@ -5,6 +5,7 @@ back, where only a facet sverify proves again becomes `requires`."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import textwrap
@@ -19,6 +20,7 @@ from pathlib import Path
 import ibis
 import pyarrow as pa
 import pytest
+from deltalake import write_deltalake
 from ibis import _
 
 import sverify as sv
@@ -27,7 +29,7 @@ from sverify import openlineage as ol
 from sverify.cli import main
 from sverify.conditions import MaxRows, Unique
 from sverify.errors import PreconditionError, UnsupportedError
-from sverify.io import Changes, DeltaSink, StaticSource
+from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource
 
 # The wheel's tests install only what the Wheels workflow lists.
 jsonschema = pytest.importorskip("jsonschema")
@@ -301,6 +303,46 @@ def test_the_plan_parts_are_built_once_per_node(tmp_path, monkeypatch):
     first, second = (e for e in events(log) if e["eventType"] == "COMPLETE")
     c1, c2 = (e["outputs"][0]["facets"]["sverify_contract"] for e in (first, second))
     assert c1["substrait"] == c2["substrait"] and c1["ensures"] == c2["ensures"]
+
+
+@pytest.mark.parametrize("when", ["between refreshes", "before the first", "then computed again"])
+def test_a_schema_change_reaches_the_node_and_its_lineage(tmp_path, when):
+    """#5932: a node kept the columns and the plan it was built with after its
+    source's schema changed, and its lineage events gave them."""
+    path, log = str(tmp_path / "t"), tmp_path / "events.jsonl"
+    write_deltalake(path, pa.table({"g": [1], "note": ["x"], "n": pa.array([2], pa.int32())}))
+    node = DeltaSource(path, name="t").pipe(lambda t: t.filter(t.g > 0))
+    read = node.write(DeltaSink(str(tmp_path / "out")))
+    after = read.pipe(lambda out: out.select("n")).write(DeltaSink(str(tmp_path / "after")))
+    old = ibis.schema({"g": "int64", "note": "string", "n": "int32"})
+    lineage = ol.Lineage(log)
+    if when != "before the first":
+        after.refresh(lineage=lineage)
+    assert read.schema == old and after.schema == ibis.schema({"n": "int32"})
+    plans = read.internal_plan, after.internal_plan
+    wide = pa.table({"g": [1, 2], "n": [2, 2**40]})
+    write_deltalake(path, wide, mode="overwrite", schema_mode="overwrite")
+    after.refresh(lineage=lineage)
+    assert read.to_arrow().schema.names == ["g", "n"]
+    if when == "then computed again":  # as after a check that fired
+        read._stage = after._stage = None
+    assert read.schema.to_pyarrow().equals(wide.schema)
+    assert after.schema.to_pyarrow().equals(wide.select(["n"]).schema)
+    assert read.internal_plan != plans[0] and after.internal_plan != plans[1]
+
+    def columns(dataset: dict) -> list[tuple[str, str]]:
+        return [(f["name"], f["type"]) for f in dataset["facets"]["schema"]["fields"]]
+
+    done = [e for e in events(log) if e["eventType"] == "COMPLETE"]
+    was = [("g", "BIGINT"), ("note", "TEXT"), ("n", "INT")]
+    now = [("g", "BIGINT"), ("n", "BIGINT")]
+    for k, cols in enumerate([now] if when == "before the first" else [was, now]):
+        first, second = done[2 * k : 2 * k + 2]
+        assert columns(first["inputs"][0]) == columns(first["outputs"][0]) == cols
+        assert columns(second["inputs"][0]) == cols
+        assert columns(second["outputs"][0]) == cols[-1:]
+        fields = first["outputs"][0]["facets"]["columnLineage"]["fields"]
+        assert set(fields) == {name for name, _type in cols}
 
 
 def test_a_dead_target_warns_and_the_refresh_goes_on(tmp_path):
@@ -895,8 +937,10 @@ def test_a_warehouse_reads_its_own_type_names():
 def test_snowflake_integers_are_38_digit_decimals():
     """Every Snowflake integer type is NUMBER(38, 0), and NUMBER(p, 0) holds p
     digits: read as decimals, never as int64, so no bound is proved that a
-    value past int64 breaks (#3165). TIMESTAMP_LTZ keeps its zone."""
+    value past int64 breaks (#3165). TIMESTAMP_LTZ keeps its zone. NUMBER alone may
+    have any scale: dbt's catalog leaves it out (#3262)."""
     names = ["NUMBER", "NUMBER(18,0)", "INTEGER", "BIGINT", "NUMBER(10,2)", "TIMESTAMP_LTZ"]
+    names += ["FIXED", "NUMBER()"]
     fields = [{"name": f"c{i}", "type": t} for i, t in enumerate(names)]
     event = {
         "eventType": "COMPLETE",
@@ -907,12 +951,14 @@ def test_snowflake_integers_are_38_digit_decimals():
     }
     up = ol.read([event]).dataset("snowflake://acct", "t")
     assert [str(v) for v in up.schema.values()] == [
-        "decimal(38, 0)",
+        "unknown",
         "decimal(18, 0)",
         "decimal(38, 0)",
         "decimal(38, 0)",
         "decimal(10, 2)",
         "timestamp('UTC', 9)",
+        "unknown",
+        "unknown",
     ]
 
 
@@ -944,9 +990,8 @@ def test_a_dbt_duckdb_runs_models_and_tests_are_queries_and_prove():
 @needs_repo
 def test_a_dialect_sverify_does_not_lift_is_refused_by_name():
     (query,) = ol.read(HERE / "openlineage_events" / "dbt-run-snowflake.json").queries()
-    assert query.dialect == "snowflake"
-    with pytest.raises(UnsupportedError, match="'snowflake' SQL; sverify lifts"):
-        sv.verify(query)
+    with pytest.raises(UnsupportedError, match="'bigquery' SQL; sverify lifts"):
+        sv.verify(dataclasses.replace(query, dialect="bigquery"))
 
 
 @needs_repo
@@ -1190,3 +1235,30 @@ def test_a_success_that_is_not_true_is_no_pass(tmp_path):
     path.write_text(text, encoding="utf-8")
     got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
     assert got == {"a\u2028b": False, "c": True}
+
+
+def test_two_inputs_of_one_name_in_two_namespaces_are_refused():
+    """The query names a table by its name alone, so two datasets of that name
+    would overwrite each other's schema (#5975)."""
+    from sverify._unsupported import UnsupportedError
+
+    a = ol.Upstream("duckdb://a", "orders", [{"name": "id", "type": "BIGINT"}])
+    b = ol.Upstream("duckdb://b", "orders", [{"name": "id", "type": "INTEGER"}])
+    sql = "SELECT id FROM orders"
+    for inputs in ([a, b], [b, a]):
+        query = ol.Query("job", "run", sql, sql, "duckdb", inputs, None)
+        with pytest.raises(UnsupportedError, match="duckdb://a.*duckdb://b|duckdb://b.*duckdb://a"):
+            query._for_verify()
+
+
+@pytest.mark.parametrize("fmt", [ol.FACET_FORMAT + 1, "3", None])
+def test_a_contract_facet_of_a_newer_format_is_refused(fmt):
+    """A reader refuses a facet format newer than it knows, and says to upgrade
+    (docs/stability.md, #6008)."""
+    event = _event()
+    event["outputs"][0]["facets"]["sverify_contract"] = {"format": fmt}
+    with pytest.raises(ValueError, match="upgrade sverify"):
+        ol.read([event]).dataset("file", "/lake/t")
+    older = _event()
+    older["outputs"][0]["facets"]["sverify_contract"] = {"format": ol.FACET_FORMAT}
+    assert ol.read([older]).dataset("file", "/lake/t").contract is not None

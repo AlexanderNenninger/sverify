@@ -2,6 +2,7 @@
 (`sverify.sql_lift`)."""
 
 import json
+from subprocess import CalledProcessError
 
 import duckdb
 import ibis
@@ -55,6 +56,19 @@ LIST_QUERIES = [
     "SELECT a, list_append(l, a) AS x, list_prepend(a, l) AS y, array_append(l, NULL) AS z,"
     " array_prepend(0, l) AS w FROM t",
     "SELECT a, list_first(l) AS f, list_last(l) AS z FROM t",
+    # #5665: a list of only NULLs, and the empty list under a computed element, are written
+    # back untyped; they take the type of what they are joined with.
+    "SELECT a, list_append([CAST(NULL AS VARCHAR)], [NULL, 'mid'][2])[2] AS x FROM t",
+    "SELECT a, list_prepend([NULL, 'mid'][2], [CAST(NULL AS VARCHAR)])[1] AS x FROM t",
+    "SELECT a, CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] ELSE ['mid'] END AS x FROM t",
+    "SELECT a, coalesce(CASE WHEN a > 1 THEN [CAST(NULL AS VARCHAR)] END, ['mid']) AS x FROM t",
+    "SELECT a, list_append([[CAST(NULL AS VARCHAR)]], ['mid']) AS x FROM t",
+    # #6391: a nested list had the type of its first element, so 1.5 came back as 2.
+    "SELECT a, [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]] AS x FROM t",
+    "SELECT a, [[[CAST(NULL AS DOUBLE)]], [[CAST(NULL AS DOUBLE)], [1.5::DOUBLE]]] AS x FROM t",
+    "SELECT a, flatten([[CAST(NULL AS DATE)], [DATE '2024-01-02']])[2] = DATE '2024-01-02' AS x"
+    " FROM t",
+    "SELECT a, [[CAST(NULL AS VARCHAR)], ['mid']] AS x FROM t",
     "SELECT a, flatten([l, [a], l]) AS f, flatten([[a]]) AS g FROM t",
     # UNNEST in FROM, joined laterally (dbt-real): the select-list UNNEST, the
     # column named as DuckDB names it.
@@ -72,6 +86,41 @@ LIST_QUERIES = [
     "SELECT unnest([a, a + 1]) AS u, (SELECT max(v) FROM (SELECT unnest([10, 20]) AS v)) AS m"
     " FROM t",
 ]
+
+
+@pytest.mark.parametrize(
+    ("dtype", "value"),
+    [
+        ("DOUBLE", "1.5::DOUBLE"),
+        ("DATE", "DATE '2024-01-02'"),
+        ("TIMESTAMP", "TIMESTAMP '2024-01-02 03:00:00'"),
+    ],
+)
+@pytest.mark.parametrize(
+    "form",
+    [
+        "[{null}, [{v}]]",
+        "CASE WHEN a > 1 THEN {null} ELSE [{v}] END",
+        "coalesce(CASE WHEN a > 1 THEN {null} END, [{v}])",
+        "list_append([{null}], [{v}])",
+        "coalesce({null}[1], {v})",
+        "greatest({null}[1], {v})",
+    ],
+)
+def test_a_list_of_nulls_has_the_type_of_what_it_stands_beside(form, dtype, value):
+    """#5665, #6391: written back as a BIGINT's, it stands first here."""
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    sql = f"SELECT a, {form.format(null=f'[CAST(NULL AS {dtype})]', v=value)} AS x FROM t"
+    t = pa.table({"a": pa.array([1, 2], pa.int64())})
+    con = connect()
+    put_table(con, "t", t)
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"a": "int64"})}, "duckdb").plan)
+    native = duckdb.connect()
+    native.register("t", t)
+    got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+    want = native.sql(sql).to_arrow_table().to_pylist()
+    assert sorted(map(repr, got)) == sorted(map(repr, want))
 
 
 @pytest.mark.parametrize("sql", LIST_QUERIES)
@@ -196,3 +245,37 @@ def test_list_contains_of_a_null_needle_is_null_at_every_list():
     got = [tuple(r.values()) for r in run_plan(con, written_plan(plan), "duckdb").to_pylist()]
     assert sorted(map(repr, got)) == sorted(map(repr, lean))
     assert all(c is None for *_, x, c in got if x is None)
+
+
+@pytest.mark.parametrize("name", ["list_contains", "list_position"])
+@pytest.mark.parametrize("double", ["l", "x", "both", "neither"])
+def test_a_plan_that_searches_a_list_for_a_double_is_refused(name: str, double: str) -> None:
+    """The front ends refuse the search, and the checker refuses it in a plan from elsewhere: which
+    zero or NaN it finds is an option that these functions don't name (#5626)."""
+    from sverify._lean_eval import inline_tables, lean_values
+
+    schema = {"l": "array<int64>", "x": "int64"}
+    sql = f"SELECT {name}(l, x) AS c, {name}(l, NULL) AS n FROM t"
+    plan = lift(sql, {"t": ibis.schema(schema)}, "duckdb").plan
+    rows = [([1, 2], 2)]
+    if double == "neither":
+        assert lean_values(json.dumps(inline_tables(plan, {"t": rows})))[0][0] in (True, 2)
+        return
+    [read] = _reads(plan)
+    fp64 = {"fp64": {"nullability": "NULLABILITY_NULLABLE"}}
+    types = read["baseSchema"]["struct"]["types"]
+    if double != "x":
+        types[0]["list"]["type"] = fp64
+    if double != "l":
+        types[1] = fp64
+    with pytest.raises(CalledProcessError) as raised:
+        lean_values(json.dumps(plan))
+    assert f"{name} of a list or a value that may hold a double" in raised.value.stderr
+
+
+def _reads(node: object) -> list[dict]:
+    """The reads of a plan's JSON."""
+    if isinstance(node, dict):
+        found = [node["read"]] if "read" in node else []
+        return found + [r for v in node.values() for r in _reads(v)]
+    return [r for v in node for r in _reads(v)] if isinstance(node, list) else []

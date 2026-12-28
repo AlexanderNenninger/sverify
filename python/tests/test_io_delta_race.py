@@ -45,14 +45,28 @@ def jobs(tmp_path):
     return src, sink, job(), job()
 
 
+def committing(monkeypatch, sink) -> threading.Event:
+    """Set from when `sink` starts to commit: a refresh reads the record before
+    it computes too, and a race there is another one."""
+    original, begun = DeltaSink._commit, threading.Event()
+
+    def commit(self, *args, **kwargs):
+        if self is sink:
+            begun.set()
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(DeltaSink, "_commit", commit)
+    return begun
+
+
 def hold(monkeypatch, a, method: str, then) -> None:
-    """Run `then` once, when `a`'s sink is past `DeltaSink.<method>`: the
-    hook stands in for the scheduler pausing process A there."""
-    original = getattr(DeltaSink, method)
+    """Run `then` once, when `a`'s sink is past `DeltaSink.<method>` in its
+    commit: the hook stands in for the scheduler pausing process A there."""
+    original, begun = getattr(DeltaSink, method), committing(monkeypatch, a.sink)
 
     def held(self, *args):
         out = original(self, *args)
-        if self is a.sink:
+        if self is a.sink and begun.is_set():
             monkeypatch.setattr(DeltaSink, method, original)
             then()
         return out
@@ -113,11 +127,9 @@ def test_an_older_write_does_not_land_on_a_newer_state(jobs, monkeypatch, engine
         b.refresh(engine=engine)  # epoch 3, A writes epoch 2
 
     hold(monkeypatch, a, "contract", b_is_ahead)
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine=engine)
+    # A's write fails; it reads again, and finds B's state.
+    assert a.refresh(engine=engine).writes[0].mode == "skipped"
     assert ids(sink) == [1, 2, 3, 4]
-    # A catches up to B's state, and writes on from it.
-    a.refresh(engine=engine)
     append(src, [5])
     a.refresh(engine=engine)
     assert ids(sink) == [1, 2, 3, 4, 5]
@@ -174,9 +186,10 @@ def test_a_restart_does_not_write_on_a_late_commit(tmp_path, monkeypatch, engine
     new = job()
     computed, land = threading.Event(), threading.Event()
     contract, stored = DeltaSink.contract, DeltaSink._stored
+    begun = committing(monkeypatch, old.sink)
 
     def held_contract(self, *args):
-        if self is old.sink:
+        if self is old.sink and begun.is_set():
             computed.set()  # the old process is about to write v2
             assert land.wait(60)
         return contract(self, *args)
@@ -230,7 +243,7 @@ def test_another_plans_commit_at_the_same_epoch_fails_the_write(
     b = paid_other(DeltaSource(other)).write(DeltaSink(sink))
     append(src, [3])
     hold(monkeypatch, a, "contract", lambda: b.refresh(engine=engine))
-    with pytest.raises(ConcurrentWriteError):
+    with pytest.raises(ConcurrentWriteError, match="another plan committed"):
         a.refresh(engine=engine)
     assert ids(sink) == [7, 8]
 
@@ -244,10 +257,10 @@ def test_a_writer_behind_the_record_does_not_write_over_it(jobs, monkeypatch, en
     a.refresh(engine=engine)
     b.refresh(engine=engine)
     append(src, [3])
-    original = DeltaSink.contract
+    original, begun = DeltaSink.contract, committing(monkeypatch, a.sink)
 
     def b_first(self, *args):
-        if self is a.sink:
+        if self is a.sink and begun.is_set():
             monkeypatch.setattr(DeltaSink, "contract", original)
             append(src, [4])
             b.refresh(engine=engine)
@@ -270,23 +283,25 @@ def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypa
     b.refresh()
     append(src, [3])
     original, reads = DeltaSink.contract, []
+    begun = committing(monkeypatch, a.sink)
 
     def contract(self, *args):
         found = original(self, *args)
-        if self is not a.sink:
+        if self is not a.sink or not begun.is_set():
             return found
         reads.append(found)
         if len(reads) == 1:
             b.refresh()  # commits what A is about to write
         elif other:
             assert found is not None
-            return dataclasses.replace(found, conditions={"orders": {"id > 0": "quarantine"}})
+            return dataclasses.replace(
+                found, conditions={"orders": {'["id > 0", "0"]': "quarantine"}}
+            )
         return found
 
     monkeypatch.setattr(DeltaSink, "contract", contract)
     if other:
-        with pytest.raises(ConcurrentWriteError):
-            a.refresh()
+        assert a.refresh().writes[0].mode == "overwrite"
     else:
         assert a.refresh().writes[0].mode == "skipped"
     assert len(reads) >= 2 and ids(sink) == [1, 2, 3]
@@ -296,15 +311,13 @@ def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypa
 def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, engine):
     """Another application appends to the sink between `contract()` and the
     commit (#3687): the commit is conditional on the version read, so it
-    fails rather than land on the foreign row, and the next refresh
-    replaces the table."""
+    fails rather than land on the foreign row, and the second try replaces
+    the table."""
     src, sink, a, _b = jobs
     a.refresh(engine=engine)
     append(src, [3])
     hold(monkeypatch, a, "contract", lambda: append(sink, [99]))
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine=engine)
-    assert ids(sink) == [1, 2, 99]
+    # The change would be a merge: the write failed, and the second try replaced.
     assert a.refresh(engine=engine).writes[0].mode == "overwrite"
     assert ids(sink) == [1, 2, 3]
 
@@ -312,16 +325,14 @@ def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, e
 def test_a_compaction_after_the_read_fails_a_native_delete(jobs, monkeypatch):
     """Another process compacts the sink between `contract()` and a native
     commit that deletes rows (#3745): the commit is conditional on the read
-    version, so the refresh raises `ConcurrentWriteError`, not `KeyError`,
-    and the next one merges."""
+    version, so it fails with `ConcurrentWriteError`, not `KeyError`, and the
+    refresh's second try writes."""
     src, sink, a, _b = jobs
     a.refresh(engine="duckdb")
     append(src, [3])
     a.refresh(engine="duckdb")
     DeltaTable(src).delete("id = 1")
     hold(monkeypatch, a, "_opened", lambda: DeltaTable(sink).optimize.compact())
-    with pytest.raises(ConcurrentWriteError):
-        a.refresh(engine="duckdb")
     assert a.refresh(engine="duckdb").writes[0].mode in ("merge", "overwrite")
     assert ids(sink) == [2, 3]
 

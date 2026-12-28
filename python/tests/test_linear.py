@@ -342,10 +342,10 @@ def test_inserts_merge_and_deletes_recompute_only_their_groups(monkeypatch):
     keys = []
     real = incremental.run_plan_on
 
-    def spy(con, plan, *a, **k):
+    def spy(pipeline, plan, *a, **k):
         if plan == regroup:
-            keys.append(sorted(con.get(f"{view(node).name}$keys").to_pylist(), key=str))
-        return real(con, plan, *a, **k)
+            keys.append(sorted(pipeline.con.get(f"{view(node).name}$keys").to_pylist(), key=str))
+        return real(pipeline, plan, *a, **k)
 
     monkeypatch.setattr(incremental, "run_plan_on", spy)
     # Only inserts: every group merges, the input is not read.
@@ -576,11 +576,9 @@ REMAINDERS = {
 }
 
 
-@pytest.mark.parametrize(
-    ("name", "engine"),
-    # Polars refuses a CASE or UNION of two decimal scales until #5637.
-    [*((name, "duckdb") for name in REMAINDERS), ("whole digits", "polars")],
-)
+@pytest.mark.polars_uninspectable  # "an expression too long"
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", REMAINDERS)
 def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
     """Its places and its whole digits, in a second refresh too (#5672). The view keeps a state
     only where `exact` knows the remainder's type."""
@@ -602,7 +600,7 @@ def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
         (lambda t: (t.a % 5).sum(), True),
         (lambda t: (t.a * t.r).abs().max(), True),
         (lambda t: ((t.a * t.r) % 5).cast("decimal(13,5)").sum(), True),
-        (lambda t: ((t.a * t.r) % 5).sum(), False),
+        (lambda t: ((t.a * t.r) % 5).sum(), True),
         (lambda t: (t.a * t.r).sign().sum(), False),
     ],
     ids=["product", "remainder of a column", "abs", "cast", "remainder of a product", "sign"],
@@ -660,11 +658,13 @@ def test_a_decimal_avg_at_the_widest_argument_finishes_and_equals_the_batch(engi
     """The one maintenance site that adds a check to SQL a refresh runs: the
     finish's quotient (`sverify_decimal_div`), at DECIMAL(34, 2), the widest
     argument a view may have (`checkDecimalAvgWidth`), with a state at the
-    extremes ±(10^34 - 1) · 10^-2."""
+    extremes ±(10^34 - 1) · 10^-2. On Polars they are the largest average whose
+    scaling stays within 2^126 - 1 (#5482)."""
     from decimal import Decimal as D
 
     # Built from text: arithmetic on a Decimal rounds to 28 digits.
-    big, small = D(f"{10**34 - 1}e-2"), D(f"-{10**34 - 1}e-2")
+    units = 2**126 // 10**4 if engine == "polars" else 10**34 - 1
+    big, small = D(f"{units}e-2"), D(f"-{units}e-2")
     schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(34, 2))])
 
     def wide(rows):
@@ -688,8 +688,158 @@ def test_a_decimal_avg_at_the_widest_argument_finishes_and_equals_the_batch(engi
         assert rows(node) == recomputed(node, src)
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_decimal_avg_past_polars_limit_holds_the_node_there(engine):
+    """One unit past the largest average that Polars computes (#5482), a refresh there
+    holds the node and names the limit. DuckDB computes it."""
+    from decimal import Decimal as D
+
+    schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(34, 2))])
+    past = D(f"{2**126 // 10**4 + 1}e-2")
+    src = StaticSource(table_of([("a", past)], schema), name="amounts")
+    node = src.pipe(lambda t: t.group_by("host").aggregate(mean=t.amount.mean()))
+    done = node.refresh(engine=engine)
+    if engine == "duckdb":
+        assert view(node).rows() == [("a", past)]
+        return
+    assert done.outcome == "held"
+    assert "decimal product past 126 bits" in (done.nodes[0].held or "")
+
+
+@pytest.mark.parametrize("engine", ["polars"])
+@pytest.mark.parametrize("audit", [False, True])
+def test_a_batch_that_takes_a_decimal_avg_past_polars_limit(audit, engine, tmp_path):
+    """A batch finishes from the group's sum and count (`sverify_decimal_div`), which have no
+    such limit: the node goes on with the exact average, also in a restarted job. An audited
+    refresh runs the query itself, so it holds the node and the table stays (#5482)."""
+    from decimal import Decimal as D
+
+    from deltalake import DeltaTable
+
+    from sverify.io import DeltaSink
+
+    schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(34, 2))])
+    limit, wide = 2**126 // 10**4, 10**34 - 1
+
+    def amount(units):
+        return table_of([("a", D(f"{units}e-2"))], schema)
+
+    src = StaticSource(amount(limit), name="amounts")
+    path = str(tmp_path / "means")
+
+    def job():
+        means = src.pipe(lambda t: t.group_by("host").aggregate(mean=t.amount.mean()))
+        return means.write(DeltaSink(path))
+
+    def stored():
+        return DeltaTable(path).to_pyarrow_table().to_pylist()
+
+    node = job()
+    assert node.refresh(engine=engine).outcome == "ok"
+    src.apply(Changes(inserts=amount(wide)))
+    outcome, units = ("held", 2 * limit) if audit else ("ok", limit + wide)
+    assert node.refresh(engine=engine, audit=audit).outcome == outcome
+    # The average of two values, whose sum is even.
+    assert units % 2 == 0
+    assert stored() == [{"host": "a", "mean": D(f"{units // 2}e-2")}]
+    assert job().refresh(engine=engine, audit=audit).outcome == outcome
+    assert stored() == [{"host": "a", "mean": D(f"{units // 2}e-2")}]
+
+
 def test_an_integer_avg_is_left_to_touched_groups():
     src = StaticSource(samples([("a", 1, 5)]), name="samples")
     node = src.pipe(lambda t: t.group_by("host").aggregate(m=t.cpu.mean()))
     node.refresh()
     assert view(node).strategy == "touched groups"
+
+
+# -- Integers times a constant like 0.1, a decimal that Ibis types float64 (#5616) --
+
+
+KEPT = {
+    "sum": lambda t: t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()),
+    "sum, where": lambda t: t.group_by("host").aggregate(
+        v=(t.cpu * 0.1).sum(where=t.cpu * 0.1 >= 0.3)
+    ),
+    "sum, compared": lambda t: (
+        t.group_by("host").aggregate(v=(t.cpu * 0.1).sum()).mutate(level=ibis._.v == 0.3)
+    ),
+    "min and max": lambda t: t.group_by("host").aggregate(
+        low=(t.cpu * 0.1).min(), high=(t.cpu * 0.1).max()
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", KEPT)
+def test_measures_of_a_decimal_ibis_types_float64_match_a_full_recompute(name, engine):
+    first, batches = random_batches(0, steps=15)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(KEPT[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "state per group"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_condition_on_a_kept_sum_compares_the_decimal():
+    # 0.1 + 0.2 is 0.3 as decimals, and not as doubles.
+    src = StaticSource(samples([("a", 1, 1)]), name="samples")
+    node = src.pipe(KEPT["sum, compared"])
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 1, 2)])))
+    node.refresh()
+    (row,) = node.to_arrow().to_pylist()
+    assert (row["v"], row["level"]) == (0.3, True)
+
+
+TOUCHED = {
+    "a key of tenths": lambda t: t.group_by(x=t.cpu * 0.1).aggregate(n=t.count()),
+    "distinct tenths": lambda t: t.group_by("host").aggregate(n=(t.cpu * 0.1).nunique()),
+    "a window over tenths": lambda t: t.mutate(
+        v=(t.cpu * 0.1).sum().over(ibis.window(group_by=t.host))
+    ),
+    "distinct decimals": lambda t: t.group_by("host").aggregate(
+        n=(t.cpu.cast("decimal(9, 2)") * t.minute.cast("decimal(9, 0)")).nunique()
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "engine"),
+    # Polars computes the key too, but panics where the suite asks it to
+    # describe the streaming plan ("an expression too long").
+    [(n, e) for n in TOUCHED for e in DUCKDB_POLARS if (n, e) != ("a key of tenths", "polars")],
+)
+def test_touched_groups_beside_decimal_arithmetic(name, engine):
+    """The keys' join is written back beside decimal arithmetic (#2508), and a
+    NULL key is one group."""
+    first, batches = random_batches(0, steps=6)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(TOUCHED[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "touched groups"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_view_that_touched_groups_cannot_be_written_for_is_recomputed(monkeypatch):
+    from sverify import _touched
+    from sverify._unsupported import UnsupportedError
+
+    def refuse(name, query):
+        raise UnsupportedError("not written")
+
+    monkeypatch.setattr(_touched, "plan", refuse)
+    src = StaticSource(samples([("a", 1, 3), ("b", 1, 4)]), name="samples")
+    node = src.pipe(TOUCHED["distinct tenths"])
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "they could not be planned (UnsupportedError: not written)" in view(node).cause
+    src.apply(Changes(inserts=samples([("a", 1, 5)])))
+    node.refresh()
+    assert rows(node) == [("a", 2), ("b", 1)]

@@ -43,7 +43,7 @@ build-backend = "hatchling.build"
 packages = ["src/sverify_toysql"]
 ```
 
-The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with an `EnginePluginWarning`. Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
+The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with an `EnginePluginWarning`. Where the engine is first used, sverify checks the functions the record refuses and the SQL dialect it names, and refuses a name it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
 
 ## Reading the dialect
 
@@ -271,37 +271,7 @@ PLUGIN = EnginePlugin(
 )
 ```
 
-Restart Python, so that sverify loads the new plugin. Then connect to the engine and run the verified query. Without a token, the run stops before it reaches the engine:
-
-```python
-import pyarrow as pa
-import sverify as sv
-from sverify.errors import SecretError
-
-query = "SELECT id, amount + 1 AS next FROM orders WHERE amount > 0"
-
-con = sv.connect("toysql")
-con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
-step = sv.sql(query, dialect="toysql", tables={"orders": con.table("orders")})
-report = sv.verify(step, requires={"orders": ["amount < 1000"]})
-try:
-    report.run(con)
-except SecretError as e:
-    print(e)
-# secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')
-```
-
-Set the token, here in the environment, and run again:
-
-```python
-import os
-
-os.environ["TOYSQL_TOKEN"] = "a-token"
-print(report.run(con).to_pylist())
-# [{'id': 1, 'next': 6}]
-```
-
-In production, name the token's place in `[tool.sverify.secrets]` ([naming credentials](how-to-credentials.md#naming-credentials-in-the-configuration)).
+Sverify runs a verified plan on an engine whose profile says how the proof reaches it, so the first run comes after the next step.
 
 ## Adding a profile
 
@@ -344,28 +314,64 @@ PLUGIN = EnginePlugin(
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER,
+        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
     ),
 )
 ```
 
-Restart Python, and the plugin has a profile:
+The checker states which functions the engine runs and which settings its facts hold under, and sverify reads both from it. From this step on, a call that needs them raises `EngineMissingError` where the checker isn't there. Restart Python, and list the settings:
 
 ```python
-from sverify import engines
+# skip: needs the checker the Lean package builds
+from sverify.engines.plan import settings_of
 
-print(engines.plugins()["toysql"].profile.translation)
-# DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB
+print(settings_of("toysql")[0].name)
+# default_null_order
 ```
 
-With the checker in place, verify under the engine's own semantics. CI runs this step in the Outside engine workflow, which builds the checker (`test_toysql_is_proved_under_its_own_profile`):
+Connect to the engine and run a verified query. Without a token, the run stops before it reaches the engine:
+
+```python
+# skip: needs the checker the Lean package builds
+import pyarrow as pa
+import sverify as sv
+from sverify.errors import SecretError
+
+query = "SELECT id, amount + 1 AS next FROM orders WHERE amount > 0"
+
+con = sv.connect("toysql")
+con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
+step = sv.sql(query, dialect="toysql", tables={"orders": con.table("orders")})
+report = sv.verify(step, requires={"orders": ["amount < 1000"]})
+try:
+    report.run(con)
+except SecretError as e:
+    print(e)
+# secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')
+```
+
+Set the token, here in the environment, and run again:
+
+```python
+# skip: needs the checker the Lean package builds
+import os
+
+os.environ["TOYSQL_TOKEN"] = "a-token"
+print(report.run(con).to_pylist())
+# [{'id': 1, 'next': 6}]
+```
+
+In production, name the token's place in `[tool.sverify.secrets]` ([naming credentials](how-to-credentials.md#naming-credentials-in-the-configuration)).
+
+Then verify under the engine's own semantics. CI runs this step and the run above in the Outside engine workflow, which builds the checker (`test_a_run_reads_the_token`, `test_toysql_is_proved_under_its_own_profile`):
 
 ```python
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
-report = sv.verify(step, tables=schemas, semantics="toysql")
+bound = {"orders": ["amount < 1000"]}  # without it, amount + 1 may overflow
+report = sv.verify(step, tables=schemas, requires=bound, semantics="toysql")
 print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```
@@ -423,9 +429,9 @@ pytest tests
 ```text
 collected 10 items
 
-tests/test_toysql.py .....s.sss                                          [100%]
+tests/test_toysql.py ....s.ssss                                          [100%]
 
-========================= 6 passed, 4 skipped in 2.55s =========================
+======================== 5 passed, 5 skipped ========================
 ```
 
 Toy SQL takes DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](https://alexandernenninger.github.io/sverify/reference/):
@@ -448,6 +454,7 @@ It runs the operations that group, match and read rows on small tables with NaN,
 - An `EnginePluginWarning` that the entry point did not load: the plugin raised on import. The warning names the error.
 - An `EnginePluginWarning` that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
+- `EngineMissingError: the checker in use has no profile of the engine 'toysql'`: the record names a profile, and its checker isn't beside the module. Build the checker and copy it there ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.
 
 ## Next

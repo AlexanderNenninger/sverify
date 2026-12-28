@@ -4,7 +4,7 @@ registers. The lift itself is shared (`sverify.sql_lift`), and reading needs
 no JVM: this module imports no `pyspark`.
 
 A query means what Spark 4.3 computes under every setting of the Spark profile
-(`SETTINGS`), ANSI mode among them (D73). The lift reads a construct only where
+(`ASSUMES`), ANSI mode among them (D73). The lift reads a construct only where
 a Spark fact states what Spark computes for it (`RULES`, ruling 288 H1), over
 integers, booleans and strings (`values`); everything else is refused, naming
 #3499 (`ISSUE`). `sum` of an integer is a `BIGINT` (spark-sum-int), a `CAST` between
@@ -50,8 +50,8 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify import _decimals
+from sverify.engines import UnsupportedError
 from sverify.engines.plan import DECIMAL_MOD_38, avg_digits, mod_digits, sum_digits
-from sverify.plan_json import Unsupported
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.sql_lift import (
     IS_PREDICATES,
@@ -1618,7 +1618,7 @@ def lift_spark(query: str, schemas: Mapping[str, Any], semantics: str = "spark")
     try:
         micros = {name: _micros(schema) for name, schema in schemas.items()}
         return lift(query, micros, semantics, surface=spark_sql())
-    except Unsupported as e:
+    except UnsupportedError as e:
         if e.issue == 1725:  # a timestamp with a time zone
             e.args = (f"{e}; {ZONED}",)
             e.hint = f"{e.hint}; {ZONED}" if e.hint else ZONED

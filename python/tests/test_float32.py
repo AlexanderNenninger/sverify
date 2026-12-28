@@ -199,7 +199,6 @@ BESIDE_A_CONSTANT = {
     "coalesce with a float32 exponent": lambda t: (
         ibis.coalesce(t.f, ibis.literal(1e-05, "float32")) == 0.1
     ),
-    "greatest with an exponent": lambda t: ibis.greatest(t.f, ibis.literal(1e-05, "float32")),
     "ifelse with an exponent": lambda t: (
         (t.i > 0).ifelse(t.f, ibis.literal(1e-05, "float32")) == 0.7
     ),
@@ -231,6 +230,16 @@ def test_a_float32_beside_a_constant_is_ibis_on_duckdb(name, own):
     con.put("t", SINGLES)
     engine = "polars" if name == "contains" else "duckdb"  # a lambda has no SQL form (#348)
     assert report.run(con, engine).to_pylist() == own(build).to_pylist()
+
+
+def test_a_column_of_a_double_that_ibis_types_float32_is_refused():
+    """DuckDB reads `1e-05` as a DOUBLE, so the column is one until the result."""
+    t = ibis.table(SINGLES.schema, name="t")
+    column = t.select("i", x=ibis.greatest(t.f, ibis.literal(1e-05, "float32")))
+    to_substrait_json(column)
+    with pytest.raises(Unsupported, match="write the constant as a Python float"):
+        to_substrait_json(column.order_by("i"))
+    to_substrait_json(t.select("i", x=ibis.greatest(t.f, 1e-05)).order_by("i"))
 
 
 def halves(t, first, second):
@@ -676,3 +685,48 @@ def test_a_long_pipeline_beside_a_float32_is_written(name):
         x = x.mutate(v=TWICE[name](x.v))
     to_substrait_json(x.filter(x.f > x.v))
     to_substrait_json(x.union(x.mutate(v=x.v + 1)))
+
+
+C32 = ibis.literal(0.1, "float32")
+
+#: Columns that hold a float32 constant or NULL beside other values (#6122).
+CONSTANT_COLUMNS = {
+    "ifelse NULL": lambda t: t.select(v=ibis.ifelse(t.i < 3, C32, ibis.null("float32"))),
+    "union": lambda t: t.select(v=C32).union(t.select(v="f")),
+    "union, constant last": lambda t: t.select(v="f").union(t.select(v=C32)),
+    "union, NULL first": lambda t: t.select(v=ibis.null("float32")).union(t.select(v="f")),
+    "difference": lambda t: t.select(v=C32).difference(t.select(v="f")),
+}
+
+
+@pytest.mark.parametrize("column", CONSTANT_COLUMNS)
+def test_a_column_with_a_float32_constant_is_a_float(column):
+    u = CONSTANT_COLUMNS[column](T)
+    u = u.filter(u.v.between(-1e4, 1e4))
+    refused = [u.select(x=e) for e in (u.v * u.v, u.v / 3, u.v**u.v, u.v.round(2))]
+    refused += [u.aggregate(x=e) for e in (u.v.sum(), u.v.median(), u.v.quantile(0.25))]
+    for query in refused:
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(query)
+    w = u.v.cast("float64")
+    assert sv.verify(u.select(x=w * w)).verdict.startswith("proved")
+
+
+def test_a_float64_beside_a_constant_or_null_stays_accepted():
+    """Only a FLOAT input makes the column one, also in a table with a FLOAT."""
+    d = T.select(v="d", f="f")
+    for first in (ibis.literal(0.5), ibis.null("float64")):
+        u = T.select(v=first, f="f").union(d)
+        u = u.filter(u.v.between(-1e4, 1e4))
+        assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
+
+
+@pytest.mark.parametrize("order", ["q, p", "p, q"])
+def test_a_float_case_leaves_an_integer_ones_width(order):
+    """The lift writes a FLOAT CASE's missing ELSE as a typed NULL, and `x` is a BIGINT."""
+    tables = {"a": {"k": "boolean", "f": "float32"}, "b": {"k": "boolean", "s": "int16"}}
+    query = f"""
+        WITH p AS (SELECT CAST(CASE WHEN k THEN s END AS BIGINT) AS x FROM b),
+          q AS (SELECT CASE WHEN k THEN f END AS x FROM a)
+        SELECT p.x * p.x AS y FROM {order}"""
+    assert sv.verify(query, tables=tables).verdict == "proved"

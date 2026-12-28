@@ -1,6 +1,6 @@
-"""Which engines run each function, as their plugins say
-(`EnginePlugin.functions`, `window_functions`, `refuses`, `guards`; #271,
-#1189), checked in one walk over the functions a plan calls, before `to_sql`
+"""Which engines run each function, as the checker states it
+(`_checker.EngineEntry`) and their plugins refuse it (`EnginePlugin.refuses`;
+#271, #1189), checked in one walk over the functions a plan calls, before `to_sql`
 and `run_plan` dispatch.
 
 Internal: not part of sverify's public API. Refusals that depend on more
@@ -11,13 +11,17 @@ times of day, lists.
 
 from __future__ import annotations
 
-from typing import Any
+import contextlib
+from typing import Any, Literal
 
-from sverify import _plan_read, black_box
+from sverify import _checker, _plan_read, black_box
 from sverify._unsupported import (  # noqa: F401  (re-exported)
     MIN_MOD_GUARD,
     OPEN_COVERAGE,
     RANGE_GUARD,
+    EngineMissingError,
+    FrameKind,
+    PluginConflictError,
     UnsupportedError,
     not_yet,
 )
@@ -32,29 +36,107 @@ def _engines() -> dict[str, Any]:
 
 
 #: The standard functions that some engines run and others don't (ruling 409
-#: R1): each runs only on an engine that lists it (`EnginePlugin.functions`).
-#: A plugin's list grants a name to its own engine and takes none from another.
+#: R1): each runs only on an engine that lists it (`EngineEntry.functions`).
+#: An engine's list grants a name to its own engine and takes none from another.
 EXTRAS = frozenset(
     {
         *("first", "last", "arg_min", "arg_max", "mode", "string_agg", "array_agg"),
         *("median", "quantile_cont", "quantile_disc", "covar_samp", "covar_pop", "corr"),
         *("regexp_extract", "regexp_replace", "md5", "sha256", "sverify_pair", "sverify_raise"),
+        "sverify_decimal_avg",
         *("list_prepend", "list_concat", "list_contains", "list_position", "flatten"),
     }
 )
 
 #: The functions some engines run over a window and others don't: each runs
-#: over one only on an engine that lists it (`EnginePlugin.window_functions`).
+#: over one only on an engine that lists it (`EngineEntry.window_functions`).
 WINDOW_EXTRAS = frozenset({"variance", "std_dev", "first", "last", "string_agg"})
 
 
-def _runs(name: str, engine: str, field: str) -> bool:
+def _frame(call: dict) -> tuple[tuple[FrameKind, ...], str]:
+    """The kinds of the frame of the window function `call`, and the frame as SQL writes it,
+    an offset over a timestamp in microseconds, as the plan states it."""
+    offset = False
+
+    def bound(name: str, side: str) -> str:
+        nonlocal offset
+        b = call.get(name) or {}
+        if "currentRow" in b:
+            return "CURRENT ROW"
+        for way in ("preceding", "following"):
+            if way in b:
+                # Protobuf JSON leaves out an offset of 0.
+                n = int((b[way] or {}).get("offset", 0))
+                offset = offset or n != 0
+                return f"{n} {way.upper()}" if n else "CURRENT ROW"
+        return f"UNBOUNDED {side}"
+
+    lo, hi = bound("lowerBound", "PRECEDING"), bound("upperBound", "FOLLOWING")
+    unit: Literal["ROWS", "RANGE"] = (
+        "ROWS" if call.get("boundsType") == "BOUNDS_TYPE_ROWS" else "RANGE"
+    )
+    text = f"{unit} BETWEEN {lo} AND {hi}"
+    if not offset:
+        return (unit,), text
+    return (unit, "ROWS offset" if unit == "ROWS" else "RANGE offset"), text
+
+
+def _frame_reason(name: str, kinds: tuple[FrameKind, ...], engine: str) -> tuple[str, str] | None:
+    """Why `engine` refuses the function `name` over a frame of `kinds`, and what tracks it, as
+    its plugin says (`EnginePlugin.refuses`), or None."""
+    p = _engines().get(engine.lower())
+    if p is None:
+        return None
+    return next((p.refuses[name, k] for k in kinds if (name, k) in p.refuses), None)
+
+
+def _refused_frame(
+    name: str, call: dict, engine: str, err: type[Exception], for_good: bool
+) -> Exception | None:
+    """The refusal of the window function `name` over the frame of its `call`, None where
+    `engine` runs it, or refuses it for good and the caller asks for that later (`check`)."""
+    p = _engines().get(engine.lower())
+    if p is None or all(isinstance(k, str) or k[0] != name for k in p.refuses):
+        return None
+    kinds, frame = _frame(call)
+    given = _frame_reason(name, kinds, engine)
+    if given is None or not (given[1] or for_good):
+        return None
+    why, issue = given
+    why = f"{_LABELS.get(name, name)} over the frame {frame} on {engine}: {why}"
+    if not issue:
+        hint = _REWRITE
+    else:
+        runs = sorted(
+            e
+            for e in _readable()
+            if window_supported(name, e) and _frame_reason(name, kinds, e) is None
+        )
+        hint = (f"run it with engine={runs[0]!r}" if runs else _REWRITE) + f" ({issue})"
+    error = err(f"{why}; {hint}")
+    if isinstance(error, UnsupportedError):
+        error.why, error.hint = why, hint
+    return error
+
+
+def _readable() -> list[str]:
+    """The installed engines a hint may name: those the checker in use states
+    the functions of (`_checker.engine_entry`). Only the engine a call names raises."""
+    out = []
+    for e, p in _engines().items():
+        with contextlib.suppress(EngineMissingError, PluginConflictError):
+            _checker.engine_entry(p)
+            out.append(e)
+    return out
+
+
+def _runs(name: str, engine: str, field: Literal["functions", "window_functions"]) -> bool:
     p = _engines().get(engine.lower())
     if p is None:
         return True
     if name in p.refuses:
         return False
-    if name in getattr(p, field):
+    if name in getattr(_checker.engine_entry(p), field):
         return True
     if field == "window_functions":
         return name not in WINDOW_EXTRAS
@@ -73,7 +155,7 @@ def _guard_message(call: dict) -> str | None:
 
 def _guard_runs(msg: str | None, engine: str, ok: Any) -> bool:
     """Whether `engine` runs the guard with message `msg`: it lists the guard
-    (`EnginePlugin.guards`) or runs every guard (`sverify_raise` as a
+    (`EngineEntry.guards`) or runs every guard (`sverify_raise` as a
     function). What other engines list changes nothing for it."""
     p = _engines().get(engine.lower())
     return p is not None and (_lists(p, msg) or ok("sverify_raise", engine))
@@ -81,7 +163,7 @@ def _guard_runs(msg: str | None, engine: str, ok: Any) -> bool:
 
 def _lists(plugin: Any, msg: str | None) -> bool:
     """Whether `plugin` lists the guard with message `msg`."""
-    return msg is not None and msg.startswith(plugin.guards)
+    return msg is not None and msg.startswith(_checker.engine_entry(plugin).guards)
 
 
 def _guard_text(msg: str | None) -> str:
@@ -142,7 +224,7 @@ def reason(name: str, engine: str) -> tuple[str, str] | None:
 
 def supported(name: str, engine: str) -> bool:
     """Does `engine` run the function `name` (a plan name, its signature
-    aside)? Its plugin says so (`EnginePlugin.functions`, `refuses`)."""
+    aside)? The checker's list of its functions and its plugin's `refuses` say so."""
     return _runs(_plan_read.base_name(name), engine, "functions")
 
 
@@ -167,7 +249,7 @@ def refusal(name: str, engine: str, window: bool = False) -> str:
     over = window and name in WINDOW_EXTRAS and supported(name, engine)
     label = _LABELS.get(f"{name} OVER" if over else name, name)
     field = "window_functions" if over else "functions"
-    runs = sorted(e for e in _engines() if _runs(name, e, field))
+    runs = sorted(e for e in _readable() if _runs(name, e, field))
     if not runs:
         # No installed engine runs it. DuckDB is a base dependency, so it refuses too.
         why = f"{given[0]}; " if given else ""
@@ -206,7 +288,8 @@ def check(
     passes over those it refuses for good (`EnginePlugin.refuses` without what
     tracks it), for a caller that asks for them later."""
     fns = _plan_read.function_names(plan, err)
-
+    # The functions found to run, so each is asked about once.
+    runs: set[tuple[str, bool]] = set()
     rels = plan.get("relations", []) if isinstance(plan, dict) else plan
     for node in _plan_read.objects(rels, ordered=True):
         for key in _CALLS:
@@ -221,18 +304,27 @@ def check(
                     msg = _guard_message(call)
                     if engine.lower() in _engines() and _guard_runs(msg, engine, ok):
                         continue
-                    if any(_lists(p, msg) for p in _engines().values()):
-                        able = [e for e in _engines() if _guard_runs(msg, e, ok)]
+                    readable = _readable()
+                    if any(_lists(_engines()[e], msg) for e in readable):
+                        able = [e for e in readable if _guard_runs(msg, e, ok)]
                         raise err(
                             f"{_guard_text(msg)} runs on {_listed(sorted(able))} only: "
                             f"{engine} has no way to raise its guard ({not_yet(engine)})"
                         )
                     # A guard no engine lists is a function like any other.
-                given = reason(base, engine) if base is not None else None
-                if not for_good and given is not None and not given[1]:
+                if base is None:
                     continue
-                if name is not None and not ok(name, engine):
-                    raise refused(_plan_read.base_name(name), engine, err, window)
+                if (base, window) not in runs:
+                    given = reason(base, engine)
+                    if not for_good and given is not None and not given[1]:
+                        continue
+                    if not ok(base, engine):
+                        raise refused(base, engine, err, window)
+                    runs.add((base, window))
+                if window:
+                    error = _refused_frame(base, call, engine, err, for_good)
+                    if error is not None:
+                        raise error
 
 
 #: The range a `CORR`'s spreads (`MAX - MIN` of each side, and their product) must lie in

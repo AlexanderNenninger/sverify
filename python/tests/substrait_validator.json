@@ -8,10 +8,10 @@
   },
   "sverify_substrait": "0.106.0",
   "summary": {
-    "agree": 360,
-    "disagree": 12,
-    "refused": 190,
-    "skipped": 142
+    "agree": 386,
+    "disagree": 14,
+    "refused": 198,
+    "skipped": 140
   },
   "refusals": {
     "date_part is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead": 18,
@@ -27,6 +27,7 @@
     "no impl of lt in Substrait's YAMLs takes (precision_timestamp<N>, date); cast the arguments to the types of one of its impls": 6,
     "no impl of subtract in Substrait's YAMLs takes (i64, decimal<N, N>); cast the arguments to the types of one of its impls": 6,
     "refused for Substrait: dec.arith'…'annotate' to ship it as an assumption; change what the reasons name, or report.to_sql(dialect) writes the proved plan for an ": 5,
+    "list_prepend is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instea": 4,
     "array_agg is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead": 4,
     "no impl of lag in Substrait's YAMLs takes (i64, i64); cast the arguments to the types of one of its impls": 4,
     "no impl of substring in Substrait's YAMLs takes (string, i64); cast the arguments to the types of one of its impls": 4,
@@ -36,6 +37,8 @@
     "refused for Substrait: str.concat'…'annotate' to ship it as an assumption; change what the reasons name, or report.to_sql(dialect) writes the proved plan for an": 3,
     "no impl of max in Substrait's YAMLs takes (boolean); cast the arguments to the types of one of its impls": 2,
     "bit_and is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead": 2,
+    "list_concat is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead": 2,
+    "list_position is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine inste": 2,
     "no impl of nth_value in Substrait's YAMLs takes (i64, i64); cast the arguments to the types of one of its impls": 2,
     "no impl of round in Substrait's YAMLs takes (fp64, i64); cast the arguments to the types of one of its impls": 2,
     "upper maps non-ASCII text by a rule Substrait leaves open (ST-N, docs/upstream/bugs/ST-N.json); report.to_sql(dialect) writes the proved plan for an engine inst": 2,
@@ -64,7 +67,7 @@
       "record": "ST-19"
     },
     "0001 not yet implemented: PrecisionTimestamp literals are not yet implemented": {
-      "plans": 10,
+      "plans": 12,
       "record": "ST-19"
     }
   },
@@ -1125,9 +1128,13 @@
       "outcome": "refused",
       "reason": "array_agg is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead"
     },
-    "coverage/aggregation/collect include_null": {
-      "outcome": "skipped",
-      "reason": "collect(include_null=True) is not supported; use collect(), which skips nulls"
+    "coverage/aggregation/collect include_null [annotate]": {
+      "outcome": "refused",
+      "reason": "list_prepend is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instea"
+    },
+    "coverage/aggregation/collect include_null [apply]": {
+      "outcome": "refused",
+      "reason": "list_prepend is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instea"
     },
     "coverage/aggregation/collect ordered [annotate]": {
       "outcome": "refused",
@@ -1172,6 +1179,14 @@
     "coverage/aggregation/distinct(on=) [apply]": {
       "outcome": "refused",
       "reason": "first is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead"
+    },
+    "coverage/aggregation/first, last include_null [annotate]": {
+      "outcome": "refused",
+      "reason": "list_prepend is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instea"
+    },
+    "coverage/aggregation/first, last include_null [apply]": {
+      "outcome": "refused",
+      "reason": "list_prepend is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instea"
     },
     "coverage/aggregation/first, last ordered [annotate]": {
       "outcome": "refused",
@@ -1265,6 +1280,12 @@
     "coverage/aggregation/sum(where=) [apply]": {
       "outcome": "agree"
     },
+    "coverage/aggregation/topk [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/aggregation/topk [apply]": {
+      "outcome": "agree"
+    },
     "coverage/aggregation/unnest [annotate]": {
       "outcome": "refused",
       "reason": "the plan has a extensionSingle relation, which to_substrait does not write for other consumers yet; report.to_sql(dialect) writes the proved plan for an engine "
@@ -1285,13 +1306,15 @@
     "coverage/generic/now [apply]": {
       "outcome": "agree"
     },
-    "coverage/generic/param": {
-      "outcome": "skipped",
-      "reason": "ScalarParameter is not supported: bind it: pass params={param: value} to verify, which proves the transform for that value (an unbound parameter as any value of"
+    "coverage/generic/param [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/generic/param [apply]": {
+      "outcome": "agree"
     },
     "coverage/generic/random": {
       "outcome": "skipped",
-      "reason": "RandomScalar is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation or column type"
+      "reason": "ibis.random() is not supported; each run gives another value, so no contract can be proved about it"
     },
     "coverage/generic/today [annotate]": {
       "outcome": "agree"
@@ -1321,7 +1344,7 @@
     },
     "coverage/generic/uuid": {
       "outcome": "skipped",
-      "reason": "RandomUUID is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation or column type"
+      "reason": "ibis.uuid() is not supported; each run gives another value, so no contract can be proved about it"
     },
     "coverage/joins/anti join [annotate]": {
       "outcome": "agree"
@@ -1329,9 +1352,29 @@
     "coverage/joins/anti join [apply]": {
       "outcome": "agree"
     },
-    "coverage/joins/correlated scalar subquery": {
-      "outcome": "skipped",
-      "reason": "column name refers to a relation outside its input (correlated subqueries are only supported in EXISTS); rewrite it with a supported operation or column type"
+    "coverage/joins/asof_join [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/asof_join [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery in select [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery in select [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery, sum [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/joins/correlated scalar subquery, sum [apply]": {
+      "outcome": "agree"
     },
     "coverage/joins/cross join [annotate]": {
       "outcome": "agree"
@@ -1463,6 +1506,22 @@
     "coverage/joins/union distinct [apply]": {
       "outcome": "agree"
     },
+    "coverage/lists/concat of lists [annotate]": {
+      "outcome": "refused",
+      "reason": "list_concat is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead"
+    },
+    "coverage/lists/concat of lists [apply]": {
+      "outcome": "refused",
+      "reason": "list_concat is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine instead"
+    },
+    "coverage/lists/index of a value [annotate]": {
+      "outcome": "refused",
+      "reason": "list_position is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine inste"
+    },
+    "coverage/lists/index of a value [apply]": {
+      "outcome": "refused",
+      "reason": "list_position is not a function of Substrait's YAMLs: a conforming consumer would not know it; report.to_sql(dialect) writes the proved plan for an engine inste"
+    },
     "coverage/lists/list column [annotate]": {
       "outcome": "agree"
     },
@@ -1575,6 +1634,12 @@
     "coverage/math/sign [apply]": {
       "outcome": "agree"
     },
+    "coverage/math/sign of an integer [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/math/sign of an integer [apply]": {
+      "outcome": "agree"
+    },
     "coverage/math/sqrt [annotate]": {
       "outcome": "skipped",
       "reason": "not verified: may fail: domain error: SQRT(qty); fix what it names and verify again"
@@ -1585,11 +1650,11 @@
     },
     "coverage/math/trigonometry [annotate]": {
       "outcome": "skipped",
-      "reason": "not verified: may fail: division by zero: N.N  TAN(amount); fix what it names and verify again"
+      "reason": "not verified: may fail: division by zero: N.N / TAN(amount); fix what it names and verify again"
     },
     "coverage/math/trigonometry [apply]": {
       "outcome": "skipped",
-      "reason": "not verified: may fail: division by zero: N.N  TAN(amount); fix what it names and verify again"
+      "reason": "not verified: may fail: division by zero: N.N / TAN(amount); fix what it names and verify again"
     },
     "coverage/nulls/coalesce [annotate]": {
       "outcome": "agree"
@@ -1621,6 +1686,12 @@
       "outcome": "agree"
     },
     "coverage/numbers/abs [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/numbers/bucket of numbers [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/numbers/bucket of numbers [apply]": {
       "outcome": "agree"
     },
     "coverage/numbers/cast boolean → string [annotate]": {
@@ -1744,6 +1815,18 @@
     "coverage/rows/constant table [apply]": {
       "outcome": "agree"
     },
+    "coverage/rows/date spine [annotate]": {
+      "outcome": "disagree",
+      "findings": [
+        "0001 not yet implemented: PrecisionTimestamp literals are not yet implemented"
+      ]
+    },
+    "coverage/rows/date spine [apply]": {
+      "outcome": "disagree",
+      "findings": [
+        "0001 not yet implemented: PrecisionTimestamp literals are not yet implemented"
+      ]
+    },
     "coverage/rows/drop, rename [annotate]": {
       "outcome": "agree"
     },
@@ -1830,6 +1913,12 @@
     "coverage/rows/notin [apply]": {
       "outcome": "agree"
     },
+    "coverage/rows/number spine [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/rows/number spine [apply]": {
+      "outcome": "agree"
+    },
     "coverage/rows/order_by + limit [annotate]": {
       "outcome": "agree"
     },
@@ -1901,6 +1990,10 @@
       "outcome": "refused",
       "reason": "no impl of substring in Substrait's YAMLs takes (string, i64); cast the arguments to the types of one of its impls"
     },
+    "coverage/strings/find from a column": {
+      "outcome": "skipped",
+      "reason": "find from a start other than a non-negative integer literal is not supported; give the start as a literal, or slice the string before the find; rewrite it with "
+    },
     "coverage/strings/find_in_set [annotate]": {
       "outcome": "agree"
     },
@@ -1909,7 +2002,7 @@
     },
     "coverage/strings/hash": {
       "outcome": "skipped",
-      "reason": "Hash is not supported: hash() is the engine'…'md5'…'sha256'); rewrite it with a supported operation or column type"
+      "reason": "hash() is not supported; hash() is the engine'…'md5'…'sha256')"
     },
     "coverage/strings/hexdigest [annotate]": {
       "outcome": "refused",
@@ -1921,7 +2014,7 @@
     },
     "coverage/strings/host": {
       "outcome": "skipped",
-      "reason": "ExtractHost is not supported: URL parts are not modelled; extract them with re_extract; rewrite it with a supported operation or column type"
+      "reason": "host() is not supported; URL parts are not modelled; extract them with re_extract"
     },
     "coverage/strings/ilike [annotate]": {
       "outcome": "refused",
@@ -2039,6 +2132,12 @@
       "outcome": "refused",
       "reason": "no impl of substring in Substrait's YAMLs takes (string, i64, i64); cast the arguments to the types of one of its impls"
     },
+    "coverage/strings/split [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/strings/split [apply]": {
+      "outcome": "agree"
+    },
     "coverage/strings/startswith [annotate]": {
       "outcome": "agree"
     },
@@ -2061,7 +2160,7 @@
     },
     "coverage/strings/translate": {
       "outcome": "skipped",
-      "reason": "translate is not modelled yet (#N): the reference semantics has no character mapping; chain .replace() for each character"
+      "reason": "translate is not modelled yet (#N): the portable semantics has no character mapping; chain .replace() for each character"
     },
     "coverage/strings/upper [annotate]": {
       "outcome": "refused",
@@ -2301,13 +2400,19 @@
     "coverage/time/strftime [apply]": {
       "outcome": "agree"
     },
+    "coverage/time/strftime of a date [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/time/strftime of a date [apply]": {
+      "outcome": "agree"
+    },
     "coverage/time/strftime other directives": {
       "outcome": "skipped",
       "reason": "substrait-check --contract refuses the plan: strftime format '…' is not supported (only %Y %m %d %H %M %S %j %F %T %%). Lean's model does not cover it yet: rewr"
     },
     "coverage/time/string to timestamp": {
       "outcome": "skipped",
-      "reason": "StringToTimestamp is not supported yet (see #N, https://github.com/AlexanderNenninger/sverify/issues/N)"
+      "reason": "to_timestamp() is not supported yet (see #N, https://github.com/AlexanderNenninger/sverify/issues/N)"
     },
     "coverage/time/time + interval [annotate]": {
       "outcome": "refused",
@@ -2413,6 +2518,18 @@
       "outcome": "agree"
     },
     "coverage/windows/dense_rank [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/windows/filter on a window [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/windows/filter on a window [apply]": {
+      "outcome": "agree"
+    },
+    "coverage/windows/filter on a window and a column [annotate]": {
+      "outcome": "agree"
+    },
+    "coverage/windows/filter on a window and a column [apply]": {
       "outcome": "agree"
     },
     "coverage/windows/first [annotate]": {

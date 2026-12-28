@@ -102,9 +102,6 @@ theorem Rel.polars_lowered_sound {cat : Catalog} {r r' : Rel}
     r'.eval cat Profile.polars.impl = r.eval cat :=
   Lowering.lowerRel?_sound Lowering.polars_noneOnDbl hr h
 
-/-- The Polars table, exported: its entries that are not the native call. -/
-def Lowering.polarsTableJson : Lean.Json := LoweringExport.tableJson polarsOn
-
 /-- **What Polars's rendering of a function asks for** (ruling 282's C8, M4): the
 option and the behaviour its call states, written once. `round` is rendered
 `round(0, mode="half_away_from_zero")`, and `round_even` `round(0,
@@ -129,12 +126,10 @@ def Polars.stated : Functions.Ctor → String → List Behaviour
       Profile.reference.table.allows r.group o (Polars.stated c o) == [b]
   | none => false
 
-/-- `Polars.asks` for Python: each function's name as the templates write it. -/
-def Lowering.polarsAsksJson : Lean.Json :=
-  Lean.Json.arr (Polars.asks.toArray.map fun (c, o, b) => Lean.Json.mkObj [
-    ("fn", Lean.Json.str (match c with
-      | .un f => LoweringExport.unName f | .bin f => LoweringExport.binName f | _ => "")),
-    ("option", Lean.Json.str o), ("behaviour", Lean.Json.str b)])
+/-- Why Polars's lowering has no entry for a function (`LoweredEntry.refusals`). -/
+def Lowering.polarsRefusals : List (Functions.Ctor × String) :=
+  [(.bin .fmod, "Polars's % of doubles floors the quotient and rounds twice, where fmod is exact \
+    (polars-double-modulus)")]
 
 /-- Polars's named renderings (ruling 314): what `sverify_polars.expr` writes
 for these native entries as a composition of Polars's expressions over the
@@ -155,6 +150,8 @@ def Lowering.polarsRenderings : List Rendering :=
       facts := ["polars-string-functions-missing"], test },
     { construct := "BinFn.strRepeat", hook := "string",
       facts := ["polars-string-functions-missing"], test },
+    { construct := "UnFn.listElement", hook := "list_element", facts := ["polars-list-index"],
+      test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["polars-date-parts"], test },
     -- A double cast to a decimal: the lowering refuses it (`ftod`'s generated entry would
     -- rest on Polars's half-to-even product, ruling 278), and the run path writes the
@@ -251,7 +248,8 @@ def Polars.substrLeftFamily : Family :=
 lowering refuses, and every other as Polars's own. -/
 def Lowering.polarsFamilies : List Family := Family.all [
   Polars.froundToFamily, Polars.droundFamily,
-  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused none⟩] },
+  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused
+    "Polars rounds the product half to even, the model half away from zero (polars-decimal-casts)"⟩] },
   Polars.substrWrapFamily, Polars.substrLeftFamily]
 
 #guard Lowering.polarsFamilies.all Family.wf

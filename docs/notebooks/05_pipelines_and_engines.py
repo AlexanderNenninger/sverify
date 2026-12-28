@@ -29,7 +29,8 @@ def _():
     import sverify as sv
     from sverify import display
 
-    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    # DuckDB and Polars are both installed here: DuckDB runs what names no
+    # engine, unless SVERIFY_ENGINE in the environment says otherwise.
     os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     return dt, display, ibis, json, math, mo, pa, sv
@@ -154,8 +155,8 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
         return changes
 
     def _changes_table(ch, cols, title):
-        rows = [list(r) for r in [*ch.inserts, *ch.deletes]]
-        return display.table(rows, cols, [1] * len(ch.inserts) + [-1] * len(ch.deletes), title)
+        weighted = [(r, 1) for r in ch.inserts] + [(r, -1) for r in ch.deletes]
+        return display.zset(weighted, cols, title)
 
     _names = ["ada", "bob", "cy", None]
     _last, _report = None, None
@@ -175,8 +176,9 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
 
     _fresh = orders.pipe(orders_with_city, c=customers)
     _fresh.refresh()
-    _maintained, _recomputed = _rows(view.to_arrow()), _rows(_fresh.to_arrow())
-    _equal = _maintained == _recomputed
+    _order = [("id", "ascending"), ("city", "ascending")]
+    _maintained, _recomputed = (t.to_arrow().sort_by(_order) for t in (view, _fresh))
+    _equal = _maintained.to_pylist() == _recomputed.to_pylist()
     mo.vstack(
         [
             mo.md("*Press the button to change both tables at once.*")
@@ -195,8 +197,8 @@ def _(apply_batch, customers, display, mo, orders, orders_with_city, sv, view):
                 ]
             ),
             display.side_by_side(
-                display.table(_maintained, ["id", "city"], title="maintained view"),
-                display.table(_recomputed, ["id", "city"], title="recomputed from scratch"),
+                display.arrow(_maintained, title="maintained view"),
+                display.arrow(_recomputed, title="recomputed from scratch"),
             ),
             mo.callout(
                 mo.md(
@@ -563,11 +565,12 @@ def _(base, mo, monday):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Feed the pipeline with the buttons. Each button changes `orders` and
-    `customers` and refreshes both reports with `audit=True`. Every batch
-    is also compared with a recompute before it is applied. The first
-    button is valid. The other two each insert an order that breaks a
-    precondition of `paid`.
+    Feed the pipeline with the buttons. The first button changes `orders`
+    and `customers`; the other two change `orders` only. Each refreshes both
+    reports with `audit=True`, so every batch is also compared with a
+    recompute before it is applied. The first button is valid. The other two
+    each insert an order that breaks a precondition of `paid`; the demo then
+    deletes that order from the feed again, so `customers` stays as it was.
     """)
     return
 
@@ -665,17 +668,14 @@ def _(base, by_city, by_location, display, mo, presses, state):
             kind="danger",
         )
 
-    def _rows(node):
-        return sorted((tuple(r.values()) for r in node.to_arrow().to_pylist()), key=repr)
+    def _sorted(node):
+        return node.to_arrow().sort_by([(c, "ascending") for c in node.schema])
 
     mo.vstack(
         [
             _msg,
             display.side_by_side(
-                *[
-                    display.table(_rows(n), list(n.schema), title=n.name)
-                    for n in [base, by_city, by_location]
-                ]
+                *[display.arrow(_sorted(n), title=n.name) for n in [base, by_city, by_location]]
             ),
         ],
         gap=1,
@@ -696,8 +696,11 @@ def _(mo):
     ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
 
     A row is set aside when a row condition is not TRUE on it, or when
-    another row shares its key. Both rows of a repeated `id` go, so the
-    rule needs no order between them. Every precondition holds on the rows
+    another, different row shares its key. Both rows of a conflicting `id`
+    go, so the rule needs no order between them. An exact copy of a row is a
+    redelivery: one copy stays and the extra one goes. A row that a row
+    condition removed first never counts toward a key. A row cap such as
+    `sv.max_rows(2)` cannot name rows, so a batch that breaks it is held. Every precondition holds on the rows
     that stay (`Catalog.kept_sound` in
     [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Quarantine.lean)),
     so `paid`'s proof holds as before.
@@ -924,8 +927,15 @@ def _(base, cities, lake, pa):
             return Contract.from_json(self.record.read_text())
 
         def write(self, change):
+            # The old contract goes first: after a crash between the two writes
+            # there is none, and the next refresh writes the whole file.
+            self.record.unlink(missing_ok=True)
             pq.write_table(change.table, self.path)
-            self.record.write_text(change.contract.to_json())
+            # The new contract goes last and whole: a partial file would fail
+            # every `contract()`.
+            tmp = self.record.with_suffix(".tmp")
+            tmp.write_text(change.contract.to_json())
+            tmp.replace(self.record)
 
     crm = from_query(signed_up_after, cursor_on="signed_up", name="crm")
     report = base.pipe(cities, customers=crm).write(ParquetFile(lake / "city_report.parquet"))
@@ -975,9 +985,9 @@ def _(mo):
 
     The rest of the toolkit is in `sverify.io`:
 
-    * `from_frame(fn)` reads the whole table on every refresh and diffs it
+    * `from_frame(fn, name="orders")` reads the whole table on every refresh and diffs it
       against the last read, so the change is exact and nothing is assumed.
-      `from_files(path)` reads the files that are new in a directory.
+      `from_files(path, name="orders")` reads the files that are new in a directory.
       Subclass `Source` for anything else. A batch can be a whole table
       (`kind="snapshot"`) or rows added and removed (`kind="changes"`).
     * A sink's `write` gets a `SinkChange` with the contract to record.
@@ -985,7 +995,7 @@ def _(mo):
       whole table on the first. `contract()` reads that contract back, so
       each state is written once even across restarts. Without
       `contract()`, sverify remembers for the life of the process.
-      `sink_from(fn)` hands the whole table to a function.
+      `sink_from(fn, name="orders")` hands the whole table to a function.
     * These sources have no metadata, so preconditions on them are checked
       on the rows. They keep the table in memory. A restarted job reads
       them again. A source that can restore its table as of a recorded
@@ -1052,8 +1062,8 @@ def _(ibis, math, sv):
 @app.cell(hide_code=True)
 def _(con, display):
     display.side_by_side(
-        display.table(con.rows("t"), ["k", "qty", "v"], title="t"),
-        display.table(con.rows("u"), ["k", "label"], title="u"),
+        display.arrow(con.get("t"), title="t"),
+        display.arrow(con.get("u"), title="u"),
     )
     return
 
@@ -1405,7 +1415,11 @@ def _(mo):
 
     When the data lives in a warehouse, the plan goes to the warehouse.
     `report.to_sql(dialect)` writes the plan the report checked as SQL. The
-    SQL computes the plan the proof covers, with every run-time check. In
+    SQL computes the plan the proof covers and keeps the checks written into
+    the query, such as integers at their declared width. It does not repeat
+    what `run` checks on the data first: the preconditions, which it leaves
+    without a comment, and the margin of a `HAVING` on a sum or average of
+    doubles, which comes as a comment at its start. Both checks are yours. In
     that SQL:
 
     * columns are positional (`c0`, `c1`, …);
@@ -1420,9 +1434,13 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    dialect = mo.ui.radio(
-        ["duckdb", "snowflake", "spark"], value="duckdb", label="dialect", inline=True
+    import importlib.util
+
+    # Snowflake's writer is a package of its own: offer it where it is installed.
+    _dialects = ["duckdb", "spark"] + (
+        ["snowflake"] if importlib.util.find_spec("sverify_snowflake") else []
     )
+    dialect = mo.ui.radio(_dialects, value="duckdb", label="dialect", inline=True)
     sql_query = mo.ui.text_area(
         value="select k, qty * 2 as doubled from t where qty between 0 and 1000",
         label="query over t(k, qty, v)",
@@ -1714,7 +1732,7 @@ def _(ibis, sv):
 def _(mo):
     mo.md(r"""
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
-    (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
+    (`abs=0.0067, rel=2.3e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
     average above was. The portable profile's total may sit at the limit where an
     engine's lands a hair beyond it.
@@ -1749,7 +1767,7 @@ def _(mo):
 
 
 @app.cell
-def _(display, dt, end, ibis, mo, start, sv):
+def _(display, dt, end, ibis, mo, pa, start, sv):
     events = ibis.table({"ts": "timestamp"}, name="events")
     _lo = dt.datetime.combine(start.value, dt.time())
     _hi = dt.datetime.combine(end.value, dt.time())
@@ -1764,9 +1782,10 @@ def _(display, dt, end, ibis, mo, start, sv):
             a_minute_later=_in_window.ts + ibis.interval(minutes=1),
         )
     )
-    display.table(
-        [(c, str(f)) for c, f in _report.facts.items()], ["column", "what Lean knows"]
-    ) if _lo < _hi else mo.md("*Pick an end after the start.*")
+    _facts = [{"column": c, "what Lean knows": str(f)} for c, f in _report.facts.items()]
+    display.arrow(pa.Table.from_pylist(_facts)) if _lo < _hi else mo.md(
+        "*Pick an end after the start.*"
+    )
     return (events,)
 
 

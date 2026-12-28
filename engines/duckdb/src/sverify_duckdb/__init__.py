@@ -31,11 +31,9 @@ from typing import Any, Literal
 import pyarrow as pa
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify import black_box
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Scan, Setting, SQLFrontEnd, Store
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import WEIGHT, probed_footer_type
-from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.declared import refuse_base_table
@@ -49,12 +47,12 @@ def _refuse_round_digits(plan: Any) -> None:
     states 2.0.0's formula (duckdb-round-digits-3, #2825). Any frontend's plan:
     DuckDB's `Profile.refuse_plan`."""
     from sverify import _plan_read
-    from sverify.engines.plan import function_names
+    from sverify.engines.plan import function_names, objects
     from sverify.sql.lowering import rendered
 
     fns = function_names(plan, Unsupported)
     # The first `round` in plan order names the refusal.
-    for node in _plan_read.objects(plan.get("relations", []), ordered=True):
+    for node in objects(plan.get("relations", []), ordered=True):
         call = node.get("scalarFunction")
         if not isinstance(call, dict):
             continue
@@ -77,82 +75,6 @@ def _refuse_round_digits(plan: Any) -> None:
                 "2.0.0's round(x * 10^d) / 10^d (duckdb-round-digits-3); verify under "
                 "'portable', or round to 0 or more than 22 digits (#2825)"
             )
-
-
-#: The settings DuckDB's profile assumes.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "default_null_order",
-        ("nulls_last",),
-        "refuse",
-        affects="where NULLs sort in a key without a placement (null_order), and in "
-        "FIRST/LAST(... ORDER BY) and list_sort",
-        options=("null_order", "list_null_order"),
-    ),
-    Setting(
-        "default_order",
-        ("ascending", "asc"),
-        "refuse",
-        affects="the direction of a sort key without one",
-        options=("null_order", "list_null_order"),
-    ),
-    Setting(
-        "integer_division",
-        (False,),
-        "refuse",
-        affects="whether `/` of integers divides as integers (division_type)",
-        options=("division_type",),
-    ),
-    Setting(
-        "error_on_division_by_zero",
-        (True,),
-        "refuse",
-        affects="what a division by zero gives (on_division_by_zero): `//` and `%` give NULL "
-        "instead of raising; deprecated in DuckDB 2.0.0, still read and still in "
-        "effect there",
-        options=("on_division_by_zero",),
-    ),
-    Setting(
-        "ieee_floating_point_ops",
-        (True,),
-        "refuse",
-        affects="which operations on doubles raise instead of giving NaN or ±inf: `/` and `%` "
-        "by zero, a power of zero, and a function outside its domain",
-    ),
-    Setting(
-        "default_collation",
-        ("",),
-        "refuse",
-        affects="how strings compare; NOCASE changes `=`, sorting and grouping, and from "
-        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged; "
-        "duckdb-default-collation-matching)",
-    ),
-    Setting(
-        "scalar_subquery_error_on_multiple_rows",
-        (True,),
-        "refuse",
-        affects="whether a scalar subquery with several rows raises or takes one",
-    ),
-    Setting(
-        "enable_optimizer",
-        (True,),
-        "refuse",
-        affects="which rows a raising expression sees",
-    ),
-    Setting(
-        "disabled_optimizers",
-        ("",),
-        "refuse",
-        affects="which rows a raising expression sees",
-    ),
-    Setting(
-        "preserve_insertion_order",
-        (True,),
-        "warn",
-        affects="the order of rows without an ORDER BY; a plan that follows its input's "
-        "row order is refused when it is off",
-    ),
-)
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
@@ -377,8 +299,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         typed NULLs, so plans read the table's own columns (`Rel.pruneRead`)."""
         if not isinstance(rows, Resident):
             return super().widen(rows, schema)
-        with database.shared_cursor("sverify_duckdb.store") as db:
-            types = duckdb_types(db, schema)
+        types = duckdb_types(schema)
         have = set(rows.schema.names)
         cols = ", ".join(
             f"s.{_q(f.name)}" if f.name in have else f"CAST(NULL AS {t}) AS {_q(f.name)}"
@@ -401,22 +322,24 @@ class DuckDBStore(WeightedSQL, Store[Any]):
                     keys = [c for c in state.schema.names if c != WEIGHT]
                     db.register("__sverify_change", change)
                     db.register("__sverify_merged", merged)
-                    try:
-                        same = _same_rows(keys, "s", "c")
-                        db.execute(
-                            f"DELETE FROM {state.ref} s WHERE EXISTS "
-                            f"(SELECT 1 FROM __sverify_change c WHERE {same})"
-                        )
-                        cols = ", ".join(_q(c) for c in state.schema.names)
-                        db.execute(
-                            f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
-                        )
-                    finally:
-                        db.unregister("__sverify_change")
-                        db.unregister("__sverify_merged")
+                    same = _same_rows(keys, "s", "c")
+                    db.execute(
+                        f"DELETE FROM {state.ref} s WHERE EXISTS "
+                        f"(SELECT 1 FROM __sverify_change c WHERE {same})"
+                    )
+                    cols = ", ".join(_q(c) for c in state.schema.names)
+                    db.execute(
+                        f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
+                    )
+                    # Not in a `finally`: DuckDB refuses it in an aborted transaction, and that
+                    # error would hide the first. The failed cursor's names go with it (#6407).
+                    db.unregister("__sverify_change")
+                    db.unregister("__sverify_merged")
                 db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                # A Ctrl-C after the COMMIT leaves no transaction: its error would hide it.
+                with contextlib.suppress(Exception):
+                    db.execute("ROLLBACK")
                 raise
 
     def retire(self, view, column: str, cutoff: object) -> int:
@@ -489,54 +412,17 @@ PLUGIN = EnginePlugin(
     engine="duckdb",
     title="DuckDB",
     profile=Profile(
-        context_fact="duckdb-current-timestamp-per-statement",
-        translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
-        settings=SETTINGS,
+        translation="sverify's DuckDB lowering and SQL writer",
         refuse_plan=_refuse_round_digits,
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("duckdb", _lift, types=DuckDBType),
     runner=RUNNER,
     store=DuckDBStore,
-    # The functions only some engines run (#50, #53-#55, #94, #810, #812,
-    # #325's black boxes), and the lift's guards (`sverify_raise`: a date of
-    # columns outside the calendar, #809).
-    functions=frozenset(
-        {
-            "regexp_extract",
-            "regexp_replace",
-            "md5",
-            "sha256",
-            "first",
-            "last",
-            "string_agg",
-            "array_agg",
-            "median",
-            "quantile_cont",
-            "quantile_disc",
-            "mode",
-            "arg_min",
-            "arg_max",
-            "covar_samp",
-            "covar_pop",
-            "corr",
-            "sverify_pair",
-            "list_prepend",
-            "list_concat",
-            "list_contains",
-            "list_position",
-            "flatten",
-            "sverify_raise",
-            *black_box.NAMES,
-        }
-    ),
-    # The variance, `first`, `last` and `string_agg` over a frame.
-    window_functions=frozenset({"variance", "std_dev", "first", "last", "string_agg"}),
-    guards=(RANGE_GUARD, MIN_MOD_GUARD),
     built_for=20,
 )
 
-__all__ = ["PLUGIN", "SETTINGS", "WeightedSQL"]
+__all__ = ["PLUGIN", "WeightedSQL"]
 
 
 @contextlib.contextmanager

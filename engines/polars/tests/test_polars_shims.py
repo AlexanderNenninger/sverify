@@ -29,6 +29,7 @@ from sverify.engine import (
     substrait_json,
     written_plan,
 )
+from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as polars_engine
 from sverify_polars import expr as polars_expr
@@ -628,12 +629,12 @@ def test_double_group_keys_have_one_zero_and_one_nan():
 
 def test_md5_is_refused_on_polars_with_the_reason():
     """G1: no Polars expression computes `md5`; the engine support table
-    (`EnginePlugin.functions`) refuses it before the run, naming its fact."""
+    (`EngineEntry.functions`) refuses it before the run, naming its fact."""
     con = connect()
     con.create("r", STRINGS, TEXTS)
     t = ibis.table(STRINGS, name="r")
     plan = written_plan(to_substrait_json(t.select(h=t.s.hexdigest("md5"))))
-    with pytest.raises(polars_engine.Unsupported, match="polars-string-functions-missing.json"):
+    with pytest.raises(UnsupportedError, match="polars-string-functions-missing.json"):
         run_plan(con, plan, "polars")
 
 
@@ -867,46 +868,35 @@ def test_month_arithmetic_is_native_and_the_calendars(months):
             assert got == want
 
 
-def _ulps(a: float, b: float) -> float:
-    return abs(a - b) / math.ulp(b) if b != 0.0 else abs(a) / math.ulp(0.0)
-
-
-@pytest.mark.parametrize("n", [2])
-def test_double_division_is_within_two_ulps(n):
-    """PL-3 (polars-double-scalar-divisor): Polars divides by a constant
-    through its reciprocal, on both engines and from 2 rows on. The
-    reference's `/` is `approx` there, 2 ulps per division, for a divisor
-    that is not subnormal; `ROUND`'s division by `10^d` is exact. (`%` of
-    doubles is refused on Polars, #1270.)"""
-    xs = [49.0, 0.0, 1e-300, 7.0, -3.3, 1e308, 5e-324]
-    lf = pl.LazyFrame({"x": xs * n})
-    out = polars_engine.collect(
-        lf.select(
-            q=polars_expr.fdiv(pl.col("x"), pl.lit(49.0)),
-        )
-    )
-    for x, (q,) in zip(xs, out.rows()[: len(xs)], strict=True):
-        assert _ulps(q, x / 49.0) <= 2
-    rows = [(0, 49.0), (1, 0.0), (2, 1e-300)] * n
-    sql = "SELECT g, x / 49.0 AS q, ROUND(x / 7.0, 2) AS r FROM r"
-    lean, polars = lean_and_polars(FLOATS, rows[:6], sql, doubles=True)
-    for (g, q, r), (h, q2, r2) in zip(polars, lean, strict=True):
-        assert g == h and math.isclose(q, q2, abs_tol=1e-6)
-        assert math.isclose(r, r2, abs_tol=1e-6)
-
-
-def test_a_constant_expression_divisor_is_the_reciprocal_too():
-    """H2 of ruling 157: Polars takes the reciprocal kernel for any length-1 divisor, a
-    constant expression included, so the plan's bound for it is the reciprocal's. Many rows,
-    since a frame shorter than the thread count divides exactly."""
+@pytest.mark.parametrize("mode", ["in-memory", "streaming"])
+def test_double_division_is_exact_by_one_value(mode):
+    """polars-exact-division: Polars multiplies many rows by the reciprocal of a divisor that it
+    holds as one value (PL-3), and divides by `fdiv`'s. Many rows, since a frame shorter than the
+    thread count divides exactly either way."""
     rng = random.Random(7)
-    xs = [rng.uniform(-1e6, 1e6) for _ in range(20_000)]
-    lf = pl.LazyFrame({"x": xs}).select(q=polars_expr.fdiv(pl.col("x"), pl.lit(7.0) * pl.lit(7.0)))
-    qs = polars_engine.collect(lf)["q"].to_list()
-    assert sum(q != x / 49.0 for q, x in zip(qs, xs, strict=True)) > 0
-    assert all(
-        abs(q - x / 49.0) <= 3 * 2.0**-53 * abs(x / 49.0) for q, x in zip(qs, xs, strict=True)
-    )
+    xs = [49.0, 0.0, -0.0, 1e-300, 1e308, 5e-324, math.inf, None]
+    xs += [rng.uniform(-1e6, 1e6) for _ in range(20_000)]
+    held = pl.DataFrame({"x": xs}).with_columns(w=pl.lit(49.0)).lazy()
+    x, w = pl.col("x"), pl.col("w")
+    divisors = {"literal": pl.lit(49.0), "constant": pl.lit(7.0) * pl.lit(7.0), "column": w}
+    divisors["window"] = w.max().over(pl.lit(1))
+    exact = held.select(**{k: polars_expr.fdiv(x, y) for k, y in divisors.items()})
+    want = [None if v is None else v / 49.0 for v in xs]
+    for name, got in exact.collect(engine=mode).to_dict(as_series=False).items():
+        assert list(map(repr, got)) == list(map(repr, want)), name
+    plain = held.select(q=x / pl.lit(49.0)).collect(engine=mode)["q"].to_list()
+    assert plain != want
+
+
+def test_a_quotient_past_the_largest_double_stops():
+    """#5996: by the reciprocal the quotient is the largest double, and nothing stopped."""
+    x = 49 * 2.0**1018
+    assert x * (1.0 / 0.765625) == 1.7976931348623157e308 and math.isinf(x / 0.765625)
+    con = connect()
+    con.create("r", FLOATS, [(i, x) for i in range(5000)])
+    plan = written_plan(substrait_json(con, "SELECT x / 0.765625 AS q FROM r", "portable"))
+    with pytest.raises(polars_engine.InfiniteResult):
+        run_plan(con, plan, "polars")
 
 
 def test_a_subnormal_divisor_is_refused():
@@ -915,7 +905,7 @@ def test_a_subnormal_divisor_is_refused():
     plan = written_plan(substrait_json(con, "SELECT x / 1e-310 AS q FROM r", "portable"))
     with pytest.raises(polars_engine.SubnormalDivisor):
         run_plan(con, plan, "polars")
-    # Without the check, the reciprocal overflows: 1 / 1e-310 is inf.
+    # Without the check the quotient is IEEE's, infinite here: 1 / 1e-310 is past the range.
     out = polars_engine.run(plan, {"r": con._arrow["r"]}, guards=set())
     assert math.isinf(out["q"].to_pylist()[0])
 
@@ -1194,9 +1184,8 @@ def test_a_max_over_no_double_writes_no_nan_shim(monkeypatch: pytest.MonkeyPatch
     ], v["unreached"]
 
 
-def test_a_plan_with_no_dependency_rests_on_tests() -> None:
-    """A plan that reads no option has no row and no basis: its evidence on Polars is
-    `tested` (ruling 511 amendment A, B3 and B5)."""
+def test_a_plan_with_no_dependency_is_proved() -> None:
+    """A plan that reads no option asks nothing of the engine's profile (ruling 576 F)."""
     from sverify import routes
 
     con = sv.connect()
@@ -1205,7 +1194,7 @@ def test_a_plan_with_no_dependency_rests_on_tests() -> None:
     report = sv.verify(t.select("g", "d"))
     v = routes.verdict(report, "polars")
     assert v is not None
-    assert (v["class"], v["evidence"], v["unreached"]) == ("exact", "tested", []), v
+    assert (v["class"], v["evidence"], v["unreached"]) == ("exact", "proved", []), v
 
 
 def test_min_and_max_of_doubles_run_on_polars_by_the_auto_route():

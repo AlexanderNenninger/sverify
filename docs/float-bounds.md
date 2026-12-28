@@ -264,7 +264,7 @@ the bound the checker proves on that column (`ε`, below).
   value of known sign, a sum of terms of one sign, and `COALESCE`
   (`Expr.engineAbs_mem`, `EngineSign.lean`). `ABS` of such a double is refused by
   another rule, since the `CASE` it is written as compares a rounded value. `_.total * 2 >= 0`
-  runs, with the evidence `tested`. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
+  runs, with the evidence `tested`, since no theorem covers that step. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
   DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it
   ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 
@@ -288,8 +288,8 @@ the bound the checker proves on that column (`ε`, below).
   The same holds for a projection that rounds, casts or compares such a
   double (`floor`, `round`, a cast to an integer, a decimal or text, `=`,
   ruling 275, [#1849](https://github.com/AlexanderNenninger/sverify/issues/1849)).
-  For example, `floor(x / 49.0)` is `0` on Polars, whose quotient by a
-  constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to
+  For example, a sum of doubles may land one ulp below `1` on one engine and
+  on `1` on another, and its `floor` is `0` or `1`. `CAST(SUM(x) AS BIGINT)` may round to
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
 
@@ -311,7 +311,16 @@ the bound the checker proves on that column (`ε`, below).
   `avg(x) * 1e7` with `x` up to 1e300 runs without the check, and `avg(x) * 1e8` keeps it
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
   route lists that check (`Route.kept_checks`), and a run may stop on it with
-  the verdict standing. The verdict and `Report.assumed` still speak of the
+  the verdict standing. It lists every other check at a limit of the engine
+  too: a sum past the largest double under an `AVG`, unless a range and a row
+  cap (`sv.max_rows`) rule it out, a sum of squared deviations past it under a
+  `VARIANCE` or `STDDEV`, a partial sum of the products of the deviations under a
+  `COVAR`, a `CORR` whose spreads leave the range above,
+  a subnormal divisor on Polars, a `QUANTILE_CONT` of more than 10^14 values on
+  DuckDB, a decimal `SUM` whose partial sums leave 128 bits, and on Polars a
+  product of decimals past 2^126 - 1 in units of its last place, also in the
+  quotient of an `AVG` of a `DECIMAL` with 34 digits
+  ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` still speak of the
   portable semantics. A kept check writes every guard of its operation today,
   so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
   group, over 10 million rows in 100,000 groups, the run takes 1 % longer
@@ -602,7 +611,10 @@ glibc 2.39, the largest error its tests found). The probes measured 0.502
 ulp on macOS ([duckdb-ulp-libm](../engines/duckdb/facts/duckdb-ulp-libm.json)).
 `rule_exp` bounds `exp a`, `a ≤ ha`, by
 `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)`. The other elementary
-functions stay tested.
+functions take the accuracy that the engine's profile records
+(`EngineProfile.elemUlps`), which a proof takes as given. On equal inputs, `rule_elem` bounds the
+difference by `2 (S + R) u (m + tiny)`, for `S` and `R` ulps of the engine and of the portable
+semantics and a result of at most `m`.
 
 The checker evaluates the formulas exactly, in rationals
 (`core/Sverify/Core/ExactBound.lean`,
@@ -825,7 +837,7 @@ DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr`
 `COVAR_*`'s bounds are `epsilon_var_cr` and `epsilon_cov_cr`, for ranges
 `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range
 (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names
-for the measure's group, and tested on the others. `"proved_on"` lists
+for the measure's group: those whose profile states the algorithm from a recorded fact. `"proved_on"` lists
 DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes

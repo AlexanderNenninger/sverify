@@ -101,6 +101,54 @@ def test_a_replace_whose_constraint_fails_keeps_the_files_it_committed(tmp_path,
     assert sorted_rows(dt.to_pyarrow_table()) == sorted_rows(ROWS)
 
 
+@pytest.mark.parametrize("native", [True, False], ids=["native", "arrow"])
+def test_a_writer_between_a_replace_and_its_check_is_a_foreign_commit(
+    tmp_path, monkeypatch, native
+):
+    """#5889: another writer appends a row after the replace's rows and before the commit
+    that adds the CHECKs. That commit must not land on top of it, where it would record
+    the contract of the replace's rows for a table that holds the foreign row too: the
+    refresh raises `ConcurrentWriteError`, and the next one computes the sink again.
+
+    The native path writes the rows, and `_commit_replace` returns, before the CHECK commit
+    reloads the table: the foreign row comes in right there. The Arrow path has no such
+    reload, so the row comes in as the commit starts."""
+    from deltalake.table import TableAlterer
+
+    path = tmp_path / "out"
+    write_deltalake(path, pa.table({"other": ["a", "b"]}))
+    node = positive(StaticSource(ROWS, name="t")).write(DeltaSink(str(path)))
+    foreign = pa.table({"id": pa.array([99], pa.int64()), "x": [1.0]})
+    add, commit = TableAlterer.add_constraint, DeltaSink._commit_replace
+
+    def after_the_replace_commit(self, *args, **kwargs):
+        out = commit(self, *args, **kwargs)
+        write_deltalake(path, foreign, mode="append")
+        return out
+
+    def as_the_check_commit_starts(self, *args, **kwargs):
+        if "commit_properties" in kwargs:  # the sink's, not the scratch table's
+            write_deltalake(path, foreign, mode="append")
+        return add(self, *args, **kwargs)
+
+    with monkeypatch.context() as m, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if native:
+            no_arrow(m)
+            m.setattr(DeltaSink, "_commit_replace", after_the_replace_commit)
+        else:
+            m.setattr(TableAlterer, "add_constraint", as_the_check_commit_starts)
+        with pytest.raises(sverify.errors.ConcurrentWriteError):
+            node.refresh(engine="duckdb")
+    held = DeltaTable(str(path))
+    assert "delta.constraints.sverify_1" not in held.metadata().configuration
+    assert 99 in held.to_pyarrow_table()["id"].to_pylist()
+    node.refresh(engine="duckdb")
+    held = DeltaTable(str(path))
+    assert "delta.constraints.sverify_1" in held.metadata().configuration
+    assert sorted_rows(held.to_pyarrow_table()) == sorted_rows(ROWS)
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_iceberg_sink_is_created_and_replaced_by_its_engine(tmp_path, monkeypatch, engine):
     warnings.filterwarnings("ignore", module="pyiceberg")
@@ -214,3 +262,51 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
             if fmt == "delta":  # as Delta's JSON writes them
                 values = [_bound(v, t) for v in values]
             assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)
+
+
+#: Who refuses the NULL of a column that the source declares without: the sink, or the
+#: engine itself.
+REFUSED_NULL = {
+    "duckdb": "1 row.s. break",
+    "polars": "nullable is false",
+    "spark": "EXPRESSION_ENCODING_FAILED",
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("held", [[1, 2], []], ids=["beside rows", "alone"])
+def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
+    """#6414: DuckDB wrote `x` as an optional column, as its table had held a NULL, and
+    pyiceberg refused the file of each refresh until the job was restarted."""
+    catalog = SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}/warehouse"
+    )
+    catalog.create_namespace("db")
+    source = tmp_path / "t"
+    # Or the source refuses the NULL that they count.
+    no_stats = {"delta.dataSkippingNumIndexedCols": "0"}
+
+    def put(*xs):
+        rows = pa.table({"x": pa.array(xs, pa.int64())})
+        write_deltalake(source, rows, mode="append", configuration=no_stats)
+
+    if held:
+        put(*held)
+    put(None)
+    add_check_unchecked(source, "known", "x IS NOT NULL")
+    there = sv.transform(requires={"t": [_.x.notnull()]}, ensures=[_.x.notnull()])
+    node = there(lambda t: t.select("x"))(DeltaSource(str(source), name="t"))
+    kept = node.write(IcebergSink(catalog, "db.out"))
+    for _again in range(2):
+        with pytest.raises(Exception, match=REFUSED_NULL[engine]):
+            kept.refresh(engine=engine)
+    DeltaTable(str(source)).delete("x IS NULL")
+    for more in ([], [3], [4]):
+        if more:
+            put(*more)
+        held = held + more
+        kept.refresh(engine=engine)
+        table = catalog.load_table("db.out")
+        assert sorted(table.scan().to_arrow()["x"].to_pylist()) == held
+        assert all(f.file.record_count for f in table.scan().plan_files())
+    assert table.schema().find_field("x").required

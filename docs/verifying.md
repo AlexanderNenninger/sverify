@@ -28,9 +28,10 @@ By default, sverify proves the plan under the portable profile
   its joins, windows and row numbering, is tested
   ([the proofs](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md);
   [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
-- The portable semantics leaves some choices open, such as the order of tied rows
-  or the order of a sum of doubles. Each engine's pick is one the proof
-  covers, or within the plan's bound on doubles.
+- The portable semantics leaves some choices open, such as the order of tied rows.
+  It fixes a sum of doubles as the exact, correctly rounded sum, which no
+  order of the values changes; an engine adds in an order of its own. Each
+  engine's pick is one the proof covers, or within the plan's bound on doubles.
 
 Use this path for a plan that must run on more than one engine, or that
 may move between engines later.
@@ -95,11 +96,11 @@ applies. To ask for one route, pass `route="translated"`, `"native"` or
     within the plan's bound;
   - `shim`: either, after a proved fix;
   - `refused`.
-- `route.evidence` says what the options the plan reads on that engine
-  rest on: a Lean proof about the engine's model (`proved`), or tests and
-  probes (`tested`). `route.theorems` names the proofs, and
-  `route.engine_facts` the engine facts behind them. The writer is tested on
-  every route.
+- `route.evidence` says whether the plan's result on that engine follows
+  from the engine's profile (`proved`) or not (`tested`).
+  `route.why` gives the reason, `route.theorems` names the proofs,
+  and `route.engine_facts` the engine facts behind them
+  ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 - A refusal raises `sverify.errors.RouteError` and names its reason: the
   options where the engine's choices differ, with the facts that record
   them. A plan verified under one engine and run on another says which

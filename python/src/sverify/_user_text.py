@@ -17,7 +17,8 @@ import difflib
 import json
 import math
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
@@ -70,7 +71,27 @@ def _field(e: Any) -> int | None:
 
 _INTS = ("i8", "i16", "i32", "i64")
 
-Seen = list[tuple[list[Any], set[int], dict[int, list[str]], set[tuple[int | str | None, ...]]]]
+
+@dataclass(frozen=True)
+class _Call:
+    """An aggregate's call in the plan: a measure's, or a window's."""
+
+    fn: str
+    arg: Any
+    """What it adds up, without the lift's guard (`_unguarded`)."""
+    double: bool | None
+    """Whether its result is a double, None where the plan doesn't say."""
+    out: Any
+    """The column it computes (`_Slot`), None for a call inside an expression."""
+    guarded: bool
+    """Whether the plan has the lift's guard around `arg`."""
+    text: str | None
+    """`arg` as Lean prints it (`_lean`), None where that isn't known."""
+    reads: frozenset[int]
+    """The input columns `arg` reads."""
+
+
+Seen = list[tuple[list[Any], set[int], list[_Call], set[tuple[int | str | None, ...]]]]
 
 
 def _int_text(lit: Mapping[str, Any]) -> str | None:
@@ -135,12 +156,140 @@ def _measure_slot(m: Any, inp: list[Any], fns: Mapping[int, str]) -> _Slot:
     slot = _Slot()
     fn = (m or {}).get("measure") or {}
     args = fn.get("arguments") or []
-    if len(args) == 1 and (f := _field(args[0].get("value"))) is not None and f < len(inp):
-        column = _name(inp[f])
+    base = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
+    if not args and base == "count":
+        slot.fallback = "count(*)"
+    elif len(args) == 1:
+        column = _call_text(_unguarded(args[0].get("value"), fns), inp, fns)
         if column is not None:
-            base = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
-            slot.fallback = f"{_AGG_NAMES.get(base, base)}({column})"
+            slot.fallback = f"{_AGG_NAMES.get(base, base)}({_strip(column)})"
     return slot
+
+
+def _unguarded(e: Any, fns: Mapping[int, str]) -> Any:
+    """`x` of `IF x < +inf THEN x ELSE NULL`, the guard a lift puts around what a `SUM` or
+    `AVG` of doubles adds up; any other expression as it is."""
+    match e:
+        case {"ifThen": {"ifs": [{"if": {"scalarFunction": test}, "then": x}], "else": no}} if (
+            _plan_read.base_name(fns.get(test.get("functionReference", 0), "?")) == "lt"
+        ):
+            args = [(a or {}).get("value") for a in test.get("arguments") or []]
+            if len(args) == 2 and args[0] == x and "null" in (no.get("literal") or {}):
+                bound = (args[1] or {}).get("literal") or {}
+                if any(k in ("fp32", "fp64") and float(v) == math.inf for k, v in bound.items()):
+                    return x
+    return e
+
+
+def _windows(node: Any) -> list[dict]:
+    """The window functions an expression holds."""
+    if isinstance(node, list):
+        return [w for v in node for w in _windows(v)]
+    if not isinstance(node, dict):
+        return []
+    own = [node["windowFunction"]] if isinstance(node.get("windowFunction"), dict) else []
+    return own + [w for v in node.values() for w in _windows(v)]
+
+
+#: The operators and functions `_lean` prints, by Substrait's name: for doubles, the
+#: arithmetic has a dot after it.
+_LEAN_ARITH = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/", "modulus": "%"}
+_LEAN_BINARY = {"equal": "=", "lt": "<", "and": "AND", "or": "OR"}
+_LEAN_UNARY = {"not": "NOT", "is_null": "IS_NULL", "char_length": "LENGTH"}
+
+_QUOTED = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+
+
+def _lean(e: Any, fns: Mapping[int, str]) -> str | None:
+    """An expression of the plan as `Expr.render` prints it, None where this doesn't know.
+    It is only compared with the checker's text, so a form it gets wrong matches nothing."""
+    if not isinstance(e, dict):
+        return None
+    if "selection" in e:
+        return None if (f := _field(e)) is None else f"${f}"
+    if isinstance(lit := e.get("literal"), dict):
+        return _lean_literal(lit)
+    if isinstance(cast := e.get("cast"), dict):
+        inner, to = cast.get("input"), cast.get("type") or {}
+        x = _lean(inner, fns)
+        if x is not None and "fp64" in to:
+            return f"DOUBLE({x})"
+        return x if "literal" in (inner or {}) and not to.keys().isdisjoint(_INTS) else None
+    if isinstance(cases := e.get("ifThen"), dict):
+        out = _lean(cases.get("else"), fns)
+        for c in reversed(cases.get("ifs") or []):
+            test, then = _lean(c.get("if"), fns), _lean(c.get("then"), fns)
+            if test is None or then is None or out is None:
+                return None
+            out = f"IF {test} THEN {then} ELSE {out}"
+        return out
+    if isinstance(among := e.get("singularOrList"), dict):
+        x = _lean(among.get("value"), fns)
+        options = [_lean(o, fns) for o in among.get("options") or []]
+        if x is None or None in options:
+            return None
+        return _folded("OR", [f"({x} = {o})" for o in options])
+    if not isinstance(fn := e.get("scalarFunction"), dict):
+        return None
+    name = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
+    texts = [_lean((a or {}).get("value"), fns) for a in fn.get("arguments") or []]
+    args = [t for t in texts if t is not None]
+    if len(args) != len(texts):
+        return None
+    kind = next(iter(fn.get("outputType") or {}), "")
+    if len(args) == 1:
+        if name == "negate":
+            return f"{'-.' if kind == 'fp64' else '-'}({args[0]})"
+        if name == "is_not_null":
+            return f"NOT(IS_NULL({args[0]}))"
+        return f"{op}({args[0]})" if (op := _LEAN_UNARY.get(name)) else None
+    if name in ("and", "or"):
+        return _folded(_LEAN_BINARY[name], args)
+    if len(args) != 2:
+        return None
+    a, b = args
+    if name == "gt":
+        return f"({b} < {a})"
+    if name in ("gte", "lte", "not_equal"):
+        x = {"gte": f"({a} < {b})", "lte": f"({b} < {a})", "not_equal": f"({a} = {b})"}[name]
+        return f"NOT({x})"
+    if name == "coalesce":
+        return f"IF NOT(IS_NULL({a})) THEN {a} ELSE {b}"
+    if (op := _LEAN_BINARY.get(name)) is not None:
+        return f"({a} {op} {b})"
+    if (op := _LEAN_ARITH.get(name)) is None:
+        return None
+    if kind in _INTS and kind != "i64":
+        return f"WRAP{kind[1:]}(({a} {op} {b}))"
+    return f"({a} {op}{'.' if kind == 'fp64' else ''} {b})"
+
+
+def _folded(op: str, args: list[str]) -> str | None:
+    """`((a op b) op c)`."""
+    if not args:
+        return None
+    out = args[0]
+    for x in args[1:]:
+        out = f"({out} {op} {x})"
+    return out
+
+
+def _lean_literal(lit: Mapping[str, Any]) -> str | None:
+    """A literal as `Value.render` prints it, None for a kind this doesn't know."""
+    if (n := _int_text(lit)) is not None:
+        return n
+    if "null" in lit:
+        return "NULL"
+    if isinstance(b := lit.get("boolean"), bool):
+        return "true" if b else "false"
+    if isinstance(t := lit.get("string"), str):
+        return '"' + "".join(_QUOTED.get(c, c) for c in t) + '"'
+    if (v := lit.get("fp64")) is None:
+        return None
+    f = float(v)
+    if math.isnan(f):
+        return "NaNd"
+    return f"{f}d" if math.isinf(f) else f"{f:.6f}d"
 
 
 #: The arithmetic a column computed on the way is shown as, in Lean's notation
@@ -152,6 +301,7 @@ def _call_text(e: Any, inp: list[Any], fns: Mapping[int, str]) -> str | None:
     """A column an earlier relation computes that does not reach the output,
     as what it computes (`(amount * 2)`): arithmetic over named columns and
     integer literals; None for anything else."""
+    e = _unguarded(e, fns)
     while isinstance(e, dict) and "cast" in e:  # the widening Ibis writes around a literal
         e = e["cast"].get("input")
     if (f := _field(e)) is not None:
@@ -188,8 +338,8 @@ def columns(
     boxes: frozenset[str] = frozenset(),
 ) -> Seen:
     """Each relation that computes expressions, as its input's column names
-    (None where unknown), the input columns its expressions read, and, for
-    an aggregate, the measures over each column (`sum(x)`). `opened`, where
+    (None where unknown), the input columns its expressions read, and the
+    aggregates and window functions it calls. `opened`, where
     given, gets each open measure as `(quantile_cont(x), False)`: one of
     `_OPEN_MEASURES`, or a black box in `boxes`, marked True."""
     fns = _plan_read.function_names(plan)
@@ -201,14 +351,28 @@ def columns(
             return names
         return [names[i] if i < len(names) else _Slot() for i in mapping]
 
-    def record(inp: list[Any] | None, exprs: Any, measures=None) -> None:
+    def call(fn: dict, out: Any) -> _Call | None:
+        args = fn.get("arguments") or []
+        if len(args) != 1:
+            return None
+        base = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
+        kind = next(iter(fn.get("outputType") or {}), None)
+        written = (args[0] or {}).get("value")
+        arg = _unguarded(written, fns)
+        reads: set[int] = set()
+        _refs(arg, reads)
+        double = None if kind is None else kind.startswith("fp")
+        guarded = arg is not written
+        return _Call(base, arg, double, out, guarded, _lean(arg, fns), frozenset(reads))
+
+    def record(inp: list[Any] | None, exprs: Any, calls: Iterable[_Call | None] = ()) -> None:
         reads: set[int] = set()
         _refs(exprs, reads)
         pairs: set[tuple[int | str | None, ...]] = set()
         _pairs(exprs, pairs)
         # An input whose names are not known is kept, as `[]`: a relation
         # that reads the columns makes their names ambiguous.
-        out.append((inp or [], reads, measures or {}, pairs))
+        out.append((inp or [], reads, [c for c in calls if c is not None], pairs))
 
     def at(inp: list[Any] | None, e: Any) -> Any:
         if inp is None:
@@ -220,6 +384,7 @@ def columns(
         win = e.get("windowFunction") if isinstance(e, dict) else None
         if isinstance(win, dict):
             name = _plan_read.base_name(fns.get(win.get("functionReference", 0), "?"))
+            slot = _Slot()
             args = []
             for a in win.get("arguments") or []:
                 v = a.get("value") if isinstance(a, dict) else None
@@ -228,7 +393,10 @@ def columns(
                 elif isinstance(v, dict) and "literal" in v:
                     continue
                 else:
-                    return _Slot()
+                    text = _call_text(v, inp, fns)
+                    if text is not None and len(win.get("arguments") or []) == 1:
+                        slot.fallback = f"{_AGG_NAMES.get(name, name)}({_strip(text)})"
+                    return slot
             return f"{name}({', '.join(args)})"  # type: ignore[arg-type]
         slot = _Slot()
         slot.fallback = _call_text(e, inp, fns)
@@ -261,18 +429,17 @@ def columns(
             return None if inp is None else emit(rel, inp)
         if kind == "project":
             exprs = rel.get("expressions") or []
-            record(inp, exprs)
-            if inp is None:
-                return None
-            return emit(rel, inp + [at(inp, e) for e in exprs])
+            computed = [at(inp, e) for e in exprs]
+            own = {id(e.get("windowFunction")): v for e, v in zip(exprs, computed, strict=True)}
+            record(inp, exprs, [call(w, own.get(id(w))) for w in _windows(exprs)])
+            return None if inp is None else emit(rel, inp + computed)
         if kind == "aggregate":
-            measures: dict[int, list[str]] = {}
-            for m in rel.get("measures") or []:
+            slots = [_measure_slot(m, inp or [], fns) for m in rel.get("measures") or []]
+            calls = []
+            for m, slot in zip(rel.get("measures") or [], slots, strict=True):
                 fn = (m or {}).get("measure") or {}
                 args = fn.get("arguments") or []
-                if len(args) == 1 and (f := _field(args[0].get("value"))) is not None:
-                    name = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
-                    measures.setdefault(f, []).append(name)
+                calls.append(call(fn, slot))
                 base = _plan_read.base_name(fns.get(fn.get("functionReference", 0), "?"))
                 if opened is not None and (base.startswith(_OPEN_MEASURES) or base in boxes):
                     f = _field(args[0].get("value")) if args else None
@@ -282,7 +449,7 @@ def columns(
                         else None
                     )
                     opened.append((f"{base}({col})" if col else base, base in boxes))
-            record(inp, {k: v for k, v in rel.items() if k != "input"}, measures)
+            record(inp, {k: v for k, v in rel.items() if k != "input"}, calls)
             keys = [at(inp, g) for g in rel.get("groupingExpressions") or []]
             if not rel.get("groupingExpressions"):
                 keys = [
@@ -290,19 +457,18 @@ def columns(
                     for g in rel.get("groupings") or []
                     for e in g.get("groupingExpressions") or []
                 ]
-            if inp is None:
-                return None
-            return emit(rel, keys + [_measure_slot(m, inp, fns) for m in rel.get("measures") or []])
+            return emit(rel, keys + slots)
         # Windows, unnests, extensions: their expressions are read, but what
         # they output is not followed.
-        record(inp, {k: v for k, v in rel.items() if k != "input"})
+        windows = [call(w, None) for w in rel.get("windowFunctions") or []]
+        record(inp, {k: v for k, v in rel.items() if k != "input"}, windows)
         return None
 
     text = json.dumps(plan)
     if '"subquery"' in text or '"lambda"' in text:
         # Relations inside expressions are not walked, and a lambda's body
         # numbers its parameters as Lean numbers columns: no name is sure.
-        return [([], set(range(10_000)), {}, set())]
+        return [([], set(range(10_000)), [], set())]
     for r in plan.get("relations") or []:
         root = r.get("root") or {}
         names = walk(root.get("input") or r.get("rel") or {})
@@ -318,12 +484,12 @@ _FIELD = re.compile(r"\$(\d+)")
 _OPERAND = r"\$\d+|-?\d+(?:\.\d+)?"
 
 
-def _names(expr: str, seen: Seen) -> tuple[dict[int, str], dict[int, list[str]]] | None:
+def _names(expr: str, seen: Seen) -> tuple[dict[int, str], list[_Call]] | None:
     """The names of the columns `expr` reads, where every relation that
-    reads them all agrees, with that relation's measures."""
+    reads them all agrees, with that relation's aggregates."""
     wanted = {int(i) for i in _FIELD.findall(expr)}
     if not wanted:
-        return {}, {}
+        return {}, []
     candidates = [x for x in seen if wanted <= x[1]]
     # A call on columns and literals (`($1 - $3)`, `($1 * 2)`) is in a relation
     # that makes it.
@@ -337,14 +503,28 @@ def _names(expr: str, seen: Seen) -> tuple[dict[int, str], dict[int, list[str]]]
     }
     if calls and (making := [x for x in candidates if calls & x[3]]):
         candidates = making
-    found: list[tuple[dict[int, str], dict[int, list[str]]]] = []
-    for names, _reads, measures, _calls in candidates:
+    found: list[tuple[dict[int, str], list[_Call]]] = []
+    for names, _reads, aggregates, _calls in candidates:
         if any(i >= len(names) or _name(names[i]) is None for i in wanted):
             return None
-        found.append(({i: _name(names[i]) for i in wanted}, measures))  # type: ignore[misc]
+        found.append(({i: _name(names[i]) for i in wanted}, aggregates))  # type: ignore[misc]
     if not found or any(f[0] != found[0][0] for f in found):
         return None
     return found[0]
+
+
+def past_lambdas(expr: str, d: int) -> str:
+    """`expr` (Lean's notation) from under `d` lambdas, whose elements are its
+    first `d` columns: `$i` counts the row's columns again, and a list's element
+    is `element`, or `x0` (the outermost) to `x{d-1}` where lambdas nest."""
+
+    def name(m: re.Match[str]) -> str:
+        i = int(m[1])
+        if i >= d:
+            return f"${i - d}"
+        return "element" if d == 1 else f"x{d - 1 - i}"
+
+    return _FIELD.sub(name, expr) if d else expr
 
 
 #: Lean's binary operators (`Functions.prettyOf`) as the user writes them.
@@ -372,22 +552,119 @@ def _strip(s: str) -> str:
     return s
 
 
-def _measure(expr: str, seen: Seen) -> str | None:
-    """A bare column `$i` that exactly one aggregate adds up, as its measure
-    (`sum(amount)`): a `SUM` overflow names the column the measure reads, in
-    the aggregate's input, which relations after it may number otherwise."""
-    m = _FIELD.fullmatch(expr)
-    if m is None:
+#: The lift's guard (`_unguarded`) as Lean prints it.
+_GUARD = re.compile(r"IF \((?P<x>.+) < infd\) THEN (?P=x) ELSE NULL")
+
+#: What the lift writes around a `SUM` or `AVG` of doubles for a NaN or an infinity among its
+#: values, as `named` prints it: the user wrote the aggregate at its end.
+_SPECIALS = re.compile(
+    r"IF \(max\((?P<x>.+)\) = NaNd\) THEN NaNd ELSE IF .+ THEN NaNd ELSE "
+    r"IF \(max\((?P=x)\) = infd\) THEN infd ELSE (?P<sum>.+)"
+)
+
+#: A conditional around what an aggregate adds up.
+_IF = re.compile(r"IF (?P<test>.+) THEN (?P<then>.+) ELSE (?P<no>.+)")
+
+#: What only the plan writes: a type in a function's name, a conditional, a special double.
+_INTERNAL = re.compile(r"\w*DECIMAL_\d|\bIF |\binfd\b|\bNaNd\b|\$\d")
+
+
+#: What the lift writes before an operation on doubles whose NaN has another sign or cause in
+#: the engine: `IF ((a = infd) …) THEN NaNd ELSE a / b`.
+_NAN_CASE = re.compile(r"IF \((?:(?! THEN ).)*\binfd\b(?:(?! THEN ).)*\) THEN NaNd ELSE (?P<x>.+)")
+
+#: A string literal as Lean prints it.
+_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def aggregate(
+    expr: str,
+    seen: Seen,
+    double: bool,
+    dialect: Dialect = "ibis",
+    text: Callable[[str], str] = str,
+) -> str | None:
+    """The aggregates that add up `expr` (Lean's notation), as the user wrote them:
+    `sum(amount)`, `sum(n * 2)`. Several over the same expression are joined by " or ", in the
+    plan's order: the checker gives their issues once. One that can't be written so, or whose
+    columns have no name, is named by the output's column it feeds. `double` says whether the
+    issue is about doubles, and `text` prints an expression whose columns are named. None where
+    it isn't sure that an aggregate adds this up, or which function it has."""
+    guard = _GUARD.fullmatch(expr)
+    if guard:
+        expr = guard["x"]
+    # A string may hold anything, also `$1` or ` THEN `: it is out of the way until the end.
+    strings = [m[0] for m in _STRING.finditer(expr)]
+    plain = _STRING.sub('""', expr)
+    fields = {int(i) for i in _FIELD.findall(plain)}
+    bare = _FIELD.fullmatch(expr) is not None
+    if not fields or " PAIR " in plain:
         return None
-    i = int(m[1])
-    found = {
-        " or ".join(dict.fromkeys(f"{_AGG_NAMES.get(f, f)}({_name(names[i])})" for f in fs))
-        for names, _, measures, _calls in seen
-        if (fs := [f for f in measures.get(i, []) if f not in _NO_OVERFLOW])
-        and i < len(names)
-        and _name(names[i]) is not None
-    }
-    return found.pop() if len(found) == 1 else None
+    calls = [
+        (names, c)
+        for names, _reads, cs, _pairs in seen
+        for c in cs
+        if c.fn not in _NO_OVERFLOW
+        and not (c.fn == "sum" and c.double is (not double))
+        and (c.guarded or not guard)
+    ]
+    of = [(ns, c) for ns, c in calls if (_field(c.arg) in fields if bare else c.text == expr)]
+    if not of and not bare:
+        # An operation on doubles may overflow without a SUM; a SUM's issue, or the lift's
+        # guard, comes from an aggregate. It is one that reads these columns.
+        if double and not guard:
+            return None
+        of = [(ns, c) for ns, c in calls if c.reads == fields]
+        if len({c.fn for _, c in of}) > 1 and any(c.arg != of[0][1].arg for _, c in of):
+            return None
+    while m := _NAN_CASE.fullmatch(plain):
+        plain = m["x"]
+    plain = _drop_implicit_casts(plain, _WRAP)
+    kept = strings[len(strings) - plain.count('""') :] if plain.count('""') else []
+    found: list[str] = []
+    for names, c in of:
+        own = None
+        if all(i < len(names) and _name(names[i]) is not None for i in fields):
+            inner = _FIELD.sub(lambda m, ns=names: str(_name(ns[int(m[1])])), plain)
+            own = f"{_AGG_NAMES.get(c.fn, c.fn)}({_case(inner, dialect, text)})"
+        if (own is None or _INTERNAL.search(own)) and isinstance(c.out, _Slot) and c.out.name:
+            if any(c.arg != d.arg for _, d in of):
+                return None  # which of them feeds this column isn't sure
+            own = f"the column {c.out.name}"
+        if own is None:
+            return None
+        found.append(own)
+    out = " or ".join(dict.fromkeys(found))
+    if dialect == "sql":
+        out = _sql_avg(out)
+    quoted = iter(kept * max(1, len(set(found))))
+    return re.sub('""', lambda _: _string(next(quoted, '""'), dialect), out) or None
+
+
+def _string(s: str, dialect: Dialect) -> str:
+    """A string literal of Lean's as the user writes it."""
+    if dialect == "ibis":
+        return s
+    plain = {v: k for k, v in _QUOTED.items()}
+    s = re.sub(r"\\.", lambda m: plain.get(m[0], m[0]), s[1:-1])
+    return "'" + s.replace("'", "''") + "'"
+
+
+def _sql_avg(s: str) -> str:
+    """`s` with SQL's name of Ibis's `mean`."""
+    return re.sub(r"\bmean\(", "avg(", s)
+
+
+def _case(e: str, dialect: Dialect, text: Callable[[str], str]) -> str:
+    """`text(e)`, with a conditional as the user writes it."""
+    m = _IF.fullmatch(e)
+    if m is None or e.count("IF ") > 1 or e.count(" THEN ") > 1:
+        return text(e)
+    test, then = re.sub(r"\bNOT\(\(([^()]*)\)\)", r"NOT(\1)", text(m["test"])), text(m["then"])
+    no = None if m["no"] == "NULL" else text(m["no"])
+    if dialect == "ibis":
+        return f"ibis.cases(({test}, {then}){'' if no is None else f', else_={no}'})"
+    return f"CASE WHEN {test} THEN {then}{'' if no is None else f' ELSE {no}'} END"
 
 
 #: Aggregates that cannot leave their argument's range.
@@ -397,27 +674,24 @@ _NO_OVERFLOW = frozenset({"min", "max", "count", "first", "last", "any_value", "
 _AGG_NAMES = {"avg": "mean", "std_dev": "std", "variance": "var"}
 
 
-def named(
-    expr: str, plan: Mapping[str, Any] | None, measure: bool = False, seen: Seen | None = None
-) -> str | None:
+def named(expr: str, plan: Mapping[str, Any] | None, seen: Seen | None = None) -> str | None:
     """`expr` (Lean's notation) with column names for `$i`, Lean's operators
-    kept; None where the plan does not say which columns it reads. With
-    `measure`, a bare column an aggregate adds up is its measure, `sum(x)`
-    (`_measure`)."""
+    kept; None where the plan does not say which columns it reads."""
     if plan is None:
         return None
     seen = columns(plan) if seen is None else seen
-    if measure and (sum_of := _measure(expr, seen)) is not None:
-        return sum_of
     found = _names(expr, seen)
     if found is None:
         return None
-    names, measures = found
+    names, calls = found
     # A bare column an aggregate adds up is named by its measure: `sum(x)`.
-    if (m := _FIELD.fullmatch(expr)) and len(measures.get(int(m[1]), [])) == 1:
-        f = measures[int(m[1])][0]
+    m = _FIELD.fullmatch(expr)
+    fns = [c.fn for c in calls if _field(c.arg) == int(m[1])] if m else []
+    if m and len(fns) == 1:
+        f = fns[0]
         return f"{_AGG_NAMES.get(f, f)}({names[int(m[1])]})"
-    return _FIELD.sub(lambda m: names[int(m[1])], expr)
+    text = _FIELD.sub(lambda m: names[int(m[1])], expr)
+    return m["sum"] if (m := _SPECIALS.fullmatch(_strip(text))) else text
 
 
 def _decimal(dialect: Dialect, x: str, p: str, s: str) -> str:
@@ -429,10 +703,14 @@ def _decimal(dialect: Dialect, x: str, p: str, s: str) -> str:
 _IMPLICIT_CAST = re.compile(r"\b(?:DOUBLE|AS_DECIMAL_\d+_\d+)\(")
 
 
-def _drop_implicit_casts(s: str) -> str:
+#: An operation's result at its type's width, which an aggregate's name leaves out.
+_WRAP = re.compile(r"\bWRAP\d+\(")
+
+
+def _drop_implicit_casts(s: str, cast: re.Pattern[str] = _IMPLICIT_CAST) -> str:
     """`s` without the casts the user did not write (`DOUBLE(x)`,
     `AS_DECIMAL_p_s(x)`), whatever the argument holds: `DOUBLE(sum(x))` too."""
-    while m := _IMPLICIT_CAST.search(s):
+    while m := cast.search(s):
         depth = 1
         i = m.end()
         while i < len(s) and depth:
@@ -530,7 +808,7 @@ def pretty(
     if dialect == "ibis":
         out = re.sub(trunc, lambda m: f"{m[2]}.truncate({m[1].lower()!r})", out)
     else:
-        out = re.sub(trunc, lambda m: f"date_trunc('{m[1].lower()}', {m[2]})", out)
+        out = re.sub(trunc, lambda m: f"date_trunc('{m[1].lower()}', {m[2]})", _sql_avg(out))
     if temporal:
         cols = "|".join(re.escape(c) for c in sorted(temporal, key=len, reverse=True))
         out = re.sub(
@@ -831,6 +1109,15 @@ def open_measures(plan: Mapping[str, Any] | None, boxes: Iterable[str] = ()) -> 
         for n, box in _opened(plan, boxes)
     ]
     return "; ".join(clauses) or "an aggregate's result is open, and the proof covers one value"
+
+
+def own_order(engine: str, where: str) -> str:
+    """Why nothing is proved under `engine`'s own semantics of a plan that orders values at the
+    options `where`: the plan computes the portable order (ruling 575)."""
+    return (
+        f"{engine} orders values in its own way at {where}, and the plan gives the portable "
+        'order: verify with semantics="portable"'
+    )
 
 
 def profile_options(engine: str, opened: Sequence[str], pinned: Sequence[str]) -> str:

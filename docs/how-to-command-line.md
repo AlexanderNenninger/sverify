@@ -244,7 +244,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
@@ -257,7 +257,7 @@ job summary lists the proved tests that
 `dbt build --exclude selector:sverify_proved` skips.
 
 ```yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: .
       dbt-adapter: dbt-duckdb
@@ -271,7 +271,21 @@ For a fork, run it under `pull_request` and never under `pull_request_target`.
 The codes are snake case (`may_be_false`). A report's `reason` writes
 them so; an issue's `kind` is prose ("division by zero"), and `explain`
 turns it into its code (`division_by_zero`). `explain` reads kebab case
-too. The exit codes
+too.
+
+With exit code 0, the JSON's `status` says what was proved:
+
+- `proved`: every contract is proved.
+- `checked`: a postcondition isn't proved, and each refresh checks it on
+  the data (`on_unproved="check"`).
+- `unverified`, for `refresh`: a node ran although its contract isn't
+  proved (`on_unproved="warn"`). Its line of the text output says so too.
+- `not_proved` or `unsupported`, for a dbt project: a test isn't proved, or
+  sverify can't read a model, and [`--fail-on`](how-to-dbt.md#exit-codes)
+  lets it pass.
+- `ok`: nothing was verified, as with `explain`.
+
+Each entry of a refresh's `nodes` has its own `status`. The exit codes
 (`sverify.cli.ExitCode`) run from the best to the worst, so the worst of
 several runs is their maximum:
 
@@ -363,5 +377,5 @@ give wins over the variable, and the variable wins over the default.
 | `SVERIFY_CACHE` | | | on | `off`, `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
 | `SVERIFY_CACHE_DIR` | | | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
 | `SVERIFY_SECRETS` | | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md#credentials)) |
-| `SVERIFY_ALLOW_CLEARTEXT` | | | off | `1` or `true` lets a token go over `http://` or `grpc://` to another host, for a network that is private itself: the secrets backend's token, a Flight source's and the lineage API key ([Credentials](how-to-credentials.md#credentials)) |
+| `SVERIFY_ALLOW_CLEARTEXT` | | | off | `1` or `true` lets a token go over `http://` to another host, for a network that is private itself: the secrets backend's token and the lineage API key ([Credentials](how-to-credentials.md#credentials)) |
 | `SVERIFY_PREBUILT_CHECKER` | | | | for contributors: an editable install links this checker and skips `lake build` |

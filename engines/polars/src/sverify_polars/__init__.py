@@ -19,23 +19,12 @@ from collections.abc import Mapping, Sequence
 from importlib.util import find_spec
 from typing import Any, Literal
 
-from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
-from sverify.engines.plan import MIN_MOD_GUARD
+from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting, UnsupportedError
+from sverify.engines.plan import function_names
 from sverify_polars.store import PolarsStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
 ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
-
-#: The settings Polars's profile assumes.
-SETTINGS: tuple[Setting, ...] = (
-    Setting(
-        "engine_affinity",
-        ("auto", "streaming"),
-        "refuse",
-        affects="the engine a query runs on, and with it the algorithms of float aggregates "
-        "(sum_order, stat_algo); sverify runs Polars's streaming engine",
-    ),
-)
 
 #: Polars's environment variables for its settings (`pl.Config` writes them).
 _ENV = {"engine_affinity": ("POLARS_ENGINE_AFFINITY", "auto")}
@@ -65,6 +54,28 @@ def _run(
 #: Whether Polars is installed. Running plans needs it
 #: (`pip install sverify[polars]`), which loads only where a plan runs.
 _INSTALLED = find_spec("polars") is not None
+
+
+#: The functions whose value in Polars's profile the choice table can't state yet, by
+#: Substrait name, each with the difference. The table's row for them holds only for the
+#: plans `_refuse_unstated` admits (ruling 626, amendment A2, as Snowflake's `UNSTATED`).
+UNSTATED = {
+    "string_agg": (
+        "string_agg (group_concat) under semantics='polars': over no values, no rows or "
+        "only NULLs, Polars's own str.join gives an empty string, where sverify's portable "
+        "semantics gives NULL (polars-string-join-empty); verify under semantics='portable' "
+        "(#6273)"
+    ),
+}
+
+
+def _refuse_unstated(plan: Any) -> None:
+    """Refuse a plan that names a function of `UNSTATED`, grouped or over a window, from
+    any frontend: Polars's `Profile.refuse_plan`. A run on Polars under the portable
+    semantics keeps its guard and gives NULL, so it is no refusal."""
+    for name in function_names(plan, UnsupportedError).values():
+        if why := UNSTATED.get(name.partition(":")[0]):
+            raise UnsupportedError(why)
 
 
 def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
@@ -225,43 +236,14 @@ PLUGIN = EnginePlugin(
     engine="polars",
     title="Polars",
     profile=Profile(
-        context_refused="polars-current-timestamp-per-query",
         floor_division=True,
         translation="sverify's Polars translation, with shims where Polars differs from the "
-        "portable semantics, tested against it",
-        settings=SETTINGS,
+        "portable semantics",
         guard_free_theorem="Rel.polars_sound_divided",
+        refuse_plan=_refuse_unstated,
     ),
     runner=RUNNER,
     store=PolarsStore,
-    # The variances over a frame, the grouped `var` of each frame's values, and
-    # `string_agg` in the window's order (`Windows.framewise`).
-    window_functions=frozenset({"variance", "std_dev", "string_agg"}),
-    functions=frozenset(
-        {
-            "array_agg",
-            "string_agg",
-            "first",
-            "last",
-            # `arg_min`/`arg_max`, which Lean writes as an ordered `first`.
-            "arg_min",
-            "arg_max",
-            # `[a, b, …]` of computed values: `list_prepend` chains ending in `[]`
-            # (polars-list-constructor).
-            "list_prepend",
-            "quantile_disc",
-            "quantile_cont",
-            "median",
-            "mode",
-            # `COVAR_*` and `CORR` of a pair of doubles (polars-cov, polars-corr-2).
-            "covar_samp",
-            "covar_pop",
-            "corr",
-            "sverify_pair",
-            "regexp_extract",
-            "regexp_replace",
-        }
-    ),
     # Polars has no digests or edit distance, and engine paths compute nothing in Python.
     refuses={
         **{
@@ -277,9 +259,7 @@ PLUGIN = EnginePlugin(
             ISSUE_2849,
         ),
     },
-    # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
-    guards=(MIN_MOD_GUARD,),
     built_for=20,
 )
 
-__all__ = ["PLUGIN", "SETTINGS"]
+__all__ = ["PLUGIN"]

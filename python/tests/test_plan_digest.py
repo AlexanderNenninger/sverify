@@ -172,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504", "#5678"),
+        *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870", "#5677"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -202,11 +202,14 @@ NARROW = {
     "FROM t": set(),
     "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
     # The types of sums and of computed columns are worked out.
-    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
-    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
-    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": {"#5996"},
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": {"#5996"},
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": {"#5996"},
     # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
-    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {
+        "#5504",
+        "#5996",
+    },
     "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
     "SELECT nullif(trim(s), '') AS v FROM t": set(),
     "SELECT nullif(i, 0) AS v FROM t": set(),
@@ -227,14 +230,23 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # Names that sverify gave columns of its own, in any case.
+    "SELECT i AS __SVERIFY_POS FROM u": {"#5801"},
+    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801"},
+    "SELECT count(__hi) AS v FROM b": set(),  # the view knows whether #5807 moves it
+    "SELECT __sverify_pos AS v FROM b": set(),
+    "SELECT i AS hi, x AS pos FROM u": set(),
     # A product of two decimals in or below what a refresh keeps a state of.
     "SELECT k, sum(p * r) AS v FROM m GROUP BY k": {"#5678"},
     "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
     "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
     "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
-    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
-    # An average is a sum here; Ibis's own isn't (below).
-    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {
+        "#5678",
+        "#5996",
+    },
+    # An average is a sum divided by a count here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678", "#5996"},
     # The factors' types aren't followed through a sum of decimals.
     "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
     # The cast states the type, and a filter's product is in no table.
@@ -247,11 +259,44 @@ NARROW = {
     "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
     "SELECT sum(p * r) AS v FROM m": set(),
     "SELECT k, p * r AS v FROM m": set(),
+    # A sum, and a double constant that may give a column its type.
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) FILTER (WHERE i > 1) AS v FROM (SELECT i, 4::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT i, sum(z) OVER (ORDER BY i) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT 3.5::DOUBLE AS z FROM u UNION ALL SELECT 1.5::DOUBLE FROM u) "
+    "q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT max(3.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT greatest(1.5::DOUBLE, 2.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE END AS z FROM u) q": {
+        "#6056"
+    },
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE ELSE 1.5::DOUBLE END AS z "
+    "FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT unnest([3.5::DOUBLE]) AS z FROM u) q": {"#6056"},
+    "SELECT sum(l[1]) AS v FROM (SELECT [3.5::DOUBLE] AS l FROM u) q": {"#6056"},
+    # The constant is an operand or beside a double column, or there is no sum of it.
+    "SELECT sum(x * 0.5::DOUBLE) AS v FROM u WHERE x > 0.5::DOUBLE": set(),
+    "SELECT sum(coalesce(x, 0::DOUBLE)) AS v FROM u": set(),
+    "SELECT sum(CASE WHEN i = 1 THEN x ELSE 0::DOUBLE END) AS v FROM u": set(),
+    "SELECT max(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": set(),
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5 AS z FROM u) q": set(),
+    # Broad: Polars divided exactly by most columns, but the plan doesn't show by which.
+    "SELECT x / 49.0 AS v FROM u": {"#5996"},
+    "SELECT x / nullif(x, 0) AS v FROM u": {"#5996"},
+    "SELECT i / 49 AS v FROM u": {"#5996"},
+    "SELECT i // 49 AS v FROM (SELECT i FROM u) q": {"#5996"},
+    "SELECT cume_dist() OVER (PARTITION BY s ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT percent_rank() OVER (ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT rank() OVER (PARTITION BY s ORDER BY i) AS v FROM u": set(),
+    "SELECT avg(x) OVER (PARTITION BY s) AS v FROM u": set(),
+    "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
+    "SELECT avg(x) AS v FROM u": set(),
 }
+BOUNDS = {"__hi": "int64", "__sverify_pos": "int64"}
 DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 WIDE = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "m": DECIMALS}
+TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "b": BOUNDS, "m": DECIMALS}
 
 
 _T = ibis.table(FLOATS, name="t")
@@ -331,7 +376,9 @@ def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> N
     q = _T.mutate(n=ibis.null())
     plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
     assert plan.internal_plan is not None
-    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
+    # As the query states it: the checker writes the `NULL` in the column's place (#5630).
+    assert "#5504" in incremental.changes_of(plan.internal_plan)
+    assert "#5504" not in incremental.changes_of(incremental.written_plan(plan.internal_plan))
 
 
 @pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])

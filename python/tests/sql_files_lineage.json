@@ -65,10 +65,10 @@
       "semantics": "portable",
       "summary": {
         "checks": [
-          "while it runs: IF (payment_method = \"credit_card\") THEN amount ELSE 0.0 stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
-          "while it runs: IF (payment_method = \"coupon\") THEN amount ELSE 0.0 stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
-          "while it runs: IF (payment_method = \"bank_transfer\") THEN amount ELSE 0.0 stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
-          "while it runs: IF (payment_method = \"gift_card\") THEN amount ELSE 0.0 stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)"
+          "while it runs: sum(CASE WHEN payment_method = 'credit_card' THEN amount ELSE 0.0 END) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
+          "while it runs: sum(CASE WHEN payment_method = 'coupon' THEN amount ELSE 0.0 END) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
+          "while it runs: sum(CASE WHEN payment_method = 'bank_transfer' THEN amount ELSE 0.0 END) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
+          "while it runs: sum(CASE WHEN payment_method = 'gift_card' THEN amount ELSE 0.0 END) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
           "may fail: domain error: IF (payment_method = \"credit_card\") THEN amount ELSE 0.0",
@@ -99,7 +99,7 @@
           "while it runs: sum(amount) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
-          "may fail: domain error: $3"
+          "may fail: domain error: sum(amount) (NaN where amount holds both +inf and -inf: bound it in requires, e.g. `_.amount.between(-1e300, 1e300)`)"
         ]
       },
       "output": {
@@ -206,7 +206,7 @@
       "semantics": "portable",
       "summary": {
         "checks": [
-          "while it runs: SUM of sum(amount) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: sum(amount) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ]
       },
       "output": {
@@ -374,8 +374,8 @@
       "semantics": "portable",
       "summary": {
         "checks": [
-          "while it runs: SUM of CAST(l_quantity AS DECIMAL(15, 2)) fits DECIMAL(25, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
-          "while it runs: SUM of CAST(l_discount AS DECIMAL(15, 2)) fits DECIMAL(25, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: sum(CAST(l_quantity AS DECIMAL(15, 2))) or avg(CAST(l_quantity AS DECIMAL(15, 2))) fits DECIMAL(25, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
+          "while it runs: avg(CAST(l_discount AS DECIMAL(15, 2))) fits DECIMAL(25, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
           "_.l_extendedprice.isnull() | (_.l_extendedprice >= 0.00) and _.l_extendedprice.isnull() | (_.l_extendedprice <= 0.00) on lineitem, inferred from `DECIMAL_18_6(DECIMAL_18_6((DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))) * DECIMAL_16_2((l_tax + (1 * 100))))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice.isnull() | (_.l_extendedprice >= 0.00)) & (_.l_extendedprice.isnull() | (_.l_extendedprice <= 0.00)))` first, or a CASE); on_inferred='warn' assumes them instead"
@@ -404,7 +404,7 @@
           "at most 10 rows"
         ],
         "checks": [
-          "while it runs: SUM of DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount))))) fits DECIMAL(28, 4) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: the column revenue fits DECIMAL(28, 4) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
           "_.l_extendedprice.isnull() | (_.l_extendedprice >= -9.99) and _.l_extendedprice.isnull() | (_.l_extendedprice <= 9.99) on lineitem, inferred from `DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice.isnull() | (_.l_extendedprice >= -9.99)) & (_.l_extendedprice.isnull() | (_.l_extendedprice <= 9.99)))` first, or a CASE); on_inferred='warn' assumes them instead"
@@ -427,7 +427,7 @@
           "at most 1 rows"
         ],
         "checks": [
-          "while it runs: SUM of DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * l_discount))) fits DECIMAL(28, 4) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: the column revenue fits DECIMAL(28, 4) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ]
       },
       "output": {
@@ -444,9 +444,9 @@
           "at most 100 rows"
         ],
         "checks": [
-          "while it runs: SUM of CAST(ss_list_price AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
-          "while it runs: SUM of CAST(ss_coupon_amt AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
-          "while it runs: SUM of CAST(ss_sales_price AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: avg(CAST(ss_list_price AS DECIMAL(7, 2))) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
+          "while it runs: avg(CAST(ss_coupon_amt AS DECIMAL(7, 2))) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
+          "while it runs: avg(CAST(ss_sales_price AS DECIMAL(7, 2))) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ]
       },
       "output": {
@@ -469,8 +469,8 @@
           "at most 100 rows"
         ],
         "checks": [
-          "while it runs: SUM of CAST(ss_net_profit AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
-          "while it runs: SUM of CAST(ss_ext_sales_price AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
+          "while it runs: sum(CAST(ss_net_profit AS DECIMAL(7, 2))) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
+          "while it runs: sum(CAST(ss_ext_sales_price AS DECIMAL(7, 2))) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
           "_.ss_ext_sales_price.isnull() | (_.ss_ext_sales_price >= 0.01) on store_sales, inferred from `DECIMAL_TO_DOUBLE_2(sum(ss_net_profit)) / DECIMAL_TO_DOUBLE_2(sum(ss_ext_sales_price))` (division by zero otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`store_sales.filter(_.ss_ext_sales_price.isnull() | (_.ss_ext_sales_price >= 0.01))` first, or a CASE); on_inferred='warn' assumes it instead"
@@ -994,7 +994,7 @@
       "datasets": {
         "snowflake://acme.eu-west-1.aws/snowflake-types": {
           "types": {
-            "c0": "NUMBER -> decimal(38, 0)",
+            "c0": "NUMBER -> unknown",
             "c1": "NUMBER(38,0) -> decimal(38, 0)",
             "c2": "FLOAT -> float64",
             "c3": "VARCHAR -> string",

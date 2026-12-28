@@ -16,7 +16,7 @@ import pytest
 
 import sverify as sv
 from _repo import needs_repo
-from sverify import contracts
+from sverify import _plugins, contracts
 from sverify._checker import run_checker
 from sverify.engine import checker_path
 
@@ -92,9 +92,10 @@ def _edit(manifest: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("path", "value", "why"),
     [
-        ("profile.sameLibm", False, "header.seal: "),
+        ("profile.sameLibm", None, "header.seal: "),
         ("header.generated_proofs", None, "header: "),
-        ("header.schema", 99, "header.schema: 99, and this sverify reads schema "),
+        ("header.schema", 99, "header.schema: 99, and this sverify reads schema 1: "),
+        ("header.schema", 0, "header.schema: 0, and this sverify reads schema 1: "),
         ("profile.surprise", 1, "profile.surprise: a key this sverify does not know"),
         ("surprise", {}, "surprise: a key this sverify does not know"),
     ],
@@ -160,6 +161,80 @@ def test_the_formats_keys_are_as_pinned() -> None:
     assert found <= pinned, sorted(found - pinned)
     fields = {k for k in pinned if k.count(".") <= 1}
     assert fields <= found, sorted(fields - found)
+
+
+#: What sverify trusts beside Lean's own three axioms (`docs/trusted-base.md`).
+TRUSTED = {"propext", "Classical.choice", "Quot.sound", "Substrait.FloatCode.exp_fin"}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_header_lists_the_axioms_of_every_theorem_it_names(engine: str) -> None:
+    header = printed(engine)["header"]
+    axioms = set(header["axioms"])
+    # `sorryAx` stands for the generated proofs a plain build leaves unchecked.
+    assert axioms - {"sorryAx"} == TRUSTED
+    assert ("sorryAx" in axioms) != header["generated_proofs"]
+
+
+def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
+    manifest = json.loads(from_outside("spark", "mydb"))
+    manifest["header"] |= {"generated_proofs": True}
+    evidence = {}
+    for name, axioms in {
+        "ours": ["propext"],
+        "theirs": ["propext", "Mine.axiom"],
+        "unsaid": None,
+    }.items():
+        manifest["header"] |= {"engine": name, "axioms": axioms}
+        load, options = served(
+            ("--load-manifests", json.dumps([sealed(manifest)])), ("--options", "")
+        )
+        assert "seal" in json.loads(load[1])["manifests"][0], load[1]
+        rows = json.loads(options[1])["choices"][name]
+        evidence[name] = "proved" in {row.get("evidence") for row in rows}
+    assert evidence == {"ours": True, "theirs": False, "unsaid": False}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_manifest_refuses_what_the_record_does(engine: str) -> None:
+    """A record states why its engine refuses a function (`EnginePlugin.refuses`); the
+    manifest refuses it too."""
+    plugin, manifest = _plugins.plugins()[engine], printed(engine)
+    functions = manifest["functions"]
+    # A function of the model is refused by its entry in the lowering, any other by `functions`.
+    refused = {name for name, _ in functions["refused"] + manifest["profile"]["missing"]}
+    refused |= {
+        "atan2" for f, form in manifest["lowering"]["bin"] if f == "fatan2" and "refused" in form
+    }
+    assert set(plugin.refuses) <= refused
+
+
+@needs_repo
+def test_the_facts_a_manifest_names_are_the_engines() -> None:
+    root = Path(__file__).resolve().parents[2]
+    for engine in ENGINES:
+        profile = printed(engine)["profile"]
+        for fact in [*(profile["sameLibm"] or []), *profile["context"].values()]:
+            assert (root / "engines" / engine / "facts" / f"{fact}.json").exists(), fact
+
+
+def test_the_tables_hold_the_functions_and_settings() -> None:
+    tables = json.loads(run("--options").stdout)
+    for engine in ENGINES:
+        manifest = printed(engine)
+        assert tables["functions"][engine] == manifest["functions"]
+        assert tables["profiles"][engine]["settings"] == manifest["settings"]
+        assert tables["profiles"][engine]["context"] == manifest["profile"]["context"]
+
+
+def test_a_verdict_for_its_own_run_is_refused_from_outside() -> None:
+    manifest = json.loads(from_outside("duckdb", "mydb"))
+    manifest["lift"]["ownVerdict"] = True
+    [load] = served(("--load-manifests", json.dumps([sealed(manifest)])))
+    [answer] = json.loads(load[1])["manifests"]
+    assert answer["refused"].startswith(
+        "lift.ownVerdict: true, and only an engine of sverify's own"
+    )
 
 
 def test_an_engine_that_lacks_a_function_refuses_it_in_its_lowering() -> None:
@@ -234,18 +309,64 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
+def test_a_tested_row_from_outside_owes_no_issue_of_sverify_s() -> None:
+    """An engine package has no number in sverify's tracker to give (ruling 586): its rows and
+    its verdicts are those of the same manifest with one. The facts settle the label, and an
+    issue of a row that has them isn't listed (ruling 576 F)."""
+    named = from_outside("polars", "mydb")
+    manifest = json.loads(named)
+    entries = [
+        e for _, (_, row) in manifest["rows"] for e in (row["evidence"], row["rerunEvidence"])
+    ]
+    entries += [e for _, (_, (_, e)) in manifest["profile"]["reruns"]]
+    tested = [e[k] for e in entries if isinstance(e, dict) for k in ("tested", "probed") if k in e]
+    assert any(t["issue"] for t in tested)
+    for t in tested:
+        t["issue"] = None
+    asked = request("SELECT x, COUNT(*) AS c FROM t GROUP BY x", requires=BOUNDED)
+    [(code, plain)], [(code1, bare)] = under([named], asked), under([sealed(manifest)], asked)
+    assert code == code1
+    mine, theirs = bare["engines"]["mydb"], plain["engines"]["mydb"]
+    assert mine["facts"] and mine["issues"] == []
+    assert mine == theirs
+    assert without(bare, "mydb") == without(plain, "mydb")
+
+
+def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
+    """An option that chooses a member without a rerun is information: the answer stays."""
+    manifest = json.loads(from_outside("spark", "mydb"))
+    for _, (_, row) in manifest["rows"]:
+        row["rerun"] = None
+    manifest["profile"]["reruns"] = []
+    done = checked(tmp_path, sealed(manifest))
+    assert done.returncode == 0 and json.loads(done.stdout)["engine"] == "mydb", done.stderr
+    notes = done.stderr.splitlines()
+    options = [n.split(" at ")[1].split(" ")[0] for n in notes]
+    # A row at `round_zero_sign` with facts is read as the same on every run (`withReruns`).
+    assert options == ["zero_sign"]
+    assert all(n.startswith("note: profile.reruns: ") and "refused on mydb" in n for n in notes)
+
+
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482)."""
+    table. It claims no verdict for its own run."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
-    manifest["lowering"]["decisions"] = []
+    if "lift" in manifest:
+        manifest["lift"]["ownVerdict"] = False
     for _, choice in manifest["table"]["choices"]:
         choice[1] = choices.get(choice[0], choice[1])
-    del manifest["header"]["seal"]
-    text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
-    return json.dumps(manifest)
+    return sealed(manifest)
+
+
+def sealed(manifest: dict[str, Any]) -> str:
+    """The manifest's text, with the seal of its contents."""
+    header = {k: v for k, v in manifest["header"].items() if k != "seal"}
+    text = json.dumps(
+        manifest | {"header": header}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    seal = hashlib.sha256(text.encode()).hexdigest()
+    return json.dumps(manifest | {"header": header | {"seal": seal}})
 
 
 def test_a_running_checker_loads_engines_from_their_manifests() -> None:
@@ -268,8 +389,11 @@ def test_a_running_checker_loads_engines_from_their_manifests() -> None:
     choices = json.loads(options[1])["choices"]
     assert {*ENGINES, "mydb"} <= set(choices) and "twice" not in choices
     evidence = {e: {row.get("evidence") for row in choices[e]} for e in ("polars", "mydb")}
-    # The format is a preview: a proof from outside counts as a test.
-    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    # A proof from outside counts where the build that printed the manifest checked its own.
+    checked_build = json.loads(good)["header"]["generated_proofs"]
+    assert ("proved" in evidence["mydb"]) == checked_build
+    if checked_build:
+        assert choices["mydb"] == choices["polars"]
     templates = json.loads(lowering[1])
     assert templates["mydb"] == templates["polars"] and "twice" not in templates
     assert again[0] == 1 and "comes once" in again[2]
@@ -367,6 +491,44 @@ def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
         assert "mydb" in with1["engines"] and "other" in with2["engines"]
 
 
+def test_a_loaded_engine_gets_the_answers_of_the_entry_its_manifest_was_printed_from() -> None:
+    """Whether a plan is lowered exactly, takes the exact route and is on branch (i), read from the
+    manifest's lowering (#5020). The reasons beside the branch are explanation and may differ, but
+    a plan on branch (ii) always has one."""
+    queries = [
+        "SELECT g, n FROM t WHERE n > 3",
+        "SELECT g, COUNT(*) AS c FROM t GROUP BY g",
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT g, n % 7 AS m FROM t",
+        "SELECT g, x / 3.0 AS q FROM t",
+        "SELECT g, ROUND(x, 2) AS r FROM t",
+        "SELECT g, SQRT(ABS(x)) AS r FROM t",
+        "SELECT g, CAST(x AS BIGINT) AS i FROM t",
+    ]
+    asked = [
+        request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"])
+        | {"exact_route": True, "d77_branch": True}
+        for q in queries
+    ]
+    loaded = [from_outside(e, f"{e}_twin") for e in ENGINES]
+    seen: dict[str, set[bool]] = {"exact": set(), "route": set(), "branch": set()}
+    for query, (code, report) in zip(queries, under(loaded, *asked), strict=True):
+        assert code in (0, 4), query
+        for e in ENGINES:
+            exact, route = report["exact_lowering"], report["exact_route"]
+            own, twin = report["d77_branch"][e], report["d77_branch"][f"{e}_twin"]
+            assert exact[e] == exact[f"{e}_twin"], (query, e)
+            assert route[e] == route[f"{e}_twin"], (query, e)
+            for key in ("branch", "native_run", "double_agg"):
+                assert own[key] == twin[key], (query, e, key)
+            assert (twin["branch"] == "i") == (twin["reasons"] == []), (query, e)
+            seen["exact"].add(exact[e])
+            seen["route"].add(route[e]["route"])
+            seen["branch"].add(own["branch"] == "i")
+    assert seen["route"] == seen["branch"] == {True, False}
+    assert True in seen["exact"]
+
+
 def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() -> None:
     """The report says that a window average below 1e9 is so on every engine's doubles, and nothing
     bounds this engine's. Under the engine's own profile, the report doesn't say it."""
@@ -414,10 +576,10 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
+    ["floor", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
 )
 def test_a_name_the_tables_use_is_refused(name: str) -> None:
-    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
+    """`floor` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
     text = from_outside("spark", name)
     load, lowering, lift = served(
         ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")

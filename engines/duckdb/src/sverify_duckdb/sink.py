@@ -29,10 +29,18 @@ from typing import TYPE_CHECKING
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import WEIGHT
+from sverify.engines.parts import WEIGHT, fresh
 from sverify_duckdb import database
 from sverify_duckdb.database import Resident
-from sverify_duckdb.scan import FILE, POS, _q, attach_scan, duckdb_types, lit
+from sverify_duckdb.scan import (
+    ROW_NUMBER,
+    _exact,
+    _q,
+    attach_scan,
+    duckdb_types,
+    lit,
+    parquet_schema,
+)
 
 if TYPE_CHECKING:
     import duckdb
@@ -81,13 +89,19 @@ def breaking(sql: str, conditions: dict[str, str]) -> dict[str, int] | None:
     such rows are in the result; None if DuckDB cannot evaluate one of them."""
     if not conditions:
         return {}
+    with _cursor() as db:
+        return _breaking(db, sql, conditions)
+
+
+def _breaking(
+    db: duckdb.DuckDBPyConnection, sql: str, conditions: dict[str, str]
+) -> dict[str, int] | None:
     names = list(conditions)
     counts = ", ".join(f"count(*) FILTER (WHERE ({conditions[n]}) IS NOT TRUE)" for n in names)
-    with _cursor() as db:
-        try:
-            row = db.execute(f"SELECT {counts} FROM ({sql})").fetchall()[0]
-        except duckdb.Error:  # a condition DuckDB cannot read
-            return None
+    try:
+        row = db.execute(f"SELECT {counts} FROM ({sql})").fetchall()[0]
+    except duckdb.Error:  # a condition DuckDB cannot read
+        return None
     return {n: int(c) for n, c in zip(names, row, strict=True) if c}
 
 
@@ -96,31 +110,58 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
     if not conditions:
         return {}
     name = f"sverify_rows_{uuid.uuid4().hex}"
-    with _cursor() as db:
+    with _cursor() as db:  # one: only the cursor that a table is registered on reads it
         db.register(name, rows)
-    try:
-        return breaking(f"SELECT * FROM {_q(name)}", conditions)
-    finally:
-        with _cursor() as db:
+        try:
+            return _breaking(db, f"SELECT * FROM {_q(name)}", conditions)
+        finally:
             db.unregister(name)
 
 
 def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | None = None) -> int:
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
-    file `path`, in `schema`'s types. Returns the number of rows."""
+    file `path`, in `schema`'s types. Returns the number of rows.
+
+    With `field_ids`, a NOT NULL column of `schema` that holds no NULL is `required` in
+    the file, as Iceberg asks. DuckDB makes it so only where its statistics rule a NULL
+    out, and a table that held one keeps the statistics (#6414): such a file is written
+    a second time, with a filter that rules it out. A file with a NULL stays as it is,
+    for the caller to refuse."""
+    types = duckdb_types(schema)
+    cast = ", ".join(
+        f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
+    )
+    query, options = f"SELECT {cast} FROM ({sql})", "FORMAT parquet"
+    if field_ids is not None:
+        ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
+        options += f", FIELD_IDS {{{ids}}}"
     with _cursor() as db:
-        types = duckdb_types(db, schema)
-        cast = ", ".join(
-            f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
-        )
-        options = "FORMAT parquet"
-        if field_ids is not None:
-            ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
-            options += f", FIELD_IDS {{{ids}}}"
-        row = db.execute(
-            f"COPY (SELECT {cast} FROM ({sql})) TO {lit(path)} ({options})"
-        ).fetchall()[0]
-    return int(row[0]) if row else 0
+
+        def write(where: str = "") -> int:
+            done = db.execute(f"COPY ({query}{where}) TO {lit(path)} ({options})").fetchall()
+            return int(done[0][0]) if done else 0
+
+        rows = write()
+        if field_ids is not None and (loose := _optional(path, schema)):
+            again = write(" WHERE " + " AND ".join(f"{_q(c)} IS NOT NULL" for c in loose))
+            assert again == rows, f"{path}: {rows} rows, then {again}"
+    return rows
+
+
+def _optional(path: str, schema: pa.Schema) -> list[str]:
+    """The NOT NULL columns of `schema` that are optional in the Parquet file `path`;
+    none where its footer doesn't say that they hold no NULL."""
+    import pyarrow.parquet as pq
+
+    meta = pq.read_metadata(path)
+    held = {f.name: i for i, f in enumerate(meta.schema.to_arrow_schema()) if f.nullable}
+    loose = {f.name: held[f.name] for f in schema if not f.nullable and f.name in held}
+    for g in range(meta.num_row_groups):
+        for i in loose.values():
+            stats = meta.row_group(g).column(i).statistics
+            if stats is None or not stats.has_null_count or stats.null_count:
+                return []
+    return list(loose)
 
 
 def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | None = None) -> int:
@@ -131,10 +172,18 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
         name = f"__sverify_gone_{uuid.uuid4().hex}"
         db.register(name, gone)
         try:
+            source = f"read_parquet({lit(_exact(path))}"
+            columns = db.execute(f"DESCRIBE SELECT * FROM {source})").fetchall()
+            if any(c[0].lower() == ROW_NUMBER for c in columns):
+                # The file has a column of that name itself.
+                own = {f"c{i}": (c[0], c[1]) for i, c in enumerate(columns)}
+                source += ", " + parquet_schema([(lit(c), as_, t) for as_, (c, t) in own.items()])
+                kept = ", ".join(f"{as_} AS {_q(c)}" for as_, (c, _) in own.items())
+            else:
+                kept = f"* EXCLUDE ({ROW_NUMBER})"
             src = (
-                f"SELECT * EXCLUDE (file_row_number) FROM "
-                f"read_parquet({lit(path)}, file_row_number = true) "
-                f"WHERE file_row_number NOT IN (SELECT pos FROM {name})"
+                f"SELECT {kept} FROM {source}, {ROW_NUMBER} = true) "
+                f"WHERE {ROW_NUMBER} NOT IN (SELECT pos FROM {name})"
             )
             options = "FORMAT parquet"
             if field_ids is not None:
@@ -146,16 +195,6 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
     return int(row[0]) if row else 0
 
 
-def _fresh(names: list[str], stem: str) -> str:
-    """A column name `__sverify_<stem>` that is none of `names`, which DuckDB
-    compares without case."""
-    taken = {n.lower() for n in names}
-    name = f"__sverify_{stem}"
-    while name.lower() in taken:
-        name = f"_{name}"
-    return name
-
-
 def positions(scan: Scan, change: Resident) -> pa.Table | None:
     """Where the rows `change` deletes are in the files of `scan`: a table
     of `file` (the scan's local path) and `pos`, with as many positions per
@@ -164,20 +203,23 @@ def positions(scan: Scan, change: Resident) -> pa.Table | None:
     None if the files do not hold them all."""
     names = [c for c in change.schema.names if c != WEIGHT]
     w = _q(WEIGHT)
-    # The helper columns never share a name with a column of `change`.
-    n, rid = (_q(_fresh(names, h)) for h in ("n", "rid"))
+    # The helper columns never share a name with a column of the scan or of `change`.
+    taken = [*names, *scan.schema.names]
+    file, pos, n, rid = (fresh(f"__sverify_{h}", taken) for h in ("file", "pos", "n", "rid"))
+    at, n, rid = (file, pos), _q(n), _q(rid)
+    s_file, s_pos = f"s.{_q(file)}", f"s.{_q(pos)}"
     same = " AND ".join(f"s.{_q(c)} IS NOT DISTINCT FROM d.{_q(c)}" for c in names)
     view = f"__sverify_scan_{uuid.uuid4().hex}"
     with _cursor() as db:
-        drop = attach_scan(scan, db, view, positions=True)
+        drop = attach_scan(scan, db, view, positions=at)
         try:
             deletes = (
                 f"SELECT {', '.join(_q(c) for c in names)}, -{w} AS {n}, "
                 f"row_number() OVER () AS {rid} FROM {change.ref} WHERE {w} < 0"
             )
             found = (
-                f"SELECT s.{FILE} AS file, s.{POS} AS pos, d.{n}, row_number() OVER "
-                f"(PARTITION BY d.{rid} ORDER BY s.{FILE}, s.{POS}) AS k "
+                f"SELECT {s_file} AS file, {s_pos} AS pos, d.{n}, row_number() OVER "
+                f"(PARTITION BY d.{rid} ORDER BY {s_file}, {s_pos}) AS k "
                 f"FROM {_q(view)} s JOIN ({deletes}) d ON {same}"
             )
             out = db.sql(

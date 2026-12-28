@@ -29,7 +29,9 @@ is applied. The error is a `VerificationError`, with the report as
   It is `proved` when all of these hold:
   - every postcondition holds, under the observation where `ensures` states
     one;
-  - no runtime error is possible;
+  - no runtime error is possible in the portable semantics. A run may still
+    stop at a limit of its engine, on a check that the route to the engine
+    lists, such as an `AVG` whose sum passes the largest double;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
   - under `semantics="substrait"`, Substrait allows nothing more than the
@@ -69,7 +71,7 @@ is applied. The error is a `VerificationError`, with the report as
   default that is rows as a multiset and doubles within the plan's bound;
   `ensures` can state otherwise with `sv.equivalent(...)`. The lenses print
   with the bound
-  (`equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')`).
+  (`equivalent(elements='multiset', floats=plan, ≤ 1.2e-10, zeros='canon')`).
   Every component's default is in [the default observation](core-semantics.md#the-default-observation).
 - Determinism. `report.deterministic` is false in two cases. Rows may tie
   in the order of a window, an ordered aggregate or a `LIMIT`. Or the
@@ -96,15 +98,15 @@ search:
   and no problem with the plan, `report.details()` prints one `evidence:`
   line, after the `semantics:` line. `str(report)` is the contract in plain words, and
   leaves both out, so log `details()` where an audit needs them. The line
-  gives the plan's class on that engine and what it rests on: a proof
-  (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`).
-  It ends with the engine facts behind it, which the
+  gives the plan's class on that engine, and whether the engine's agreement
+  with the portable semantics is proved from the engine's profile (`proved`) or
+  `tested`, with the reason. It names the engine facts behind it, which the
   [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) list with
   their evidence.
 
 ```text
 semantics: portable
-evidence: duckdb exact, tested at 2.0.0 (facts duckdb-R6; ...)
+evidence: duckdb exact, proved on duckdb's model (facts duckdb-R6)
 evidence: polars exact, proved by ... on polars's model (facts polars-sum-int)
 evidence: spark shim, proved by ... on spark's model (facts spark-sum-int, spark-exec-parallel)
 ```

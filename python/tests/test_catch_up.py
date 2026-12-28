@@ -431,12 +431,32 @@ def test_a_join_of_which_one_source_is_apart(tmp_path: Path) -> None:
     assert held(tmp_path / "node") == [(k, k // 5) for k in (*range(1, 13), 16)]
 
 
-def test_a_changed_query_is_the_users_own_recompute(tmp_path: Path) -> None:
+def test_a_changed_query_is_compared_at_the_record(tmp_path: Path) -> None:
+    """The new rows stop nothing, and a stored row that the change leaves out
+    does: sverify can't tell it from one that the source lost (ruling 573)."""
     job = Job(tmp_path, keep, *range(1, 11))
     job.apart(11)
     job.feed.add(12)
     job.node = lambda e: e.filter(e.k > 2).select("k", "v")
     job.start()
     job.refresh("ahead")
-    assert job.refresh().startswith("computed")
-    assert job.rows() == [(k, k) for k in range(3, 13)]
+    with pytest.raises(SinkKept, match=r"holds 2 row\(s\) .*another read.*the plan changed"):
+        job.refresh()
+    assert job.rows() == [(k, k) for k in range(1, 12)]
+    job.node = lambda e: e.filter(e.k > 0).select("k", "v")
+    job.start()
+    job.refresh("ahead")
+    assert "the plan changed" in job.refresh()
+    assert job.rows() == [(k, k) for k in range(1, 13)]
+
+
+def test_sink_kept_has_its_own_code_and_a_public_home():
+    """`SinkKept` is importable from `sverify.errors`, as the other errors a
+    refresh raises are, and has a code of its own (#5979)."""
+    import sverify.errors as errors
+    from sverify._retention import SinkKept as defined
+
+    assert errors.SinkKept is defined
+    assert "SinkKept" in errors.__all__
+    assert defined.code == "sink_kept"
+    assert issubclass(defined, errors.SverifyError)

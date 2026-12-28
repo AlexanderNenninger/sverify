@@ -20,7 +20,8 @@ documentation they rest on:
   no `IS TRUE`, so it is `COALESCE(x, FALSE)`.
 * **Floats** are IEEE doubles; all NaNs are equal and NaN is above `'inf'`
   (documented), as in the model, which has one NaN. Values stay raw (D31,
-  #1461); Snowflake's treatment of the sign of a zero is its profile's.
+  #1461). Snowflake's sorts and partitions tell -0.0 from 0.0, so a double is
+  written there with one zero (`canon_key`); its groups and joins don't.
 * **Timestamps** are `TIMESTAMP_NTZ(6)`: wall-clock microseconds like Lean.
   Plain `TIMESTAMP` follows `TIMESTAMP_TYPE_MAPPING` and defaults to
   nanoseconds; `LTZ` would depend on the session time zone. There is no
@@ -81,7 +82,6 @@ from sverify.sql.core import (
     Kind,
     Lst,
     Unsupported,
-    _timestamp_text,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -121,6 +121,9 @@ _TYPES: dict[str, str] = {
 @dataclass(frozen=True)
 class SnowflakeDialect(Dialect):
     # The functions Snowflake spells its own way (`sverify._functions`).
+    # The profile leaves open where a NULL in a list sorts (`list_null_order`), so
+    # a sort on a list isn't the reference's (#3004).
+    list_sort_keys: ClassVar[bool] = False
     spellings: ClassVar[Mapping[str, str]] = {
         "bitwise_and": "BITAND({0}, {1})",
         "bitwise_or": "BITOR({0}, {1})",
@@ -141,6 +144,13 @@ class SnowflakeDialect(Dialect):
                 "NTILE of more than 2147483647 buckets on Snowflake; use fewer buckets"
             )
         return super().ntile(n, over)
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """A list column is read as an ARRAY, though `type_name` writes none."""
+        if isinstance(kind, Lst):
+            self.read_kind(kind.elem)
+        else:
+            super().read_kind(kind)
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):
@@ -195,8 +205,11 @@ class SnowflakeDialect(Dialect):
             raise self.to_duckdb(
                 f"timestamp {micros} µs is outside years 1-9999", "see #852"
             ) from e
-        # `_timestamp_text` pads the year itself (glibc writes year 1 as `1`).
-        return f"CAST('{_timestamp_text(micros)}' AS TIMESTAMP_NTZ(6))"
+        literal = super().timestamp_lit(micros)
+        # Written as `TIMESTAMP '…'`, it would be the session's type, which may have a zone.
+        if not literal.startswith("TIMESTAMP '"):
+            raise AssertionError(f"the base's timestamp literal has another form: {literal}")
+        return f"CAST({literal.removeprefix('TIMESTAMP ')} AS TIMESTAMP_NTZ(6))"
 
     def date_lit(self, days: int) -> str:
         try:
@@ -495,6 +508,19 @@ class SnowflakeDialect(Dialect):
         return a
 
     # Windows
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        # Snowflake sorts -0.0 before 0.0 and may partition them apart, where the
+        # portable profile has one zero (#6160).
+        elem = kind
+        while isinstance(elem, Lst):
+            elem = elem.elem
+        # `None` and `"other"` are elements of a kind the model doesn't know.
+        if isinstance(kind, Lst) and elem in ("float", None, "other"):
+            raise self.not_written("sort and partition keys that are lists of doubles", "#6160")
+        if kind != "float":
+            return expr
+        return self.case_when(f"{expr} = 0", self.float_lit(0.0), expr)
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         if not order:

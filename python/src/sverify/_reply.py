@@ -44,8 +44,9 @@ def _rows(mode: str, out: Mapping[str, Any], key: str, count: int, at: str = "")
             raise malformed(mode, f"{where} is {_shown(r)}, not an object")
         if not isinstance(r.get("proved"), bool):
             raise malformed(mode, f"{where}.proved is {_shown(r.get('proved'))}, not a boolean")
-        if not isinstance(r.get("allowed", False), bool):
-            raise malformed(mode, f"{where}.allowed is {_shown(r['allowed'])}, not a boolean")
+        for flag in ("allowed", "without_assumed"):
+            if not isinstance(r.get(flag, False), bool):
+                raise malformed(mode, f"{where}.{flag} is {_shown(r[flag])}, not a boolean")
 
 
 def _shown(x: Any) -> str:
@@ -120,12 +121,15 @@ def transfer(text: str) -> dict[str, Any]:
     return {"ok": ok, "failures": failures}
 
 
-def saved_verdict(doc: Mapping[str, Any]) -> bool:
-    """Whether a report's JSON says its plan was proved, once it holds the
-    findings that say why.
+def saved_verdict(doc: Mapping[str, Any], fmt: int) -> dict[str, Any]:
+    """What a report's JSON of format `fmt` says of its plan, once it holds
+    the findings that say why: `proved`, and from format 3 on `verdict`, which
+    also says whether the run checks an assumption. Format 2's `verdict` is
+    the report's first line.
 
     Raises:
-        ValueError: `proved` or `ensures` is missing or of another type.
+        ValueError: `proved`, `verdict` or `ensures` is missing or of another
+            type.
     """
     if not isinstance(doc.get("proved"), bool):
         raise ValueError(
@@ -134,4 +138,8 @@ def saved_verdict(doc: Mapping[str, Any]) -> bool:
     rows = doc.get("ensures")
     if not isinstance(rows, Sequence) or isinstance(rows, str):
         raise ValueError(f"the report's JSON has ensures: {_shown(rows)}, not a list")
-    return doc["proved"]
+    if fmt < 3:
+        return {"proved": doc["proved"]}
+    if not isinstance(doc.get("verdict"), str):
+        raise ValueError(f"the report's JSON says verdict: {_shown(doc.get('verdict'))}, not text")
+    return {"proved": doc["proved"], "verdict": doc["verdict"]}

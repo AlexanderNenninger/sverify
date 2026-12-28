@@ -6,6 +6,7 @@ ibis-substrait (Apache License 2.0); `__init__.py` notes the changes.
 
 from __future__ import annotations
 
+import ctypes
 from collections.abc import Callable
 from typing import Any
 
@@ -16,14 +17,16 @@ from sverify.ibis_substrait._base import (
     CONSTANT_FIX,
     Exprs,
     _common,
+    _is_single,
     _unary,
-    _written,
-    refuse_nested_single,
+    exact,
+    refuse_nested,
     register,
     register_rels,
     rel,
     same_type,
 )
+from sverify.ibis_substrait._constructs import op_construct
 from sverify.plan_json import (
     Json,
     ProducerUnsupported,
@@ -92,7 +95,8 @@ def _higher_order(name: str) -> Callable[[Exprs, Any], Json]:
                 "lambdas that take the element's index are not supported yet (#327)",
                 construct="LAMBDA",
             )
-        body = _Body(op.param)(op.body)
+        refuse_nested(op, op.body)
+        body = _Body(op.param)(op.body, op.body.dtype if op.body.dtype.is_floating() else None)
         return call(name, [x(op.arg), lambda_json(op.arg.dtype.value_type, body)])
 
     return rule
@@ -118,7 +122,7 @@ def _array_contains(x: Exprs, op: Any) -> Json:
         )
     elem = op.arg.dtype.value_type
     # DuckDB compares the elements of a FLOAT[] with `0.1` at FLOAT (#5483).
-    t = float_common([elem, _written(op.other)]) or _common(elem, op.other.dtype)
+    t = float_common([elem, exact(op.other)]) or _common(elem, op.other.dtype)
     param = PARAM if same_type(elem, t) or elem.is_null() else cast_json(PARAM, t)
     body = call("is_not_distinct_from", [param, x(op.other, t)])
     return call("any_match", [x(op.arg), lambda_json(elem, body)])
@@ -231,17 +235,34 @@ def _array_position(x: Exprs, op: Any) -> Json:
         )
     lst, value = _elements(x, op.arg, elem), x(op.other, elem)
     found = cast_json(call("list_position", [lst, value]), dt.int64)
-    # The checker knows no bounds for a position, so the subtraction is
-    # unproved, for an overflow that can't happen (#5484).
     at = call("subtract", [call("coalesce", [found, literal(0, dt.int64)]), literal(1, dt.int64)])
     null = call("or", [call("is_null", [lst]), call("is_null", [value])])
     return if_then([(null, literal(None, dt.int64))], at)
 
 
+def _holds_single(op: Any) -> bool:
+    """Whether `op` is a NULL, or a constant that a FLOAT holds exactly, a NaN too."""
+    if not isinstance(op, ops.Literal):
+        return bool(op.dtype.is_null())
+    v = op.value
+    return v is None or v != v or ctypes.c_float(v).value == v
+
+
 def _array(x: Exprs, op: Any) -> Json:
     """`[a, b]` as `list_prepend(a, list_prepend(b, []))`, the elements of a
     list that are not constants (#1910)."""
-    refuse_nested_single(op, *op.exprs)
+    refuse_nested(op, *op.exprs)
+    if op.dtype.value_type.is_float64() and _is_single(*op.exprs):
+        # DuckDB rounds each element to a FLOAT first, and Ibis casts that list to DOUBLE[].
+        for e in op.exprs:
+            if not exact(e).is_float32() and not _holds_single(e):
+                raise ProducerUnsupported(
+                    "a list of a float32 column and a number that DuckDB rounds to FLOAT (fp32) "
+                    "is not supported",
+                    'cast the float32 column with .cast("float64")',
+                    construct=op_construct(op),
+                    issue=417,
+                )
     out = literal([], op.dtype)
     for e in reversed(op.exprs):
         out = call("list_prepend", [x(e, op.dtype.value_type), out])

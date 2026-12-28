@@ -116,12 +116,18 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
         narrow = "second" if to.scale == 0 else "millisecond"
         to = to.copy(scale=6)
     if (
-        (to.is_float64() or isinstance(op.arg, ops.Literal) or exact(op.arg).is_float32())
+        (
+            to.is_float64()
+            or isinstance(op.arg, ops.Literal)
+            or same_type(op.arg.dtype, to)
+            or exact(op.arg).is_float32()
+        )
         and to.is_floating()
         and op.arg.dtype.is_floating()
         and not try_
     ):
-        # A constant from the text Ibis writes, and no cast of a float32 to itself.
+        # A constant from the text Ibis writes, and no cast of a float32 to itself. What
+        # Ibis types a float32 may be a decimal in the plan: `ifelse(c, NULL, 0.1)`.
         j = x(op.arg, to)
     elif same_type(op.arg.dtype, to):
         j = x(op.arg)
@@ -183,6 +189,8 @@ def _typeof(x: Exprs, op: Any) -> Json:
             construct="function typeof",
         )
     t = cast("dt.DataType", column.dtype)
+    if t.is_floating():
+        t = exact(column)
     # A second or millisecond column is read as microseconds (D61): its type
     # in the run is TIMESTAMP, which the declared type's name does not say.
     name = None if isinstance(t, dt.Timestamp) and t.scale in (0, 3) else duckdb_type_name(t)

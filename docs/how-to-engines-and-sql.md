@@ -148,10 +148,10 @@ the evidence, and the route where it is not `translated`:
 | `shim` | either of the above after the translation adds a small fix (a truncating division, a NULL placement); it costs an expression per row or a sort |
 | `refused` | none of the above: the run raises `sverify.errors.RouteError` and nothing runs; for a plan that is not proved, `sverify.errors.UnverifiedRunError`, a `VerificationError` |
 
-`route.evidence` says what the options the plan reads on that engine rest
-on. It is `proved` for a Lean proof about the engine's model, and `tested`
-for anything else, tests and probes among them. The writer that prints the
-lowered plan is tested on every route, whatever the evidence
+`route.evidence` is `proved` where the plan's result on that engine follows
+from the engine's profile, which rests on recorded and measured facts. It is
+`tested` where the profile doesn't cover something the plan reads, or where a
+step of the proof has no theorem, and `route.why` says which
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 `route.theorems` names the proofs. `route.engine_facts` and
@@ -159,7 +159,7 @@ lowered plan is tested on every route, whatever the evidence
 were probed at. `print(report.details())` shows the same before any run,
 one `evidence:` line per engine:
 `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or
-`evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
+`evidence: spark exact, proved on spark's model (facts spark-int-arith, …)`.
 
 A proof "on the engine's model" proves the model the engine's facts
 describe, and those facts say the engine is that model. Before the plan
@@ -214,7 +214,7 @@ means.lenses.equal(duckdb_result, polars_result)  # True
 ```
 
 Polars sums doubles in its own order, so its mean is within the plan's
-bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds
+bound of the portable profile's. Here the bound is about `1.2e-4`, from the bounds
 on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The
 values may cancel, so only an absolute bound holds, and the tolerance is
 absolute.
@@ -228,7 +228,7 @@ default lenses apply ([the table](core-semantics.md#the-default-observation)):
 - other values are exact.
 
 `report.lenses` prints the lenses with their bound, here
-`equivalent(elements='multiset', floats=plan, ≤ 2.2e-04, zeros='canon')`.
+`equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`.
 `sv.equivalent(...)` states each component, and a component you leave out
 is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a
 tolerance, and `floats="exact"` asks for the same bits. `verify` checks
@@ -267,8 +267,8 @@ choice of the portable semantics, is proved of the plan's own value, and
 `sv.approx` allows for the bound.
 
 The bound grows with the row cap and the values. For a `SUM` of `n` values
-of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an
-`AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter
+of at most `M` in absolute value it is about `1.1e-16 · n² · M`, and for an
+`AVG` that divided by `n` (`1.2e-4` above, with `n = M = 10⁶`). Tighter
 `requires` give a tighter bound ([Float error bounds](float-bounds.md)).
 
 ## Fixing a zero's or a NaN's member

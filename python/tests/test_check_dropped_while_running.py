@@ -1,0 +1,119 @@
+"""A restriction on what a source reads holds only while what implied it holds (#5710, ruling
+562): a node that joins a Delta table with a CHECK constraint to another table reads the other
+in full, so that dropping the constraint while a job runs, or between two jobs, loses no row."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from sverify import nodes
+from sverify.io import DeltaSink, DeltaSource
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+IDS = pa.schema([pa.field("id", pa.int64(), nullable=False)])
+FEED = {"delta.enableChangeDataFeed": "true"}
+ENGINES = ["duckdb", "polars"]
+
+
+@pytest.fixture
+def tables(tmp_path: Path) -> tuple[str, str, str]:
+    orders, limits, out = (str(tmp_path / n) for n in ("orders", "limits", "out"))
+    write_deltalake(orders, pa.table({"id": [1, 3], "amount": [10, 30]}), configuration=FEED)
+    DeltaTable.create(limits, IDS, configuration=FEED)
+    DeltaTable(limits).alter.add_constraint({"big": "id >= 3"})
+    write_deltalake(limits, pa.table({"id": [3]}, schema=IDS), mode="append")
+    return orders, limits, out
+
+
+def _job(orders: str, limits: str, out: str) -> Any:
+    @sv.transform()
+    def both(orders: Any, limits: Any) -> Any:
+        return orders.join(limits, "id").select("id", "amount")
+
+    return both(DeltaSource(orders), DeltaSource(limits)).write(DeltaSink(out))
+
+
+def _rows(out: str) -> list[tuple[int, ...]]:
+    table = DeltaTable(out).to_pyarrow_table().sort_by("id")
+    return [tuple(r.values()) for r in table.to_pylist()]
+
+
+def _drop_and_add(limits: str) -> None:
+    DeltaTable(limits).alter.drop_constraint("big")
+    write_deltalake(limits, pa.table({"id": [1]}, schema=IDS), mode="append")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_constraint_dropped_while_the_job_runs_loses_no_row(
+    tables: tuple[str, str, str], engine: str
+) -> None:
+    orders, limits, out = tables
+    node = _job(orders, limits, out)
+    node.refresh(engine=engine)
+    assert _rows(out) == [(3, 30)]
+    _drop_and_add(limits)
+    node.refresh(engine=engine)
+    assert _rows(out) == [(1, 10), (3, 30)]
+    node.refresh(engine=engine, audit=True)
+    assert _rows(out) == [(1, 10), (3, 30)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_constraint_dropped_between_two_jobs_loses_no_row(
+    tables: tuple[str, str, str], engine: str
+) -> None:
+    orders, limits, out = tables
+    _job(orders, limits, out).refresh(engine=engine)
+    _drop_and_add(limits)
+    _job(orders, limits, out).refresh(engine=engine, audit=True)
+    assert _rows(out) == [(1, 10), (3, 30)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_check_on_the_table_itself_with_a_filter_then_dropped(
+    tmp_path: Path, engine: str
+) -> None:
+    """A CHECK on the source that is filtered: dropped, a row that fails it arrives."""
+    src, out = str(tmp_path / "src"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"id": [3, 4]}, schema=IDS), configuration=FEED)
+    DeltaTable(src).alter.add_constraint({"big": "id >= 3"})
+
+    @sv.transform()
+    def big(t: Any) -> Any:
+        return t.filter(t.id >= 3)
+
+    def job() -> Any:
+        return DeltaSource(src, name="t").pipe(big).write(DeltaSink(out))
+
+    node = job()
+    node.refresh(engine=engine)
+    DeltaTable(src).alter.drop_constraint("big")
+    write_deltalake(src, pa.table({"id": [1, 5]}, schema=IDS), mode="append")
+    node.refresh(engine=engine)
+    assert sorted(r[0] for r in _rows(out)) == [3, 4, 5]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_state_written_under_the_restriction_gets_the_right_rows_after_the_drop(
+    tables: tuple[str, str, str], engine: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older release read `orders` under the predicate of `limits`'s CHECK. Its rows were
+    right while the constraint held: this release resumes them, and the batch that comes after
+    the constraint is dropped must have the right rows (#5710)."""
+    orders, limits, out = tables
+    with monkeypatch.context() as old:
+        old.setattr(nodes, "_STABLE_FACTS", ("Delta constraint", "source filter"))
+        _job(orders, limits, out).refresh(engine=engine)
+    assert _rows(out) == [(3, 30)]
+    node = _job(orders, limits, out)
+    node.refresh(engine=engine)  # resumes
+    _drop_and_add(limits)
+    node.refresh(engine=engine)
+    assert _rows(out) == [(1, 10), (3, 30)]

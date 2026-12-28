@@ -237,7 +237,7 @@ def _(display, ibis, sv):
     con = sv.connect()  # plans run on DuckDB
     _schema = ibis.schema({"id": "int64", "customer": "string", "amount": "int64"})
     con.create("orders", _schema, [(1, "ada", 30), (2, "bob", 5), (3, "cy", None)])
-    display.table(con.rows("orders"), ["id", "customer", "amount"], title="orders")
+    display.arrow(con.get("orders"), title="orders")
     return (con,)
 
 
@@ -598,7 +598,9 @@ def _(mo):
     The theorems behind the facts are `Expr.factsOf_sound` and
     `Rel.facts_sound`, in `analysis/Sverify/Analysis/Contracts.lean`. A fact
     `x − y ∈ [lo, hi]` or `x ≠ k` taken from a condition holds on every row
-    that passes it, and every operator above keeps it.
+    that passes it. An operator above keeps it only where its own rule proves
+    it: a filter, a sort or a join keeps it, a union keeps it if both inputs
+    have it, and an aggregation or an unnest doesn't.
 
     ## Typed values
 
@@ -1181,10 +1183,12 @@ def _(mo):
       link. Neither `not_null`'s `ensures` nor its code gives `amount ≥ 0`:
       the filter keeps negative amounts.
     * A plain Ibis step carries no contract. What follows from its
-      operations is still proved: `amount > 0` implies both preconditions of
-      `doubled_paid`. With only `amount IS NOT NULL`, the missing
-      `amount ≥ 0` is treated like a precondition on a base table: checked on
-      the data if there is data, assumed otherwise.
+      operations is still proved: `amount > 0` implies `amount ≥ 0` and
+      `amount IS NOT NULL`, two of the three preconditions of `doubled_paid`.
+      The third, `amount < 1_000_000_000`, does not follow. With only
+      `amount IS NOT NULL`, `amount ≥ 0` and the bound are missing. A missing
+      precondition is treated like one on a base table: checked on the data if
+      there is data, assumed otherwise.
     * A precondition can follow from more than the upstream `ensures`. It is
       then proved as an extra postcondition of the upstream function, from
       that function's own preconditions. Keys (`sv.unique`) propagate the same
@@ -1225,8 +1229,10 @@ def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
     the portable profile's rows. Where the spec leaves open a choice that the proof
-    needs, the export says so and refuses. Substrait doesn't say how
-    `upper` treats non-ASCII text (ST-10 on the
+    needs, the export rewrites the plan so that the choice doesn't matter, or
+    refuses. With `shims="annotate"` it can instead list the choice as an
+    assumption the consumer must meet. For some functions it always refuses.
+    Substrait doesn't say how `upper` treats non-ASCII text (ST-10 on the
     [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).
     The function below declares the customers ASCII, which the proof needs.
     The export still refuses, and the refusal names the way out:

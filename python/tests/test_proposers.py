@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import copy
 import json
+import re
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import ibis
 import pytest
@@ -218,6 +221,118 @@ def test_a_bare_plan_is_confirmed_by_the_normal_form():
     other = _transform(_join(B, A, B.y == A.x))
     q = proposers.propose_rewrite(report, _Fixed(Script((), other)))
     assert _v(q).code == "refused" and "another plan" in (_v(q).reason or "")
+
+
+def _with_schema(plan: dict, change: str) -> dict:
+    """`plan`, reading its one table with another schema."""
+    plan = copy.deepcopy(plan)
+
+    def schemas(node: object) -> Iterator[dict]:
+        if isinstance(node, dict):
+            if "baseSchema" in node:
+                yield node["baseSchema"]
+            node = list(node.values())
+        if isinstance(node, list):
+            for v in node:
+                yield from schemas(v)
+
+    (schema,) = schemas(plan)
+    types = schema["struct"]["types"]
+    if change == "width":
+        schema["names"].append("more")
+        types.append(types[-1])
+    elif change == "type":
+        types[-1] = {"string": next(iter(types[-1].values()))}
+    elif change == "nullability":
+        types[-1] = {k: {**v, "nullability": "NULLABILITY_REQUIRED"} for k, v in types[-1].items()}
+    elif change == "name":
+        schema["names"][-1] = "other"
+    return plan
+
+
+@pytest.mark.parametrize("change", ["width", "type", "nullability", "name"])
+@pytest.mark.parametrize("steps", [False, True], ids=["bare", "script"])
+def test_a_plan_that_reads_its_table_with_another_schema_is_refused(change: str, steps: bool):
+    """A read names its table only, so such a plan was confirmed (#5997)."""
+    report = _keyed()
+    script: tuple[Step, ...] = ()
+    plan = _transform(report)
+    if steps:
+        script = (Step(_distinct_path(report), DISTINCT_KEY),)
+        plan = proposers.confirm(report, Script(script))[1]
+    verdict, _ = proposers.confirm(report, Script(script, _with_schema(plan, "none")))
+    assert verdict == Confirmation("confirmed", ("replay",))
+    verdict, _ = proposers.confirm(report, Script(script, _with_schema(plan, change)))
+    assert verdict.code == "refused"
+    assert "reads table t with another schema" in (verdict.reason or "")
+
+
+def _retyped_type(ty: Any, old: str, new: str) -> Any:
+    """The type `ty` with each `old` in it made `new`, a list's elements' among them."""
+    if isinstance(ty, list):
+        return [_retyped_type(t, old, new) for t in ty]
+    if not isinstance(ty, dict):
+        return ty
+    return {new if k == old else k: _retyped_type(v, old, new) for k, v in ty.items()}
+
+
+def _retyped(node: Any, old: str, new: str) -> Any:
+    """`node` with each `old` type of a typed `NULL` or a virtual table's schema made `new`."""
+    if isinstance(node, list):
+        return [_retyped(v, old, new) for v in node]
+    if not isinstance(node, dict):
+        return node
+
+    out = {
+        k: _retyped_type(v, old, new) if k == "null" else _retyped(v, old, new)
+        for k, v in node.items()
+    }
+    if "virtualTable" in out:
+        struct = out["baseSchema"]["struct"]
+        out["baseSchema"]["struct"] = {**struct, "types": _retyped_type(struct["types"], old, new)}
+    return out
+
+
+@pytest.mark.parametrize(
+    ("query", "new"),
+    [
+        ("SELECT x FROM (VALUES (CAST(1 AS BIGINT)), (2)) v(x)", "i32"),
+        # The column is not in the result.
+        ("SELECT COUNT(x) AS n FROM (VALUES (CAST(1 AS BIGINT))) v(x)", "i32"),
+        # Another width alone (#6128).
+        ("SELECT x FROM (VALUES ([CAST(1 AS BIGINT)]), ([CAST(2 AS BIGINT)])) v(x)", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "i32"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "string"),
+    ],
+)
+def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: str):
+    """Equal relations: a constant's type is only in the plan's schemas (#6088)."""
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+    verdict, _ = proposers.confirm(report, Script((), plan))
+    assert verdict == Confirmation("confirmed", ("replay",))
+    other = _retyped(plan, "i64", new)
+    assert other != plan
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+    # The result's columns are compared first.
+    assert re.search("another type for a (constant|column of the result)", verdict.reason or "")
+
+
+def test_a_plan_that_gives_a_list_in_the_result_another_type_is_refused():
+    """A list of FLOATs beside one of DOUBLEs, where no constant's entry differs (#6188)."""
+    query = "SELECT array_agg(x ORDER BY id) AS xs FROM (SELECT id, 0.5::FLOAT AS x FROM t) u"
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+    verdict, _ = proposers.confirm(report, Script((), plan))
+    assert verdict == Confirmation("confirmed", ("replay",))
+    other = json.loads(json.dumps(plan).replace("fp32", "fp64"))
+    assert other != plan
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+    assert "another type for a column of the result" in (verdict.reason or "")
 
 
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():

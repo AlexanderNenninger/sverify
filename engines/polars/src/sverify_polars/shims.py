@@ -81,7 +81,7 @@ SHIMS: tuple[Shim, ...] = (
          "TIE_TO_EVEN, and a product at scale max(s1, s2)", "polars-decimal-casts",
          "expression"),
     Shim("decimal_div_half_away", "decimal_rescale",
-         "TIE_AWAY_FROM_ZERO: AVG at scale s + 4, sverify_decimal_div",
+         "TIE_AWAY_FROM_ZERO: sverify_decimal_avg, sverify_decimal_div",
          "mean is a Float64; / rounds half to even", "polars-decimal-arith", "expression"),
     Shim("max_nan_greatest", "nan_order", "GREATEST: MAX of a group with a NaN is NaN",
          "IGNORED: min and max skip NaN unless every value is NaN", "polars-min-max-nan",

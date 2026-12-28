@@ -319,9 +319,82 @@ def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_doe
         run_plan(con, written_plan(plan), "duckdb")
 
 
+_BACK = "OVER (ORDER BY qty RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+_AHEAD = "OVER (ORDER BY qty RANGE BETWEEN CURRENT ROW AND 2 FOLLOWING)"
+_OTHER = "OVER (ORDER BY k RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+_IN = "qty BETWEEN 0 AND 1000"
+
+
+@pytest.mark.parametrize("key", ["INTEGER", "BIGINT"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_AHEAD} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN min(b) {_BACK} END AS s FROM t",
+        f"SELECT id, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s,"
+        f" CASE WHEN k BETWEEN 0 AND 1000 THEN count(*) {_OTHER} END AS u FROM t",
+        f"SELECT id, {_IN} AND count(*) {_BACK} > 1 AS s FROM t",
+        f"SELECT id, qty IS NULL OR NOT ({_IN}) OR count(*) {_BACK} > 1 AS s FROM t",
+        f"SELECT id, coalesce(CASE WHEN qty < 0 THEN 0 END, count(*) {_AHEAD}) AS s FROM t",
+        f"SELECT id FROM t ORDER BY CASE WHEN {_IN} THEN count(*) {_BACK} END, id",
+        f"SELECT id FROM t QUALIFY {_IN} AND count(*) {_BACK} > 0",
+        f"SELECT id FROM (SELECT id, count(*) {_BACK} AS s FROM t)",
+        f"SELECT id, CASE WHEN {_IN} THEN sum(id) {_BACK} END AS s FROM t",
+        f"SELECT qty, CASE WHEN {_IN} THEN count(*) {_BACK} END AS s FROM t GROUP BY qty",
+        "SELECT id, CASE WHEN id > 9 THEN"
+        f" count(*) {_BACK.replace('qty', 'max(qty)')} END AS s FROM t GROUP BY id",
+        f"SELECT id, CASE WHEN m > 0 THEN count(*) {_BACK.replace('qty', 'm')} END AS s"
+        " FROM (SELECT id, max(qty) OVER (PARTITION BY k) AS m FROM t)",
+        f"SELECT id, s FROM (SELECT id, qty, count(*) {_BACK} AS s FROM t) WHERE {_IN}",
+    ],
+)
+def test_a_range_frames_bound_is_checked_on_rows_whose_value_nothing_reads(key, query):
+    """#6399: DuckDB computes the bound on every row of the window, so a `CASE`, `AND` or `OR`
+    around the window's value doesn't rule its overflow out. A bound on the key does."""
+    import duckdb
+
+    import sverify as sv
+
+    def rows(sql, *qty):
+        con = duckdb.connect()
+        con.execute(f"CREATE TABLE t (id BIGINT, qty {key}, k BIGINT, b BOOLEAN)")
+        con.executemany(
+            "INSERT INTO t VALUES (?, ?, ?, ?)",
+            [(i, q, q if q in (None, 1, 2) else 5, True) for i, q in enumerate(qty)],
+        )
+        return sorted(map(repr, con.execute(sql).fetchall()))
+
+    tables = {"t": {"id": "BIGINT", "qty": key, "k": "BIGINT", "b": "BOOLEAN"}}
+    free = sv.verify(query, tables=tables)
+    assert free.verdict == "unproved" and "RANGE frame bound" in str(free), str(free)
+    end = 2 ** (31 if key == "INTEGER" else 63)
+    if not query.startswith(
+        "SELECT id FROM ("
+    ):  # DuckDB leaves out a window whose value nothing reads
+        with pytest.raises(duckdb.OutOfRangeException):
+            rows(query, 1, end - 1 if "FOLLOWING" in query else -end)
+    bounds = [_IN, "k BETWEEN 0 AND 1000"]
+    bounded = sv.verify(query, tables=tables, requires={"t": bounds})
+    summed = "sum(" in query  # its total has a check of its own
+    assert bounded.verdict == ("proved_with_checks" if summed else "proved"), str(bounded)
+    ok = (1, 2, 900, None, None)
+    assert rows(bounded.to_sql("duckdb"), *ok) == rows(query, *ok)
+
+
+def test_windows_over_one_range_frame_check_its_bound_once():
+    schema = {"t": ibis.schema({"id": "int64", "qty": "int64"})}
+
+    def checks(query):
+        return json.dumps(lift(query, schema).plan).count("Overflow in a RANGE frame bound")
+
+    assert checks(f"SELECT count(*) {_BACK} AS n, min(id) {_BACK} AS lo FROM t") == 1
+    assert checks(f"SELECT count(*) {_BACK} AS n, min(id) {_AHEAD} AS lo FROM t") == 2
+
+
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
-    written wherever the dialect raises (`EnginePlugin.guards`): DuckDB, Spark and
+    written wherever the dialect raises (`EngineEntry.guards`): DuckDB, Spark and
     Snowflake. The date guards stay DuckDB's."""
     from sverify.engine import written_plan
     from sverify.sql import dialect_of, to_sql
@@ -333,8 +406,8 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
         assert fails in written and "RANGE frame bound" in written, name
     from sverify import _support
 
-    with pytest.raises(ValueError, match="runs on duckdb, snowflake and spark only"):
-        _support.check(plan, "polars")
+    # Polars writes no SQL and runs the guard itself (#5721).
+    _support.check(plan, "polars")
 
 
 @pytest.mark.parametrize(

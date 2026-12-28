@@ -77,6 +77,23 @@ def test_a_position_in_a_list_depends_on_the_order_of_its_elements():
     assert sized.verdict == sv.Verdict.PROVED, sized.unproved
 
 
+def test_not_null_does_not_depend_on_the_order_of_elements():
+    """#6349: equal results have their NULLs in the same places, so `IS NOT NULL` on a list
+    or on a BLOB, which might hold one, is proved. A condition that also reads the list
+    another way still depends on the order."""
+    t = ibis.table({"id": "int64", "xs": "array<int64>", "b": "binary"}, name="t")
+    given = {"t": [_.xs.notnull(), _.xs.length() >= 1, _.b.notnull()]}
+    report = sv.verify(t.select("id", "xs", "b"), requires=given, ensures=[_.xs.notnull()])
+    assert report.verdict == sv.Verdict.PROVED, report.unproved
+    report = sv.verify(t.select("id", "xs", "b"), requires=given, ensures=[_.b.notnull()])
+    assert report.verdict == sv.Verdict.PROVED, report.unproved
+    filled = t.select("id", xs=t.xs.map(lambda x: x.fill_null(0)))
+    both = _.xs.notnull() & (_.xs[0] == _.id)
+    report = sv.verify(filled, requires=given, ensures=[both])
+    assert "elements" in report.ensures[0].ignores
+    assert report.verdict != sv.Verdict.PROVED
+
+
 def test_unnest_keep_empty_gives_an_empty_or_null_list_one_row_of_null():
     # #1917: a project replaces such a list by `[NULL]` before the unnest.
     from sverify.engine import connect

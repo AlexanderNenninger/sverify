@@ -159,8 +159,7 @@ which the rows lack today.
 
 Which functions the engine runs that not every engine runs, as scalar,
 aggregate and window functions, and the raising guards it runs, by the
-start of their message. Today `ProfilePlugin.functions`,
-`window_functions` and `guards`.
+start of their message. Python reads them through `_checker.engine_entry`.
 
 DECIDED by the maintainer on 2026-12-22: an engine with no profile ships a
 small manifest for this. Such a manifest has `header`, `functions` and the
@@ -171,8 +170,8 @@ verdict an engine without a profile gets today (`"profile": false`).
 ### `settings`
 
 The engine settings the facts hold under: name, expected values, refuse or
-warn, what it affects, the options it changes. Today `Profile.settings` in
-Python.
+warn, what it affects, the options it changes. Python reads them through
+`_checker.engine_entry`.
 
 ### `theorems`
 
@@ -212,7 +211,7 @@ refuses at load a manifest whose seal does not match.
    checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
    starts, before the first request. For each: decode, compare `schema`, recompute the
-   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to
@@ -340,10 +339,9 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - The claim is what the entries' `exact` flags can't show. For `decimal_avg_divided_first`
   it is that the decimal product is the reference's within 2¹²⁶ - 1 and at `NULL`. A build
   checks that the named theorem states it.
-- The reader refuses a kind it does not know, a kind whose needs the lowering's own
-  entries don't meet, and any decision in a manifest the checker doesn't print itself.
-  Nobody would apply the kind's rewrite to the plan such an engine runs
-  ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).
+- The reader refuses a kind it does not know and a kind whose needs the lowering's own
+  entries don't meet. Until the amendment of 2026-12-27 it also refused any decision in a
+  manifest the checker doesn't print itself.
 
 ## Amendment, 2026-12-24: the checks at load (#5011)
 
@@ -366,8 +364,12 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
 - A refused engine is missing from every answer, and a request that names it is refused with
   the same reason.
-- A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
-  it, and `d77_branch` is (ii).
+- A loaded engine has tables and no Lean model. `exact_lowering`, `exact_route` and `d77_branch` are read
+  from its manifest's `lowering` and rows (#5020): a yes is the yes of the entry the manifest was printed
+  from (`Request.exactRoute_of_printed`, `LoweringTable.exactOnV_of`). A function that the manifest refuses or
+  doesn't state is a no. A plan that only a kind in `decisions` accepts is a yes where the manifest's proofs count
+  (the amendment of 2026-12-27 on #5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
+  branch explain it and aren't among the answers: a loaded engine may get fewer reasons than its compiled entry.
 - Its proved rows count as tested, and its theorems grant nothing, where its build did not check
   the generated proofs, or they rest on an axiom outside sverify's trusted base
   (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the
@@ -377,7 +379,7 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
   `--serve` too, over the loaded engines. As commands they speak of sverify's own.
 - An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
-  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  tables use for a key of their own (`floor`, `group`, `polars_families`, any name ending in
   `_families`, `_renderings` or `_asks`) is refused.
 - A report's answers speak for sverify's engines, and for a loaded engine as well where the
   request's profile is that engine. No loaded engine changes what is said of the others (ruling
@@ -401,3 +403,77 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   lift the registry's rule: two records of one engine block its name
   (`PluginConflictError`), also where one is sverify's own.
 - Python warns at the first use of an engine whose answer has `"preview"`.
+
+## Amendment, 2026-12-25: schema 1 (#5649)
+
+- The schema is 1. The answer to `--load-manifests` has no `preview`. A file of schema 0 is refused with
+  both versions named, and is printed again.
+- `header.axioms` covers every theorem the manifest names, computed by the build (`with_axioms%`), or is
+  null where the build did not say. For a theorem of `float-bounds`, which the checker's build doesn't
+  see, it takes `floatBoundsAxioms`, and `float-bounds`'s own build checks that list.
+- The proofs of a manifest from outside count where its build checked the generated proofs and `axioms`
+  lies within `trustedAxioms`. Otherwise they count as tests, and its theorems grant nothing.
+- A name that is neither in `theorems.cited` nor one of sverify's refuses the file.
+- `functions` is there in every manifest: `extra` and `window` (names in a plan), `guards` (the start of a
+  message) and `refused` (name, reason). Sverify's Python checks the names.
+- `settings` goes with the profile: `name`, `expected`, `action`, `affects`, `options`.
+- `profile.context` is `{"perStatement": <fact>}`, `{"refused": <fact>}` or null. With null, a plan that
+  reads the clock is refused on the engine.
+- `profile.sameLibm` names the facts that say so, or is null.
+- `header.version_range` is null, or the lowest version the profile holds at and the first above it. It
+  holds every probed version.
+- `lowering.asks` lists what a rendering asks of an engine's function: function, option, behaviour. The
+  function is one the lowering runs, and reads the option.
+- Every refused entry of the lowering has a reason.
+- `lift.ownVerdict: true` is refused in a manifest that the checker doesn't print itself.
+- `lowering` is there only where the build has the proof that the engine lowers by it: the entry's `lowers`
+  field, which is `Engine.LowersAs`. An engine that runs on another takes over its lowering with
+  `EngineEntry.runsOn`, which asks for the proof that the two lower alike. An entry without a lowering prints a
+  manifest without the section, and a manifest has a table or a lowering.
+- `profile.exactKeys` names the theorem that covers the keys of an exact run, or is null. It is cited and
+  checked as `exactRuns` is, and refused where `exactRuns` is null.
+- `--options` gives as `exact_runs` the names of both theorems, `posts` and `keys`, or null, and gives the functions, settings, clock and version range of every engine, a loaded one's too.
+- Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
+  `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
+  the reader inverts the printer are left out too.
+- Left out too: the pairs of a window function and a kind of frame that a plugin refuses in
+  `EnginePlugin.refuses` ([#5669](https://github.com/AlexanderNenninger/sverify/issues/5669)). `functions.refused`
+  holds plain names, so the pairs stay in Python's record.
+
+## Amendment, 2026-12-25: a cited theorem is about its engine (#5020)
+
+- `theorems.guardFree` and `theorems.marks` name theorems whose claim of the engine the entry holds a proof of
+  (`Engine.GuardFree`, `Profile.MarksUnchecked`). For `profile.exactRuns`, `profile.exactKeys` and a
+  decision's theorem, the build compares the theorem's statement with the claim (`EngineEntry.checkClaims`).
+- A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
+- Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
+  file came from such a build (#5025).
+
+## Amendment, 2026-12-27: a loaded engine's theorems are passed on (#5020, ruling 584)
+
+- A loaded engine's `guard_free_theorem` and `marks_theorem` are its manifest's `theorems.guardFree` and
+  `theorems.marks`, so its runs may leave out the checks that a compiled engine's may. `unchecked_on` lists it
+  where its manifest names a marks theorem. A manifest whose proofs don't count (`Manifest.capped`) names neither.
+- `guard_free_theorem` is passed on also where `lowering.decisions` selects a kind. A run leaves out its guards only
+  where `exact_lowering` is a yes, and the theorem speaks of the plan that runs: the checker writes the kind's rewrite.
+- A manifest that names `theorems.guardFree` and has no `lowering` is refused: the theorem is about the lowering.
+- The package says that its code can leave the checks out: `Profile.guard_free_theorem` names the theorem of the
+  writer without guards, and a runner that takes marks declares the keyword `unchecked`. Without them a run keeps
+  every check.
+- The functions that rest on a named exception of the writer (`renderings`) are named for a loaded engine too, which
+  makes such a plan's evidence `tested`.
+
+## Amendment, 2026-12-27: a loaded engine may select a kind (#5482, ruling 585)
+
+- A manifest from outside may have `lowering.decisions`. The reader still refuses two kinds, an unknown one and one
+  whose needs the entries don't meet. It also refuses one whose functions `functions.extra` doesn't list: for
+  `decimal_avg_divided_first`, `sverify_decimal_avg`.
+- The checker applies the kind's rewrite, so the plan `--write-engine` writes for the engine holds
+  `sverify_decimal_avg(SUM, COUNT)` for each decimal `AVG`. That needs no trust, since the rewrite gives the same rows
+  for every engine (`ExactKind.same`), so it doesn't depend on whether the manifest's proofs count.
+- A yes that only the kind gives rests on its claim, so it counts where the manifest's theorems do
+  (`Manifest.granted`, which `Manifest.capped` reads too). Elsewhere the engine runs the same plan with its guards.
+- `--lowering-table` has a row for the function, with `"written": true` and its template. The template is an expression
+  of the model, and the engine's writer renders each call in it by the engine's own entry. A writer without a form of
+  it raises `WriterUnsupported`: sverify's SQL writers do.
+- `lowering.decisions` keeps its shape, and `PLUGIN_API` stays 20.

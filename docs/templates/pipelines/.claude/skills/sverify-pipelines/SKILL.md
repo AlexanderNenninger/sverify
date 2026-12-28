@@ -23,7 +23,8 @@ windows on one `PARTITION BY` the touched partitions (inputs without ties),
 and bounded `RANGE` frames the touched frames; others (left joins, `LIMIT`)
 are recomputed and diffed. `node.status()` says which
 ([guide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
-Needs the `delta` or `iceberg` extra.
+Needs the `delta` or `iceberg` extra and an engine that runs plans, as in
+`sverify[delta,duckdb]`: the format extra alone brings none.
 
 A node whose contract is not proved refuses the refresh
 (`UnverifiedRunError`, a `VerificationError`, "not verified: …");
@@ -86,9 +87,11 @@ for p in first["big"].preconditions:
 # orders: (_.amount < 1000000000) (file stats @v1, trusted)
 ```
 
-The sink's table gets the proved guarantees as NOT NULL columns and CHECK
-constraints, and the contract in the commit. A transform called on `stored`
-reads the table as a versioned source and builds on that contract.
+The sink's table gets the proved guarantees that SQL states as NOT NULL
+columns and CHECK constraints, and the contract in the commit. A key
+(`sv.unique`) is recorded in the contract only, and `sv.max_rows` is
+recorded nowhere. A transform called on `stored` in the same program builds
+on that contract.
 
 ## Refresh from the change feed
 
@@ -108,7 +111,8 @@ assert stored.to_arrow().to_pylist() == [{"id": 3, "doubled": 100}]
   `sverify.errors.PreconditionError` and changes nothing (sinks included);
   the next refresh retries.
 * `audit=True` also compares the batch with the new snapshot and every node
-  with a recompute before committing (`sverify.errors.AuditError`).
+  with a recompute before committing (`sverify.errors.AuditError`). A first
+  build has no earlier state to compare with, so it computes each node once.
 * `refresh(engine="polars")` (or `"spark"`, a Spark session) picks the
   engine at refresh time.
 * `refresh().summary()` gives one line per node for the log of a job that
@@ -166,8 +170,8 @@ property change (an Iceberg sink past `replace` snapshots).
 * Without a `.write` between transforms, they fuse into one plan and the
   intermediate rows are never stored. Write a node when another job reads
   it, or when recomputing it would be expensive.
-* A node with a contract isn't re-planned when a source's schema changes
-  incompatibly: `refresh` raises `sverify.errors.SchemaError` and changes
+* A node with a contract (a non-empty `requires` or `ensures`) isn't
+  re-planned when a source's schema changes incompatibly: `refresh` raises `sverify.errors.SchemaError` and changes
   nothing.
 
 ## More

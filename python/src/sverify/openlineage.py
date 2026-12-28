@@ -235,7 +235,6 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
     from sverify.report import Report, proved_not_null
 
@@ -266,7 +265,7 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
         "format": FACET_FORMAT,
         "sverify": VERSION,
         "node": node.name,
-        "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+        "plan": node._digest(report.semantics),
         "proved": report._proved,
         "verdict": report.verdict,
         "semantics": report.semantics,
@@ -461,7 +460,7 @@ class Lineage:
         # Per node: the parts of its events that only change with its plan
         # (the contract, the Substrait export, the column lineage), built
         # on its first refresh and kept for the next ones.
-        self._static: dict[int, tuple[Any, Any, dict[str, Any]]] = {}
+        self._static: dict[int, tuple[tuple[Any, ...], dict[str, Any]]] = {}
         if self.disabled:
             self._transport: Any = None
         elif target is None:
@@ -497,16 +496,16 @@ class Lineage:
 
     def _plan_parts(self, n: Node, datasets: Mapping[str, tuple[str, str]]) -> dict[str, Any]:
         """The contract facet (without the refresh's fields) and the column
-        lineage of `n`, built once per node and report."""
-        report = n.report
+        lineage of `n`, built once per node, report and expression."""
+        key = n, n.report, n._computes()
         hit = self._static.get(id(n))
-        if hit is not None and hit[0] is n and hit[1] is report:
-            return hit[2]
+        if hit is not None and all(a is b for a, b in zip(hit[0], key, strict=True)):
+            return hit[1]
         parts = {
             "contract": contract_facet(n, plan=self.plan),
-            "columnLineage": column_lineage(n._query()._expr, datasets),
+            "columnLineage": column_lineage(key[2], datasets),
         }
-        self._static[id(n)] = (n, report, parts)
+        self._static[id(n)] = (key, parts)
         return parts
 
     def _runs(self, order: Sequence[Node]) -> _Runs:
@@ -565,12 +564,17 @@ class _Runs:
         return leaves, out
 
     def start(self, n: Node) -> None:
-        """Emit the START of `n`'s run; a failure to build it warns."""
+        """Emit the START of `n`'s run, once where the refresh tries twice; a
+        failure to build it warns."""
+        if id(n) in self.started:
+            return
         self.started.add(id(n))
         self._guard(self._start, n)
 
     def complete(self, n: Node, entry: StageRefresh) -> None:
-        """Emit the end of `n`'s run: COMPLETE, or FAIL if it was held."""
+        """Emit the end of `n`'s run, once: COMPLETE, or FAIL if it was held."""
+        if id(n) in self.ended:
+            return
         self.ended.add(id(n))
         self._guard(self._complete, n, entry)
 
@@ -598,7 +602,7 @@ class _Runs:
         inputs = []
         for leaf, ns, name in leaves:
             facets: dict[str, Any] = {
-                "schema": _schema_facet(leaf.schema),
+                "schema": _schema_facet(n._reads(leaf)),
                 "dataSource": _source_facet(ns, name),
             }
             if leaf.name in versions:
@@ -763,7 +767,8 @@ class Upstream:
         namespace's scheme (`bigquery`, `snowflake://…`, `postgres://…`), has
         its type names read as the warehouse's Ibis backend reads them, so
         BigQuery's `INTEGER` is int64 (#3127); any other dataset's are read as
-        Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`."""
+        Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`, and
+        so is a Snowflake `NUMBER` without its precision and scale."""
         import ibis
 
         scheme = self.namespace.partition("://")[0].lower()
@@ -910,11 +915,19 @@ def _ibis_type(t: Any, mapper: str | None = None) -> Any:
     return _warehouse_type(t.strip(), mapper) if mapper else _parse_type(t.strip())
 
 
+#: A number without its precision and scale: `NUMBER`, as dbt's catalog lists a Snowflake
+#: column of any scale, or `FIXED`, Snowflake's word for one in a result's metadata.
+#: SQLGlot and Ibis read them as a cast does, with scale 0 (#3262).
+_BARE_NUMBER = re.compile(r"(?:NUMBER|DECIMAL|NUMERIC|DEC|FIXED)(?:\s*\(\s*\))?", re.IGNORECASE)
+
+
 @functools.lru_cache(maxsize=1024)
 def _warehouse_type(t: str, mapper: str) -> Any:
     import ibis.backends.sql.datatypes as types
     import ibis.expr.datatypes as dt
 
+    if mapper == "SnowflakeType" and _BARE_NUMBER.fullmatch(t):
+        return dt.unknown
     try:
         got = plain(declared_types(getattr(types, mapper)).from_string(t))
     except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
@@ -1037,12 +1050,24 @@ class Query:
 
         Raises:
             UnsupportedError: No installed package lifts the query's dialect
-                (the message names it and the dialects that are), the events
-                name no dialect, or an input has no `schema` facet.
+                (the message names it and the dialects that are lifted), the
+                events name no dialect, an input has no `schema` facet, or two inputs
+                have one name in two namespaces.
         """
         from sverify._plugins import _dialect_tables, sql_front_ends
         from sverify._unsupported import UnsupportedError
 
+        namespaces: dict[str, str] = {}
+        for up in self.inputs:
+            if namespaces.setdefault(up.name, up.namespace) != up.namespace:
+                raise UnsupportedError(
+                    f"{self.job} reads {up.name} from two namespaces, "
+                    f"{namespaces[up.name]!r} and {up.namespace!r}: the query names a table "
+                    "by its name alone, so sverify cannot tell which schema it means; "
+                    "read one of them "
+                    "through a view of another name (`CREATE VIEW`) in the query's warehouse",
+                    construct="datasets of one name",
+                )
         known = sorted(sql_front_ends())
         if self.dialect not in known:
             shown = "names no dialect" if self.dialect is None else f"is {self.dialect!r} SQL"
@@ -1288,8 +1313,24 @@ def _upstream(events: Sequence[Mapping[str, Any]], ns: Any, nm: str) -> Upstream
                     "run": str((e.get("run") or {}).get("runId", "")),
                     "producer": producer,
                 }
-                up.contract = facets.get(_FACET)
+                up.contract = _contract_facet(facets)
     return up
+
+
+def _contract_facet(facets: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The `sverify_contract` facet of a dataset's facets; refuses a format
+    newer than `FACET_FORMAT`, which this reader would take its fields for
+    (docs/stability.md)."""
+    facet = facets.get(_FACET)
+    if facet is None:
+        return None
+    fmt = facet.get("format", 1) if isinstance(facet, Mapping) else None
+    if not isinstance(fmt, int) or fmt > FACET_FORMAT:
+        raise ValueError(
+            f"the {_FACET} facet has format {fmt!r}, and this version of sverify reads "
+            f"format {FACET_FORMAT} or older: upgrade sverify"
+        )
+    return facet  # type: ignore[return-value]
 
 
 def read(
@@ -1389,7 +1430,7 @@ def marquez(
         {"name": f["name"], "type": f.get("type")} for f in data.get("fields") or []
     ] or list((facets.get("schema") or {}).get("fields") or [])
     up.version = (facets.get("version") or {}).get("datasetVersion")
-    up.contract = facets.get(_FACET)
+    up.contract = _contract_facet(facets)
     try:
         versions = get(base + "/versions?limit=1").get("versions") or []
     except Exception:  # noqa: BLE001 - the producer is a courtesy

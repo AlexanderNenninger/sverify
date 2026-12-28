@@ -16,7 +16,7 @@ DuckDB runs plans where a call names `engine="duckdb"`, or names none and DuckDB
 ```bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'   # runs plans: adds DuckDB 2.0
-pip install sverify             # writes DuckDB SQL and verifies, without running plans
+pip install sverify-duckdb      # reads and writes DuckDB SQL and verifies, without running plans
 ```
 
 `sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its `EnginePlugin` in the entry-point group `sverify.engines`.
@@ -44,7 +44,7 @@ The engine profiles are siblings, and no engine profile refines another or the p
 ## Shims
 
 <!-- shims:start -->
-DuckDB gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+DuckDB gives the portable profile's value natively for 35 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -79,7 +79,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](../engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
 
 ## Limits
 

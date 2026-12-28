@@ -221,6 +221,9 @@ def core : List FnRow := [
   -- sverify's own: a decimal divided by an integer, rounded half away from
   -- zero (a decimal `AVG` over a window, #27).
   { name := "sverify_decimal_div", anchor := 120, group := "dec.div" },
+  -- sverify's own: a decimal `AVG` divided first, of its `SUM` and its `COUNT`
+  -- (`DecimalAvg.quotient`), which only the plan written for an engine holds (#5482).
+  { name := "sverify_decimal_avg", anchor := 128, group := "dec.div" },
   -- `abs` of a decimal (`Parse.decimalCall`), #27; of an integer, the parser
   -- reads it as a division by `-1`.
   { name := "abs", anchor := 121, group := "dec.arith" },
@@ -235,7 +238,8 @@ def core : List FnRow := [
     reads := .plain, pretty := "PAIR" },
   -- sverify's own: the prefix before the first `t` (ruling 286), which only a lowering's
   -- template writes and no frontend produces: no parser arm reads it.
-  { name := "sverify_split_first", anchor := 127, group := "sverify", ctor := some (.bin .splitFirst) },
+  { name := "sverify_split_first", anchor := 127, group := "sverify", ctor := some (.bin .splitFirst),
+    pretty := "SPLIT_FIRST" },
   -- `GREATEST`/`LEAST` of two values, skipping `NULL`s (`BinFn.greatest`,
   -- #340): untyped, which the parser reads;
   -- Substrait's typed ones propagate `NULL`s.

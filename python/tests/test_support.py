@@ -2,59 +2,71 @@
 
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from _repo import needs_repo
-from sverify import _lean_tables, _support, _unsupported, black_box
+from sverify import _checker, _lean_tables, _support, _unsupported, black_box
 from sverify.sql import Unsupported
 
 
 def test_rows_are_functions_lean_writes() -> None:
-    """Each function a plugin lists (`EnginePlugin.functions`, `refuses`) is
+    """Each function a plugin refuses (`EnginePlugin.refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every
-    restricted one runs on DuckDB."""
+    restricted one runs on DuckDB, but for a function that only the plans the checker
+    rewrites for an engine hold (`ExactKind.calls`)."""
     from sverify import _plugins
 
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
-    listed = {n for p in _plugins.plugins().values() for n in (*p.functions, *p.refuses)}
+    listed = {n for p in _plugins.plugins().values() for n in p.refuses}
     assert listed <= known, listed - known
+    written = {
+        row["fn"]
+        for rows in _lean_tables.export("lowering-table").values()
+        if isinstance(rows, list)
+        for row in rows
+        if row.get("written")
+    }
+    assert written == {"sverify_decimal_avg"}
     for name in _support.EXTRAS | black_box.NAMES:
-        assert _support.supported(name, "duckdb"), name
+        assert _support.supported(name, "duckdb") != (name in written), name
 
 
-def _in_tree() -> dict:
-    """The engines in the tree and the built-in Snowflake record."""
+def _in_tree() -> dict[str, _checker.EngineEntry]:
+    """What the checker states of the engines in the tree."""
     from sverify import _plugins
 
-    keep = ("duckdb", "polars", "spark", "snowflake")
-    return {e: p for e, p in _plugins.plugins().items() if e in keep}
+    found = _plugins.plugins()
+    return {e: _checker.engine_entry(found[e]) for e in ("duckdb", "polars", "spark") if e in found}
 
 
 def test_each_extra_is_one_an_engine_lists() -> None:
     """The extras are standard functions, and each is listed by an engine in the
     tree (ruling 409 R1), so none is refused everywhere."""
-    plugins = _in_tree().values()
+    entries = _in_tree().values()
     assert black_box.standard_names() >= _support.EXTRAS
-    assert all(any(n in p.functions for p in plugins) for n in _support.EXTRAS)
-    assert all(any(n in p.window_functions for p in plugins) for n in _support.WINDOW_EXTRAS)
+    assert all(any(n in e.functions for e in entries) for n in _support.EXTRAS)
+    assert all(any(n in e.window_functions for e in entries) for n in _support.WINDOW_EXTRAS)
 
 
 def test_the_extras_give_the_lists_verdicts() -> None:
-    """Parity (ruling 409 R1-3, R1-4): for every engine in the tree and Snowflake, and
+    """Parity (ruling 409 R1-3, R1-4): for every engine in the tree and
     every standard function, black box or listed name, `supported` and
     `window_supported` are what the union of the engines' lists gave before #3653."""
-    plugins = _in_tree()
+    from sverify import _plugins
+
+    entries = _in_tree()
 
     def old(name: str, engine: str, field: str) -> bool:
-        p = plugins[engine]
-        restricted = frozenset().union(*(getattr(q, field) for q in plugins.values()))
-        return name not in p.refuses and (name not in restricted or name in getattr(p, field))
+        restricted = frozenset().union(*(getattr(e, field) for e in entries.values()))
+        listed = name not in restricted or name in getattr(entries[engine], field)
+        return name not in _plugins.plugins()[engine].refuses and listed
 
     names = black_box.standard_names() | black_box.NAMES
-    names |= {n for p in plugins.values() for n in (*p.functions, *p.window_functions)}
-    for engine in plugins:
+    names |= {n for e in entries.values() for n in (*e.functions, *e.window_functions)}
+    for engine in entries:
         for name in names:
             was = old(name, engine, "functions")
             assert _support.supported(name, engine) == was, (name, engine)
@@ -64,25 +76,24 @@ def test_the_extras_give_the_lists_verdicts() -> None:
 
 @pytest.mark.parametrize("listed", ["add", "median", "variance"])
 def test_a_plugins_list_changes_no_other_engine(
-    monkeypatch: pytest.MonkeyPatch, listed: str
+    monkeypatch: pytest.MonkeyPatch, state_engine: Callable[..., None], listed: str
 ) -> None:
-    """Isolation (ruling 409, #3653): a plugin that lists a function, a portable one
+    """Isolation (ruling 409, #3653): an engine that lists a function, a portable one
     or an extra, grants it to its own engine and changes nothing for the others."""
     import dataclasses
 
     from sverify import _plugins
 
-    found = _plugins.plugins()
+    found = {e: p for e, p in _plugins.plugins().items() if e in _in_tree()}
     names = black_box.standard_names() | black_box.NAMES
     before = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
               for e in found for n in names}  # fmt: skip
     fake = dataclasses.replace(
         found["duckdb"],
         engine="fake",
-        functions=frozenset({listed}),
-        window_functions=frozenset({listed}),
         refuses={},
     )
+    state_engine("fake", functions=frozenset({listed}), window_functions=frozenset({listed}))
     monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "fake": fake})
     after = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
              for e in found for n in names}  # fmt: skip

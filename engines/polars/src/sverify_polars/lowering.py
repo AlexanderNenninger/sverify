@@ -45,8 +45,28 @@ from sverify._checker import decode_double
 Json = Any
 
 
+def divide_decimals(x: pl.Expr, n: pl.Expr) -> pl.Expr:
+    """`x / n` of unscaled decimals, rounded half away from zero (`BinFn.ddiv`,
+    `roundDivInt?`), NULL for a zero or NULL `n`: Polars's own division rounds to even
+    (polars-decimal-arith), so this is a rendering, trusted as docs/trusted-base.md says."""
+    from sverify_polars import shims
+
+    return pl.when(n != 0).then(shims.decimal_div_half_away(x, n, 0)[0])
+
+
 def _wide(e: pl.Expr) -> pl.Expr:
     return e.cast(pl.Int128)
+
+
+def list_element(x: pl.Expr, k: int) -> pl.Expr:
+    """Element `k` of the list `x`: zero-based, from the end where negative,
+    NULL out of range (`UnFn.listElement`).
+
+    Slicing first keeps the read right (`Polars.listElement_sliceOne`): Polars's
+    `list.get`, `list.first` and `list.last` count the elements before a row in 32
+    bits, and past 2³² elements in one chunk give another row's element
+    (polars-list-index, PL-25). A slice leaves at most one element per row."""
+    return x.list.slice(k, 1).list.get(0, null_on_oob=True)
 
 
 #: Polars's operators for the model's functions a template calls.
@@ -63,6 +83,7 @@ _BINARY: dict[str, Callable[[pl.Expr, pl.Expr], pl.Expr]] = {
     # Exact below 2¹²⁷ (polars-int-arith): `Polars.dmulTemplate` calls it only
     # where `Polars.dmul_bound` proves the product within 2¹²⁶ - 1.
     "dmul": lambda a, b: _wide(a) * _wide(b),
+    "Substrait.BinFn.ddiv": divide_decimals,
     # Int64's `+`, `-`, `*`, which wrap past 64 bits (polars-int-arith): the
     # profile raises there, and the templates call them only inside 64 bits.
     "add": lambda a, b: a + b,
@@ -72,7 +93,7 @@ _BINARY: dict[str, Callable[[pl.Expr, pl.Expr], pl.Expr]] = {
     "Substrait.BinFn.ipow": lambda a, b: a.pow(b),
     # `sverify_split_first` (ruling 286): the first part of a split on the literal `t`
     # (polars-split-first).
-    "Substrait.BinFn.splitFirst": lambda a, b: a.str.split(b).list.first(),
+    "Substrait.BinFn.splitFirst": lambda a, b: list_element(a.str.split(b), 0),
     # String concatenation and repetition, NULL where an operand is (polars-string-natives).
     "Substrait.BinFn.concat": lambda a, b: a + b,
     "Substrait.BinFn.strRepeat": lambda a, b: a.repeat_by(b).list.join(""),
@@ -114,18 +135,18 @@ def round_to(a: pl.Expr, d: int) -> pl.Expr | None:
     Polars's own `round(d, mode=…)` with the mode `Polars.asks` states, IEEE's
     zero the portable profile's (D75); None where the entry refuses (`d` outside
     `0 ≤ d ≤ Polars.roundDigitsMax`)."""
-    from sverify.sql import lowering as table_export
+    from sverify.sql.core import entry
 
-    tmpl = table_export.entry("polars", "Substrait.UnFn.froundTo", d)
+    tmpl = entry("polars", "Substrait.UnFn.froundTo", d)
     return None if tmpl is None else render_template(tmpl, [a], fn="round")
 
 
 def substr_template(n: int | None, wrap: bool) -> Json | None:
     """`substring(s, a[, n])`'s entry, `Polars.substrEntry` at the length `n` and start
     rule `wrap` as the checker writes it (ruling 286 B); None where it refuses."""
-    from sverify.sql import lowering as table_export
+    from sverify.sql.core import entry
 
-    return table_export.entry("polars", "Substrait.BinFn.substr", n, wrap=wrap)
+    return entry("polars", "Substrait.BinFn.substr", n, wrap=wrap)
 
 
 #: A row condition, and Polars's for "every row".
@@ -156,6 +177,31 @@ def render(
     if tmpl is None:
         return None
     return render_template(tmpl, args, raise_, fn)
+
+
+def render_written(
+    fn: str,
+    args: Sequence[pl.Expr],
+    raise_: Callable[[str, pl.Expr], None],
+    bind: Callable[[pl.Expr], pl.Expr] = lambda e: e,
+) -> pl.Expr:
+    """`fn` of the arguments, a function that only the plan the checker writes for Polars
+    holds (`ExactKind.calls`), on unscaled decimals. Its template is an expression of the
+    model, so each call in it is written by Polars's own entry, as `Lowering.lowerE` does.
+    An entry's template reads an operand several times: `bind` makes each a column of its
+    own first (`Exprs.bind`)."""
+    from sverify.sql import lowering as table_export
+
+    def go(t: Json) -> pl.Expr:
+        if "field" in t:
+            return bind(args[t["field"]])
+        if "int" in t:
+            return pl.lit(int(t["int"]), pl.Int128)
+        name, xs = t["fn"], [bind(go(a)) for a in t["args"]]
+        e = render(name, xs, raise_)
+        return _BINARY[name](*xs) if e is None else e
+
+    return go(table_export.table("polars")[fn])
 
 
 def render_template(

@@ -457,6 +457,9 @@ def _show(
 ) -> int:
     if args.format in ("text", "json"):
         result = {**check.document(), **(extra or {})}
+        if check.code == ExitCode.PROVED:
+            some_checked = any(c.status == "checked" for c in check.checked)
+            result["status"] = "checked" if some_checked else "proved"
         return _emit(args, check.code, result, lambda: text or check.render("text", args.full))
     print(check.render(args.format, args.full))
     return check.code
@@ -678,6 +681,14 @@ def _dbt(args: argparse.Namespace, path: Path) -> int:
         code = ExitCode.USAGE if usage else ExitCode.ERROR
         result = {"file": str(path), "error": _error("usage" if usage else "error", message)}
         return _emit(args, code, result, lambda: message)
+    if args.format in ("github", "sarif", "junit") and done.returncode and not done.stdout.strip():
+        # A failure that left no document (the project is not compiled): the
+        # error stands as one more finding, as for any target (#6005).
+        usage = done.returncode == ExitCode.USAGE
+        message = f"sverify-dbt on {project}: exited {done.returncode} without output (see stderr)"
+        error = _error("usage" if usage else "error", message)
+        print(_error_output(args.format, str(path), error))
+        return done.returncode
     sys.stdout.write(done.stdout)
     return done.returncode
 
@@ -709,6 +720,13 @@ def _outcome_code(outcome: str) -> int:
     return {"quarantined": ExitCode.QUARANTINED, "held": ExitCode.HELD}.get(
         outcome, ExitCode.PROVED
     )
+
+
+def _proof_status(done: Any) -> str:
+    """The document's `status` where every row was committed: the worst of
+    the nodes' (`StageRefresh.status`)."""
+    found = {s.status for s in done.nodes}
+    return next(s for s in ("unverified", "checked", "proved") if s in found)
 
 
 def _memory_note(engine: str | None) -> str | None:
@@ -780,8 +798,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     code = _outcome_code(outcome)
     result["outcome"] = outcome
     result["memory_limit"] = args.memory_limit
-    if code != ExitCode.PROVED:
-        result["status"] = outcome
+    result["status"] = outcome if code != ExitCode.PROVED else _proof_status(done)
     alert = done.alert(rows=args.examples)
     result["alert"] = alert
 

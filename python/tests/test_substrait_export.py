@@ -19,6 +19,7 @@ import pyarrow as pa
 import pytest
 from google.protobuf.descriptor import FieldDescriptor
 from ibis import _
+from substrait import plan_pb2
 
 import sverify as sv
 from _repo import needs_repo
@@ -181,6 +182,90 @@ def test_a_recheck_asks_what_verify_asked() -> None:
     again = sv.Report.from_substrait(report.to_substrait())
     assert [c.proved for c in again.ensures] == [True]
     assert contract_facts(again._contract or {}) == contract_facts(report._contract or {})
+
+
+WEIRD = "extension:com.acme:weird"
+STANDARD = "extension:io.substrait:functions_arithmetic"
+
+
+def _sum_plan() -> dict:
+    """An export whose one arithmetic call is `add`, and the plan's own JSON."""
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    bounds = {"t": [_.a.between(0, 9), _.b.between(0, 9)]}
+    return json.loads(_verify(t.select(s=t.a + t.b), requires=bounds).to_substrait())
+
+
+def _uris(plan: dict) -> None:
+    """The plan's extensions in Substrait's older form."""
+    base = "https://github.com/substrait-io/substrait/blob/main/extensions/"
+    plan["extensionUris"] = [
+        {"extensionUriAnchor": u["extensionUrnAnchor"], "uri": base + "functions_arithmetic.yaml"}
+        for u in plan.pop("extensionUrns")
+    ]
+    for x in plan["extensions"]:
+        f = x["extensionFunction"]
+        f["extensionUriReference"] = f.pop("extensionUrnReference")
+
+
+def _add(plan: dict) -> dict:
+    [f] = [
+        x["extensionFunction"]
+        for x in plan["extensions"]
+        if x["extensionFunction"]["name"].startswith("add:")
+    ]
+    return f
+
+
+def _declare(plan: dict, urn: str) -> None:
+    """`add` under `urn`, at an anchor of its own."""
+    plan["extensionUrns"].append({"extensionUrnAnchor": 77, "urn": urn})
+    _add(plan)["extensionUrnReference"] = 77
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda p: _declare(p, WEIRD), f"add:i64_i64.*{WEIRD}.*{STANDARD}"),
+        (
+            lambda p: _declare(p, "extension:io.substrait:functions_string"),
+            f"add:i64_i64.*functions_string.*{STANDARD}",
+        ),
+        (lambda p: _add(p).pop("extensionUrnReference"), f"add:i64_i64.*no extension.*{STANDARD}"),
+        (lambda p: _add(p).update(extensionUrnReference=99), f"add:i64_i64.*no ext.*{STANDARD}"),
+        (lambda p: _add(p).update(name="md5:str"), "md5:str.*exports no such function"),
+        (_uris, "extensionUri"),
+    ],
+    ids=["foreign", "wrong-file", "missing", "dangling", "black-box", "uris"],
+)
+def test_a_function_is_read_from_its_own_extension(change, message) -> None:
+    """The checker reads a function by its name, so the import refuses one that isn't declared
+    under the URN the export writes for it (#6433, ruling 638)."""
+    plan = _sum_plan()
+    assert sv.Report.from_substrait(plan).ensures == []
+    change(plan)
+    with pytest.raises(ValueError, match=f"(?s){message}"):
+        sv.Report.from_substrait(plan)
+
+
+def test_a_conditions_function_is_read_from_its_own_extension() -> None:
+    """A postcondition's plan declares its functions itself."""
+    t = ibis.table({"a": "int64"}, name="t")
+    plan = json.loads(_verify(t.filter(t.a > 1), ensures=[_.a > 0]).to_substrait())
+    [contract] = plan["advancedExtensions"]["optimization"]
+    contract["ensures"][0]["plan"]["extensionUrns"][0]["urn"] = WEIRD
+    with pytest.raises(ValueError, match=WEIRD):
+        sv.Report.from_substrait(plan)
+
+
+def test_bytes_that_are_no_plan_or_no_contract_are_a_value_error() -> None:
+    """Protobuf's own `DecodeError` isn't a `ValueError`: the plan's bytes, and
+    those of the contract packed in it."""
+    with pytest.raises(ValueError, match="the plan is not Substrait"):
+        read(b"\xff\xff\xff")
+    plan = plan_pb2.Plan()
+    plan.advanced_extensions.optimization.add(type_url=se.TYPE_URL, value=b"\xff\xff\xff")
+    with pytest.raises(ValueError, match="sverify contract can't be read"):
+        read(plan.SerializeToString())
 
 
 def test_from_substrait_needs_the_contract() -> None:
@@ -1273,6 +1358,43 @@ def test_an_export_whose_plans_disagree_on_a_tables_columns_raises() -> None:
 
     with pytest.raises(ValueError, match=r"reads table 't' as columns \['x', 'id'\]"):
         sv.Report.from_substrait(_edited(_keyed(), rename))
+
+
+STRUCTS = ibis.table(
+    {"r": "struct<f: int32, s: struct<g: int32>>", "xs": "array<struct<h: int32>>", "b": "int32"},
+    name="t",
+)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        STRUCTS.select("b", q=STRUCTS.r.f),
+        STRUCTS.select("b", q=STRUCTS.r.s.g),
+        STRUCTS.select("b", q=STRUCTS.xs.length()),
+    ],
+    ids=["a field", "a field's field", "a list of structs"],
+)
+def test_an_export_that_reads_a_struct_column_is_read_back(query) -> None:
+    """The names of a struct's fields are no columns of the table (#6213)."""
+    report = sv.verify(query, requires={"t": [_.b > 0]}, counterexamples=0)
+    assert report.verdict == "proved", report
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert back.verdict == "proved", back
+
+
+def test_an_export_whose_plans_disagree_on_a_structs_fields_raises() -> None:
+    """The proof reads a field by position, a run by name, as it does a column (#4475)."""
+
+    def swap(a: dict) -> None:
+        row = next(r for r in a["requires"] if r.get("kind") == "row")
+        read = row["plan"]["relations"][0]["root"]["input"]["project"]["input"]["read"]
+        assert read["baseSchema"]["names"][:3] == ["r", "f", "s"]
+        read["baseSchema"]["names"][:3] = ["r", "s", "f"]
+
+    report = sv.verify(STRUCTS.select(q=STRUCTS.r.f), requires={"t": [_.b > 0]})
+    with pytest.raises(ValueError, match="read table 't' under different names"):
+        sv.Report.from_substrait(_edited(report, swap))
 
 
 def test_a_precondition_of_two_outputs_raises() -> None:

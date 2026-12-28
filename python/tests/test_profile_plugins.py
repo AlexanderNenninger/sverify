@@ -60,16 +60,17 @@ DUMMY = EnginePlugin(
     profile=Profile(
         versions=("1.2.0",),
         translation="the dummy writer, proved (DummyEngine.dummy_sound)",
-        settings=(Setting("dummy_mode", ("strict",), "refuse", affects="every value"),),
     ),
     built_for=PLUGIN_API,
 )
 
 
 @pytest.fixture
-def installed(install_plugins: Callable[..., None]) -> None:
+def installed(install_plugins: Callable[..., None], state_engine: Callable[..., None]) -> None:
     """The dummy profile installed, beside a broken entry point and one that
     loads something else."""
+    strict = Setting("dummy_mode", ("strict",), "refuse", affects="every value")
+    state_engine("dummy", settings=(strict,))
     install_plugins(
         ("dummy", DUMMY),
         ("broken", ImportError("no module named dummy_broken")),
@@ -167,8 +168,37 @@ def test_semantics_needs_a_checker_with_the_profile(installed: None) -> None:
     con.put("t", pa.table({"i": [1, 2]}))
     t = con.table("t")
     # The checker in use is sverify's own, which has no profile "dummy".
-    with pytest.raises(ValueError, match='no profile "dummy".*SVERIFY_CHECKER'):
+    said = "no profile of the engine 'dummy'.*SVERIFY_CHECKER"
+    with pytest.raises(EngineMissingError, match=said):
         sv.verify(t.filter(t.i > 0), semantics="dummy")  # type: ignore[arg-type]
+
+
+@needs_repo
+def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() -> None:
+    """With sverify's own checker, what `sverify-snowflake`'s was released with
+    (`_checker._released_entry`) is enough to write SQL; its semantics and a run
+    need that package's checker."""
+    pytest.importorskip("sverify_snowflake")
+    if _checker._knows("snowflake"):
+        pytest.skip("the checker in use is Snowflake's")
+    assert _checker._released_entry("snowflake") is not None
+    con = sv.connect()
+    con.put("t", pa.table({"i": [1, 2]}))
+    t = con.table("t")
+    report = sv.verify(t.filter(t.i > 0))
+    assert "SELECT" in report.to_sql("snowflake")
+    said = "no profile of the engine 'snowflake'"
+    with pytest.raises(EngineMissingError, match=said):
+        sv.verify(t.filter(t.i > 0), semantics="snowflake")  # type: ignore[arg-type]
+    with pytest.raises(EngineMissingError, match=said):
+        report.route("snowflake")
+    for unverified in (False, True):
+        with pytest.raises(EngineMissingError, match=said):
+            report.run(con, engine="snowflake", unverified=unverified)
+
+
+def test_only_a_package_sverify_names_has_a_released_snapshot() -> None:
+    assert _checker._released_entry("dummy") is None
 
 
 def _toy_lift(query, schemas, semantics):
@@ -396,10 +426,7 @@ PINNED = (
         "sql",
         "runner",
         "store",
-        "functions",
-        "window_functions",
         "refuses",
-        "guards",
         "built_for",
     ),
 )
@@ -416,12 +443,9 @@ PINNED_PARTS = {
         "manifest",
         "versions",
         "version_range",
-        "settings",
         "translation",
         "guard_free_theorem",
         "floor_division",
-        "context_fact",
-        "context_refused",
         "refuse_plan",
     ),
     "Runner": (
@@ -472,6 +496,7 @@ PINNED_PARTS = {
         "split_matching",
         "weighted",
         "weights_in",
+        "where_refusal",
         "widen",
         "with_keys",
         "without_keys",
@@ -886,14 +911,19 @@ ACME = EnginePlugin(
     runner=_ACME_RUNNER,
     store=ArrowStore,
     sql=SQLFrontEnd("acme", _lift_acme),
-    guards=("make_date",),
     built_for=PLUGIN_API,
 )
 
 
 @pytest.fixture
-def acme(install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+def acme(
+    install_plugins: Callable[..., None],
+    state_engine: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from sverify import _engines
+
+    state_engine("acme", guards=("make_date",))
 
     install_plugins(("acme", ACME))
     monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": _ACME_RUNNER.modules})
@@ -1151,24 +1181,16 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
 @pytest.mark.parametrize(
     ("fields", "message"),
     [
-        ({"functions": frozenset({"sum", "summ"})}, "lists functions 'summ'"),
-        ({"window_functions": frozenset({"std_dv"})}, "lists window_functions 'std_dv'"),
         ({"refuses": {"md55": ("no md5", "hash it first")}}, "lists refuses 'md55'"),
+        ({"refuses": {("nth_valeu", "RANGE"): ("", "")}}, "lists refuses 'nth_valeu'"),
         (
-            {"guards": ("Overflow in a RANGE frmae",)},
-            "lists the guards 'Overflow in a RANGE frmae'",
+            {"refuses": {("nth_value", "RANGE offsets"): ("", "")}},
+            r"lists refuses \('nth_value', 'RANGE offsets'\), whose frame is none of 'ROWS'",
         ),
+        ({"refuses": {("lag", "ROWS"): ("", "")}}, r"lists refuses .*, but lag reads no frame"),
         ({"sql": SQLFrontEnd("duckdbb", _toy_lift)}, "reads the SQL dialect 'duckdbb'"),
-        (
-            {
-                "profile": Profile(
-                    settings=(Setting("m", ("x",), "refuse", options=("nul_order",)),)
-                )
-            },
-            "has the setting 'm', whose options 'nul_order'",
-        ),
     ],
-    ids=["functions", "window_functions", "refuses", "guards", "sql", "settings"],
+    ids=["refuses", "refuses-pair", "frame", "frameless", "sql"],
 )
 def test_a_misspelt_name_is_refused_at_first_use(
     install_plugins: Callable[..., None], fields: dict[str, Any], message: str
@@ -1185,6 +1207,65 @@ def test_a_misspelt_name_is_refused_at_first_use(
         _plugins.plugins()["typo"]  # and at every use after
 
 
+def _stating(monkeypatch: pytest.MonkeyPatch, engine: str, **functions: list[str]) -> None:
+    """The checker's tables, with `engine` in them listing `functions`."""
+    found = _checker._options()
+    row = {"extra": [], "window": [], "guards": [], "refused": [], **functions}
+    monkeypatch.setattr(
+        _checker,
+        "_checked_options",
+        lambda at: {**found, "functions": {**found["functions"], engine: row}},
+    )
+    _checker._entry.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("listed", "named"),
+    [
+        ({"extra": ["sum", "summ"]}, "the function 'summ'"),
+        ({"window": ["std_dv"]}, "the function 'std_dv'"),
+        ({"guards": ["Overflow in a RANGE frmae"]}, "the guard 'Overflow in a RANGE frmae'"),
+    ],
+    ids=["extra", "window", "guards"],
+)
+def test_a_misspelt_name_in_a_profile_is_refused(
+    monkeypatch: pytest.MonkeyPatch, listed: dict[str, list[str]], named: str
+) -> None:
+    """The checker takes any name in an engine's lists; a misspelt one is
+    refused where it is read, not silently never matched (#5002)."""
+    _stating(monkeypatch, "typo", **listed)
+    with pytest.raises(PluginConflictError, match=f"the engine 'typo' lists {named}"):
+        _checker.engine_entry(EnginePlugin(engine="typo", built_for=PLUGIN_API))
+    _checker._entry.cache_clear()
+
+
+def test_an_engine_whose_checker_is_missing_answers_nothing(
+    install_plugins: Callable[..., None],
+) -> None:
+    """A record with a profile the checker in use doesn't know (#5011): each question the
+    checker answers for that engine raises the same error. Listing the record, and a refusal
+    on another engine, work."""
+    from sverify import _context, _support
+    from sverify.sql import dialect_of
+
+    bare = EnginePlugin(engine="bare", dialect=lambda: dialect_of("duckdb"), built_for=PLUGIN_API)
+    install_plugins(("dummy", DUMMY), ("bare", bare))
+    said = "the checker in use has no profile of the engine 'dummy'"
+    for ask in (
+        lambda: _engine_settings.settings_of("dummy"),
+        lambda: routes.check_settings("dummy"),
+        lambda: _support.supported("median", "dummy"),
+        lambda: _context._clock(ibis.memtable({"x": [1]}), [], "dummy"),
+    ):
+        with pytest.raises(EngineMissingError, match=said):
+            ask()
+    assert "dummy" in _plugins.plugins()
+    assert "dummy" not in _support.refusal("flatten", "polars")
+    # An engine without a profile has no settings and only the functions every engine runs.
+    assert _engine_settings.settings_of("bare") == ()
+    assert _support.supported("sum", "bare") and not _support.supported("mode", "bare")
+
+
 def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[..., None]) -> None:
     """A margin check asks whether some engine's store holds its input: an
     engine whose record is refused, though its name comes first, isn't used."""
@@ -1192,8 +1273,8 @@ def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[...,
     from sverify_duckdb import DuckDBStore
 
     held = DuckDBStore().keep_table(pa.table({"x": [1]}))
-    wrong = frozenset({"summ"})
-    install_plugins(("acme", EnginePlugin(engine="acme", functions=wrong, built_for=PLUGIN_API)))
+    wrong = {"summ": ("", "")}
+    install_plugins(("acme", EnginePlugin(engine="acme", refuses=wrong, built_for=PLUGIN_API)))
     with pytest.raises(PluginConflictError):
         _plugins.find("acme")
     assert _pinned(held)

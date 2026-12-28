@@ -14,6 +14,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -21,9 +22,10 @@ from pyiceberg.catalog.sql import SqlCatalog
 
 import sverify as sv
 import sverify.errors
+from _engines import DUCKDB_POLARS
 from _zero import zero
 from sverify.incremental import snapshot_diff
-from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, _sink, delta
 from sverify.io.delta import file_stats
 
 pytest.importorskip("polars")
@@ -193,6 +195,78 @@ def test_a_delta_sink_commits_no_row_that_breaks_its_constraints(tmp_path, monke
     assert DeltaTable(str(sink)).to_pyarrow_table().num_rows == 0
 
 
+def add_file_unchecked(path, rows):
+    """Append `rows` in a commit without the CHECK constraints, as
+    `add_check_unchecked` adds one."""
+    log = path / "_delta_log"
+    pq.write_table(rows, path / "bad.parquet")
+    add = {
+        "path": "bad.parquet",
+        "partitionValues": {},
+        "size": (path / "bad.parquet").stat().st_size,
+        "modificationTime": 0,
+        "dataChange": True,
+    }
+    commit = log / f"{len(list(log.glob('*.json'))):020d}.json"
+    commit.write_text(json.dumps({"add": add}) + "\n")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("when", ["first", "replaced", "changed", "changed through Arrow"])
+def test_an_iceberg_sink_commits_no_row_that_breaks_a_promise(tmp_path, monkeypatch, when, engine):
+    """#5768: the source's CHECK constraint proves `x > 0`, and its files break it.
+    The sink promised it of every row and stored them."""
+    catalog = SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}/warehouse"
+    )
+    catalog.create_namespace("db")
+    path = tmp_path / "t"
+    write_deltalake(path, pa.table({"x": pa.array([1, 2], pa.int64())}))
+    add_check_unchecked(path, "positive", "x > 0")
+
+    def job():
+        node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
+        return node(DeltaSource(str(path), name="t")).write(IcebergSink(catalog, "db.out"))
+
+    node = job()
+    if when != "first":
+        node.refresh(engine=engine)
+    if when == "replaced":
+        table = catalog.load_table("db.out")
+        table.overwrite(pa.table({"x": [5]}, table.schema().as_arrow()))
+        node = job()
+    if when == "changed through Arrow":
+        monkeypatch.setattr(IcebergSink, "_write_native", lambda *_a: None)
+    before = [] if when == "first" else _held(catalog)
+    add_file_unchecked(path, pa.table({"x": pa.array([-1], pa.int64())}))
+    for _again in range(2):
+        with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break x > 0"):
+            node.refresh(engine=engine)
+    assert _held(catalog) == before
+
+
+def _held(catalog):
+    if not catalog.table_exists("db.out"):
+        return []
+    return sorted(catalog.load_table("db.out").scan().to_arrow()["x"].to_pylist())
+
+
+def test_a_promise_no_engine_reads_as_sql_is_checked_by_its_plan(tmp_path, monkeypatch):
+    """#5768: `breaking_rows` gave None, and the Arrow path took it for no broken row."""
+    path = tmp_path / "t"
+    write_deltalake(path, pa.table({"x": pa.array([1, -1], pa.int64())}))
+    add_check_unchecked(path, "positive", "x > 0")
+    for module in (_sink, delta):
+        monkeypatch.setattr(module, "breaking_rows", lambda *_a: None, raising=False)
+    monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
+    node = sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 0])(lambda t: t.select("x"))
+    out = tmp_path / "out"
+    kept = node(DeltaSource(str(path), name="t")).write(DeltaSink(str(out)))
+    with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break x > 0"):
+        kept.refresh()
+    assert DeltaTable(str(out)).to_pyarrow_table().num_rows == 0
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 def test_a_delta_sink_refuses_a_constraint_delta_rs_would_misread(tmp_path, monkeypatch, engine):
     """delta-rs 1.6 stores a decimal literal without its scale, so
@@ -218,6 +292,88 @@ def test_a_delta_sink_refuses_a_constraint_delta_rs_would_misread(tmp_path, monk
     table = DeltaTable(str(sink))
     assert table.to_pyarrow_table().num_rows == 0
     assert not any(k.startswith("delta.constraints.") for k in table.metadata().configuration)
+
+
+def test_a_refused_constraint_leaves_the_tables_constraints_as_they_were(tmp_path):
+    """The sink drops a constraint its new contract no longer proves only once it has
+    accepted the new ones: a refusal writes nothing, and takes nothing off the table
+    either (#5767)."""
+    src = tmp_path / "prices"
+    prices = pa.array([Decimal("2.00"), Decimal("3.00")], pa.decimal128(12, 2))
+    write_deltalake(src, pa.table({"id": [1, 2], "price": prices}))
+
+    @sv.transform(ensures=[_.id >= 1])
+    def first(prices):
+        return prices.filter(prices.id >= 1)
+
+    @sv.transform(ensures=[_.price >= Decimal("1.50")])
+    def second(prices):
+        return prices.filter(prices.price >= Decimal("1.50"))
+
+    sink = str(tmp_path / "kept")
+    first(DeltaSource(str(src), name="prices")).write(DeltaSink(sink)).refresh()
+
+    def constraints():
+        return {
+            k: v
+            for k, v in DeltaTable(sink).metadata().configuration.items()
+            if k.startswith("delta.constraints.")
+        }
+
+    before = constraints()
+    assert before, "the first contract's CHECK is on the table"
+    version = DeltaTable(sink).version()
+    node = second(DeltaSource(str(src), name="prices")).write(DeltaSink(sink))
+    with pytest.raises(sverify.errors.UnsupportedError, match="DL-6"):
+        node.refresh()
+    assert constraints() == before
+    assert DeltaTable(sink).version() == version
+
+
+@pytest.mark.parametrize("path", ["files", "arrow"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_rows_that_break_a_new_constraint_leave_the_old_ones(tmp_path, monkeypatch, engine, path):
+    """#5767: the sink dropped the old CHECK before it looked at the rows. The old job
+    finds its state in the table and skips, so it never put the CHECK back."""
+    bad, good, sink = str(tmp_path / "bad"), str(tmp_path / "good"), str(tmp_path / "paid")
+    write_deltalake(bad, pa.table({"id": [1, 2], "amount": [100, -7]}))
+    add_check_unchecked(tmp_path / "bad", "non_negative", "amount >= 0")
+    write_deltalake(good, pa.table({"id": [1, 2], "amount": [100, 7]}))
+    DeltaTable(good).alter.add_constraint({"non_negative": "amount >= 0"})
+    # Its writer checks the rows for Polars, whose store has none (ruling 514, R1).
+    monkeypatch.setenv("SVERIFY_ENGINE", "duckdb")
+    if path == "arrow":
+        monkeypatch.setattr(DeltaSink, "_replace_native", lambda *_a: None)
+
+    @sv.transform(ensures=[_.id >= 1])
+    def old(payments):
+        return payments.filter(payments.id >= 1)
+
+    @sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount >= 0])
+    def new(payments):
+        return payments.select("id", "amount")
+
+    def run(job, source):
+        node = job(DeltaSource(source, name="payments")).write(DeltaSink(sink))
+        return node.refresh(engine=engine)
+
+    def held():
+        t = DeltaTable(sink)
+        checks = {
+            v for k, v in t.metadata().configuration.items() if k.startswith("delta.constraints.")
+        }
+        return t.version(), checks, sorted(t.to_pyarrow_table()["amount"].to_pylist())
+
+    run(old, bad)
+    before = held()
+    assert before[1:] == ({"id >= 1"}, [-7, 100])
+    with pytest.raises(sverify.errors.PostconditionError, match="nothing was committed"):
+        run(new, bad)
+    assert held() == before
+    assert [w.mode for w in run(old, bad).writes] == ["skipped"]
+    assert held() == before
+    run(new, good)  # the rows meet it: the old CHECK goes, and the new one is there
+    assert held()[1:] == ({"amount >= 0"}, [7, 100])
 
 
 def test_a_node_reads_a_duckdb_written_delta_sink(tmp_path):

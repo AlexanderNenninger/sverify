@@ -40,9 +40,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -50,9 +50,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -60,9 +60,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -473,9 +473,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -483,9 +483,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -493,9 +493,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -515,7 +515,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -531,7 +531,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -541,7 +541,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's decimal_rescale: decimal_round_half_away",
      "agg.isum's empty_group_aggregates: sum_empty_null"
@@ -554,7 +554,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
@@ -582,7 +582,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -598,12 +598,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -613,21 +613,21 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -666,9 +666,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -676,9 +676,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -686,9 +686,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -727,9 +727,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -737,9 +737,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -747,9 +747,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -769,7 +769,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -785,12 +785,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -800,22 +800,22 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -835,7 +835,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -851,7 +851,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -861,7 +861,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -871,7 +871,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -896,7 +896,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -912,12 +912,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -925,9 +925,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -937,9 +937,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -970,9 +970,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -982,9 +982,9 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -994,9 +994,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -1016,7 +1016,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -1032,7 +1032,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -1054,7 +1054,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -1149,7 +1149,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "observed"
     }
    },
@@ -1170,7 +1170,7 @@
   "routes": {
    "duckdb": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -1180,7 +1180,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.fsum's empty_group_aggregates: sum_empty_null",
      "agg.isum's empty_group_aggregates: sum_empty_null"
@@ -1193,7 +1193,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -1220,7 +1220,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "shim"
     }
    },
@@ -1240,7 +1240,7 @@
   "routes": {
    "duckdb": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's agg_nulls: agg_nulls"
     ],
@@ -1252,7 +1252,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's agg_nulls: agg_nulls",
      "agg.order's nan_order: max_nan_greatest",
@@ -1266,7 +1266,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's tie_pick: writer_sort",
      "agg.first's agg_nulls: agg_nulls",
@@ -1773,7 +1773,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -1789,12 +1789,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -1802,9 +1802,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -1814,9 +1814,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -1843,7 +1843,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "observed"
     }
    },
@@ -1864,7 +1864,7 @@
   "routes": {
    "duckdb": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -1874,7 +1874,7 @@
    },
    "polars": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -1884,7 +1884,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -2007,7 +2007,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -2023,34 +2023,32 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.order's nan_order: max_nan_greatest"
-    ],
+    "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -2225,7 +2223,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "observed"
     }
    },
@@ -2246,7 +2244,7 @@
   "routes": {
    "duckdb": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2256,7 +2254,7 @@
    },
    "polars": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2266,7 +2264,7 @@
    },
    "spark": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2298,7 +2296,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -2314,7 +2312,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2324,7 +2322,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2334,7 +2332,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2366,7 +2364,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -2382,7 +2380,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2392,7 +2390,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2402,7 +2400,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2434,7 +2432,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -2450,7 +2448,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2460,7 +2458,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2470,7 +2468,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -2585,34 +2583,32 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.order's nan_order: max_nan_greatest"
-    ],
+    "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -2632,7 +2628,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -2648,7 +2644,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -2658,7 +2654,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's empty_group_aggregates: sum_empty_null",
      "agg.order's nan_order: max_nan_greatest"
@@ -2671,7 +2667,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -3119,7 +3115,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -3135,7 +3131,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -3145,7 +3141,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -3155,7 +3151,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -3274,9 +3270,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -3284,9 +3280,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -3294,9 +3290,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -3342,9 +3338,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -3352,9 +3348,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -3362,9 +3358,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -3410,9 +3406,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -3420,9 +3416,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -3430,9 +3426,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -3478,9 +3474,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -3488,9 +3484,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -3498,9 +3494,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -3596,7 +3592,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -3612,7 +3608,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3622,7 +3618,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3632,7 +3628,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3665,7 +3661,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3675,7 +3671,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3685,7 +3681,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3710,7 +3706,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -3726,7 +3722,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3736,7 +3732,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3746,7 +3742,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3832,7 +3828,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -3848,7 +3844,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3858,7 +3854,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3868,7 +3864,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3912,9 +3908,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -3935,9 +3931,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -3957,7 +3953,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -3973,7 +3969,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3983,7 +3979,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -3993,7 +3989,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4018,7 +4014,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4034,12 +4030,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -4049,21 +4045,21 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -4103,7 +4099,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4119,7 +4115,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4129,7 +4125,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4139,7 +4135,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4164,7 +4160,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4180,7 +4176,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4190,7 +4186,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4200,7 +4196,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4225,7 +4221,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4241,7 +4237,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4251,7 +4247,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4261,7 +4257,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4286,7 +4282,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4302,7 +4298,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4312,7 +4308,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4322,7 +4318,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4366,9 +4362,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -4376,9 +4372,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -4386,9 +4382,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -4427,9 +4423,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -4437,9 +4433,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -4447,9 +4443,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -4495,9 +4491,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -4505,9 +4501,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -4515,9 +4511,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -4670,7 +4666,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -4686,7 +4682,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4696,7 +4692,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -4706,7 +4702,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -5030,7 +5026,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5046,7 +5042,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -5066,7 +5062,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -5167,7 +5163,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5183,12 +5179,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5198,21 +5194,21 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -5239,7 +5235,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5255,12 +5251,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5270,21 +5266,21 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -5311,7 +5307,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5327,12 +5323,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5340,9 +5336,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -5352,9 +5348,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -5381,7 +5377,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5397,12 +5393,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5410,9 +5406,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -5422,9 +5418,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -5451,7 +5447,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -5467,12 +5463,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5480,9 +5476,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -5492,9 +5488,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -5951,9 +5947,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -5961,9 +5957,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -5971,9 +5967,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -6084,9 +6080,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -6094,9 +6090,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -6104,9 +6100,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -6207,7 +6203,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6223,7 +6219,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6245,7 +6241,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -6353,7 +6349,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6369,7 +6365,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -6379,7 +6375,7 @@
    },
    "polars": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -6389,7 +6385,7 @@
    },
    "spark": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -6414,7 +6410,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6430,7 +6426,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6452,7 +6448,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -6486,7 +6482,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6502,7 +6498,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6556,7 +6552,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "observed"
     }
    },
@@ -6576,7 +6572,7 @@
   "routes": {
    "duckdb": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6586,7 +6582,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
@@ -6598,7 +6594,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal",
      "dec.arith's overflow: decimal_negate_sub"
@@ -6633,7 +6629,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "observed"
     }
    },
@@ -6660,7 +6656,7 @@
   "routes": {
    "duckdb": {
     "class": "observed",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6670,7 +6666,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
@@ -6682,7 +6678,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -6716,7 +6712,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6732,7 +6728,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6755,7 +6751,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -6789,7 +6785,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6805,12 +6801,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -6818,9 +6814,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -6830,9 +6826,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -6860,7 +6856,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -6876,7 +6872,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -6898,7 +6894,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal"
     ],
@@ -7051,9 +7047,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7077,9 +7073,9 @@
      "dec.arith's overflow: decimal_negate_sub"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7106,7 +7102,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7128,9 +7124,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7140,9 +7136,9 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7153,9 +7149,9 @@
      "dec.arith's overflow: decimal_negate_sub"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7250,7 +7246,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7266,7 +7262,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -7288,7 +7284,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
@@ -7342,9 +7338,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7352,9 +7348,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7362,9 +7358,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7391,7 +7387,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7410,9 +7406,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7422,9 +7418,9 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7435,9 +7431,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7464,7 +7460,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7483,9 +7479,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7496,9 +7492,9 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7509,9 +7505,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7538,7 +7534,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7554,12 +7550,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7569,22 +7565,22 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7611,7 +7607,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7627,12 +7623,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7642,22 +7638,22 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7684,7 +7680,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7700,12 +7696,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7716,22 +7712,22 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7758,7 +7754,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7831,7 +7827,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -7847,12 +7843,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7863,9 +7859,9 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7924,9 +7920,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -7934,9 +7930,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7946,9 +7942,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -7994,9 +7990,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8004,9 +8000,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8014,9 +8010,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8043,7 +8039,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8062,9 +8058,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8075,9 +8071,9 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8088,9 +8084,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8117,7 +8113,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8136,9 +8132,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8148,9 +8144,9 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8161,9 +8157,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8209,9 +8205,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8219,9 +8215,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8229,9 +8225,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8258,7 +8254,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8277,12 +8273,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8300,15 +8296,15 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal",
      "dec.arith's overflow: decimal_negate_sub"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8335,7 +8331,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8351,7 +8347,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "refused",
@@ -8373,7 +8369,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.isum's overflow: int_sum_decimal",
      "dec.arith's overflow: decimal_negate_sub"
@@ -8408,7 +8404,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8424,12 +8420,12 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8440,22 +8436,22 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8482,7 +8478,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8501,9 +8497,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8513,9 +8509,9 @@
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8526,9 +8522,9 @@
      "dec.arith's overflow: decimal_negate_sub"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8574,9 +8570,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8584,9 +8580,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8594,9 +8590,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8650,9 +8646,9 @@
     "evidence": "tested",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8664,9 +8660,9 @@
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8677,9 +8673,9 @@
      "agg.isum's overflow: int_sum_decimal"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
@@ -8760,7 +8756,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "shim"
     }
    },
@@ -8780,7 +8776,7 @@
   "routes": {
    "duckdb": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's agg_nulls: agg_nulls"
     ],
@@ -8792,7 +8788,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's agg_nulls: agg_nulls"
     ],
@@ -8804,7 +8800,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.first's tie_pick: writer_sort",
      "agg.first's agg_nulls: agg_nulls"
@@ -8927,9 +8923,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "polars": {
@@ -8937,9 +8933,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -8947,9 +8943,9 @@
     "evidence": "proved",
     "shims": [],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    }
   }
