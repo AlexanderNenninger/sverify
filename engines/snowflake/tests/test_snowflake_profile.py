@@ -524,6 +524,33 @@ def test_no_bundle_or_a_known_one_is_silent() -> None:
         assert _engine_settings.differences("snowflake", values) == []
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, CURRENT_DATE AS d FROM t",
+        "SELECT id FROM t WHERE day < CURRENT_DATE",
+        "SELECT id, CURRENT_DATE AS d, CURRENT_TIMESTAMP() AS at FROM t",
+        "SELECT id, (SELECT MAX(day) FROM t) AS d FROM t",
+    ],
+)
+def test_the_date_is_proved_under_snowflakes_profile(query: str) -> None:
+    """The date is read as a `MAX` beside the clock's `TIMESTAMP_LTZ`, which the front-end doesn't
+    read and which might be a list for all it knows. No `MAX` takes it (#6467)."""
+    report = sv.verify(
+        query,
+        tables={"t": {"id": "INT", "day": "DATE", "v": "VARIANT"}},
+        requires={"t": ["id IS NOT NULL"]},
+        ensures=["id IS NOT NULL"],
+        dialect="snowflake",
+        semantics="snowflake",
+        counterexamples=0,
+    )
+    assert report.meaning is not None, str(report)
+    assert report.meaning.semantics == "snowflake" and not report.meaning.open, report.meaning
+    assert report.meaning.verdict == "proved", report.meaning
+    assert report.meaning.bases["list_null_order"] == "no list", report.meaning
+
+
 @pytest.mark.parametrize("version", ["10.40.200", "10.43.1", "10.99.0"])
 def test_a_later_snowflake_version_warns(version: str) -> None:
     """Nobody chooses the version of a service (ruling 552): inside the range a run
