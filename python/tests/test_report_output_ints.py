@@ -169,6 +169,33 @@ def test_a_cast_and_the_same_expression_bare_keep_their_own_types(engine):
     assert [str(ty.copy(nullable=True)) for ty in one.output.values()] == ["int16", "int64"]
 
 
+IBIS_FORMS = {
+    "ifelse": lambda t: (t.b > 0).ifelse(t.b, ibis.null("int16")),
+    "cases": lambda t: ibis.cases((t.b > 0, t.b)),
+    "coalesce": lambda t: ibis.coalesce(t.b, t.b),
+    "nullif": lambda t: t.b.nullif(2),
+    "greatest": lambda t: ibis.greatest(t.b, t.b),
+    "least": lambda t: ibis.least(t.b, t.b),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_ibis_drops_a_cast_to_the_type_it_already_gives(engine):
+    """A limit (ruling 644): Ibis removes `.cast("int16")` of what it types int16 before
+    sverify sees it, so the column is an int64. A cast through another type arrives."""
+    t = table()
+    columns, want = {}, {}
+    for name, form in IBIS_FORMS.items():
+        e = form(t)
+        columns |= {name: e, f"{name}_cast": e.cast("int16")}
+        columns |= {f"{name}_twice": e.cast("int32").cast("int16")}
+        want |= {name: dt.int64, f"{name}_cast": dt.int64, f"{name}_twice": dt.int16}
+    report = sv.verify(t.select(**columns))
+    assert report.verdict == "proved", report
+    assert {c: ty.copy(nullable=True) for c, ty in report.output.items()} == want
+    assert dict(report.output) == run_types(report, engine)
+
+
 def test_a_timestamp_difference_does_not_run():
     """`ts - ts` is an interval, which the run cannot return (ruling 114)."""
     t = table()
