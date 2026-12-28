@@ -126,7 +126,7 @@ def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
     forms = [f.format(v=s.format(t=t), t=t) for f in FORMS for s in SOURCES]
     exprs = [e for f in forms for e in (f, f"CAST({f} AS {t})")]
     query = ", ".join(f"{e} AS c{i}" for i, e in enumerate(exprs))
-    schema = {"n": "int64", "x": "float64", f"{t}_c": TYPES[t]}
+    schema = {"n": "BIGINT", "x": "DOUBLE", f"{t}_c": t}  # DuckDB's names: its `int8` is a BIGINT
     report = sv.verify(
         f"SELECT {query} FROM t",
         tables={"t": schema},
