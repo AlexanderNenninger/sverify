@@ -22,7 +22,17 @@ from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.surface import _sql, _zone_exit
 from sverify.sql_lift.temporal import _temporal
-from sverify.sql_lift.toolkit import Column, E, Sub, _fits, _generated, _numeric, fn, register
+from sverify.sql_lift.toolkit import (
+    Column,
+    E,
+    Sub,
+    _fits,
+    _generated,
+    _numeric,
+    always_null,
+    fn,
+    register,
+)
 
 #: The black box of a cast from VARCHAR to each target (#806), by the
 #: target's type: `varchar_<name>`, `try_varchar_<name>` for `TRY_CAST`.
@@ -271,7 +281,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     if a.constant and a.type.is_date() and t.is_timestamp():
         return lf.to(a, t, written=True)  # the timestamp at the date's midnight
     narrow = t.is_integer() and t.nbytes < 8 and _same(a.type, t)
-    if narrow and not a.gives_type:
+    if narrow and not a.gives_type and not always_null(a.json, scope):
         # `CAST(COALESCE(a, a) AS SMALLINT)` is a SMALLINT, and only the cast says so: a
         # computed integer is a BIGINT (ruling 114, #6447).
         return E(cast_json(a.json, t), t)

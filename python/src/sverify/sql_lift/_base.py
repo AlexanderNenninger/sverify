@@ -102,6 +102,7 @@ from sverify.sql_lift.toolkit import (
     _scales_exactly,
     _subqueries_below,
     _with_shared,
+    always_null,
     fn,
     null_as,
 )
@@ -311,7 +312,7 @@ class _Lift:
         if extra_keys:
             rel = emit_rel(rel, list(range(len(outs))))
         return rel, [
-            Column(None, n, e.type, w, e.gives_type)
+            Column(None, n, e.type, w, e.gives_type, always_null(e.json, scope))
             for n, e, w in zip(names, outs, shown, strict=True)
         ]
 
@@ -435,7 +436,10 @@ class _Lift:
             )
             rel = {"join": {"left": left, "right": right, "expression": cond, "type": how}}
             rel = distinct_rel(rel, n) if distinct else emit_rel(rel, list(range(n)))
-        cols = [Column(None, c.name, t, c.shown) for c, t in zip(lcols, types, strict=True)]
+        cols = [
+            Column(None, a.name, t, a.shown, null=a.null and b.null)
+            for a, b, t in zip(lcols, rcols, types, strict=True)
+        ]
         names = [c.name for c in cols]
         # Sort keys that are not output columns are expressions over them,
         # computed after them and dropped after the sort.
@@ -712,13 +716,13 @@ class _Lift:
             rel = {"project": {"input": rel, "expressions": [e.json for e in pre]}}
         rel = {"project": {"input": rel, "expressions": [j for js, _ in funcs for j, _ in js]}}
         rel = range_checked(rel, (self.guards.get(id(w)) for w in wins))
-        cols = scope + [Column(None, "", e.type) for e in pre]
+        cols = scope + [Column(None, "", e.type, null=always_null(e.json, scope)) for e in pre]
         bound = Bound(bound, grouped=bound.grouped)
         for w, (js, value) in zip(wins, funcs, strict=True):
             refs = []
-            for _, t in js:
+            for j, t in js:
                 refs.append(field_ref(len(cols)))
-                cols.append(Column(None, "", t))
+                cols.append(Column(None, "", t, null=always_null(j, cols)))
             bound[w] = value(refs)
         return rel, cols, bound
 
@@ -1154,7 +1158,12 @@ class _Lift:
         for g in groupings:
             bound[g] = E(field_ref(j), dt.int64)
             j += 1
-        cols = [Column(None, f"_{i}", t) for i, t in enumerate(types)]
+        nulls = [always_null(j, scope) for j in (*(g.json for g in groups), *(m for m, _ in parts))]
+        nulls += [False] * len(groupings)
+        cols = [
+            Column(None, f"_{i}", t, null=null)
+            for i, (t, null) in enumerate(zip(types, nulls, strict=True))
+        ]
         return agg, cols, bound
 
     def grouping_sets(

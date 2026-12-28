@@ -24,6 +24,7 @@ from sverify.plan_json import (
     SqlUnsupported,
     anchor,
     call,
+    called,
     cast_json,
     column_of,
     field_ref,
@@ -411,6 +412,37 @@ class Column:
     declared: bool = False
     """The report gives the column `type`: a table's column, or an output of a
     SELECT that gives it (`E.gives_type`)."""
+    null: bool = False
+    """The column is NULL in every row (`always_null`)."""
+
+
+#: The functions that are NULL where every argument is, and where the first is. Of an
+#: argument that is always NULL the checker knows no kind, nor of these.
+_NULL_OF_ALL = frozenset({"coalesce", "greatest_skip_null", "least_skip_null"})
+_NULL_OF_FIRST = frozenset({"nullif", "negate"})
+
+
+def always_null(j: Json, scope: Sequence[Column]) -> bool:
+    """Is the integer `j`, over the columns `scope`, seen to be NULL in every row? The checker
+    knows no kind for it and refuses a cast of it."""
+    if (i := column_of(j)) is not None:
+        return i < len(scope) and scope[i].null
+    if "literal" in j:
+        return "null" in j["literal"]
+    if "cast" in j:
+        return always_null(j["cast"]["input"], scope)
+    if (case := j.get("ifThen")) is not None:
+        values = [*(c["then"] for c in case["ifs"]), case["else"]]
+        return all(always_null(v, scope) for v in values)
+    for kind in ("scalarFunction", "windowFunction", "measure"):
+        if (f := j.get(kind)) is not None:
+            args = [a["value"] for a in f.get("arguments", ()) if "value" in a]
+            name = called(f)
+            if kind == "scalarFunction" and name in _NULL_OF_ALL:
+                return all(always_null(a, scope) for a in args)
+            first = name in _NULL_OF_FIRST if kind == "scalarFunction" else name != "count"
+            return first and bool(args) and always_null(args[0], scope)
+    return False
 
 
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.

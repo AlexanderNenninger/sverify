@@ -184,6 +184,43 @@ def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
             assert report.run(con, engine).schema.field("o").type == pa.int16(), query
 
 
+#: Integers that are NULL in every row.
+NULLS = [
+    "CASE WHEN k > 0 THEN NULL::SMALLINT END",
+    "CASE WHEN k > 0 THEN CASE WHEN k > 1 THEN NULL::SMALLINT END ELSE NULL::SMALLINT END",
+    "COALESCE(NULL::SMALLINT, NULL::SMALLINT)",
+    "NULLIF(NULL::SMALLINT, a)",
+    "GREATEST(NULL::SMALLINT, NULL::SMALLINT)",
+    "-(NULL::SMALLINT)",
+    "any_value(NULL::SMALLINT)",
+    "lag(NULL::SMALLINT) OVER (ORDER BY k)",
+]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("null", NULLS)
+def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
+    """The checker knows no kind for it and refuses a cast of it, so the plan has none."""
+    below = f"SELECT {null} AS c FROM t"
+    queries = [
+        f"SELECT CAST({null} AS SMALLINT) AS o FROM t",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below})",
+        f"SELECT CAST(COALESCE(c, c) AS SMALLINT) AS o FROM ({below})",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL {below})",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below}) GROUP BY c",
+    ]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+            requires={"t": [sv.unique("k")]},
+        )
+        assert report.verdict == "proved", query
+        assert set(report.run(con, engine)["o"].to_pylist()) == {None}, query
+
+
 def test_a_cast_of_a_column_with_the_type_writes_nothing():
     """Also through a subquery and as a grouping key: the plan keeps the bare column."""
     from sverify import _plugins
