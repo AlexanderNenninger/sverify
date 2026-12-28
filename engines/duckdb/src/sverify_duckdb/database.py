@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from sverify._threads import locked, under
 from sverify.engines import Native
 from sverify.errors import MemoryLimitError
 
@@ -95,17 +96,17 @@ def limits() -> dict[str, bool | float | int | list[str] | str]:
 _SPILL: tuple[int, str] | None = None
 
 
+@under(lambda: _LOCK)
 def _spill_directory() -> str:
     """This process's own directory under the system's temporary one, made
     once and removed at exit; a forked child makes its own. `mkdtemp` makes it
     for this user alone, under a name nobody else can make first (#3709)."""
     global _SPILL
-    with _LOCK:
-        if _SPILL is None or _SPILL[0] != os.getpid():
-            path = tempfile.mkdtemp(prefix="sverify-spill-")
-            atexit.register(_remove, os.getpid(), path)
-            _SPILL = (os.getpid(), path)
-        return _SPILL[1]
+    if _SPILL is None or _SPILL[0] != os.getpid():
+        path = tempfile.mkdtemp(prefix="sverify-spill-")
+        atexit.register(_remove, os.getpid(), path)
+        _SPILL = (os.getpid(), path)
+    return _SPILL[1]
 
 
 def _remove(pid: int, path: str) -> None:
@@ -157,6 +158,7 @@ def memory_limit_error(e: BaseException, stage: str, db: Any = None) -> MemoryLi
     return error
 
 
+@under(lambda *_: _LOCK)
 def cursor() -> duckdb.DuckDBPyConnection:
     """A new connection to the process's database, under `limits`, at the
     time zone UTC: an instant (a UTC-zoned timestamp, #1725) then comes back
@@ -164,12 +166,11 @@ def cursor() -> duckdb.DuckDBPyConnection:
     plans sverify writes refuse. The values are the same; no plan reads the
     zone (`sverify_duckdb`)."""
     global _DB, _LIMIT
-    with _LOCK:
-        if _DB is None:
-            _DB, _LIMIT = module().connect(config=limits()), _limit()
-        _apply_limits()
-        c = _DB.cursor()
-        c.execute("SET TimeZone = 'UTC'")  # locked: a fork here is one during a use (`_forked`)
+    if _DB is None:
+        _DB, _LIMIT = module().connect(config=limits()), _limit()
+    _apply_limits()
+    c = _DB.cursor()
+    c.execute("SET TimeZone = 'UTC'")  # locked: a fork here is one during a use (`_forked`)
     return c
 
 
@@ -181,16 +182,21 @@ def _apply_limits() -> None:
     global _LIMIT
     if _DB is None or _limit() == _LIMIT:
         return
-    with _LOCK:
+    db = _DB
+
+    def apply() -> None:
+        global _LIMIT
         if not (now := limits()):
-            _DB.execute("RESET memory_limit")
+            db.execute("RESET memory_limit")
         for name, value in now.items():
             try:
-                _DB.execute(f"SET {name} = '{value}'")
+                db.execute(f"SET {name} = '{value}'")
             except module().NotImplementedException:
                 if name != "temp_directory":  # which cannot change once used
                     raise
         _LIMIT = _limit()
+
+    locked(_LOCK, apply)
 
 
 @contextmanager
@@ -238,33 +244,36 @@ def fetched(db: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
         raise
 
 
+@under(lambda *_: _LOCK)
 def reset() -> None:
     """Close the process's database; the next `cursor` opens a new one. For
     the sqllogictest replay (`sverify_dev.slt`): a DuckDB `FATAL` error
     invalidates a database for good, and every later query on it fails."""
     global _DB
-    with _LOCK:
-        _IDLE.clear()
-        if _DB is not None:
-            _DB.close()
-        _DB = None
-        _GONE.clear()
+    _IDLE.clear()
+    if _DB is not None:
+        _DB.close()
+    _DB = None
+    _GONE.clear()
 
 
+@under(lambda *_: _LOCK)
 def forget(name: str, kind: str) -> None:
     """Queue resident `name` (a `TABLE` or `VIEW`) to be dropped."""
-    with _LOCK:
-        _GONE.append((name, kind))
+    _GONE.append((name, kind))
 
 
 def collect(db: duckdb.DuckDBPyConnection) -> None:
     """Drop the residents nothing refers to any more, through `db`."""
-    with _LOCK:
+
+    def taken() -> list[tuple[str, str]]:
         gone = _GONE[:]
         # Keep what a finalizer queued since the copy.
         del _GONE[: len(gone)]
+        return gone
+
     # Views first: one may read a table dropped in the same batch.
-    for name, kind in sorted(gone, key=lambda g: g[1] != "VIEW"):
+    for name, kind in sorted(locked(_LOCK, taken), key=lambda g: g[1] != "VIEW"):
         db.execute(f'DROP {kind} IF EXISTS main."{name}"')
 
 

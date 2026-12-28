@@ -31,6 +31,7 @@ from sverify import (
 )
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
+from sverify._threads import locked, under
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify.black_box import BlackBox
@@ -7948,10 +7949,8 @@ def to_sql(
         PRUNE_COLUMNS,
         checker_build(),
     )
-    with _WRITTEN_LOCK:
-        if (sql := _WRITTEN.get(key)) is not None:
-            _WRITTEN.move_to_end(key)
-            return sql
+    if (kept := _kept(key)) is not None:
+        return kept
     sql = _write(
         json.loads(text) if isinstance(plan, str) else plan,
         dialect,
@@ -7962,10 +7961,7 @@ def to_sql(
         rows,
         enums or {},
     )
-    with _WRITTEN_LOCK:
-        _WRITTEN[key] = sql
-        if len(_WRITTEN) > WRITTEN_LIMIT:
-            _WRITTEN.popitem(last=False)
+    _keep(key, sql)
     return sql
 
 
@@ -7987,11 +7983,24 @@ _WRITTEN_LOCK = threading.Lock()
 WRITTEN_LIMIT = 256
 
 
+@under(lambda _: _WRITTEN_LOCK)
+def _kept(key: tuple[Any, ...]) -> str | None:
+    if (sql := _WRITTEN.get(key)) is not None:
+        _WRITTEN.move_to_end(key)
+    return sql
+
+
+@under(lambda *_: _WRITTEN_LOCK)
+def _keep(key: tuple[Any, ...], sql: str) -> None:
+    _WRITTEN[key] = sql
+    if len(_WRITTEN) > WRITTEN_LIMIT:
+        _WRITTEN.popitem(last=False)
+
+
 def forget_written() -> None:
     """Drop the SQL `to_sql` kept: for a test that patches the writer or a
     dialect's class, which no key can name."""
-    with _WRITTEN_LOCK:
-        _WRITTEN.clear()
+    locked(_WRITTEN_LOCK, _WRITTEN.clear)
 
 
 def _write(

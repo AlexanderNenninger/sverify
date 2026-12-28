@@ -2,16 +2,22 @@
 interrupt in the standard library's own locking left the main thread waiting
 for a worker, or for itself."""
 
+import ast
+import os
+import signal
+import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from _interrupts import interrupted
+from _repo import needs_repo
 from sverify import _checker
-from sverify._threads import in_threads
+from sverify._threads import in_threads, locked
 
 
 def ends(target) -> bool:
@@ -148,3 +154,135 @@ def test_a_second_interrupt_leaves_no_answer_for_the_next_request():
         assert [n for n, answer in enumerate(answers, 1) if answer != right] == []
     finally:
         checker.close()
+
+
+@pytest.mark.parametrize("lock", [threading.Lock(), threading.RLock()], ids=["Lock", "RLock"])
+def test_an_interrupt_anywhere_leaves_the_lock_as_it_was(lock):
+    """#6479. The interrupt is kept, as the Python prompt and Jupyter keep the last one:
+    with its frames it would keep a guard object that frees the lock as it goes."""
+    kept: list[BaseException] = []
+
+    def call() -> None:
+        try:
+            locked(lock, lambda: None)
+        except KeyboardInterrupt as e:
+            kept.append(e)
+            raise
+
+    nth = 0
+    while interrupted(nth := nth + 1, call, lambda code: code.co_filename == locked_in):
+        assert taken_elsewhere(lock)
+    assert nth > 5 and len(kept) == nth - 1
+    with pytest.raises(ZeroDivisionError):
+        locked(lock, lambda: 1 / 0)
+    assert taken_elsewhere(lock)
+
+
+locked_in = locked.__code__.co_filename
+
+
+def taken_elsewhere(lock: Any) -> bool:
+    """Whether another thread can take `lock`, which it then frees."""
+    got: list[bool] = []
+
+    def take() -> None:
+        got.append(lock.acquire(blocking=False))
+        if got[0]:
+            lock.release()
+
+    thread = threading.Thread(target=take)
+    thread.start()
+    thread.join()
+    return got[0]
+
+
+def test_a_lock_held_already_stays_held():
+    lock = threading.RLock()
+    with lock:
+
+        def call() -> None:
+            locked(lock, lambda: None)
+
+        nth = 0
+        while interrupted(nth := nth + 1, call, lambda code: code.co_filename == locked_in):
+            assert not taken_elsewhere(lock)
+        assert nth > 5
+    assert taken_elsewhere(lock)
+
+
+SIGNALS = """
+import signal, sys, threading, time
+from sverify._threads import locked
+
+def nothing():
+    pass
+
+lock, interrupts, end = threading.Lock(), 0, time.monotonic() + 2
+signal.signal(signal.SIGALRM, signal.default_int_handler)
+while time.monotonic() < end:
+    kept = None
+    try:
+        signal.setitimer(signal.ITIMER_REAL, 1e-6 * (1 + interrupts % 60), 0.002)
+        while True:
+            locked(lock, nothing)
+    except KeyboardInterrupt as e:
+        kept = e
+    while True:
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            break
+        except KeyboardInterrupt:
+            pass
+    interrupts += 1
+    if lock.locked():
+        sys.exit(f"held after {interrupts} interrupts")
+assert interrupts > 100
+"""
+
+
+@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
+def test_signals_at_any_time_leave_the_lock_free():
+    """With real signals: 3.14 kept a lock taken by `with` (#6479). Without coverage, as in
+    `test_one_refresh.py` (#6445)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_PROCESS_")}
+    ran = subprocess.run(
+        [sys.executable, "-c", SIGNALS], env=env, timeout=120, capture_output=True, text=True
+    )
+    assert ran.returncode == 0, ran.stderr
+
+
+ROOT = Path(__file__).resolve().parents[2]
+#: The locks that a `with` may take: a watchdog thread's, which no interrupt reaches, and
+#: a turn's own, which holds nothing until `_claim` has listed it.
+WITH = {("_checker.py", "sample"), ("_threads.py", "turn")}
+
+
+def lock_names(tree: ast.AST) -> set[str]:
+    """The names and attributes that `tree` assigns a `threading.Lock()` or `RLock()`."""
+    names = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Assign, ast.AnnAssign))
+            and isinstance(node.value, ast.Call)
+            and ast.unparse(node.value.func) in ("threading.Lock", "threading.RLock")
+        ):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names |= {ast.unparse(t).rpartition(".")[2] for t in targets}
+    return names
+
+
+@needs_repo
+def test_the_main_thread_takes_no_lock_by_with():
+    files = [f for d in ("python/src", "engines", "dbt/src") for f in (ROOT / d).rglob("*.py")]
+    trees = {f: ast.parse(f.read_text(encoding="utf-8")) for f in files if "tests" not in f.parts}
+    names = set().union(*map(lock_names, trees.values()))
+    assert {"_WRITTEN_LOCK", "_binding", "sample"} <= names
+    found = {
+        (f.name, name)
+        for f, tree in trees.items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.With)
+        for item in node.items
+        if (name := ast.unparse(item.context_expr).rpartition(".")[2]) in names
+    }
+    assert found == WITH, "take the lock by `sverify._threads.locked` or `under`"

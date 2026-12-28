@@ -54,6 +54,7 @@ from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
+from sverify._threads import locked, under
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
 from sverify.engine import (
@@ -612,30 +613,30 @@ class Confirmation:
         self._running = False
         self._done = False
 
+    @under(lambda self: self._lock)
     def settle(self) -> None:
-        with self._lock:
-            if self._running or self._done:  # the proofs read the issues' advice themselves
-                return
-            self._running = True
+        if self._running or self._done:  # the proofs read the issues' advice themselves
+            return
+        self._running = True
+        try:
             try:
-                try:
-                    with _proof_env.using(self.env):
-                        refuted = self.refuted(self.issues)
-                except Exception:  # noqa: BLE001 - advice is not worth a failed print
-                    refuted = set(range(len(self.issues)))
-                for k, i in enumerate(self.issues):
-                    if k in refuted:
-                        for name, value in (
-                            ("hint", i.unconfirmed),
-                            ("suggested_requires", {}),
-                            ("unconfirmed", None),
-                            ("needs", []),
-                        ):
-                            object.__setattr__(i, name, value)
-                    object.__setattr__(i, "_pending", None)
-                self._done = True
-            finally:
-                self._running = False
+                with _proof_env.using(self.env):
+                    refuted = self.refuted(self.issues)
+            except Exception:  # noqa: BLE001 - advice is not worth a failed print
+                refuted = set(range(len(self.issues)))
+            for k, i in enumerate(self.issues):
+                if k in refuted:
+                    for name, value in (
+                        ("hint", i.unconfirmed),
+                        ("suggested_requires", {}),
+                        ("unconfirmed", None),
+                        ("needs", []),
+                    ):
+                        object.__setattr__(i, name, value)
+                object.__setattr__(i, "_pending", None)
+            self._done = True
+        finally:
+            self._running = False
 
     def __getstate__(self) -> dict[str, Any]:
         raise TypeError("a Confirmation is settled before its issues are pickled")
@@ -2513,8 +2514,8 @@ class Report:
             # like the others while the run reads it. A binding the connection
             # already holds (a pipeline's) is put back afterwards.
             row = _context.bind(self._context, params=values)
-            # Another run's binding on the connection waits for this one to end (#4502, Z8).
-            with con._binding:
+
+            def bound() -> Any:
                 self._context_bound = {
                     c: repr(v) if c in values else str(v)
                     for c in row.column_names
@@ -2541,6 +2542,9 @@ class Report:
                         con.drop(_context.CONTEXT)
                     else:
                         con.put(_context.CONTEXT, held)
+
+            # Another run's binding on the connection waits for this one to end (#4502, Z8).
+            return locked(con._binding, bound)
         kind: str | None = None
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):

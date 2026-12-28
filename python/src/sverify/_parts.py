@@ -66,6 +66,7 @@ import pyarrow.parquet as pq
 from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
+from sverify._threads import under
 from sverify._weighted import WEIGHT
 
 if TYPE_CHECKING:
@@ -138,6 +139,7 @@ def _run_dir(parent: str, prefix: str) -> str:
     return path
 
 
+@under(lambda: _DIR_LOCK)
 def state_dir() -> str:
     """This process's run directory in the state location
     (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),
@@ -147,25 +149,24 @@ def state_dir() -> str:
     crash leaves there stays. A forked child makes a directory of its own
     and leaves its parent's."""
     global _DIR
-    with _DIR_LOCK:
-        if _DIR is not None:
-            return _DIR
-        host = socket.gethostname().replace("-", "_")
-        given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
-        if given and "://" in given:
-            _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
-            return _DIR
-        parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
-        # Spark resolves a relative path in the directory it started in, Python in the one the
-        # process is in now (#5832).
-        parent = os.path.abspath(parent)
-        os.makedirs(parent, exist_ok=True)
-        # This host's run directories only: on a location several hosts mount,
-        # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
-        _sweep(parent, f"{prefix}{host}-")
-        _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
-        atexit.register(in_process, os.getpid(), shutil.rmtree, _DIR, True)
+    if _DIR is not None:
         return _DIR
+    host = socket.gethostname().replace("-", "_")
+    given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
+    if given and "://" in given:
+        _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
+        return _DIR
+    parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
+    # Spark resolves a relative path in the directory it started in, Python in the one the
+    # process is in now (#5832).
+    parent = os.path.abspath(parent)
+    os.makedirs(parent, exist_ok=True)
+    # This host's run directories only: on a location several hosts mount,
+    # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
+    _sweep(parent, f"{prefix}{host}-")
+    _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
+    atexit.register(in_process, os.getpid(), shutil.rmtree, _DIR, True)
+    return _DIR
 
 
 def _forked() -> None:

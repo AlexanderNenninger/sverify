@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from sverify._threads import under
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import (
@@ -78,6 +79,25 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     return pl.when(e == 0.0).then(pl.lit(0.0, pl.Float64)).otherwise(e)
 
 
+@under(lambda: _capping)
+def _cap() -> bool:
+    """Cap the read-ahead, unless the user has set it; whether it is capped."""
+    global _capped
+    mine = _capped > 0 or PREFETCH not in os.environ
+    if mine:
+        _capped += 1
+        os.environ[PREFETCH] = str(PREFETCH_ROW_GROUPS)
+    return mine
+
+
+@under(lambda: _capping)
+def _uncap() -> None:
+    global _capped
+    _capped -= 1
+    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
+        del os.environ[PREFETCH]  # unless the user set it meanwhile
+
+
 class PolarsBackend(Backend):
     """Polars's frames (`LazyFrame`)."""
 
@@ -89,20 +109,12 @@ class PolarsBackend(Backend):
         this run's scans; a scan that another thread starts meanwhile takes
         it too, which changes no result. A value the user set is left alone,
         and nothing is set for the user's own queries."""
-        global _capped
-        with _capping:
-            mine = _capped > 0 or PREFETCH not in os.environ
-            if mine:
-                _capped += 1
-                os.environ[PREFETCH] = str(PREFETCH_ROW_GROUPS)
+        mine = _cap()
         try:
             yield
         finally:
             if mine:
-                with _capping:
-                    _capped -= 1
-                    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
-                        del os.environ[PREFETCH]  # unless the user set it meanwhile
+                _uncap()
 
     def write(
         self, frame: pl.LazyFrame, schema: pa.Schema, path: str, *, merged: bool = False

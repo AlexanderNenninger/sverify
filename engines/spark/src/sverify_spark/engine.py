@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from sverify._threads import locked, under
 from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.sql.core import to_sql
@@ -217,22 +218,21 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
 def _view_name(table: Any, spark: SparkSession) -> str:
     """The name of a temporary view for `table`: the one the session keeps for
     this Arrow table, whose rows never change, or one no other run uses."""
-    with _VIEWS_LOCK:
-        entry = _VIEWS.setdefault(spark, {}).get(id(table))
+    entry = locked(_VIEWS_LOCK, lambda: _VIEWS.setdefault(spark, {}).get(id(table)))
     return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
 
 
+@under(lambda _: _VIEWS_LOCK)
 def _sweep(spark: SparkSession) -> None:
     """Drop the views nothing reads any more: those of Arrow tables that are
     gone, and those of runs whose frames are."""
-    with _VIEWS_LOCK:
-        held, dead = _VIEWS.setdefault(spark, {}), _DEAD.setdefault(spark, [])
-        for key, (name, ref) in list(held.items()):
-            if ref() is None:
-                spark.catalog.dropTempView(name)
-                del held[key]
-        while dead:
-            spark.catalog.dropTempView(dead.pop())
+    held, dead = _VIEWS.setdefault(spark, {}), _DEAD.setdefault(spark, [])
+    for key, (name, ref) in list(held.items()):
+        if ref() is None:
+            spark.catalog.dropTempView(name)
+            del held[key]
+    while dead:
+        spark.catalog.dropTempView(dead.pop())
 
 
 def _register(view: str, table: Any, spark: SparkSession) -> bool:
@@ -243,7 +243,8 @@ def _register(view: str, table: Any, spark: SparkSession) -> bool:
     if not isinstance(table, pa.Table):
         put_tables({view: table}, spark)
         return True
-    with _VIEWS_LOCK:
+
+    def register() -> bool:
         held = _VIEWS.setdefault(spark, {})
         entry = held.get(id(table))
         if entry and entry[0] == view:
@@ -252,7 +253,9 @@ def _register(view: str, table: Any, spark: SparkSession) -> bool:
         if entry:  # a run beside this one sent the table first
             return True
         held[id(table)] = (view, weakref.ref(table))
-    return False
+        return False
+
+    return locked(_VIEWS_LOCK, register)
 
 
 #: Arrow tables of more bytes than this reach Spark as rows its executors build,
@@ -409,8 +412,7 @@ def _start(
     # frame derived from it holds. The finalizer only queues the names: no
     # call to the server from the garbage collector.
     df._plan._sverify_tables = [tables[name] for name in views]
-    with _VIEWS_LOCK:
-        dead = _DEAD.setdefault(spark, [])
+    dead = locked(_VIEWS_LOCK, lambda: _DEAD.setdefault(spark, []))
     weakref.finalize(df._plan, dead.extend, fresh)
     return df
 

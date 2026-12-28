@@ -41,6 +41,7 @@ from sverify import (
 from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
 from sverify._plugins import Setting
+from sverify._threads import locked, under
 from sverify._unsupported import (
     COVERAGE_ISSUES,
     GUARDS,
@@ -377,8 +378,7 @@ class _Checker:
         self.wake: queue.SimpleQueue[None] = queue.SimpleQueue()
         # Held over a memory sample and its kill, and to end a request: a
         # sample then never outlives the request it was taken in.
-        # An `RLock` knows whether this thread has it: `_done` relies on that.
-        self.sample = threading.RLock()
+        self.sample = threading.Lock()
         self.over: int | None = None
         self.cap = 0  # the running request's memory cap in MB: the watchdog reads it here
         self.watchdog: threading.Thread | None = None
@@ -387,17 +387,23 @@ class _Checker:
         self, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...] = ()
     ) -> tuple[int, str, str]:
         path, build = _checked()
-        with self.lock:
+
+        def request() -> tuple[int, str, str]:
             self._running(path, build, manifests)
             return self._request(" ".join(flags) or "-", stdin)
+
+        return locked(self.lock, request)
 
     def load(self, manifests: tuple[Handed, ...]) -> Mapping[str, Answer]:
         """What became of each manifest, by engine, in a process that loaded
         them."""
         path, build = _checked()
-        with self.lock:
+
+        def load() -> Mapping[str, Answer]:
             self._running(path, build, manifests)
             return dict(self.loaded)
+
+        return locked(self.lock, load)
 
     def _running(self, path: str, build: _Build, manifests: tuple[Handed, ...]) -> None:
         """Have a process of this build that loaded `manifests`."""
@@ -500,17 +506,10 @@ class _Checker:
             self.close()
         return code, out.decode(), err.decode()
 
+    @under(lambda self: self.sample)
     def _done(self) -> None:
-        """The request is over: the watchdog acts on it no more. Not a `with`, whose
-        end an interrupt can skip on 3.14 (`_threads._claim`)."""
-        try:
-            self.sample.acquire()
-            self.running = False
-        finally:
-            try:  # noqa: SIM105 - an interrupt in `suppress`, which is Python, would keep the lock
-                self.sample.release()
-            except RuntimeError:  # the interrupt came before the lock was taken
-                pass
+        """The request is over: the watchdog acts on it no more."""
+        self.running = False
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
@@ -519,7 +518,7 @@ class _Checker:
             self.wake.get()
             while self.running:
                 time.sleep(0.1)
-                with self.sample:
+                with self.sample:  # not the main thread, which alone gets interrupts
                     proc, cap = self.proc, self.cap << 20
                     if not self.running or proc is None or cap <= 0:
                         continue

@@ -8,12 +8,21 @@ such lock with a worker."""
 
 from __future__ import annotations
 
+import functools
 import os
 import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from operator import methodcaller
+from typing import Protocol
+
+
+class Lock(Protocol):
+    """A `threading.Lock` or `RLock`."""
+
+    def acquire(self) -> bool: ...
+    def release(self) -> None: ...
 
 
 def in_threads[T, R](fn: Callable[[T], R], items: Sequence[T], workers: int) -> Iterator[R]:
@@ -60,7 +69,40 @@ def in_threads[T, R](fn: Callable[[T], R], items: Sequence[T], workers: int) -> 
         yield done[i]
 
 
-_CLAIMING = threading.RLock()  # it knows which thread has it: `_claim` relies on that
+_ACQUIRE, _RELEASE = methodcaller("acquire"), methodcaller("release")
+
+
+def locked[R](lock: Lock, fn: Callable[[], R]) -> R:
+    """`fn()`, with `lock` held. Use it, or `under`, where the main thread takes a lock.
+
+    An interrupt leaves the lock free. A `with` can't promise that: on 3.14 one that
+    arrives as the lock is taken skips the end of the block (#6479). Python looks for
+    signals only between calls. So one call into C takes the lock and notes it, one
+    call releases what was noted, and no call comes before that one in the `finally`.
+    A context manager in Python can't do it: the interrupt's traceback would hold it."""
+    held: list[Lock] = []
+    release = map(_RELEASE, iter(held))
+    try:
+        held.extend(filter(_ACQUIRE, (lock,)))
+        return fn()
+    finally:
+        next(release, None)
+
+
+def under[**P, R](lock: Callable[..., Lock]) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """A function that runs with `lock(...)` of its arguments held (`locked`)."""
+
+    def wrap(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def run(*args: P.args, **kwargs: P.kwargs) -> R:
+            return locked(lock(*args, **kwargs), functools.partial(fn, *args, **kwargs))
+
+        return run
+
+    return wrap
+
+
+_CLAIMING = threading.Lock()
 _TURNS: dict[int, threading.Lock] = {}
 """The turn that holds each object, by its id. A turn is a lock that its thread holds for as
 long as it runs, so an entry whose lock is free holds nothing, however its turn ended."""
@@ -71,7 +113,7 @@ _MINE = threading.local()
 def _forked() -> None:
     """In a forked child: the threads that had the turns are gone."""
     global _CLAIMING
-    _CLAIMING = threading.RLock()
+    _CLAIMING = threading.Lock()
     _TURNS.clear()
 
 
@@ -79,23 +121,15 @@ if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_forked)
 
 
+@under(lambda *_: _CLAIMING)
 def _claim(over: set[int], turn: threading.Lock) -> threading.Lock | None:
     """Give `turn` all the objects of `over`, by id, or none and return a turn that has one.
 
-    An interrupt leaves `_CLAIMING` free (#6184). A `with` can't promise that: on 3.14 one
-    that arrives as the lock is taken skips the end of the block, and on 3.13 one in a
-    Python loop does. So the lock is taken within the `try`, and no loop runs in Python."""
-    try:
-        _CLAIMING.acquire()
-        turns = filter(None, map(_TURNS.get, over))
-        if (other := next(filter(methodcaller("locked"), turns), None)) is None:
-            _TURNS.update(dict.fromkeys(over, turn))
-        return other
-    finally:
-        try:  # noqa: SIM105 - an interrupt in `suppress`, which is Python, would keep the lock
-            _CLAIMING.release()
-        except RuntimeError:  # the interrupt came before the lock was taken
-            pass
+    All in one call (`dict.update`), so an interrupt can't leave it half done."""
+    turns = filter(None, map(_TURNS.get, over))
+    if (other := next(filter(methodcaller("locked"), turns), None)) is None:
+        _TURNS.update(dict.fromkeys(over, turn))
+    return other
 
 
 def alone[R](over: Sequence[object], fn: Callable[[], R], refusal: Callable[[], Exception]) -> R:
