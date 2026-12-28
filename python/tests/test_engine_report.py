@@ -57,11 +57,11 @@ _LISTED = ibis.table(ibis.schema({"k": "int64", "i": "int64", "l": "array<int64>
 @pytest.mark.parametrize(
     "plan",
     [
-        _LISTED.group_by("k").aggregate(m=_.i.max()),
-        _LISTED.aggregate(m=_.i.max(), l=_.l.count()),
-        _LISTED.aggregate(m=_.i.max(where=_.k > 3)),
-        _LISTED.filter(_.k > 100).aggregate(m=_.i.max()),
-        _LISTED.select("l", m=_.i.max().over(ibis.window(group_by="k"))),
+        _LISTED.group_by("k").aggregate(m=_LISTED.i.max()),
+        _LISTED.aggregate(m=_LISTED.i.max(), l=_LISTED.l.count()),
+        _LISTED.aggregate(m=_LISTED.i.max(where=_LISTED.k > 3)),
+        _LISTED.filter(_.k > 100).aggregate(m=_LISTED.i.max()),
+        _LISTED.select("l", m=_LISTED.i.max().over(ibis.window(group_by="k"))),
     ],
     ids=["by a key", "over the table", "with a filter", "over no row", "over a window"],
 )
