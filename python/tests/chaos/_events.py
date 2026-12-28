@@ -801,8 +801,8 @@ def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], race
     table of final buckets, or a new job can't read the source version that the
     table's record names (F464). Final buckets in a sink that can't be read back
     stop a job that computes them again (`Timeline.anew`): the source was created
-    again or dropped a row, the sink's record can't say whether it did, or a fault
-    stopped the job."""
+    again or dropped a row, or the sink's record can't say whether it did. A fault alone
+    is no reason (ruling 634)."""
     if isinstance(e, PreconditionError):
         return any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
@@ -813,9 +813,7 @@ def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], race
         if isinstance(e, SinkKept):  # a `ValueError` too
             record = world.sink("hourly").contract()
             unknown = not record.retention or record.retention["expired"] is None
-            return unknown or (
-                world.final and (world.anew[job] == "crashed" or bool(world.expired))
-            )
+            return unknown or (world.final and (bool(world.expired) or world.tables > 1))
         must = isinstance(e, ValueError) and "the sink must be rewritten" in str(e)
         return must and world.final and world.tables > 1
     return isinstance(e, SinkKept) and any(
@@ -887,29 +885,18 @@ OPEN = {
     ),
     5812: Known(
         "delta",
-        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
-        # The same for a table created again, and for a query source that
-        # dropped rows.
+        # Rows that came before the vacuum: the change feed's files are gone too.
+        (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
+        lambda script, e: isinstance(e, PreconditionError) and "may be old rows" in str(e),
+    ),
+    # A table created again: its rows are before the old one's watermark.
+    5917: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("create_again"), Refresh()),
         lambda script, e: (
             isinstance(e, PreconditionError)
             and "arrives_within" in str(e)
-            and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
-        ),
-    ),
-    6275: Known(
-        "own",
-        (Change("create_again"), Refresh()),
-        lambda script, e: (
-            "the sink must be rewritten" in str(e) and Change("create_again") in script
-        ),
-    ),
-    6318: Known(
-        "own",
-        (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3))),
-        lambda script, e: (
-            isinstance(e, SinkKept)
-            and "an earlier refresh stopped part-way" in str(e)
-            and any(isinstance(x, Refresh) and x.fault is not None for x in script)
+            and Change("create_again") in script
         ),
     ),
     6041: Known(
@@ -921,6 +908,8 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    6275: Known("own", (Change("create_again"), Refresh())),
+    6318: Known("own", (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3)))),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),

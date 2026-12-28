@@ -366,6 +366,107 @@ def test_a_join_without_its_key_goes_on_and_says_so(tmp_path: Path) -> None:
     assert held(out) == [(10, 2), (10, 4), (11, 1)]
 
 
+def _sql(text: str) -> Any:
+    return lambda u, t: sv.sql(text, tables={"u": u, "events": t})
+
+
+STOPS, GOES_ON = SinkKept, None
+AFTER_A_PURGE: dict[str, tuple[Any, Any]] = {
+    "semi": (lambda u, t: u.semi_join(t, u.par == t.par).select("id"), STOPS),
+    "semi with its key": (lambda u, t: u.semi_join(t, u.par == t.par), STOPS),
+    "anti": (lambda u, t: u.anti_join(t, u.par == t.par).select("id"), STOPS),
+    "in": (_sql("SELECT id FROM u WHERE par IN (SELECT par FROM events)"), STOPS),
+    "not exists": (
+        _sql("SELECT id FROM u WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.par = u.par)"),
+        STOPS,
+    ),
+    "left join": (lambda u, t: u.left_join(t, u.par == t.par).select("id", "k"), STOPS),
+    "intersect": (lambda u, t: u.select("par").intersect(t.select("par")), STOPS),
+    "except": (lambda u, t: u.select("par").difference(t.select("par")), STOPS),
+    "distinct values": (lambda u, t: t.group_by("par").agg(n=t.k.nunique()), STOPS),
+    "distinct": (lambda u, t: t.select("par").distinct(), GOES_ON),
+    "union": (lambda u, t: u.select("par").union(t.select("par"), distinct=True), GOES_ON),
+    "inner join": (lambda u, t: u.join(t, u.par == t.par).select("id", "k"), GOES_ON),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("shape", AFTER_A_PURGE)
+def test_a_purged_key_that_comes_back(tmp_path: Path, shape: str, engine: str) -> None:
+    """#6284: the sink ends as a running job's, or the refresh stops and leaves it. A
+    semi join without its key stored the match a second time."""
+    query_, refused = AFTER_A_PURGE[shape]
+    facts = str(tmp_path / "facts")
+    pars = pa.array([0, 1, 2], pa.int64())
+    write_deltalake(
+        facts,
+        pa.table({"par": pars, "id": pa.array([10, 11, 12], pa.int64())}),
+        configuration={"delta.enableChangeDataFeed": "true"},
+    )
+
+    @sv.transform()
+    def both(u: Any, events: Any) -> Any:
+        return query_(u, events)
+
+    @sv.transform()
+    def alone(events: Any) -> Any:
+        return query_(None, events)
+
+    def job(rows: Rows, out: str) -> Any:
+        source = query(rows)
+        one = shape.startswith("distinct")
+        node = alone(source) if one else both(DeltaSource(facts, name="u"), source)
+        return node.write(DeltaSink(str(tmp_path / out)))
+
+    whole, rows = Rows(1, 2), Rows(1, 2)
+    running = job(whole, "running")
+    running.refresh(engine=engine)
+    job(rows, "out").refresh(engine=engine)
+    before = held(tmp_path / "out")
+
+    rows.purge(1)
+    job(rows, "out").refresh(engine=engine)  # brings no new row, so it stops nothing
+    assert held(tmp_path / "out") == before
+
+    whole.ks.append(5)  # par 1 again
+    rows.ks.append(5)
+    running.refresh(engine=engine)
+    if refused is None:
+        job(rows, "out").refresh(engine=engine)
+        assert held(tmp_path / "out") == held(tmp_path / "running")
+        return
+    with pytest.raises(refused, match="no longer returns"):
+        job(rows, "out").refresh(engine=engine)
+    assert held(tmp_path / "out") == before
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("how", ["semi", "anti"])
+def test_a_semi_join_with_its_key_goes_on_with_another(
+    tmp_path: Path, how: Any, engine: str
+) -> None:
+    facts, out = str(tmp_path / "facts"), tmp_path / "out"
+    write_deltalake(
+        facts,
+        pa.table({"par": pa.array([1, 0], pa.int64()), "id": pa.array([10, 11], pa.int64())}),
+        configuration={"delta.enableChangeDataFeed": "true"},
+    )
+
+    @sv.transform()
+    def node(u: Any, events: Any) -> Any:
+        return u.join(events, u.par == events.par, how=how).select("par", "id")
+
+    def job(rows: Rows) -> Any:
+        return node(DeltaSource(facts, name="u"), query(rows)).write(DeltaSink(str(out)))
+
+    rows = Rows(1)
+    job(rows).refresh(engine=engine)
+    assert held(out) == ([(1, 10)] if how == "semi" else [(0, 11)])
+    rows.ks[:] = [2]  # par 1 is purged, par 0 is new
+    job(rows).refresh(engine=engine)
+    assert held(out) == ([(0, 11), (1, 10)] if how == "semi" else [])
+
+
 def test_a_row_of_its_own_is_not_compared(tmp_path: Path) -> None:
     rows, out = Rows(1, 2, 3), tmp_path / "out"
     query(rows).pipe(odd).write(DeltaSink(str(out))).refresh()

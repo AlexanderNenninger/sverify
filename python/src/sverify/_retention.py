@@ -420,6 +420,14 @@ def may_have_dropped(view: IncrementalView, sink: Sink, record: Contract | Store
     return sink.keeps_retired and view.lateness_on is not None and before_retention(record)
 
 
+def may_have_expired(view: IncrementalView, sink: Sink, record: Contract) -> bool:
+    """Whether the sources had expired rows of `sink`'s final buckets at the commit
+    of `record`, which counts them, or can't say (ruling 573, amendment A)."""
+    if record.retention is None:
+        return may_have_dropped(view, sink, record)
+    return record.retention["expired"] != 0
+
+
 def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
     """Refuse to replace the rows of `sink`, which keeps retired rows and can't
     be read back, where its `record` says that rows of its final buckets had
@@ -428,10 +436,12 @@ def refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> 
     is compared before, by `nodes._may_replace`. Where none had, `view` had
     them all then, and a warning says what may be missing since."""
     kept = record.retention
-    if kept is None and not may_have_dropped(view, sink, record):
-        return
-    if kept is not None and kept["expired"] == 0:
-        if kept["final_through"] is not None and UNCOMPARED not in (view.resumed or ""):
+    if not may_have_expired(view, sink, record):
+        if (
+            kept is not None
+            and kept["final_through"] is not None
+            and UNCOMPARED not in (view.resumed or "")
+        ):
             warnings.warn(
                 f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
                 f"buckets of {kept['column']} too, as {UNCOMPARED}. Rows of those buckets that "
@@ -580,25 +590,37 @@ def history_unproved(
         t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
         for t, cs in requires.items()
     }
-    if not wide or kept == requires:
-        return None
+    return next(iter(unproved_from(query, requires, kept, wide, semantics)), None)
+
+
+def unproved_from(
+    query: ir.Table | str,
+    requires: Mapping[str, Sequence[Condition]],
+    kept: Mapping[str, Sequence[Condition]],
+    guarantees: Sequence[Condition],
+    semantics: str,
+) -> list[Condition]:
+    """The `guarantees`, proved from `requires`, that aren't proved from `kept`, a part
+    of it. All of them where the second proof doesn't run."""
+    if not guarantees or kept == requires:
+        return []
     from sverify.contracts import verify
 
     try:
         report = verify(
             query,
             requires=kept,
-            ensures=wide,
+            ensures=guarantees,
             counterexamples=0,
             semantics=semantics,  # type: ignore[arg-type]
             on_inferred="off",
         )
-    except Exception:  # noqa: BLE001 - unproved: the view keeps every bucket
-        return wide[0]
+    except Exception:  # noqa: BLE001 - unproved
+        return list(guarantees)
     proved = [report._holds(e) for e in report.ensures]
-    if len(proved) != len(wide):
-        return wide[0]
-    return next((g for g, ok in zip(wide, proved, strict=True) if not ok), None)
+    if len(proved) != len(guarantees):
+        return list(guarantees)
+    return [g for g, ok in zip(guarantees, proved, strict=True) if not ok]
 
 
 # -- the lateness precondition on batches --------------------------------------

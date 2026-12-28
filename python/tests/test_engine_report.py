@@ -12,7 +12,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import routes
+from sverify import report_json, routes
 from sverify.engine import checker_path
 from sverify.report import OWN_RAISE
 
@@ -236,6 +236,31 @@ def _any_value(engine: str) -> list[tuple[str, str]]:
     return [(p["group"], p["option"]) for p in entry["any_value"]]
 
 
+def test_a_shim_beside_an_average_doesnt_hide_its_tolerance() -> None:
+    """`MAX` of a double takes a shim for `NaN` on Polars, and the average holds only within a
+    bound: the route has both, in its text and saved (#6427)."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "x": "float64", "y": "float64"}, name="t")
+    r = sv.verify(
+        t.group_by("name").aggregate(m=t.x.max(), a=t.y.mean()),
+        requires={"t": [_.y.between(-1e6, 1e6), sv.max_rows(1_000)]},
+    )
+    route = routes.choose(r, "polars")
+    assert route.cls == "shim" and route.shims, route
+    assert route.lenses is not None and route.lenses.floats != "exact", route
+    assert "doubles within" in str(route) and "NaN" in str(route), str(route)
+    back = report_json.route(report_json.route_json(route))
+    assert back.lenses == route.lenses, back
+
+
+def test_a_shim_alone_has_no_tolerance() -> None:
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "x": "float64"}, name="t")
+    route = routes.choose(sv.verify(t.group_by("name").aggregate(m=t.x.max())), "polars")
+    assert route.cls == "shim" and route.lenses is None, route
+    assert "doubles within" not in str(route), str(route)
+
+
 @pytest.mark.parametrize(("engine", "group", "option", "build"), ANY_VALUE,
                          ids=[e for e, *_ in ANY_VALUE])  # fmt: skip
 def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
@@ -260,6 +285,72 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert option in m.open and option in m._any_value, m
     assert "ruling 295 W" in m.line(), m.line()
+
+
+#: Each place that compares a column; the table has a double `x`, unused or only carried.
+_CARRIED = {
+    "filter": lambda t, c: t.filter(t[c] > 1),
+    "group": lambda t, c: t.group_by(c).aggregate(n=t.count()),
+    "join": lambda t, c: t.join(t.view(), c)[[c]],
+    "distinct": lambda t, c: t.select(c).distinct(),
+    "sort": lambda t, c: t.order_by(c).limit(3),
+    "max": lambda t, c: t.aggregate(m=t[c].max()),
+    "window": lambda t, c: t.mutate(r=ibis.row_number().over(group_by=c, order_by="i")),
+}
+
+
+def _double_options(expr: ibis.Table, engine: str) -> tuple[set[str], sv.Report]:
+    """The options on doubles that stay open under `engine`'s profile."""
+    r = sv.verify(expr, requires={"t": [sv.max_rows(1_000)]}, semantics=engine)
+    assert r.meaning is not None, str(r)
+    return {"zero_sign", "nan_order", "nan_equality"} & set(r.meaning.open), r
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+@pytest.mark.parametrize("plan", _CARRIED.values(), ids=_CARRIED)
+def test_a_double_that_nothing_compares_leaves_the_verdict_as_without_it(plan, engine: str) -> None:
+    """Ruling 636: an option on doubles counts where a call or a key that reads it may meet
+    one. A table's `FLOAT` column that the plan never compares changes no verdict."""
+    pytest.importorskip(f"sverify_{engine}")
+    with_x = ibis.table(SCHEMA, name="t")
+    without = ibis.table(ibis.schema({"k": "int64", "i": "int64"}), name="t")
+    open_, r = _double_options(plan(with_x, "k"), engine)
+    bare_open, bare = _double_options(plan(without, "k"), engine)
+    assert not open_ and not bare_open, (r.meaning, bare.meaning)
+    assert r.meaning is not None and bare.meaning is not None
+    assert r.meaning.verdict == bare.meaning.verdict, (r.meaning, bare.meaning)
+    assert r.meaning.open == bare.meaning.open, (r.meaning, bare.meaning)
+
+
+_EXTREMES = {
+    "max": lambda t, c: t.aggregate(m=t[c].max()),
+    "min": lambda t, c: t.group_by("k").aggregate(m=t[c].min()),
+}
+
+
+@pytest.mark.parametrize("plan", _EXTREMES.values(), ids=_EXTREMES)
+def test_a_max_of_a_double_leaves_nan_order_open(plan) -> None:
+    """Polars's `MAX` and `MIN` ignore `NaN`: open over a double, `no double` over an integer
+    beside it. Snowflake's tests have the comparisons, keys and sorts (`zero_sign`)."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table(SCHEMA, name="t")
+    m = sv.verify(plan(t, "x"), semantics="polars").meaning
+    assert m is not None and "nan_order" in m.open and "nan_order" not in m.bases, m
+    m = sv.verify(plan(t, "i"), semantics="polars").meaning
+    assert m is not None and "nan_order" not in m.open and m.bases["nan_order"] == "no double", m
+
+
+def test_the_shim_of_an_integer_max_no_longer_hides_the_tolerance_of_an_average() -> None:
+    """`MAX` of an integer meets no double, so Polars's plan has no shim for `NaN`. What is
+    left is the double average's tolerance, and the class is `observed` (ruling 636 B)."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"name": "string", "qty": "int64", "amount": "float64"}, name="t")
+    r = sv.verify(t.group_by("name").aggregate(n=t.count(), m=t.qty.max(), a=t.amount.mean()))
+    v = routes.verdict(r, "polars")
+    assert v is not None and v["class"] == v["realized"]["class"] == "observed", v
+    assert v["shims"] == v["realized"]["shims"] == [], v
+    assert v["realized"]["observation"] == {"floats": {"bound": "plan"}}, v
+    assert {(o["group"], o["option"]) for o in v["unreached"]} == {("agg.order", "nan_order")}, v
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])

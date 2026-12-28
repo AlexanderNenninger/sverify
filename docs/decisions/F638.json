@@ -1,0 +1,13 @@
+{
+  "id": "F638",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "`Report.from_substrait` reads a function only where the plan declares it under the URN `to_substrait` writes for it; a foreign, wrong, missing or undeclared URN and the older `extensionUris` are refused. The checker, whose input is sverify's internal form, refuses a function declared under a URN outside `extension:io.substrait:` and `extension:io.sverify:` and reads any other by its name.",
+  "issues": [
+    6433
+  ],
+  "source": "fable-ruling-638-6433-an-imported-plans-function-must-carry-the-urn-sverify-writes-for-it-and-the-checker-refuses-a-declared-foreign-one.md",
+  "note": "No table of functions and URNs goes into Lean: the import compares against the table the export writes from."
+}

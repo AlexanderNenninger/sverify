@@ -680,11 +680,14 @@ def int_bounds(t: Any) -> tuple[int, int]:
 
 
 def range_offsets(frame: Json) -> list[int]:
-    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame."""
-    if frame.get("boundsType") != "BOUNDS_TYPE_RANGE":
+    """The offsets of the window function `frame`'s bounds, where it's a RANGE frame: also
+    one without a `boundsType`, as the checker reads it (`parseFrame`)."""
+    if frame.get("boundsType") == "BOUNDS_TYPE_ROWS":
         return []
-    bounds = (frame["lowerBound"], frame["upperBound"])
-    return [int(b[s]["offset"]) for b in bounds for s in ("preceding", "following") if s in b]
+    bounds = (frame.get("lowerBound", {}), frame.get("upperBound", {}))
+    return [
+        int(b[s].get("offset", 0)) for b in bounds for s in ("preceding", "following") if s in b
+    ]
 
 
 def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
@@ -701,11 +704,11 @@ def range_guard(frame: Json, key: Json, t: Any) -> Json | None:
     lo, hi = int_bounds(t)
     desc = "DESC" in key["direction"]
     conds = []
-    for b in (frame["lowerBound"], frame["upperBound"]):
+    for b in (frame.get("lowerBound", {}), frame.get("upperBound", {})):
         side = "preceding" if "preceding" in b else "following" if "following" in b else None
         if side is None:
             continue
-        n = int(b[side]["offset"])
+        n = int(b[side].get("offset", 0))  # protobuf's JSON leaves out a 0
         wide = t if n <= hi else dt.int32 if n < 2**31 else dt.int64
         lo_w, hi_w = int_bounds(wide) if n < 2**63 else (-(2**127), 2**127 - 1)
         # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.

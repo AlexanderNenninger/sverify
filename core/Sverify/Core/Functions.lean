@@ -238,7 +238,8 @@ def core : List FnRow := [
     reads := .plain, pretty := "PAIR" },
   -- sverify's own: the prefix before the first `t` (ruling 286), which only a lowering's
   -- template writes and no frontend produces: no parser arm reads it.
-  { name := "sverify_split_first", anchor := 127, group := "sverify", ctor := some (.bin .splitFirst) },
+  { name := "sverify_split_first", anchor := 127, group := "sverify", ctor := some (.bin .splitFirst),
+    pretty := "SPLIT_FIRST" },
   -- `GREATEST`/`LEAST` of two values, skipping `NULL`s (`BinFn.greatest`,
   -- #340): untyped, which the parser reads;
   -- Substrait's typed ones propagate `NULL`s.

@@ -1,0 +1,13 @@
+{
+  "id": "F632",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Snowflake's clock is read as an opaque context column, carried and never used: `CURRENT_TIMESTAMP` and its aliases are the context's `now`, of a type the front end does not read, and `CURRENT_DATE` is `today`, a date. `unique` of a key keeps its proof beside a load stamp, and `not_null` of the stamp may be proved. Every other use of the stamp is refused, and sverify-dbt's hint names only a form the adapter's own front end reads.",
+  "issues": [
+    3262
+  ],
+  "source": "fable-ruling-632-3262-snowflakes-clock-is-read-as-an-opaque-context-column-carried-and-never-used.md",
+  "note": "Applies D80, D67, F385, F391 and F577. No change to D80. The context's row is cross-joined once to the SELECT that gives the stamp, since the kind checker refuses an aggregate over an opaque column. A stamp in a SELECT that groups, aggregates or takes DISTINCT is refused. `SYSDATE()` stays refused: it is another value of another type, and reading it needs a clock column of its own. Runs on Snowflake that read the clock stay refused. F635 completes it: a stamp that a table holds may be an output of the models that read it."
+}

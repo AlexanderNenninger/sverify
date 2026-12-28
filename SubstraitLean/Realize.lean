@@ -585,7 +585,9 @@ def PProb.json : PProb × EpsCol → Json
 
 /-- Where the plan realizes the options, met against what the postcondition observes
 (`realization`). `v` is the engine's verdict (`engineJson`): its class, evidence, shims and
-problems are the start. -/
+problems are the start. `"observation"` is the coarsest over the observed rows whatever the
+class, so a shim beside one doesn't hide its tolerance (#6427); a row that a shim repairs here
+adds its doubles only. -/
 def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
     (v : Json) (stated : Seen) (eps : List (String × EpsCol)) (held : List (String × Nat)) :
     Json × List Json := Id.run do
@@ -605,11 +607,13 @@ def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
       let rest := { r.q with floats := .exact }
       let (pb, untested) := if planRow then planBound stated.floats eps held else ([], false)
       if untested then proved := false
-      let gives : Seen := { q := rest, floats := if planRow then planTol eps else .exact }
-      seen := seen ++ [gives]
+      let missed := rest.coarserThan stated.q
+      let repaired := !missed.isEmpty && r.shim.isSome
+      let gives : Seen := { q := if repaired then Obs.exact else rest
+                            floats := if planRow then planTol eps else .exact }
+      if !repaired || planRow then seen := seen ++ [gives]
       if gives.floats != .exact && gives.floats != .plan then
         boundProved := boundProved ++ [!untested && allProved eps]
-      let missed := rest.coarserThan stated.q
       let loc := where_ d ++ [("facts", toJson r.evidence.facts)]
       if !missed.isEmpty then
         match r.shim with
@@ -623,10 +627,8 @@ def realizeJson (E : EngineProfile) (rows : List (Dep × ObsRow))
         if !told.contains p.1 then
           told := told ++ [p.1]
           problems := problems ++ [(PProb.json p).mergeObj (Json.mkObj loc)]
-  let gives : Option Seen :=
-    if worst == .observed then seen.head?.map fun x => seen.tail.foldl
-      (fun a b => { q := a.q.coarsest b.q, floats := a.floats.coarsest b.floats }) x
-    else none
+  let gives : Option Seen := seen.head?.map fun x => seen.tail.foldl
+    (fun a b => { q := a.q.coarsest b.q, floats := a.floats.coarsest b.floats }) x
   let out := Json.mkObj [("class", toJson worst.name),
     ("evidence", toJson (if proved then "proved" else "tested")),
     ("shims", Json.arr shims.toArray), ("problems", Json.arr problems.toArray),

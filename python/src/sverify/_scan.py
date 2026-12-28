@@ -45,13 +45,13 @@ if TYPE_CHECKING:
     from sverify.io._storage import Storage
 
 
-def local_path(uri: str) -> str | None:
+def local_path(uri: str, *, encoded: bool = True) -> str | None:
     """The local path a table location or file URI names, or None for
     object stores, and for a `file:` URI on another host outside Windows
-    (which reads that host as a UNC share)."""
+    (which reads that host as a UNC share). `encoded`: see `file_uri_path`."""
     parsed = urlparse(uri)
     if parsed.scheme == "file":
-        path = file_uri_path(uri)
+        path = file_uri_path(uri, encoded=encoded)
         if path.startswith("//") and os.name != "nt":
             return None
         return os.path.abspath(path)
@@ -64,15 +64,16 @@ def local_path(uri: str) -> str | None:
 _DRIVE = re.compile(r"^[A-Za-z]:(?:[\\/]|$)")
 
 
-def file_uri_path(uri: str) -> str:
+def file_uri_path(uri: str, *, encoded: bool = True) -> str:
     """The path of a `file:` URI, on any platform's rules: `file:///tmp/t` is
     `/tmp/t`, `file:///C:/t` is `C:/t`, and `file://C:/t` or `file://C:\\t`
     (pyarrow and pyiceberg accept a drive in the host, as an f-string of a
     Windows path writes it) is `C:/t` or `C:\\t`. Another host is a UNC
-    share (`//server/share/t`)."""
+    share (`//server/share/t`). `encoded`: `%20` stands for a space."""
     parsed = urlparse(uri)
-    path = unquote(parsed.path)
-    host = unquote(parsed.netloc)
+    path, host = parsed.path, parsed.netloc
+    if encoded:
+        path, host = unquote(path), unquote(host)
     if _DRIVE.match(host):
         return host + path
     if host and host != "localhost":

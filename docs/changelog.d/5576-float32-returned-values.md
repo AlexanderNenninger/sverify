@@ -1,13 +1,10 @@
-### Arithmetic on a returned FLOAT is refused
+### Arithmetic on a returned FLOAT is refused in more places
 
-`greatest(f, g)`, `least`, `any_value`, `first`, `last`, `mode`, `arg_min`, `arg_max` and
-`quantile_disc` of `float32` columns return a `float32`. In Ibis, arithmetic on such a
-value, or its `sum`, `mean` or `round`, was proved as double arithmetic and then ran in
-single precision: `ibis.greatest(t.f, t.g).round(2)` was proved as 0.1 and Ibis itself
-gives 0.10000000149011612. An element of a list was proved the same way:
-`t.l[0].round(2)` of an `array<float32>`. A cast of such a value to a decimal went through
-as well, also in SQL. All of these are refused now, as they were on the column itself. Cast
-the value to `float64` first. The upgrading page has the forms
+0.12.2 refuses arithmetic, `round`, `median` and `quantile` over a `greatest`, `least`, `clip` or `first` of `float32` columns in
+Ibis. The same now holds for `any_value`, `last`, `mode`, `arg_min`, `arg_max` and `quantile_disc`, for `sum` and `mean`, and for an
+element of a list: `t.l[0].round(2)` of an `array<float32>` was proved as double arithmetic and then ran in single
+precision. A cast of such a value to a decimal is refused as well, also in SQL. Cast the value to `float64` first: the
+[upgrading page](upgrading.md#computing-on-a-float32-that-a-function-returns) has the forms
 ([#5576](https://github.com/AlexanderNenninger/sverify/issues/5576)).
 
 A `float32` column of one subquery could also be read as a double beside a later subquery

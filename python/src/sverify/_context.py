@@ -214,8 +214,13 @@ class ClockRange(Stated):
 
 
 def clock_ranges(context: ibis.Schema | None) -> list[ClockRange]:
-    """The clock's range on each clock column `context` holds (ruling 448)."""
-    return [ClockRange(c, context[c]) for c in CLOCK if context is not None and c in context]
+    """The clock's range on each clock column `context` holds (ruling 448). An opaque
+    `now` (ruling 632) has none: nothing computes with it."""
+    return [
+        ClockRange(c, context[c])
+        for c in CLOCK
+        if context is not None and c in context and not context[c].is_binary()
+    ]
 
 
 def stated(
@@ -571,6 +576,10 @@ def bind(
     columns = []
     for f in schema:
         v = values[f.name]
+        if f.name == "now" and pa.types.is_binary(f.type):
+            # Opaque (ruling 632): no step uses its value, and `refuse_unread` refuses it
+            # as an output of a run or a view, so any value that isn't NULL does.
+            v = at.isoformat().encode()
         if f.name == "now" and pa.types.is_timestamp(f.type) and f.type.tz is None:
             v = at.replace(tzinfo=None)
         columns.append(pa.array([v], type=f.type))
