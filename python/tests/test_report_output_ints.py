@@ -438,3 +438,42 @@ def test_two_subqueries_with_equal_expressions_keep_the_wider_integer(name, wide
     out = report.run(con, "duckdb")
     assert out.schema.field("r").type == pa.int64()
     assert out["r"].to_pylist() == [product]
+
+
+#: A cast to BIGINT over a narrower integer, as a grouping key (#6519).
+WIDE_KEYS = {
+    "a cast": "SELECT CAST(CAST(k + k AS INTEGER) AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
+    "a column": "SELECT CAST(a AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
+    "no aggregate": "SELECT CAST(a AS BIGINT) AS o FROM t GROUP BY 1",
+    "beside the column": "SELECT CAST(a AS BIGINT) AS o, a, sum(k) AS n FROM t GROUP BY 1, 2",
+    "a grouping set": "SELECT CAST(a AS BIGINT) AS o, k FROM t GROUP BY GROUPING SETS ((1, k), 1)",
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("query", WIDE_KEYS)
+def test_a_grouping_key_cast_to_a_bigint_is_one(query, engine):
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
+    report = sv.verify(
+        WIDE_KEYS[query],
+        tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+        requires={"t": ["k BETWEEN 0 AND 9", sv.unique("k")]},
+    )
+    assert report.verdict == "proved"
+    assert report.output["o"].copy(nullable=True) == dt.int64
+    out = report.run(con, engine)
+    assert out.schema.field("o").type == pa.int64()
+    assert set(out["o"].to_pylist()) == ({2, 4} if query == "a cast" else {7, None})
+    if query == "beside the column":
+        assert out.schema.field("a").type == pa.int16()
+
+
+def test_an_ibis_key_cast_to_a_bigint_is_one():
+    t = table()
+    by = t.group_by(o=t.b.cast("int64")).agg(n=t.count())
+    assert sv.verify(by).output["o"].copy(nullable=True) == dt.int64

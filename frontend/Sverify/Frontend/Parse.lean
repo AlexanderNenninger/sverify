@@ -4139,6 +4139,12 @@ partial def nullBits? (j : Json) : Option Nat :=
   if let some js := caseBranches? j then return (← js.mapM nullBits?).foldl max 0
   else ((field? j "literal").bind (field? · "null")).bind intTagBits?
 
+/-- Is the integer `e`, parsed from `j` over columns of the widths `bits`, a cast to `BIGINT`
+that only `j` shows? It parses to its operand, which is narrower here. -/
+def isWideCast (bits : List Nat) (j : Json) (e : Expr) : Bool :=
+  (field? j "cast").isSome && declaredIntBits? j == some 64 &&
+    min (e.outBits bits) (e.colBits (.pure []) bits) < 64
+
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
@@ -4181,6 +4187,19 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr types.toArray)])]) :: ·)
 
+/-- The input and the keys of a grouping by `keys`, each with its source, over the `n` columns of
+`inp`: a cast to `BIGINT` (`isWideCast`) is computed in a projection below, which records its
+width as any projection's (#6519). -/
+def wideKeys (fns : List (Nat × String)) (inp : Rel) (n : Nat) (bits : List Nat)
+    (keys : List (Json × Expr)) : P (Rel × List Expr) := do
+  let wide := keys.filter fun (j, e) => isWideCast bits j e
+  if wide.isEmpty then return (inp, keys.map (·.2))
+  let (ejs, es) := wide.unzip
+  recordDeclaredBits fns bits ejs es
+  let (_, gs) := keys.foldl (init := (n, [])) fun (i, gs) (j, e) =>
+    if isWideCast bits j e then (i + 1, gs ++ [.field i]) else (i, gs ++ [e])
+  return (.project inp es, gs)
+
 -- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0` is a `BIGINT` in either order, and so is a
 -- `BIGINT` constant beside a `TINYINT` one. A double keeps its own width.
 #guard letI := Boxes.Ambient.none
@@ -4205,6 +4224,20 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       bits a [cast, (w, column)] .float w == some [w] &&
         bits a [(w, column), cast] .float w == some [w] &&
         bits a [(w, column), cast] .int 32 == some [64]
+
+-- Of the keys `$0` and `CAST($0 AS BIGINT)` of an `INTEGER`, the second is a column of its own
+-- with 64 bits. Of a `BIGINT`, both stay as they are.
+#guard letI := Boxes.Ambient.none
+  let column := Json.mkObj [("selection", Json.mkObj [])]
+  let wide := Json.mkObj [("cast", Json.mkObj
+    [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
+  let a : Expr := .field 0
+  let keys (w : Nat) := match (wideKeys [] (.read "t") 1 [w] [(column, a), (wide, a)]).run [] with
+    | .ok ((r, gs), tables) =>
+      some (r, gs, declaredProjectBits tables Expr.colBits (.pure [.int]) [w] [a])
+    | .error _ => none
+  keys 32 == some (.project (.read "t") [a], [a, .field 1], [64]) &&
+    keys 64 == some (.read "t", [a, a], [64])
 
 -- `CASE WHEN k THEN f END` of a `FLOAT`, whose `ELSE` the SQL lift writes as `NULL::fp32`, takes
 -- no width from `CAST(CASE WHEN k THEN s END AS BIGINT)` of a `SMALLINT` after it.
@@ -4569,9 +4602,14 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
                   | some e => pure e
                   | none => throw s!"grouping expression {k} does not exist"
               | none => arrD g "groupingExpressions"
-            pure (some (← exprs.mapM fun e =>
-              over.read fun ks => parseExpr fns ks bits e))
+            let gs ← exprs.mapM fun e => over.read fun ks => parseExpr fns ks bits e
+            pure (some (exprs.zip gs))
         | _ => throw "grouping sets are not supported"
+      let (inp, groups) ← match groups with
+        | none => pure (inp, none)
+        | some gs =>
+          let (inp, gs) ← wideKeys fns inp cols.length bits gs
+          pure (inp, some gs)
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
       match groups, measures with
