@@ -21,7 +21,7 @@ from pyiceberg.io.pyarrow import (
 )
 from pyiceberg.manifest import DataFile, FileFormat
 from pyiceberg.schema import assign_fresh_schema_ids
-from pyiceberg.table import Table
+from pyiceberg.table import Table, TableProperties
 
 from sverify._unsupported import UnsupportedError, note_lost
 from sverify._weighted import _call
@@ -132,9 +132,10 @@ def refuse_lost(rows: pa.Table, where: str) -> None:
             )
 
 
-_LOOKED: dict[tuple[str, int], str | None] = {}
-"""By data file and field id, what `_look` found: a file never changes (R6). Only the files of
-tables with such a column are in it."""
+_LOOKED: dict[tuple[str, str | None, str, int], str | None] = {}
+"""What `_look` found, by table, name mapping, data file and field id: a file never changes
+(R6), but two tables can share one, and the mapping says which of its columns has the id. Only
+the files of tables with such a column are in it."""
 
 
 def _look(t: Table, f: DataFile, field_id: int) -> str | None:
@@ -175,11 +176,12 @@ def refuse_lost_in(t: Table, files: Iterable[DataFile]) -> None:
     """Refuse to read the columns of `t` in which pyiceberg would lose a NULL that one of
     `files` holds: raises, or tells a caller that knows which columns are read (`note_lost`)."""
     files = list(files)
+    table = str(t.metadata.table_uuid), t.properties.get(TableProperties.DEFAULT_NAME_MAPPING)
     for field in t.schema().fields:
         if not loses(schema_to_pyarrow(field.field_type, include_field_ids=False)):
             continue
         for f in files:
-            key = (f.file_path, field.field_id)
+            key = (*table, f.file_path, field.field_id)
             if key not in _LOOKED:
                 _LOOKED[key] = _look(t, f, field.field_id)
             if (why := _LOOKED[key]) is not None:

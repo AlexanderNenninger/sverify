@@ -2,6 +2,7 @@
 (`PI-3`, #5794). sverify refuses what would lose one, and only what reads the column (ruling
 653). The refusal ends with the release of pyiceberg that keeps them."""
 
+import json
 import warnings
 from typing import Any
 
@@ -267,6 +268,40 @@ def test_a_column_added_later_is_null_in_the_older_files(catalog, tmp_path, kind
     node = keep(IcebergSource(catalog, "db.s", name="t"))
     node.refresh(engine="polars")
     assert _rows(node.to_arrow()) == _rows(IcebergSource(catalog, "db.s").snapshot().table)
+
+
+@pytest.mark.parametrize("how", ["two tables", "another name mapping"])
+def test_what_one_look_found_is_no_answer_for_another_column(catalog, tmp_path, how):
+    """A file without ids has `x` and a NULL `v`. Each table, or mapping, gives the ids 1 and 2
+    to these columns the other way round, so an answer by file and id is the other column's."""
+    path = tmp_path / "shared.parquet"
+    rows = {"x": pa.array([[{"a": 1}]], L), "v": pa.array([None], L)}
+    pq.write_table(pa.table(rows), path)
+
+    def made(name: str, *columns: str) -> Any:
+        t = catalog.create_table(name, schema=pa.schema([(c, L) for c in columns]))
+        t.add_files([f"file://{path}"])
+        return t
+
+    def refused(name: str) -> None:
+        with pytest.raises(UnsupportedError, match="column 'v' may have one"):
+            IcebergSource(catalog, name, name="t").snapshot()
+
+    first = made("db.p", "x", "v")
+    refused("db.p")
+    if how == "two tables":
+        made("db.q", "v", "x")
+        refused("db.q")
+        return
+    key = "schema.name-mapping.default"
+    mapping = json.loads(first.properties[key])
+    for field in mapping:
+        field["names"] = [{"x": "v", "v": "x"}[n] for n in field["names"]]
+    with first.transaction() as tx:
+        tx.set_properties({key: json.dumps(mapping)})
+    # The table's `x` is the file's `v` now.
+    with pytest.raises(UnsupportedError, match="column 'x' may have one"):
+        IcebergSource(catalog, "db.p", name="t").snapshot()
 
 
 def test_a_file_whose_ids_nothing_gives_is_refused(catalog, tmp_path):
