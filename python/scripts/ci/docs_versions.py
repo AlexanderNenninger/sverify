@@ -24,20 +24,24 @@ version again. So each version is built here from its own tree, once, and kept:
     python scripts/ci/docs_versions.py --store STORE --out great-docs/_site [--rebuild] [--pypi]
 
 `--rebuild` builds every version again, for a change to the brand or the build. `--pypi` keeps
-only the tags whose release PyPI serves, so a tag whose upload failed never becomes the
-latest (#3719); the Docs workflow's deploying runs pass it.
+only the tags whose release PyPI serves, every package of it, so a tag whose upload failed
+never becomes the latest (#3719, #6101); the Docs workflow's deploying runs pass it. Where
+that leaves no release, the build fails and the live site stays as it is (#6096). So does a
+tag that names another version than its commit (#6102).
 """
 
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import functools
 import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import urllib.request
@@ -47,6 +51,10 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "python" / "scripts" / "release"))
+
+import check_inventory  # noqa: E402
+
 #: sverify's JSON schemas, and those of formats released before the current one
 #: as each last shipped (#3330).
 SCHEMAS = REPO / "python" / "src" / "sverify" / "schemas"
@@ -123,29 +131,48 @@ def releases(tags: Iterable[str], first: tuple[int, int] = FIRST) -> list[Releas
     return sorted(newest.values(), key=lambda r: (r.major, r.minor), reverse=True)
 
 
-#: PyPI's JSON API for sverify: its `releases` maps each version to its files.
-PYPI = "https://pypi.org/pypi/sverify/json"
+#: PyPI's JSON API: a project's `releases` maps each version to its files.
+PYPI = "https://pypi.org/pypi"
 
 
-#: The files of a complete release of sverify: its sdist and a wheel per platform
-#: the Wheels workflow builds, so an upload that stopped midway is no release (#4259).
-PLATFORMS = ("manylinux*x86_64", "manylinux*aarch64", "macosx*arm64")
+def _project(ref: str) -> dict[str, Any]:
+    """The `[project]` table of sverify's `pyproject.toml` at `ref`."""
+    return tomllib.loads(_git("show", f"{ref}:python/pyproject.toml"))["project"]
 
 
-def _complete(files: list[dict[str, Any]]) -> bool:
-    names = [f["filename"] for f in files if not f["yanked"]]
-    return any(n.endswith(".tar.gz") for n in names) and all(
-        any(fnmatch.fnmatch(n, f"*{p}*.whl") for n in names) for p in PLATFORMS
-    )
+def packages(ref: str) -> list[str]:
+    """The packages of the release at `ref`, as `check_inventory.PACKAGES` names them:
+    sverify, sverify-dbt and the engine packages that sverify's extras pin."""
+    extras = _project(ref)["optional-dependencies"].values()
+    pins = (re.match(r"sverify-(\w+)(\[\w+\])?==", d) for deps in extras for d in deps)
+    return ["core", "dbt", *sorted({m[1] for m in pins if m})]
 
 
 def on_pypi(tags: Iterable[str], url: str = PYPI) -> list[str]:
-    """The `tags` whose release PyPI serves completely: the sdist and each
-    platform's wheel, none yanked."""
-    with urllib.request.urlopen(url, timeout=30) as r:
-        data = json.load(r)
-    served = {v for v, files in data["releases"].items() if _complete(files)}
-    return [t for t in tags if t.removeprefix("v") in served]
+    """The `tags` from `FIRST` on whose release PyPI serves completely: every file that the
+    Wheels workflow uploads for its packages, none yanked. A tag left out gets a warning."""
+
+    @functools.cache
+    def served(name: str) -> list[str]:
+        with urllib.request.urlopen(f"{url}/{name.replace('_', '-')}/json", timeout=30) as r:
+            files = json.load(r)["releases"].values()
+        return [f["filename"] for release in files for f in release if not f["yanked"]]
+
+    found = []
+    for tag in tags:
+        if not (m := TAG.match(tag)) or (int(m[1]), int(m[2])) < FIRST:
+            continue
+        lacking = [
+            pattern
+            for package in packages(tag)
+            for pattern in check_inventory.expected(tag.removeprefix("v"), [package])
+            if not fnmatch.filter(served(check_inventory.PACKAGES[package][0]), pattern)
+        ]
+        if lacking:
+            print(f"::warning::{tag} is not listed, PyPI lacks {', '.join(lacking)}")
+        else:
+            found.append(tag)
+    return found
 
 
 def versions_config(rels: list[Release]) -> list[dict[str, Any]]:
@@ -449,7 +476,10 @@ def update(
     built = json.loads(built_file.read_text(encoding="utf-8")) if built_file.exists() else {}
     wanted: dict[str, tuple[str, str]] = {}  # slot -> (ref, commit)
     for r in rels:
-        wanted[slot(rels, r.tag)] = (r.ref, _git("rev-list", "-n", "1", r.ref))
+        commit = _git("rev-list", "-n", "1", r.ref)
+        if (version := _project(commit)["version"]) != r.label:
+            sys.exit(f"{r.ref} is at {commit[:9]}, which is version {version}: was the tag moved?")
+        wanted[slot(rels, r.tag)] = (r.ref, commit)
     if dev_ref or f"v/{DEV}" not in built:
         ref = dev_ref or "origin/main"
         wanted[f"v/{DEV}"] = (ref, _git("rev-parse", ref))
@@ -492,6 +522,8 @@ def main() -> None:
     if args.pypi:
         tags = on_pypi(tags)
     rels = releases(tags)
+    if args.pypi and not rels:
+        sys.exit("PyPI serves no complete release, so the site would have no home page")
     config = versions_config(rels)
     on_tag = os.environ.get("GITHUB_REF_TYPE") == "tag"
     args.store.mkdir(parents=True, exist_ok=True)

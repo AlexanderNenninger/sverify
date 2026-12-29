@@ -3,6 +3,11 @@ this checkout stamps the nightly's version on it first."""
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -99,3 +104,123 @@ def test_only_outside_repo_runs_one_case_of_each_test() -> None:
         if "--one-case" in line or "SVERIFY_ONE_CASE" in line
     ]
     assert passing == ["ci.yml"]
+
+
+#: GitHub's side of the nightly's `Publish` step. `$STATE` holds the tags, the releases with
+#: their wheels, the calls so far, and the one that fails (`fails`, a part of its command).
+GH = """\
+import json, os, sys
+args, path = sys.argv[1:], os.environ["STATE"]
+state = json.load(open(path))
+line = " ".join(args)
+state["calls"].append(line)
+wheels = [os.path.basename(a) for a in args if a.endswith(".whl")]
+failing = state["fails"] and state["fails"] in line
+release = state["releases"].get("nightly")
+if line.startswith("release upload"):
+    # A failed upload leaves its first wheel up.
+    release["wheels"] = sorted({*release["wheels"], *wheels[: 1 if failing else None]})
+elif not failing and line.startswith("release create"):
+    state["releases"]["nightly"] = {"name": "Nightly wheels", "wheels": wheels}
+elif not failing and line.startswith("release delete-asset"):
+    release["wheels"].remove(wheels[0])
+elif not failing and "/git/matching-refs/" in line:
+    print("\\n".join(state["tags"].values()))
+elif not failing and "/compare/" in line:
+    print(state["compare"])
+elif not failing and "releases?per_page" in line:
+    print("\\n".join(r["name"] for r in state["releases"].values()))
+elif not failing and ("PATCH" in line or "ref=refs/tags/nightly" in line):
+    state["tags"]["nightly"] = os.environ["GITHUB_SHA"]
+json.dump(state, open(path, "w"))
+sys.exit(bool(failing))
+"""
+
+NEW = [
+    "sverify-2-py3-none-macosx_11_0_arm64.whl",
+    "sverify-2-py3-none-manylinux_x86_64.whl",
+    "sverify_dbt-2-py3-none-any.whl",
+    "sverify_duckdb-2-py3-none-any.whl",
+]
+OLD = [name.replace("-2-", "-1-") for name in NEW]
+
+
+def _publish(tmp_path: Path, fails: str = "", new: bool = False, **state) -> tuple[int, dict]:
+    """The exit code of the `Publish` step as GitHub runs it, and its side afterwards."""
+    (step,) = [s["run"] for s in _jobs()["publish-nightly"]["steps"] if s.get("name") == "Publish"]
+    tools = tmp_path / "tools"
+    for directory in (tools, tmp_path / "dist"):
+        directory.mkdir()
+    for name in NEW:
+        (tmp_path / "dist" / name).touch()
+    (tools / "gh.py").write_text(GH, encoding="utf-8")
+    # `date` too: `-d` is GNU's.
+    for name, runs in {"gh": f'{sys.executable} {tools}/gh.py "$@"', "date": "echo 2026"}.items():
+        (tools / name).write_text(f"#!/bin/sh\nexec {runs}\n", encoding="utf-8")
+        (tools / name).chmod(0o755)
+    before = {
+        "tags": {} if new else {"nightly": "old"},
+        "releases": {} if new else {"nightly": {"name": "Nightly wheels", "wheels": OLD}},
+        "compare": "ahead",
+        "calls": [],
+        "fails": fails,
+    }
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(before | state), encoding="utf-8")
+    env = os.environ | {
+        "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        "STATE": str(path),
+        "TAG": "nightly",
+        "GH_REPO": "o/r",
+        "GITHUB_SHA": "new",
+        "DRY_RUN": "false",
+        "KEEP_DAYS": "30",
+    }
+    done = subprocess.run(["bash", "-e", "-c", step], cwd=tmp_path, env=env, capture_output=True)
+    return done.returncode, json.loads(path.read_text(encoding="utf-8"))
+
+
+needs_bash = pytest.mark.skipif(shutil.which("bash") is None, reason="runs the step's shell")
+
+
+@needs_repo
+@needs_bash
+@pytest.mark.parametrize("new", [False, True], ids=["a further one", "the first one"])
+def test_a_nightly_is_published(tmp_path: Path, new: bool) -> None:
+    code, after = _publish(tmp_path, new=new)
+    assert code == 0 and after["tags"] == {"nightly": "new"}
+    assert after["releases"]["nightly"]["wheels"] == (NEW if new else sorted(OLD + NEW))
+    uploads = [c for c in after["calls"] if c.startswith("release upload")]
+    # sverify's own wheels go last: the others pin its version (#6095).
+    assert ["dist/sverify-" in c for c in uploads] == ([] if new else [False, True])
+
+
+@needs_repo
+@needs_bash
+@pytest.mark.parametrize("fails", ["dist/sverify_dbt", "dist/sverify-"])
+def test_a_failed_upload_leaves_no_part_of_a_nightly(tmp_path: Path, fails: str) -> None:
+    """#6095: the older builds stay, and the tag with them."""
+    code, after = _publish(tmp_path, f"upload nightly {fails}")
+    assert code == 1 and after["tags"] == {"nightly": "old"}
+    assert after["releases"]["nightly"]["wheels"] == OLD
+
+
+@needs_repo
+@needs_bash
+@pytest.mark.parametrize("fails", ["/git/matching-refs/", "/compare/", "releases?per_page"])
+def test_a_failed_lookup_changes_no_nightly(tmp_path: Path, fails: str) -> None:
+    """#6097: it read as "no tag", which skipped the check that this build is newer."""
+    code, after = _publish(tmp_path, fails)
+    assert code != 0 and after["tags"] == {"nightly": "old"}
+    assert after["releases"]["nightly"]["wheels"] == OLD
+
+
+@needs_repo
+@needs_bash
+@pytest.mark.parametrize(
+    "state", [{"compare": "behind"}, {"releases": {"nightly": {"name": "Mine", "wheels": OLD}}}]
+)
+def test_an_older_build_or_another_release_is_refused(tmp_path: Path, state: dict) -> None:
+    code, after = _publish(tmp_path, **state)
+    assert code == 1 and after["tags"] == {"nightly": "old"}
+    assert after["releases"]["nightly"]["wheels"] == OLD
