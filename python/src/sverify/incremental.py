@@ -779,6 +779,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5870",
     "#5677",
     "#5794",
+    "#6605",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1243,6 +1244,13 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The sources know (`known_changes`): a source's `where` is no part of the plan.
     "#5677": lambda plan: False,
     "#5794": lambda plan: False,  # the same: which table format a source reads
+    # Polars dropped the rows of a relation without columns. Only a read is ever written as
+    # one, where the query uses no column of the table; a plan that kept a column was right.
+    "#6605": lambda plan: any(
+        "namedTable" in r and not r.get("baseSchema", {}).get("struct", {}).get("types")
+        for n in objects(plan)
+        if isinstance(r := n.get("read"), dict)
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1255,7 +1263,7 @@ prefix of its changes has. A correction is a new entry with its own test
 part of a test, since it is hashed into the plan's digest: the engines whose
 results a fix changed are in `MEANING_ENGINES`."""
 
-MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",)}
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",), "#6605": ("polars",)}
 """For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
 one that isn't listed changed every engine's. A view that runs on another
 engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,

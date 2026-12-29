@@ -143,7 +143,15 @@ def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
     """Ruling 518: an entry with a test moves only a plan the test finds it
     in; one without moves every plan."""
     t = ibis.table({"x": "float64", "y": "float64", "s": "string", "i": "int32"}, name="t")
+    bare = ibis.table({"v": "struct<p: int64>", "b": "binary"}, name="u")
     plans = {
+        "no column": (bare.aggregate(n=bare.count()), ["#6605"]),
+        "no column of one": (
+            t.cross_join(bare.select(k=ibis.literal(1))).aggregate(n=t.x.max()),
+            ["#6605"],
+        ),
+        "a column": (t.aggregate(n=t.count()), []),
+        "a struct kept": (bare.select("v"), []),
         "plain": (t.select("x"), []),
         "abs": (t.select(v=t.x.abs()), ["D57"]),
         "search": (t.filter(t.s.re_search("x$")).select("s"), ["#4491"]),
@@ -161,7 +169,8 @@ def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
         assert got == [*through_0_11, *moved], name
         old = plan_digest(plan, through_0_11)
         since = incremental.MEANING_CHANGES[4 : incremental.BEFORE_NARROW]
-        assert unseen_changes(old, plan, "portable") == since, name
+        later = [c for c in moved if c not in since]
+        assert unseen_changes(old, plan, "portable") == (*since, *later), name
         assert unseen_changes(old, plan, "duckdb") is None
         assert unseen_changes("0" * 64, plan, "portable") is None
     assert incremental.MEANING_TESTS.keys() <= set(incremental.MEANING_CHANGES)
@@ -173,7 +182,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
         *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870", "#5677"),
-        "#5794",
+        *("#5794", "#6605"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
