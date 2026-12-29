@@ -6,7 +6,8 @@
   "verdict": "the reference's value at each",
   "area": "aggregates",
   "options": [
-    "stat_degenerate"
+    "stat_degenerate",
+    "nan_creation"
   ],
   "rows": [
     {
@@ -28,7 +29,8 @@
     "`corr` of the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) is NULL, where the reference is -1 (spark-corr-underflow)."
   ],
   "reference": [
-    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN or an infinity gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it."
+    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it.",
+    "A pair with an infinity is `nan_creation`'s, not `stat_degenerate`'s: the reference raises a domain error there, whatever the number of pairs (`AggFn.nanCase`, #257)."
   ],
   "status": "no-finding",
   "evidence": "probe",

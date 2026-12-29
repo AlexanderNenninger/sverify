@@ -6,7 +6,8 @@
   "verdict": "`cov` as the reference, but for `ddof=0` of one pair with a NaN or an infinity: 0 grouped, NaN ungrouped; `corr` NaN for one pair or a constant side, NULL for no pairs",
   "area": "aggregates",
   "options": [
-    "stat_degenerate"
+    "stat_degenerate",
+    "nan_creation"
   ],
   "rows": [
     {
@@ -29,7 +30,8 @@
     "`corr` is NULL for no pairs, and NaN for one pair and for a constant side here; ungrouped, a constant side of more rows may give a number (polars-corr-degenerate-ungrouped). It is NaN for the pairs (1e-200, -1e-200) and (-1e-200, 1e-200), whose squares underflow."
   ],
   "reference": [
-    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN or an infinity gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it."
+    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it.",
+    "A pair with an infinity is `nan_creation`'s, not `stat_degenerate`'s: the reference raises a domain error there, whatever the number of pairs (`AggFn.nanCase`, #257)."
   ],
   "status": "shimmed",
   "evidence": "probe",

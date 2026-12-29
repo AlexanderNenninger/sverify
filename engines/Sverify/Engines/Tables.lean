@@ -645,17 +645,23 @@ def degeneratePairFacts : List (String × AggFn × List Value) :=
    ("spark-stat-degenerate-pairs", .corr, [.null, .null, .null, .null, .null, .null]),
    ("spark-stat-degenerate-pairs", .cov true, samp), ("spark-stat-degenerate-pairs", .cov false, pop)]
 
--- Each value is the reference's, or its input is in `stat_degenerate`'s scope. Polars's covariance of
--- one NaN or infinity is neither: the guard of its `stat_algo` row decides it (`Polars.covGuard_covStat`),
--- and for an infinity the plan itself raises, on every engine (#257), where `covOf` gives NaN.
+-- An input with an infinity is `nan_creation`'s, not `stat_degenerate`'s: the plan raises there on
+-- every engine (`AggFn.nanCase`, #257), so no value is compared.
+#guard letI := Boxes.Ambient.none
+  [AggFn.corr, .cov true, .cov false].all fun f =>
+    degeneratePairs.map f.nanCase == [false, false, false, false, false, true]
+-- Elsewhere each value is the reference's, or its input is in `stat_degenerate`'s scope. Polars's
+-- covariance of one NaN is neither: it is `stat_algo`'s, whose row's guard decides it
+-- (`Polars.covGuard_covStat`).
 #guard letI := Boxes.Ambient.none
   degeneratePairFacts.all fun (fact, f, got) => got.length == degeneratePairs.length &&
-    (degeneratePairs.zip got).all fun (vs, v) => f.apply vs == v || f.degenerate vs ||
-      (fact == "polars-stat-degenerate-pairs" && f == .cov false && nonFinite (pairCodes (pairsOf vs)) != none)
--- `COVAR_*` differs from the reference at none on DuckDB and Spark, and `CORR` at none on Spark.
+    (degeneratePairs.zip got).all fun (vs, v) => f.nanCase vs || f.apply vs == v || f.degenerate vs ||
+      (fact == "polars-stat-degenerate-pairs" && f == .cov false && vs == degeneratePairs.getD 4 [])
+-- `COVAR_*` differs from the reference at none of them on DuckDB and Spark, and `CORR` at none on
+-- Spark.
 #guard letI := Boxes.Ambient.none
   degeneratePairFacts.all fun (fact, f, got) =>
     fact == "polars-stat-degenerate-pairs" || (fact == "duckdb-stat-degenerate-pairs" && f == .corr) ||
-      degeneratePairs.map f.apply == got
+      (degeneratePairs.zip got).all fun (vs, v) => f.nanCase vs || f.apply vs == v
 
 end Substrait

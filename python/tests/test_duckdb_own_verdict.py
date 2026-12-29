@@ -582,6 +582,30 @@ def test_a_covariance_of_too_few_pairs_is_duckdbs(fn, ibis_plan):
         assert row["s"] == native == written["s"], case
 
 
+@pytest.mark.parametrize("ibis_plan", [False, True], ids=["sql", "ibis"])
+@pytest.mark.parametrize("over_means", [False, True], ids=["column", "mean"])
+@pytest.mark.parametrize("fn", ["covar_pop", "covar_samp"])
+def test_a_covariance_that_may_read_an_infinity_is_refused(fn, over_means, ibis_plan):
+    """The reference raises there, by a rule that has nothing to do with too few pairs (ruling
+    665, B4)."""
+    t = ibis.table({"g": "int64", "x": "float64", "y": "float64"}, name="t")
+    how = "pop" if fn == "covar_pop" else "sample"
+    if ibis_plan:
+        src = t.group_by("g").aggregate(x=t.x.mean(), y=t.y.mean()) if over_means else t
+        query = src.aggregate(s=src.x.cov(src.y, how=how))
+    else:
+        means = "(SELECT g, avg(x) AS x, avg(y) AS y FROM t GROUP BY g)"
+        query = f"SELECT {fn}(x, y) AS s FROM {means if over_means else 't'}"
+    report = sv.verify(
+        query,
+        tables=None if ibis_plan else {"t": {"g": "BIGINT", "x": "DOUBLE", "y": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR x >= 0", "y IS NULL OR y BETWEEN 0 AND 1"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert "domain error" in [e.kind for e in report.errors], report.errors
+
+
 #: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over
 #: the mean `a`, how the report names the call, and the same with its argument clamped.
 ROUNDED = {
