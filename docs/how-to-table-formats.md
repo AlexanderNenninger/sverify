@@ -164,6 +164,17 @@ name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
+pyiceberg 0.12 reads and writes a `NULL` list of structs, or a `NULL` map with
+struct values, as an empty one. sverify refuses rather than lose the `NULL`
+(#5794). An `IcebergSink` refuses such rows before it writes: filter them out
+in the query, or use a `DeltaSink`. A node that reads such a
+column of an `IcebergSource` is refused if a data file holds a `NULL` in it, also
+in a deleted row; a node that doesn't read the column works. Where Polars reads the
+files itself, it keeps the `NULL`: such a node loads, and stops at the first change
+whose files hold one. A pyiceberg release
+with the fix ends the refusal
+([_iceberg_nulls.py](../python/src/sverify/io/_iceberg_nulls.py)).
+
 An Iceberg column dropped and added again under its name, or renamed onto
 another, is another field, and the rows written before have no value in it, or
 the other column's. Nodes reading the table are then computed again, also after
