@@ -2111,6 +2111,8 @@ class IncrementalView:
         resume: Stored | None = None,
     ):
         self.con, self.name = con, name
+        if con.has(name):  # publishing the view would replace it (#5696, G35)
+            raise ValueError(f"the connection already has a table {name!r}: rename the view")
         self.engine: Engine = con.engine if engine is None else engine
         self.tie_free = False
         """The view's plan has no window ties on data that meets its
@@ -2381,9 +2383,6 @@ class IncrementalView:
             )
             assert found is not None
             self.context = found.to_pyarrow()
-        # Publishing the view would replace the table it is computed from.
-        if self.name in self.tables:
-            raise ValueError(f"view name {self.name!r} is a table the view reads")
         for t in (*self.tables, self.name):
             _refuse_reserved(t)
         self.fallback: str | None = None
@@ -6452,7 +6451,8 @@ class Pipeline:
                 merged = arrow_of(merge(old, rows))
                 _refuse_missing(store, merged, f"cannot delete rows from {t}")
                 input_updates[t] = (state, rows, merged, old)
-                new_tables[t] = self.con.get(t)
+                # Not the connection's: `con.rows` may hold a copy there (#5699, G11).
+                new_tables[t] = self._expanded(t, state)
                 continue
             if isinstance(state, Native) and _deletes(rows):
                 new = _delete(store, state, merge, rows, f"cannot delete rows from {t}")

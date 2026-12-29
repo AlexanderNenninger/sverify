@@ -172,8 +172,8 @@ class CheckResult:
     dbt_version: str = "unknown"
     """The dbt-core version that compiled the project."""
     _hooks: list[Hook] = field(default_factory=list, repr=False)
-    """The project's pre-hooks, post-hooks and Python models: with any, no proved test is
-    skippable, since one may change a relation after its tests ran."""
+    """The project's pre-hooks, post-hooks and Python models: a proved test is skippable only
+    where they all run after it, since one may change a relation after its tests ran."""
 
     def suggestions(self) -> list[Suggestion]:
         """The tests sverify suggests adding, so that it proves more: what
@@ -310,7 +310,8 @@ class CheckResult:
         if self._hooks:
             lines.append(
                 f"{writers_named(self._hooks)}, which may change a relation after its tests ran, "
-                "so dbt build keeps every proved test:"
+                "so dbt build keeps the proved tests of each model that one of them may run "
+                "before:"
             )
             nodes: dict[tuple[str, str], list[str]] = {}
             for h in self._hooks:

@@ -3,7 +3,6 @@ larger scale of its factors, and a table that a refresh held at that type rounde
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 from collections.abc import Callable
 from decimal import Decimal
@@ -18,6 +17,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
+from _upgrade import load_nodes
 from sverify.io import DeltaSink, DeltaSource, StaticSource, from_query
 
 pytest.importorskip("deltalake")
@@ -202,10 +202,7 @@ REMAINDERS = Path(__file__).parent / "data" / "remainders"
 def test_a_remainder_that_0_12_stored_goes_on(name: str, engine: str, tmp_path: Path) -> None:
     """Its source has forgotten group 0, and returns new rows of a kept and a new group. A
     node without a state would compute it again, and stop with `SinkKept`."""
-    spec = importlib.util.spec_from_file_location("remainder_nodes", REMAINDERS / "nodes.py")
-    assert spec is not None and spec.loader is not None
-    nodes = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(nodes)
+    nodes = load_nodes("remainders")
     root = tmp_path / "t"
     shutil.copytree(REMAINDERS / "tables", root)
     forgotten = [r for r in stored(root / name) if r not in fresh(nodes, name, range(2, 4))]

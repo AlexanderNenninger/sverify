@@ -1867,6 +1867,74 @@ def test_a_hook_anywhere_keeps_the_proved_tests_in_dbt_build(
     assert f"{hooked}: " in str(res)
 
 
+#: `m` as in `_HOOKED`, with `top` over it and `leaf` over that, each with a `not_null` test.
+_CHAIN = _HOOKED | {
+    "models/top.sql": "select id from {{ ref('m') }}\n",
+    "models/leaf.sql": "select id from {{ ref('top') }}\n",
+    "models/_chain.yml": """\
+    version: 2
+    models:
+      - {name: top, columns: [{name: id, data_tests: [not_null]}]}
+      - {name: leaf, columns: [{name: id, data_tests: [not_null]}]}
+    """,
+}
+_HOOK = "{{ config(post_hook='select 1') }}\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "kept"),
+    [
+        # dbt runs `leaf` after the tests of all it reads, through `top` too (#4036).
+        ({"models/leaf.sql": _HOOK + _CHAIN["models/leaf.sql"]}, ["m", "top"]),
+        ({"models/top.sql": _HOOK + _CHAIN["models/top.sql"]}, ["m"]),
+        ({"models/m.sql": _HOOK + _CHAIN["models/m.sql"]}, []),
+        # A model beside the chain may run before or after any of its tests.
+        ({"models/other.sql": _HOOK + "select 1 as one\n"}, []),
+        ({"models/other.sql": _HOOK + "select id from {{ ref('ids') }}\n"}, []),
+        # Each hook counts.
+        (
+            {
+                "models/leaf.sql": _HOOK + _CHAIN["models/leaf.sql"],
+                "models/other.sql": _HOOK + "select id from {{ ref('m') }}\n",
+            },
+            ["m"],
+        ),
+        # A Python model counts as a hook.
+        (
+            {
+                "models/leaf.py": "def model(dbt, session):\n    return dbt.ref('top')\n",
+                "models/leaf.sql": None,
+            },
+            ["m", "top"],
+        ),
+    ],
+    ids=["leaf", "middle", "own", "unrelated", "sibling", "two", "python"],
+)
+def test_a_hook_keeps_no_test_that_runs_before_it(
+    make_project, files: dict[str, str | None], kept: list[str]
+) -> None:
+    project = {k: v for k, v in (_CHAIN | files).items() if v is not None}
+    res = sverify_dbt.check(make_project(project), counterexamples=0)
+    assert sorted(str(t.name) for t in res.skippable) == [f"not_null_{name}_id" for name in kept]
+    for name in ("m", "top"):
+        assert any("runs later and doesn't count" in n for n in res[name].notes) is (
+            name not in kept
+        )
+
+
+def test_a_tests_own_hook_runs_before_no_other_test(make_project) -> None:
+    """dbt orders no test after another one, not even a test of a model further down."""
+    root = make_project(_CHAIN)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    [node] = [n for n in manifest["nodes"].values() if n["name"] == "not_null_leaf_id"]
+    node["config"]["post-hook"] = [{"sql": "select 1"}]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert not res.skippable
+    assert [h["node"] for h in res.to_dict()["hooks"]] == [node["unique_id"]]
+
+
 def test_an_empty_hook_or_on_run_start_keeps_skipping(make_project) -> None:
     """An `on-run-start` hook runs before every node, the input's tests
     among them, and an empty hook runs nothing: neither counts."""

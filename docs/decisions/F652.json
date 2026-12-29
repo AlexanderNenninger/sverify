@@ -6,10 +6,12 @@
   "status": "in-force",
   "summary": "#6565: in sverify-dbt an enabled node of the manifest whose language is not SQL counts as a hook of that node (F437 H1): in a project with one, a package's included and whether or not the run selects it, no proved test is skippable, whatever the test reads and with no end at an enforced contract. The verdicts stay, the tests are listed as proved of their SELECT, a contract's constraint is no guarantee downstream, and the report lists the model where it lists hooks. A test with this reason carries no note of F640, F645 or F647 beside it.",
   "issues": [
-    6525
+    6525,
+    4036
   ],
   "prs": [
-    6565
+    6565,
+    6575
   ],
   "amends": [
     "F437",

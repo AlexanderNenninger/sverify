@@ -277,14 +277,15 @@ def _retyped_type(ty: Any, old: str, new: str) -> Any:
 
 
 def _retyped(node: Any, old: str, new: str) -> Any:
-    """`node` with each `old` type of a typed `NULL` or a virtual table's schema made `new`."""
+    """`node` with each `old` type of a typed `NULL`, a constant list or a virtual table's schema
+    made `new`."""
     if isinstance(node, list):
         return [_retyped(v, old, new) for v in node]
     if not isinstance(node, dict):
         return node
 
     out = {
-        k: _retyped_type(v, old, new) if k == "null" else _retyped(v, old, new)
+        k: _retyped_type(v, old, new) if k in ("null", "list") else _retyped(v, old, new)
         for k, v in node.items()
     }
     if "virtualTable" in out:
@@ -305,6 +306,22 @@ def _retyped(node: Any, old: str, new: str) -> Any:
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "i32"),
         ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "string"),
+        # Within a list or a struct, also in a `CASE` or a call (#6306).
+        ("SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT[][]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS STRUCT(a BIGINT, b VARCHAR)) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS STRUCT(a BIGINT[])[]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS DOUBLE[]) AS n FROM t", "fp32"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT[]) END AS n FROM t", "i32"),
+        ("SELECT id, COALESCE(CAST(NULL AS BIGINT[]), CAST(NULL AS BIGINT[])) AS n FROM t", "i32"),
+        ("SELECT id, (CAST(NULL AS BIGINT[][]))[1] AS n FROM t", "i32"),
+        ("SELECT id, (CAST(NULL AS BIGINT[]))[1] AS n FROM t", "i32"),
+        ("SELECT id, (CAST(NULL AS DOUBLE[]))[1] AS n FROM t", "fp32"),
+        ("SELECT id, unnest(CAST(NULL AS DOUBLE[])) AS n FROM t", "fp32"),
+        ("SELECT x FROM (VALUES (CAST(NULL AS STRUCT(a BIGINT[])))) v(x)", "i32"),
+        # A constant list states its type by its elements' tags.
+        ("SELECT id, [CAST(1 AS BIGINT), 2] AS n FROM t", "i32"),
+        ("SELECT id, [[CAST(1 AS BIGINT)]] AS n FROM t", "i32"),
     ],
 )
 def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: str):
@@ -313,12 +330,202 @@ def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: s
     plan = _transform(report)
     verdict, _ = proposers.confirm(report, Script((), plan))
     assert verdict == Confirmation("confirmed", ("replay",))
-    other = _retyped(plan, "i64", new)
+    other = _retyped(plan, "fp64" if new == "fp32" else "i64", new)
     assert other != plan
     verdict, _ = proposers.confirm(report, Script((), other))
     assert verdict.code == "refused"
     # The result's columns are compared first.
     assert re.search("another type for a (constant|column of the result)", verdict.reason or "")
+
+
+@pytest.mark.parametrize("ty", ["DECIMAL(9,2)", "DECIMAL(9,2)[]", "STRUCT(a DECIMAL(9,2))"])
+def test_a_plan_that_gives_a_null_another_precision_is_refused(ty: str):
+    report = sv.verify(f"SELECT id, CAST(NULL AS {ty}) AS n FROM t", tables={"t": T})
+    plan = _transform(report)
+    other = json.loads(json.dumps(plan).replace('"precision": 9', '"precision": 10'))
+    assert other != plan
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+
+
+@pytest.mark.parametrize(
+    ("query", "old", "new"),
+    [
+        # Two equal projections, each a column of the result.
+        (
+            "SELECT u.n, v.m FROM (SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t) u "
+            "FULL JOIN (SELECT id, CAST(NULL AS BIGINT[]) AS m FROM t) v ON u.id = v.id",
+            "i64",
+            "i32",
+        ),
+        # The other `NULL` of a `CASE` has the wider type, or one of another kind.
+        (
+            "SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS INT[]) END AS n FROM t",
+            "i32",
+            "i64",
+        ),
+        (
+            "SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t",
+            "i64",
+            "string",
+        ),
+    ],
+)
+def test_one_of_two_nulls_with_another_type_is_refused(query: str, old: str, new: str):
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+
+    count = len(_nulls(plan))
+    assert count == 2
+    for i in range(count):
+        other = json.loads(json.dumps(plan))
+        null = _nulls(other)[i]
+        null["null"] = _retyped_type(null["null"], old, new)
+        assert other != plan
+        verdict, _ = proposers.confirm(report, Script((), other))
+        assert verdict.code == "refused", i
+
+
+def _nulls(node: Any) -> list[dict[str, Any]]:
+    """The typed `NULL`s of a plan, in its order."""
+    if isinstance(node, list):
+        return [n for v in node for n in _nulls(v)]
+    if not isinstance(node, dict):
+        return []
+    return ([node] if "null" in node else []) + [n for v in node.values() for n in _nulls(v)]
+
+
+def _sql(query: str) -> sv.Report:
+    return sv.verify(query, tables={"t": T})
+
+
+@pytest.mark.parametrize("ty", ["BIGINT[]", "DOUBLE[]", "STRUCT(a BIGINT)", "BIGINT[][]"])
+@pytest.mark.parametrize(
+    "proposed",
+    [
+        "SELECT id, n FROM (SELECT CAST(NULL AS {ty}) AS n, id FROM t) q",
+        "SELECT id, n FROM (SELECT id, CAST(NULL AS {ty}) AS n, 1 AS k FROM t) q",
+    ],
+)
+def test_the_result_has_its_types_in_a_projection_of_another_shape(ty: str, proposed: str):
+    """The result's columns are compared, whatever the proposed plan projects below (#6306)."""
+    report = _sql(f"SELECT id, CAST(NULL AS {ty}) AS n FROM t")
+    narrow = ty.replace("BIGINT", "INT").replace("DOUBLE", "FLOAT")
+    same, other = (_transform(_sql(proposed.format(ty=t))) for t in (ty, narrow))
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+    assert "another type for a column of the result" in (verdict.reason or "")
+    verdict, plan = proposers.confirm(report, Script((), same))
+    assert verdict.code == "confirmed"
+    # The plan it returns has the type too: it had a `NULL` of `BIGINT`.
+    assert {k for n in _nulls(plan) for k in n["null"]} == {"struct" if "STRUCT" in ty else "list"}
+
+
+@pytest.mark.parametrize("narrow", ["INT", "SMALLINT"])
+def test_a_list_built_from_a_constant_of_another_type_is_refused(narrow: str):
+    query = "SELECT array_agg(n ORDER BY id) AS n FROM (SELECT id, CAST(1 AS {ty}) AS n FROM t) q"
+    report = _sql(query.format(ty="BIGINT"))
+    assert proposers.confirm(report, Script((), _transform(report)))[0].code == "confirmed"
+    other = _transform(_sql(query.format(ty=narrow)))
+    assert proposers.confirm(report, Script((), other))[0].code == "refused"
+
+
+def test_a_scalar_subquerys_type_is_compared():
+    query = "SELECT id, (SELECT CAST(NULL AS {ty}[]) FROM t LIMIT 1) AS n FROM t"
+    report = _sql(query.format(ty="BIGINT"))
+    assert proposers.confirm(report, Script((), _transform(report)))[0].code == "confirmed"
+    other = _transform(_sql(query.format(ty="INT")))
+    assert proposers.confirm(report, Script((), other))[0].code == "refused"
+
+
+def test_a_masked_read_keeps_its_columns_types_in_place():
+    """A proposal may mask a read's columns, which shifts those after it (#6306)."""
+    t = ibis.table({"id": "int64", "g": "int64", "xs": "array<int64>"}, name="t")
+    query = "SELECT id, CAST(NULL AS {ty}[]) AS n FROM t"
+    report = sv.verify(query.format(ty="BIGINT"), tables={"t": t})
+
+    def masked(ty: str) -> dict[str, Any]:
+        """The projection over `id` and `g` alone, where the `NULL` stands third, as `xs` does."""
+        plan = _transform(sv.verify(query.format(ty=ty), tables={"t": t}))
+        project = plan["relations"][0]["root"]["input"]["project"]
+        project["input"]["read"]["projection"] = {
+            "select": {"structItems": [{"field": 0}, {"field": 1}]}
+        }
+        [null] = [e for e in project["expressions"] if "literal" in e]
+        project["expressions"] = [null]
+        project["common"]["emit"]["outputMapping"] = [0, 2]
+        return plan
+
+    verdict, _ = proposers.confirm(report, Script((), masked("INT")))
+    assert "another type for a column of the result" in (verdict.reason or "")
+    verdict, _ = proposers.confirm(report, Script((), masked("BIGINT")))
+    assert "another type" not in (verdict.reason or "")
+
+
+def test_an_unnested_integer_is_a_bigint_whatever_its_list_states():
+    """So the result's type stays, and the plan is confirmed (ruling 114)."""
+    query = "SELECT id, unnest(CAST(NULL AS {}[])) AS n FROM t"
+    report, narrow = _sql(query.format("BIGINT")), _sql(query.format("INT"))
+    assert report.output["n"] == narrow.output["n"]
+    assert proposers.confirm(report, Script((), _transform(narrow)))[0].code == "confirmed"
+
+
+def _retype(node: Any, key: str, old: str, new: str) -> Any:
+    """`node` with the type `old` as `new` in each member `key`."""
+    if isinstance(node, list):
+        return [_retype(v, key, old, new) for v in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        k: json.loads(json.dumps(v).replace(f'"{old}"', f'"{new}"'))
+        if k == key
+        else _retype(v, key, old, new)
+        for k, v in node.items()
+    }
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, COALESCE(CAST(NULL AS BIGINT[]), CAST(NULL AS BIGINT[])) AS n FROM t",
+        "SELECT array_agg(n ORDER BY id) AS n FROM (SELECT id, CAST(1 AS BIGINT) AS n FROM t) q",
+    ],
+)
+def test_the_arguments_decide_a_calls_type(query: str):
+    """A run derives a call's type from its arguments, not from its `outputType` (#6306)."""
+    report = _sql(query)
+    plan = _transform(report)
+    stated = _retype(plan, "outputType", "i64", "i32")
+    assert stated != plan
+    assert proposers.confirm(report, Script((), stated))[0].code == "confirmed"
+    narrow = _transform(_sql(query.replace("BIGINT", "INT")))
+    lies = _retype(narrow, "outputType", "i32", "i64")
+    assert proposers.confirm(report, Script((), lies))[0].code == "refused"
+
+
+def test_two_columns_that_swap_their_types_are_refused():
+    query = (
+        "SELECT u.n, v.m FROM (SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t) u "
+        "FULL JOIN (SELECT id, CAST(NULL AS INT[]) AS m FROM t) v ON u.id = v.id"
+    )
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+    assert proposers.confirm(report, Script((), plan))[0].code == "confirmed"
+    swap = {"i32": "i64", "i64": "i32"}
+
+    def go(node: Any) -> Any:
+        if isinstance(node, list):
+            return [go(v) for v in node]
+        if not isinstance(node, dict):
+            return node
+        if "null" in node:
+            old = next(k for k in swap if k in node["null"]["list"]["type"])
+            return {**node, "null": _retyped_type(node["null"], old, swap[old])}
+        return {k: go(v) for k, v in node.items()}
+
+    other = go(plan)
+    assert other != plan
+    assert proposers.confirm(report, Script((), other))[0].code == "refused"
 
 
 def test_a_plan_that_gives_a_list_in_the_result_another_type_is_refused():
