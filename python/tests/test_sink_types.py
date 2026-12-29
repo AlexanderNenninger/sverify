@@ -188,6 +188,31 @@ def test_a_table_with_the_engines_types_keeps_them(kind, engine, tmp_path, monke
 
 
 @pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, f FROM t WHERE f > 0.05",
+        "SELECT id, max(f) AS f FROM t WHERE f > 0.05 GROUP BY id",
+    ],
+)
+def test_a_float_that_is_never_null_is_stored(query, kind, engine, tmp_path):
+    """Iceberg refuses a file whose required column is optional: the check that a value fits a
+    FLOAT must not hide that the column holds no NULL."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(_rows(1, 2, 3), name="t")
+    node = src.pipe(sv.sql(query, name="t")).write(sink())
+    node.refresh(engine=on)
+    assert _types(read()) == {"id": pa.int64(), "f": pa.float32()}
+    contract = sink().contract()
+    assert contract is not None and "f" in contract.not_null
+    src.apply(Changes(deletes=_rows(1), inserts=_rows(5)))
+    assert "overwrite" not in str(node.refresh(engine=on, audit=True))
+    assert [r["id"] for r in _sorted(read())] == [3, 5]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
 def test_a_column_new_to_a_table_has_the_reports_type(engine, tmp_path):
     on = _on(engine)
     sink, read = _sink("delta", tmp_path)
