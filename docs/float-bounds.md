@@ -614,7 +614,10 @@ ulp on macOS ([duckdb-ulp-libm](../engines/duckdb/facts/duckdb-ulp-libm.json)).
 functions take the accuracy that the engine's profile records
 (`EngineProfile.elemUlps`), which a proof takes as given. On equal inputs, `rule_elem` bounds the
 difference by `2 (S + R) u (m + tiny)`, for `S` and `R` ulps of the engine and of the portable
-semantics and a result of at most `m`.
+semantics and a result of at most `m`. An engine that records no ulps because it calls the
+platform's library (`sameLibm`) has a difference of zero, which holds only on the host that checked
+the plan and is no theorem. So a column with `sin` is proved on Spark and tested on DuckDB, on
+Polars and in the portable report.
 
 The checker evaluates the formulas exactly, in rationals
 (`core/Sverify/Core/ExactBound.lean`,
