@@ -7,11 +7,19 @@ version: 2
 
 seeds:
   - name: raw_customers
+    # The types dbt infers from the CSV. `dbt build` makes the table anew with them, so the
+    # tests of the models that read it may be skipped (#6491).
+    config:
+      full_refresh: true
+      column_types: {id: integer, first_name: varchar, last_name: varchar}
     columns:
       - name: id
         tests: [unique, not_null]
 
   - name: raw_orders
+    config:
+      full_refresh: true
+      column_types: {id: integer, user_id: integer, order_date: date, status: varchar}
     columns:
       - name: id
         tests: [unique, not_null]
@@ -27,6 +35,9 @@ seeds:
               values: ['placed', 'shipped', 'completed', 'return_pending', 'returned']
 
   - name: raw_payments
+    config:
+      full_refresh: true
+      column_types: {id: integer, order_id: integer, payment_method: varchar, amount: integer}
     columns:
       - name: id
         tests: [unique, not_null]

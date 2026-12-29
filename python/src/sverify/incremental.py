@@ -61,7 +61,7 @@ import threading
 import uuid
 import warnings
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -319,6 +319,11 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     else the default engine's (`default_store`). Where `new` starts with the
     rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
+    # A column that allows no NULL from now on: the NULLs it had are deletes (#5698, G37).
+    left = {f.name for f in new.schema if not f.nullable and old.column(f.name).null_count}
+    if left:
+        loose = [f.with_nullable(f.nullable or f.name in left) for f in new.schema]
+        new = new.cast(pa.schema(loose))
     old = old.cast(new.schema)
     if new.slice(0, old.num_rows).equals(old):
         return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
@@ -5399,7 +5404,8 @@ class Pipeline:
                         )
                     self.preconditions.append(Discharged(t, label(c), ON_DATA))
                 elif isinstance(c, ArrivesWithin):
-                    self.preconditions.append(self._first_arrivals(t, table, c))
+                    first, self.latest[(t, c.col)] = self._first_arrivals(t, table, c)
+                    self.preconditions.append(first)
             rowwise = [c for c in new if not isinstance(c, Unique | ArrivesWithin)]
             self.preconditions += self._discharge(
                 t, None, rowwise, table_facts(table), f"row(s) of {t}"
@@ -5474,9 +5480,25 @@ class Pipeline:
         quarantine split (ruling 482, amendment P, U5)."""
         return _RowCheck(self, t) if self.checks.get(t) else None
 
-    def _first_arrivals(self, t: str, table: ir.Table, c: ArrivesWithin) -> Discharged:
-        """`arrives_within` on the full table: no NULL times; the largest is
-        the first watermark's."""
+    def _first_watermarks(
+        self, t: str, table: ir.Table
+    ) -> tuple[list[Discharged], dict[tuple[str, str], object]]:
+        """`_first_arrivals` of each `arrives_within` on `t`, and the largest times."""
+        found, latest = [], {}
+        for c in self._lateness(t):
+            first, latest[(t, c.col)] = self._first_arrivals(t, table, c)
+            found.append(first)
+        return found, latest
+
+    def _lateness(self, t: str) -> list[ArrivesWithin]:
+        """The `arrives_within` conditions on `t`."""
+        return [c for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)]
+
+    def _first_arrivals(
+        self, t: str, table: ir.Table, c: ArrivesWithin
+    ) -> tuple[Discharged, object]:
+        """`arrives_within` on the full table: no NULL times. Returns how, and the
+        largest, which is the first watermark's."""
         col: Any = table[c.col]
         if not col.type().is_timestamp():
             raise ValueError(f"{label(c)}: {t}.{c.col} is {col.type()}, not a timestamp")
@@ -5489,9 +5511,9 @@ class Pipeline:
                 rows=violating_rows(table, col.notnull()),
             )
         latest = stats.column("latest")[0].as_py()
-        self.latest[(t, c.col)] = latest
         seen = "no rows yet" if latest is None else f"latest {_retention.show_time(latest)}"
-        return Discharged(t, label(c), f"no NULLs, {seen}; each batch checked at refresh")
+        how = f"no NULLs, {seen}; each batch checked at refresh"
+        return Discharged(t, label(c), how), latest
 
     def _arrivals(
         self,
@@ -5519,9 +5541,7 @@ class Pipeline:
             if since is not None and since.change is not None:
                 kept = since.change
             ch = kept if moves is None else moves.own(self.store)
-            for c in self.requires.get(t, []):
-                if not isinstance(c, ArrivesWithin):
-                    continue
+            for c in self._lateness(t):
                 if not ch.num_rows and (moves is None or not moves.changes):
                     continue
                 before: Any = self.latest.get((t, c.col))
@@ -5811,6 +5831,9 @@ class Pipeline:
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
         read_ids: dict[str, str] = {}
         uncounted: set[str] = set()
+        others: set[str] = set()
+        """The sources that are another table than the one the pipeline holds: their
+        rows are judged as a first read judges them, where none is late (ruling 649)."""
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
@@ -5826,6 +5849,8 @@ class Pipeline:
                     batch = src.changes(start) if pin is None else src.changes(start, pin)
                 if box["id"] is not None:
                     read_ids[t] = box["id"]
+                    if (was := self.table_ids.get(t)) and table_changed(was, box["id"]):
+                        others.add(t)
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;
                 # a source's deletes are valid against that version only.
@@ -5896,9 +5921,7 @@ class Pipeline:
                         own_change = change_table(own, schema, batch.schema)
                         vacuumed[t] = _Since(self.store.consolidated(own_change), batch.assumes)
                     else:
-                        cols = [
-                            c.col for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)
-                        ]
+                        cols = [c.col for c in self._lateness(t)]
                         bound = getattr(src, "_added_from", None) if cols else None
                         vacuumed[t] = _Since(
                             added_from=bound
@@ -5918,11 +5941,14 @@ class Pipeline:
                     if native is not None:
                         whole[t] = native.scan
                     detail = f"{batch.fallback}; Δ = snapshot v{batch.end} − state"
-                if gone or ch.num_rows:
+                if gone or ch.num_rows or t in others:
                     # Vacuumed files leave no state to diff against, so even
-                    # an empty snapshot recomputes the views (#4294); an
-                    # empty diff changes nothing.
+                    # an empty snapshot recomputes the views (#4294). Another table
+                    # with the same rows brings back the buckets that a view
+                    # retired. Else an empty diff changes nothing.
                     recompute.add(t)
+                if t in others and self._lateness(t):
+                    detail += "; its watermark starts from the new table"
             else:
                 ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
@@ -5996,6 +6022,8 @@ class Pipeline:
             )
         incremental = {t: n for t, n in versions.items() if t not in rebuild}
         self._read_ids = read_ids
+        seen = self.latest
+        self.latest = {k: v for k, v in seen.items() if k[0] not in others}
         try:
             pending = self._prepare(
                 changes,
@@ -6007,14 +6035,19 @@ class Pipeline:
                 summed=summed,
                 gone=vacuumed,
                 moved=moved,
+                others=others,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
                 raise held from e
             raise
-        if audit:
-            self._audit(pending)
+        else:
+            if audit:
+                self._audit(pending)
+        finally:
+            self.latest = seen
         pending.expired.update(dict.fromkeys(uncounted))
+        pending.others = others
         pending.quarantined.update({t: moves.quarantined for t, moves in moved.items()})
         if not rebuild:
             self._commit(pending)
@@ -6261,6 +6294,7 @@ class Pipeline:
         summed: Collection[str] = (),
         gone: Mapping[str, _Since] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
+        others: Set[str] = frozenset(),
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -6271,7 +6305,8 @@ class Pipeline:
         in `summed` is consolidated already, and is not added up again. Of a table
         in `gone` the old rows can't be read, and every new one is an insert; its value is
         what the source says of the change. `moved` has what a quarantine did to
-        the change of a table. A view with
+        the change of a table. One in `others` is another table than it was, so its
+        largest times are those of its rows. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
@@ -6361,7 +6396,13 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest, expired = self._arrivals(changes, moved, gone)
+        judged = {t: ch for t, ch in changes.items() if t not in others}
+        arrived, latest, expired = self._arrivals(judged, moved, gone)
+        for t in others & changes.keys():
+            with self._bound(t, t, _as_arrow(new_tables[t])) as table:
+                first, marks = self._first_watermarks(t, table)
+            arrived += first
+            latest |= marks
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -6490,10 +6531,12 @@ class Pipeline:
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
         aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
+        anew = {v.name for t in pending.others for v in self._retiring(t)}
+        retired = "expired_rows", "retired_through", "retired_rows"
+        parts = "state", "serial", "_log", "groups", *retired
         saved = {
-            n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
-            for n in {*names, *pending.expired}
-            for v in [views[n]]
+            n: {part: getattr(views[n], part) for part in parts}
+            for n in {*names, *pending.expired, *anew}
         }
         undo: list[tuple[State, pa.Table, pa.Table]] = []
         stores: list[_plugins.Store] = []
@@ -6510,10 +6553,8 @@ class Pipeline:
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
             self.ahead = ahead
-            for n, (state, serial, log, groups, expired) in saved.items():
-                v = views[n]
-                v.state, v.serial, v._log, v.groups = state, serial, log, groups
-                v.expired_rows = expired
+            for n, was in saved.items():
+                vars(views[n]).update(was)
 
         with _Changing(self, back):
             for t in pending.changes:
@@ -6529,6 +6570,10 @@ class Pipeline:
             for name, n in pending.expired.items():
                 known = views[name].expired_rows
                 views[name].expired_rows = None if known is None or n is None else known + n
+            for name in anew:
+                # The state has every bucket of the new table again.
+                v = views[name]
+                v.expired_rows, v.retired_through, v.retired_rows = 0, None, 0
             for name, state in pending.states.items():
                 views[name].state = state
                 put_table(self.con, name, pending.new_tables[name])
@@ -6624,6 +6669,8 @@ class _Commit:
     expired: dict[str, int | None] = field(default_factory=dict)
     """By view, the rows that expired from its final buckets with the batch;
     None where how many is lost."""
+    others: Set[str] = frozenset()
+    """The sources that are another table than they were before the batch."""
     quarantined: dict[str, Quarantined] = field(default_factory=dict)
     """The rows of each source set aside after the batch, where it changed them."""
     checked: list[Discharged] = field(default_factory=list)
