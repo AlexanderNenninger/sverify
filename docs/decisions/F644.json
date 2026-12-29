@@ -10,5 +10,5 @@
     6500
   ],
   "source": "fable-ruling-644-6447-a-bare-case-coalesce-nullif-or-greatest-of-narrow-integers-is-a-computed-integer-and-an-explicit-cast-around-it-gives-its-type.md",
-  "note": "Applies F114's rule for explicit casts to SQL's casts to the operand's own type, and F339's kept schema to integers (amendment C). One width per expression stays After 1.0 (F253). Ibis drops a cast to the type it already gives, a stated limit. So does the SQL lift where the checker finds no range for the operand (first, last, first_value, a list element, a scalar subquery, an integer that is always NULL), since a kept cast would leave a proved query unproved (#6545). A new sink stored the engine's type until F660 (#6500)."
+  "note": "Applies F114's rule for explicit casts to SQL's casts to the operand's own type, and F339's kept schema to integers (amendment C). One width per expression stays After 1.0 (F253). Ibis drops a cast to the type it already gives, a stated limit. So does the SQL lift where the checker finds no range for the operand (a scalar subquery, a value read from text, an integer that is always NULL), since a kept cast would leave a proved query unproved (#6545). A new sink stored the engine's type until F660 (#6500)."
 }

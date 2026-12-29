@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 174 entries ([README](README.md)). 40 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 175 entries ([README](README.md)). 40 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -117,6 +117,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | [DL-3](bugs/DL-3.json) | delta-rs | fixed upstream | [delta-io/delta-rs#4927](https://github.com/delta-io/delta-rs/pull/4927), [delta-io/delta-rs#5114](https://github.com/delta-io/delta-rs/issues/5114) | 1.7.0 (the pyarrow readers refuse a column-mapped table) | `DeltaSource` reads a column-mapped table through `QueryBuilder` (delta-rs's own reader inside the `deltala... |
 | [PI-1](bugs/PI-1.json) | pyiceberg | fixed upstream | [apache/iceberg-python#4401](https://github.com/apache/iceberg-python/pull/4401), [apache/iceberg-python#4396](https://github.com/apache/iceberg-python/issues/4396), [apache/iceberg-python#4130](https://github.com/apache/iceberg-python/issues/4130) | unreleased (main after 0.12.0, apache/iceberg-python#4401) | `IcebergSource` reads file statistics into preconditions (`io/_common.py`, `stats_facts`) and drops a doubl... |
 | [PI-3](bugs/PI-3.json) | pyiceberg | fixed upstream | [apache/iceberg-python#3833](https://github.com/apache/iceberg-python/issues/3833), [apache/iceberg-python#4065](https://github.com/apache/iceberg-python/pull/4065), [apache/iceberg-python#4114](https://github.com/apache/iceberg-python/issues/4114), [apache/iceberg-python#4118](https://github.com/apache/iceberg-python/pull/4118) | unreleased (main after 0.12.0, apache/iceberg-python#4065 and #4118) | An `IcebergSink` refuses rows that the projection would change, before it writes. |
+| [PI-4](bugs/PI-4.json) | pyiceberg | filed | [apache/iceberg-python#5129](https://github.com/apache/iceberg-python/issues/5129), [apache/iceberg-python#5130](https://github.com/apache/iceberg-python/pull/5130) |  | An `IcebergSource` refuses a node that reads such a column where a data file's fields have other names or i... |
 | [DF-1](bugs/DF-1.json) | DataFusion | filed | [apache/datafusion#12956](https://github.com/apache/datafusion/issues/12956), [apache/datafusion#25742](https://github.com/apache/datafusion/pull/25742) |  | Frontend no longer used (#264) |
 | [DF-2](bugs/DF-2.json) | DataFusion | fixed upstream | [apache/datafusion#17716](https://github.com/apache/datafusion/issues/17716), [apache/datafusion#18691](https://github.com/apache/datafusion/pull/18691) | 52.0.0 | Frontend no longer used (#264) |
 | [DF-3](bugs/DF-3.json) | DataFusion | fixed upstream | [apache/datafusion#22661](https://github.com/apache/datafusion/issues/22661), [apache/datafusion#22664](https://github.com/apache/datafusion/pull/22664), [apache/datafusion#24461](https://github.com/apache/datafusion/issues/24461) | 56.0.0 (unreleased) | Frontend no longer used (#264) |
@@ -142,11 +143,11 @@ What was reported upstream and where it stands, with how sverify handles each.
 | SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
 | Ibis | 12 | 0 | 0 | 8 | 0 | 0 | 9 | 29 |
 | delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
-| pyiceberg | 0 | 0 | 2 | 0 | 0 | 0 | 1 | 3 |
+| pyiceberg | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 4 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
-| total | 40 | 21 | 32 | 25 | 12 | 16 | 28 | 174 |
+| total | 40 | 22 | 32 | 25 | 12 | 16 | 28 | 175 |
 
 The classes:
 
@@ -158,7 +159,7 @@ The classes:
 - `spec-gap`: Substrait leaves it unspecified: for the spec discussion.
 - `unverified`: not yet checked against the latest release.
 
-filed: [DD-3](bugs/DD-3.json), [DD-4](bugs/DD-4.json), [DD-5](bugs/DD-5.json), [DD-8](bugs/DD-8.json), [DD-9](bugs/DD-9.json), [DD-24](bugs/DD-24.json), [SP-1](bugs/SP-1.json), [SP-2](bugs/SP-2.json), [SG-8](bugs/SG-8.json), [SG-14](bugs/SG-14.json), [SG-15](bugs/SG-15.json), [SG-16](bugs/SG-16.json), [SG-18](bugs/SG-18.json), [DF-1](bugs/DF-1.json), [DF-4](bugs/DF-4.json), [DF-8](bugs/DF-8.json), [DF-9](bugs/DF-9.json), [DF-10](bugs/DF-10.json), [ST-13](bugs/ST-13.json), [ST-14](bugs/ST-14.json), [ST-15](bugs/ST-15.json).
+filed: [DD-3](bugs/DD-3.json), [DD-4](bugs/DD-4.json), [DD-5](bugs/DD-5.json), [DD-8](bugs/DD-8.json), [DD-9](bugs/DD-9.json), [DD-24](bugs/DD-24.json), [SP-1](bugs/SP-1.json), [SP-2](bugs/SP-2.json), [SG-8](bugs/SG-8.json), [SG-14](bugs/SG-14.json), [SG-15](bugs/SG-15.json), [SG-16](bugs/SG-16.json), [SG-18](bugs/SG-18.json), [PI-4](bugs/PI-4.json), [DF-1](bugs/DF-1.json), [DF-4](bugs/DF-4.json), [DF-8](bugs/DF-8.json), [DF-9](bugs/DF-9.json), [DF-10](bugs/DF-10.json), [ST-13](bugs/ST-13.json), [ST-14](bugs/ST-14.json), [ST-15](bugs/ST-15.json).
 
 fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [PI-3](bugs/PI-3.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
 

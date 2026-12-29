@@ -1,0 +1,36 @@
+{
+  "id": "polars-scan-extra-columns",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A scan of several Parquet files takes the first one's columns, and a later file with another raises",
+  "verdict": "`scan_parquet` raises a SchemaError for a column that only a later file has, also where the query doesn't read it; `extra_columns=\"ignore\"` leaves such a column out",
+  "area": "io",
+  "constructs": [
+    "scan_parquet",
+    "extra_columns"
+  ],
+  "settings": {},
+  "description": [
+    "`scan_parquet` over a list of files takes the schema from the first. A later file with a column that the first lacks stops the run with `SchemaError: extra column in file outside of expected schema`, whether or not the query reads the column. With the files in the other order, the later one lacks a column, which raises nothing where the query doesn't read it.",
+    "With `extra_columns=\"ignore\"` the column is left out. The columns that both files have are read as without it."
+  ],
+  "reference": "Not part of the reference: a table's columns are those its schema has. sverify groups the files by the names and types of the columns it reads, and ignores any other (`sverify_polars.scan`, #6606).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "store lane, #6606 (polars 2.2.0, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "file": "python/tests/test_io_native_polars.py",
+          "note": "test_only_some_files_have_a_dropped_column: three files, two of which have further columns of other types, in every order, by field id, physical name and name, with and without deleted positions"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6606
+  ]
+}

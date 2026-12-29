@@ -456,22 +456,6 @@ def AVal.num (null : Bool) (b : Bound) (k : NumKind) : AVal := { null, int := so
 /-- What a list's elements may be: `elems`, or any value. -/
 def AVal.elemsOf (a : AVal) : AVal := a.elems.getD AVal.top
 
-def AVal.ofValue : Value → AVal
-  | .null => { null := true }
-  | .int i => .num false (.exact i) .int
-  | .float i => .num false (.exact (FloatCode.canon i)) .float
-  | .date i => .num false (.exact i) .date
-  | .ts i => .num false (.exact i) .ts
-  | .tod i => .num false (.exact i) .tod
-  | .dec s i => .num false (.exact i) (.dec s)
-  | .bool true => { tt := true }
-  | .bool false => { ff := true }
-  | .str s =>
-    { str := true, strs := some [s], ascii := Text.isAscii s, plain := Text.isPlain s,
-      upperAgreed := !Text.upperRaises s, lowerAgreed := !Text.lowerRaises s }
-  | .list vs => { list := true, card := .exact vs.length }
-  | .struct _ => { struct := true }
-
 def joinInt : Option Bound → Option Bound → Option Bound
   | some x, some y => some (x.join y)
   | some x, none => some x
@@ -531,6 +515,29 @@ def AVal.joinL : List AVal → List AVal → Option (List AVal)
   | x :: xs, y :: ys => (AVal.joinL xs ys).map (x.join y :: ·)
   | _, _ => none
   termination_by structural x => x
+end
+
+mutual
+def AVal.ofValue : Value → AVal
+  | .null => { null := true }
+  | .int i => .num false (.exact i) .int
+  | .float i => .num false (.exact (FloatCode.canon i)) .float
+  | .date i => .num false (.exact i) .date
+  | .ts i => .num false (.exact i) .ts
+  | .tod i => .num false (.exact i) .tod
+  | .dec s i => .num false (.exact i) (.dec s)
+  | .bool true => { tt := true }
+  | .bool false => { ff := true }
+  | .str s =>
+    { str := true, strs := some [s], ascii := Text.isAscii s, plain := Text.isPlain s,
+      upperAgreed := !Text.upperRaises s, lowerAgreed := !Text.lowerRaises s }
+  | .list vs => { list := true, card := .exact vs.length, elems := some (AVal.ofValues vs) }
+  | .struct _ => { struct := true }
+
+/-- What the values of a constant list may be; nothing for `[]`. -/
+def AVal.ofValues : List Value → AVal
+  | [] => AVal.bot
+  | v :: vs => (AVal.ofValue v).join (AVal.ofValues vs)
 end
 
 section
@@ -658,16 +665,6 @@ theorem AVal.mem_list {a : AVal} {vs : List Value} :
     have : a.Mem (.list vs) ↔ a.list = true ∧ a.card.Mem vs.length ∧ True := by
       simp only [AVal.Mem, AVal.MemR, he]
     rw [this, AVal.elemsOf, he]; simp [AVal.mem_top]
-
-omit [Boxes.Ambient] in
-theorem AVal.mem_ofValue : ∀ v, (AVal.ofValue v).Mem v
-  | .null | .bool true | .bool false => rfl
-  | .str s => by simp [AVal.Mem, AVal.ofValue, AVal.textOk]
-  | .list _ => by simp [AVal.Mem, AVal.ofValue, Bound.mem_exact]
-  | .struct _ => by simp [AVal.Mem, AVal.ofValue]
-  | .int i | .date i | .ts i | .tod i | .dec _ i =>
-    ⟨_, rfl, Bound.mem_exact i, by simp [AVal.ofValue, AVal.num]⟩
-  | .float i => ⟨_, rfl, Bound.mem_exact _, by simp [AVal.ofValue, AVal.num]⟩
 
 omit [Boxes.Ambient] in
 theorem joinStrs_left {a b : AVal} {s : String} (ha : a.str = true)
@@ -816,6 +813,27 @@ theorem AVal.memFields_join_right {xs ys zs : List AVal} : ∀ {vs}, AVal.MemFie
         exact ⟨AVal.mem_join_right hy, AVal.memFields_join_right hys hz⟩
       | _, [], h, _ => exact h.elim
       | [], _ :: _, _, hj => simp [AVal.joinL] at hj
+end
+
+end
+
+section
+omit [Boxes.Ambient]
+
+mutual
+theorem AVal.mem_ofValue : ∀ v, (AVal.ofValue v).Mem v
+  | .null | .bool true | .bool false => rfl
+  | .str s => by simp [AVal.Mem, AVal.ofValue, AVal.textOk]
+  | .list vs => ⟨rfl, Bound.mem_exact _, AVal.memAll_ofValues vs⟩
+  | .struct _ => by simp [AVal.Mem, AVal.ofValue]
+  | .int i | .date i | .ts i | .tod i | .dec _ i =>
+    ⟨_, rfl, Bound.mem_exact i, by simp [AVal.ofValue, AVal.num]⟩
+  | .float i => ⟨_, rfl, Bound.mem_exact _, by simp [AVal.ofValue, AVal.num]⟩
+
+theorem AVal.memAll_ofValues : ∀ vs, AVal.MemAll (AVal.ofValues vs) vs
+  | [] => trivial
+  | v :: vs =>
+    ⟨AVal.mem_join_left (AVal.mem_ofValue v), AVal.memAll_join_right (AVal.memAll_ofValues vs)⟩
 end
 
 end

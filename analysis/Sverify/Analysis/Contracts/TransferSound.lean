@@ -356,6 +356,67 @@ theorem AVal.positionAbs_sound {a : AVal} {v : Value} (h : a.Mem v) (w : Value) 
     · rfl
   all_goals rfl
 
+omit [Boxes.Ambient] in
+theorem AVal.mem_items {a : AVal} {vs : List Value} (h : a.Mem (.list vs)) :
+    ∀ v ∈ vs, a.items.Mem v := by
+  obtain ⟨hl, _, he⟩ := AVal.mem_list.mp h
+  simpa only [AVal.items, hl, ↓reduceIte] using he
+
+omit [Boxes.Ambient] in
+/-- A value that is neither a list nor `NULL` counts as one where `NULL` is left out. -/
+theorem AVal.nonList_of_ne_null {a : AVal} {v : Value} (h : a.Mem v) (h0 : v ≠ .null)
+    (hl : ∀ vs, v ≠ .list vs) : { a with null := false }.nonList = true := by
+  refine AVal.nonList_of_mem (v := v) ?_ hl
+  cases v
+  case null => exact absurd rfl h0
+  case bool b => cases b <;> exact h
+  all_goals exact h
+
+omit [Boxes.Ambient] in
+theorem AVal.prependAbs_sound {x l : AVal} {v w : Value} (hx : x.Mem v) (hl : l.Mem w) :
+    (x.prependAbs l).Mem (Value.listPrepend v w) := by
+  have one (n : Nat) : (Bound.ge 1).Mem ((n + 1 : Nat) : Int) := by
+    simp only [Bound.ge, Bound.Mem, Option.some.injEq]
+    exact ⟨fun _ h => by omega, fun _ h => by cases h⟩
+  cases w
+  case list vs =>
+    refine AVal.mem_list.mpr ⟨rfl, one vs.length, fun u hu => ?_⟩
+    rcases List.mem_cons.mp hu with rfl | hu
+    · exact AVal.mem_join_left hx
+    · exact AVal.mem_join_right (AVal.mem_items hl u hu)
+  case null =>
+    refine AVal.mem_list.mpr ⟨rfl, one 0, fun u hu => ?_⟩
+    rw [List.mem_singleton.mp hu]
+    exact AVal.mem_join_left hx
+  all_goals exact AVal.nonList_of_ne_null hl (by simp) (by simp)
+
+omit [Boxes.Ambient] in
+theorem AVal.concatAbs_sound {l m : AVal} {v w : Value} (hl : l.Mem v) (hm : m.Mem w) :
+    (l.concatAbs m).Mem (Value.listConcat v w) := by
+  have lists {us : List Value} (h : ∀ u ∈ us, (l.items.join m.items).Mem u) :
+      (l.concatAbs m).Mem (.list us) := AVal.mem_list.mpr ⟨rfl, Bound.mem_top _, h⟩
+  have left {vs : List Value} (h : l.Mem (.list vs)) : ∀ u ∈ vs, (l.items.join m.items).Mem u :=
+    fun u hu => AVal.mem_join_left (AVal.mem_items h u hu)
+  have right {ws : List Value} (h : m.Mem (.list ws)) : ∀ u ∈ ws, (l.items.join m.items).Mem u :=
+    fun u hu => AVal.mem_join_right (AVal.mem_items h u hu)
+  have other (h : { l with null := false }.nonList = true ∨ { m with null := false }.nonList = true) :
+      (l.concatAbs m).Mem .null := show (l.concatAbs m).null = true from Bool.or_eq_true_iff.mpr h
+  have notRight (h0 : w ≠ .null) (h1 : ∀ ws, w ≠ .list ws) : (l.concatAbs m).Mem .null :=
+    other (.inr (AVal.nonList_of_ne_null hm h0 h1))
+  cases v
+  case null =>
+    cases w
+    case null => exact lists fun _ hu => absurd hu List.not_mem_nil
+    case list => exact lists (right hm)
+    all_goals exact notRight (by simp) (by simp)
+  case list =>
+    cases w
+    case null => exact lists (left hl)
+    case list => exact lists fun u hu => (List.mem_append.mp hu).elim (left hl u) (right hm u)
+    all_goals exact notRight (by simp) (by simp)
+  all_goals
+    cases w <;> exact other (.inl (AVal.nonList_of_ne_null hl (by simp) (by simp)))
+
 theorem AVal.flattenAbs_sound {a : AVal} {v : Value} (h : a.Mem v) :
     a.flattenAbs.Mem (UnFn.apply .flatten v) := by
   cases v
@@ -1421,7 +1482,15 @@ theorem BinFn.abs_sound (f : BinFn) {a b : AVal} {v w : Value} (ha : a.Mem v) (h
   case listFn op =>
     cases op
     case position => exact AVal.positionAbs_sound ha w
-    all_goals exact AVal.mem_top _
+    case prepend => exact AVal.prependAbs_sound ha hb
+    case concat => exact AVal.concatAbs_sound ha hb
+    case contains =>
+      simp only [BinFn.apply, ListOp.apply, Value.listContains]
+      split
+      · split
+        · rfl
+        · rename_i vs _; cases vs.contains w <;> rfl
+      · rfl
   case greatest =>
     exact pickAbs_sound (fun k hx hy => by
         rw [Value.ltB_vals, apply_ite k.norm]; simpa using Bound.mem_greatest hx hy)
