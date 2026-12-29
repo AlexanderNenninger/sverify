@@ -28,6 +28,7 @@ import ibis.expr.types as ir
 
 from sverify._plan_read import holds_opaque, nested_names
 from sverify._plugins import SQL_DIALECT
+from sverify.ibis_substrait.sql_step import SQLModel
 from sverify.plan_json import Unsupported, type_json
 
 EVERYTHING = "*"
@@ -76,8 +77,6 @@ def blocks(dtype: Any) -> bool:
 def mentions(expr: ir.Table) -> frozenset[str] | None:
     """The column names `expr` reads or outputs, or None where it has a
     relation that carries columns unnamed."""
-    from sverify.ibis_substrait.relations import SQLModel
-
     root: Any = expr.op()
     if not all(isinstance(r, (*_NAMED, SQLModel)) for r in root.find(ops.Relation)):
         return None
@@ -97,15 +96,16 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
 
 @functools.lru_cache(maxsize=256)
 def sql_mentions(sql: str, dialect: str = SQL_DIALECT) -> frozenset[str] | None:
-    """The column names a query in `dialect` mentions, or None where it does not parse or
+    """The column names a query in `dialect` mentions, or None where it does not parse,
+    SQLGlot doesn't know the dialect (an engine package may read it by other means), or it
     may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a column
     list of a table or join (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
     import sqlglot
     from sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read=dialect)
-    except sqlglot.errors.SqlglotError:
+        tree = sqlglot.parse_one(sql, read=sqlglot.Dialect.get_or_raise(dialect))
+    except (sqlglot.errors.SqlglotError, ValueError):
         return None
     names = set()
     for node in tree.find_all(exp.Identifier, exp.Star, exp.TableAlias, exp.Join):

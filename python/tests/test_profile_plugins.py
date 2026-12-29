@@ -18,6 +18,7 @@ from typing import Any
 import ibis
 import pyarrow as pa
 import pytest
+from sqlglot.dialects.duckdb import DuckDB
 
 import sverify as sv
 from _arrow_store import ArrowStore
@@ -237,6 +238,39 @@ def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -
     )
     op: Any = via_toy.op()
     assert op.dialect == "toy"
+
+
+class NearDuck(DuckDB):
+    """A dialect SQLGlot lacks, as an engine's package registers it: under `nearduck`."""
+
+
+NEARDUCK = EnginePlugin(
+    engine="nearduck",
+    profile=Profile(),
+    sql=SQLFrontEnd(
+        "nearduck", lambda query, schemas, semantics: _toy_lift(query, schemas, "portable")
+    ),
+    built_for=PLUGIN_API,
+)
+
+
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
+def test_a_struct_a_step_in_an_outside_dialect_does_not_name(
+    install_plugins: Callable[..., None],
+) -> None:
+    """Left out as under DuckDB's dialect (#6516) where SQLGlot reads the text; kept, and
+    refused by name, where it knows no such dialect."""
+    install_plugins(("nearduck", NEARDUCK), ("toy", TOY))
+    t = ibis.table({"a": "int64", "c": "struct<x: int64>"}, name="t")
+
+    def verdict(query: str, dialect: str) -> str:
+        step = sv.sql(query, dialect=dialect, tables={"t": t})
+        return sv.verify(step, on_inferred="off", semantics="portable").verdict
+
+    assert verdict("SELECT a FROM t WHERE a > 0", "nearduck") == "proved"
+    for query, dialect in (("SELECT c FROM t", "nearduck"), ("SELECT a FROM t", "toy")):
+        with pytest.raises(sv.errors.UnsupportedError, match="struct"):
+            verdict(query, dialect)
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
