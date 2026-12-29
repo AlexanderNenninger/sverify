@@ -13,7 +13,7 @@ import pytest
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify.errors import PreconditionError
-from sverify.incremental import Pipeline
+from sverify.incremental import IncrementalView, Pipeline
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, Sink
 from sverify.nodes import SinkKept
 
@@ -325,3 +325,23 @@ def test_a_sink_that_keeps_no_final_bucket_follows_the_source(tmp_path, stop) ->
     gone(lake, 1, sink=False)
     job()
     assert lake.rows() == {10: 2, 13: 1}
+
+
+def test_a_node_computed_again_replaces_the_final_buckets_too(tmp_path, monkeypatch) -> None:
+    """The record names them final, but the rows of another engine version may differ."""
+    lake = Lake(tmp_path)
+    lake.job()()
+    lake.arrive(13)
+    lake.job()()
+    monkeypatch.setattr(IncrementalView, "_engine_change", lambda *_: ("the engine changed", None))
+    lake.arrive(14)
+    replaced, write = [], DeltaSink.write
+
+    def seen(self: Any, change: Any) -> Any:
+        replaced.append(sorted(r["hour"].hour for r in change.inserts.to_pylist()))
+        return write(self, change)
+
+    monkeypatch.setattr(DeltaSink, "write", seen)
+    lake.job()()
+    assert replaced == [[1, 10, 13, 14]]
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}

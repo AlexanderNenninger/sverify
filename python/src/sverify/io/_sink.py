@@ -491,6 +491,9 @@ class Sink:
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
+    _anew = False
+    """The view was computed again over the state that the sink stored, and the sink hasn't
+    taken its rows yet: they replace the stored ones, final buckets too."""
     _marks_commits = False
     """Whether a write stores `_drawn` with its commit, and `contract()` reads
     it back as `_read_id`."""
@@ -629,11 +632,9 @@ class Sink:
         self._moved = view.engine_moved
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
-        final = None if record is None or record.retention is None else record.retention
-        if stored is not None:  # the view is at the versions of this record
+        if stored is not None:  # the view is at its versions; a `base`'s rows are all replaced
             view.committed_latest = view._latest_read()
-        elif final is not None and final["final_through"] is not None and view.retention:
-            view.committed_latest = view.retention.floor(final["final_through"])
+        self._anew = stored is not None and view.computed_for is not None
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -909,7 +910,7 @@ class Sink:
         # Rows of another table are replaced whole: they may be in a bucket that closed for
         # this view without a row, and `_onto_retired` leaves such buckets alone.
         whole = other and not view.retired_rows
-        if since is None and not whole and self.source() is not None:
+        if since is None and not whole and not self._anew and self.source() is not None:
             # The state has buckets that the record names final, since the job resumed or a
             # refresh stopped: the sink's rows of them stay (#6626).
             view.pipeline._drop_final(view)
@@ -994,6 +995,7 @@ class Sink:
         `KeyboardInterrupt` can come between two (#6089)."""
         written = serial, contract, contract, drawn if self._marks_commits else None, seen, None
         self._written, self._last, self._base, self._base_id, self._seen, self._moved = written
+        self._anew = False
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
