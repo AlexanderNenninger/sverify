@@ -71,7 +71,7 @@ dbt-snowflake compares only the kind of a contract's type with the model's, such
 
 To let `dbt build` skip a model's proved tests, declare the model's own types. Models downstream read a contracted table at its declared types. A contracted view has its SELECT's types.
 
-A contract's column name is in upper case unless it has `quote: true`. A table with two columns whose names differ only in case is refused. So is a model that has a name, such as `id`, which one of its inputs has only in another case, such as a column `"id"` made with a quoted name. sverify takes a source's names from `target/catalog.json`, or from its YAML, where a column in lower or mixed case needs `quote: true`. A test of such a column needs `quote: true` too: without it, dbt's query asks for the upper-case name, and sverify leaves the test to dbt.
+A contract's column name is in upper case unless it has `quote: true`. A table with two columns whose names differ only in case is refused. So is a model that has a name, such as `id`, which one of its inputs has only in another case, such as a column `"id"` made with a quoted name. sverify takes a source's names from `target/catalog.json`, or from its YAML, where a column in lower or mixed case needs `quote: true`. A test of such a column needs `quote: true` too, or `quote_columns: true` where the test names several columns: without it, dbt's query asks for the upper-case name, and sverify leaves the test to dbt. The same holds the other way round: with `quote_columns: true`, a test of `[status]` asks for `"status"`, which a model with `STATUS` doesn't have.
 
 ### Parameters
 

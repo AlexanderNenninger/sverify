@@ -283,6 +283,35 @@ def test_a_test_reads_a_quoted_column_by_its_name(
         assert "another name in Snowflake" in t.why
 
 
+@pytest.mark.parametrize("quote", [None, False, True])
+@pytest.mark.parametrize(
+    ("kind", "argument"),
+    [
+        ("dbt_utils.unique_combination_of_columns", "combination_of_columns"),
+        ("dbt_expectations.expect_compound_columns_to_be_unique", "column_list"),
+        ("dbt_constraints.unique_key", "column_names"),
+        ("dbt_constraints.primary_key", "column_name"),
+    ],
+)
+@pytest.mark.parametrize("made", ["K", "k"])
+def test_quote_columns_asks_for_the_names_as_written(
+    tmp_path: Path, kind: str, argument: str, made: str, quote: bool | None
+) -> None:
+    """`quote_columns: true` with `[k]` asks for `"k"`, which a model with `K` lacks (#6541)."""
+    kwargs: dict[str, Any] = {argument: "k" if argument == "column_name" else ["k"]}
+    if quote is not None:
+        kwargs["quote_columns"] = quote
+    sql = f'select id as "{made}", status from RAW.PUBLIC.orders'
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], [*KEYS, _test(STG, kind, **kwargs)]
+    ).values()
+    assert stg.refused is None
+    [t] = stg.tests
+    assert t.skippable is (made == ("k" if quote else "K")), t.why
+    if not t.skippable:
+        assert ("so write K there" if quote else "`quote_columns: true`") in t.why
+
+
 @pytest.mark.parametrize("where", ['"Total" > 0', "total > 0"])
 def test_the_where_of_a_test_reads_a_column_by_its_name(tmp_path: Path, where: str) -> None:
     test = _test(STG, "not_null", column_name='"Total"')

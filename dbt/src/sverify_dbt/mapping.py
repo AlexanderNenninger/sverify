@@ -609,12 +609,23 @@ _NOT_OWN = {"model", "values", "value_set", "to", "field"}
 _NOT_OWN |= {"pk_table_name", "pk_column_name", "pk_column_names"}
 
 
+#: The arguments that dbt_utils, dbt_expectations and dbt_constraints write in quotes
+#: with `quote_columns: true`.
+_QUOTED_COLUMNS = {"combination_of_columns", "column_list", "column_names", "column_name"}
+_QUOTED_COLUMNS |= {"fk_column_names", "fk_column_name"}
+
+
 def names_written(test: Test) -> set[tuple[str, bool]]:
     """The names in a test's SQL (its column, its arguments, its `where`), each with whether
-    it is quoted: dbt writes them into the test's query as they are."""
-    texts = [test.kwargs.get("column_name") or test.column, test.where]
-    texts += [x for k, v in test.kwargs.items() if k not in _NOT_OWN for x in _as_list(v)]
+    it is quoted: dbt writes them into the test's query as they are, and with
+    `quote_columns: true` the columns in quotes (#6541)."""
+    args = {"column_name": test.column, **test.kwargs}
     out: set[tuple[str, bool]] = set()
+    if args.get("quote_columns"):
+        for k in _QUOTED_COLUMNS & args.keys():
+            out |= {(x, True) for x in _as_list(args.pop(k)) if isinstance(x, str)}
+    texts = [test.where]
+    texts += [x for k, v in args.items() if k not in _NOT_OWN for x in _as_list(v)]
     for text in texts:
         if isinstance(text, str):
             out |= {

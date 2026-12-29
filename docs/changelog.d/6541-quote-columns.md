@@ -1,0 +1,3 @@
+### sverify-dbt reads `quote_columns` in a test on Snowflake
+
+With `quote_columns: true`, dbt_utils, dbt_expectations and dbt_constraints write a test's columns in quotes, so `[status]` asks Snowflake for `"status"`. sverify-dbt ignored the argument: it proved such a test of a model with the column `STATUS` and listed it as safe to skip, though dbt's query ends in an error. Released in 0.13.0. Now sverify-dbt leaves that test to dbt, and proves the one whose model has `"status"` ([#6541](https://github.com/AlexanderNenninger/sverify/issues/6541)). Nothing changes on DuckDB and Spark, which match names in any case.
