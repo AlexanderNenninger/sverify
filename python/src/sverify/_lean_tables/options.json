@@ -1048,6 +1048,26 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-date-range"
+    ],
+    "group": null,
+    "issue": 1985,
+    "option": "date_range",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -1997,17 +2017,6 @@
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
    },
    {
     "choice": {
@@ -3042,6 +3051,26 @@
      "polars-materialized-divisor"
     ],
     "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-date-range"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "date_range",
+    "q": {},
     "shim": null,
     "version": "2.2.0"
    },
@@ -4138,17 +4167,6 @@
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
    },
    {
     "choice": {
@@ -6155,6 +6173,26 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-date-range"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "date_range",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -7113,17 +7151,6 @@
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
    },
    {
     "choice": {
@@ -9659,6 +9686,30 @@
    },
    {
     "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-date-range"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "nan_creation",
     "row": {
      "class": "refines",
@@ -10874,6 +10925,30 @@
        "polars-var-std-streaming"
       ],
       "proved": "Lowering.polars_exact"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-date-range"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13514,6 +13589,30 @@
    },
    {
     "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-date-range"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "nan_creation",
     "row": {
      "class": "refines",
@@ -15139,7 +15238,12 @@
     "ERROR",
     "COMPUTE"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "COMPUTE",
+     "duckdb-date-range"
+    ]
+   ],
    "id": "date_range",
    "substrait": null,
    "yaml": []
