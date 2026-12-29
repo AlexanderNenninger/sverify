@@ -477,7 +477,11 @@ class _Checker:
         if not self.engine.upper:
             return None
         have = {c.upper(): c for c in columns}
-        for text, quoted in sorted(mapping.names_written(t)):
+        try:
+            names = sorted(mapping.names_written(t))
+        except sg.errors.SqlglotError as e:
+            return f"sverify cannot read its names: {e}"
+        for text, quoted in names:
             name = self.engine.name(text, quoted=quoted)
             if (own := have.get(name.upper(), name)) != name:
                 why = (
