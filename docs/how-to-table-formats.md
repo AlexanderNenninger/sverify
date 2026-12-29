@@ -169,8 +169,9 @@ struct values, as an empty one. sverify refuses rather than lose the `NULL`
 (#5794). An `IcebergSink` refuses such rows before it writes: filter them out
 in the query, or use a `DeltaSink`. A node that reads such a
 column of an `IcebergSource` is refused if a data file holds a `NULL` in it, also
-in a deleted row. An aggregate or a `DISTINCT` over the table counts as reading every
-column: store a node that selects the other columns, and aggregate over that one. Where Polars reads the
+in a deleted row: store a node that selects the other columns, and read that one.
+A `distinct()` in Ibis reads every column of the table, also after a `select`: write it as
+`SELECT DISTINCT id FROM t`, or as `t.group_by("id").aggregate(n=t.count())`. Where Polars reads the
 files itself, it keeps the `NULL`: such a node loads, and stops at the first change
 whose files hold one. A pyiceberg release
 with the fix ends the refusal
@@ -264,7 +265,9 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts. The condition
+condition becomes a fact about every row for the contracts. It names the
+table's columns alone, so `t.id` is the field `id` of a struct column `t`, and
+is refused where the table has no such column. The condition
 must be a fact about the row alone: a source tests each row once, as it
 arrives. These are refused:
 
@@ -314,6 +317,13 @@ constraints (Delta) or table properties (Iceberg). A key is recorded in the
 contract only, and `max_rows` is not recorded. The NOT NULL columns are those `ensures`
 states (`_.id.notnull()`) and those the proved report shows are never NULL
 (not nullable in `report.output`).
+
+The integer and float columns of a table that a sink creates have the types in
+`report.output`, whichever engine runs the node, and so does a column that the
+node adds to a table later. Iceberg has no 16-bit integer and stores a
+`SMALLINT` as an `int`. A column that the table has keeps its type where that
+type holds every value of the report's. A value that doesn't fit the column's
+type raises an error, and nothing is written.
 
 The commit records the plan hash, the source versions and the contract.
 The contract is a `sverify.io.Contract`, under the key `sverify.contract`,

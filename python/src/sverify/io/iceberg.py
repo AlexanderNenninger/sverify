@@ -698,7 +698,8 @@ class IcebergSource(_TableSource):
     Args:
         catalog: A pyiceberg catalog.
         identifier: The table's identifier in it, e.g. `"db.readings"`.
-        where: A SQL condition on the columns. The source is the rows on
+        where: A SQL condition on the columns, which it names without the
+            table: `s.id` is a field of the column `s`. The source is the rows on
             which it is TRUE; data files are skipped only where Lean proves
             from their statistics that it is TRUE on none of their rows
             (`Rel.eval_pruned` in `analysis/Sverify/Analysis/Pruning.lean`). Default:
@@ -798,7 +799,7 @@ class IcebergSource(_TableSource):
     def _read_at(self, t: Table, version: int) -> None:
         """Remember the id of the table read at `version`, and check its schema
         is the declared one."""
-        self._verify_declared(_arrow_schema(t))
+        self._verify_schema(_arrow_schema(t))
         self._seen(version, _table_id(t))
 
     def _facts(

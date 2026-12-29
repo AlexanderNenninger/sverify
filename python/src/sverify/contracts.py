@@ -125,6 +125,7 @@ from sverify.conditions import (
     expand_keys,
     freeze,
     is_identity,
+    qualified_names,
     range_conditions,
     resolve,
 )
@@ -1967,6 +1968,7 @@ def _prove_once(
                     f"{read}: give the table's own schema, or leave {name!r} out of tables"
                 )
         schemas = {**leaves, **schemas}
+    declared = schemas
     schemas = drop_unmentioned(schemas, mentioned())
     # The verifier holds schemas, not tables: unbound Ibis tables, and for SQL
     # the schemas as Arrow gives them back.
@@ -2028,6 +2030,19 @@ def _prove_once(
             elif isinstance(c, _References):
                 c.check_types(t, schemas)
 
+    def columns(c: Condition, t: str | None) -> ibis.Schema | None:
+        """The declared columns of the table `t`, or the result's where `t` is None, for a
+        SQL condition with a qualified name; None where the condition's table has them."""
+        if not isinstance(c, str) or not qualified_names(c):
+            return None
+        if t is not None:
+            return declared.get(t)
+        if not isinstance(transform, str):
+            return None
+        from sverify.ibis_substrait import sql_model_schema
+
+        return sql_model_schema(transform, sql_schemas, lift(transform))
+
     unreadable: list[_ConditionFailure] = []
 
     from ibis.common.exceptions import IbisError
@@ -2041,7 +2056,7 @@ def _prove_once(
         try:
             # An inferred bound is read as its SQL would be.
             under = lift(c) if isinstance(c, Inferred) else None
-            query = condition_query(table, c, lift(c))
+            query = condition_query(table, c, lift(c), columns(c, t))
             return plan(query, f"the {side} condition {_label(c)}", under)
         except _Unsupported as e:
             err = e

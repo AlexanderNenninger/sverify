@@ -858,6 +858,27 @@ theorem EnvMem.measures {env : List AVal} {fs : List Fact} {grp : Relation}
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases ms[j]? <;> simp [AVal.mem_top, Measure.abs_sound hall _ nonEmpty hne rows hrows]
 
+omit [Boxes.Ambient] in
+/-- A row of a window function's frame is one of the rows `env` describes. -/
+theorem EnvMem.frame {env : List AVal} {part : List Nat} {b a : List Row} {x : Row}
+    (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y) {fr : Frame} {sort : List SortKey} {y : Row}
+    (hy : y ∈ fr.rows sort (b.filter (samePart part x)) x (a.filter (samePart part x))) :
+    EnvMem env y := by
+  have hy' := Frame.mem_rows hy
+  simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy'
+  rcases hy' with ⟨hb, _⟩ | rfl | ⟨ha, _⟩
+  · exact hall y (.inr (.inl hb))
+  · exact hall y (.inl rfl)
+  · exact hall y (.inr (.inr ha))
+
+omit [Boxes.Ambient] in
+/-- A column of a row that `env` describes, or `NULL` where there is no row. -/
+theorem EnvMem.row? {env : List AVal} {c : Nat} {o : Option Row} (h : ∀ y ∈ o, EnvMem env y) :
+    (env.getD c AVal.top).nullable.Mem (o.elim .null (·.getD c .null)) := by
+  cases o with
+  | none => rfl
+  | some y => exact AVal.mem_nullable (h y rfl c)
+
 /-- **Soundness of abstract plan evaluation**: every row a well-formed plan
 produces is described by `Rel.aeval`, provided the tables are. A ranking
 function is at most the rows of the window's input `b ++ x :: a`, so at most
@@ -903,15 +924,11 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
   | .cumeDist _ => ⟨_, rfl, Bound.mem_top _, rfl⟩
   | .agg m sort fr => by
       simp only [WinFn.abs, WinFn.value, WinFn.valueIn]
-      refine Measure.abs_sound (fun y hy => ⟨?_, by simp [FactsHold]⟩) m false (by simp) rows
-        fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
-      have hy' := Frame.mem_rows hy
-      simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy'
-      rcases hy' with ⟨hb, _⟩ | rfl | ⟨ha, _⟩
-      · exact hall y (.inr (.inl hb))
-      · exact hall y (.inl rfl)
-      · exact hall y (.inr (.inr ha))
-  | .firstValue _ _ _ | .lastValue _ _ _ | .nthValue _ _ _ _ => AVal.mem_top _
+      exact Measure.abs_sound (fun y hy => ⟨EnvMem.frame hall hy, by simp [FactsHold]⟩) m false
+        (by simp) rows fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
+  | .firstValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_head? h)
+  | .lastValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getLast? h)
+  | .nthValue _ _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getElem? h)
   | .lag c k d => by
       simp only [WinFn.abs]
       rcases WinFn.value_lag (part := part) (b := b) (a := a) (x := x) (c := c) (k := k)

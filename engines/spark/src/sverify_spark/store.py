@@ -195,6 +195,7 @@ class SparkBackend(Backend):
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
         from pyspark.sql import DataFrame
+        from pyspark.sql import functions as F
         from pyspark.sql.pandas.types import from_arrow_type
 
         from sverify_spark.scan import shares_filesystem
@@ -209,6 +210,9 @@ class SparkBackend(Backend):
         for n, f in zip(frame.columns, schema, strict=True):
             # The sink's own types: Spark's columns are 64-bit (`spark_type`).
             c = col(n).cast(from_arrow_type(f.type))
+            if pa.types.is_float32(f.type):  # a cast to FLOAT rounds
+                error = F.raise_error(F.lit(f"a value of column {f.name} does not fit float"))
+                c = F.when(c.cast("double").eqNullSafe(col(n)), c).otherwise(error)
             fid = (f.metadata or {}).get(b"PARQUET:field_id")
             meta = {} if fid is None else {"parquet.field.id": int(fid)}
             cols.append(c.alias(f.name, metadata=meta))
@@ -372,6 +376,20 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
                     "the view and join it back by key downstream, or run on DuckDB or Polars"
                 )
         return super().weighted(rows, weight)
+
+    def kept(self, table: pa.Table) -> Any:
+        """Refuses a source whose copy keeps a column Spark has no type for, before anything
+        runs: no stand-in will do for a column that something reads (#6587)."""
+        for f in table.schema:
+            if not _has_type(f.type):
+                from sverify.engines import UnsupportedError
+
+                raise UnsupportedError(
+                    f"column `{f.name}` ({f.type}): Spark has no type for it here, and the "
+                    "pipeline's copy of the source keeps it; drop the column before the "
+                    "source, or run on DuckDB or Polars"
+                )
+        return super().kept(table)
 
     def prune(self, rows: pa.Table, keep: frozenset[str]) -> pa.Table:
         rows = super().prune(rows, keep)

@@ -8,10 +8,12 @@ read the verdict of the profile the route realizes.
 
 from __future__ import annotations
 
+import math
 import re
 import warnings
 from dataclasses import replace
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -431,18 +433,86 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
             warnings.simplefilter("ignore")
             r = sv.verify(expr, semantics="duckdb", counterexamples=0)
         assert any("min_mod_neg_one" in str(e) for e in r.errors if e.kind == "own_raise") is raises
-    # The lift guards no other option: a sample deviation keeps its issue.
+    # The lift guards no other option: a covariance keeps its issue.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        std = sv.verify(
-            "SELECT g, stddev_samp(x) AS s FROM t GROUP BY g",
+        cov = sv.verify(
+            "SELECT g, covar_samp(x, x) AS s FROM t GROUP BY g",
             tables=TABLES,
             semantics="duckdb",
             counterexamples=0,
         )
-    assert any("stat_degenerate" in str(e) for e in std.errors if e.kind == "own_raise")
+    assert any("stat_degenerate" in str(e) for e in cov.errors if e.kind == "own_raise")
     # The sums' open options raise less on DuckDB (NaN, infinity): no error.
     assert not _verify("duckdb", ensures=[]).errors
+
+
+VARIANCES = ["var_samp", "var_pop", "stddev_samp", "stddev_pop"]
+
+
+@pytest.mark.parametrize("fn", VARIANCES)
+@pytest.mark.parametrize("window", [False, True])
+def test_a_variance_is_proved_unless_it_may_meet_a_nan(fn, window):
+    """Too few values are NULL on DuckDB as well. A population's variance of one NaN is 0 there
+    (DD-3) and NaN here, so a column that may hold one is refused for that (ruling 662)."""
+    call = (
+        f"SELECT g, {fn}(x) OVER (PARTITION BY g) AS s FROM t"
+        if window
+        else f"SELECT g, {fn}(x) AS s FROM t GROUP BY g"
+    )
+
+    def verify(bound):
+        return sv.verify(
+            call,
+            tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": [bound]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+
+    report = verify("x IS NULL OR x BETWEEN -1000 AND 1000")
+    assert not report.errors
+    data = pa.table({"g": [1, 2, 3, 3], "x": [None, 1.0, 2.0, 4.0]})
+    con, own = sv.connect(), duckdb.connect()
+    con.put("t", data)
+    own.register("t", data)
+    ran = [tuple(r.values()) for r in report.run(con, "duckdb").to_pylist()]
+    assert sorted(ran, key=str) == sorted(own.sql(call).fetchall(), key=str)
+
+    refused = verify("x IS NULL OR isnan(x) OR x BETWEEN -1000 AND 1000")
+    dd3 = [e for e in refused.errors if "single NaN or infinity" in str(e)]
+    assert refused.errors and bool(dd3) is fn.endswith("_pop")
+
+
+@pytest.mark.parametrize("fn", VARIANCES)
+def test_a_population_variance_of_means_is_refused(fn):
+    """DuckDB adds the doubles of a mean in an order of its own, so the checker doesn't take the
+    exact mean's range for its value."""
+    report = sv.verify(
+        f"SELECT {fn}(m) AS s FROM (SELECT g, avg(x) AS m FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR x BETWEEN -1000 AND 1000"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert any("single NaN or infinity" in str(e) for e in report.errors) is fn.endswith("_pop")
+
+
+@pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
+def test_dd_3_a_population_variance_of_one_nan_is_zero_on_duckdb(fn):
+    """When DuckDB fixes DD-3 this fails: then take out `Epsilon.ownVariances` and the guard
+    `nan_through` (#6362)."""
+    data = pa.table({"x": pa.array([math.nan])})
+    own, con = duckdb.connect(), sv.connect()
+    own.register("t", data)
+    con.put("t", data)
+    sql = f"SELECT {fn}(x) AS s FROM t"
+    assert own.sql(sql).fetchall() == [(0.0,)]
+    report = sv.verify(sql, tables={"t": {"x": "DOUBLE"}}, counterexamples=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        (row,) = report.run(con, "duckdb", unverified=True).to_pylist()
+    assert math.isnan(row["s"])
 
 
 #: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over
@@ -531,6 +601,100 @@ def test_the_unproved_plans_do_raise_on_duckdb():
 def test_a_domain_in_a_condition_is_an_error_too(rest, at):
     report = _over_a_mean("a", rest)
     assert any(e.kind == "own_raise" and f"in {at}" in str(e) for e in report.errors)
+
+
+KEEPS = {"t": {"a": "SMALLINT", "k": "BIGINT"}}
+KEYED = {"t": [sv.unique("k"), "k IS NOT NULL"]}
+
+
+@pytest.mark.parametrize(
+    ("what", "rest", "rows", "value"),
+    [
+        ("any_value(a)", "", [(None, 1), (7, 2)], 7),
+        ("first(a ORDER BY k)", "", [(None, 1), (7, 2)], None),
+        ("first(a ORDER BY k DESC)", "", [(None, 1), (7, 2)], 7),
+        ("last(a ORDER BY k)", "", [(7, 1), (None, 2)], None),
+        ("first(a ORDER BY k) FILTER (WHERE k > 5)", "", [(3, 1), (7, 2)], None),
+        ("first(a ORDER BY k)", "WHERE k > 5", [(3, 1), (7, 2)], None),
+        ("array_agg(a ORDER BY k)[1]", "", [(None, 1), (7, 2)], None),
+        ("array_agg(a ORDER BY k)[2]", "", [(None, 1), (7, 2)], 7),
+        ("array_agg(a ORDER BY k)[1]", "WHERE k > 5", [(3, 1)], None),
+    ],
+)
+def test_a_cast_of_a_value_that_first_or_a_list_kept_is_proved(what, rest, rows, value):
+    """DuckDB's `first` and `array_agg` keep a NULL that the portable semantics skips, and their
+    value is one of the argument's or NULL either way. No theorem covers that (ruling 655)."""
+    sql = f"SELECT CAST({what} AS SMALLINT) AS o FROM t {rest}"
+    report = sv.verify(sql, tables=KEEPS, requires=KEYED, semantics="duckdb", counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    assert report.route("duckdb").evidence == "tested"
+    a, k = zip(*rows, strict=True)
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array(a, pa.int16()), "k": pa.array(k, pa.int64())}))
+    out = report.run(con, "duckdb")
+    assert out.schema.field("o").type == pa.int16() and out["o"].to_pylist() == [value]
+
+
+@pytest.mark.parametrize(
+    ("nulls", "frame", "values"),
+    [
+        # The first row's frame is empty, and the second's starts with a NULL.
+        ("", "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING", [None, None, None]),
+        ("IGNORE NULLS", "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING", [None, None, 7]),
+        ("", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW", [None, None, None]),
+        ("IGNORE NULLS", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW", [None, 7, 7]),
+    ],
+)
+def test_a_cast_of_a_windows_first_value_is_proved(nulls, frame, values):
+    """With `IGNORE NULLS` it is `first` over the frame, which reads `agg_nulls` as a group's does
+    (ruling 655, A)."""
+    report = sv.verify(
+        f"SELECT k, CAST(first_value(a {nulls}) OVER (ORDER BY k {frame}) AS SMALLINT) AS o FROM t",
+        tables=KEEPS,
+        requires=KEYED,
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    if nulls:
+        assert report.route("duckdb").evidence == "tested"
+    con = sv.connect()
+    a = pa.array([None, 7, 8], pa.int16())
+    con.put("t", pa.table({"a": a, "k": pa.array([1, 2, 3], pa.int64())}))
+    rows = sorted(report.run(con, "duckdb").to_pylist(), key=lambda r: r["k"])
+    assert [r["o"] for r in rows] == values
+
+
+def test_a_range_from_first_through_a_second_equality_is_tested():
+    """`z` is safe only because `v = z` and `v` is one of `x`'s values (ruling 655, R1)."""
+    report = sv.verify(
+        """SELECT sqrt(z) AS o
+        FROM (SELECT a.v AS v, b.v AS z FROM w a JOIN w b ON a.v = b.v) p,
+             (SELECT first(x ORDER BY k) AS f FROM t) q
+        WHERE p.v = f""",
+        tables={"w": {"v": "DOUBLE"}, "t": {"x": "DOUBLE", "k": "BIGINT"}},
+        requires={"t": [*KEYED["t"], "x IS NULL OR x BETWEEN 1 AND 9"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    assert report.route("duckdb").evidence == "tested"
+    con = sv.connect()
+    con.put("w", pa.table({"v": pa.array([4.0, -1.0, None])}))
+    con.put("t", pa.table({"x": pa.array([4.0, None]), "k": pa.array([1, 2], pa.int64())}))
+    assert report.run(con, "duckdb")["o"].to_pylist() == [2.0]
+
+
+@pytest.mark.parametrize("what", ["first(a ORDER BY k)", "array_agg(a ORDER BY k)[1]"])
+def test_a_cast_that_does_not_fit_what_first_kept_is_an_error(what):
+    report = sv.verify(
+        f"SELECT CAST({what} AS TINYINT) AS o FROM t",
+        tables=KEEPS,
+        requires=KEYED,
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.UNPROVED and report.errors
 
 
 def test_a_domain_kept_by_a_step_without_a_theorem_makes_the_native_route_tested():

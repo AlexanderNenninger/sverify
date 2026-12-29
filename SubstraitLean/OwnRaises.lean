@@ -67,11 +67,12 @@ def raiseOptions : List String :=
   ["nan_creation", "float_overflow", "on_domain_error", "on_log_zero", "on_division_by_zero",
     "date_range", "overflow", "min_mod_neg_one"]
 
-/-- The options whose other choices `engineEnv` describes: how doubles are added, and which rows come
-first. -/
+/-- The options whose other choices `engineEnv` describes: how doubles are added, which rows come
+first, and whether `FIRST`, `LAST` and `ARRAY_AGG` keep a NULL (`agg_nulls`, D78): the value is one
+of the argument's or NULL either way, and the list's elements are (`engineMeasure`, #6545). -/
 def describedOptions : List String :=
   ["sum_order", "window_sum_algo", "stat_algo", "zero_sign", "round_zero_sign", "null_order",
-    "clustered", "tie_order", "tie_pick"]
+    "clustered", "tie_order", "tie_pick", "agg_nulls"]
 
 /-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
 narrows the rows by a condition as the reference computes it. More rows pass, so a range that
@@ -163,6 +164,10 @@ structure OwnIssues where
   issues : List (Issue × Expr × String)
   byRule : Bool
 
+/-- The options of `X` that move an operand of the plan `root`. -/
+def movingOptions (cat : Catalog) (X : List String) (root : Rel) : List String :=
+  X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole cat root)
+
 /-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
 the issues of its exact ones. An operation that overflows to `±∞` raises nothing itself: that is
 the engine's value there (ruling 200 A4 (2)), of a sum too: the size of a sum or mean is read only
@@ -171,12 +176,15 @@ double, such as one with a domain or a cast, may read what comes of it, in the s
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
-  let X := X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole cat root)
+  let X := movingOptions cat X root
   let S := TaintSources.ofReset E.table X
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
   -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
   let S'' := TaintSources.ofReset E.table
     (X.filter fun o => !describedOptions.contains o && o != "float_to_int")
+  -- What `agg_nulls` moves is described by the engines' facts, where the profile allows any value
+  -- (`MeasureExtra`): no theorem covers it (ruling 655).
+  let N := TaintSources.ofReset E.table (X.filter (· == "agg_nulls"))
   -- Every other call is the reference's function of the engine's own operands.
   let same : Expr → Bool
     | .un f _ => !S'.call (.un f)
@@ -186,6 +194,7 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
   let found : List SiteIssues := (raiseSites cat false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S'' cat
+    let nulls := s.input.taint N cat
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
@@ -197,8 +206,9 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
       let eenv := described false
       let senv := described true
       let own := ownCols es E.name cat A F T s.input
-      let byRule (y : Expr) : Bool :=
-        !exact y && !(match y with | .field k => own.getD k false | _ => false)
+      -- A condition on what `agg_nulls` moves may narrow a column that it doesn't name.
+      let byRule (y : Expr) : Bool := !exact y &&
+        !(match y with | .field k => own.getD k false && !nulls.rows && !nulls.col k | _ => false)
       let moved (doubles : Bool) (x : Expr) : List Expr :=
         ((subExprs x).flatMap (raisingArgs doubles)).filter fun d => !exact d
       let all : List (Issue × Expr × Bool) := s.exprs.flatMap fun x =>
@@ -219,8 +229,40 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     | s :: rest => s.issues ++ (if rest.any fun r => r.reads then s.overflows else []) ++ kept rest
   ⟨(kept found).eraseDups, found.any (·.byRule)⟩
 
+/-- May the aggregate meet the one input of `stat_degenerate` where the reference has a value, not
+NULL (`AggFn.degenerate`): a `VAR_POP` or `STDDEV_POP` of one NaN or infinity? `a` describes its
+argument. -/
+def _root_.Substrait.AggFn.mayMeetOneNonFinite : AggFn → AVal → Bool
+  | .var sample sqrt, a =>
+    (a.nk.isNone || a.nk == some .float) &&
+      [FloatCode.nan, FloatCode.posInf, FloatCode.negInf].any fun c =>
+        a.has c && (AggFn.var sample sqrt).degenerate [.float c] &&
+          varOf sample sqrt [.float c] != Value.null
+  | _, _ => false
+
+/-- **The population variances whose value on the engine `E` may be 0 where the reference's is NaN**,
+each argument with its position (DD-3, duckdb-var-pop-one-value; ruling 662, R2). It asks an engine
+whose row at `stat_degenerate` names a guard: its translation writes the guard, the user's own SQL
+has none. One is cleared only where no option of `X` moves its argument or its rows, and the argument
+is neither NaN nor infinite there. Remove this check with the guard, once DD-3 is fixed on every
+DuckDB version that sverify supports (#6362). -/
+def ownVariances (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : List (Expr × String) :=
+  let guarded := E.obs.any fun (g, o, r) =>
+    g == some "agg.var" && o == "stat_degenerate" && r.shim.isSome
+  if !guarded then [] else
+  (raiseSites cat false root).flatMap fun s =>
+    let asked := s.measures.filter (·.fn.mayMeetOneNonFinite AVal.top)
+    if asked.isEmpty then [] else
+      let S := TaintSources.ofReset E.table (movingOptions cat X root)
+      let t := s.input.taint S cat
+      let env := s.input.aeval cat A F T true
+      (asked.filter fun m => m.fn.mayMeetOneNonFinite
+        (if t.rows || m.arg.tainted S t then AVal.top else m.arg.absD env [])).map fun m => (m.arg, s.what)
+
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
-list, by its kind, expression, function and position, and `"raises_tested"`. -/
+list, by its kind, expression, function and position, and `"raises_tested"`. `ownVariances` are
+listed there too, as `"degenerate variance"`. -/
 def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
@@ -240,7 +282,10 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
           | some r => toJson r.name
           | none => Json.null),
         ("at", toJson what)]
-    [("raises", Json.arr rows.toArray), ("raises_tested", toJson found.byRule)]
+    let variances := (ownVariances E cat A F T X root).eraseDups.map fun (e, what) =>
+      Json.mkObj [("kind", toJson "degenerate variance"), ("expr", toJson e.render),
+        ("function", Json.null), ("at", toJson what)]
+    [("raises", Json.arr (rows ++ variances).toArray), ("raises_tested", toJson found.byRule)]
 
 /-! ## The check of the assumed preconditions, over rows and values the engine chose (#5272, #5615)
 
@@ -399,8 +444,78 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float 
   ["sum_order", "float_to_int"] == []
 -- A filter's condition is asked too.
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
+-- DD-3 (ruling 662): `VAR_POP` and `STDDEV_POP` of one NaN or infinity are 0 on DuckDB. A bounded
+-- column has none, and a sample's variance of one value is NULL on both.
+private def variancesOn (r : Rel) (x : AVal) (X : List String := []) : List Expr :=
+  letI := Boxes.Ambient.none
+  (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
+    (ownVariances E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none X r).map
+      (·.1)
+private def varOver (r : Rel) (sample sqrt : Bool) (e : Expr) : Rel :=
+  .aggregate r [.field 0] [{ fn := .var sample sqrt, arg := e }]
+private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
+  { null := true, int := some ⟨some lo, some hi⟩, nk := some .float }
+#guard [false, true].all fun sqrt =>
+  variancesOn (varOver (.read "t") false sqrt (.field 1)) (upTo (FloatCode.ofInt 9)) == [] &&
+    [upTo FloatCode.nan, upTo FloatCode.posInf, upTo (FloatCode.ofInt 9) FloatCode.negInf, AVal.top].all
+      fun x => variancesOn (varOver (.read "t") false sqrt (.field 1)) x == [.field 1] &&
+        variancesOn (varOver (.read "t") true sqrt (.field 1)) x == []
+-- The same over a window. An argument that DuckDB adds up in its own order is refused, however
+-- small the reference's is.
+#guard variancesOn (.window (.read "t") [0] [] [.agg { fn := .var false false, arg := .field 1 } [] .all])
+  (upTo FloatCode.nan) == [.field 1]
+#guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) ["sum_order"] ==
+  [.field 1]
+#guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) == []
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
+-- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.
+private def kept (f : AggFn) : Rel := .aggregate (.read "t") [.field 0] [{ fn := f, arg := .field 1 }]
+#guard raisesOn (.project (kept (.pick false)) [.un (.fmath .sqrt) (.field 1)]) ["agg_nulls"] == []
+#guard raisesOn (.project (kept .collect) [.un (.fmath .sqrt) (.un (.listElement 0) (.field 1))])
+  ["agg_nulls"] == []
+#guard raisesOn (.project (kept (.pick false)) [.un (.fmath .sqrt) (.bin .fsub (dbl 0) (.field 1))])
+  ["agg_nulls"] == [.domain]
+-- No theorem covers that: the verdict counts as tested (ruling 655, R1).
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  (builtinEngines.filter (·.name == "duckdb")).all fun E =>
+    [(AggFn.pick false, Expr.field 1), (.collect, .un (.listElement 0) (.field 1))].all fun (f, e) =>
+      let o := ownIssues builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+        WindowKeys.none ["agg_nulls"] (.project (kept f) [.un (.fmath .sqrt) e])
+      o.issues.isEmpty && o.byRule
+-- Neither does one cover a column that gets its range from `FIRST` through a second equality:
+-- `sqrt(z)` where `v = z` and `v = first(x)`.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  let w : AVal := { nk := some .float }
+  let pairs : Rel := .filter (.read "w") (.bin .eq (.field 0) (.field 1))
+  (builtinEngines.filter (·.name == "duckdb")).all fun E =>
+    let o := ownIssues builtinEngines E (fun _ => ⟨2, []⟩)
+      (fun t => if t == "w" then [w, w] else [AVal.top, x]) (fun _ => []) WindowKeys.none ["agg_nulls"]
+      (.project (.filter (.cross pairs (kept (.pick false))) (.bin .eq (.field 0) (.field 3)))
+        [.un (.fmath .sqrt) (.field 1)])
+    o.issues.isEmpty && o.byRule
+-- An operand that an option without a description moves as well stays an error.
+private def medians : Rel :=
+  .aggregate (.read "t") [.field 0] [{ fn := .quantile true 1 2, arg := .field 1 }]
+#guard raisesOn (.project (.aggregate medians [] [{ fn := .pick false, arg := .field 1 }])
+  [.un (.fmath .sqrt) (.field 0)]) ["agg_nulls", "quantile_interp"] == [.domain]
+-- The functions that read `agg_nulls`: another one is described, or left open, before it joins.
+#guard ((Functions.all.filter fun f =>
+    ((Functions.groups.lookup f.group).getD []).contains "agg_nulls").map (·.ctor)) ==
+  [some (.agg .collect), some (.agg (.pick false)), some (.agg (.pick true))]
+-- Also with a `FILTER`, an order, or no key, where the group may be empty: NULL is always possible.
+private def described (f : AggFn) (keys : List Expr) (filter : Option Expr) (sort : List SortKey) :
+    List AVal :=
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  letI := Boxes.Ambient.none
+  engineEnv builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+    WindowKeys.none (.aggregate (.read "t") keys
+      [{ fn := f, arg := .field 1, filter := filter, sort := sort }]) (same := some fun _ => true)
+#guard [[], [.field 0]].all fun keys => [none, some (.bin .lt (.field 0) (int 5))].all fun c =>
+  [[], [{ col := 0 }]].all fun sort => [AggFn.pick false, .pick true, .collect].all fun f =>
+    (described f keys c sort).getLast?.any fun v => v.null && (f != .collect || v.list)
 -- A cast rounds on DuckDB: of a mean up to 0.6 it is 0 on the reference and may be 1 there.
 private def cast : Expr := .un .itof (.un .ftoi (.field 1))
 #guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fsub (dbl 0) cast)])

@@ -26,6 +26,13 @@ from sverify.plan_json import (
     Unsupported,
 )
 from sverify.sql_lift.arguments import ARGUMENTS, check_arguments
+from sverify.sql_lift.scopes import (
+    INPUT,
+    check_hidden_tables,
+    from_items,
+    note_qualified,
+    selects_around,
+)
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
@@ -505,9 +512,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         s.read,
     )
     _keep_case(tree)
-    _name_unnest_columns(tree)
-    for c in tree.find_all(sge.Coalesce):
-        c.meta[_WRITTEN] = True
+    nested = _mark_written(tree)
     _check_star_lists(tree, catalog, s.read)
     try:
         tree = qualify(
@@ -532,6 +537,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    if nested:
+        check_hidden_tables(s, tree, schemas, catalog)
     _one_spelling(tree)
     if s.context is not None:
         _join_context(s, tree)
@@ -733,14 +740,10 @@ def _sides(node: sge.Expr, table: str) -> dict[str, str]:
     """Each joined source's side (`"LEFT"`, `"RIGHT"`, `"FULL"` or `""`) in
     the SELECT that binds `table` where `node` is: the nearest around it with
     that source, which for a correlated subquery's key is an outer one."""
-    select = node.find_ancestor(sge.Select)
-    while select is not None:
-        joins = select.args.get("joins") or []
-        first = select.args.get("from_")
-        sides = {j.this.alias_or_name: (j.side or "").upper() for j in joins}
-        if table in sides or (first is not None and first.this.alias_or_name == table):
-            return sides
-        select = select.find_ancestor(sge.Select)
+    for select in selects_around(node):
+        if table in {n.alias_or_name for n in from_items(select)}:
+            joins = select.args.get("joins") or []
+            return {j.this.alias_or_name: (j.side or "").upper() for j in joins}
     return {}
 
 
@@ -1039,11 +1042,6 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
                 )
 
 
-#: The mark on a table `_resolve_tables` pointed at an input: no CTE of the
-#: same name captures it (#4329, `WITH t AS (…) SELECT … FROM main.t`).
-INPUT = "sverify_input"
-
-
 def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
     """Point each table the query reads at the input it names, as DuckDB
     resolves names (#706): `shop.main.orders`, `main.orders` and `orders` are
@@ -1152,11 +1150,8 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
         return None
 
     def visible(sel: sge.Select) -> set[str]:
-        from_ = sel.args.get("from_")
-        nodes = [from_.this] if from_ is not None else []
-        nodes += [j.this for j in sel.args.get("joins") or []]
         out: set[str] = set()
-        for node in nodes:
+        for node in from_items(sel):
             names = source(node)
             if names is None:
                 return every
@@ -1211,12 +1206,8 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
 def _inputs_with(sel: sge.Select, name: str, schemas: Mapping[str, Any]) -> int:
     """How many of the inputs `sel` reads may have a column `name`: a table
     by its schema, and any other input (a subquery, a CTE) as if it has."""
-    sources = [sel.args.get("from_"), *(sel.args.get("joins") or [])]
     count = 0
-    for src in sources:
-        node = src.this if src is not None else None
-        if node is None:
-            continue
+    for node in from_items(sel):
         schema = schemas.get(node.name) if isinstance(node, sge.Table) else None
         if schema is None or name in {_normalized(c) for c in schema.names}:
             count += 1
@@ -1624,16 +1615,25 @@ def _star_chain_kept(joins: list[Any]) -> bool:
     return True
 
 
-def _name_unnest_columns(tree: sge.Expr) -> None:
-    """`FROM t, UNNEST(l) AS u` as `AS u(u)`: DuckDB names the column after the
-    bare alias, and binds `u` to it, where SQLGlot's `qualify` reads the
-    alias as a table only."""
-    for node in tree.find_all(sge.Unnest):
-        alias = node.args.get("alias")
-        if (
-            isinstance(node.parent, sge.From | sge.Join)
-            and isinstance(alias, sge.TableAlias)
-            and alias.name
-            and not alias.columns
-        ):
-            alias.set("columns", [alias.this.copy()])
+def _mark_written(tree: sge.Expr) -> bool:
+    """Note what `qualify` rewrites, in one walk: the names written with a table
+    (`note_qualified`) and the query's own COALESCEs. And write `FROM t, UNNEST(l)
+    AS u` as `AS u(u)`: DuckDB names the column after the bare alias, and binds
+    `u` to it, where SQLGlot's `qualify` reads the alias as a table only.
+
+    Returns:
+        Whether a SELECT is inside another, so that a name may be of an outer table.
+    """
+    selects = 0
+    for node in list(tree.find_all(sge.Column, sge.Coalesce, sge.Unnest, sge.Select)):
+        if isinstance(node, sge.Column):
+            note_qualified(node)
+        elif isinstance(node, sge.Coalesce):
+            node.meta[_WRITTEN] = True
+        elif isinstance(node, sge.Select):
+            selects += 1
+        elif isinstance(node.parent, sge.From | sge.Join):
+            alias = node.args.get("alias")
+            if isinstance(alias, sge.TableAlias) and alias.name and not alias.columns:
+                alias.set("columns", [alias.this.copy()])
+    return selects > 1

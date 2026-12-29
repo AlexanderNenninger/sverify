@@ -118,6 +118,16 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
             db.unregister(name)
 
 
+def _fits_float(column: str) -> str:
+    """A condition that raises where `column` isn't a FLOAT's value, since a cast rounds it.
+    It is for a WHERE: around the column itself, it would hide from DuckDB's statistics that
+    the column holds no NULL."""
+    c = _q(column)
+    same = f"CAST(CAST({c} AS FLOAT) AS DOUBLE) IS NOT DISTINCT FROM CAST({c} AS DOUBLE)"
+    error = f"error({lit(f'a value of column {column} does not fit float')})"
+    return f"CASE WHEN {same} THEN TRUE ELSE {error} END"
+
+
 def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | None = None) -> int:
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
     file `path`, in `schema`'s types. Returns the number of rows.
@@ -131,19 +141,21 @@ def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | Non
     cast = ", ".join(
         f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
     )
+    fits = [_fits_float(c) for c, t in zip(schema.names, types, strict=True) if t == "FLOAT"]
     query, options = f"SELECT {cast} FROM ({sql})", "FORMAT parquet"
     if field_ids is not None:
         ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
         options += f", FIELD_IDS {{{ids}}}"
     with _cursor() as db:
 
-        def write(where: str = "") -> int:
+        def write(*conditions: str) -> int:
+            where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
             done = db.execute(f"COPY ({query}{where}) TO {lit(path)} ({options})").fetchall()
             return int(done[0][0]) if done else 0
 
-        rows = write()
+        rows = write(*fits)
         if field_ids is not None and (loose := _optional(path, schema)):
-            again = write(" WHERE " + " AND ".join(f"{_q(c)} IS NOT NULL" for c in loose))
+            again = write(*fits, *(f"{_q(c)} IS NOT NULL" for c in loose))
             assert again == rows, f"{path}: {rows} rows, then {again}"
     return rows
 

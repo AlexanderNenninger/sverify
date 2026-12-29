@@ -31,7 +31,7 @@ from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
 from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
-from sverify.conditions import TableCondition, Unique, resolve
+from sverify.conditions import TableCondition, Unique, qualified_names, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.engine import ibis_schema
 from sverify.ibis_substrait.numbers import exact_text
@@ -447,6 +447,22 @@ def refuse_row_dependent(where: str, source: str) -> None:
     """
     if (reason := sql_store().where_refusal(where)) is not None:
         raise ValueError(f"the where of source {source!r} {reason}: {_WHERE_ADVICE}")
+
+
+def refuse_a_table_name(where: str, schema: pa.Schema, source: str) -> None:
+    """Raise `ValueError` if a qualified name in `where` begins with no struct or map of
+    `schema`: a `where` speaks of one row, so `t.id` is a field of the column `t` and never a
+    column of a table `t` (#6612, ruling 663)."""
+    nested = {
+        f.name.lower() for f in schema if pa.types.is_struct(f.type) or pa.types.is_map(f.type)
+    }
+    for name in qualified_names(where) or ():
+        if name[0].lower() not in nested:
+            raise ValueError(
+                f"the where of source {source!r} reads {'.'.join(name)}, and {source!r} has no "
+                f"struct column {name[0]!r}. A where names the source's own columns: write "
+                f"{name[-1]!r} without the table's name"
+            )
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
@@ -1162,10 +1178,13 @@ class _TableSource(Pipeable, ABC):
         """The table's schema: the one declared (`schema=`) without opening the
         table, else the table's current one."""
 
-    def _verify_declared(self, actual: pa.Schema) -> None:
-        """Raise `SchemaError` if the table's schema is not the declared one:
+    def _verify_schema(self, actual: pa.Schema) -> None:
+        """Raise `ValueError` if the caller's `where` names a table (`refuse_a_table_name`), and
+        `SchemaError` if the table's schema is not the declared one:
         names and types (a table read as `large_string` is `string`), and no
         column declared NOT NULL is nullable in the table."""
+        if self._given is not None:
+            refuse_a_table_name(self._given, actual, self.name)
         if self._declared is None:
             return
         from sverify.engine import plain_schema
