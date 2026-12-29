@@ -6140,9 +6140,9 @@ class Pipeline:
         # Every column of the table, those the store does not keep as NULL
         # (`Rel.pruneRead`), as the batch checks and the views read a change.
         rows, schema = arrow_of(diff), self.con.schema(t)
-        have = set(rows.schema.names)
+        kept = self.kept[t]
         cols = [
-            rows.column(f.name) if f.name in have else pa.nulls(len(rows), f.type) for f in schema
+            rows.column(f.name) if f.name in kept else pa.nulls(len(rows), f.type) for f in schema
         ]
         return pa.table([*cols, rows.column(WEIGHT)], names=[*schema.names, WEIGHT])
 

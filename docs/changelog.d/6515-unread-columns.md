@@ -8,6 +8,4 @@ sverify leaves a column out of the plan if a plan can't hold its type and no par
 
 A query that does read a list of structs is still refused, and the message now says that struct columns have no SQL form yet ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
 
-On Spark, a refresh with a filter still stops over a source with such a column ([#6533](https://github.com/AlexanderNenninger/sverify/issues/6533)).
-
 On Polars, some stored results over such a table are computed again once after the upgrade, with the same rows. A refresh stops, and deletes nothing, where the source no longer has the rows ([Upgrading](upgrading.md)).
