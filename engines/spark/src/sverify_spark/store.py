@@ -37,6 +37,7 @@ from sverify.engines.parts import (
     fresh,
     part_files,
     probed_footer_type,
+    to_schema,
 )
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
@@ -264,7 +265,7 @@ class SparkBackend(Backend):
         for i, f in enumerate(schema):
             if not _has_type(f.type) and rows.column(i).null_count == len(rows):  # `_stand_ins`
                 rows = rows.set_column(i, f, pa.nulls(len(rows), f.type))
-        return rows.cast(schema)
+        return to_schema(rows, schema)
 
     def frame(self, table: pa.Table) -> Any:
         from sverify_spark import engine

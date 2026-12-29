@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Native
-from sverify.engines.parts import holding
+from sverify.engines.parts import holding, to_schema
 from sverify.errors import MemoryLimitError
 
 if TYPE_CHECKING:
@@ -359,7 +359,7 @@ class Resident(Native):
     def to_arrow(self) -> pa.Table:
         db = cursor()
         try:
-            return db.sql(f"SELECT * FROM {self.ref}").to_arrow_table().cast(self.schema)
+            return to_schema(db.sql(f"SELECT * FROM {self.ref}").to_arrow_table(), self.schema)
         finally:
             db.close()
 

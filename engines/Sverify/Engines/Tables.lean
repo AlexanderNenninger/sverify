@@ -33,7 +33,7 @@ def prototypeSlice : List String :=
    "tie_order", "tie_pick", "negative_start", "case_sensitivity", "string_positions",
    "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls", "date_range",
-   "substring_range", "distribution", "stat_degenerate"]
+   "substring_range", "distribution", "stat_degenerate", "non_ascii_text"]
 
 /-- The theorems of the package `float-bounds` (Mathlib, kept out of the core)
 that rows name as evidence. The core cannot see them: `float-bounds/FloatBridge/Cited.lean` checks
