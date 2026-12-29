@@ -4,7 +4,6 @@ computed again, unless that would drop rows that its source has lost."""
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 from decimal import Decimal
 from pathlib import Path
@@ -14,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 from _engines import PROFILED
+from _upgrade import load_nodes
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
@@ -31,11 +31,7 @@ SHAPES = (
 
 @pytest.fixture
 def nodes() -> Any:
-    spec = importlib.util.spec_from_file_location("moved_nodes", DATA / "nodes.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_nodes("moved_plans")
 
 
 @pytest.fixture

@@ -4,7 +4,6 @@ computed again, and a node that can't be stops."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shutil
 import warnings
@@ -17,6 +16,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from _upgrade import load_nodes
 from sverify import incremental
 from sverify._unsupported import SverifyWarning
 from sverify.incremental import marked, remarked
@@ -35,11 +35,7 @@ ODD = 0.5 + 0.30000001192092896
 
 @pytest.fixture
 def nodes() -> Any:
-    spec = importlib.util.spec_from_file_location("narrow_nodes", DATA / "nodes.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_nodes("narrow_changes")
 
 
 @pytest.fixture
