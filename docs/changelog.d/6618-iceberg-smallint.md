@@ -1,3 +1,3 @@
-### A stored node over a `SMALLINT` column on Iceberg goes on after a restart
+### A node over a `SMALLINT` column that Iceberg stores
 
-A node on Iceberg that read a `SMALLINT` or `TINYINT` column of another stored node could stop at each refresh after the job restarted, with `Cannot promote long to int` ([#6618](https://github.com/AlexanderNenninger/sverify/issues/6618)). It now goes on, and its table keeps its types. No wrong rows were written, and nothing needs doing to a table that had stopped.
+Iceberg has no 16-bit integer, so a stored node's `SMALLINT` or `TINYINT` column is an `INTEGER` in its table. A node on Iceberg that read it could stop at each refresh after the job restarted, with `Cannot promote long to int` ([#6618](https://github.com/AlexanderNenninger/sverify/issues/6618)). It now goes on, a table that had stopped too, and its table keeps its types. Where Polars or Spark creates such a node's table, its integer and float columns now have the types that the report gives, as in any other new table; they were `BIGINT` and `DOUBLE`. No wrong rows were written.

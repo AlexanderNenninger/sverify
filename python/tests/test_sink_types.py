@@ -109,7 +109,7 @@ def _plain(t: pa.DataType, kind: str = "delta") -> pa.DataType:
         return pa.list_(pa.field("item", _plain(t.value_type, kind)))
     if pa.types.is_large_string(t):
         return pa.string()
-    return pa.int32() if kind == "iceberg" and t == pa.int16() else t
+    return pa.int32() if kind == "iceberg" and t in (pa.int8(), pa.int16()) else t
 
 
 def _types(table: pa.Table) -> dict[str, pa.DataType]:
@@ -294,29 +294,30 @@ def _small(*ids: int) -> pa.Table:
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("kind", ["delta", "iceberg"])
 @pytest.mark.parametrize(
-    "query",
+    "query, types",
     [
-        "SELECT id, a, b FROM o",
-        "SELECT id, COALESCE(a, 0) AS a, b FROM o",
-        "SELECT a, b, count(*) AS n FROM o GROUP BY a, b",
-        "SELECT id, l FROM o",
+        ("SELECT id, a, b FROM o", [pa.int64(), pa.int16(), pa.int8()]),
+        ("SELECT id, COALESCE(a, 0) AS a, b FROM o", [pa.int64(), pa.int64(), pa.int8()]),
+        ("SELECT a, b, count(*) AS n FROM o GROUP BY a, b", [pa.int16(), pa.int8(), pa.int64()]),
+        ("SELECT id, l FROM o", [pa.int64(), pa.list_(pa.int16())]),
     ],
     ids=["columns", "coalesce", "group", "list"],
 )
-def test_a_node_reads_a_stored_small_integer_after_a_restart(query, kind, engine, tmp_path):
+def test_a_node_reads_a_stored_small_integer_after_a_restart(query, types, kind, engine, tmp_path):
     """#6618: Iceberg holds a SMALLINT and a TINYINT as INTEGER, which the reports of a node
-    over the table cover. The second node's table takes the types it had."""
+    over the table cover: the second node's new table has the reports' types, and keeps them."""
     on = _on(engine)
     job, read = _stored_twice(kind, tmp_path)
     src = StaticSource(_small(1, 2, 3, 4), name="t")
     # A change replaces an Iceberg table that has a list, and hides how a batch is merged.
     one = f"SELECT id, {'l' if ' l ' in query else 'a, b'} FROM t"
     job(src, one, query).refresh(engine=on)
-    types = _types(read())
+    want = [_plain(t, kind) for t in types]
+    assert list(_types(read()).values()) == want
     for ids in ((5, 6), (7, 8)):
         src.apply(Changes(inserts=_small(*ids)))
         job(src, one, query).refresh(engine=on, audit=True)  # built over the stored tables
-        assert _types(read()) == types
+        assert list(_types(read()).values()) == want
     fresh = src.pipe(sv.sql(one, name="t")).pipe(sv.sql(query, name="o"))
     fresh.refresh(engine=on)
     key = {"a", "b"} if "GROUP" in query else {"id"}
@@ -354,7 +355,7 @@ def test_a_value_beyond_the_stored_type_stops_a_restarted_job(engine, tmp_path, 
         job(src, *queries).refresh(engine=on)
         src.apply(Changes(inserts=big))
         node = job(src, *queries)
-        with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conver"):
+        with pytest.raises(Exception, match="(?i)not (fit|in range)|out of range|overflow|conver"):
             node.refresh(engine=on)
     assert _types(read())["c"] == pa.int32()
     assert [r["id"] for r in _sorted(read())] == [1, 2, 3]
