@@ -4429,9 +4429,8 @@ def violation_counts(
                 else (violations(table, c), None)
             )
         return [(c, *counts[i]) for i, c in enumerate(conds)]
-    asked = [
-        c if (told := declared_text(c, table)) is None else cast("Condition", told.over(table))
-        for c in conds
+    asked: list[Any] = [
+        c if (told := declared_text(c, table)) is None else told.over(table) for c in conds
     ]
     groups: dict[bool, list[int]] = {True: [], False: []}
     for i, c in enumerate(asked):
