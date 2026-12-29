@@ -290,15 +290,17 @@ def one_of_each(t):
 @pytest.mark.parametrize("value", [None, {"p": 1, "q": None}])
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_a_quarantine_by_key_over_such_a_column(tmp_path, engine, value, where) -> None:
+    """The second copy of a row is set aside."""
+
     def rows(*ids: int) -> pa.Table:
         return pa.table({"id": pa.array(ids, INT), "s": pa.array([value] * len(ids), ROW)})
 
     source, delete, append = _delta(tmp_path, lambda *ids: rows(*ids, ids[0]), feed=False)
     node = one_of_each(source(where))
     for step, ids, aside in (
-        (lambda: None, [2], [1, 1]),
-        (append, [2], [1, 1, 3, 3]),
-        (delete, [2], [3, 3]),
+        (lambda: None, [1, 2], [1]),
+        (append, [1, 2, 3], [1, 3]),
+        (delete, [2, 3], [3]),
     ):
         step()
         for n in (node, one_of_each(source(where))):
