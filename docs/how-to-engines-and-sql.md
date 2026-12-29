@@ -148,10 +148,10 @@ the evidence, and the route where it is not `translated`:
 | `shim` | either of the above after the translation adds a small fix (a truncating division, a NULL placement); it costs an expression per row or a sort |
 | `refused` | none of the above: the run raises `sverify.errors.RouteError` and nothing runs; for a plan that is not proved, `sverify.errors.UnverifiedRunError`, a `VerificationError` |
 
-`route.evidence` says what the options the plan reads on that engine rest
-on. It is `proved` for a Lean proof about the engine's model, and `tested`
-for anything else, tests and probes among them. The writer that prints the
-lowered plan is tested on every route, whatever the evidence
+`route.evidence` is `proved` where the plan's result on that engine follows
+from the engine's profile, which rests on recorded and measured facts. It is
+`tested` where the profile doesn't cover something the plan reads, or where a
+step of the proof has no theorem, and `route.why` says which
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 `route.theorems` names the proofs. `route.engine_facts` and
@@ -159,7 +159,7 @@ lowered plan is tested on every route, whatever the evidence
 were probed at. `print(report.details())` shows the same before any run,
 one `evidence:` line per engine:
 `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or
-`evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
+`evidence: spark exact, proved on spark's model (facts spark-int-arith, …)`.
 
 A proof "on the engine's model" proves the model the engine's facts
 describe, and those facts say the engine is that model. Before the plan

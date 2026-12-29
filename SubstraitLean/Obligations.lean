@@ -266,6 +266,61 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
 
 #guard builtinEngines.all (·.tracked)
 
+/-- The theorems about a whole engine's lowering or written plan, which a row at any option may
+name: the lowering's entry or the written plan states what the row's functions become. -/
+def loweringTheorems : List String :=
+  ["Lowering.duckdb_exact", "Rel.duckdb_refines", "Rel.duckdb_shim_sound", "Lowering.polars_exact",
+   "Rel.polars_sound", "Lowering.spark_exact_except", "Rel.spark_sound", "Rel.spark_sound_or_raises"]
+
+/-- The other theorems a row may name, each with the options it is about. -/
+def rowTheorems : List (String × List String) :=
+  [("Shim.null_order", ["null_order"]), ("Polars.tie_order", ["tie_order"]),
+   ("Rel.AllowedI.aggShims", ["agg_nulls", "empty_group_aggregates"]),
+   ("Shim.avg_trunc", ["avg_int_result"]), ("Polars.avg_int_declared", ["avg_int_result"]),
+   ("Polars.sum_leaves_i64", ["overflow"]), ("Spark.partial_sums_fit", ["overflow"]),
+   ("Spark.decimal_negate_sub", ["overflow"]),
+   ("Shim.makes_infinite", ["float_overflow"]), ("Shim.sum_unexplained", ["float_overflow"]),
+   ("Polars.agg_makes_infinite", ["float_overflow"]),
+   ("Polars.max_nan_greatest", ["nan_order"]), ("Polars.min_ignore_nan", ["zero_sign"]),
+   ("Polars.round_half_away", ["rounding"]),
+   ("Polars.decimal_round_half_away", ["decimal_rescale"]),
+   ("Polars.decimal_div_half_away", ["decimal_rescale"]),
+   ("Polars.substrWrap_agree", ["string_positions"]), ("Polars.strpos_agree", ["string_positions"]),
+   ("Polars.corr_degenerate_null", ["stat_degenerate"]), ("Stat.nanGuard_varStat", ["stat_algo"]),
+   ("FloatBounds.StdModel.epsilon_sum_cr", ["sum_order", "rounding"]),
+   ("FloatBounds.StdModel.core_cov_chan", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_var_polars", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_cov_polars", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_var_spark", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_cov_spark", ["stat_algo"])]
+
+/-- Is the theorem of the evidence, if it has one, about `option` (ruling 576): one about the
+lowering, or one `rowTheorems` lists there? -/
+def Evidence.about (option : String) : Evidence → Bool
+  | .proved thm _ =>
+    loweringTheorems.contains thm || ((rowTheorems.lookup thm).getD []).contains option
+  | _ => true
+
+/-- Is what the row cites about the row, for its class and for its reruns? A refused row has no
+theorem: nothing runs, and one could say only that the lowering has no entry. -/
+def ObsRow.cites (option : String) (r : ObsRow) : Bool :=
+  (r.cls != .refused || !r.evidence.isProved) && r.evidence.about option &&
+    r.rerunEvidence.about option
+
+-- The rows and the claims on reruns whose theorem is not about them, by engine: none (#6093).
+#guard builtinEngines.flatMap (fun e =>
+  (e.obs.filterMap fun (g, o, r) => if r.cites o then none else some (e.name, g, o)) ++
+    e.reruns.filterMap fun (g, o, _, ev) => if ev.about o then none else some (e.name, g, o)) == []
+#guard !((ObsRow.native []).proved "Shim.sum_empty_null").cites "overflow" &&
+  !({ ObsRow.native [] with cls := .refused }.proved "Rel.spark_sound").cites "rounding"
+-- Every theorem of the lists is cited.
+#guard
+  let cited := builtinEngines.flatMap fun e =>
+    (e.obs.map (·.2.2.evidence) ++ e.reruns.map (·.2.2.2)).filterMap fun
+      | .proved thm _ => some thm
+      | _ => none
+  (rowTheorems.map (·.1) ++ loweringTheorems).filter (!cited.contains ·) == []
+
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
   (Functions.groups.map (·.1) ++ relationalReads.map (·.1) ++

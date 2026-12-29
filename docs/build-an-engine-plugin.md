@@ -30,7 +30,7 @@ version = "0.1.0"
 description = "Toy SQL as an engine of sverify, run on DuckDB: an example"
 requires-python = ">=3.12"
 # The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.
-dependencies = ["sverify[duckdb]>=0.13.0.dev0,<0.14"]
+dependencies = ["sverify[duckdb]>=0.14.0.dev0,<0.15"]
 
 [project.entry-points."sverify.engines"]
 toysql = "sverify_toysql:PLUGIN"
@@ -370,7 +370,8 @@ Then verify under the engine's own semantics. CI runs this step and the run abov
 ```python
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
-report = sv.verify(step, tables=schemas, semantics="toysql")
+bound = {"orders": ["amount < 1000"]}  # without it, amount + 1 may overflow
+report = sv.verify(step, tables=schemas, requires=bound, semantics="toysql")
 print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```

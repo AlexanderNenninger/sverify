@@ -1,6 +1,0 @@
-### A sink of your own keeps its final time buckets
-
-These bugs lost stored rows of a custom `Sink`. They don't affect `DeltaSink` or `IcebergSink`.
-
-- A write could land in the sink while its answer got lost, for example on a dropped connection. The next refresh then left rows out of the nodes that read the stored node: the final time buckets if the node drops them (`keeps_retired = True`), or the changes of that write if more rows had arrived ([#5873](https://github.com/AlexanderNenninger/sverify/issues/5873)). Those nodes now get every change that reached the sink. This applies to sinks without `source()`.
-- A restarted job replaced the final buckets of a sink that sverify can't read back with what the source still had ([#5865](https://github.com/AlexanderNenninger/sverify/issues/5865)). If the source has expired rows of those buckets, the job now raises `SinkKept` and writes nothing. If it hadn't at the last write, the job replaces the table and warns. A node that reads the stored one also lost those buckets after a restart; its refresh now raises an error and writes nothing. To let a job go on after a restart, implement `source()` and set `writes_atomically = True` on the sink's class.

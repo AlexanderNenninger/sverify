@@ -266,10 +266,11 @@ def Profile.duckdb.obs : ObsTable := [
   -- `round(x, d)` is 2.0.0's `round(x · 10^d) / 10^d`. At 2.0.1 and `1 ≤ d ≤ 22` the
   -- exact product decides a midpoint (duckdb-round-digits-3, #2825), which the profile
   -- does not state yet: the writer writes the formula there (a rendering,
-  -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits.
+  -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits. So
+  -- `Lowering.duckdb_exact`, about 2.0.0's formula, is not this row's theorem (ruling 576).
   (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round",
       "duckdb-round-even"] with
-    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
+    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).tracking 1985),
   -- A double or decimal to integer cast: DuckDB's `CAST` rounds, so the
   -- lowering writes `trunc` first (duckdb-R9, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.shimmed "trunc before the cast"
@@ -373,5 +374,8 @@ variable [Boxes.Ambient]
 theorem Rel.allowed_duckdb_core (s : DuckDBSettings) {cat : Catalog} {r : Rel} {out : Relation}
     (h : r.AllowedP (Profile.duckdb.table s) cat out) : r.AllowedP Profile.core.table cat out :=
   Rel.AllowedP_mono (Profile.duckdb_le_core s) h
+
+-- A clustered key has an order (`ProfileTable.sortedP_nil`; ruling 631, amendment E).
+#guard (Profile.duckdb.table {}).clusters
 
 end Substrait

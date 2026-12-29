@@ -83,6 +83,18 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
+@pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])
+def test_a_manifest_nothing_vouches_for_proves_no_route(engines, query) -> None:
+    """Ruling 576, M12: neither a plan that reads no option nor one whose rows have facts."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"generated_proofs": False}
+    engines(mydb=_sealed(manifest))
+    report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
+    verdict = routes.verdict(report, "mydb") or {}
+    assert (verdict["evidence"], verdict["tested_because"]) == ("tested", ["unvouched"])
+    assert routes._tested_because(verdict)[0].startswith("nothing vouches for the proofs")
+
+
 def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     edited = _copy("polars", "mydb")
     edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
@@ -149,6 +161,61 @@ def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*sv.verify"):
         routes.epsilon_on(before, "mydb")
     assert routes.epsilon_on(before, "polars")
+
+
+def _without(option: str, name: str) -> dict[str, Any]:
+    """Spark's manifest as `name`, with no word on `option`."""
+    manifest = _copy("spark", name)
+    manifest["table"]["choices"] = [c for c in manifest["table"]["choices"] if c[1][0] != option]
+    if option == "sum_order":  # what its window sums then say more than the model reads
+        manifest["profile"]["unmodelled"] = [["win.agg", "window_sum_algo"]]
+    return _sealed(manifest)
+
+
+def test_a_bound_is_proved_only_from_what_the_manifest_states(engines) -> None:
+    """#6327: an option that a manifest leaves out proves no bound that rests on it."""
+    m = ibis.table({"g": "int64", "i": "int64", "v": "float64"}, name="m")
+    window = ibis.window(group_by="g", order_by="i", preceding=2, following=0)
+    queries = {
+        "sum_order": m.group_by("g").agg(a=m.v.sum()),
+        "window_sum_algo": m.select(a=m.v.sum().over(window)),
+        "stat_algo": m.group_by("g").agg(a=m.v.var()),
+    }
+    engines(whole=_copy("spark", "whole"), **{o: _without(o, o) for o in queries})
+    conditions = [ibis._.v.between(-10, 10), sv.max_rows(1000)]
+    for option, query in queries.items():
+        report = sv.verify(query, requires=conditions)
+        for engine in ("spark", "whole", option):
+            bounds = (routes.verdict(report, engine) or {})["epsilon"]["a"]["bounds"]
+            proved = bool(bounds) and all(b["proved"] for b in bounds.values())
+            assert proved == (engine != option), (option, engine, bounds)
+
+
+def test_a_manifest_states_how_close_its_exp_is(engines) -> None:
+    """#6327: without the portable `libm`, `exp`'s bound rests on what the engine states."""
+    m = ibis.table({"v": "float64"}, name="m")
+    query, conditions = m.select(a=m.v.exp()), [ibis._.v.between(-10, 10), sv.max_rows(1000)]
+    ulps = _copy("spark", "x")["profile"]["elemUlps"]
+
+    def stating(name: str, exp: list[list[str]]) -> dict[str, Any]:
+        manifest = _copy("spark", name)
+        manifest["profile"]["elemUlps"] = [e for e in ulps if e[0] != "exp"] + exp
+        return _sealed(manifest)
+
+    engines(
+        silent=stating("silent", []),
+        close=stating("close", [["exp", "2/1"]]),
+        far=stating("far", [["exp", "3/1"]]),
+    )
+    with pytest.raises(PluginConflictError, match=r"profile\.elemUlps: no bound for exp: "):
+        _plugins.plugins()["silent"]
+    report = sv.verify(query, requires=conditions)
+    found = {
+        e: (routes.verdict(report, e) or {})["epsilon"]["a"] for e in ("spark", "close", "far")
+    }
+    assert found["spark"] == found["close"]
+    assert found["close"]["bounds"]["abs"]["proved"]
+    assert found["far"]["unbounded"] and not found["far"]["bounds"]
 
 
 def _checked(manifest: dict[str, Any], proofs: bool = True) -> dict[str, Any]:

@@ -21,7 +21,7 @@ from sverify import _checker, _engine_settings, contracts, routes
 from sverify.engines import UnsupportedError
 from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
-from sverify.routes import EngineSettingsError, EngineVersionError
+from sverify.routes import EngineSettingsError, EngineVersionError, RouteError
 
 #: These need the package's checker: the wheel's, or a lake build.
 pytestmark = pytest.mark.skipif(
@@ -112,14 +112,17 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     assert "`Snowflake.canon_key` proves the value" in sort["note"]
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
         assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
-    # No theorem covers the SQL the package's writer writes (ruling 554).
+    # No row names a theorem: none covers the SQL the package's writer writes (#2979).
     assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
-    """Each observation row names its ids."""
+    """Each observation row names its ids, but the double sum's: no fact covers its bound
+    for every number of rows (ruling 509, A3)."""
     for r in tables["choices"]["snowflake"]:
-        if "class" in r and r["option"] != "clustered":
+        if "class" in r and r["option"] == "sum_order":
+            assert not r["facts"], r
+        elif "class" in r and r["option"] != "clustered":
             assert r["facts"], r
             assert all(f.startswith("sf-ev-") for f in r["facts"]), r
 
@@ -438,7 +441,7 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     route = routes.choose(r, "snowflake")
     assert (route.taken, route.cls) == ("translated", "shim"), route
     assert any("int_sum_exact" in s for s in route.shims), route.shims
-    assert "Engine.snowflake_sound" in route.why, route.why
+    assert "with shims where Snowflake differs" in route.why, route.why
 
 
 def test_the_checker_is_snowflakes() -> None:
@@ -521,6 +524,33 @@ def test_no_bundle_or_a_known_one_is_silent() -> None:
         assert _engine_settings.differences("snowflake", values) == []
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, CURRENT_DATE AS d FROM t",
+        "SELECT id FROM t WHERE day < CURRENT_DATE",
+        "SELECT id, CURRENT_DATE AS d, CURRENT_TIMESTAMP() AS at FROM t",
+        "SELECT id, (SELECT MAX(day) FROM t) AS d FROM t",
+    ],
+)
+def test_the_date_is_proved_under_snowflakes_profile(query: str) -> None:
+    """The date is read as a `MAX` beside the clock's `TIMESTAMP_LTZ`, which the front-end doesn't
+    read and which might be a list for all it knows. No `MAX` takes it (#6467)."""
+    report = sv.verify(
+        query,
+        tables={"t": {"id": "INT", "day": "DATE", "v": "VARIANT"}},
+        requires={"t": ["id IS NOT NULL"]},
+        ensures=["id IS NOT NULL"],
+        dialect="snowflake",
+        semantics="snowflake",
+        counterexamples=0,
+    )
+    assert report.meaning is not None, str(report)
+    assert report.meaning.semantics == "snowflake" and not report.meaning.open, report.meaning
+    assert report.meaning.verdict == "proved", report.meaning
+    assert report.meaning.bases["list_null_order"] == "no list", report.meaning
+
+
 @pytest.mark.parametrize("version", ["10.40.200", "10.43.1", "10.99.0"])
 def test_a_later_snowflake_version_warns(version: str) -> None:
     """Nobody chooses the version of a service (ruling 552): inside the range a run
@@ -540,3 +570,30 @@ def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
 def test_semantics_is_checked() -> None:
     with pytest.raises(ValueError, match="installed engine profile"):
         sv.verify(ibis.table(SCHEMA, name="t"), semantics="snowflak")  # type: ignore[arg-type]
+
+
+def test_nothing_is_proved_from_upper_or_lower() -> None:
+    """Snowflake's profile names the option it leaves open, with no basis, even where the
+    column's values are plain letters, and the writer refuses the function (ruling 641)."""
+
+    def verify(requires: list, ensures: list, **kw) -> sv.Report:
+        return sv.verify(
+            "SELECT id, UPPER(name) AS up FROM t",
+            tables={"t": {"id": "NUMBER(9,0)", "name": "VARCHAR"}},
+            dialect="snowflake",
+            semantics="snowflake",
+            requires={"t": requires},
+            ensures=ensures,
+            counterexamples=0,
+            **kw,
+        )
+
+    r = verify(
+        ["name IN ('a', 'b')", sv.unique("id")],
+        [sv.unique("id"), "up IS NULL OR up IS NOT NULL"],
+    )
+    assert r.meaning is not None and r.meaning.verdict == sv.Verdict.UNPROVED
+    assert "case_mapping" in r.meaning.open and "case_mapping" not in r.meaning.bases
+    assert all(c.proved for c in r.ensures)
+    with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
+        verify([], [], on_inferred="ignore").to_sql("snowflake")

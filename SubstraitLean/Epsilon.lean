@@ -4,6 +4,7 @@ import Sverify.Engines.DoubleSites
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Core.NoDouble
+import Sverify.Core.NoList
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
@@ -235,7 +236,7 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   (`rule_threshold`): a filter, `CASE` or key on it keeps the same rows;
 * `exp a`, `a ≤ ha`: `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + t)`
   (`rule_exp`): the platform's `libm` on both sides, trusted to one ulp
-  (`NativeLink.exp`);
+  (`NativeLink.exp`), or the engine's own `exp`, which its `elemUlps` states as close;
 * `+ - * /` and `sqrt` are correctly rounded on both engines, as are
   integer-to-double conversions (the characterization's round 5), so an
   operation on exact inputs is exact there, Polars's literal division aside;
@@ -243,8 +244,9 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   `log10`, `log2` and `log(b)` are `ln / ln`, 2.1 ulp; DuckDB's `log(b, x)`
   1.4 ulp) are probed, not modelled, and the other elementary functions but `exp` are
   the platform's `libm` (macOS `tan` up to 2.4 ulp, glibc `cos` and `tan` far
-  more near zeros of `cos`): unbounded here where an input is off, and their
-  bounds are not proved.
+  more near zeros of `cos`): unbounded here where an input is off. The recorded
+  accuracy (`EngineProfile.elemUlps`) is the engine's profile, so a bound by it
+  (`rule_elem`) is as proved as its inputs are.
 
 Each rule holds where the exact results do not overflow, which `fits`
 checks. A column's bound is proved (its flag) where every step is one of
@@ -261,9 +263,16 @@ def fits (x : Rat) : Bool := x ≤ 1.0e308
 `TreeSum` and Kahan's sum (`StdModel.Summed`). -/
 def provedOrders : List String := ["SEQUENTIAL", "ANY", "PAIRWISE", "SCALED_CONSTANT", "COMPENSATED"]
 
+/-- Is every behaviour `e` allows at `option` one of `known`, those a theorem covers? Not where its
+table states none: a missing fact gives no bound (ruling 409, #6327). -/
+def _root_.Substrait.EngineProfile.allowsOnly (e : EngineProfile) (group option : String)
+    (known : List String) : Bool :=
+  let stated := e.table.allows group option []
+  !stated.isEmpty && stated.all known.contains
+
 /-- Does every engine of `es` sum doubles in one of the proved orders? -/
 def ordersProved (es : List EngineProfile) : Bool :=
-  es.all fun e => (e.table.allows "agg.fsum" "sum_order" []).all (provedOrders.contains ·)
+  es.all (·.allowsOnly "agg.fsum" "sum_order" provedOrders)
 
 /-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`, `core_var_spark`,
 `core_cov_spark`, `core_corr_spark`, `core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
@@ -279,19 +288,16 @@ def statGroup (m : Measure) : String :=
   | none => "agg.stat"
 
 /-- The engines whose statistics of `group` a theorem bounds: the group's
-`stat_algo` choices are ones the theorems cover, and the `stat_algo` row the
-plan reads for the group (`ObsTable.row?`: the group's own, else the
-option's) is proved on facts about the engine's algorithm (`core_var_chan`,
-`core_var_polars`). An engine whose algorithm no fact settles, or whose row is
-only tested, is not among them: its statistics' columns are tested
+`stat_algo` choices are ones the theorems cover (`core_var_chan`,
+`core_var_polars`), and the `stat_algo` row the plan reads for the group
+(`ObsTable.row?`: the group's own, else the option's) rests on facts about the
+engine's algorithm (`Evidence.given`). An engine whose algorithm no fact settles
+is not among them: its statistics' columns are tested
 (`Report.epsilon[col].proved_on`). -/
 def statsProvedOn (group : String) (es : List EngineProfile) : List String :=
   es.filterMap fun e =>
-    let algos := e.table.allows group "stat_algo" []
-    let proved := match e.obs.row? group "stat_algo" with
-      | some r => match r.evidence with | .proved _ _ => true | _ => false
-      | none => false
-    if algos.all (provedStatAlgos.contains ·) && proved then some e.name else none
+    let given := (e.obs.row? group "stat_algo").any (·.evidence.given)
+    if e.allowsOnly group "stat_algo" provedStatAlgos && given then some e.name else none
 
 /-- The constants of the loosest `stat_algo` the engines `es` allow for
 `group`: Schubert and Gertz's where one allows `SCHUBERT_GERTZ`, else Chan's. -/
@@ -364,11 +370,10 @@ def resultMag (env : List AVal) (e : Expr) : Option Rat :=
     | .un (.fmath .acos) _ => some 3.1415926535897936
     | _ => none
 
-/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` and `exp` have none:
-`sqrt` is correctly rounded everywhere, and `exp` has its own rule in `exprEps` (`rule_exp`, one
-ulp on each side, which Java's specification gives `exp` too), so neither reaches `opExtra`. -/
+/-- The key of an elementary function in `EngineProfile.elemUlps`. `sqrt` has none: it is
+correctly rounded everywhere. -/
 def elemKey : Expr → Option String
-  | .un (.fmath .sqrt) _ | .un (.fmath .exp) _ => none
+  | .un (.fmath .sqrt) _ => none
   | .un (.fmath f) _ => some f.name
   | .bin .flogb _ _ => some "logb"
   | .bin .fpow _ _ => some "pow"
@@ -401,7 +406,7 @@ def divRecip (es : List EngineProfile) (engine : String) : Bool :=
 
 #guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
 
-/-- The bound on an engine's own error at one call: `extra` times `u` per unit of the
+/-- `rule_elem`: the bound on an engine's own error at one call: `extra` times `u` per unit of the
 result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
 below the smallest normal loses up to half an ulp there whatever `m` is, `2⁻¹⁰⁷⁵`, as the
 sum and product rules charge it (#3958). -/
@@ -421,8 +426,10 @@ def trigArg? : Expr → Option Expr
 /-- An operation the engines may compute otherwise than the reference, on
 the same inputs, with no rule here: the platform's `libm` (`pow`, `atan2`,
 `log(b, x)`, every elementary function but `sqrt` and `exp`), rounding to
-decimals, decimal conversions and black boxes. Its error is probed or not
-known, never proved. -/
+decimals, decimal conversions and black boxes. A zero bound of one is no theorem: the `libm`
+is the reference's only where the plan runs on the host that checked it, which no engine's
+profile states (`sameLibm`, #3654, ruling 646). Ulps that a profile states are given, and
+`rule_elem` proves their bound. -/
 def inexact : Expr → Bool
   | .bin .fpow _ _ | .bin .fatan2 _ _ | .bin .flogb _ _ | .bin (.bbox2 _) _ _ => true
   | .un (.fmath f) _ => f != .sqrt && f != .exp
@@ -527,7 +534,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let extra ← opExtra es engine e
       if ea == 0 && eb == 0 && extra == 0 then return (0, pa && pb && !inexact e)
       guard (ea == 0 && eb == 0)
-      return (elemErr extra (← resultMag env e), false)
+      return (elemErr extra (← resultMag env e), pa && pb)
   | .un (.fmath .sqrt) a, held => do
     -- `rule_sqrt`: correctly rounded on both sides.
     let (ea, pa) ← exprEps es engine env cols a held
@@ -550,8 +557,10 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     return (ea + 2, pa)
-  | .un (.fmath .exp) a, held => do
-    -- `rule_exp`: the platform's `libm` on both sides, one ulp each.
+  | e@(.un (.fmath .exp) a), held => do
+    -- `rule_exp`: one ulp on each side, which the engine must state: the reference's `libm`, or a
+    -- bound S + R of at most 2 ulps (`opExtra` gives twice it).
+    guard ((← opExtra es engine e) ≤ 4)
     let (ea, pa) ← exprEps es engine env cols a held
     let ha ← hiOf env a
     let u := unitRound
@@ -566,7 +575,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       | some a' => guard ((magOf env a').any (· ≤ trigArgMax))
       | none => pure ()
     if ea == 0 && extra == 0 then return (0, pa && !inexact e)
-    if ea == 0 then return (elemErr extra (← resultMag env e), false)
+    if ea == 0 then return (elemErr extra (← resultMag env e), pa)
     none
   | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f, held => do
     -- `abs` as the parser writes it (`Expr.absOf`), or a bound's `|x|`:
@@ -663,8 +672,7 @@ def windowSumAlgos : List String := ["RECOMPUTE", "TREE", "RUNNING_ADD"]
 
 /-- Does every engine sum a window's frame by one of `windowSumAlgos`? -/
 def windowSumsBounded (es : List EngineProfile) : Bool :=
-  es.all fun e =>
-    (e.table.allows "win.agg" "window_sum_algo" []).all (windowSumAlgos.contains ·)
+  es.all (·.allowsOnly "win.agg" "window_sum_algo" windowSumAlgos)
 
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
@@ -820,8 +828,11 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
         | .sum => if ea == 0 then return (0, pa && pf && m.sumFits (·.absD env []) r.maxRows) else none
         | .min | .max => return (ea, pa && pf)
         -- D30: an engine's statistic is within the plan's bound of the
-        -- reference's exact moments rounded once.
-        | .var _ _ => if ea == 0 && pf then return (← statEps .chan env m r.maxRows, false) else none
+        -- reference's exact moments rounded once, by the theorem that `epsilon` names.
+        | .var _ _ =>
+          guard (ea == 0 && pf)
+          let bounded := (statsProvedOn (statGroup m) es).contains engine
+          return (← statEps .chan env m r.maxRows, pa && bounded)
         | .cov _ | .corr => none
         | _ => if ea == 0 then some (0, false) else none
   | _ => none
@@ -872,21 +883,16 @@ def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED
 
 /-- Are the engine's double sums trees of additions (`signKept`)? Not where its table names no
 order: a missing fact gives no bound (ruling 409). -/
-def treeSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (signKept.contains ·)
+def treeSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" signKept
 
-#guard builtinEngines.all treeSums &&
-  !(builtinEngines.map fun e => { e with table := { e.table with choices := [] } }).any treeSums
+#guard builtinEngines.all treeSums
 
 /-- The `sum_order` behaviours that `FloatBounds.StdModel.FitSum` has: a tree of additions, with a
 constant run as one product. `EXACT`, a sum rounded once, and Kahan's sum are not among them. -/
 def sizedOrders : List String := ["ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
 
 /-- Do the engine's double sums have a size (`sizeBound`)? Not where its table names no order. -/
-def sizedSums (e : EngineProfile) : Bool :=
-  let orders := e.table.allows "agg.fsum" "sum_order" []
-  !orders.isEmpty && orders.all (sizedOrders.contains ·)
+def sizedSums (e : EngineProfile) : Bool := e.allowsOnly "agg.fsum" "sum_order" sizedOrders
 
 #guard builtinEngines.all sizedSums && sizedOrders.all signKept.contains
 
@@ -2389,6 +2395,18 @@ inductive WinSrc where
 -- DuckDB, Polars and Spark each sum a window's own values (duckdb-window-sum-order,
 -- polars-window-agg, spark-window-agg).
 #guard windowSumsBounded builtinEngines
+-- An engine that states nothing at these options has no bound that rests on them (#6327).
+#guard letI := Boxes.Ambient.none
+  builtinEngines.all fun e =>
+  let silent := { e with table := { e.table with choices := [] }, sameLibm := [], elemUlps := [] }
+  let env := [(Expr.lit (.float (FloatCode.ofInt 1))).absD [] []]
+  let exp (e : EngineProfile) : Option Bool :=
+    (exprEps [e] e.name env [some (0, true)] (.un (.fmath .exp) (.field 0))).map (·.2)
+  !ordersProved [silent] && !windowSumsBounded [silent] && !treeSums silent && !sizedSums silent &&
+    ["agg.var", "agg.stat"].all (fun g => (statsProvedOn g [silent]).isEmpty) &&
+    exp e == some true && exp silent == none &&
+    -- `rule_exp` allows one ulp on each side, so an engine further off has no bound.
+    exp { silent with elemUlps := [("exp", 3.5)] } == none
 
 /-- Why a window statistic of doubles, or a value computed from a window
 aggregate of doubles, has no bound, and what lifts it. -/
@@ -2448,6 +2466,18 @@ def boundJson (e : Rat) (rel : Option (PairwiseRel × Bool)) (p : Bool) : Json :
     (match rel with | some (r, _) => [("rel", toJsonUp r.value)] | none => []) ++
     [("proved", Json.mkObj ([("abs", toJson p)] ++
       match rel with | some (_, pr) => [("rel", toJson (p && pr))] | none => []))])
+
+/-- The bound of a column computed beside its measure, from its error on each engine: the largest,
+proved where every engine's is. Where some engines' are, `"proved_on"` names them, and an
+engine's own label reads its own (ruling 646): no engine's error is past the largest. Not in a
+plan with single precision (`f32`), which no engine's own bound covers. -/
+def columnJson (f32 : Bool) (bounds : List (String × Option (Rat × Bool))) : Json :=
+  if bounds.isEmpty || bounds.any (·.2.isNone) then Json.mkObj [("abs", Json.null)] else
+    let errs := bounds.filterMap fun (n, b) => b.map (n, ·)
+    let on := (errs.filter (·.2.2)).map (·.1)
+    let every := on.length == errs.length
+    let j := boundJson (errs.foldl (fun acc b => max acc b.2.1) 0) none every
+    if every || f32 || on.isEmpty then j else j.setObjVal! "proved_on" (toJson on)
 
 /-- Whether a measure is a statistical aggregate (D30): its engine's value is
 within the plan's bound of the reference's, not equal to it. -/
@@ -2509,15 +2539,10 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   let mk := Rel.markDeps cat root
   let mnames := if plan.names.length == mk.length then plan.names
     else (List.range mk.length).map (s!"#{·}")
-  let perEngine := (es.map (·.name)).map fun engine => colEps es engine cat A F T root
+  let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let marked := ((mnames.zip mk).zipIdx).filterMap fun ((name, m), i) =>
-    if !m then none
-    else
-      let bs := perEngine.map fun cs? => cs?.bind (·.getD i none)
-      if bs.all Option.isSome && !bs.isEmpty then
-        let e := bs.foldl (fun acc b => max acc (b.map (·.1) |>.getD 0)) 0
-        some (name, boundJson e none (bs.all fun b => b.any (·.2)))
-      else some (name, Json.mkObj [("abs", Json.null)])
+    if m then some (name, columnJson (hasFp32 tj)
+      (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none)))) else none
   let some (r, gs, ms) := findAggregate root | return Json.mkObj (winCols ++ marked)
   let some (srcs, _) := colSrcs plan.root | return Json.mkObj (winCols ++ marked)
   let env := r.aeval cat A F T
@@ -2573,22 +2598,18 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
 where an engine's `colEps` gives none. An unhandled shape means no bound, never exact. -/
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
-  let some ⟨_, plan, cat, A, F, _, root, T⟩ := P.I? | return core
+  let some ⟨tj, plan, cat, A, F, _, root, T⟩ := P.I? | return core
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let names := if plan.names.length == kinds.length then plan.names
     else (List.range kinds.length).map (s!"#{·}")
   let present : List String := match core with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
-  let perEngine := (es.map (·.name)).map fun engine => colEps es engine cat A F T root
+  let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
-    else
-      let bs := perEngine.map fun cs? => cs?.bind (·.getD i none)
-      if bs.all Option.isSome && !bs.isEmpty then
-        let e := bs.foldl (fun acc b => max acc (b.map (·.1) |>.getD 0)) 0
-        some (name, boundJson e none (bs.all fun b => b.any (·.2)))
-      else some (name, Json.mkObj [("abs", Json.null)])
+    else some (name, columnJson (hasFp32 tj)
+      (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none))))
   match core with
   | .obj kvs => return Json.mkObj (kvs.toList ++ extra)
   | _ => return core
@@ -2680,12 +2701,6 @@ def cmpDouble (cols : List Kind) : Expr → Bool
     [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>
       !cmpDouble [.int] (.bin .lt (.field 0) e) && cmpDouble [.float] (.bin .lt (.field 0) e)
 
-/-- May a value of this kind be a list: a list, a struct (whose fields may be),
-or a kind the analysis does not know. -/
-def mayListKind : Kind → Bool
-  | .list _ | .struct _ | .other => true
-  | _ => false
-
 /-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
 ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
@@ -2712,7 +2727,7 @@ profile's own table (`SubstraitCheck.ordersOpen`) ask here, through `kindReads` 
 def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let ks := sortKeyKinds schemas cat r
   sortKeyOptions.filter fun p =>
-    ks.any (if p.2.1 == "list_null_order" then mayListKind else Kind.mayDouble)
+    ks.any (if p.2.1 == "list_null_order" then Kind.mayList else Kind.mayDouble)
 
 -- **Every place a sort key stands names its options, by the key's kind**, and no other place does:
 -- `ORDER BY`, a window's order, with a rank or without, and an ordered measure, grouped or over a
@@ -2747,7 +2762,7 @@ what it is, and a raise gives no value (`holdsDouble` is the same for doubles). 
 def holdsList (cols : List Kind) : Expr → Bool
   | .lit v => v.mayList
   | .un (.raise _) _ => false
-  | e => mayListKind (e.kind cols)
+  | e => (e.kind cols).mayList
 
 /-- Does an expression order two lists (`Ctor.ordersScalars`)? Both arguments may be one: a list
 beside a value of another kind, or beside `NULL`, is not compared. It follows a lambda's body too,

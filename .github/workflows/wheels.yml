@@ -706,6 +706,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.test-matrix.outputs.include) }}
     runs-on: ${{ matrix.os }}
+    # 3.13 and 3.14 take 20 to 35 minutes, 3.15 about 90. A hang once took GitHub's six hours.
+    timeout-minutes: 150
     steps:
       - *checkout
       # `wheel_tests.sh` installs Snowflake's package from this checkout, so
@@ -1024,11 +1026,20 @@ jobs:
       # The wheels go up before the tag moves and the notes change, so a failed
       # upload leaves the release as it was and the next run retries (#4257). A
       # build older than the one the tag holds, or a release that is not a
-      # nightly's, is refused.
+      # nightly's, is refused. A lookup that fails ends the step, as an empty
+      # answer means that there is no tag or no release (#6097).
+      #
+      # The wheels show one by one. sverify's own go last: the other packages pin
+      # its version, so a resolver stays at the older build until then. If an
+      # upload fails, this build's wheels go again, sverify's first (#6095),
+      # unless the tag holds this build already: then they are the nightly.
       - name: Publish
         run: |
           if [ "$DRY_RUN" = true ]; then echo "dry run: $TAG not changed"; exit 0; fi
-          last=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" -q .object.sha 2>/dev/null || true)
+          last=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" \
+            -q ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            -q ".[] | select(.tag_name == \"$TAG\") | \"title: \(.name)\"")
           if [ -n "$last" ]; then
             status=$(gh api "repos/$GH_REPO/compare/$last...$GITHUB_SHA" -q .status)
             case "$status" in
@@ -1036,17 +1047,24 @@ jobs:
               *) echo "::error::$TAG holds $last, which $GITHUB_SHA ($status) does not follow: an older build does not replace it"; exit 1 ;;
             esac
           fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            title=$(gh release view "$TAG" --json name -q .name)
-            [ "$title" = "Nightly wheels" ] || { echo "::error::$TAG is a release of its own ($title), not a nightly"; exit 1; }
-            gh release upload "$TAG" dist/*.whl --clobber
+          if [ -n "$release" ]; then
+            [ "$release" = "title: Nightly wheels" ] || { echo "::error::$TAG is a release of its own ($release), not a nightly"; exit 1; }
+            if ! gh release upload "$TAG" dist/sverify_*.whl --clobber ||
+              ! gh release upload "$TAG" dist/sverify-*.whl --clobber; then
+              if [ "$last" != "$GITHUB_SHA" ]; then
+                for wheel in dist/sverify-*.whl dist/sverify_*.whl; do
+                  gh release delete-asset "$TAG" "$(basename "$wheel")" --yes || true
+                done
+              fi
+              echo "::error::an upload to $TAG failed; its older builds are as they were"; exit 1
+            fi
           else
             gh release create "$TAG" dist/*.whl --draft --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Nightly wheels" --notes-file notes.md
           fi
           if [ -n "$last" ]; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
-          elif ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
+          else
             gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
           fi
           gh release edit "$TAG" --draft=false --prerelease --latest=false --title "Nightly wheels" --notes-file notes.md

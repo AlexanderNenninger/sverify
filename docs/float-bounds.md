@@ -264,7 +264,7 @@ the bound the checker proves on that column (`ε`, below).
   value of known sign, a sum of terms of one sign, and `COALESCE`
   (`Expr.engineAbs_mem`, `EngineSign.lean`). `ABS` of such a double is refused by
   another rule, since the `CASE` it is written as compares a rounded value. `_.total * 2 >= 0`
-  runs, with the evidence `tested`. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
+  runs, with the evidence `tested`, since no theorem covers that step. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
   DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it
   ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 
@@ -611,7 +611,13 @@ glibc 2.39, the largest error its tests found). The probes measured 0.502
 ulp on macOS ([duckdb-ulp-libm](../engines/duckdb/facts/duckdb-ulp-libm.json)).
 `rule_exp` bounds `exp a`, `a ≤ ha`, by
 `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)`. The other elementary
-functions stay tested.
+functions take the accuracy that the engine's profile records
+(`EngineProfile.elemUlps`), which a proof takes as given. On equal inputs, `rule_elem` bounds the
+difference by `2 (S + R) u (m + tiny)`, for `S` and `R` ulps of the engine and of the portable
+semantics and a result of at most `m`. An engine that records no ulps because it calls the
+platform's library (`sameLibm`) has a difference of zero, which holds only on the host that checked
+the plan and is no theorem. So a column with `sin` is proved on Spark and tested on DuckDB, on
+Polars and in the portable report.
 
 The checker evaluates the formulas exactly, in rationals
 (`core/Sverify/Core/ExactBound.lean`,
@@ -834,7 +840,7 @@ DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr`
 `COVAR_*`'s bounds are `epsilon_var_cr` and `epsilon_cov_cr`, for ranges
 `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range
 (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names
-for the measure's group, and tested on the others. `"proved_on"` lists
+for the measure's group: those whose profile states the algorithm from a recorded fact. `"proved_on"` lists
 DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes

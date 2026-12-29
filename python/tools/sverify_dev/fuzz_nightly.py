@@ -12,8 +12,9 @@ own (`batch`):
   on a local Spark session instead;
 - `decisions`: `sverify_dev.decision_fuzz`, plans that decide on a rounded
   double `SUM` or `AVG`, against their exact rows on DuckDB and Polars;
-- `sql`: `sverify_dev.sql_fuzz`, random DuckDB SQL text, against DuckDB running it as
-  written. The report says how many queries it compared, and too few is a finding;
+- `sql`: `sverify_dev.sql_fuzz`, random DuckDB SQL text over tables of odd types, values
+  and names (`sverify_dev.untidy`), against DuckDB running it as written. The report says
+  how many queries it compared, and too few is a finding;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
@@ -565,6 +566,8 @@ def report(
     report_only = sorted(
         {f"{r['engine']}: {r['sql']}" for e in excused for r in e.get("report only", [])}
     )
+    said = [(b["suite"], b.get("counts") or {}) for b in batches]
+    covered = {suite: counts["covers"] for suite, counts in said if "covers" in counts}
     lines = [
         "# Nightly fuzz",
         "",
@@ -584,6 +587,7 @@ def report(
             for b in batches
             if (c := b.get("counts"))
         ),
+        *(f"- `{suite}` covers {covers}." for suite, covers in sorted(covered.items())),
         "",
         "Excused by the fuzz's own rules (ruling 236). Raises:",
         "",

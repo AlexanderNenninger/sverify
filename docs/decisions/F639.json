@@ -1,0 +1,17 @@
+{
+  "id": "F639",
+  "date": "2026-12-27",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4596, #4516: a restart that adds a guarantee about the whole output over a sink with final buckets that the source expired isn't refused. F628 holds: the guarantee is checked on the stored table at each resume and on each batch before the write, and reported as checked. Where the stored table can't be checked, as in a sink that can't be read back, the restart is refused.",
+  "amends": [
+    "F474"
+  ],
+  "issues": [
+    4596,
+    4516
+  ],
+  "source": "fable-ruling-639-4596-ruling-628-replaces-the-refusal-of-474-amendment-b-where-the-stored-table-can-be-checked.md",
+  "note": "Applies F628, F468 and F412. Replaces P2 and the first half of P6 of F474's amendment B; P3 and P4 stay. P1's reason, that a count at the resume proves nothing for later, stays true: each batch is counted too, on the table as it will be. P5 changes: no record carries such a guarantee, so it is checked at every resume and on every batch. After the resume the node keeps every bucket (F468, U1)."
+}

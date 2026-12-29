@@ -1184,9 +1184,8 @@ def test_a_max_over_no_double_writes_no_nan_shim(monkeypatch: pytest.MonkeyPatch
     ], v["unreached"]
 
 
-def test_a_plan_with_no_dependency_rests_on_tests() -> None:
-    """A plan that reads no option has no row and no basis: its evidence on Polars is
-    `tested` (ruling 511 amendment A, B3 and B5)."""
+def test_a_plan_with_no_dependency_is_proved() -> None:
+    """A plan that reads no option asks nothing of the engine's profile (ruling 576 F)."""
     from sverify import routes
 
     con = sv.connect()
@@ -1195,7 +1194,7 @@ def test_a_plan_with_no_dependency_rests_on_tests() -> None:
     report = sv.verify(t.select("g", "d"))
     v = routes.verdict(report, "polars")
     assert v is not None
-    assert (v["class"], v["evidence"], v["unreached"]) == ("exact", "tested", []), v
+    assert (v["class"], v["evidence"], v["unreached"]) == ("exact", "proved", []), v
 
 
 def test_min_and_max_of_doubles_run_on_polars_by_the_auto_route():

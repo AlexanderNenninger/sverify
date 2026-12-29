@@ -43,8 +43,8 @@ def test_a_float_sum_on_polars_streaming(con) -> None:
     cases with made-up rows are `#guard`s there."""
     report = _float_sum(con)
     ok = routes.choose(report, "polars", reproducible=sv.equivalent(floats=sv.within(abs=1e3)))
-    # The other options' reruns rest on their facts' tests (#900).
-    assert ok.taken == "translated" and ok.rerun_evidence == "tested"
+    # The other options' reruns rest on recorded facts, which a proof takes as given.
+    assert ok.taken == "translated" and ok.rerun_evidence == "proved"
     assert (
         routes.choose(
             report, "polars", reproducible=sv.equivalent(floats=sv.within(rel=1e-9))
@@ -73,10 +73,10 @@ def test_a_stated_tolerance_against_the_plans_bound(con) -> None:
     assert len(problems) == 1 and "within abs=222.046" in problems[0]
     assert "pass reproducible=sv.equivalent(floats=sv.within(rel=3e-10)) or looser" in problems[0]
     loose = sv.equivalent(floats=sv.within(abs=1e3))
-    assert routes.reproducibility(report, "polars", loose) == ([], "tested")
+    assert routes.reproducibility(report, "polars", loose) == ([], "proved")
     assert routes.reproducibility(report, "polars", sv.equivalent(floats="plan")) == (
         [],
-        "tested",
+        "proved",
     )
 
 
@@ -179,14 +179,14 @@ def capped_mean(orders):
 @pytest.mark.polars_uninspectable
 def test_a_sink_states_what_a_rerun_must_reproduce(tmp_path) -> None:
     """A sink commits each epoch once: by default a rerun must reproduce
-    doubles within the plan's bound, which a mean without a row cap meets
-    only on a test; a sink that asks exact values or a tolerance says so,
+    doubles within the plan's bound, and a mean without a row cap has none, so
+    nothing is asked of its distance; a sink that asks exact values or a tolerance says so,
     and a tolerance needs the bound a row cap gives."""
     orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "ada", 7)])
     unbounded = mean_amount(orders).write(DeltaSink(str(tmp_path / "unbounded")))
     out = unbounded.refresh(engine="polars", route="auto")
     assert out["unbounded"].route is not None
-    assert out["unbounded"].route.rerun_evidence == "tested"
+    assert out["unbounded"].route.rerun_evidence == "proved"
     exact = mean_amount(orders).write(
         DeltaSink(str(tmp_path / "exact"), reproducible=sv.equivalent())
     )
