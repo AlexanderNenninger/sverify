@@ -158,7 +158,14 @@ READ = {
     "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
 }
 #: The same computed where the cast is.
-DIRECT = ["max(CASE WHEN k > 0 THEN a END)", "min(a)", "lag(a) OVER (ORDER BY k)", "-a", "abs(a)"]
+DIRECT = [
+    "max(CASE WHEN k > 0 THEN a END)",
+    "min(a)",
+    "lag(a) OVER (ORDER BY k)",
+    "-a",
+    "abs(a)",
+    "a % 3::SMALLINT",
+]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -216,6 +223,7 @@ def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
         f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL {below})",
         f"SELECT CAST(c AS SMALLINT) AS o FROM ({below}) GROUP BY c",
         f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL SELECT a FROM t WHERE a IS NULL)",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} EXCEPT SELECT a FROM t WHERE a > 0)",
     ]
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
