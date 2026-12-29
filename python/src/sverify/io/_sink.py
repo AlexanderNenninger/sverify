@@ -154,15 +154,10 @@ def file_leaves(meta: pq.FileMetaData) -> dict[str, range]:
     return out
 
 
-def _leaf_nulls(meta: pq.FileMetaData, leaf: int) -> int | None:
-    """The NULLs that a file's footer counts in a leaf; None where a row group has no count."""
-    n = 0
-    for g in range(meta.num_row_groups):
-        stats = meta.row_group(g).column(leaf).statistics
-        if stats is None or not stats.has_null_count:
-            return None
-        n += stats.null_count
-    return n
+def _group_nulls(meta: pq.FileMetaData, group: int, leaf: int) -> int | None:
+    """The NULLs that a file's footer counts in a leaf of a row group; None without a count."""
+    stats = meta.row_group(group).column(leaf).statistics
+    return stats.null_count if stats is not None and stats.has_null_count else None
 
 
 def _file_nulls(
@@ -172,17 +167,22 @@ def _file_nulls(
     the `leaves`; None where the footer has no count for a column that isn't nested.
 
     A leaf of a nested column counts a NULL list, an empty one and a NULL element alike, so
-    its count decides only where it is 0: then no value above it is NULL. Else the column is
-    read, and its own NULLs are counted (#6592)."""
-    counts = [_leaf_nulls(meta, j) for j in leaves.get(field.name, ())]
+    its count decides only where it is 0: then no value above it is NULL. The other row groups
+    of the column are read, and its own NULLs are counted (#6592)."""
+    at = leaves.get(field.name)
+    if at is None:
+        return None
+    groups = range(meta.num_row_groups)
     if not pa.types.is_nested(field.type):
-        return counts[0] if counts else None
-    if 0 in counts:
+        counts = [_group_nulls(meta, g, at.start) for g in groups]
+        return None if None in counts else sum(n for n in counts if n is not None)
+    unsure = [g for g in groups if all(_group_nulls(meta, g, j) != 0 for j in at)]
+    if not unsure:
         return 0
     with pq.ParquetFile(path, metadata=meta) as file:
         return sum(
             batch.column(batch.schema.get_field_index(field.name)).null_count
-            for batch in file.iter_batches(columns=[field.name])
+            for batch in file.iter_batches(row_groups=unsure, columns=[field.name])
         )
 
 

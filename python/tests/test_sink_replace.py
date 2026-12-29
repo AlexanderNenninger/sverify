@@ -11,6 +11,7 @@ footer bounds that bound the values."""
 import glob
 import json
 import math
+import os
 import warnings
 
 import pyarrow as pa
@@ -390,6 +391,46 @@ def test_a_null_in_a_nested_column_held_not_null_is_counted(tmp_path, engine, ki
     field = rows.schema.field("v")
     counts = [_file_nulls(f, m, field, file_leaves(m)) for f, m in metas.items()]
     assert sum(n or 0 for n in counts) == 2
+
+
+def test_only_the_row_groups_that_may_have_one_are_read(tmp_path, monkeypatch):
+    path = str(tmp_path / "f.parquet")
+    values = [[1], [2], [3], [], None, [4], [5], None]
+    rows = pa.table({"v": pa.array(values, pa.list_(INT))})
+    pq.write_table(rows, path, row_group_size=2)
+    meta, read = pq.ParquetFile(path).metadata, []
+    batches = pq.ParquetFile.iter_batches
+
+    def counted(self, *args, row_groups, **kwargs):
+        read.append(row_groups)
+        return batches(self, *args, row_groups=row_groups, **kwargs)
+
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", counted)
+    assert _file_nulls(path, meta, rows.schema.field("v"), file_leaves(meta)) == 2
+    assert read == [[1, 2, 3]]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_only_the_files_of_the_write_are_read(tmp_path, monkeypatch, engine):
+    """The table's earlier files can hold a NULL list, which the write replaces: the check
+    reads the files that the engine just wrote, and no other."""
+    source, out = tmp_path / "t", tmp_path / "out"
+    write_deltalake(out, _nested("list", [1], None, nullable=True))
+    earlier = set(DeltaTable(str(out)).file_uris())
+    write_deltalake(source, _nested("list", [1], []))
+    read = []
+
+    def counted(path, *args):
+        read.append(path)
+        return _file_nulls(path, *args)
+
+    monkeypatch.setattr("sverify.io._sink._file_nulls", counted)
+    node = keep(DeltaSource(str(source), name="t")).write(DeltaSink(str(out)))
+    assert node.refresh(engine=engine).writes[0].mode == "overwrite"
+    now = {os.path.realpath(f) for f in DeltaTable(str(out)).file_uris()}
+    assert {os.path.realpath(f) for f in read} == now
+    assert not now & {os.path.realpath(f) for f in earlier}
+    assert _by_id(out) == _nested("list", [1], []).to_pylist()
 
 
 def test_a_leaf_is_its_own_columns(tmp_path):
