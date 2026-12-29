@@ -699,7 +699,7 @@ def assert_contract(
         if expected is not None:
             raise TypeError("assert_contract(expected=...) needs data=")
         return None
-    engine = engine or _engines.default()
+    engine = _engines.default() if engine is None else engine
     _ordered(target)
     out, problems = _output(_connection(target, data, engine), target, engine)
     if problems:

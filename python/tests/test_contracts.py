@@ -4,12 +4,14 @@ import warnings
 from datetime import date, datetime
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 from _pipelines import bound_orders
 from sverify import contracts
 from sverify.conditions import Postcondition
@@ -1068,3 +1070,43 @@ def test_a_precondition_on_a_table_the_query_does_not_read() -> None:
         return orders.select("id", "amount")
 
     one(orders, customers)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize(
+    "condition, bad",
+    [(_.reg.notnull(), (2, None)), (_.cid < 50, (99, "b")), (sv.unique("cid"), (1, "b"))],
+    ids=["not null", "range", "unique"],
+)
+def test_a_table_the_query_does_not_read_is_checked_at_each_refresh(
+    tmp_path, condition, bad, engine
+) -> None:
+    """#6013: at the first build, for a new batch and after a restart; nothing is written."""
+    pytest.importorskip("deltalake")
+    from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource
+
+    schema = pa.schema([("cid", pa.int64()), ("reg", pa.string())])
+
+    def region(cid, reg):
+        return pa.table({"cid": [cid], "reg": [reg]}, schema)
+
+    @sv.transform(requires={"c": [condition]})
+    def one(o, c):
+        return o.select("id", "amt")
+
+    o = StaticSource(pa.table({"id": [1], "amt": [1]}), name="o")
+    c = StaticSource(region(1, "a"), name="c")
+    node = one(o, c).write(DeltaSink(str(tmp_path / "out")))
+    node.refresh(engine=engine)
+    o.apply(Changes(inserts=pa.table({"id": [2], "amt": [2]})))
+    c.apply(Changes(inserts=region(*bad)))
+    for job in (node, one(o, c).write(DeltaSink(str(tmp_path / "out")))):
+        with pytest.raises(PreconditionError):
+            job.refresh(engine=engine)
+        assert DeltaSource(str(tmp_path / "out")).snapshot().table.num_rows == 1
+    first = one(o, c).write(DeltaSink(str(tmp_path / "new")))
+    with pytest.raises(PreconditionError):
+        first.refresh(engine=engine)
+    c.apply(Changes(deletes=region(*bad)))
+    node.refresh(engine=engine)
+    assert DeltaSource(str(tmp_path / "out")).snapshot().table.num_rows == 2
