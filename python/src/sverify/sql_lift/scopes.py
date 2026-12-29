@@ -1,0 +1,171 @@
+"""Which SELECT a table's name belongs to, for the checks of `sverify.sql_lift.parse`: the
+sources of a SELECT, the SELECTs around a name, and the name of an outer table that a column of
+a subquery's own tables hides."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from typing import TYPE_CHECKING, Any
+
+import sqlglot.expressions as sge
+from sqlglot.optimizer.annotate_types import annotate_types
+
+from sverify._enums import listed
+from sverify.plan_json import SqlUnsupported
+from sverify.sql_lift.surface import _shown
+
+if TYPE_CHECKING:
+    from sqlglot.schema import MappingSchema
+
+    from sverify.sql_lift.surface import Surface
+
+#: The mark on a table `parse._resolve_tables` pointed at an input: no CTE of the
+#: same name captures it (#4329, `WITH t AS (…) SELECT … FROM main.t`).
+INPUT = "sverify_input"
+
+#: The mark on a column that the query writes with one name before it, `t.id`.
+_QUALIFIED = "sverify_qualified"
+
+
+def note_qualified(tree: sge.Expr) -> None:
+    """Mark the columns written `t.id`, before `qualify` writes every column so: a bare name and
+    one with its schema, `main.t.id`, never read a field."""
+    for c in tree.find_all(sge.Column):
+        if c.table and not c.db:
+            c.meta[_QUALIFIED] = c.table.lower()
+
+
+def sources(select: sge.Expr) -> dict[str, sge.Expr]:
+    """The sources in `select`'s own FROM, by lower-case name, those of a join in parentheses
+    included."""
+
+    def each(node: sge.Expr) -> Iterator[sge.Expr]:
+        yield node
+        if isinstance(node, sge.Paren | sge.Subquery) and not isinstance(node.this, sge.Query):
+            yield from each(node.this)
+        for join in node.args.get("joins") or []:
+            yield from each(join.this)
+
+    first = select.args.get("from_")
+    nodes = [first.this] if first is not None else []
+    nodes += [j.this for j in select.args.get("joins") or []]
+    nodes += select.args.get("laterals") or []
+    return {n.alias_or_name.lower(): n for node in nodes for n in each(node) if n.alias_or_name}
+
+
+def selects_around(node: sge.Expr) -> Iterator[sge.Expr]:
+    """The SELECTs around `node`, the nearest first. A CTE's body doesn't see the tables of the
+    query that defines it."""
+    below, above = node, node.parent
+    while above is not None:
+        if isinstance(above, sge.Select) and not isinstance(below, sge.With):
+            yield above
+        below, above = above, above.parent
+
+
+def check_hidden_tables(
+    s: Surface, tree: sge.Expr, schemas: Mapping[str, Any], catalog: MappingSchema
+) -> None:
+    """Refuse `t.id` in a subquery where `t` is a table outside it and a column of the subquery's
+    own tables: DuckDB and Spark read the field `id` of a column that has fields, and SQLGlot the
+    outer table's column (#6615; duckdb-alias-hidden-by-column). At a column of another type
+    DuckDB reads the outer table and Spark raises (`Surface.every_column_hides`). `tree` is
+    qualified."""
+    for col in tree.find_all(sge.Column):
+        name = col.meta.get(_QUALIFIED)
+        if name is None or name != col.table.lower():
+            continue
+        inner: list[sge.Expr] = []
+        for select in selects_around(col):
+            own = sources(select)
+            if name in own:
+                break
+            inner += own.values()
+        else:
+            continue
+        for source in inner:
+            if _hides(source, name, schemas, catalog, s):
+                shown, table = _shown(col), col.table
+                raise SqlUnsupported(
+                    f"{shown} in a subquery may be the column {col.name} of the outer table "
+                    f"{table} or the field {col.name} of the column {table} of "
+                    f"{source.alias_or_name}, and sverify doesn't choose between them",
+                    hint=f"for the outer table's column, give that table an alias that no column "
+                    f"of the subquery's tables has, as in FROM {table} AS outer_{table} and "
+                    f"outer_{table}.{col.name}",
+                    construct="NAME RESOLUTION",
+                    sql=shown,
+                )
+
+
+def _hides(
+    source: sge.Expr,
+    name: str,
+    schemas: Mapping[str, Any],
+    catalog: MappingSchema,
+    s: Surface,
+) -> bool:
+    """Has `source` a column `name` that `name.id` may read a field of, or in the SQL of `s` any
+    column `name`? True where the column's type isn't known."""
+    alias = source.args.get("alias")
+    renamed = [c.name for c in alias.columns] if isinstance(alias, sge.TableAlias) else []
+    query = source.this
+    if isinstance(source, sge.Table):
+        if source.meta.get(INPUT):
+            names = [*renamed, *list(schemas[source.name])[len(renamed) :]]
+            types = dict(zip(map(str.lower, names), schemas[source.name].values(), strict=True))
+            return name in types and (s.every_column_hides or _fielded(types[name]))
+        query = _cte(source)
+    elif isinstance(query, sge.Subquery):
+        query = query.this
+    if not isinstance(query, sge.Query):
+        return name in map(str.lower, renamed)  # UNNEST, VALUES, a table function
+    items = query.selects
+    names = [*renamed, *(e.alias_or_name for e in items[len(renamed) :])]
+    found = [e for n, e in zip(names, items, strict=False) if n.lower() == name]
+    if not found:
+        return query.is_star
+    if s.every_column_hides:
+        return True
+    item = found[0].unalias().unnest()
+    if isinstance(item, sge.Column):
+        for select in selects_around(item):
+            if (below := sources(select).get(item.table.lower())) is not None:
+                return _hides(below, item.name.lower(), schemas, catalog, s)
+        return True
+    item = annotate_types(item.copy(), schema=catalog, dialect=s.read)
+    return item.type is None or item.is_type(
+        sge.DType.UNKNOWN,
+        sge.DType.NULL,
+        sge.DType.STRUCT,
+        sge.DType.OBJECT,
+        sge.DType.MAP,
+        sge.DType.JSON,
+        sge.DType.VARIANT,
+        sge.DType.UNION,
+    )
+
+
+def _cte(table: sge.Table) -> sge.Expr | None:
+    """The query of the CTE that `table` names, the nearest around it."""
+    node: sge.Expr | None = table
+    while node is not None:
+        with_ = node.args.get("with_")
+        for cte in reversed(with_.expressions if with_ is not None else []):
+            if cte.alias.lower() == table.name.lower():
+                return cte.this
+        node = node.parent
+    return None
+
+
+def _fielded(dtype: Any) -> bool:
+    """May a value of the type have fields or keys that a name reads? So may one of a type
+    that the schema only names (`listed`)."""
+    return (
+        dtype.is_struct()
+        or dtype.is_map()
+        or dtype.is_json()
+        or dtype.is_null()
+        or dtype.is_unknown()
+        or listed(dtype) is not None
+    )

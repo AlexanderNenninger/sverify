@@ -26,6 +26,7 @@ from sverify.plan_json import (
     Unsupported,
 )
 from sverify.sql_lift.arguments import ARGUMENTS, check_arguments
+from sverify.sql_lift.scopes import INPUT, check_hidden_tables, note_qualified
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
@@ -506,6 +507,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     )
     _keep_case(tree)
     _name_unnest_columns(tree)
+    note_qualified(tree)
     for c in tree.find_all(sge.Coalesce):
         c.meta[_WRITTEN] = True
     _check_star_lists(tree, catalog, s.read)
@@ -532,6 +534,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    check_hidden_tables(s, tree, schemas, catalog)
     _one_spelling(tree)
     if s.context is not None:
         _join_context(s, tree)
@@ -1037,11 +1040,6 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
                     construct="NAME RESOLUTION",
                     sql=_shown(node),
                 )
-
-
-#: The mark on a table `_resolve_tables` pointed at an input: no CTE of the
-#: same name captures it (#4329, `WITH t AS (…) SELECT … FROM main.t`).
-INPUT = "sverify_input"
 
 
 def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
