@@ -71,7 +71,7 @@ dbt-snowflake compares only the kind of a contract's type with the model's, such
 
 To let `dbt build` skip a model's proved tests, declare the model's own types. Models downstream read a contracted table at its declared types. A contracted view has its SELECT's types.
 
-A contract's column name is in upper case unless it has `quote: true`. A table with two columns whose names differ only in case is refused. So is a model that has a name, such as `id`, which one of its inputs has only in another case, such as a column `"id"` made with a quoted name. sverify takes a source's names from `target/catalog.json`, or from its YAML, where a column in lower or mixed case needs `quote: true`. A test of such a column needs `quote: true` too: without it, dbt's query asks for the upper-case name, and sverify leaves the test to dbt.
+A contract's column name is in upper case unless it has `quote: true`. A table with two columns whose names differ only in case is refused. So is a model that has a name, such as `id`, which one of its inputs has only in another case, such as a column `"id"` made with a quoted name. sverify takes a source's names from `target/catalog.json`, or from its YAML, where a column in lower or mixed case needs `quote: true`. A test of such a column needs `quote: true` too, or `quote_columns: true` where the test names several columns: without it, dbt's query asks for the upper-case name, and sverify leaves the test to dbt. The same holds the other way round: with `quote_columns: true`, a test of `[status]` asks for `"status"`, which a model with `STATUS` doesn't have.
 
 ### Parameters
 
@@ -120,7 +120,7 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
 | `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
 | `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
-| `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)` |
+| `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)`, on the rows that meet its `condition` (dbt-utils before 1.0) |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |
 | `dbt_utils.unique_combination_of_columns`, `dbt_expectations.expect_compound_columns_to_be_unique` | a key over the columns |
 | `relationships` | a foreign key (`sv.references`), as a precondition only |
@@ -128,7 +128,7 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_constraints.unique_key` | a key over the columns |
 | `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
 
-A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-expectations' set test, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-expectations' set test, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep. A test with an argument that sverify-dbt doesn't know, from a later version of a package say, is left to dbt, and the report names the argument.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
