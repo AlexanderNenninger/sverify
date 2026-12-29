@@ -1514,6 +1514,30 @@ def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
     assert _sink_state(out) == before
 
 
+def test_a_version_that_is_gone_is_named(tmp_path):
+    """#6495: not what the engine said of the read, nor an earlier release, as none wrote the
+    sink. The files of the source's old versions are gone twice: at a commit and a restart."""
+    uri, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+
+    def put(minute: int, mode: str = "append") -> None:
+        write_deltalake(uri, samples([("a", minute, 1)]), mode=mode)
+        DeltaTable(uri).optimize.compact()
+        DeltaTable(uri).vacuum(retention_hours=0, dry_run=False, enforce_retention_duration=False)
+
+    put(0)
+    node = _hourly_job(DeltaSource(uri), out)
+    node.refresh()
+    put(5, "overwrite")
+    node.refresh()
+    before, last = _sink_state(out), DeltaTable(uri).version()
+    put(10, "overwrite")
+    with pytest.raises(ValueError) as raised:
+        _hourly_job(DeltaSource(uri), out).refresh()
+    assert f"samples no longer keeps v{last}, which the sink recorded" in str(raised.value)
+    assert "its record can't say that the source had every row" in str(raised.value)
+    assert _sink_state(out) == before
+
+
 def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
     """Ruling 464 D3: a record of 0.11 or earlier cannot show the sink holds
     no final bucket, so a view that drops final buckets is refused."""
