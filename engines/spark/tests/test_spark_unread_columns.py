@@ -5,8 +5,12 @@ import datetime as dt
 
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
+from sverify._state import arrow_of
+from sverify.errors import UnsupportedError
+from sverify.io import Changes, StaticSource
 
 STRUCT = pa.struct([("x", pa.int32()), ("y", pa.string())])
 UNREAD = {
@@ -123,6 +127,35 @@ def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, s
     assert stored() == [*ks, 4, 5]
 
 
+class _Copied(StaticSource):
+    """A source whose rows the pipeline keeps in the engine's store, as it does those of a
+    `VersionedSource` that hands over Arrow tables."""
+
+    _vouches = None
+
+
+@pytest.mark.filterwarnings("error::sverify.errors.SverifyWarning")
+@pytest.mark.parametrize("source", [_Copied, StaticSource])
+@pytest.mark.parametrize("of", ["struct", "null struct", "list", "map"])
+def test_an_aggregate_refreshes_over_rows_with_a_column_without_a_spark_type(of, source, spark):
+    """The rows come as an Arrow table (#6568); `test_store_pruned.py` has the other steps."""
+    arrow, value = UNTYPED[of.removeprefix("null ")]
+
+    def data(ks):
+        values = [value if k % 2 and not of.startswith("null") else None for k in ks]
+        return pa.table({"k": pa.array(ks, pa.int64()), "c": pa.array(values, arrow)})
+
+    src = source(data([1, 2, 3]), name="w")
+    node = src.pipe(sv.sql("SELECT k, count(*) AS n FROM w GROUP BY k", name="w"))
+    node.refresh(engine=spark)
+    src.apply(Changes(inserts=data([3, 4])))
+    node.refresh(engine=spark, audit=True)
+    src.apply(Changes(deletes=data([1, 3])))
+    node.refresh(engine=spark, audit=True)
+    rows = arrow_of(node._stage.view.state).to_pylist()
+    assert {(r["k"], r["n"]) for r in rows} == {(2, 1), (3, 1), (4, 1)}
+
+
 @pytest.mark.parametrize("value", [None, {"x": 1, "y": "a"}])
 @pytest.mark.parametrize(
     "step",
@@ -183,3 +216,33 @@ def test_a_scan_keeps_each_column_s_own_id_and_name():
     )
     with pytest.raises(TypeError, match="struct"):
         _typed(deleted, {"k"})
+
+
+@pytest.mark.parametrize("nulls", [False, True])
+@pytest.mark.parametrize(
+    "query", ["SELECT k FROM w WHERE k > 0", "SELECT k, count(*) AS n FROM w GROUP BY k"]
+)
+def test_a_quarantine_over_a_struct_is_refused_by_name(query, nulls, spark):
+    """A copy with every column can't hold it (#6587), all NULL or not. Without the
+    quarantine, the message's way out, the node runs."""
+    arrow, value = UNTYPED["struct"]
+    values = pa.array([None if nulls else value, None], arrow)
+    src = _Copied(pa.table({"k": pa.array([1, -2], pa.int64()), "c": values}), name="w")
+    split = sv.transform(requires={"w": [_.k > -1]}, on_violation="quarantine")
+    aside = split(lambda w: sv.sql(query, tables={"w": w}))(src)
+    with pytest.raises(UnsupportedError, match='column `c` .*keeps it; .*"quarantine" and "hold"'):
+        aside.refresh(engine=spark)
+    src.pipe(sv.sql(query, name="w")).refresh(engine=spark)
+
+
+@pytest.mark.parametrize("nulls", [False, True])
+def test_a_source_with_only_nested_columns_is_refused_by_name(nulls, spark):
+    """No plain column can carry the count of its rows (ruling 656 A4)."""
+    arrow, value = UNTYPED["struct"]
+    rows = pa.table({"c": pa.array([None if nulls else value], arrow)})
+    t = StaticSource(pa.table({"k": [1]}), name="t")
+    pick = sv.transform()(lambda t, w: sv.sql("SELECT k FROM t", tables={"t": t}))
+    node = pick(t, _Copied(rows, name="w"))
+    with pytest.raises(UnsupportedError, match="column `c` .*keeps it") as e:
+        node.refresh(engine=spark)
+    assert "quarantine" not in str(e.value)

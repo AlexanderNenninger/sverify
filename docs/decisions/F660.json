@@ -1,0 +1,13 @@
+{
+  "id": "F660",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#6500: where a sink creates its table or adds a column, the column has the type that the node's report gives, as near as the format has it, so one node gives one table on every engine; a function sink and a user's own Sink receive the same types. A column that a table has keeps its type (F339, F644 C), and no table is computed again. The write's conversion raises on a value that the type doesn't hold; it never wraps or rounds. The rule is for every kind of type; integers and floats are built.",
+  "issues": [
+    6500
+  ],
+  "source": "fable-ruling-660-6500-a-new-sink-stores-the-reports-types-integers-and-floats-and-an-existing-column-keeps-its-own.md",
+  "note": "Amends F644, whose last sentence said that a new sink stores the engine's type. `sverify.io._sink.sink_types` is the one place that decides it. A list of floats is still stored as the engine gives it (a list of doubles on Polars and Spark)."
+}

@@ -15,6 +15,9 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._to_schema import to_schema
 from sverify.incremental import SchemaError
+
+
+from sverify.incremental import fitted
 from sverify.io import DeltaSource, IcebergSource
 
 INT, TEXT = pa.int64(), pa.string()
@@ -104,6 +107,15 @@ def test_a_real_null_in_a_not_null_field_still_stops(name: str) -> None:
     t, values = FALSE[name]
     with pytest.raises(pa.ArrowInvalid, match=r"NOT NULL and holds a NULL|non-nullable"):
         to_schema(pa.table({"s": marked(t, values)}), pa.schema([("s", t)]))
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_a_sinks_rows_keep_such_values(name: str) -> None:
+    """`fitted`, which also stops a value that would lose digits, casts by the same rule."""
+    t, values = KINDS[name]
+    out = fitted(pa.table({"n": marked(t, values)}), pa.schema([("s", t)]))
+    assert out.schema.field("s").type == t
+    assert out.column("s").to_pylist() == pa.array(values, t).to_pylist()
 
 
 def test_another_failure_of_the_cast_stays_arrows() -> None:
@@ -247,3 +259,26 @@ def test_a_real_change_still_stops(tmp_path, engine, change, policy) -> None:
         SchemaError, match="became nullable" if change == "column" else "changed type"
     ):
         node.refresh(engine=engine)
+
+
+@pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("value", ["a value", "NULL"])
+@pytest.mark.parametrize("table", ["delta", "delta's change feed", "iceberg"])
+@pytest.mark.parametrize("kind", ["struct", "in a struct", "a list"])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_node_that_doesnt_read_the_column(tmp_path, engine, kind, table, value, audit) -> None:
+    """The store fills a column that no view reads with NULLs (#6633)."""
+    t, values = KINDS[kind]
+    held = values[1] if value == "a value" else None
+
+    def rows(*ids: int) -> pa.Table:
+        return pa.table({"id": pa.array(ids, INT), "s": pa.array([held] * len(ids), t)})
+
+    made = _iceberg(tmp_path, rows) if table == "iceberg" else _delta(tmp_path, rows, "'" in table)
+    source, delete, append = made
+    node = counts(source("id < 9"))
+    for step, ids in ((lambda: None, [1, 2]), (append, [1, 2, 3]), (delete, [2, 3])):
+        step()
+        node.refresh(engine=engine, audit=audit)
+        got = sorted(node.to_arrow().to_pylist(), key=lambda r: r["id"])
+        assert got == [{"id": i, "n": 1} for i in ids]

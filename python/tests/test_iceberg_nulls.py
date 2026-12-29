@@ -224,32 +224,70 @@ def test_a_deleted_row_with_the_null_is_refused_by_name(catalog, tmp_path, audit
     assert DeltaTable(str(tmp_path / "o")).to_pyarrow_table().num_rows == 2
 
 
+def _distinct(t):
+    return t.select("id").distinct()
+
+
+def _count(t):
+    return t.group_by("id").aggregate(n=t.count())
+
+
+def _refreshed(catalog, tmp_path, kind: str, query: Any) -> list[dict]:
+    """The rows of `query` over a table `t` that another writer adds the NULL to."""
+    of, value = LOST[kind]
+    _create(catalog, "db.s", _table(of).schema, ids=True)
+    _add(catalog, "db.s", _table(of, value, value), tmp_path / "a.parquet")
+    step = sv.sql(query, name="t") if isinstance(query, str) else query
+    source = IcebergSource(catalog, "db.s", name="t")
+    node = source.pipe(step).write(DeltaSink(str(tmp_path / "o")))
+    node.refresh(engine="polars")
+    _add(catalog, "db.s", _table(of, _null(of), start=1), tmp_path / "b.parquet")
+    node.refresh(engine="polars")
+    return _rows(DeltaTable(str(tmp_path / "o")).to_pyarrow_table())
+
+
+@pytest.mark.parametrize("kind", LOST)
+@pytest.mark.parametrize(
+    "query, want",
+    [
+        ("SELECT sum(id) AS total FROM t", [{"total": 2}]),
+        ("SELECT DISTINCT id FROM t", [{"id": 0}, {"id": 1}]),
+        (_count, [{"id": 0, "n": 1}, {"id": 1, "n": 2}]),
+    ],
+    ids=["sum", "distinct", "ibis"],
+)
+def test_an_aggregate_that_does_not_read_the_column_goes_on(catalog, tmp_path, kind, query, want):
+    """Its plan leaves the column out, and what it reads is the plan's to say (ruling 656). The
+    message names the last two instead of an Ibis `distinct()`."""
+    assert _refreshed(catalog, tmp_path, kind, query) == want
+
+
 @pytest.mark.parametrize(
     "query",
-    [lambda t: t.group_by("id").aggregate(n=t.count()), lambda t: t.select("id").distinct()],
-    ids=["aggregate", "distinct"],
+    [
+        "SELECT count(v) AS n FROM t",
+        "SELECT DISTINCT * FROM t",
+        lambda t: t.select("id").distinct(),
+    ],
+    ids=["count", "whole rows", "ibis distinct"],
 )
-def test_an_aggregate_reads_every_column_but_not_over_a_stored_select(catalog, tmp_path, query):
-    """The checker names no columns for these (#6584), and the store compares whole rows."""
+def test_an_aggregate_whose_plan_names_the_column_is_refused(catalog, tmp_path, query):
+    """The plan of the Ibis `distinct()` names every column of the table, though it needs `id`
+    alone (#6584)."""
+    with pytest.raises(UnsupportedError, match="column 'v' may have one.*write it as SQL's"):
+        _refreshed(catalog, tmp_path, "list of structs", query)
+
+
+def test_a_distinct_over_a_stored_select_goes_on(catalog, tmp_path):
+    """The other way that the message names."""
     _create(catalog, "db.s", _table(L).schema, ids=True)
     _add(catalog, "db.s", _table(L, []), tmp_path / "a.parquet")
-
-    def jobs():
-        source = IcebergSource(catalog, "db.s", name="t")
-        some = ids(source).write(DeltaSink(str(tmp_path / "ids")))
-        return [
-            sv.transform()(lambda t: query(t))(over).write(DeltaSink(str(tmp_path / out)))
-            for over, out in ((source, "direct"), (some, "over"))
-        ]
-
-    direct, over = jobs()
-    for node in (direct, over):
-        node.refresh(engine="polars")
+    some = ids(IcebergSource(catalog, "db.s", name="t")).write(DeltaSink(str(tmp_path / "ids")))
+    node = sv.transform()(_distinct)(some).write(DeltaSink(str(tmp_path / "o")))
+    node.refresh(engine="polars")
     _add(catalog, "db.s", _table(L, None, start=1), tmp_path / "b.parquet")
-    with pytest.raises(UnsupportedError, match="an aggregate or a DISTINCT over the table itself"):
-        direct.refresh(engine="polars")
-    over.refresh(engine="polars")
-    assert DeltaTable(str(tmp_path / "over")).to_pyarrow_table().num_rows == 2
+    node.refresh(engine="polars")
+    assert DeltaTable(str(tmp_path / "o")).to_pyarrow_table().num_rows == 2
 
 
 def test_a_condition_or_a_quarantine_reads_the_column(catalog, tmp_path):

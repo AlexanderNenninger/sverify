@@ -615,7 +615,8 @@ class DeltaSource(_TableSource):
             function returning one, called whenever the table is opened.
             Default: None, delta-rs's default chain (environment, profiles,
             roles).
-        where: A SQL condition on the columns. The source is the rows on
+        where: A SQL condition on the columns, which it names without the
+            table: `s.id` is a field of the column `s`. The source is the rows on
             which it is TRUE; files are skipped only where Lean proves from
             their statistics that it is TRUE on none of their rows. Default:
             None, every row.
@@ -724,7 +725,7 @@ class DeltaSource(_TableSource):
     def _read_at(self, dt: DeltaTable) -> DeltaTable:
         """Remember the id of the table at `dt`'s version (`metaData.id`), and
         check its schema is the declared one."""
-        self._verify_declared(_arrow_schema(dt))
+        self._verify_schema(_arrow_schema(dt))
         self._seen(dt.version(), _table_id(dt))
         return dt
 
