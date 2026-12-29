@@ -155,6 +155,9 @@ READ = {
     "key": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t) GROUP BY c",
     "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN k > 0 THEN a END) AS c FROM t)",
     "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
+    "unnest": "SELECT {} AS o FROM (SELECT unnest([a, a]) AS c FROM t)",
+    "lateral unnest": "SELECT {} AS o FROM t, UNNEST([a, 1::SMALLINT]) AS u(c)",
+    "list": "SELECT {} AS o FROM (SELECT l[1] AS c FROM (SELECT [a, a] AS l FROM t))",
 }
 #: The same computed where the cast is.
 DIRECT = [
@@ -164,6 +167,15 @@ DIRECT = [
     "-a",
     "abs(a)",
     "a % 3::SMALLINT",
+    "a // 2::SMALLINT",
+    "any_value(a)",
+    "first(a ORDER BY k)",
+    "last(a ORDER BY k)",
+    "[a][1]",
+    "[1::SMALLINT, NULL, a][2]",
+    "first_value(a) OVER (ORDER BY k)",
+    "last_value(a) OVER (ORDER BY k)",
+    "nth_value(a, 2) OVER (ORDER BY k)",
 ]
 
 
@@ -176,7 +188,9 @@ def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
 
         session()  # skips without pyspark or a JVM
     queries = [q.format("CAST(c AS SMALLINT)") for q in READ.values()]
-    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in DIRECT]
+    # `flatten`, which `array_agg` is lifted with, runs on DuckDB only.
+    direct = [*DIRECT, "array_agg(a ORDER BY k)[1]"] if engine == "duckdb" else DIRECT
+    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in direct]
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
     for query in queries:
@@ -240,12 +254,7 @@ def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
 
 #: Integers for which the checker finds no range, over the SMALLINT column `a`.
 NO_RANGE = {
-    "first(a ORDER BY k)": [7],
-    "last(a ORDER BY k)": [2],
-    "[a][1]": [7, 2],
-    "first_value(a) OVER (ORDER BY k)": [7, 7],
-    "last_value(a) OVER (ORDER BY k)": [7, 2],
-    "nth_value(a, 2) OVER (ORDER BY k)": [None, 2],
+    "(SELECT max(a) FROM t)": [7, 7],
     "max(TRY_CAST(v AS SMALLINT))": [2],
 }
 
@@ -439,3 +448,64 @@ def test_two_subqueries_with_equal_expressions_keep_the_wider_integer(name, wide
     out = report.run(con, "duckdb")
     assert out.schema.field("r").type == pa.int64()
     assert out["r"].to_pylist() == [product]
+
+
+#: A cast to BIGINT over a narrower integer, as a grouping key (#6519).
+WIDE_KEYS = {
+    "a cast": "SELECT CAST(CAST(k + k AS INTEGER) AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
+    "a column": "SELECT CAST(a AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
+    "no aggregate": "SELECT CAST(a AS BIGINT) AS o FROM t GROUP BY 1",
+    "beside the column": "SELECT CAST(a AS BIGINT) AS o, a, max(k) AS n FROM t GROUP BY 1, 2",
+    "a grouping set": "SELECT CAST(a AS BIGINT) AS o, k FROM t GROUP BY GROUPING SETS ((1, k), 1)",
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("query", WIDE_KEYS)
+def test_a_grouping_key_cast_to_a_bigint_is_one(query, engine):
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
+    report = sv.verify(
+        WIDE_KEYS[query],
+        tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+        requires={"t": ["k BETWEEN 0 AND 9", sv.unique("k")]},
+    )
+    assert report.verdict == "proved"
+    assert report.output["o"].copy(nullable=True) == dt.int64
+    out = report.run(con, engine)
+    assert out.schema.field("o").type == pa.int64()
+    assert set(out["o"].to_pylist()) == ({2, 4} if query == "a cast" else {7, None})
+    if query == "beside the column":
+        assert out.schema.field("a").type == pa.int16()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("key", ["a", "a + a", "CASE WHEN f THEN 100 ELSE 0 END", "f"])
+def test_an_outer_query_computes_with_such_a_key_in_64_bits(key, engine):
+    """As without the `GROUP BY` (ruling 651, amendment A)."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([100, None], pa.int16()), "f": [True, None]}))
+    want = {"a": {10**8, None}, "a + a": {16 * 10**8, None}, "f": {1, None}}.get(key, {10**8, 0})
+    for group in ("", " GROUP BY 1"):
+        inner = f"SELECT CAST({key} AS BIGINT) AS o FROM t{group}"
+        report = sv.verify(
+            f"SELECT o * o * o * o AS r FROM ({inner})",
+            tables={"t": {"a": "SMALLINT", "f": "BOOLEAN"}},
+            requires={"t": ["a BETWEEN 0 AND 100 OR a IS NULL"]},
+        )
+        assert report.verdict == "proved"
+        assert set(report.run(con, engine)["r"].to_pylist()) == want
+
+
+def test_an_ibis_key_cast_to_a_bigint_is_one():
+    t = table()
+    by = t.group_by(o=t.b.cast("int64")).agg(n=t.count())
+    assert sv.verify(by).output["o"].copy(nullable=True) == dt.int64

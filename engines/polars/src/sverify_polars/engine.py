@@ -78,7 +78,7 @@ import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
-from sverify.engines.parts import holding
+from sverify.engines.parts import fresh, holding
 from sverify.engines.plan import (
     function_names,
     quantile_fraction,
@@ -331,20 +331,16 @@ def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
     single floats to doubles, a decimal to the plan's precision at the same
     scale, `-0.0` as `0.0`. Anything else that would change
     values is refused."""
-    if want == pl.Float64 and have in (pl.Float64, pl.Float32):
-        return e.cast(pl.Float64)
     if have == want:
         return e
-    if want == pl.Int64 and have.is_integer() and have not in (pl.UInt64, pl.Int128):
-        return e.cast(pl.Int64)
+    if _widens(have, want):
+        return e.cast(want)
     if want == pl.String and have == pl.Categorical:
         raise Unsupported(f"{where}: categorical strings are not supported")
     if have == pl.Null:
         return e.cast(want)
     if positional_type(have) == positional_type(want):
         return relabel(e, have, want)
-    if isinstance(have, (pl.List, pl.Decimal)) and _widens(have, want):
-        return e.cast(want)
     raise Unsupported(f"{where}: column has type {have}, the plan expects {want}")
 
 
@@ -1189,6 +1185,19 @@ def checks_of(guards: Guards) -> frozenset[str]:
     return names
 
 
+_ROWS = "__sv_rows"
+"""The column of the frame of a relation without columns."""
+
+
+def rows_only(src: pa.Table | pl.DataFrame | pl.LazyFrame) -> pl.LazyFrame:
+    """As many rows as `src` has, in the column `_ROWS` alone. A scan then reads the
+    files' row counts and no column."""
+    if isinstance(src, pa.Table):  # which keeps its rows without a column
+        return pl.LazyFrame({_ROWS: range(src.num_rows)})
+    index = fresh(_ROWS, src.collect_schema().names())
+    return src.lazy().with_row_index(index).select(pl.col(index).alias(_ROWS))
+
+
 class Translator:
     def __init__(
         self,
@@ -1210,6 +1219,10 @@ class Translator:
         """The plan is translated to be looked at, not run (`plan_fallbacks`):
         an as-of join with a tolerance is then written in its form whatever
         checks the translation carries, since the run decides that itself."""
+        self.bare = False
+        """Whether a relation below has no columns: its frame then has the column
+        `_ROWS`, since a Polars frame without columns has no rows
+        (polars-frame-without-columns, #6605)."""
         self.asof: dict[int, dict] = {}
         """The plan's as-of joins (`sverify.engines.plan.asof_joins`), by `id`
         of their join's node: `asof_join` runs each as `join_asof`."""
@@ -1269,11 +1282,22 @@ class Translator:
             for i in mapping:
                 if i >= len(dtypes):
                     raise Unsupported(f"emit refers to column {i} of {len(dtypes)}")
-            lf = lf.select([pl.col(col(i)).alias(col(k)) for k, i in enumerate(mapping)])
+            out = [pl.col(col(i)).alias(col(k)) for k, i in enumerate(mapping)]
+            if not out:
+                self.bare = True
+                out = [pl.col(self.held(len(dtypes))[0]).alias(_ROWS)]
+            lf = lf.select(out)
             dtypes = [dtypes[i] for i in mapping]
         elif "common" in r and r["common"]:
             raise Unsupported(f"unsupported RelCommon {json.dumps(r['common'])}")
+        elif self.bare:
+            lf = lf.select(self.held(len(dtypes)))
         return lf, dtypes
+
+    @staticmethod
+    def held(n: int) -> list[str]:
+        """The names of a frame's `n` columns, or of the one that keeps its rows."""
+        return [col(i) for i in range(n)] or [_ROWS]
 
     def extensionSingle(self, r: dict) -> Frame:  # noqa: N802 - the relation's name
         """`Rel.unnest`: one row per element of the list in a column, in its
@@ -1307,6 +1331,9 @@ class Translator:
             if name not in self.tables:
                 raise KeyError(f"no data for table {name!r}")
             src = self.tables[name]
+            if not types:
+                self.bare = True
+                return rows_only(src), []
             if isinstance(src, pa.Table):
                 src = pl.from_arrow(src)
             assert isinstance(src, pl.DataFrame | pl.LazyFrame)
@@ -1612,6 +1639,8 @@ class Translator:
             group_js = []
         else:
             raise Unsupported("an aggregate without groupings needs measures")
+        if not group_js and not measures:
+            raise Unsupported("an aggregate without columns")
         groups = [ex(g) for g in group_js]
         fields = [
             ex.field(g["selection"]) if "selection" in g and ex.is_column(g["selection"]) else -1
@@ -1948,8 +1977,8 @@ class Translator:
                 )
             if self.sequence:
                 kept = kept.sort(_LEFT, maintain_order=True)
-            return kept.select([col(i) for i in range(n)]), dtypes[:n]
-        cols = [col(i) for i in range(len(dtypes))]
+            return kept.select(self.held(n)), dtypes[:n]
+        cols = self.held(len(dtypes))
         if how == "left" and not native:
             # One read of the matches: a left join of the rows to them on the row index,
             # NULLs for the right columns of a row without one. Reading them twice (an
@@ -2239,6 +2268,8 @@ def _translate(
     # The as-of joins of the plan as it is translated, each run as `join_asof`.
     translator.read_asof(roots[0]["input"], asof_joins(p))
     lf, dtypes = translator.rel(roots[0]["input"])
+    if not dtypes:
+        raise Unsupported("a result without columns")
     names = roots[0].get("names") or [col(i) for i in range(len(dtypes))]
     if len(names) != len(dtypes):
         raise Unsupported(f"root names {names} do not match arity {len(dtypes)}")

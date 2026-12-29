@@ -94,6 +94,7 @@ from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact
 from sverify.incremental import (
+    IncrementalView,
     Snapshot,
     SourceBatch,
     Stored,
@@ -112,6 +113,9 @@ from sverify.io._common import (
     q,
 )
 from sverify.io._credentials import Access, CredentialUse, use
+from sverify.io._iceberg_files import lost_in, refuse_lost_in
+from sverify.io._iceberg_nulls import loses, refuse_lost
+from sverify.io._iceberg_renames import miswritten, refuse_miswritten
 from sverify.io._sink import (
     ROWS_CHANGED,
     SinkChange,
@@ -374,6 +378,7 @@ def _scan(t: Table, tasks: Sequence[FileScanTask]) -> pa.Table:
     """The rows of `tasks` (data files with their deletes applied)."""
     if not tasks:
         return _arrow_schema(t).empty_table()
+    refuse_lost_in(t, (task.file for task in tasks))
     return ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue()).to_table(tasks)
 
 
@@ -721,6 +726,9 @@ class IcebergSource(_TableSource):
             precondition, for transforms that set none: `"error"`,
             `"quarantine"`, `"hold"`, or None (`"error"`).
     """
+
+    _by_pyiceberg = True
+    """Its rows may have come through pyiceberg's projection (`known_changes`, #5794, #6578)."""
 
     def __init__(
         self,
@@ -1512,11 +1520,48 @@ class _Rewrite(_FastAppendFiles):
         return Summary(Operation.REPLACE, **out.additional_properties)
 
 
+def _picked(group: Sequence[FileScanTask], target: int) -> list[FileScanTask]:
+    """The files of a partition that a compaction rewrites: those with deletes, and those under
+    the size `target` where there are two or more."""
+    small = [x for x in group if x.file.file_size_in_bytes < target]
+    deleted = [x for x in group if x.delete_files]
+    return list({x.file.file_path: x for x in deleted + small * (len(small) > 1)}.values())
+
+
+def _left(t: Table, tasks: Iterable[FileScanTask]) -> set[str]:
+    """The files of `tasks` whose rows pyiceberg would read wrong, or write back wrong: a
+    compaction would store that, and remove the file with the right values, so it leaves them
+    (rulings 653, 657 and 659). What it writes wrong depends on the table alone, so all are left.
+    Warns once, and names them."""
+    files = [x.file for x in tasks]
+    lost: dict[str, str] = {}
+    for column in _arrow_schema(t):
+        if names := miswritten(column):
+            what = (
+                f"would write NULL in column {column.name!r} for a field whose name isn't plain, "
+                f"here {', '.join(map(repr, names))} (#6595)"
+            )
+            lost = {f.file_path: what for f in files}
+            break
+    else:
+        for _column, file, what in lost_in(t, files):
+            lost.setdefault(file, what)
+    if lost:
+        warnings.warn(
+            f"{'.'.join(t.name())}: the compaction leaves {', '.join(sorted(lost))} as they are. "
+            f"The installed pyiceberg {next(iter(lost.values()))}.",
+            SverifyWarning,
+            stacklevel=2,
+        )
+    return set(lost)
+
+
 def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
     """What a compaction of the current snapshot rewrites: in each partition
     of the current spec, the data files with position deletes and, if there
-    are two or more, the files under the target file size; and the delete
-    files that no data file it keeps reads."""
+    are two or more, the files under the target file size, but none that
+    pyiceberg reads or writes wrong (`_left`); and the delete files that no data file
+    it keeps reads."""
     s = t.current_snapshot()
     if s is None:
         return [], []
@@ -1532,16 +1577,17 @@ def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
     for task in tasks:
         if task.file.spec_id == spec.spec_id and task.file.file_format == FileFormat.PARQUET:
             groups.setdefault(task.file.partition, []).append(task)
-    rewrite: list[FileScanTask] = []
-    for group in groups.values():
-        if any(
-            d.content != DataFileContent.POSITION_DELETES for x in group for d in x.delete_files
-        ):
-            continue
-        small = [x for x in group if x.file.file_size_in_bytes < target]
-        deleted = [x for x in group if x.delete_files]
-        picked = {x.file.file_path: x for x in deleted + (small if len(small) > 1 else [])}
-        rewrite += picked.values()
+    whole = [
+        group
+        for group in groups.values()
+        if all(d.content == DataFileContent.POSITION_DELETES for x in group for d in x.delete_files)
+    ]
+    left = _left(t, (x for group in whole for x in _picked(group, target)))
+    rewrite = [
+        x
+        for group in whole
+        for x in _picked([x for x in group if x.file.file_path not in left], target)
+    ]
     chosen = {x.file.file_path for x in rewrite}
     read = {d.file_path for x in tasks if x.file.file_path not in chosen for d in x.delete_files}
     gone: dict[str, DataFile] = {}
@@ -1809,14 +1855,27 @@ class IcebergSink(_TableSink[Table]):
         return IcebergSource(self.catalog, self.identifier, name=self.name)
 
     def _stored(self) -> Stored | None:
-        if not self.catalog.table_exists(self.identifier):
+        table = self._open()
+        if table is None:
             return None
+        refuse_miswritten(_arrow_schema(table), self.identifier)  # with the sink's own way out
         return self.source().stored()
 
     def _open(self) -> Table | None:
         if not self.catalog.table_exists(self.identifier):
             return None
         return self.catalog.load_table(self.identifier)
+
+    def _attach(
+        self,
+        view: IncrementalView,
+        stored: Stored | None = None,
+        base: Contract | Stored | None = None,
+    ) -> None:
+        """Refuse a column that pyiceberg would write wrong before the node goes on, also over
+        rows that an earlier release stored, and where nothing changed (ruling 659)."""
+        refuse_miswritten(view.schema, self.identifier)
+        super()._attach(view, stored, base)
 
     def _quarantine_default(self) -> IcebergSink:
         return IcebergSink(
@@ -1842,6 +1901,7 @@ class IcebergSink(_TableSink[Table]):
         if table is None:
             table = self.catalog.create_table(self.identifier, schema=rows.schema)
         props = {_quarantine.RECORD_KEY: json.dumps(record)}
+        refuse_lost(rows, self.identifier)
         table.overwrite(rows, snapshot_properties=props)
 
     def _read_quarantine(self) -> tuple[pa.Table, dict[str, Any]] | None:
@@ -1852,7 +1912,8 @@ class IcebergSink(_TableSink[Table]):
         text = _last_record(table, lambda m: m.get(_quarantine.RECORD_KEY), _rewrites).record
         if text is None:
             return None
-        return table.scan().to_arrow(), _quarantine.read_record(json.loads(text))
+        rows = _read(table, table.current_snapshot())
+        return rows, _quarantine.read_record(json.loads(text))
 
     def _version_of(self, table: Table) -> int:
         return _version(table.current_snapshot())
@@ -1988,6 +2049,7 @@ class IcebergSink(_TableSink[Table]):
     def _create(self, change: SinkChange) -> Table:
         """Create the table with the create options and the contract, in
         one commit."""
+        self._refuse_lost(change, whole=True)
         self._checked = True
         schema = change.schema
         props = {**self.properties, KEY: change.contract.to_json()}
@@ -2003,8 +2065,19 @@ class IcebergSink(_TableSink[Table]):
                 update.add_field(column, transform, field)
         return tx.commit_transaction()
 
+    def _refuse_lost(self, change: SinkChange, *, whole: bool) -> None:
+        """Refuse a change that pyiceberg would write as other rows, before anything is. With
+        a delete, such a table is written anew (`_positions`), so its rows are asked too."""
+        if any(loses(f.type) for f in change.schema):
+            parts = [] if whole else [change.inserts, change.deletes]
+            if whole or change.deletes.num_rows:
+                parts.append(change.table)
+            for rows in parts:
+                refuse_lost(rows, self.identifier)
+
     def _opened(self, table: Table, created: bool, change: SinkChange) -> Table:
         if not created:
+            self._refuse_lost(change, whole=change.replace)
             self._check_existing(table)
         return table
 
@@ -2160,12 +2233,12 @@ class IcebergSink(_TableSink[Table]):
                 files = change._write_files(directory, target)
                 if files is None:
                     raise _NoFiles
-                metas = [pq.ParquetFile(f).metadata for f in files]
-                broken = change._checks_broken() | change._nulls_broken(metas, self.location)
+                footers = {f: pq.ParquetFile(f).metadata for f in files}
+                broken = change._checks_broken() | change._nulls_broken(footers, self.location)
                 if broken:
                     raise breaks_constraints(self.location, contract, broken)
                 added = []
-                for f, meta in zip(files, metas, strict=True):
+                for f, meta in footers.items():
                     if not meta.num_rows:  # a file DuckDB may leave optional columns in
                         os.remove(f)
                         continue
@@ -2180,7 +2253,7 @@ class IcebergSink(_TableSink[Table]):
 
                 shutil.rmtree(directory, ignore_errors=True)
                 raise
-        return metas
+        return list(footers.values())
 
     def _write_arrow(self, table: Table, created: bool, change: SinkChange) -> SinkWrite:
         """Create or overwrite the table, or write the change as position

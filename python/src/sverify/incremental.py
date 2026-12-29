@@ -99,7 +99,7 @@ from sverify import (
 )
 from sverify._enums import refuse_unread
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of, table_changed, table_ids
+from sverify._lineage import doubles_of, sums_stored, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -123,6 +123,7 @@ from sverify._unsupported import (
     SverifyError,
     SverifyWarning,
     UnsupportedError,
+    noting_lost,
 )
 from sverify._weighted import (
     WEIGHT,
@@ -359,6 +360,15 @@ def _kind(t: pa.DataType) -> Any:
     if pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t):
         return "binary"
     return str(t)
+
+
+def other_kind(where: str, name: str, held: pa.DataType, given: pa.DataType) -> ResumeRefused:
+    """The error for a stored column that holds another kind of value than the node gives for
+    the same query: what it computes changed in sverify or in an engine (#5575)."""
+    return ResumeRefused(
+        f"{where}: the table holds column {name!r} as {held}, and the node gives {given} for the "
+        "same query. Nothing was written. Write the node to a new sink"
+    )
 
 
 def _other_type(given: pa.DataType, stated: pa.DataType) -> bool:
@@ -777,6 +787,9 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5807",
     "#5870",
     "#5677",
+    "#5794",
+    "#6578",  # and #6595: both of its tests ship in one release, else each needs an entry
+    "#6605",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1240,6 +1253,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5870": lambda plan: False,  # the same
     # The sources know (`known_changes`): a source's `where` is no part of the plan.
     "#5677": lambda plan: False,
+    "#5794": lambda plan: False,  # the same: which table format a source reads
+    "#6578": lambda plan: False,  # the same, and for #6595 the view's columns
+    # Polars dropped the rows of a relation without columns. Only a read is ever written as
+    # one, where the query uses no column of the table; a plan that kept a column was right.
+    "#6605": lambda plan: any(
+        "namedTable" in r and not r.get("baseSchema", {}).get("struct", {}).get("types")
+        for n in objects(plan)
+        if isinstance(r := n.get("read"), dict)
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1252,7 +1274,7 @@ prefix of its changes has. A correction is a new entry with its own test
 part of a test, since it is hashed into the plan's digest: the engines whose
 results a fix changed are in `MEANING_ENGINES`."""
 
-MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",)}
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",), "#6605": ("polars",)}
 """For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
 one that isn't listed changed every engine's. A view that runs on another
 engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
@@ -1261,18 +1283,25 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
 
 
-def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, ...]:
+def known_changes(
+    query: ir.Table | str, sources: Iterable[Any], tables: Iterable[pa.Schema] | None = None
+) -> tuple[str, ...]:
     """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
     the query has a column with the name of a range's bound (#5807); or a source has a
-    `where`, which is read in UTC on every path since #5677. The names that this
+    `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
+    and a table of the query has a list or map of structs, whose NULL was read as an empty one
+    (#5794), whether the view reads that column or not, or a struct in two of them, whose
+    fields were read by name after a rename (#6578); or the view has a column that an
+    `IcebergSink` stored with a NULL for a field, whatever sink it has (#6595): for a text, whose
+    columns aren't known before it runs, a table of `tables`, which it reads. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
@@ -1281,11 +1310,15 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
     where = any(_has_where(s) for s in sources)
+    iceberg = any(getattr(s, "_by_pyiceberg", False) for s in sources)
+    lists = _lists_around_a_struct(query) if iceberg else 0
     found = {
         "#5801": file,
         "#5807": _touched.names_a_bound(query),
         "#5870": weight,
         "#5677": where,
+        "#5794": lists > 0,
+        "#6578": lists > 1 or _loses_a_name(query, tables),
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1296,6 +1329,51 @@ def _has_where(source: Any) -> bool:
     else, and a source's `where` is no part of the plan. A plain test on the source's
     definition: it looks at no earlier session's zone, record or stored rows."""
     return getattr(source, "_given", None) is not None
+
+
+def _structs(t: dt.DataType, lists: int = 0) -> Iterator[tuple[int, dt.Struct]]:
+    """The structs in `t`, each with the lists and maps around it that are right inside each
+    other. A map's key counts as two: pyiceberg goes by name in it at once."""
+    if isinstance(t, dt.Struct):
+        yield lists, t
+        for inside in t.values():
+            yield from _structs(inside)
+    elif isinstance(t, dt.Map):
+        yield from _structs(t.value_type, lists + 1)
+        yield from _structs(t.key_type, 2)
+    elif isinstance(t, dt.Array):
+        yield from _structs(t.value_type, lists + 1)
+
+
+def _lists_around_a_struct(query: ir.Table | str) -> float:
+    """The most lists and maps, each right inside the last, that a table which `query` reads has
+    around a struct; infinite for a text, whose tables aren't known here."""
+    if isinstance(query, str):
+        return math.inf
+    tables = query.op().find(ops.PhysicalTable)
+    types = (t for table in tables for t in table.schema.types)
+    return max((lists for t in types for lists, _struct in _structs(t)), default=0)
+
+
+def _loses_a_name(query: ir.Table | str, tables: Iterable[pa.Schema] | None) -> bool:
+    """Whether a column of the view has a struct in two lists or maps with a field whose name
+    pyiceberg changes in a file: it isn't of letters, digits and underscores, or starts with a
+    digit (#6595). A text has no struct that isn't in a table it reads, since a query can't build
+    one: whether one of `tables` has such a column, and true where they aren't known. This asks
+    nothing of pyiceberg: the answer is in stored digests, and is the same with any release."""
+
+    def kept(name: str) -> bool:  # as pyiceberg's `make_compatible_name`
+        first, *rest = name or " "
+        return (first.isalpha() or first == "_") and all(c.isalnum() or c == "_" for c in rest)
+
+    if not isinstance(query, str):
+        types = [*query.schema().values()]
+    elif tables is None:
+        return True
+    else:
+        types = [t for table in tables for t in ibis_schema(table).values()]
+    found = (x for t in types for x in _structs(t))
+    return any(lists > 1 and not all(map(kept, struct.keys())) for lists, struct in found)
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
@@ -1489,8 +1567,9 @@ def content_digest(table: pa.Table) -> str:
 
 
 class ResumeRefused(PostconditionError):
-    """Stored rows break a guarantee their record doesn't carry (ruling 474):
-    the node neither resumes nor recomputes over them."""
+    """Stored rows break a guarantee their record doesn't carry (ruling 474), or hold a
+    column as another kind of value than the node gives (#5575): the node neither resumes
+    nor recomputes over them."""
 
 
 @dataclass
@@ -2204,6 +2283,9 @@ class IncrementalView:
         self.computed_for: str | None = None
         """Why it was computed again over the state a sink stored; None where
         it resumed or a sink stored none."""
+        self.engine_moved: str | None = None
+        """`computed_for` where the reason is that the engine changed: each sink then takes
+        the rows once, also where no source has changed since."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2262,6 +2344,7 @@ class IncrementalView:
         note = None
         if resume is not None and reason is None:
             reason, note = self._engine_change(resume)
+            self.engine_moved = reason
         first = None
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
@@ -2272,7 +2355,14 @@ class IncrementalView:
             stored = resume.table.schema
             schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
             self._lost_types = not schema.equals(given)
-            result = fitted(resume.table.select(schema.names), schema)
+            try:
+                result = fitted(resume.table.select(schema.names), schema)
+            except pa.ArrowException:
+                for f in schema:
+                    if _kind(stored.field(f.name).type) != _kind(f.type):
+                        held = stored.field(f.name).type
+                        raise other_kind(resume.location, f.name, held, f.type) from None
+                raise
             self.pipeline._claim_keys(self, query, result)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
@@ -2314,6 +2404,11 @@ class IncrementalView:
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
+        try:
+            self.pipeline._refuse_lost(self.pipeline.lost)
+        except UnsupportedError:
+            self.pipeline._views.pop()
+            raise
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
         """Plan the view, and how a batch changes it. Refused where a run is (`refuse_unread`),
@@ -2556,7 +2651,8 @@ class IncrementalView:
     def known(self) -> tuple[str, ...]:
         """What this view and those that it reads know (`known_changes`)."""
         read = (self.pipeline.sources[t] for t in self.tables if t in self.pipeline.sources)
-        found = set(known_changes(self.query, read))
+        held = (self.con.schema(t) for t in self.tables)
+        found = set(known_changes(self.query, read, held))
         views = (self.pipeline.views.get(t) for t in self.tables)
         found.update(c for v in views if v is not None for c in v.known)
         return tuple(c for c in KNOWABLE if c in found)
@@ -2718,9 +2814,11 @@ class IncrementalView:
 
         A view that is recomputed and diffed resumes, as the diff is sound for any
         state. A view maintained from the state resumes where its plan is
-        determined (every engine holds the same rows, so a delta retracts the row
-        the state holds), and is recomputed once where the plan leaves a value
-        open. The release alone is recorded in `record_changes`."""
+        determined and, on another engine, where both give the same rows
+        (`_same_rows_on`), so a delta retracts the row the state holds. Else it
+        is recomputed once. Another version of one engine is taken to give the
+        same doubles (ruling 654, E4). The release alone is recorded in
+        `record_changes`."""
         now = _plugins.runtime(self.engine)
         self.record_changes = {
             f: (was, now[f])
@@ -2742,9 +2840,57 @@ class IncrementalView:
             and self.semi is None
         )
         changed = "changed" if moved.keys() & self.record_changes.keys() else "may have changed"
-        if diffed or self.deterministic:
+        cause = None
+        if not diffed:
+            if not self.deterministic:
+                cause = "the plan leaves a value open"
+            elif "engine" in moved and not self._same_rows_on(*moved["engine"]):
+                cause = "the two may round a double differently"
+        if cause is None:
             return None, f"the engine changed: {text}" if changed == "changed" else None
-        return f"the engine {changed} ({text}) and the plan leaves a value open", None
+        return f"the engine {changed} ({text}) and {cause}", None
+
+    def _same_rows_on(self, *engines: str) -> bool:
+        """Whether the view's rows are the same on each of `engines`, bit for bit (rulings
+        521, H10, and 654): each row decision is exact there (`Report._rows_exact`), and each
+        double has a bound of zero or is a sum the store keeps exactly."""
+        if (report := self._whole_report()) is None:
+            return False
+        exact = report._rows_exact or {}
+        doubles = [c for c, t in report.output.items() if t.is_floating()]
+        return all(exact.get(e) and not self._inexact(report, e, doubles) for e in engines)
+
+    def may_differ_on(self, engine: str | None) -> bool:
+        """Whether `engine`, as a sink's record names it, is another one than the view's and
+        may give other rows (`_same_rows_on`)."""
+        now = _plugins.runtime(self.engine)["engine"]
+        if engine is None or now is None or engine == now:
+            return False
+        return not self._same_rows_on(engine, now)
+
+    def _whole_report(self) -> Report | None:
+        """The report that bounds the doubles of the view's rows: its whole query's, or its
+        own where the view is SQL; None where there is none."""
+        if not isinstance(self.query, ir.Table):
+            return None if self._prov is None else self._prov.report
+        try:
+            return self._joined_report()
+        except UnsupportedError:
+            return None
+
+    def _inexact(self, report: Report, engine: str, doubles: list[str]) -> list[str]:
+        """Those of the view's `doubles` that `engine` may round in its own way: `report`
+        proves no bound of zero for them there, and they aren't sums the store keeps exactly."""
+        from sverify.routes import epsilon_on
+
+        kept = self.linear is not None and bool(self.linear.exact)
+        bounds = epsilon_on(report, engine)
+        return [
+            c
+            for c in doubles
+            if bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") != 0
+            and not (kept and isinstance(self.query, ir.Table) and sums_stored(self.query, c))
+        ]
 
     @property
     def check_engine(self) -> Engine:
@@ -2834,6 +2980,16 @@ class IncrementalView:
         exact = self.linear is not None and self.linear.exact
         return not exact and _sums_doubles(self.query)
 
+    @property
+    def stored_rows_vary(self) -> bool:
+        """Whether two runs on one engine may store different rows: the plan leaves a choice
+        open, or a double column has no bound of zero. Narrower than `reruns_vary`, which any
+        step in SQL over a double makes true. It misses nothing: where the plan is determined,
+        runs differ only by how the engine rounds doubles. That reaches a row as a double, which
+        `_rounded` names, or through a decision, a conversion or a list that reads one, and the
+        rerun check refuses such a node before it has a sink (ruling 654, A2)."""
+        return not self.deterministic or bool(self._rounded)
+
     def _differing_by_more(self, rows: pa.Table) -> pa.Table:
         """Of the rows by which the stored ones differ from the view's, those
         that the engine's order of adding doubles can't explain (ruling 545)."""
@@ -2847,23 +3003,17 @@ class IncrementalView:
         """The columns whose doubles an engine may give in other last digits when
         it computes them again: those for which the checker proves no bound of
         zero. Every floating one where no report says."""
-        from sverify.routes import engine_name, epsilon_on
+        from sverify.routes import engine_name
 
         if not self.reruns_vary:
             return []
         floating = [f.name for f in self.schema if pa.types.is_floating(f.type)]
-        report = None if self._prov is None else self._prov.report
-        if isinstance(self.query, ir.Table):
-            try:
-                report = self._joined_report()
-            except UnsupportedError:
-                report = None
-        bounds = {} if report is None else epsilon_on(report, engine_name(self.engine))
-
-        def exact(c: str) -> bool:
-            return bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") == 0
-
-        return [c for c in floating if not exact(c)]
+        report = self._whole_report()
+        return (
+            floating
+            if report is None
+            else self._inexact(report, engine_name(self.engine), floating)
+        )
 
     def rounded_apart(self, rows: pa.Table) -> str:
         """What a message adds where a stored row differs from the view's in
@@ -4822,6 +4972,9 @@ class Pipeline:
         self.beyond: dict[str, dict[str, int]] = {}
         """Of those, the copies that a source which forgets rows no longer returned
         on the first load (`_take_back`)."""
+        self.lost: dict[str, dict[str, str]] = {}
+        """By source, the columns whose rows here may have lost a NULL in the read, each with
+        why: a view that reads one is refused (`_refuse_lost`)."""
         self.ahead: dict[str, int] = {}
         """The sources for which the quarantine table is of a later state than the
         one resumed, with that state's version, until a batch brings them further
@@ -4850,7 +5003,8 @@ class Pipeline:
             put_table(self.con, name, native.scan)
             facts, read = native.facts, native.version
         else:
-            snap = source.snapshot(version)
+            lost = self.lost[name] = {}
+            snap = noting_lost(lost, source.snapshot, version)
             put_table(self.con, name, snap.table)
             facts, read = snap.facts, snap.version
         register_facts(self.con, name, facts)
@@ -4988,6 +5142,18 @@ class Pipeline:
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
                 )
+
+    def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
+        """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
+        reads it too, and so does what keeps or compares whole rows of the source: a
+        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
+        `whole` this very step."""
+        for t, columns in lost.items():
+            names = self.con.schema(t).names
+            keep = None if whole or not columns else self._kept_columns(t, names)
+            for c, why in columns.items():
+                if keep is None or c in keep:
+                    raise UnsupportedError(why)
 
     def _native(self, source: VersionedSource, version: int | None) -> ScanSnapshot | None:
         """The snapshot of `source` as files the engines read themselves,
@@ -5833,11 +5999,15 @@ class Pipeline:
         others: set[str] = set()
         """The sources that are another table than the one the pipeline holds: their
         rows are judged as a first read judges them, where none is late (ruling 649)."""
+        unread: dict[str, dict[str, str]] = {t: {} for t in self.sources}
+        """By table, the columns that this refresh can't read right (`_refuse_lost`)."""
         for t, src in self.sources.items():
+            read = functools.partial(noting_lost, unread[t])
             start = self.versions[t]
             pin = (until or {}).get(t)
+            span = (start,) if pin is None else (start, pin)
             if (reading := getattr(src, "_reading", None)) is None:
-                batch = src.changes(start) if pin is None else src.changes(start, pin)
+                batch = read(src.changes, *span)
             else:
                 # Another node over this source object may have read the table
                 # created again since, at this very version: the id this
@@ -5845,7 +6015,7 @@ class Pipeline:
                 # reads now is the one to remember. Both go through the call's
                 # own context, which refreshes in other threads don't share.
                 with reading(self.table_ids.get(t)) as box:
-                    batch = src.changes(start) if pin is None else src.changes(start, pin)
+                    batch = read(src.changes, *span)
                 if box["id"] is not None:
                     read_ids[t] = box["id"]
                     if (was := self.table_ids.get(t)) and table_changed(was, box["id"]):
@@ -5857,6 +6027,7 @@ class Pipeline:
                     f"{t}: the source's change starts at version {batch.start}, and the "
                     f"pipeline holds version {start}"
                 )
+            self._refuse_lost({t: unread[t]})
             # A table dropped and created again can be back at the same
             # version: its batch is the new table in full, not "no change" (#3751).
             if batch.end == start and batch.snapshot is None:
@@ -5882,7 +6053,7 @@ class Pipeline:
                 except (ValueError, pa.ArrowException) as e:
                     snap = batch.snapshot
                     if snap is None or batch.changes is not None:
-                        snap = src.snapshot(batch.end).table
+                        snap = read(src.snapshot, batch.end).table
                     entry = SourceRefresh(
                         t,
                         start,
@@ -5905,7 +6076,7 @@ class Pipeline:
             if batch.changes is None or gone:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
-                    new = src.snapshot(batch.end).table
+                    new = read(src.snapshot, batch.end).table
                     new = _conform(new, schema) if evolved else new
                 # The diff's inserts are rows of the new snapshot.
                 facts[t] = batch.snapshot_facts
@@ -5956,15 +6127,24 @@ class Pipeline:
                 if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
+                        # The files' reader kept the NULL.
+                        self._refuse_lost({t: unread[t]}, whole=True)
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
             if audit and batch.changes is not None and not gone:
                 # A source that reads its table itself reads it again in full.
                 reread = getattr(src, "_reread", None)
-                want = reread(batch.end) if reread else src.snapshot(batch.end).table
+                want = reread(batch.end) if reread else read(src.snapshot, batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                _audit_source(t, src, self._unlike(t, want, applying=ch), start, batch.end)
+                try:
+                    unlike = self._unlike(t, want, applying=ch)
+                except ValueError:  # a delete found no row, as the files' reader kept the NULL
+                    self._refuse_lost({t: unread[t]}, whole=True)
+                    raise
+                if unlike.num_rows:
+                    self._refuse_lost({t: unread[t]}, whole=True)
+                _audit_source(t, src, unlike, start, batch.end)
             if (
                 _in_place(src)
                 and t not in self.inputs
@@ -5973,7 +6153,7 @@ class Pipeline:
             ):
                 # Read in place at the version consumed (rulings 328 P2, 333 S1): the
                 # source's own table at `end`, never its table read later; no copy here.
-                whole[t] = src.snapshot(batch.end).table
+                whole[t] = read(src.snapshot, batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
             ch, aside = self._brought_again(t, ch)
             if self._quarantining(t):
@@ -5996,6 +6176,7 @@ class Pipeline:
                     self._holding(t, src, whole.get(t), start, batch.end, mode),
                 )
             )
+        self._refuse_lost(unread)
         replan = self._reading(set(rebuild))
         if bad := [v.name for v in replan if v.contracted]:
             why = [
@@ -6076,6 +6257,8 @@ class Pipeline:
                 entry.inserts = snap.num_rows
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
+        for t, columns in unread.items():
+            self.lost.setdefault(t, {}).update(columns)
         return BatchRefresh(
             report,
             pending.found,

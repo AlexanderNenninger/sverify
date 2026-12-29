@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 35 | 1 | 4 | 13 | 0 | 14 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 23 | 1 | 7 | 17 | 4 | 15 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 34 | 1 | 7 | 10 | 6 | 14 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 35 | 1 | 4 | 13 | 0 | 13 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 23 | 1 | 7 | 17 | 4 | 14 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 34 | 1 | 7 | 11 | 6 | 13 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 35 | 4 | 25 | 0 | 0 | 0 | 16 |
-| Polars | 50 | 1 | 20 | 0 | 0 | 0 | 15 |
-| Spark | 37 | 22 | 12 | 0 | 0 | 0 | 15 |
+| DuckDB | 36 | 4 | 25 | 0 | 0 | 0 | 14 |
+| Polars | 51 | 1 | 20 | 0 | 0 | 0 | 14 |
+| Spark | 37 | 23 | 12 | 0 | 0 | 0 | 14 |
 
 ## Shims
 
@@ -73,6 +73,7 @@ Rows per evidence level:
 | Polars | `decimal_div_half_away` | expression | dec.div: `decimal_rescale` |
 | Polars | `round_half_away` | argument | fp.round: `rounding` |
 | Polars | `max_nan_greatest` | expression | agg.order: `nan_order` |
+| Polars | `substring from the slice` | expression | `substring_range`, str.sub: `string_positions` |
 | Polars | `corr_degenerate_null` | expression | `stat_algo` |
 | Polars | `avg_int_declared` | expression | `avg_int_result` |
 | Polars | `quantile_guard` | sort | `quantile_interp` |
@@ -81,7 +82,6 @@ Rows per evidence level:
 | Polars | `sum_empty_null` | expression | `empty_group_aggregates` |
 | Polars | `collect_nulls_empty` | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
 | Polars | `agg_nulls` | expression | agg.first: `agg_nulls` |
-| Polars | `substring from the slice` | expression | str.sub: `string_positions` |
 | Polars | `strpos from the split` | expression | str.match: `string_positions` |
 | Spark | `decimal_negate_sub` | expression | dec.arith: `overflow` |
 | Spark | `int_sum_decimal` | expression | agg.isum: `overflow` |
@@ -143,8 +143,7 @@ Rows per evidence level:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | fuzz | tested: [duckdb-nan-order](../engines/duckdb/facts/duckdb-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [duckdb-signbit](../engines/duckdb/facts/duckdb-signbit.json), [duckdb-float-signs](../engines/duckdb/facts/duckdb-float-signs.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.duckdb_exact`; [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) |
-| every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
-| str.sub | `substring_range` | raise | `ERROR` | `ERROR` | native | missing | proved `Choice.le_sound` |
+| every | `substring_range` | raise | `ERROR` | `ERROR` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-substring-range](../engines/duckdb/facts/duckdb-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-string-match-case](../engines/duckdb/facts/duckdb-string-match-case.json) |
@@ -234,7 +233,7 @@ Rows per evidence level:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [polars-nan-order](../engines/polars/facts/polars-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [polars-nan-sign](../engines/polars/facts/polars-nan-sign.json), [polars-literal-sign](../engines/polars/facts/polars-literal-sign.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.polars_exact`; [polars-substring](../engines/polars/facts/polars-substring.json) |
-| every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | shim `substring from the slice` (expression) | proof | proved `Polars.substrWrap_agree`; [polars-substring-range](../engines/polars/facts/polars-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Lowering.polars_exact`; [polars-match-functions](../engines/polars/facts/polars-match-functions.json) |
@@ -336,7 +335,7 @@ Refused on Polars, with no expression there:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [spark-nan-order](../engines/spark/facts/spark-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | fuzz | tested: [spark-nan-sign](../engines/spark/facts/spark-nan-sign.json), [spark-literal-sign](../engines/spark/facts/spark-literal-sign.json), [spark-negated-nan-literal](../engines/spark/facts/spark-negated-nan-literal.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | fuzz | tested: [spark-substring](../engines/spark/facts/spark-substring.json) |
-| every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: every substring offset is in [-2³², 2³²) (#336) | fuzz | tested: [spark-substring-range](../engines/spark/facts/spark-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Rel.spark_sound`; [spark-match-functions](../engines/spark/facts/spark-match-functions.json) |

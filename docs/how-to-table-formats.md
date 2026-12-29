@@ -164,6 +164,34 @@ name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
+pyiceberg 0.12 reads and writes a `NULL` list of structs, or a `NULL` map with
+struct values, as an empty one. sverify refuses rather than lose the `NULL`
+(#5794). An `IcebergSink` refuses such rows before it writes: filter them out
+in the query, or use a `DeltaSink`. A node that reads such a
+column of an `IcebergSource` is refused if a data file holds a `NULL` in it, also
+in a deleted row. An aggregate or a `DISTINCT` over the table counts as reading every
+column: store a node that selects the other columns, and aggregate over that one. Where Polars reads the
+files itself, it keeps the `NULL`: such a node loads, and stops at the first change
+whose files hold one. A pyiceberg release
+with the fix ends the refusal
+([_iceberg_nulls.py](../python/src/sverify/io/_iceberg_nulls.py)).
+
+pyiceberg 0.12 also finds a field by its name inside a list or map that is itself in a
+list or map, such as `list<list<struct>>` (#6578). If such a field was renamed, a node that reads the
+column is refused while the table has a data file from before the rename: select the
+other columns, or have an engine that maps nested fields by their ids write
+those files again
+([_iceberg_renames.py](../python/src/sverify/io/_iceberg_renames.py)). A
+compaction of an `IcebergSink` leaves every file that pyiceberg would read wrong as it
+is, and warns with the names.
+
+For the same reason, an `IcebergSink` refuses such a column if a field's name has a character
+that isn't a letter, digit or underscore, or starts with a digit, such as `first-name`
+(#6595): pyiceberg changes the name in the file and would store `NULL`. A compaction
+leaves every file of a table with such a column. Write the node to a
+`DeltaSink`. Or leave the column out, or rename the field in the source, and write the node
+to a new Iceberg table.
+
 An Iceberg column dropped and added again under its name, or renamed onto
 another, is another field, and the rows written before have no value in it, or
 the other column's. Nodes reading the table are then computed again, also after
