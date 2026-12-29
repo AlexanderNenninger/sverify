@@ -142,6 +142,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    through,
     total,
     weighted,
 )
@@ -4277,6 +4278,21 @@ class IncrementalView:
         keeps what the state drops."""
         return self.retention is not None and all(s.keeps_retired for s in self._sinks)
 
+    def _final_cutoff(self) -> Any:
+        """Where the view has a final bucket at the watermark, the last start at which one
+        is final; None where it has none, or keeps them all.
+
+        Until some are retired, the state holds every bucket, and one is final only if it
+        starts at or before the cutoff. A filter over the groups may have left a final
+        bucket out, so there the cutoff alone names it (#5172)."""
+        spec = self.retention
+        if spec is None or not self._retires():
+            return None
+        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        if cutoff is None or spec.filtered or self.retired_rows:
+            return cutoff
+        return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
+
     def _kept(self, result: State) -> State:
         """The rows of a result (or a weighted table) whose change the view
         computes: with retention, the buckets that are not final at the
@@ -5877,8 +5893,11 @@ class Pipeline:
                         )
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
-                    # unseen as deletes: how many the source expired is lost.
-                    uncounted.update(v.name for v in self._retiring(t))
+                    # unseen as deletes: how many the source expired is lost. A row
+                    # of an open bucket is a delete, which the new snapshot shows (F464).
+                    uncounted.update(
+                        v.name for v in self._retiring(t) if v._final_cutoff() is not None
+                    )
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:

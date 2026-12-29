@@ -245,6 +245,27 @@ def test_final_buckets_of_a_node_that_lags(tmp_path: Path) -> None:
     assert job.rows() == sorted(want.items())
 
 
+def test_a_late_row_may_have_left_the_source(tmp_path: Path) -> None:
+    """#6494: to the node's record, rows 1 to 7 look new, since the source dropped them after
+    the job read them. The message says so, and a restarted job goes on."""
+    job = Job(tmp_path, hourly, *range(1, 11))
+    job.apart(11, 20)
+    job.feed.add(21)
+    job.start()
+    job.refresh("ahead")
+    job.feed.drop(*range(1, 8))
+    before = job.rows(), job.version()
+    with pytest.raises(PreconditionError, match="7 inserted.*Restart the job") as raised:
+        job.refresh()
+    assert raised.value.rows is not None and raised.value.source == "events"
+    assert (job.rows(), job.version()) == before
+    job.start()
+    job.refresh("ahead")
+    job.refresh()
+    ks = [*range(1, 12), 20, 21]
+    assert job.rows() == sorted(Counter(DAY + timedelta(hours=k // 2) for k in ks).items())
+
+
 def test_a_row_changed_between_the_two_reads(tmp_path: Path) -> None:
     """A source that only adds rows gives another table at the recorded cursor
     than the one the job read: not two states of one table."""
