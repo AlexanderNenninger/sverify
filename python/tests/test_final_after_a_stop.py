@@ -353,6 +353,40 @@ def test_a_sink_that_keeps_no_final_bucket_follows_the_source(tmp_path, stop) ->
     assert lake.rows() == {10: 2, 13: 1}
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("full", ["stop before", "stop after", "another writer"])
+def test_an_iceberg_sinks_node_keeps_each_bucket_after_a_full_write(
+    tmp_path, engine, full, restart
+) -> None:
+    """A full write drops the final buckets from the state first, and this node has none."""
+    lake = IcebergLake(tmp_path, engine)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    if full == "another writer":
+        job()
+        lake.add_foreign()
+    else:
+        stopped(job, full.split()[1], IcebergSink)
+    if restart:
+        job = lake.job()
+    lake.arrive(14)
+    job()
+    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+    start = T0 + timedelta(hours=10)
+    first = min(
+        r for r in DeltaTable(lake.samples).to_pyarrow_table()["ts"].to_pylist() if r >= start
+    )
+    DeltaTable(lake.samples).delete(f"ts = '{first}'")
+    for again in (job, lake.job()):
+        again()
+        assert lake.rows() == {1: 1, 10: 1, 13: 1, 14: 1}
+    gone(lake, 1, sink=False)
+    job()
+    assert lake.rows() == {10: 1, 13: 1, 14: 1}
+
+
 def test_a_node_computed_again_replaces_the_final_buckets_too(tmp_path, monkeypatch) -> None:
     """The record names them final, but the rows of another engine version may differ."""
     lake = Lake(tmp_path)

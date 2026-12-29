@@ -4416,7 +4416,7 @@ class IncrementalView:
         """`_kept` for rows of the state per group (or contributions to it),
         whose keys hold the view's bucket column."""
         spec, lin = self.retention, self.linear
-        if spec is None or lin is None or not self._retires() or spec.column not in lin.columns:
+        if spec is None or lin is None or spec.column not in lin.columns:
             return table
         cutoff = spec.cutoff(self._final_latest())
         if cutoff is None:
@@ -4477,8 +4477,9 @@ class IncrementalView:
         """The largest time by which a bucket is final: a delete from one is the source's
         expiry, and the state and the sink keep the row. A commit of every sink must have named
         the bucket final, so after a refresh that stopped, one that only that refresh read
-        far enough for is still open (ruling 664). A view without a sink goes by what it read."""
-        read = self._latest_read()
+        far enough for is still open (ruling 664). A view without a sink goes by what it read,
+        and one whose sinks don't keep what the state drops has no final bucket: None."""
+        read = self._latest_read() if self._retires() else None
         # None too for a source that is another table now: it has no final bucket yet.
         return self.committed_latest if self._sinks and read is not None else read
 
@@ -4505,7 +4506,7 @@ class IncrementalView:
         only rows of final buckets (`Retention.expiry_sound`): the state and
         the sink keep those buckets as they were."""
         spec = self.retention
-        if spec is None or not self._retires():
+        if spec is None:
             return result
         cutoff = spec.cutoff(self._final_latest())
         if cutoff is None:
@@ -6693,7 +6694,7 @@ class Pipeline:
                     # watermark moves (#4424).
                     spec = v.retention
                     cutoff = None if spec is None else spec.cutoff(v._final_latest())
-                    if cutoff is not None and v._retires():
+                    if cutoff is not None:
                         g = v._trimmed(g, cutoff)
                     groups[v.name] = g
             elif v.linear is not None:
