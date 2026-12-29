@@ -12,7 +12,6 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
-import re
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -351,7 +350,7 @@ class _Checker:
             return None
         for r in inputs:
             missing = self.incomplete.get(r.unique_id) or {}
-            if used := [c for c in missing if re.search(rf"\b{re.escape(c)}\b", str(e))]:
+            if used := [c for c in missing if f"the column {c} of " in str(e)]:
                 listed = ", ".join(f"{c} ({t})" for c, t in missing.items())
                 return (
                     f"sverify cannot check it: it uses {', '.join(used)} of {r.ref}, whose type "
@@ -941,9 +940,13 @@ class _Checker:
         # `report.ensures` is in the order of the conditions given, each
         # with its condition (`Postcondition.condition`).
         results = iter(report.ensures)
-        needed = report.needs
-        res.needed = _needed(report, self)
-        res.may_fail = [str(i) for i in report.errors]
+        # Under the portable route: `semantics="duckdb"` has the engine's own verdict per
+        # condition, with its own reasons.
+        own = report.semantics == self.engine.semantics
+        unread = () if own else self._profile_open(report) or ()
+        needed = [n for n in report.needs if not _portable_only(n, unread)]
+        res.needed = _needed(needed, self)
+        res.may_fail = [str(i) for i in report.errors if not _portable_only(i, unread)]
         # dbt runs the SQL on its own engine, whose profile may leave a value open
         # (a double sum's order of additions) that the portable semantics fixes.
         opened = self._profile_open(report)
@@ -976,6 +979,14 @@ class _Checker:
             elif not bad:
                 tr.status = "not_proved"
                 tr.why = "it holds, but the model may fail without the source tests under 'needs'"
+            elif unread and not any(not _portable_only(n, unread) for c in bad for n in c.needs):
+                # The search for a counterexample evaluates the portable value, and the
+                # engine's may be another (ruling 641 R6).
+                tr.status, tr.reason = "not_proved", "profile_open"
+                tr.why = (
+                    f"{self.engine.title}'s own profile leaves options open "
+                    f"({', '.join(unread)}), so sverify cannot tell whether it holds"
+                )
             elif bad[0].reason == "needs":
                 tr.status = "not_proved"
                 tr.why = "proved only with the source tests listed under 'needs'"
@@ -984,9 +995,12 @@ class _Checker:
                 tr.status = "not_proved"
                 tr.why = _why(c, self.engine.title)
                 tr.reason = c.reason
-                tr.counterexample = str(c.counterexample) if c.counterexample else None
+                if c.counterexample and not unread:
+                    tr.counterexample = str(c.counterexample)
                 tr.would_hold = {}
                 for n in c.needs:
+                    if _portable_only(n, unread):
+                        continue
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
         if rest := [t for t in res.tests if t.must_run]:
@@ -1406,10 +1420,28 @@ def _user_table(name: str, checker: _Checker) -> str:
     return checker.p.relations[uid].ref if uid else name
 
 
-def _needed(report: Any, checker: _Checker) -> list[NeededTest]:
+#: The kind of the portable semantics' error at `UPPER` and `LOWER`.
+_CASE_ERROR = "text the engines' case mapping treats differently"
+
+
+def _portable_only(found: Any, opened: tuple[str, ...]) -> bool:
+    """Whether `found`, an `Issue` or a `Needed`, speaks of the error that the portable
+    semantics has at `UPPER` and `LOWER`, where the engine's own profile leaves
+    `case_mapping` open: the report doesn't name it (ruling 641 R5). No test of such a
+    model is proved."""
+    if "case_mapping" not in opened:
+        return False
+    if (kind := getattr(found, "kind", None)) is not None:
+        return kind == _CASE_ERROR
+    # A `Needed` names no issue where the argument is itself an expression. Of the
+    # conditions sverify infers, only this error's search for a character.
+    return " NOT regexp_matches(" in found.sql
+
+
+def _needed(needs: list[Any], checker: _Checker) -> list[NeededTest]:
     """`Report.needs` as tests to add to the inputs."""
     out = []
-    for n in report.needs:
+    for n in needs:
         issue = n.issue
         # A test on the table, not on the column, unless it is a range or not-null (Q74).
         column, test = mapping.needed_test(n)

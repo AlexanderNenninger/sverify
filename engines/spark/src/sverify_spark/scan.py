@@ -29,6 +29,8 @@ credentials, as for any of its reads).
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -181,6 +183,24 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
             "endpoint and credentials"
         ) from e
     return df
+
+
+def narrowed(scan: Scan, kept: Sequence[int]) -> Scan:
+    """The scan with only the columns `kept` of its schema, by position, among
+    them every column an equality delete compares."""
+    schema = pa.schema([scan.schema.field(i) for i in kept])
+    rows = scan.partitions
+    if rows is not None:
+        rows = rows.select(
+            [rows.column_names[0], *(c for c in scan.partition_columns() if c in schema.names)]
+        )
+    return replace(
+        scan,
+        schema=schema,
+        field_ids=scan.field_ids and tuple(scan.field_ids[i] for i in kept),
+        physical=scan.physical and tuple(scan.physical[i] for i in kept),
+        partitions=rows,
+    )
 
 
 def _missing_filesystem(e: BaseException) -> str | None:

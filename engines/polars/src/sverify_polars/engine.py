@@ -1832,7 +1832,7 @@ class Translator:
 
     def sort_column(self, ex: Exprs, s: dict) -> Val:
         """The key column of a sort field. A list or struct key is refused, as
-        the checker's `Epsilon.mayListKind` refuses it: Polars orders a NULL
+        the checker's `Kind.mayList` refuses it: Polars orders a NULL
         element or field lowest (polars-list-order-2), the portable semantics greatest
         (#209, #3004, #3098)."""
         key = self.column(ex, s["expr"])

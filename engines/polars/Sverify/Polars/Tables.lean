@@ -291,13 +291,13 @@ def Profile.polars.obs : ObsTable := [
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
   (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
-    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). The ulps are measured, and a proof takes them as given." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
-  -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
-  -- proved (#1270).
+  -- which the plan's bound adds per call (`Epsilon.opExtra`, #1270). Both rows' ulps are
+  -- measured, and a proof takes them as the profile's (`Evidence.given`).
   (some "fp.log", "rounding", ({ ObsRow.approxWithin "plan" ["polars-log-base", "polars-ulp-libm"] with
-    note := "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). A bound tested, not proved." }).tracking 2544),
+    note := "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). The ulps are measured, and a proof takes them as given." }).tracking 2544),
   -- Polars floors `%` of doubles (`x - y * floor(x / y)`, D41), where the
   -- reference truncates, and no shim gives the truncating `fmod` exactly
   -- (polars-double-modulus, #1270): the reference route refuses it. A plan
