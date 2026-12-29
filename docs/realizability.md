@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 35 | 1 | 4 | 13 | 0 | 12 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 25 | 1 | 7 | 17 | 4 | 13 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 36 | 1 | 7 | 11 | 6 | 12 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 37 | 1 | 4 | 14 | 0 | 11 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 27 | 1 | 7 | 18 | 4 | 12 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 37 | 1 | 7 | 12 | 6 | 11 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 37 | 4 | 26 | 0 | 0 | 0 | 12 |
-| Polars | 51 | 1 | 22 | 0 | 0 | 0 | 13 |
-| Spark | 37 | 25 | 12 | 0 | 0 | 0 | 13 |
+| DuckDB | 37 | 4 | 29 | 0 | 0 | 0 | 11 |
+| Polars | 51 | 1 | 25 | 0 | 0 | 0 | 12 |
+| Spark | 37 | 26 | 13 | 0 | 0 | 0 | 12 |
 
 ## Shims
 
@@ -144,7 +144,7 @@ Rows per evidence level:
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [duckdb-signbit](../engines/duckdb/facts/duckdb-signbit.json), [duckdb-float-signs](../engines/duckdb/facts/duckdb-float-signs.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.duckdb_exact`; [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-substring-range](../engines/duckdb/facts/duckdb-substring-range.json) |
-| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | probe | tested: [duckdb-ascii](../engines/duckdb/facts/duckdb-ascii.json), [duckdb-text-past-ascii](../engines/duckdb/facts/duckdb-text-past-ascii.json), [duckdb-R15-regexp](../engines/duckdb/facts/duckdb-R15-regexp.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-string-match-case](../engines/duckdb/facts/duckdb-string-match-case.json) |
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
@@ -169,6 +169,8 @@ Rows per evidence level:
 | every | `clustered` | open | `ADJACENT` | `ADJACENT` | shim `ORDER BY the keys` (sort) | proof | proved `Rel.duckdb_refines`; [duckdb-clustered](../engines/duckdb/facts/duckdb-clustered.json) |
 | every | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE`, `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN` | not characterized | missing |  |
 | cast.num | `float_to_int` | choose | `TRUNCATE` | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO` | shim `trunc before the cast` (expression) | proof | proved `Lowering.duckdb_exact`; [duckdb-R9](../engines/duckdb/facts/duckdb-R9.json), [duckdb-decimal-trunc](../engines/duckdb/facts/duckdb-decimal-trunc.json) |
+| fp.round | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | probe | tested: [duckdb-float-round-floor-fp32](../engines/duckdb/facts/duckdb-float-round-floor-fp32.json) |
+| fp.floor | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | probe | tested: [duckdb-float-round-floor-fp32](../engines/duckdb/facts/duckdb-float-round-floor-fp32.json) |
 | every | `cast_failure` | raise | `THROW_EXCEPTION` | `THROW_EXCEPTION`, `RETURN_NULL` | not characterized | missing |  |
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | probe | tested: [duckdb-var-distribution](../engines/duckdb/facts/duckdb-var-distribution.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | probe | tested: [duckdb-sum-double](../engines/duckdb/facts/duckdb-sum-double.json), [duckdb-avg-int](../engines/duckdb/facts/duckdb-avg-int.json) |
@@ -234,7 +236,7 @@ Rows per evidence level:
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [polars-nan-sign](../engines/polars/facts/polars-nan-sign.json), [polars-literal-sign](../engines/polars/facts/polars-literal-sign.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.polars_exact`; [polars-substring](../engines/polars/facts/polars-substring.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | shim `substring from the slice` (expression) | proof | proved `Polars.substrWrap_agree`; [polars-substring-range](../engines/polars/facts/polars-substring-range.json) |
-| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | probe | tested: [polars-reverse](../engines/polars/facts/polars-reverse.json), [polars-regex](../engines/polars/facts/polars-regex.json), [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json), [polars-ilike-past-ascii](../engines/polars/facts/polars-ilike-past-ascii.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Lowering.polars_exact`; [polars-match-functions](../engines/polars/facts/polars-match-functions.json) |
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
@@ -260,6 +262,8 @@ Rows per evidence level:
 | every | `clustered` | open | `ADJACENT` | `ADJACENT` | shim `sort on the keys` (sort) | probe | tested: [polars-clustered](../engines/polars/facts/polars-clustered.json) |
 | every | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE`, `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN` | not characterized | missing |  |
 | cast.num | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | proof | proved `Rel.polars_sound`; [polars-cast-double-to-int](../engines/polars/facts/polars-cast-double-to-int.json) |
+| fp.round | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | probe | tested: [polars-float-round-floor-elem](../engines/polars/facts/polars-float-round-floor-elem.json) |
+| fp.floor | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | probe | tested: [polars-float-round-floor-elem](../engines/polars/facts/polars-float-round-floor-elem.json) |
 | every | `cast_failure` | raise | `THROW_EXCEPTION` | `THROW_EXCEPTION`, `RETURN_NULL` | not characterized | missing |  |
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | probe | tested: [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `ZERO` | shim `sum_empty_null` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-sum-int](../engines/polars/facts/polars-sum-int.json), [polars-avg-int](../engines/polars/facts/polars-avg-int.json), [polars-mean-float-streaming](../engines/polars/facts/polars-mean-float-streaming.json), [polars-sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json) |
@@ -337,7 +341,7 @@ Refused on Polars, with no expression there:
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | fuzz | tested: [spark-nan-sign](../engines/spark/facts/spark-nan-sign.json), [spark-literal-sign](../engines/spark/facts/spark-literal-sign.json), [spark-negated-nan-literal](../engines/spark/facts/spark-negated-nan-literal.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | fuzz | tested: [spark-substring](../engines/spark/facts/spark-substring.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: every substring offset is in [-2³², 2³²) (#336) | fuzz | tested: [spark-substring-range](../engines/spark/facts/spark-substring-range.json) |
-| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | fuzz | tested: [spark-string-plain](../engines/spark/facts/spark-string-plain.json), [spark-regex](../engines/spark/facts/spark-regex.json), [spark-ilike-past-ascii](../engines/spark/facts/spark-ilike-past-ascii.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
 | every | `case_sensitivity` | choose | `CASE_SENSITIVE` | `CASE_SENSITIVE` | native | proof | proved `Rel.spark_sound`; [spark-match-functions](../engines/spark/facts/spark-match-functions.json) |
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
@@ -364,6 +368,7 @@ Refused on Polars, with no expression there:
 | every | `clustered` | open | `ADJACENT` | `ADJACENT` | shim `sort on the keys` (sort) | probe | tested: [spark-clustered](../engines/spark/facts/spark-clustered.json) |
 | every | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE`, `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN` | not characterized | missing |  |
 | cast.num | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | proof | proved `Rel.spark_sound`; [spark-cast-double-to-int](../engines/spark/facts/spark-cast-double-to-int.json) |
+| fp.round | `float_to_int` | choose | `TRUNCATE` | `TRUNCATE` | native | probe | tested: [spark-float-round-floor](../engines/spark/facts/spark-float-round-floor.json) |
 | every | `cast_failure` | raise | `THROW_EXCEPTION` | `THROW_EXCEPTION`, `RETURN_NULL` | not characterized | missing |  |
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | fuzz | tested: [spark-sum-int](../engines/spark/facts/spark-sum-int.json), [spark-sum-double](../engines/spark/facts/spark-sum-double.json) |
