@@ -2212,6 +2212,9 @@ class IncrementalView:
         self.computed_for: str | None = None
         """Why it was computed again over the state a sink stored; None where
         it resumed or a sink stored none."""
+        self.engine_moved: str | None = None
+        """`computed_for` where the reason is that the engine changed: each sink then takes
+        the rows once, also where no source has changed since."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2270,6 +2273,7 @@ class IncrementalView:
         note = None
         if resume is not None and reason is None:
             reason, note = self._engine_change(resume)
+            self.engine_moved = reason
         first = None
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.

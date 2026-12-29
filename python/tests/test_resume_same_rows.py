@@ -97,6 +97,54 @@ def test_a_double_that_the_engines_round_is_computed_once(tmp_path, query, first
     assert "may round a double differently" in started
 
 
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+@pytest.mark.parametrize("first, engine", [DUCKDB_POLARS, DUCKDB_POLARS[::-1]])
+def test_the_rows_are_replaced_also_over_an_unchanged_source(tmp_path, fmt, first, engine):
+    """The sink skipped the write, as its record named the same plan and versions. It kept the
+    other engine's doubles, and each restart computed the node again."""
+    _measured(str(tmp_path / "s"))
+    table = _Table(tmp_path, fmt)
+
+    def job():
+        source = DeltaSource(str(tmp_path / "s"), name="t")
+        return sv.transform(requires={"t": BOUNDS})(OTHERWISE["log10"])(source).write(table.sink())
+
+    job().refresh(engine=first)
+    _node(tmp_path, OTHERWISE["log10"], "fresh").refresh(engine=engine)
+    want = [{"id": i, "y": y} for i, y in _rows(tmp_path / "fresh")]
+    assert table.held()[1] != want
+    node = job()
+    done = node.refresh(engine=engine)
+    assert str(done.nodes[0].started).startswith("computed: the engine changed")
+    (write,) = done.writes
+    assert write.mode == "overwrite" and "may round a double differently" in str(write.cause)
+    assert table.held()[1] == want
+    # Once: neither the running job nor a restarted one writes again.
+    for again in (node, job()):
+        done = again.refresh(engine=engine)
+        assert [w.mode for w in done.writes] == ["skipped"]
+    assert str(done.nodes[0].started).startswith("resumed")
+
+
+def test_of_two_jobs_on_the_new_engine_one_replaces_the_rows(tmp_path, monkeypatch):
+    """Both computed the node again. The later one finds this engine in the record."""
+    _measured(str(tmp_path / "s"))
+    _node(tmp_path, OTHERWISE["log10"]).refresh(engine="duckdb")
+    commit, other = DeltaSink._commit, []
+
+    def late(self, *args, **options):
+        if not other:
+            other.append(None)
+            other[0] = _node(tmp_path, OTHERWISE["log10"]).refresh(engine="polars")
+        return commit(self, *args, **options)
+
+    monkeypatch.setattr(DeltaSink, "_commit", late)
+    done = _node(tmp_path, OTHERWISE["log10"]).refresh(engine="polars")
+    for ran, mode in ((other[0], "overwrite"), (done, "skipped")):
+        assert ran.nodes[0].started.startswith("computed: the engine changed")
+        assert [w.mode for w in ran.writes] == [mode]
+
+
 @_moves(ALIKE, on_spark="x")
 def test_rows_that_are_the_same_on_both_engines_resume(tmp_path, query, first, engine):
     started = _moved(tmp_path, query, first, engine)

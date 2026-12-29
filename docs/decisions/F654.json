@@ -12,5 +12,5 @@
     6581
   ],
   "source": "fable-ruling-654-5220-5222-5575-a-resume-on-another-engine-needs-exact-rows-and-doubles-an-unreadable-keeping-sink-is-refused-a-changed-kind-stops-at-the-write.md",
-  "note": "Applies F521 (H10) and decides what its part Q left open for #5222. An exact sum is exempt only where its arguments are columns of base tables: over `x / 3` the store adds up values that each engine rounded. The stop for a changed kind is the backstop: a fix that moves a column's type still owes its entry (F573)."
+  "note": "Applies F521 (H10) and decides what its part Q left open for #5222. A sink that Polars stored before #5996 and that another engine takes over is computed again too, where amendment C of F574 let it keep the old digits. An exact sum is exempt only where its arguments are columns of base tables: over `x / 3` the store adds up values that each engine rounded. The stop for a changed kind is the backstop: a fix that moves a column's type still owes its entry (F573)."
 }

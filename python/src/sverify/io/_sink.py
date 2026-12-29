@@ -480,6 +480,8 @@ class Sink:
     their reads of such a source independently, so a record with other
     cursors is another job's, whatever its versions say (#4315)."""
     _kept: _Kept | None = None
+    _moved: str | None = None
+    """`IncrementalView.engine_moved`, until this process has written the sink."""
     _pending: tuple[int, Contract, str] | None = None
     """The view's serial, the contract and the id of a write that raised: its commit
     may have landed before the error (reading the version back, say)."""
@@ -590,6 +592,7 @@ class Sink:
         self._base_id = _UNREAD if stored is None else stored._commit_id
         view._sinks.append(self)
         self._written, self._pending = None, None
+        self._moved = view.engine_moved
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
 
@@ -784,6 +787,10 @@ class Sink:
             self._written = None
             changed = self._changed if foreign else None
             cause = _cause(done, contract, bool(other), rolled, changed, view.context is not None)
+        elif done is not None and self._of_other_engine(view, done, contract, at_cursor):
+            # The view was computed again as these rows may have other doubles than this
+            # engine gives. A skip would leave them, and each restart would compute it again.
+            cause = self._moved
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)
@@ -904,14 +911,25 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
+    def _of_other_engine(
+        self, view: IncrementalView, done: Contract, contract: Contract, at_cursor: Any
+    ) -> bool:
+        """Whether the view was computed again since the engine changed, and `done` still
+        names another one, over the same source versions."""
+        return (
+            self._moved is not None
+            and (done.engine, done.engine_version) != (contract.engine, contract.engine_version)
+            and _same_contents(view, done, contract, at_cursor)
+        )
+
     def _wrote(
         self, serial: int, contract: Contract, drawn: str, seen: dict[str, Any] | None
     ) -> None:
         """The sink holds the view's state `serial`, under `contract`, by the
         write that drew the id `drawn`. In one statement, since a
         `KeyboardInterrupt` can come between two (#6089)."""
-        written = serial, contract, contract, drawn if self._marks_commits else None, seen
-        self._written, self._last, self._base, self._base_id, self._seen = written
+        written = serial, contract, contract, drawn if self._marks_commits else None, seen, None
+        self._written, self._last, self._base, self._base_id, self._seen, self._moved = written
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
