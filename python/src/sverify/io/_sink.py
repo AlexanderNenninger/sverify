@@ -235,7 +235,7 @@ class SinkChange:
         assert self._change is not None
         return self._change
 
-    @property
+    @cached_property
     def _reported(self) -> Mapping[str, dt.DataType]:
         """The types the node's report gives its columns; none without a report, or once
         a table it reads holds a number column at a type the reports don't cover: the
