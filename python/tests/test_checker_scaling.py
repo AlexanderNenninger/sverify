@@ -101,7 +101,7 @@ WIDE = textwrap.dedent(
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("kind", "limit"), [("describe", 7), ("groupby", 35), ("arithmetic", 35)])
+@pytest.mark.parametrize(("kind", "limit"), [("describe", 7), ("groupby", 13), ("arithmetic", 35)])
 def test_a_wide_named_table_stays_within_its_scaling_limit(kind, limit):
     """A named table is read from the table's facts, and the checker once
     described its input again for each column and each measure, so the time
@@ -120,7 +120,8 @@ def test_a_wide_named_table_stays_within_its_scaling_limit(kind, limit):
     when all are over it. Measured on three GitHub runners: main takes 4.9 to
     5.5 times as long for `describe()`, 15 to 17 for the GROUP BY and 7 to 8
     for the arithmetic; 0.12.0 took 9.5 to 9.9, 58 to 64 and 57 to 59. The
-    limits, 7 and 35, lie between. With other work that starts and stops at
+    limits, 7 and 35, lie between. Since #6485 the GROUP BY takes 8 to 9 times as
+    long, against 15 to 18 before it on the same machine, so its limit is 13. With other work that starts and stops at
     random, 96 runs of `describe()` on main needed at most two rounds, and
     none of 15 rounds on 0.12.0 came under 7.9."""
     env = {**os.environ, "SVERIFY_CACHE": "off"}
