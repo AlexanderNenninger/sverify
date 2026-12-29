@@ -1579,7 +1579,7 @@ def _fit_values(where: str, stored: pa.Schema, change: SinkChange) -> None:
             raise ResumeRefused(
                 f"{where}: the table holds column {f.name!r} as {held}, and the node now gives "
                 f"{f.type}, with a value that doesn't fit ({first_line(e)}). Nothing was "
-                "written. Write the node to a new sink"
+                "written; write the node to a new sink"
             ) from e
 
 
