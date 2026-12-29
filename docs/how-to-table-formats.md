@@ -264,7 +264,9 @@ the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
-condition becomes a fact about every row for the contracts. The condition
+condition becomes a fact about every row for the contracts. It names the
+table's columns alone, so `t.id` is the field `id` of a struct column `t`, and
+is refused where the table has no such column. The condition
 must be a fact about the row alone: a source tests each row once, as it
 arrives. These are refused:
 

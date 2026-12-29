@@ -100,6 +100,7 @@ from sverify.conditions import (
     Unique,
     _count,
     label,
+    qualified_names,
     range_conditions,
     resolve,
 )
@@ -4190,11 +4191,35 @@ def _read_under(query: object, semantics: str) -> str:
     return semantics if own else "portable"
 
 
-def condition_query(table: Transform, cond: Condition, semantics: str = "portable") -> Transform:
+def _refuse_a_field(cond: str, columns: Mapping[str, dt.DataType]) -> None:
+    """Refuse the SQL condition `cond` if a qualified name in it begins with a struct or map
+    of `columns`. The condition is read over a table `t`, and DuckDB and sverify's reader take
+    `t.id` for that table's column `id` before the field `id` of a column `t` (#6612)."""
+    nested = {c.lower(): c for c, t in columns.items() if t.is_struct() or t.is_map()}
+    for name in (qualified_names(cond) or ()) if nested else ():
+        if (column := nested.get(name[0].lower())) is not None:
+            raise UnsupportedError(
+                f"condition {cond!r}: {'.'.join(name)} may be a field of the column {column!r} or "
+                f"a column of the table. For the table's column write {name[-1]!r} alone; a "
+                "condition can't read a field of a struct or map yet"
+            )
+
+
+def condition_query(
+    table: Transform,
+    cond: Condition,
+    semantics: str = "portable",
+    declared: ibis.Schema | None = None,
+) -> Transform:
     """A query selecting one condition column from a table or transformation:
     SQL for a SQL condition on a SQL transformation, an Ibis expression
     otherwise (a SQL condition on an Ibis table is a SQL model over it, with
-    `semantics`; an inferred bound needs no SQL reader, `Inferred.over`)."""
+    `semantics`; an inferred bound needs no SQL reader, `Inferred.over`).
+    `declared` are the columns before pruning, where `table` lacks some or is SQL."""
+    if isinstance(cond, str):
+        if declared is None and isinstance(table, ir.Table):
+            declared = table.schema()
+        _refuse_a_field(cond, dict(declared or {}))
     if isinstance(cond, Inferred) and isinstance(table, ir.Table):
         bound = cond.over(table)
         if bound is not None:

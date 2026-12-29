@@ -385,7 +385,7 @@ def _violations(
         if isinstance(c, TableCondition):
             bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
-            sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
+            sql = f'SELECT * FROM {quote(name)} AS "t" WHERE NOT coalesce(({c}), FALSE)'
             bad = raw_rows(con._ibis, sql)
         else:
             bad = [

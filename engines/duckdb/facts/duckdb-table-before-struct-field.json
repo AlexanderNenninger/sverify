@@ -1,0 +1,50 @@
+{
+  "id": "duckdb-table-before-struct-field",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "Within one scope, `t.id` is the column `id` of a table `t` before the field `id` of a column `t`",
+  "verdict": "over a table named `t`, `t.id` and `t.t.id` go by the table first; over a subquery without a name, `t.id` is the field of a struct or map column `t`",
+  "area": "relations",
+  "constructs": [
+    "table alias",
+    "struct column",
+    "map column"
+  ],
+  "settings": {},
+  "description": [
+    "A qualified name is read as a table and its column first, without case and also in quotes. Only where the scope has no table of that name is the first part a column, and the rest a field of it.",
+    "`(t).id`, `t['id']` and `struct_extract(t, 'id')` are the field under any table name. `t.id` over an unnamed subquery without a column `t` raises a BinderException."
+  ],
+  "reference": "Not part of the reference, which has no names. A source's `where` is read over an unnamed subquery on every path, so a qualified name is a field of the row. A condition is read over a table `t`, and a name that begins with a struct or map column of the table is refused (#6612, ruling 663).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "store lane, #6612 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "SELECT t.id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t",
+          "observed": "1"
+        },
+        {
+          "sql": "SELECT t.id FROM (SELECT 1 AS id, {'id': 7} AS t)",
+          "observed": "7"
+        },
+        {
+          "sql": "SELECT t.t.id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t",
+          "observed": "7"
+        },
+        {
+          "sql": "SELECT (t).id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t",
+          "observed": "7"
+        },
+        {
+          "file": "python/tests/test_text_over_a_struct.py",
+          "note": "a source's `where` on DuckDB and Polars, over Delta and Iceberg tables"
+        }
+      ]
+    }
+  ]
+}
