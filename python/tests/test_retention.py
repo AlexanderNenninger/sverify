@@ -907,7 +907,7 @@ def test_a_batch_counts_each_copy_of_a_row():
         return weighted(samples(rows), weight)
 
     _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
-    assert expired == 2
+    assert expired == [2]
     found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
     assert found is not None and found.late == 3
 
