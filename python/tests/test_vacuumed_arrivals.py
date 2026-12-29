@@ -3,6 +3,7 @@ rows that survive aren't arrivals, and a late row still is one."""
 
 import json
 import re
+import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from deltalake import DeltaTable, write_deltalake
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify.errors import PreconditionError, SinkKept
-from sverify.io import DeltaSink, DeltaSource
+from sverify.io import DeltaSink, DeltaSource, _common
 from sverify.io.delta import _may_change
 
 START = datetime(2026, 1, 1)
@@ -36,15 +37,21 @@ class Lake:
     def delete(self, hour: int) -> None:
         DeltaTable(self.source).delete(f"ts = '{START + timedelta(hours=hour)}'")
 
+    def again(self, *hours: int) -> None:
+        """The table is dropped and created again, with rows at `hours`."""
+        shutil.rmtree(self.source)
+        self.put(*hours)
+
     def vacuum(self) -> None:
         DeltaTable(self.source).optimize.compact()
         gone = DeltaTable(self.source).vacuum(0, dry_run=False, enforce_retention_duration=False)
         assert gone
 
-    def job(self) -> Any:
+    def job(self, having: bool = False) -> Any:
         @sv.transform(requires={"s": [sv.arrives_within("ts", timedelta(hours=2))]})
         def hourly(s):
-            return s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
+            hours = s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
+            return hours.filter(hours.n > 0) if having else hours
 
         return hourly(DeltaSource(self.source, name="s")).write(DeltaSink(self.out))
 
@@ -273,3 +280,115 @@ def test_a_partitioned_table_and_a_new_column(tmp_path) -> None:
     put(7, note=["x"])
     assert bound(lake, 1) is None  # the columns changed
     assert bound(lake, 2) == {}
+
+
+def retention(lake: Lake) -> Any:
+    record: Any = DeltaSink(lake.out).contract()
+    return record.retention
+
+
+MEANWHILE = ["", "replaced twice", "another job", "a restart", "an error after the commit"]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("meanwhile", MEANWHILE)
+def test_a_restart_goes_on_where_no_bucket_was_final(
+    tmp_path, monkeypatch, meanwhile: str, engine: str
+) -> None:
+    """#6495: the source is created again, so the rows it lost weren't seen as deletes. They
+    were of open buckets, so none is an expired one, and the record counts none (F464)."""
+    lake = Lake(tmp_path, engine)
+    lake.put(5, 6)
+    node, other = lake.job(), lake.job()
+    node.refresh(engine=engine)
+    if meanwhile == "another job":
+        other.refresh(engine=engine)
+    lake.again(6, 7)
+    if meanwhile == "an error after the commit":
+        commit = DeltaSink._commit
+
+        def lands(self: Any, *args: Any, **kwargs: Any) -> Any:
+            commit(self, *args, **kwargs)
+            raise OSError("the connection broke")
+
+        with monkeypatch.context() as m, pytest.raises(OSError, match="broke"):
+            m.setattr(DeltaSink, "_commit", lands)
+            node.refresh(engine=engine)
+    node.refresh(engine=engine)
+    if meanwhile == "replaced twice":
+        lake.again(6, 7)
+        node.refresh(engine=engine)
+    if meanwhile == "another job":
+        other.refresh(engine=engine)
+    if meanwhile == "a restart":
+        lake.job().refresh(engine=engine)
+    assert lake.rows() == [(6, 1), (7, 1)]
+    assert retention(lake) == {"column": "hour", "final_through": None, "expired": 0}
+    lake.put(7, 8)
+    lake.vacuum()
+    lake.job().refresh(engine=engine)
+    assert lake.rows() == [(6, 1), (7, 2), (8, 1)]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_restart_goes_on_after_an_empty_table(tmp_path, engine: str) -> None:
+    lake = Lake(tmp_path, engine)
+    lake.put(5, 6)
+    node = lake.job()
+    node.refresh(engine=engine)
+    lake.again()
+    node.refresh(engine=engine)
+    assert lake.rows() == [] and retention(lake)["expired"] == 0
+    lake.put(6)
+    lake.put(7)
+    lake.vacuum()
+    lake.job().refresh(engine=engine)
+    assert lake.rows() == [(6, 1), (7, 1)]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("why", ["a final bucket", "an expiry", "a filter", "an old record"])
+def test_a_restart_stops_where_a_bucket_may_have_been_final(
+    tmp_path, monkeypatch, why: str, engine: str
+) -> None:
+    lake = Lake(tmp_path, engine)
+    having = why == "a filter"  # which may have left a final bucket out
+    if why in ("a final bucket", "an expiry"):
+        node = lake.started()
+    else:
+        lake.put(5, 6)
+        node = lake.job(having)
+        node.refresh(engine=engine)
+    if why == "an expiry":
+        lake.delete(0)
+    lake.again(5, 6)
+    with monkeypatch.context() as m:
+        if why == "an old record":  # as 0.13 wrote it
+            old = {"column": "hour", "final_through": None, "expired": None}
+            m.setattr(_common, "_retention", lambda view: old)
+        node.refresh(engine=engine)
+    assert retention(lake)["expired"] is None  # unknown
+    lake.put(6, 7)
+    lake.vacuum()
+    before = lake.rows()
+    with pytest.raises(SinkKept, match="s no longer keeps v0, which the sink recorded") as stop:
+        lake.job(having).refresh(engine=engine)
+    says = "may hold final buckets, as its record can't say"
+    assert (says in str(stop.value)) == (why == "an old record")
+    assert lake.rows() == before
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_bucket_that_the_new_table_makes_final_had_no_expired_row(tmp_path, engine: str) -> None:
+    """It was open when the rows went. The restarted job can resume, so its record matters
+    where the node changed: with no expired row, it's computed again."""
+    lake = Lake(tmp_path, engine)
+    lake.put(5, 6)
+    node = lake.job()
+    node.refresh(engine=engine)
+    lake.again(6, 12)
+    node.refresh(engine=engine)
+    kept = retention(lake)
+    assert kept["final_through"] is not None and kept["expired"] == 0
+    lake.job(having=True).refresh(engine=engine)
+    assert lake.rows() == [(6, 1), (12, 1)]
