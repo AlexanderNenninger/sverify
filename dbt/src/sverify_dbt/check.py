@@ -156,6 +156,7 @@ class _Checker:
         }
         """Sources by the parts of their relation name."""
         self.writers = _writers(project.relations.values(), self.dialect)
+        """Per source over a table the project itself builds, the relation that writes it."""
         self.file_writers = [
             r
             for r in project.relations.values()
@@ -165,7 +166,7 @@ class _Checker:
                 or (r.materialized or "view") in project.materializations
             )
         ]
-        """Per source over a table the project itself builds, the relation that writes it."""
+        """The nodes that write, or may write, files a source can read."""
 
     def run(self, select: set[str] | None) -> CheckResult:
         models = self.p.models
