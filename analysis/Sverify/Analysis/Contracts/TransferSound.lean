@@ -356,6 +356,7 @@ theorem AVal.positionAbs_sound {a : AVal} {v : Value} (h : a.Mem v) (w : Value) 
     · rfl
   all_goals rfl
 
+omit [Boxes.Ambient] in
 theorem AVal.mem_items {a : AVal} {vs : List Value} (h : a.Mem (.list vs)) :
     ∀ v ∈ vs, a.items.Mem v := by
   obtain ⟨hl, hc, he⟩ := AVal.mem_list.mp h
@@ -369,6 +370,7 @@ theorem AVal.mem_items {a : AVal} {vs : List Value} (h : a.Mem (.list vs)) :
     have := List.length_pos_of_mem hv
     omega
 
+omit [Boxes.Ambient] in
 /-- A value that is neither a list nor `NULL` counts as one where `NULL` is left out. -/
 theorem AVal.nonList_of_ne_null {a : AVal} {v : Value} (h : a.Mem v) (h0 : v ≠ .null)
     (hl : ∀ vs, v ≠ .list vs) : { a with null := false }.nonList = true := by
@@ -1493,7 +1495,7 @@ theorem BinFn.abs_sound (f : BinFn) {a b : AVal} {v w : Value} (ha : a.Mem v) (h
       split
       · split
         · rfl
-        · rename_i vs _ _; cases vs.contains w <;> rfl
+        · rename_i vs _; cases vs.contains w <;> rfl
       · rfl
   case greatest =>
     exact pickAbs_sound (fun k hx hy => by
