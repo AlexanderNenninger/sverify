@@ -919,7 +919,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
-  `QUALIFY` over `ROW_NUMBER`;
+  `QUALIFY`;
+- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
@@ -927,6 +928,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   dates and timestamps without a time zone;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
+- `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
+  result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
