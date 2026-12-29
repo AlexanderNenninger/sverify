@@ -191,6 +191,9 @@ class Surface:
             no input column has the name (DuckDB's does). Spark's and T-SQL's
             WHERE reads the inputs only, and raises on an alias: False refuses
             an alias in WHERE.
+        every_column_hides: Whether a column of any type hides an outer table of its
+            name in a subquery, so that `t.id` raises where the column has no fields, as in
+            Spark (spark-alias-hidden-by-column). DuckDB reads the outer table there.
         range_offset_widens: Whether a RANGE frame's integer offset that the
             ORDER BY key's type cannot hold widens the bound's arithmetic to
             the offset's own type, as DuckDB types the literal: INTEGER,
@@ -269,6 +272,7 @@ class Surface:
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
     where_aliases: bool = True
+    every_column_hides: bool = False
     range_offset_widens: bool = False
     full_key_of_all: bool = False
     alias_names_every_column: bool = False

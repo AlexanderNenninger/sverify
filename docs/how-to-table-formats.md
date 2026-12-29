@@ -169,8 +169,9 @@ struct values, as an empty one. sverify refuses rather than lose the `NULL`
 (#5794). An `IcebergSink` refuses such rows before it writes: filter them out
 in the query, or use a `DeltaSink`. A node that reads such a
 column of an `IcebergSource` is refused if a data file holds a `NULL` in it, also
-in a deleted row. An aggregate or a `DISTINCT` over the table counts as reading every
-column: store a node that selects the other columns, and aggregate over that one. Where Polars reads the
+in a deleted row: store a node that selects the other columns, and read that one.
+A `distinct()` in Ibis reads every column of the table, also after a `select`: write it as
+`SELECT DISTINCT id FROM t`, or as `t.group_by("id").aggregate(n=t.count())`. Where Polars reads the
 files itself, it keeps the `NULL`: such a node loads, and stops at the first change
 whose files hold one. A pyiceberg release
 with the fix ends the refusal
