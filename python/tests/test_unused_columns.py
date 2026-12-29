@@ -293,6 +293,14 @@ def test_a_type_no_plan_holds_is_refused_by_name_where_it_is_read(query):
         sv.verify(query, tables={"w": con.table("w")})
 
 
+@pytest.mark.parametrize("dtype", ["struct<>", "array<struct<>>", "map<string, struct<>>"])
+def test_a_struct_without_fields_is_left_out(dtype):
+    """Spark's loader has no type for it either."""
+    t = ibis.table({"id": "int64", "x": dtype}, name="t")
+    for step in (t.select("id"), sv.sql("SELECT id FROM t", tables={"t": t})):
+        assert '"x"' not in to_substrait_json(step)
+
+
 @pytest.mark.parametrize("dtype", ["binary", "map<string, int64>"])
 def test_a_sql_step_carries_an_opaque_column_as_it_did(dtype):
     """The digest of a stored result is of a plan with the column: without it, an upgrade

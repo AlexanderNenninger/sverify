@@ -26,7 +26,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._plan_read import holds_opaque, nested_names
+from sverify._plan_read import holds_opaque, holds_struct
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait.sql_step import SQLModel
 from sverify.plan_json import Unsupported, type_json
@@ -57,7 +57,7 @@ def _carried(dtype: Any) -> bool:
     """Whether a plan can carry a column of this type but not read it (D67)."""
     try:
         t = type_json(dtype)
-        return holds_opaque(t) and not nested_names(t)
+        return holds_opaque(t) and not holds_struct(t)
     except Unsupported:
         return False
 
@@ -71,7 +71,7 @@ def blocks(dtype: Any) -> bool:
     # A struct, also one in a list, has no SQL form. An opaque column blocks nothing, but
     # an engine's loader may hold no type for it: one no part of the query mentions is
     # left out as well.
-    return nested_names(t) > 0 or holds_opaque(t)
+    return holds_struct(t) or holds_opaque(t)
 
 
 def mentions(expr: ir.Table) -> frozenset[str] | None:
