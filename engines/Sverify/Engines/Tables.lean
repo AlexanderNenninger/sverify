@@ -602,6 +602,7 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     ("duckdb-var-pop-one-value", .var false false, [nan], true, true),
     ("duckdb-var-pop-one-value", .var false true, [inf], true, true),
     ("duckdb-var-pop-one-value", .var false false, [d 3], false, false),
+    ("duckdb-var-distribution", .var true false, [d 3], true, false),
     ("duckdb-var-pop-one-value", .cov false, [.list [.float FloatCode.nan, .float FloatCode.nan]],
       false, false),
     -- `CORR` is NaN for one pair or a constant side, where the reference is NULL.
@@ -622,10 +623,16 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     -- Spark: NaN for one NaN, NULL for one pair or a constant side, as in the reference.
     ("spark-var-pop-one-nan", .var false false, [nan], true, false),
     ("spark-var-pop-one-nan", .var false false, [nan, d 1], false, false),
+    ("spark-var-stddev", .var true false, [d 3], true, false),
+    ("spark-var-stddev", .var false true, [d 3], false, false),
+    ("spark-nonfinite-aggregates", .var false false, [inf, d 1], false, false),
     ("spark-corr", .corr, [p 1 2], true, false),
     ("spark-corr", .corr, [p 1 2, p 1 3], true, false)]
 
 #guard degenerateFacts.all fun (_, f, vs, inScope, differs) =>
   f.degenerate vs == inScope && (!differs || inScope)
+-- Polars's and Spark's variances have none, so their rows at `agg.var` need no shim (ruling 662, R6).
+#guard degenerateFacts.all fun (fact, f, _, _, differs) =>
+  !(f matches .var _ _) || !differs || fact == "duckdb-var-pop-one-value"
 
 end Substrait

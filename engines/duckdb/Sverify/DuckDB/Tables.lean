@@ -304,11 +304,12 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
   (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
-  -- Too few values are NULL, as in the reference. `VAR_POP` of one NaN is 0 on DuckDB (DD-3): the
-  -- written guard gives the reference's NaN. DuckDB's own verdict reads no guard, but it refuses a
-  -- variance that may meet a NaN (`test_duckdb_own_verdict.py`).
-  (some "agg.var", "stat_degenerate", (ObsRow.shimmed "nan_through" "nan through"
-    ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"]).proved
+  -- Too few values are NULL, as in the reference. `VAR_POP` and `STDDEV_POP` of one NaN or infinity
+  -- are 0 on DuckDB itself (DD-3), where the written guard gives the reference's NaN. The user's own
+  -- SQL has no guard: there `Epsilon.ownVariances` refuses one that may meet that input.
+  (some "agg.var", "stat_degenerate", ({ ObsRow.shimmed "nan_through" "nan through"
+      ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
+    note := "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN." }).proved
     "Stat.nanGuard_varStat"),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
