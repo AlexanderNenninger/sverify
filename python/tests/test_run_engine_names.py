@@ -126,6 +126,25 @@ def test_the_output_is_checked_on_the_engine_that_was_given(engine, form, monkey
     assert seen and all(s is (on if form == "session" else None) for s in seen)
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_refresh_runs_on_a_session_that_counts_as_false(engine, monkeypatch):
+    """#6017: the view ran on the connection's own engine instead."""
+    seen: list[Any] = []
+    _con, on = named(engine, "session", monkeypatch, seen)
+    source = sv.io.StaticSource(table([1.0, 2.0]), name="t")
+
+    @sv.transform()
+    def ids(t):
+        return t.select(t.g, t.x)
+
+    node = ids(source)
+    node.refresh(engine=on)
+    source.apply(sv.io.Changes(inserts=table([3.0])))
+    node.refresh(engine=on)
+    assert sorted(node.to_arrow()["x"].to_pylist()) == [1.0, 2.0, 3.0]
+    assert seen and all(s is on for s in seen)
+
+
 def test_a_margin_check_is_not_looked_up_by_another_name():
     """A name that no engine has finds no check, so it is an error and not an answer."""
     report = sv.verify(HAVING, tables={"t": SCHEMA}, requires=IN_RANGE)

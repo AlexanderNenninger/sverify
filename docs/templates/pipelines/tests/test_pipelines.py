@@ -9,6 +9,7 @@ No network: `EUROSTAT_FIXTURES` points the sources at tests/fixtures/.
 from __future__ import annotations
 
 import argparse
+import html
 import importlib.util
 import json
 import os
@@ -468,6 +469,35 @@ def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monke
     assert not list(tmp_path.glob("plans/*"))
 
 
+@pytest.mark.parametrize("name", ["index", "status-gdp"])
+def test_a_table_whose_page_would_overwrite_another_is_named(env, tmp_path, name):
+    """The catalog is refused, and names the page (#5958)."""
+    lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    tables = Path(env["SVERIFY_LAKE"])
+    shutil.copytree(tables / "gdp", tables / name)
+    done = lake("catalog", "--out", str(tmp_path / "site"), "--stage", "production", env=env)
+    assert done.returncode != 0 and f"{name}.html" in done.stderr
+    assert not list((tmp_path / "site").glob("*.html"))
+
+
+def test_the_default_query_of_an_oddly_named_table_runs(env, tmp_path):
+    """The query box starts with a query over the view that `query.js` makes (#5959)."""
+    duckdb = pytest.importorskip("duckdb")
+    lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    tables = Path(env["SVERIFY_LAKE"])
+    for name in ("order", "order-items"):
+        shutil.copytree(tables / "gdp", tables / name)
+    args = ("--out", str(tmp_path / "site"), "--stage", "production", "--data", "snapshot")
+    done = lake("catalog", *args, env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    for name in ("order", "order-items"):
+        page = (tmp_path / "site" / f"{name}.html").read_text()
+        sql = re.search(r"<textarea[^>]*>(.*?)</textarea>", page, re.S)
+        con = duckdb.connect()
+        con.execute(f'CREATE VIEW "{name}" AS SELECT 1 AS x')
+        assert con.execute(html.unescape(sql.group(1))).fetchall() == [(1,)]
+
+
 def test_the_status_page_reads_stepped_and_unquoted_schedules():
     """A minute field `5/15` runs at 5, 20, 35 and 50, and a schedule needs no
     quotes in YAML (#5960)."""
@@ -524,6 +554,22 @@ def test_drop_refuses_a_path_that_leaves_the_stage(tmp_path):
     env = os.environ | {"SVERIFY_LAKE": str(root), "STAGE": "staging/pr-7"}
     done = lake("drop", env=env)
     assert done.returncode != 0 and production.exists()
+
+
+def test_drop_says_when_a_file_could_not_be_deleted(tmp_path, monkeypatch):
+    """It printed `dropped` and exited 0 (#5919)."""
+    module = lake_module()
+    root = tmp_path / "staging" / "pr-7" / "lake"
+    root.mkdir(parents=True)
+    monkeypatch.setenv("SVERIFY_LAKE", str(root))
+    monkeypatch.setenv("STAGE", "staging/pr-7")
+
+    def rmdir(*args, **kw):
+        raise PermissionError("no")
+
+    monkeypatch.setattr(os, "rmdir", rmdir)
+    with pytest.raises(PermissionError):
+        module.cmd_drop(argparse.Namespace())
 
 
 def _publish(tmp_path, stage, change):

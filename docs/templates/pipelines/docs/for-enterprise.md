@@ -82,13 +82,15 @@ its environment ([GitHub's OIDC docs](https://docs.github.com/en/actions/securit
 
 ## Cloudflare R2
 
-R2 has no OIDC federation: create an R2 API token per environment, scoped
-to the bucket, and store it as the environment's secrets
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It is the one store with
-a stored key, and `lake.yml` passes it to a job only when `SVERIFY_STORE`
-is `r2`. Environment variable
-`AWS_ENDPOINT_URL`: `https://<account id>.r2.cloudflarestorage.com`.
-`SVERIFY_BUCKET` is `s3://<bucket>/pipelines`.
+R2 has no OIDC federation, and an API token reaches a whole bucket. Create
+one bucket for each environment, so that a preview can't write production's
+tables. For each, create an R2 API token scoped to its bucket, and store it
+as the environment's secrets `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`. R2 is the one store with a stored key, and
+`lake.yml` passes it to a job only when `SVERIFY_STORE` is `r2`. Each
+environment also has two variables: `AWS_ENDPOINT_URL`, which is
+`https://<account id>.r2.cloudflarestorage.com`, and `SVERIFY_BUCKET`, which
+is `s3://<its bucket>/pipelines`.
 
 ## MinIO over Tailscale, with OpenBao
 

@@ -2070,7 +2070,7 @@ class IncrementalView:
         resume: Stored | None = None,
     ):
         self.con, self.name = con, name
-        self.engine: Engine = engine or con.engine
+        self.engine: Engine = con.engine if engine is None else engine
         self.tie_free = False
         """The view's plan has no window ties on data that meets its
         preconditions (a proved report's `deterministic`), so Spark runs its
@@ -4563,7 +4563,7 @@ class _RowCheck:
             con = connection_of(table)
             assert con is not None
             try:
-                return table_holds(con, request, name, self.pipeline.engine or con.engine)
+                return table_holds(con, request, name, self.pipeline.engine)
             except SverifyError:
                 raise
             except Exception as e:  # noqa: BLE001 - the engine's own error, named
@@ -4672,7 +4672,7 @@ def _on_own_store[**P, R](
 
     @functools.wraps(method)
     def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:
-        engine = self._views[0].engine if self._views else self.engine or self.con.engine
+        engine = self._views[0].engine if self._views else self.engine
         with _store.running_on(engine):
             return method(self, *args, **kwargs)
 
@@ -4726,11 +4726,11 @@ class Pipeline:
         with none yet, the store of the engine it runs on."""
         if self._views:
             return self._views[0].store
-        return store_for(self.engine or self.con.engine)
+        return store_for(self.engine)
 
     def __init__(self, con: Connection, engine: Engine | None = None):
         self.con = con
-        self.engine: Engine | None = engine
+        self.engine: Engine = con.engine if engine is None else engine
         """The engine for plans and precondition checks; None: the
         connection's for plans, Ibis on the connection for checks."""
         self._views: list[IncrementalView] = []
@@ -4969,7 +4969,7 @@ class Pipeline:
         """Whether each engine the views run on (the pipeline's, before there
         are views) reads `scan` itself (`Store.reads`): a Spark session that
         does not share the driver's filesystem does not (#2907)."""
-        engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
+        engines = {v.engine for v in self._views} or {self.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
 
     @_on_own_store
@@ -4990,9 +4990,8 @@ class Pipeline:
         engine's store (`store_for`), else on the pipeline's engine."""
         if name in self.views or name in self.sources:
             raise ValueError(f"the pipeline already has a view {name!r}")
-        return IncrementalView(
-            self.con, query, name, engine or self.engine, pipeline=self, resume=resume
-        )
+        on = self.engine if engine is None else engine
+        return IncrementalView(self.con, query, name, on, pipeline=self, resume=resume)
 
     @property
     def views(self) -> dict[str, IncrementalView]:
