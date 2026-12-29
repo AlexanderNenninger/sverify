@@ -889,16 +889,6 @@ OPEN = {
         (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
         lambda script, e: isinstance(e, PreconditionError) and "may be old rows" in str(e),
     ),
-    # A table created again: its rows are before the old one's watermark.
-    5917: Known(
-        "delta",
-        (Change("arrive", 2), Refresh(), Change("create_again"), Refresh()),
-        lambda script, e: (
-            isinstance(e, PreconditionError)
-            and "arrives_within" in str(e)
-            and Change("create_again") in script
-        ),
-    ),
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
@@ -908,6 +898,8 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    # The new table's rows are before the old one's watermark (ruling 649).
+    5917: Known("delta", (Change("arrive", 2), Refresh(), Change("create_again"), Refresh())),
     6275: Known("own", (Change("create_again"), Refresh())),
     6318: Known("own", (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3)))),
     5731: Known(

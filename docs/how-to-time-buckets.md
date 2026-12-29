@@ -49,6 +49,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
+- If the source table is dropped and created again, the watermark starts anew
+  from the new table's rows, in a running job as after a restart, and the
+  report says so. None of the rows it reads first is late. A sink with final
+  buckets of the old table keeps them, and the refresh stops with `SinkKept`.
+  A table that is overwritten or restored stays the same table and keeps its
+  watermark.
 - Where a vacuum removed the source files that a running job read last, only
   the table's change feed tells an old row from a late one. If the feed can't,
   a row before the watermark rejects the batch. Keep the source's old files
