@@ -7,6 +7,7 @@ runs a long, random budget and prints the shrunk findings.
 
 import dataclasses
 import datetime as dt
+import itertools
 import json
 import math
 from types import SimpleNamespace
@@ -621,7 +622,10 @@ def test_a_finding_that_does_not_come_again_is_kept_and_the_search_goes_on(monke
         return [found] if len(seen) == 1 else []
 
     monkeypatch.setattr(fuzz, "_findings", once)
-    (f,) = fuzz.search(1.0, contracts=False)
+    # A clock that moves on by 1 s each time the search reads it: two rounds on any machine.
+    clock = itertools.count()
+    monkeypatch.setattr(fuzz, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    (f,) = fuzz.search(3, contracts=False)
     assert f.oracle == "flaky:rows:spark" and f.detail == "spark raises"
     assert f.case is seen[0] and len(seen) > 200
 

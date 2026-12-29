@@ -1,0 +1,16 @@
+{
+  "id": "F641",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3262: a SQL front-end may read a construct that reads an option its engine's table leaves open, such as `UPPER` and `LOWER` on Snowflake (`case_mapping`, `char_set`). The read has no basis there, so nothing is proved from the value (F384), and sverify-dbt proves no test of the model. Its entry states the type of the result and the value on NULL. sverify-dbt then names no error or source test that only the portable semantics has, and shows no counterexample for a test that the open read leaves unproved. The writer keeps refusing the functions on anything but a constant.",
+  "issues": [
+    3262
+  ],
+  "prs": [
+    6514
+  ],
+  "source": "fable-ruling-641-3262-a-front-end-may-read-a-construct-whose-option-its-engines-table-leaves-open-where-that-read-has-no-basis-and-nothing-rests-on-its-value.md",
+  "note": "Applies F577 (A1, A3), F384, F289 and F451. Amendment A: an option joins `issueOptions` only where every profile gives the core's value outside the reference's issue, so `case_mapping` and `char_set` stay out while a table leaves them open. Amendment B: that they raise on no input is not stated yet, and nothing rests on it: a call that raises fails the statement, which then stores no row. Until then no construct that turns an error into a value may read them. The table of Snowflake's case mapping is open."
+}

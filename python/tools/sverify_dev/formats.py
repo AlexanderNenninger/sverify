@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -441,13 +442,15 @@ QUERIED = {"ids": ids, "parity": parity}
 
 def _write_queried(out: Path) -> None:
     """Each node of `QUERIED` on a Delta table: a refresh over ids 1 to 3,
-    then a restart whose query has forgotten 1 and 2 and returns 3 and 4."""
+    then a restart that finds id 4. The query of `ids` has forgotten 1 and 2
+    by then. That of `parity` still has them, since a count whose old rows are
+    gone stops with `SinkKept` from 0.13 on (#5369)."""
     from sverify.io import DeltaSink
 
     for name, node in QUERIED.items():
         stored = out / "restart" / name / "stored"
         stored.parent.mkdir(parents=True)
-        for held in ([1, 2, 3], [3, 4]):
+        for held in ([1, 2, 3], [3, 4] if name == "ids" else [1, 2, 3, 4]):
             node(query(held)).write(DeltaSink(str(stored))).refresh()
 
 
@@ -570,4 +573,5 @@ def write(out: Path) -> None:
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: python -m sverify_dev.formats <directory>")
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")  # no default beside another engine
     write(Path(sys.argv[1]))

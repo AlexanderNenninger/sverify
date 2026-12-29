@@ -604,6 +604,27 @@ def _row_test(base: str, col: str | None, kw: dict[str, Any], dialect: str) -> A
     return None
 
 
+#: Arguments that hold values, or name another relation or its columns.
+_NOT_OWN = {"model", "values", "value_set", "to", "field"}
+_NOT_OWN |= {"pk_table_name", "pk_column_name", "pk_column_names"}
+
+
+def names_written(test: Test) -> set[tuple[str, bool]]:
+    """The names in a test's SQL (its column, its arguments, its `where`), each with whether
+    it is quoted: dbt writes them into the test's query as they are."""
+    texts = [test.kwargs.get("column_name") or test.column, test.where]
+    texts += [x for k, v in test.kwargs.items() if k not in _NOT_OWN for x in _as_list(v)]
+    out: set[tuple[str, bool]] = set()
+    for text in texts:
+        if isinstance(text, str):
+            out |= {
+                (t.text, t.token_type == TokenType.IDENTIFIER)
+                for t in sg.tokenize(text, read=test.dialect)
+                if t.token_type != TokenType.STRING
+            }
+    return out
+
+
 def _cols(test: Test) -> tuple[str, ...]:
     if cols := test.columns:
         return cols

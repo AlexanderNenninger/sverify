@@ -921,9 +921,12 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY` over `ROW_NUMBER`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a
-  number to text and between dates and timestamps without a time zone;
-- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers;
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+  with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
+  leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
+  dates and timestamps without a time zone;
+- `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
+  and decimals;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
@@ -941,6 +944,12 @@ gives `C`), and a quoted one stays as written. A column without an alias keeps t
 table is listed with, so list tables with the names Snowflake shows. An expression without
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
 
+A quoted name is read as Snowflake reads it: `"id"` is the column `id`, and not the column
+`ID` that `id` and `"ID"` name. sverify refuses a query with two names that differ only in
+case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in lower case
+stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
+`"Id"`.
+
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
 query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
@@ -953,9 +962,16 @@ one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses 
 with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
 give it as an output: `NUMBER(12,2)`.
 
+`+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
+`NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of
+more than 12 digits after the point, is refused. A result of more than 38 digits is an
+error in the portable semantics, and a guarantee is proved only where none can occur. So
+`id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
+or a column type of fewer digits.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend

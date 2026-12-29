@@ -59,6 +59,7 @@ from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
     Connection,
     connect,
+    ibis_schema,
     plain_schema,
     plan_json_over,
     quote,
@@ -902,7 +903,7 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
     leaves = node._leaves()
     schemas = {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves}
     requirements = _requirements(node, leaves)
-    unbound = {t: ibis.table(ibis.Schema.from_pyarrow(s), name=t) for t, s in schemas.items()}
+    unbound = {t: ibis.table(ibis_schema(s), name=t) for t, s in schemas.items()}
     row_plans = {
         t: [
             json.loads(plan_json_over({}, condition_query(unbound[t], c)))

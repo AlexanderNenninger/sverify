@@ -39,29 +39,85 @@ def test_releases_newest_patch_per_minor(dv):
     assert dv.releases(tags, first=(0, 9))[1].tag == "0.10"
 
 
-def test_on_pypi_drops_a_tag_pypi_lacks(dv, tmp_path):
-    """A tag whose upload failed, stopped midway or was yanked is no release (#3719, #4259)."""
+def _index(dv, root, releases: dict[str, list[str]], yanked: str = "") -> str:
+    """PyPI's JSON API in `root`: each version with the files of its packages."""
+    projects: dict[str, dict] = {}
+    for version, packages in releases.items():
+        for package in packages:
+            name = dv.check_inventory.PACKAGES[package][0]
+            names = [
+                p.replace("-*.whl", "-py3-none-any.whl").replace("*", "_")
+                for p in dv.check_inventory.expected(version, [package])
+            ]
+            files = [{"filename": n, "yanked": version == yanked} for n in names]
+            projects.setdefault(name.replace("_", "-"), {})[version] = files
+    for name, files in projects.items():
+        (root / name).mkdir(parents=True)
+        (root / name / "json").write_text(json.dumps({"releases": files}), encoding="utf-8")
+    return root.as_uri()
 
-    def files(*names, yanked=False):
-        return [{"filename": n, "yanked": yanked} for n in names]
 
-    whole = (
-        "sverify-1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
-        "sverify-1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
-        "sverify-1-py3-none-macosx_11_0_arm64.whl",
-        "sverify-1.tar.gz",
+def test_on_pypi_drops_a_tag_pypi_lacks(dv, tmp_path, monkeypatch, capsys):
+    """A tag whose upload failed, stopped midway or was yanked is no release (#3719, #4259),
+    nor is one that lacks a file of another package (#6101)."""
+    pins = {"v0.9.0": ["core", "dbt", "spark"]}
+    monkeypatch.setattr(dv, "packages", lambda ref: pins.get(ref, ["core", "dbt", "snowflake"]))
+    whole = ["core", "dbt", "snowflake"]
+    url = _index(
+        dv,
+        tmp_path,
+        {
+            "0.9.0": ["core", "dbt", "spark"],  # from before Snowflake's package
+            "0.10.0": whole,
+            "0.10.1": ["core", "snowflake"],
+            "0.11.0": whole,
+            "0.11.1": ["dbt", "snowflake"],
+            "0.12.0": ["core", "dbt"],
+        },
+        yanked="0.10.0",
     )
-    releases = {
-        "0.9.0": files(*whole),
-        "0.10.0": files(*whole, yanked=True),
-        "0.10.1": [],
-        "0.11.1": files(*whole[:1]),
-        "0.11.2": files(*whole[:3]),
-    }
-    index = tmp_path / "sverify.json"
-    index.write_text(json.dumps({"releases": releases}), encoding="utf-8")
-    tags = ["v0.9.0", "v0.10.0", "v0.10.1", "v0.11.0", "v0.11.1", "v0.11.2"]
-    assert dv.on_pypi(tags, index.as_uri()) == ["v0.9.0"]
+    index = tmp_path / "sverify" / "json"
+    found = json.loads(index.read_text(encoding="utf-8"))
+    found["releases"]["0.12.1"] = found["releases"]["0.11.0"][:1]
+    index.write_text(json.dumps(found), encoding="utf-8")
+    tags = ["v0.8.0", "nightly", "v0.9.0", "v0.10.0", "v0.10.1", "v0.11.0", "v0.11.1", "v0.12.0"]
+    assert dv.on_pypi([*tags, "v0.12.1"], url) == ["v0.9.0", "v0.11.0"]
+    said = capsys.readouterr().out
+    assert "::warning::v0.10.1 is not listed, PyPI lacks sverify_dbt-0.10.1-*.whl" in said
+    assert "v0.8.0" not in said and said.count("::warning::") == 5
+
+
+def test_a_failed_lookup_lists_nothing(dv, tmp_path, monkeypatch):
+    monkeypatch.setattr(dv, "packages", lambda ref: ["core", "dbt"])
+    with pytest.raises(OSError):  # no file for sverify-dbt
+        dv.on_pypi(["v0.9.0"], _index(dv, tmp_path, {"0.9.0": ["core"]}))
+
+
+def test_the_packages_of_a_release_are_those_its_extras_pin(dv, monkeypatch):
+    pyproject = (ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8")
+    monkeypatch.setattr(dv, "_git", lambda *args: pyproject)
+    assert set(dv.packages("v1.0.0")) == dv.check_inventory.PACKAGES.keys()
+
+
+def test_no_release_on_pypi_builds_no_site(dv, tmp_path, monkeypatch):
+    """The site would have no home page, and the store would lose its versions (#6096)."""
+    monkeypatch.setattr(dv, "_git", lambda *args: "v0.9.0")
+    monkeypatch.setattr(dv, "on_pypi", lambda tags: [])
+    monkeypatch.setattr(sys, "argv", ["x", "--store", f"{tmp_path}/s", "--out", "o", "--pypi"])
+    with pytest.raises(SystemExit, match="no complete release"):
+        dv.main()
+    assert not (tmp_path / "s").exists()
+
+
+def test_a_tag_that_was_moved_builds_no_site(dv, tmp_path, monkeypatch):
+    """The page's badge would name the commit's version, and the selector the tag's (#6102)."""
+    (tmp_path / "BUILT.json").write_text('{"latest": {"commit": "a" }}', encoding="utf-8")
+    monkeypatch.setattr(dv, "_git", lambda *args: "b" * 40)
+    monkeypatch.setattr(dv, "_project", lambda ref: {"version": "0.10.0.dev0"})
+    rels = dv.releases(["v0.9.0"])
+    with pytest.raises(SystemExit, match=r"v0\.9\.0 is at b{9}, which is version 0\.10\.0\.dev0"):
+        dv.update(tmp_path, rels, dv.versions_config(rels), None)
+    assert (tmp_path / "BUILT.json").read_text(encoding="utf-8") == '{"latest": {"commit": "a" }}'
 
 
 def test_versions_config_and_slots(dv):

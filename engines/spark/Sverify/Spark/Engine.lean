@@ -44,9 +44,8 @@ variable [Boxes.Ambient]
 behaviour: a created NaN (`nan_creation`), a domain error's NaN or NULL
 (`on_domain_error`), or a double cast to a
 decimal (`decimal_rescale`). `date_add`'s wrap
-at 2³¹ days (SP-2) is in the scope of `date_range`, which the table leaves
-uncharacterized (`Profile.spark.table` has no row for it, so it allows
-`COMPUTE`). -/
+at 2³¹ days (SP-2) is in the scope of `date_range`, where the table allows
+`COMPUTE`. -/
 theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := by
   refine ⟨fun f v w h => ?_, fun f v w x h => ?_⟩
   · simp only [Profile.spark] at h

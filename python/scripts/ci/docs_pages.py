@@ -1413,6 +1413,12 @@ PACKAGES: list[tuple[str, str, list[str], str]] = [
         ["sverify_spark", "sverify_spark.dialect"],
         "Spark as an engine: its plugin, settings and SQL dialect",
     ),
+    (
+        "sverify-snowflake",
+        "engines/snowflake/src",
+        ["sverify_snowflake", "sverify_snowflake.dialect"],
+        "Snowflake as an engine: its plugin, checker and SQL dialect",
+    ),
 ]
 
 
