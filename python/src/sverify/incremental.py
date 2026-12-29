@@ -5020,8 +5020,8 @@ class Pipeline:
     def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
         """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
         reads it too, and so does what keeps or compares whole rows of the source: a
-        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
-        `whole` this very step."""
+        quarantine, a view whose plan names every column (`_reads`), and with `whole` this
+        very step."""
         for t, columns in lost.items():
             names = self.con.schema(t).names
             keep = None if whole or not columns else self._kept_columns(t, names)
