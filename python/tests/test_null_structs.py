@@ -14,10 +14,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._to_schema import to_schema
-from sverify.incremental import SchemaError
-
-
-from sverify.incremental import fitted
+from sverify.incremental import SchemaError, _conform, fitted
 from sverify.io import DeltaSource, IcebergSource
 
 INT, TEXT = pa.int64(), pa.string()
@@ -282,3 +279,65 @@ def test_a_node_that_doesnt_read_the_column(tmp_path, engine, kind, table, value
         node.refresh(engine=engine, audit=audit)
         got = sorted(node.to_arrow().to_pylist(), key=lambda r: r["id"])
         assert got == [{"id": i, "n": 1} for i in ids]
+
+
+@sv.transform(requires={"t": [_.id > 0, sv.unique("id")]}, on_violation="quarantine")
+def one_of_each(t):
+    return t.group_by("id").aggregate(n=t.count())
+
+
+@pytest.mark.parametrize("where", [None, "id < 9"])
+@pytest.mark.parametrize("value", [None, {"p": 1, "q": None}])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_quarantine_by_key_over_such_a_column(tmp_path, engine, value, where) -> None:
+    def rows(*ids: int) -> pa.Table:
+        return pa.table({"id": pa.array(ids, INT), "s": pa.array([value] * len(ids), ROW)})
+
+    source, delete, append = _delta(tmp_path, lambda *ids: rows(*ids, ids[0]), feed=False)
+    node = one_of_each(source(where))
+    for step, ids, aside in (
+        (lambda: None, [2], [1, 1]),
+        (append, [2], [1, 1, 3, 3]),
+        (delete, [2], [3, 3]),
+    ):
+        step()
+        for n in (node, one_of_each(source(where))):
+            n.refresh(engine=engine)
+            assert sorted(r["id"] for r in n.to_arrow().to_pylist()) == ids
+            held = n.quarantined("t").to_pylist()
+            assert sorted((r["id"], r["s"]) for r in held) == [(i, value) for i in aside]
+
+
+@sv.transform()
+def by_struct(t):
+    return t.group_by("s").aggregate(n=t.count(), low=t.id.min())
+
+
+@pytest.mark.parametrize("where", [None, "id < 9"])
+def test_groups_by_such_a_column(tmp_path, where) -> None:
+    """DuckDB's SQL reads no struct."""
+
+    def rows(*ids: int) -> pa.Table:
+        s = [None if i % 2 else {"p": i, "q": None} for i in ids]
+        return pa.table({"id": pa.array(ids, INT), "s": pa.array(s, ROW)})
+
+    source, delete, append = _delta(tmp_path, rows, feed=False)
+    node = by_struct(source(where))
+    for step, odd in ((lambda: None, [1]), (append, [1, 3]), (delete, [3])):
+        step()
+        node.refresh(engine="polars", audit=True)
+        got = {
+            None if (s := r["s"]) is None else s["p"]: (r["n"], r["low"])
+            for r in node.to_arrow().to_pylist()
+        }
+        assert got == {None: (len(odd), odd[0]), 2: (1, 2)}
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_a_schema_that_grew_reads_such_values(name: str) -> None:
+    t, values = KINDS[name]
+    new = pa.table({"c": marked(t, values), "more": pa.array([1] * len(values), INT)})
+    assert (
+        _conform(new, pa.schema([("c", t)])).column("c").to_pylist()
+        == pa.array(values, t).to_pylist()
+    )
