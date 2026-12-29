@@ -3,17 +3,20 @@
   "project": "pyiceberg",
   "kind": "bug",
   "version": "0.12.0",
-  "status": "unreported",
-  "status_note": "No upstream report was found. pyiceberg's main at 275a15f (2026-12-29) has the same lines, read and not run.",
+  "status": "filed",
+  "status_note": "Reported by others as apache/iceberg-python#5129, with a fix open as #5130 (both of 2026-12-29); #4436, a similar fix, was closed unmerged. Nothing is left to report. The issue also names a loss on write, for a field whose name pyiceberg changes in the file. pyiceberg's main at 275a15f has the same lines, read and not run.",
   "title": "A renamed field inside a list or map that is itself in a list or map is read as NULL, or as another field",
   "summary": "`ArrowProjectionVisitor` finds the fields of a data file by id and rebuilds a list from its projected elements only where they are structs, and a map only where its values are. A list of lists, a map of lists or a list of maps is cast as the file holds it, and Arrow casts structs by field name: what was projected inside is dropped. A field whose name changed after the file was written is then NULL, and one that has another field's old name has that field's values.",
   "repro": "Create a table with a column `v` of type `list<list<struct<a: long, b: long>>>`, append `[[{a: 1, b: 2}]]`, rename `v.element.element.a` to `old_a` and `v.element.element.b` to `a`, and scan it: `[[{old_a: None, a: 1}]]`, where Polars's `scan_iceberg` gives `[[{old_a: 1, a: 2}]]`.",
-  "handling": "An `IcebergSource` refuses a node that reads such a column where a data file's fields have other names or ids than the table's, and a compaction leaves the file as it is (`sverify.io._iceberg_files`, ruling 657). It asks the installed pyiceberg with a sample, not its version, so a release with a fix ends the refusal; `test_the_pinned_pyiceberg_misreads_a_rename` then fails, and `_iceberg_renames` goes. A column that it reads right with fresh names inside, and with the names turned within each struct, opens no file: this assumes that going by name depends on the nesting, not on the file.",
+  "handling": "An `IcebergSource` refuses a node that reads such a column where a data file's fields have other names or ids than the table's, and a compaction leaves the file as it is (`sverify.io._iceberg_files`, ruling 657). It asks the installed pyiceberg with a sample, not its version, so a release with a fix ends the refusal; `test_the_pinned_pyiceberg_misreads_a_rename` then fails, and that module goes. A column that it reads right with fresh names inside, and with the names turned within each struct, opens no file: this assumes that going by name depends on the nesting, not on the file.",
   "found_by": "#6578",
   "issues": [
     6578
   ],
-  "upstream": [],
+  "upstream": [
+    "https://github.com/apache/iceberg-python/issues/5129",
+    "https://github.com/apache/iceberg-python/pull/5130"
+  ],
   "files": [
     "python/src/sverify/io/_iceberg_files.py",
     "python/src/sverify/io/_iceberg_renames.py",
