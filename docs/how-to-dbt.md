@@ -96,7 +96,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `/`, `%`, `ROUND` and other number functions, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`;
-- text functions such as `UPPER`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read);
+- text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
 - date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
 - `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
@@ -107,7 +107,6 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 ### Why a test can stay unproved
 
-- **`CURRENT_DATE`.** The tests of a model that reads it stay unproved so far, even if the model only selects. The report says that Snowflake's profile leaves `list_null_order` open. Models that read this model aren't affected.
 - **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.

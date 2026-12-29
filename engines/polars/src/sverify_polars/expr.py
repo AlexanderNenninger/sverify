@@ -317,7 +317,7 @@ def positional_type(t: Any) -> DType:
 
 def nested(t: Any) -> bool:
     """Whether `t` is a list or a struct: a type the model orders by
-    `list_null_order` (`Epsilon.mayListKind`)."""
+    `list_null_order` (`Kind.mayList`)."""
     return isinstance(t, pl.List | pl.Struct)
 
 
