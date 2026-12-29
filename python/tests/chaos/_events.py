@@ -200,8 +200,8 @@ class OwnSink(Sink):
 
 
 class KeepingSink(OwnSink):
-    """Keeps final buckets, as `DeltaSink` does. Only `hourly` has one: with sums of
-    doubles, such a sink can get a row twice, and sverify warns of it (#5222)."""
+    """Keeps final buckets, as `DeltaSink` does. Only `hourly` has one: under a node
+    with sums of doubles, such a sink could get a row twice, and sverify refuses it (#5222)."""
 
     keeps_retired = True
 
