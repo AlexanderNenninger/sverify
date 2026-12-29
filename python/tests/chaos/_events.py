@@ -934,16 +934,6 @@ def _two_jobs(script: list[Event]) -> bool:
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
-    # A table created again: its rows are before the old one's watermark.
-    5917: Known(
-        "delta",
-        (Change("arrive", 2), Refresh(), Change("create_again"), Refresh()),
-        lambda script, e: (
-            isinstance(e, PreconditionError)
-            and "arrives_within" in str(e)
-            and Change("create_again") in script
-        ),
-    ),
     # A job that goes on from the other one's record can't tell purged rows from late ones.
     # It stops and says that a restart does, which this model doesn't try.
     6494: Known(
@@ -974,6 +964,8 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    # The new table's rows are before the old one's watermark (ruling 649).
+    5917: Known("delta", (Change("arrive", 2), Refresh(), Change("create_again"), Refresh())),
     # Another writer's delete is recorded, with a warning (ruling 621).
     5759: Known(
         "delta",
