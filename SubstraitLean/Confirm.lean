@@ -103,10 +103,10 @@ end Request
 
 `Rel` keeps no type of a list's elements or a struct's fields beside their kinds, so
 `NULL::BIGINT[]` and `NULL::INT[]` are one expression. These read the types from the plan's JSON,
-after the parser has read it: a column's from its table, a constant's own and a cast's target. A call that
-returns, picks or collects its arguments' values has their type, whatever its `outputType` says,
-as in a run (`callType`). `.null` is a type the plan doesn't state, and `{}` that of a `CASE` or a
-union whose inputs have none in common. -/
+after the parser has read it: a column's from its table, a constant's own and a cast's target. A
+call that returns, picks or collects its arguments' values has their type, whatever its
+`outputType` says, as in a run (`callType`). `.null` is a type the plan doesn't state, and `{}`
+that of a `CASE` or a union whose inputs have none in common. -/
 
 /-- The values of the array `key`. -/
 def arrayOf (j : Json) (key : String) : List Json :=
@@ -116,6 +116,8 @@ def arrayOf (j : Json) (key : String) : List Json :=
 def structType (types : List Json) : Json :=
   Json.mkObj [("struct", Json.mkObj [("types", Json.arr types.toArray)])]
 
+def listType (elem : Json) : Json := Json.mkObj [("list", Json.mkObj [("type", elem)])]
+
 def elementType (ty : Json) : Json := ((field? ty "list").bind (field? · "type")).getD .null
 
 /-- The type two values have together: the wider of two integers or doubles, also within a list
@@ -123,8 +125,7 @@ or a struct. -/
 partial def commonType (a b : Json) : Json :=
   if a.isNull || b.isNull then .null
   else match typeKind a, typeKind b with
-    | .list _, .list _ => Json.mkObj [("list", Json.mkObj
-        [("type", commonType (elementType a) (elementType b))])]
+    | .list _, .list _ => listType (commonType (elementType a) (elementType b))
     | .struct ks, .struct ks' =>
       if ks.length != ks'.length then Json.mkObj []
       else structType (((columnTypes a).zip (columnTypes b)).map fun (x, y) => commonType x y)
@@ -139,7 +140,7 @@ partial def literalType (l : Json) : Json :=
   if let some ty := field? l "null" then ty
   else if let some ty := field? l "emptyList" then Json.mkObj [("list", ty)]
   else if let some vs := field? l "list" then
-    Json.mkObj [("list", Json.mkObj [("type", commonTypes ((arrayOf vs "values").map literalType))])]
+    listType (commonTypes ((arrayOf vs "values").map literalType))
   else if let some vs := field? l "struct" then structType ((arrayOf vs "fields").map literalType)
   else if (field? l "boolean").isSome then kindSchemaType .bool
   else if (field? l "varChar").isSome then kindSchemaType .str
@@ -152,8 +153,6 @@ partial def referenceType (ty seg : Json) : Json :=
     child ((columnTypes ty).getD ((natD s "field").toOption.getD 0) .null) s
   else if let some s := field? seg "listElement" then child (elementType ty) s
   else .null
-
-def listType (elem : Json) : Json := Json.mkObj [("list", Json.mkObj [("type", elem)])]
 
 /-- The type of a call of `name` whose arguments have the types `args`. Where they don't give it,
 it is the one the call states, which the parser reads for arithmetic. -/
@@ -221,8 +220,8 @@ partial def relTypes (fns : List (Nat × String)) (j : Json) : List Json :=
       let cols := input r "input"
       let top := arrayOf r "groupingExpressions"
       let groups := (arrayOf r "groupings").flatMap fun g =>
-        (arrayOf g "expressionReferences").map (fun i => top.getD (i.getNat?.toOption.getD 0) .null) ++
-          arrayOf g "groupingExpressions"
+        let at_ := fun (i : Json) => top.getD (i.getNat?.toOption.getD 0) .null
+        (arrayOf g "expressionReferences").map at_ ++ arrayOf g "groupingExpressions"
       let measures := (arrayOf r "measures").map fun m =>
         ((field? m "measure").map (exprType fns cols)).getD .null
       -- Without either it is a `DISTINCT` of every column.
@@ -346,7 +345,8 @@ def confirmJson (input : Json) : Except String Json := do
         if let some t := schemaConflict R.tables P.tables then
           return refused s!"the proposed plan reads table {t} with another schema than the request"
         if let some what := typeConflict T P Tj pj then
-          return refused s!"the proposed plan declares another type for {what} than the transformation"
+          return refused
+            s!"the proposed plan declares another type for {what} than the transformation"
         let p := P.root
         -- Equal plans: the replay's plan, proved by the replay (P5).
         if p == s then return answer ["replay"] T s sc.length
