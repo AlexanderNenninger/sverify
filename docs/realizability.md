@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 35 | 1 | 4 | 12 | 0 | 15 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 23 | 1 | 7 | 16 | 4 | 16 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 34 | 1 | 7 | 9 | 6 | 15 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 35 | 1 | 4 | 13 | 0 | 14 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 23 | 1 | 7 | 17 | 4 | 15 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 34 | 1 | 7 | 10 | 6 | 14 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 35 | 4 | 24 | 0 | 0 | 0 | 17 |
-| Polars | 50 | 1 | 19 | 0 | 0 | 0 | 16 |
-| Spark | 37 | 21 | 12 | 0 | 0 | 0 | 16 |
+| DuckDB | 35 | 4 | 25 | 0 | 0 | 0 | 16 |
+| Polars | 50 | 1 | 20 | 0 | 0 | 0 | 15 |
+| Spark | 37 | 22 | 12 | 0 | 0 | 0 | 15 |
 
 ## Shims
 
@@ -151,7 +151,7 @@ Rows per evidence level:
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
 | every | `null_handling` | choose | `ACCEPT_NULLS` | none | not characterized | missing |  |
 | str.concat | `null_handling` | choose | `ACCEPT_NULLS` | `ACCEPT_NULLS` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-null-concat](../engines/duckdb/facts/duckdb-null-concat.json) |
-| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: dates and timestamps stay in 0001-01-01 … 9999-12-31 (#251) | probe | tested: [duckdb-date-range](../engines/duckdb/facts/duckdb-date-range.json) |
 | every | `time_interval_months` | raise | none | `DROP_MONTHS`, `ERROR` | not characterized | missing |  |
 | every | `list_null_order` | choose | `NULL` | `GREATEST` | shim `list_lt` (expression) | probe | tested: [duckdb-R11](../engines/duckdb/facts/duckdb-R11.json) |
 | agg.order | `list_null_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [duckdb-R11](../engines/duckdb/facts/duckdb-R11.json) |
@@ -241,7 +241,7 @@ Rows per evidence level:
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
 | every | `null_handling` | choose | `ACCEPT_NULLS` | none | not characterized | missing |  |
 | str.concat | `null_handling` | choose | `ACCEPT_NULLS` | `ACCEPT_NULLS` | native | proof | proved `Lowering.polars_exact`; [polars-concat](../engines/polars/facts/polars-concat.json) |
-| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: dates and timestamps stay in 0001-01-01 … 9999-12-31 (#251) | probe | tested: [polars-date-range](../engines/polars/facts/polars-date-range.json) |
 | every | `time_interval_months` | raise | none | `DROP_MONTHS`, `ERROR` | not characterized | missing |  |
 | every | `list_null_order` | choose | `NULL` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | agg.order | `list_null_order` | choose | `GREATEST` | `LEAST` | refused | probe | tested: [polars-list-order-2](../engines/polars/facts/polars-list-order-2.json) |
@@ -343,7 +343,7 @@ Refused on Polars, with no expression there:
 | every | `char_set` | choose | `UTF8` | `UTF8`, `ASCII_ONLY` | not characterized | missing |  |
 | every | `null_handling` | choose | `ACCEPT_NULLS` | none | not characterized | missing |  |
 | str.concat | `null_handling` | choose | `ACCEPT_NULLS` | `ACCEPT_NULLS` | native | proof | proved `Lowering.spark_exact_except`; [spark-concat](../engines/spark/facts/spark-concat.json) |
-| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
+| every | `date_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: dates and timestamps stay in 0001-01-01 … 9999-12-31 (#251) | fuzz | tested: [spark-date-range](../engines/spark/facts/spark-date-range.json) |
 | every | `time_interval_months` | raise | none | `DROP_MONTHS`, `ERROR` | not characterized | missing |  |
 | every | `list_null_order` | choose | `NULL` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | agg.order | `list_null_order` | choose | `GREATEST` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |

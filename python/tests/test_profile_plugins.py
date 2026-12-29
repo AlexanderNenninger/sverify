@@ -18,6 +18,7 @@ from typing import Any
 import ibis
 import pyarrow as pa
 import pytest
+from sqlglot.dialects.duckdb import DuckDB
 
 import sverify as sv
 from _arrow_store import ArrowStore
@@ -237,6 +238,44 @@ def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -
     )
     op: Any = via_toy.op()
     assert op.dialect == "toy"
+
+
+class NearDuck(DuckDB):
+    """A dialect SQLGlot lacks, as an engine's package registers it: under `nearduck`."""
+
+
+NEARDUCK = EnginePlugin(
+    engine="nearduck",
+    profile=Profile(),
+    sql=SQLFrontEnd(
+        "nearduck", lambda query, schemas, semantics: _toy_lift(query, schemas, "portable")
+    ),
+    built_for=PLUGIN_API,
+)
+
+
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
+def test_a_struct_a_step_in_an_outside_dialect_does_not_name(
+    install_plugins: Callable[..., None],
+) -> None:
+    """Left out of the plan as under DuckDB's dialect (#6516) where SQLGlot reads the text,
+    and kept where it knows no such dialect."""
+    from sverify.ibis_substrait import to_substrait_json
+
+    install_plugins(("nearduck", NEARDUCK), ("toy", TOY))
+    t = ibis.table({"a": "int64", "payload": "struct<x: int64>"}, name="t")
+
+    def step(query: str, dialect: str) -> Any:
+        return sv.sql(query, dialect=dialect, tables={"t": t})
+
+    left_out = step("SELECT a FROM t WHERE a > 0", "nearduck")
+    assert '"payload"' not in to_substrait_json(left_out)
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"a": [1, -1], "payload": [{"x": 1}, None]}))
+    report = sv.verify(left_out, on_inferred="off", semantics="portable")
+    assert report.run(con).to_pylist() == [{"a": 1}]
+    for query, dialect in (("SELECT payload FROM t", "nearduck"), ("SELECT a FROM t", "toy")):
+        assert '"payload"' in to_substrait_json(step(query, dialect))
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")

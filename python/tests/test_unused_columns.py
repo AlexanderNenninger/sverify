@@ -6,14 +6,15 @@ opaque, carried and never read (D67)."""
 import ibis
 import pyarrow as pa
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 from sverify.errors import PreconditionError
+from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
-from sverify.io import DeltaSource
+from sverify.io import DeltaSink, DeltaSource, StaticSource
 from sverify.plan_json import Unsupported
 
 pytestmark = pytest.mark.backend("duckdb")
@@ -233,3 +234,77 @@ def test_a_list_over_a_query_or_function_drops_the_unread_column(query):
         "v": {"k": "INTEGER", "u": "UUID", "c": "INTEGER"},
     }
     assert sv.verify(query, tables=tables).verdict == sv.Verdict.PROVED
+
+
+NESTED = {
+    "struct": pa.array(
+        [{"x": 1, "y": "a"}, None], pa.struct([("x", pa.int32()), ("y", pa.string())])
+    ),
+    "list of structs": pa.array([[{"x": 1}], None], pa.list_(pa.struct([("x", pa.int32())]))),
+    "fixed-size binary": pa.array([b"0" * 16, None], pa.binary(16)),
+    "list of fixed-size binaries": pa.array([[b"ab"], None], pa.list_(pa.binary(2))),
+    "uuid": pa.ExtensionArray.from_storage(pa.uuid(), pa.array([b"0" * 16, None], pa.binary(16))),
+    "unsigned": pa.array([1, None], pa.uint64()),
+}
+ENGINES = [pytest.param(e, marks=pytest.mark.backend(e)) for e in ("duckdb", "polars", "spark")]
+STEPS = {
+    "ibis": lambda w: w.select("k"),
+    "sql": sv.sql("SELECT k FROM w", name="w"),
+    "sql in another case": lambda w: sv.sql("SELECT K AS k FROM W", tables={"w": w}),
+    "sql over ibis": lambda w: sv.sql("SELECT k FROM v", tables={"v": w.filter(_.k > 0)}),
+    "ibis over sql": lambda w: sv.sql("SELECT k FROM w", tables={"w": w}).filter(_.k > 0),
+}
+
+
+def nested(kind: str) -> pa.Table:
+    return pa.table({"k": pa.array([1, 2], pa.int32()), "c": NESTED[kind]})
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("kind", NESTED)
+def test_a_query_runs_beside_a_column_of_any_type(kind, engine):
+    """#6515: a list of structs was kept. #6517: a type Ibis doesn't read stopped the run."""
+    con = sv.connect()
+    con.put("w", nested(kind))
+    typed = {"k": "INTEGER", "c": "STRUCT(x INTEGER)[]" if "structs" in kind else "UUID"}
+    for table in (con.table("w"), typed):
+        report = sv.verify("SELECT k FROM w", tables={"w": table})
+        assert report.verdict == sv.Verdict.PROVED
+        assert sorted(report.run(con, engine)["k"].to_pylist()) == [1, 2]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("step", STEPS)
+@pytest.mark.parametrize("kind", NESTED)
+def test_a_refresh_runs_beside_a_column_of_any_type(kind, step, engine, tmp_path):
+    """#6516: a `sv.sql` step kept every column of its source."""
+    table = nested(kind)
+    source = StaticSource(table, name="w", version=1)
+    node = source.pipe(STEPS[step]).write(DeltaSink(str(tmp_path / "b")))
+    node.refresh(engine=engine)
+    assert sorted(DeltaTable(str(tmp_path / "b")).to_pyarrow_table()["k"].to_pylist()) == [1, 2]
+
+
+@pytest.mark.parametrize("query", ["SELECT c FROM w", "SELECT * FROM w", "SELECT k FROM w r(k, d)"])
+def test_a_type_no_plan_holds_is_refused_by_name_where_it_is_read(query):
+    con = sv.connect()
+    con.put("w", nested("fixed-size binary"))
+    with pytest.raises(Unsupported, match=r"column 'c' of 'w'.*fixed_size_binary\[16\]"):
+        sv.verify(query, tables={"w": con.table("w")})
+
+
+@pytest.mark.parametrize("dtype", ["struct<>", "array<struct<>>", "map<string, struct<>>"])
+def test_a_struct_without_fields_is_left_out(dtype):
+    """Spark's loader has no type for it either."""
+    t = ibis.table({"id": "int64", "x": dtype}, name="t")
+    for step in (t.select("id"), sv.sql("SELECT id FROM t", tables={"t": t})):
+        assert '"x"' not in to_substrait_json(step)
+
+
+@pytest.mark.parametrize("dtype", ["binary", "map<string, int64>"])
+def test_a_sql_step_carries_an_opaque_column_as_it_did(dtype):
+    """The digest of a stored result is of a plan with the column: without it, an upgrade
+    would compute the table again."""
+    t = ibis.table({"id": "int64", "x": dtype}, name="t")
+    assert '"x"' in to_substrait_json(sv.sql("SELECT id FROM t", tables={"t": t}))
+    assert '"x"' not in to_substrait_json(t.select("id"))
