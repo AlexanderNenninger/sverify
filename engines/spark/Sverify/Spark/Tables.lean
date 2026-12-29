@@ -52,6 +52,12 @@ def Profile.spark.table : ProfileTable where
     -- `substring` takes `INT`s and raises for a wider offset (spark-substring-range). The writer
     -- cuts one to that range, which no string reaches, so the written call computes.
     (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- `var_samp` and `var_pop`, each by its name (spark-var-stddev).
+    (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
+    -- are NULL (spark-var-stddev).
+    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
+    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -287,6 +293,9 @@ def Profile.spark.obs : ObsTable := [
   -- An offset outside the range gives a string where the reference raises. It is never returned:
   -- a plan is proved not to have one, or the writer checks it.
   (none, "substring_range", (ObsRow.native ["spark-substring-range"]).tracking 2544),
+  (none, "distribution", (ObsRow.native ["spark-var-stddev"]).tracking 2544),
+  (some "agg.var", "stat_degenerate", (ObsRow.native
+    ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within

@@ -73,6 +73,13 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     -- `substring` raises outside `[-2³², 2³²)`, as the reference does (duckdb-substring-range).
     (none, "substring_range", .oneOf ["ERROR"]),
+    -- `variance` and `stddev` are the sample's, `var_pop` the population's
+    -- (duckdb-var-distribution).
+    (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
+    -- are NULL (duckdb-var-distribution).
+    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
+    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -118,10 +125,7 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     (some "dec.arith", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (some "cast.dec", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     -- Options outside the slice that a fact pins at the reference's choice
-    -- (ruling 376): `variance` and `stddev` are the sample's, and
-    -- `var_pop` the population's (duckdb-var-distribution); `ntile` fills the
-    -- standard's buckets (duckdb-ntile).
-    (some "agg.var", "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- (ruling 376): `ntile` fills the standard's buckets (duckdb-ntile).
     -- `||` is NULL where an input is (duckdb-null-concat), the form every writer
     -- emits for `str_concat`; DuckDB's `concat` skips NULLs, and no plan writes it
     -- (ruling 282).
@@ -299,6 +303,10 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
+  (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
+  -- `VAR_POP` of one NaN is 0 on DuckDB (DD-3): the written guard gives the reference's NaN.
+  (some "agg.var", "stat_degenerate", (ObsRow.shimmed "nan_through" "nan through"
+    ["duckdb-var-distribution", "duckdb-var-pop-one-value"]).proved "Stat.nanGuard_varStat"),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
