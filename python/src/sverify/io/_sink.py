@@ -215,7 +215,7 @@ class SinkChange:
                     continue  # another step's result
                 now = view.con.schema(table)
                 for c, t in schema.items():
-                    if t.is_integer() and not (
+                    if _integers(t.to_pyarrow()) and not (
                         c in now.names and widens(now.field(c).type, t.to_pyarrow())
                     ):
                         return {}
@@ -1412,26 +1412,32 @@ def _readable(reader: Any, version: int) -> bool:
         return False
 
 
+def _integers(t: pa.DataType) -> bool:
+    """Whether `t` is a signed integer type, or a list of one at any depth."""
+    while pa.types.is_list(t) or pa.types.is_large_list(t):
+        t = t.value_type
+    return pa.types.is_signed_integer(t)
+
+
 def kept_schema(
     stored: pa.Schema, new: pa.Schema, reported: Mapping[str, dt.DataType]
 ) -> pa.Schema:
     """`new`, the engine's types, with each of the table's columns at its stored type
     where that holds every value of the node: where it widens the engine's type
-    (`_scan.widens`: a decimal of greater precision at the same scale), or is an integer
-    that widens the `reported` one, whose cast the engine has checked. The write casts
-    the values, raising on one that doesn't fit, and the table keeps its schema: sverify's
-    typing changed, not the data (rulings 339 and 644 C). A column of another type, or a
-    new one, takes the node's."""
+    (`_scan.widens`: a decimal of greater precision at the same scale), or is an integer,
+    or a list of them, that widens the `reported` one, whose cast the engine has checked.
+    The write casts the values, raising on one that doesn't fit, and the table keeps its
+    schema: sverify's typing changed, not the data (rulings 339 and 644 C). A column of
+    another type, or a new one, takes the node's."""
     have = {f.name: f.type for f in stored}
 
     def keeps(name: str, engine: pa.DataType) -> bool:
         if name not in have or widens(engine, held := have[name]):
             return name in have
         return (
-            pa.types.is_signed_integer(held)
-            and pa.types.is_signed_integer(engine)
+            _integers(held)
+            and _integers(engine)
             and name in reported
-            and reported[name].is_integer()
             and widens(reported[name].to_pyarrow(), held)
         )
 
