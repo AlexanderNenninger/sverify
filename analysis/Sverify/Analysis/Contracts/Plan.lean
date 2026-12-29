@@ -18,6 +18,24 @@ namespace Substrait
 /-- Exactly `n` columns: missing ones are unknown. -/
 def fit (n : Nat) (env : List AVal) : List AVal := (List.range n).map (env.getD · AVal.top)
 
+/-- `fit` in one pass over `env`, as compiled code runs it (`fit_csimp`): it runs at every read of a
+table, so an index per column made a union that reads a wide table in each branch cubic. -/
+def fitFast (n : Nat) (env : List AVal) : List AVal :=
+  env.take n ++ List.replicate (n - env.length) AVal.top
+
+@[csimp] theorem fit_csimp : @fit = @fitFast := by
+  funext n env
+  apply List.ext_getElem
+  · simp [fit, fitFast]; omega
+  · intro i h _
+    simp only [fit, List.length_map, List.length_range] at h
+    simp only [fit, fitFast, List.getElem_map, List.getElem_range, List.getElem_append,
+      List.length_take]
+    split
+    · next hi =>
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < env.length by omega)]
+    · next hi =>
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (show env.length ≤ i by omega)]
 
 
 /-- Sums of integers in `b` keep their sign. -/
