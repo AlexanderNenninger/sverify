@@ -6,10 +6,8 @@ import itertools
 import math
 import random
 import shutil
-import warnings
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -258,7 +256,8 @@ def loads(samples):
 @pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
 def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batch_first):
     """The sink can't be read back, and nothing else has its retired rows, so the job
-    goes on from its own write rather than stop at every refresh (#5896)."""
+    goes on from its own write rather than stop at every refresh (#5896). A node whose
+    rows may differ between two runs is refused there (`loads`, ruling 654)."""
 
     class Durable(Recorder):
         record, lose = None, False
@@ -276,22 +275,20 @@ def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batc
 
     rows = [("a", m, m) for m in range(0, 300, 30)]
     src, sink = StaticSource(samples(rows), name="samples"), Durable()
-    node = src.pipe(loads).write(sink)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", sv.errors.SverifyWarning)  # that rows may differ (#5222)
+    with pytest.raises(sv.errors.UnsupportedError, match="can't be read back"):
+        src.pipe(loads).write(Durable()).refresh()
+    node = src.pipe(rollup()).write(sink)
+    node.refresh()
+    assert view(node).retired_through is not None
+    sink.lose = True
+    src.apply(Changes(inserts=samples([("a", 330, 7)])))
+    with pytest.raises(OSError, match="after the commit"):
         node.refresh()
-        assert view(node).reruns_vary and view(node).retired_through is not None
-        sink.lose = True
-        src.apply(Changes(inserts=samples([("a", 330, 7)])))
-        with pytest.raises(OSError, match="after the commit"):
-            node.refresh()
-        if not batch_first:
-            assert [w.mode for w in node.refresh().writes] == ["skipped"]
-        src.apply(Changes(inserts=samples([("a", 390, 9)])))
-        node.refresh()
-    rows_held: list[Any] = sink.sorted()
-    held = [(hour.hour, top) for _host, hour, _load, top in rows_held]
-    assert held == [(0, 30), (1, 90), (2, 150), (3, 210), (4, 270), (5, 7), (6, 9)]
+    if not batch_first:
+        assert [w.mode for w in node.refresh().writes] == ["skipped"]
+    src.apply(Changes(inserts=samples([("a", 390, 9)])))
+    node.refresh()
+    assert sink.sorted() == full(node, src)
 
 
 def test_without_a_view_that_retires_every_early_delete_is_an_expiry():
