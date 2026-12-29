@@ -644,6 +644,44 @@ def _row_test(base: str, col: str | None, kw: dict[str, Any], dialect: str) -> A
     return None
 
 
+#: The arguments of a mapped test that name the model's columns or are SQL over them. The
+#: others hold values, patterns or settings, or name another relation or its columns.
+_OWN = _SQL_ARGUMENTS | {"column_name", "column_A", "column_B", "partition_by", "column_list"}
+_OWN |= {"combination_of_columns", "column_names", "fk_column_names", "fk_column_name"}
+
+
+def names_in(text: str, dialect: str) -> set[tuple[str, bool]]:
+    """The names in a text of SQL, each with whether it is quoted.
+
+    Raises:
+        sg.errors.TokenError: The text is no SQL, such as a name with one quote in it.
+    """
+    return {
+        (t.text, t.token_type == TokenType.IDENTIFIER)
+        for t in sg.tokenize(text, read=dialect)
+        if t.token_type != TokenType.STRING
+    }
+
+
+def names_written(test: Test) -> set[tuple[str, bool]]:
+    """The names in a test's SQL (its column, its arguments, its `where`), as `names_in`: dbt
+    writes them into the test's query as they are, and with `quote_columns: true` the columns
+    in quotes (#6541)."""
+    args = {"column_name": test.column, **test.kwargs}
+    out: set[tuple[str, bool]] = set()
+    if args.get("quote_columns"):
+        for k in _QUOTED_COLUMNS & args.keys():
+            out |= {(x, True) for x in _as_list(args.pop(k)) if isinstance(x, str)}
+    own = _OWN
+    if not args.get("quote", args.get("quote_values", True)):  # the values are SQL then
+        own = own | {"values", "value_set"}
+    texts = [test.where, *(x for k, v in args.items() if k in own for x in _as_list(v))]
+    for text in texts:
+        if isinstance(text, str):
+            out |= names_in(text, test.dialect)
+    return out
+
+
 def _cols(test: Test) -> tuple[str, ...]:
     if cols := test.columns:
         return cols

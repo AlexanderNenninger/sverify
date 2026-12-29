@@ -484,15 +484,31 @@ class _Checker:
             out[name] = conds
         return out, skipped
 
-    def _in_quotes(self, t: Test) -> str | None:
-        """Why the engine may find no column by a name of `t`: with `quote_columns: true` dbt
-        writes `"id"`, which Snowflake keeps apart from `ID` (#6541)."""
-        if not (self.engine.upper and t.kwargs.get("quote_columns")):
+    def _kept_apart(self, t: Test, m: Relation, columns: Iterable[str]) -> str | None:
+        """Why the engine may find no column by a name `t` writes: Snowflake keeps `"id"` and
+        `ID` apart, and this version reads the two as one. So a test is left to dbt that
+        writes a name in quotes and not in upper case, or that reads a column which the model
+        or its SQL has under such a name (fixed on main by #6529)."""
+        if not self.engine.upper:
             return None
-        return (
-            f"with quote_columns its query names the columns in quotes, and {self.engine.title} "
-            "keeps such a name apart from one in upper case"
-        )
+        try:
+            own = {
+                n for n, quoted in mapping.names_in(m.compiled_code or "", self.dialect) if quoted
+            }
+            names = sorted(mapping.names_written(t))
+        except sg.errors.SqlglotError as e:
+            return f"sverify cannot read its names: {e}"
+        own.update(columns)
+        apart = {n.upper(): n for n in sorted(own) if n != n.upper()}
+        for name, quoted in names:
+            if name.upper() in apart or (quoted and name != name.upper()):
+                found = apart.get(name.upper(), name)
+                return (
+                    f'{self.engine.title} keeps the quoted name "{found}" apart from '
+                    f"{found.upper()}, and this version of sverify-dbt doesn't tell which of the "
+                    "two the test reads"
+                )
+        return None
 
     def _refuses(self, conditions: list, columns: dict[str, str]) -> str | None:
         """Why the engine may read one of a test's `conditions` otherwise than sverify."""
@@ -870,7 +886,9 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                if why := self._in_quotes(t) or self._refuses(got.conditions, res.types):
+                if why := self._kept_apart(t, m, res.types) or self._refuses(
+                    got.conditions, res.types
+                ):
                     tr.skip(f"{why}; dbt still runs it")
                     continue
                 conditions = [_recase(k, res.types) for k in got.conditions]
