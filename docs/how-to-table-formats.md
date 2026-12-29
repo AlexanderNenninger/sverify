@@ -318,6 +318,13 @@ contract only, and `max_rows` is not recorded. The NOT NULL columns are those `e
 states (`_.id.notnull()`) and those the proved report shows are never NULL
 (not nullable in `report.output`).
 
+The integer and float columns of a table that a sink creates have the types in
+`report.output`, whichever engine runs the node, and so does a column that the
+node adds to a table later. Iceberg has no 16-bit integer and stores a
+`SMALLINT` as an `int`. A column that the table has keeps its type where that
+type holds every value of the report's. A value that doesn't fit the column's
+type raises an error, and nothing is written.
+
 The commit records the plan hash, the source versions and the contract.
 The contract is a `sverify.io.Contract`, under the key `sverify.contract`,
 in the format of
