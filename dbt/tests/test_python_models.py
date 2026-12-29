@@ -1,5 +1,5 @@
-"""A Python model gets dbt's connection, and its code isn't read, so it counts as a hook: no
-proved test of its project is skippable (ruling 652, #6525)."""
+"""A Python model gets dbt's connection, and its code isn't read, so it counts as a hook: a
+proved test is skippable only where the model runs after it (ruling 652, #6525, #4036)."""
 
 from __future__ import annotations
 
@@ -179,13 +179,16 @@ def test_no_failing_test_is_skippable(
     dbt(root, "compile")
     result = sverify_dbt.check(root, counterexamples=0)
     assert fails in {t.name for t in result.proved_tests}, str(result)
-    assert _skippable(result) == [], str(result)
+    # `py` reads `a` and `b`, so it runs after their tests.
+    kept = ["not_null_a_id", "not_null_b_id", "unique_b_id"] if files is _OTHER else []
+    assert _skippable(result) == kept, str(result)
 
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
     run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
     status = {r.node.name: str(r.status) for r in run.result.results}
     assert status[fails] == "warn", status
     assert not {"fail", "error", "skipped"} & set(status.values()), status
+    assert {status[name] for name in kept} <= {"pass"}, status
 
 
 def test_a_disabled_python_model_does_not_count(make_project) -> None:

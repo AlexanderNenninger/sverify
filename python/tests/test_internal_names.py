@@ -4,7 +4,6 @@ that it was affected (`IncrementalView.known`, ruling 544, amendment A)."""
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 from dataclasses import replace
 from datetime import datetime
@@ -16,6 +15,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from _upgrade import load_nodes
 from sverify import incremental, odcs
 from sverify._scan import Scan
 from sverify.incremental import plan_digest
@@ -41,11 +41,7 @@ AFFECTED = {
 
 @pytest.fixture
 def nodes() -> Any:
-    spec = importlib.util.spec_from_file_location("internal_name_nodes", DATA / "nodes.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_nodes("internal_names")
 
 
 @pytest.fixture
