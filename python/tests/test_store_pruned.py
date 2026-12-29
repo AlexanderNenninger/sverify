@@ -191,7 +191,7 @@ def test_a_distinct_over_whole_rows_keeps_every_column():
     src = _Copied(_with_a_struct([1, 2, 2]), name="w")
     node = src.pipe(sv.sql("SELECT DISTINCT * FROM w", name="w"))
     node.refresh(engine=_on("polars"))
-    assert not node._stage.pipe.kept
+    assert node._stage is not None and not node._stage.pipe.kept
     assert len(arrow_of(node._stage.view.state)) == 2
 
 
