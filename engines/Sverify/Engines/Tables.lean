@@ -647,7 +647,7 @@ def degeneratePairFacts : List (String × AggFn × List Value) :=
 
 -- Each value is the reference's, or its input is in `stat_degenerate`'s scope. Polars's covariance of
 -- one NaN or infinity is neither: the guard of its `stat_algo` row decides it (`Polars.covGuard_covStat`),
--- and the written query raises for an infinity.
+-- and for an infinity the plan itself raises, on every engine (#257), where `covOf` gives NaN.
 #guard letI := Boxes.Ambient.none
   degeneratePairFacts.all fun (fact, f, got) => got.length == degeneratePairs.length &&
     (degeneratePairs.zip got).all fun (vs, v) => f.apply vs == v || f.degenerate vs ||

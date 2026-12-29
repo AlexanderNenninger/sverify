@@ -83,11 +83,11 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- `variance` and `stddev` are the sample's, `var_pop` the population's
     -- (duckdb-var-distribution).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    -- `CORR` of one pair or a constant side is NaN, and of no pairs NULL (duckdb-corr);
-    -- `COVAR_*`, `VAR_*` and `STDDEV_*` of too few values are NULL (duckdb-stat-degenerate-pairs,
-    -- duckdb-var-distribution).
-    (none, "stat_degenerate", .oneOf ["NULL", "NAN"]),
-    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
+    -- `VAR_*`, `STDDEV_*` and `COVAR_*` of too few values are NULL (duckdb-var-distribution,
+    -- duckdb-stat-degenerate-pairs). `CORR` of one pair or a constant side is NaN, and of no pairs
+    -- NULL (duckdb-corr).
+    (none, "stat_degenerate", .oneOf ["NULL"]),
+    (some "agg.stat", "stat_degenerate", .oneOf ["NULL", "NAN"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),

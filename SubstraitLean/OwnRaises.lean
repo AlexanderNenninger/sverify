@@ -300,7 +300,7 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
           | some r => toJson r.name
           | none => Json.null),
         ("at", toJson what)]
-    let degenerate (kind : String) (found : List (Expr × String)) :=
+    let degenerate (kind : String) (found : List (Expr × String)) : List Json :=
       found.eraseDups.map fun (e, what) =>
         Json.mkObj [("kind", toJson kind), ("expr", toJson e.render), ("function", Json.null),
           ("at", toJson what)]
