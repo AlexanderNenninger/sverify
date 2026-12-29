@@ -38,9 +38,13 @@ def Profile.polars.table : ProfileTable where
     -- gives as asked (polars-round; ruling 282's C8, M2): the lowering asks it (`Polars.asks`).
     (some "fp.round", "rounding", .asked ["TIE_TO_EVEN", "TIE_AWAY_FROM_ZERO"] ["TIE_TO_EVEN"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
-    -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
+    -- elsewhere it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
     (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
+    -- `round`, `floor` and `ceil` return a double, already whole: no conversion takes place
+    -- (polars-float-round-floor-elem).
+    (some "fp.round", "float_to_int", .oneOf ["TRUNCATE"]),
+    (some "fp.floor", "float_to_int", .oneOf ["TRUNCATE"]),
     -- By a length-1 divisor, `x * (1 / c)` (polars-scalar-divisor).
     (some "fp.div", "rounding", .oneOf ["TIE_TO_EVEN", "RECIPROCAL"]),
     (some "fp.mod", "division_type", .oneOf ["FLOOR"]),
@@ -50,6 +54,9 @@ def Profile.polars.table : ProfileTable where
     -- `str.slice` takes any 64-bit offset (polars-substring-range); the written slice raises
     -- outside `[-2³², 2³²)`.
     (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- Text past ASCII gives the engine's own value (polars-ilike-past-ascii), where the
+    -- written query's guard raises.
+    (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
     -- The translation passes `ddof` 1 or 0 (polars-var-std-streaming).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
     -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
@@ -349,6 +356,11 @@ def Profile.polars.obs : ObsTable := [
   (none, "substring_range", (ObsRow.shimmed "substring from the slice"
       "substring positions rewritten as the portable semantics reads them"
     ["polars-substring-range"]).proved "Polars.substrWrap_agree"),
+  -- The engine's own value past ASCII is never returned: a plan is proved to have ASCII text
+  -- there, or the written query checks it.
+  (none, "non_ascii_text", (ObsRow.native ["polars-reverse", "polars-regex", "polars-string-functions-missing", "polars-ilike-past-ascii"]).tracking 2544),
+  (some "fp.round", "float_to_int", (ObsRow.native ["polars-float-round-floor-elem"]).tracking 2544),
+  (some "fp.floor", "float_to_int", (ObsRow.native ["polars-float-round-floor-elem"]).tracking 2544),
   (none, "distribution", (ObsRow.native ["polars-var-std-streaming"]).tracking 2544),
   (some "agg.var", "stat_degenerate", (ObsRow.native
     ["polars-var-std-streaming", "polars-var-pop-one-nan-2"]).tracking 2544),
@@ -396,9 +408,6 @@ def Profile.polars.reruns : RerunTable := [
   rerunExactOn (some "agg.var") "distribution" ["polars-var-std-streaming"],
   rerunExactOn (some "time.arith") "date_range" ["polars-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["polars-month-arith"],
-  rerunExactOn (some "fp.floor") "float_to_int" ["polars-cast-double-to-int"],
-  rerunExactOn (some "fp.round") "float_to_int"
-    ["polars-float-round-floor-elem", "polars-cast-double-to-int"],
   rerunExactOn (some "int.shift") "shift_range" ["polars-int-shift"],
   rerunExactOn (some "str.case") "case_mapping" ["polars-case"],
   rerunExactOn (some "str.case") "char_set" ["polars-case"],
