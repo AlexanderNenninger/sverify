@@ -283,6 +283,62 @@ def test_a_test_reads_a_quoted_column_by_its_name(
         assert "another name in Snowflake" in t.why
 
 
+@pytest.mark.parametrize("quote", [None, False, True])
+@pytest.mark.parametrize(
+    ("kind", "argument"),
+    [
+        ("dbt_utils.unique_combination_of_columns", "combination_of_columns"),
+        ("dbt_expectations.expect_compound_columns_to_be_unique", "column_list"),
+        ("dbt_constraints.unique_key", "column_names"),
+        ("dbt_constraints.primary_key", "column_name"),
+    ],
+)
+@pytest.mark.parametrize("made", ["K", "k"])
+def test_quote_columns_asks_for_the_names_as_written(
+    tmp_path: Path, kind: str, argument: str, made: str, quote: bool | None
+) -> None:
+    """`quote_columns: true` with `[k]` asks for `"k"`, which a model with `K` lacks (#6541)."""
+    kwargs: dict[str, Any] = {argument: "k" if argument == "column_name" else ["k"]}
+    if quote is not None:
+        kwargs["quote_columns"] = quote
+    sql = f'select id as "{made}", status from RAW.PUBLIC.orders'
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], [*KEYS, _test(STG, kind, **kwargs)]
+    ).values()
+    assert stg.refused is None
+    [t] = stg.tests
+    assert t.skippable is (made == ("k" if quote else "K")), t.why
+    if not t.skippable:
+        assert ("so write K there" if quote else "`quote_columns: true`") in t.why
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "read"),
+    [
+        ({"like_pattern": '"%'}, True),
+        ({"like_pattern": "status"}, True),
+        ({"like_pattern": "x%", "row_condition": "\"status\" = 'x'"}, False),
+        ({"like_pattern": "x%", "row_condition": '"STATUS" = \'a"b\''}, True),
+    ],
+)
+def test_a_pattern_holds_no_names(tmp_path: Path, kwargs: dict[str, Any], read: bool) -> None:
+    """A pattern with one quote in it stopped the whole check."""
+    kind = "dbt_expectations.expect_column_values_to_match_like_pattern"
+    models = [_model("stg_orders", "select id, status from RAW.PUBLIC.orders", SRC)]
+    test = _test(STG, kind, "status", column_name="status", **kwargs)
+    [stg] = _check(tmp_path, models, [test]).values()
+    [t] = stg.tests
+    assert ("another name" not in (t.why or "")) is read, t.why
+
+
+def test_a_name_with_one_quote_stops_no_check(tmp_path: Path) -> None:
+    kwargs = {"combination_of_columns": ["id", 'sta"tus']}
+    test = _test(STG, "dbt_utils.unique_combination_of_columns", **kwargs)
+    models = [_model("stg_orders", 'select id, status as "sta""tus" from RAW.PUBLIC.orders', SRC)]
+    [stg] = _check(tmp_path, models, [*KEYS, test]).values()
+    assert "sverify cannot read its names" in stg.tests[0].why
+
+
 @pytest.mark.parametrize("where", ['"Total" > 0', "total > 0"])
 def test_the_where_of_a_test_reads_a_column_by_its_name(tmp_path: Path, where: str) -> None:
     test = _test(STG, "not_null", column_name='"Total"')
