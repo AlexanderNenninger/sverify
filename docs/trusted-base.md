@@ -833,6 +833,12 @@ Sverify's words claim no more than these theorems give
   calls that libm on that host (the `sameLibm` row under
   [Trusted](#trusted)).
 
+  A stored node that resumes rests on its engine and host giving the same
+  doubles as when it stored them. Another engine is checked: the node is
+  computed again unless both give every row bit for bit. Another version of
+  the engine, or a host with another libm, isn't. If a double then differs, a
+  change that deletes its row stops the refresh with an error.
+
   The conversions between integers, decimals and doubles are computed
   exactly (`Conversions.lean`). They sit behind `opaque` constants with
   their proved properties, and `#guard`s compare them with the native ones.

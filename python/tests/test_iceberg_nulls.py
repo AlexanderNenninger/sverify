@@ -15,6 +15,7 @@ from ibis import _
 from pyiceberg.catalog.sql import SqlCatalog
 
 import sverify as sv
+from sverify._unsupported import SverifyWarning
 from sverify.errors import UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, StaticSource
 from sverify.io._iceberg_nulls import loses
@@ -405,7 +406,7 @@ def test_a_compaction_leaves_the_null_alone(catalog, tmp_path):
     keep(StaticSource(_table(L, []), name="t")).write(sink).refresh(engine="polars")
     _add(catalog, "db.o", _table(L, None, start=7), tmp_path / "a.parquet")
     before = catalog.load_table("db.o").metadata
-    with pytest.raises(UnsupportedError, match="holds one"):
+    with pytest.warns(SverifyWarning, match=r"leaves .*a\.parquet as they are.*holds one"):
         sink.maintain()
     assert catalog.load_table("db.o").metadata == before
 

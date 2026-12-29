@@ -1,0 +1,13 @@
+{
+  "id": "F657",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "While the installed pyiceberg maps the fields inside a list or map that is in another one by name, sverify refuses what reads such a column where a data file's fields have other names than the table's. It decides by the file's schema and not its values, so a file that holds only NULLs in the field is refused too. pyiceberg projects a sample of the file's column onto the table's, and the answer is compared with the same sample mapped by field id. A compaction leaves such a file, and one with a NULL that pyiceberg loses, as it is: it rewrites the others, keeps the delete files that a file it left still reads, and warns once with the names. Nodes over a table with such a type are computed again once (`#6578` of `MEANING_CHANGES`), renamed or not.",
+  "issues": [
+    6578
+  ],
+  "source": "fable-ruling-657-6578-a-file-whose-nested-field-pyiceberg-misreads-after-a-rename-is-refused-by-its-schema-and-a-compaction-leaves-it.md",
+  "note": "Applies F653 and F573. The entry counts by the column's type alone; the table's schema history isn't read for it. A table that an older release compacted wrongly isn't found: the right values are gone (F573 P1). Each field of the sample differs from every other in a row of its own, so two booleans are told apart too. Amendment A: a column that pyiceberg reads right with fresh names inside, and with the names turned within each struct, opens no data file; only a clear yes skips. The entry also counts a struct in a map's key, which pyiceberg casts by name where the map's value is plain."
+}
