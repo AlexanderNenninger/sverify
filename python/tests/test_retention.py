@@ -795,6 +795,7 @@ def _arrivals_at(
         latest={("t", "ts"): latest},
         _views=retiring,
         _retiring=lambda t, col=None: retiring,
+        _lateness=lambda t: [cond],
     )
     batch = pa.table(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
@@ -1706,6 +1707,150 @@ def test_a_resume_checks_a_new_guarantee_on_the_stored_rows(kind, tmp_path):
     resumed = again.pipe(_capped(3, [])).write(sink())
     entry = resumed.refresh()[resumed.name]
     assert entry.started is not None and entry.started.startswith("resumed from")
+
+
+@pytest.fixture(params=["delta", "own"])
+def expired(request, tmp_path):
+    """A sink with hours 0, 1 and 5, of which the source expired the first two, its
+    rows, and a restarted job with a cap that its source's cap proves (ruling 639)."""
+    sink = _sink(request.param, tmp_path)
+    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    node = src.pipe(_capped(3, [])).write(sink())
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    node.refresh()
+    live = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+
+    def job(cap):
+        return live.pipe(_capped(cap, [sv.max_rows(cap)])).write(sink())
+
+    def stored():
+        source = sink().source()
+        assert source is not None
+        return sorted(tuple(r.values()) for r in source.snapshot().table.to_pylist())
+
+    return live, job, stored
+
+
+def test_a_cap_added_over_expired_buckets_counts_them(expired):
+    live, job, stored = expired
+    before = stored()
+    assert len(before) == 3
+    with pytest.raises(PostconditionError, match=r"max_rows\(2\)"):
+        job(2).refresh()
+    assert stored() == before
+    node = job(3)
+    entry = node.refresh()[node.name]
+    assert "max_rows(3): checked on the rows each batch changes" in str(entry.started)
+    assert view(node).retention is None  # it keeps every bucket (ruling 468, U1)
+    live.apply(Changes(inserts=samples([("a", 310, 1)])))
+    node.refresh()
+    within = stored()
+    assert len(within) == 3 and within != before
+    live.apply(Changes(inserts=samples([("a", 360, 1)])))  # it only opens a bucket
+    for _again in range(2):
+        with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
+            node.refresh()
+        assert stored() == within
+    with pytest.raises(SinkKept):  # this source can't give the recorded version again
+        job(3).refresh()
+    assert stored() == within
+
+
+def test_another_writers_row_leaves_a_cap_over_expired_buckets(expired, tmp_path):
+    """The running job replaces the table by its own rows, which it counts. A restarted
+    one can't tell which rows are its own, and stops."""
+    live, job, stored = expired
+    if not (tmp_path / "hourly").exists():
+        pytest.skip("another writer of a Delta table")
+    node = job(3)
+    node.refresh()
+
+    def append():
+        table = DeltaTable(str(tmp_path / "hourly"))
+        write_deltalake(table, table.to_pyarrow_table().slice(0, 1), mode="append")
+        assert len(stored()) == 4
+
+    append()
+    live.apply(Changes(inserts=samples([("a", 310, 1)])))
+    node.refresh()
+    assert len(set(stored())) == len(stored()) == 3
+    append()
+    before = stored()
+    with pytest.raises((PostconditionError, SinkKept)):
+        job(3).refresh()
+    assert stored() == before
+
+
+def test_a_cap_over_expired_buckets_counts_a_released_row(tmp_path):
+    key = sv.unique("host", "ts")
+
+    def job(src, *ensures):
+        @sv.transform(
+            requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(3), key]},
+            ensures=[*ensures],
+            on_violation="quarantine",
+        )
+        def hourly(samples):
+            return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+                n=samples.count()
+            )
+
+        return src.pipe(hourly).write(DeltaSink(str(tmp_path / "hourly")))
+
+    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
+    clash = [("a", 360, 1), ("a", 360, 2)]
+    src = StaticSource(samples(rows), name="samples")
+    node = job(src)
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    node.refresh()
+    src.apply(Changes(inserts=samples(clash)))
+    node.refresh()
+    live = StaticSource(samples([rows[2], *clash]), name="samples", version=src.version)
+
+    def count():
+        return DeltaTable(str(tmp_path / "hourly")).to_pyarrow_table().num_rows
+
+    node = job(live, sv.max_rows(3))
+    assert "checked on the rows" in str(node.refresh()[node.name].started)
+    assert count() == 3
+    live.apply(Changes(deletes=samples(clash[1:])))  # the other one opens a bucket
+    for _again in range(2):
+        with pytest.raises(PostconditionError, match=r"max_rows\(3\)"):
+            node.refresh()
+        assert count() == 3
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_a_cap_over_a_sink_that_cant_be_read_back(fresh):
+    """No check sees the final buckets of such a sink, so it is refused (ruling 639, R5).
+    On a fresh sink the cap is proved."""
+
+    class Unread(KeepingSink):
+        writes_atomically = False
+
+    held: dict = {}
+    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    if not fresh:
+        node = src.pipe(_capped(3, [])).write(Unread(held))
+        node.refresh()
+        src.apply(Changes(deletes=samples(rows[:2])))
+        node.refresh()
+    live = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    node = live.pipe(_capped(3, [sv.max_rows(3)])).write(Unread(held))
+    if fresh:
+        node.refresh()
+        live.apply(Changes(inserts=samples([("a", 360, 1)])))
+        node.refresh()
+        assert view(node).resting == [] and sum(held["rows"].values()) == 2
+        return
+    before = dict(held)
+    with pytest.raises(SinkKept, match="can't be checked on them|write the node to a new sink"):
+        node.refresh()
+    assert held == before
 
 
 def _totals(cap, extra, ensures):
