@@ -186,6 +186,15 @@ def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(step, engine):
     assert rows(node) == rows(job(_Copied(src.table, name="w")))
 
 
+def test_a_distinct_over_whole_rows_keeps_every_column():
+    """Its plan names the struct. DuckDB and Spark run no plan that does (#94)."""
+    src = _Copied(_with_a_struct([1, 2, 2]), name="w")
+    node = src.pipe(sv.sql("SELECT DISTINCT * FROM w", name="w"))
+    node.refresh(engine=_on("polars"))
+    assert not node._stage.pipe.kept
+    assert len(arrow_of(node._stage.view.state)) == 2
+
+
 @pytest.mark.parametrize("answer", [(0, '{"t": "all"}', ""), (2, "", "refused")])
 def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypatch):
     """Their union, where they name different ones."""
