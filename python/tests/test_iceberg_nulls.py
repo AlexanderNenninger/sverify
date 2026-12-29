@@ -236,9 +236,9 @@ def _refreshed(catalog, tmp_path, kind: str, query: Any) -> list[dict]:
     of, value = LOST[kind]
     _create(catalog, "db.s", _table(of).schema, ids=True)
     _add(catalog, "db.s", _table(of, value, value), tmp_path / "a.parquet")
-    step = sv.sql(query, name="t") if isinstance(query, str) else sv.transform()(query)
+    step = sv.sql(query, name="t") if isinstance(query, str) else query
     source = IcebergSource(catalog, "db.s", name="t")
-    node = step(source).write(DeltaSink(str(tmp_path / "o")))
+    node = source.pipe(step).write(DeltaSink(str(tmp_path / "o")))
     node.refresh(engine="polars")
     _add(catalog, "db.s", _table(of, _null(of), start=1), tmp_path / "b.parquet")
     node.refresh(engine="polars")
