@@ -2386,6 +2386,8 @@ def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json)
     more (#4475). The context's are `verify`'s own: one row, unique, which
     a run binds (`context_of`). An export older
     than the context's schema keeps its stored ones."""
+    import ibis
+
     from sverify import _context, _hooks
     from sverify.conditions import unique
 

@@ -242,8 +242,8 @@ def test_each_condition_that_a_refusal_prints_is_accepted(sql, fact, bad, good, 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize(("sql", "fact", "bad", "good"), PLANS)
 def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine):
-    """#6636: inferred, stated in Ibis code or in SQL, and read back from an export: a
-    NULL passes, a value outside the fact is refused."""
+    """#6636: inferred, and stated in Ibis code or in SQL: a NULL passes, a value outside
+    the fact is refused."""
     import pyarrow as pa
 
     from sverify.engine import connect, put_table
@@ -264,7 +264,6 @@ def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine
         stated.append(need.sql)
     for c in stated:
         reports.append(sv.verify(sql, tables={"t": T}, requires={"t": [c]}))
-    reports += [sv.Report.from_substrait(r.to_substrait()) for r in reports]
     con = connect()
     for report in reports:
         put_table(con, "t", pa.table({"s": [good, None, ""]}))
@@ -296,13 +295,23 @@ def test_a_column_named_like_an_expression_is_read_only_in_quotes():
     ids=["table", "lambda", "deferred"],
 )
 def test_an_export_keeps_what_a_text_condition_states(state):
-    report = sv.verify(
-        sv.sql("SELECT s ILIKE 'a%' AS u FROM t", tables={"t": R}),
-        requires={"t": [state(r"[^\x00-\x7f]")]},
-    )
-    assert report.verdict == sv.Verdict.PROVED
+    """Through a plan that Substrait can hold: it has no `ILIKE`, nor the engines' `upper`."""
+    import pyarrow as pa
+
+    from sverify.engine import connect, put_table
+    from sverify.errors import PreconditionError
+
+    report = sv.verify(R.select("s"), requires={"t": [state(r"[^\x00-\x7f]")]})
+    assert report._contract["text"] == {"t": {"1": ["ascii"]}}
     back = sv.Report.from_substrait(report.to_substrait())
     assert back.verdict == sv.Verdict.PROVED
+    assert back._contract["text"] == {"t": {"1": ["ascii"]}}
+    con = connect()
+    put_table(con, "t", pa.table({"k": [1], "s": ["ab"], "u": ["é"]}))
+    assert back.run(con).num_rows == 1
+    put_table(con, "t", pa.table({"k": [1], "s": ["é"], "u": ["ab"]}))
+    with pytest.raises(PreconditionError):
+        back.run(con)
 
 
 ASCII = "strlen(s) = length(s)"
