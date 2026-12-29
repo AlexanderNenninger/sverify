@@ -1,0 +1,29 @@
+{
+  "id": "SP-15",
+  "project": "spark",
+  "kind": "bug",
+  "version": "4.3.0",
+  "status": "unverified",
+  "status_note": "Reproduces on pyspark 4.3.0 with pyarrow 26.0.1 (local session). Not yet checked against Spark's main, and ASF JIRA not searched.",
+  "title": "`createDataFrame` of an Arrow table raises on a list or map column that has no chunk",
+  "summary": "`SparkSession.createDataFrame` of a `pyarrow.Table` with a list or map column of zero chunks raises `ArrowInvalid: cannot construct ChunkedArray from empty vector and omitted type`. `_check_arrow_array_timestamps_localize` in `pyspark/sql/pandas/types.py` rebuilds the column with `pa.chunked_array([...])` over its chunks and passes no type. An integer column of zero chunks is accepted. Such a column is ordinary Arrow: `Table.cast` of an empty list column to another element type gives one (pyarrow 26.0.1).",
+  "repro": "import pyarrow as pa\nfrom pyspark.sql import SparkSession\nspark = SparkSession.builder.master('local[1]').getOrCreate()\nL = pa.list_(pa.int64())\nspark.createDataFrame(pa.table({'l': pa.array([], L)}), 'l ARRAY<BIGINT>').count()          # 0\nspark.createDataFrame(pa.table({'l': pa.chunked_array([], L)}), 'l ARRAY<BIGINT>').count()  # ArrowInvalid",
+  "handling": "`sverify_spark.engine.arrow_frame` sends a table without rows as `Schema.empty_table()`, whose columns have one empty chunk each. The fix upstream is to pass the column's type to `pa.chunked_array`.",
+  "found_by": "The random SQL search over untidy tables, on Spark (#6470).",
+  "issues": [
+    6470
+  ],
+  "files": [
+    "engines/spark/src/sverify_spark/engine.py",
+    "engines/spark/tests/test_spark_unread_columns.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-28",
+      "against": {
+        "pyspark": "4.3.0"
+      },
+      "note": "repro run on a local session (pyarrow 26.0.1): 0, then ArrowInvalid; the same for a map column, and 0 for a BIGINT column"
+    }
+  ]
+}

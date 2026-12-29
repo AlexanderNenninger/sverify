@@ -23,9 +23,7 @@ T = ibis.table(
 
 def test_spark_runs_a_plan_that_leaves_out_an_unused_struct_and_map():
     con = connect()
-    # Spark's test loader has no Spark type for a struct or map, so the table it
-    # holds is the columns the plan reads: Spark reads them by name.
-    put_table(con, "t", TABLE.select(["d", "e"]))
+    put_table(con, "t", TABLE)
     plan = plan_json(con, T.select(T.d, y=T.d + T.e))
     assert '"s"' not in plan and '"m"' not in plan
     spark = arrow_rows(run_plan(con, written_plan(plan), "spark"))
