@@ -132,6 +132,22 @@ def test_a_condition_is_read_on_a_table_with_any_key(key, table):
     assert report.verdict.name == "PROVED"
 
 
+@pytest.mark.parametrize(("path", "name"), [("main.z", '"main.z"'), ("shop.z", '"shop.z"')])
+def test_a_condition_counts_for_its_own_table_alone(path, name):
+    """One on `shop.z` was taken for the table `"shop.z"` (#6389)."""
+    verdicts = [
+        sv.verify(
+            f"SELECT k FROM {table}",
+            tables={key: {"k": "INTEGER"} for key in (path, name)},
+            requires={path: ["k > 0"]},
+            ensures=["k > 0"],
+            counterexamples=0,
+        ).verdict.name
+        for table in (path, name)
+    ]
+    assert verdicts == ["PROVED", "UNPROVED"]
+
+
 @pytest.mark.parametrize("columns", [("Zq", "Zq", "Zq"), ("Zq", "zq", "ZQ"), ("zq", "Zq", "zQ")])
 @pytest.mark.parametrize(
     "query",
