@@ -26,7 +26,13 @@ from sverify.plan_json import (
     Unsupported,
 )
 from sverify.sql_lift.arguments import ARGUMENTS, check_arguments
-from sverify.sql_lift.scopes import INPUT, check_hidden_tables, note_qualified
+from sverify.sql_lift.scopes import (
+    INPUT,
+    check_hidden_tables,
+    from_items,
+    note_qualified,
+    selects_around,
+)
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
@@ -736,14 +742,10 @@ def _sides(node: sge.Expr, table: str) -> dict[str, str]:
     """Each joined source's side (`"LEFT"`, `"RIGHT"`, `"FULL"` or `""`) in
     the SELECT that binds `table` where `node` is: the nearest around it with
     that source, which for a correlated subquery's key is an outer one."""
-    select = node.find_ancestor(sge.Select)
-    while select is not None:
-        joins = select.args.get("joins") or []
-        first = select.args.get("from_")
-        sides = {j.this.alias_or_name: (j.side or "").upper() for j in joins}
-        if table in sides or (first is not None and first.this.alias_or_name == table):
-            return sides
-        select = select.find_ancestor(sge.Select)
+    for select in selects_around(node):
+        if table in {n.alias_or_name for n in from_items(select)}:
+            joins = select.args.get("joins") or []
+            return {j.this.alias_or_name: (j.side or "").upper() for j in joins}
     return {}
 
 
@@ -1150,11 +1152,8 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
         return None
 
     def visible(sel: sge.Select) -> set[str]:
-        from_ = sel.args.get("from_")
-        nodes = [from_.this] if from_ is not None else []
-        nodes += [j.this for j in sel.args.get("joins") or []]
         out: set[str] = set()
-        for node in nodes:
+        for node in from_items(sel):
             names = source(node)
             if names is None:
                 return every
@@ -1209,12 +1208,8 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
 def _inputs_with(sel: sge.Select, name: str, schemas: Mapping[str, Any]) -> int:
     """How many of the inputs `sel` reads may have a column `name`: a table
     by its schema, and any other input (a subquery, a CTE) as if it has."""
-    sources = [sel.args.get("from_"), *(sel.args.get("joins") or [])]
     count = 0
-    for src in sources:
-        node = src.this if src is not None else None
-        if node is None:
-            continue
+    for node in from_items(sel):
         schema = schemas.get(node.name) if isinstance(node, sge.Table) else None
         if schema is None or name in {_normalized(c) for c in schema.names}:
             count += 1

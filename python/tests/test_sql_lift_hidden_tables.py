@@ -57,6 +57,9 @@ HIDDEN = {
     "alias inside": _exists("SELECT 1 FROM u AS x WHERE x.id = t.id"),
     "an alias list": _exists("SELECT 1 FROM u AS x(id, j, T) WHERE x.id = t.id"),
     "a CTE inside": _exists("WITH c AS (SELECT * FROM u) SELECT 1 FROM c WHERE c.id = t.id"),
+    "a CTE's column list": _exists(
+        "WITH c(id, t) AS (SELECT u.id, u.t FROM u) SELECT 1 FROM c WHERE c.id = t.id"
+    ),
     "a CTE outside": "WITH c AS (SELECT * FROM u) " + _exists("SELECT 1 FROM c WHERE c.id = t.id"),
     "a derived table": _exists("SELECT 1 FROM (SELECT id, t FROM u) d WHERE d.id = t.id"),
     "a union": _exists(
@@ -79,6 +82,12 @@ READ = {
     ),
     "a bare name": _exists("SELECT 1 FROM u WHERE u.id = k"),
     "renamed away": _exists("SELECT 1 FROM (SELECT id, t AS z FROM u) d WHERE d.id = t.id"),
+    "a CTE's column list away": _exists(
+        "WITH c(id, z) AS (SELECT u.id, u.t FROM u) SELECT 1 FROM c WHERE c.id = t.id"
+    ),
+    "a CTE's column list, a number": _exists(
+        "WITH c(id, t) AS (SELECT u.id, u.j FROM u) SELECT 1 FROM c WHERE c.id = t.id"
+    ),
     "an alias list away": _exists("SELECT 1 FROM u AS x(id, j, z) WHERE x.id = t.id"),
     "the subquery's own t": _exists("SELECT 1 FROM u AS t WHERE t.id = 2"),
     "the way out": "SELECT outer_t.k FROM t AS outer_t "
@@ -93,6 +102,16 @@ def test_a_name_that_a_column_of_the_subquery_hides_is_refused(name):
         pytest.raises(SqlUnsupported, match=r"may be the column .* of the outer table .* or the f"),
     ):
         parse(HIDDEN[name], SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    "ctes",
+    ["c AS (SELECT c.id, c.t FROM c)", "c AS (SELECT d.id, d.t FROM d), d AS (SELECT * FROM c)"],
+)
+def test_ctes_that_read_themselves_or_each_other_are_refused(ctes):
+    query = _exists(f"WITH RECURSIVE {ctes} SELECT 1 FROM c WHERE c.id = t.id")
+    with reading(DUCKDB_SQL), pytest.raises(SqlUnsupported):
+        parse(query, SCHEMAS)
 
 
 def test_the_refusal_names_both_readings_and_the_way_out():

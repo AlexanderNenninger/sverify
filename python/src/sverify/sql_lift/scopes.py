@@ -35,6 +35,13 @@ def note_qualified(tree: sge.Expr) -> None:
             c.meta[_QUALIFIED] = c.table.lower()
 
 
+def from_items(select: sge.Expr) -> list[sge.Expr]:
+    """What `select` reads in its FROM and its joins, in the order of the text."""
+    first = select.args.get("from_")
+    joins = select.args.get("joins") or []
+    return [n.this for n in ([first] if first is not None else []) + joins]
+
+
 def sources(select: sge.Expr) -> dict[str, sge.Expr]:
     """The sources in `select`'s own FROM, by lower-case name, those of a join in parentheses
     included."""
@@ -46,10 +53,7 @@ def sources(select: sge.Expr) -> dict[str, sge.Expr]:
         for join in node.args.get("joins") or []:
             yield from each(join.this)
 
-    first = select.args.get("from_")
-    nodes = [first.this] if first is not None else []
-    nodes += [j.this for j in select.args.get("joins") or []]
-    nodes += select.args.get("laterals") or []
+    nodes = from_items(select) + (select.args.get("laterals") or [])
     return {n.alias_or_name.lower(): n for node in nodes for n in each(node) if n.alias_or_name}
 
 
@@ -114,7 +118,11 @@ def _hides(
             names = [*renamed, *list(schemas[source.name])[len(renamed) :]]
             types = dict(zip(map(str.lower, names), schemas[source.name].values(), strict=True))
             return name in types and (s.every_column_hides or _fielded(types[name]))
-        query = _cte(source)
+        cte = _cte(source)
+        if cte is None or source.find_ancestor(sge.CTE) is cte:
+            return True  # A recursive CTE's own name.
+        query, own = cte.this, [c.name for c in cte.args["alias"].columns]
+        renamed += own[len(renamed) :]
     elif isinstance(query, sge.Subquery):
         query = query.this
     if not isinstance(query, sge.Query):
@@ -145,14 +153,21 @@ def _hides(
     )
 
 
-def _cte(table: sge.Table) -> sge.Expr | None:
-    """The query of the CTE that `table` names, the nearest around it."""
+def _cte(table: sge.Table) -> sge.CTE | None:
+    """The CTE that `table` names, the nearest around it. A CTE's body sees the ones before it
+    and, for a recursive one, itself."""
+    inside: sge.CTE | None = None
     node: sge.Expr | None = table
     while node is not None:
-        with_ = node.args.get("with_")
-        for cte in reversed(with_.expressions if with_ is not None else []):
-            if cte.alias.lower() == table.name.lower():
-                return cte.this
+        if isinstance(node, sge.CTE):
+            inside = node
+        elif (with_ := node.args.get("with_")) is not None:
+            seen = with_.expressions
+            if inside is not None and inside.parent is with_:
+                seen = seen[: inside.index + 1]
+            for cte in reversed(seen):
+                if cte.alias.lower() == table.name.lower():
+                    return cte
         node = node.parent
     return None
 
