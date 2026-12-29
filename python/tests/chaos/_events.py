@@ -528,7 +528,8 @@ class Timeline:
                 self.final = False
             if node == "hourly":
                 read = self.built_from[node].values()
-                self.newest = max(filter(None, [self.newest, *(s.ts for s in read)]), default=None)
+                times = [s.ts for s in read] + ([self.newest] if self.newest else [])
+                self.newest = max(times, default=None)
                 self.deleted -= now or Counter()  # written back
                 self.erased -= now or Counter()
                 self.final |= any(
@@ -566,9 +567,9 @@ class Timeline:
             self.catalog().load_table(f"db.{node}").delete(where)
         self.touched.add(node)
         self.seen[node] = self.stored(node)
-        if node == "hourly" and self.sink_kind == "delta":
-            if self.newest and first + timedelta(hours=1) <= self.newest - LATENESS:
-                self.deleted += rows - (self.seen[node] or Counter())
+        final = self.newest and self.newest - LATENESS - timedelta(hours=1)
+        if node == "hourly" and self.sink_kind == "delta" and final and first <= final:
+            self.deleted += rows - (self.seen[node] or Counter())
 
     def refreshed(self, todo: Any) -> dict[str, str]:
         """Refresh `todo`; how each node was written, by its name.
