@@ -1,0 +1,36 @@
+{
+  "id": "PI-3",
+  "project": "pyiceberg",
+  "kind": "bug",
+  "version": "0.12.0",
+  "status": "fixed upstream",
+  "fixed_in": "unreleased (main after 0.12.0, apache/iceberg-python#4065 and #4118)",
+  "status_note": "Fixed on pyiceberg's main: lists by apache/iceberg-python#4065 (merged 2026-11-11, reported as #3833), maps by #4118 (merged 2026-10-18, reported as #4114). The latest release, 0.12.0, has neither. Nothing is left to report. pyiceberg's main wasn't run.",
+  "title": "A NULL list of structs, and a NULL map with struct values, are written and read as empty ones",
+  "summary": "pyiceberg passes the rows it reads and writes through `ArrowProjectionVisitor`. Where a list's elements are structs it rebuilds the list from its offsets and elements, and where a map's values are structs it rebuilds the map; the rebuilt array has no NULLs, so a NULL list or map becomes an empty one, also inside a struct. Lists of lists, lists of maps and maps of lists keep theirs, whatever is inside.",
+  "repro": "Create a table with a column `list<struct<a: int64>>` in a `SqlCatalog`, append `[None, []]` and read the data file with pyarrow: it holds `[[], []]`. Add a file that holds `[None, []]` with `add_files` and scan the table: `[[], []]` again.",
+  "handling": "An `IcebergSink` refuses rows that the projection would change, before it writes. An `IcebergSource` refuses a node that reads such a column where a data file holds a NULL in it, or can't show that it holds none (`sverify.io._iceberg_nulls`, ruling 653). Both ask the installed pyiceberg with a sample, not its version, so a release with the fixes ends the refusal; `test_the_pinned_pyiceberg_loses_nulls` then fails, and the module goes.",
+  "found_by": "#5794",
+  "issues": [
+    5794
+  ],
+  "upstream": [
+    "https://github.com/apache/iceberg-python/issues/3833",
+    "https://github.com/apache/iceberg-python/pull/4065",
+    "https://github.com/apache/iceberg-python/issues/4114",
+    "https://github.com/apache/iceberg-python/pull/4118"
+  ],
+  "files": [
+    "python/src/sverify/io/_iceberg_nulls.py",
+    "python/tests/test_iceberg_nulls.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-29",
+      "against": {
+        "pyiceberg": "0.12.0"
+      },
+      "note": "run: each type of the tests, written and read"
+    }
+  ]
+}

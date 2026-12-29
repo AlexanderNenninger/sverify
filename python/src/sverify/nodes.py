@@ -70,7 +70,7 @@ from sverify._retention import (
     whole,
 )
 from sverify._threads import alone
-from sverify._unsupported import CheckFired, SverifyWarning
+from sverify._unsupported import CheckFired, SverifyWarning, noting_lost
 from sverify._weighted import arrow_of, negated, positive, rows_of, total, weighted
 from sverify.conditions import (
     ROWS_SHOWN,
@@ -1292,7 +1292,7 @@ def _version_gone(leaves: Sequence[Node], stored: Stored) -> str | None:
             continue
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         try:
-            _as_arrow(src.snapshot(stored.sources[leaf.name]).table)
+            _as_arrow(noting_lost({}, src.snapshot, stored.sources[leaf.name]).table)
         except Exception as e:
             lost = isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
             if lost or isinstance(e, MemoryError) or _PASSING.search(str(e)):
