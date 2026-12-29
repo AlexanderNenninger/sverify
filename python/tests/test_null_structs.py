@@ -1,5 +1,6 @@
-"""A NULL struct with a NOT NULL field (#6614): an engine marks the field NULL as well, and
-Arrow's own cast to the table's schema then refuses it."""
+"""Structs with a NOT NULL field. In a NULL struct an engine marks the field NULL as well, and
+Arrow's own cast to the table's schema then refuses it (#6614). DuckDB's types don't say that
+a field is NOT NULL, so rows it held for a quarantine looked retyped (#6627)."""
 
 from collections.abc import Callable
 from typing import Any
@@ -7,11 +8,13 @@ from typing import Any
 import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
+from ibis import _
 from pyiceberg.catalog.sql import SqlCatalog
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._to_schema import to_schema
+from sverify.incremental import SchemaError
 from sverify.io import DeltaSource, IcebergSource
 
 INT, TEXT = pa.int64(), pa.string()
@@ -167,3 +170,80 @@ def test_a_node_over_such_a_table(tmp_path, engine, kind, table, where) -> None:
             got = sorted(n.to_arrow().to_pylist(), key=lambda r: r["id"])
             want = rows(*ids).to_pylist() if query is whole else [{"id": i, "n": 1} for i in ids]
             assert got == want
+
+
+NESTED: dict[str, tuple[pa.DataType, Any]] = {
+    "number": (ROW, {"p": 1, "q": None}),
+    "text": (pa.struct([need("p", TEXT)]), {"p": "a"}),
+    "NULL": (ROW, None),
+    "in a struct": (pa.struct([("s", ROW)]), {"s": {"p": 1, "q": 2}}),
+    "in a map": (pa.map_(TEXT, ROW), [("k", {"p": 1, "q": 2})]),
+    "nullable text": (pa.struct([("p", TEXT)]), {"p": "a"}),  # over Iceberg, read as large text
+    "list": (pa.list_(INT), [1, 2]),  # over Iceberg, read as a large list
+}
+
+
+@sv.transform(requires={"t": [_.id > 0]}, on_violation="quarantine")
+def kept(t):
+    return t.group_by("id").aggregate(n=t.count())
+
+
+@pytest.mark.parametrize("table", ["delta", "delta's change feed", "iceberg"])
+@pytest.mark.parametrize("kind", NESTED)
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_quarantine_goes_on_over_a_nested_column(tmp_path, engine, kind, table) -> None:
+    """DuckDB stopped at the first change of the source, with a `SchemaError` (#6627)."""
+    t, value = NESTED[kind]
+
+    def rows(*ids: int) -> pa.Table:
+        return pa.table({"id": pa.array(ids, INT), "s": pa.array([value] * len(ids), t)})
+
+    def all_rows(*ids: int) -> pa.Table:  # one more than asked for, which is set aside
+        return rows(*ids, -ids[0])
+
+    made = _iceberg if table == "iceberg" else lambda p, r: _delta(p, r, "'" in table)
+    source, delete, append = made(tmp_path, all_rows)
+    node = kept(source(None))
+    for step, ids, aside in (
+        (lambda: None, [1, 2], [-1]),
+        (append, [1, 2, 3], [-3, -1]),
+        (delete, [2, 3], [-3, -1]),
+    ):
+        step()
+        for n in (node, kept(source(None))):
+            n.refresh(engine=engine)
+            got = sorted(n.to_arrow().to_pylist(), key=lambda r: r["id"])
+            assert got == [{"id": i, "n": 1} for i in ids]
+            held = n.quarantined("t").to_pylist()
+            assert sorted((r["id"], r["s"]) for r in held) == [(i, value) for i in aside]
+
+
+@pytest.mark.parametrize("policy", ["quarantine", "error"])
+@pytest.mark.parametrize("change", ["type", "field", "column"])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_real_change_still_stops(tmp_path, engine, change, policy) -> None:
+    """A field of another type, a field and a column that are no longer NOT NULL."""
+
+    def rows(row: pa.DataType, nullable: bool, *v: int | None) -> pa.Table:
+        at = pa.schema([pa.field("id", INT), pa.field("s", row), pa.field("v", INT, nullable)])
+        ids = range(1, len(v) + 1)
+        return pa.Table.from_pylist([{"id": i, "v": x} for i, x in zip(ids, v, strict=True)], at)
+
+    @sv.transform(requires={"t": [_.id > 0]}, on_violation=policy)
+    def out(t):
+        return t.select("id", "v")
+
+    path = str(tmp_path / "t")
+    write_deltalake(path, rows(ROW, False, 1))
+    node = out(DeltaSource(path, name="t"))
+    node.refresh(engine=engine)
+    to = {
+        "type": pa.struct([need("p", TEXT), ("q", INT)]),
+        "field": pa.struct([f.with_nullable(True) for f in ROW]),
+    }
+    new = rows(to.get(change, ROW), change == "column", 1, None if change == "column" else 2)
+    write_deltalake(path, new, mode="overwrite", schema_mode="overwrite")
+    with pytest.raises(
+        SchemaError, match="became nullable" if change == "column" else "changed type"
+    ):
+        node.refresh(engine=engine)
