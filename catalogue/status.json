@@ -8619,7 +8619,7 @@
     "verdict": "proved",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "exact"
     }
    },
@@ -8643,7 +8643,7 @@
   "routes": {
    "duckdb": {
     "class": "exact",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [],
     "rerun": {
      "multiset": "proved",
@@ -8653,8 +8653,9 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
+     "str.sub's substring_range: substring from the slice",
      "str.sub's string_positions: substring from the slice",
      "dec.arith's decimal_rescale: decimal_round_half_away",
      "agg.isum's empty_group_aggregates: sum_empty_null"
@@ -8667,7 +8668,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"

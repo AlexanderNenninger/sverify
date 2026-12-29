@@ -49,6 +49,9 @@ def Profile.spark.table : ProfileTable where
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31. Past its own type a timestamp
     -- raises, and a date's day count wraps (spark-date-range, SP-2).
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- `substring` takes `INT`s and raises for a wider offset (spark-substring-range). The writer
+    -- cuts one to that range, which no string reaches, so the written call computes.
+    (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -281,6 +284,9 @@ def Profile.spark.obs : ObsTable := [
   -- string (spark-substring). The writer calls it with starts of at least 1 (a rendering), and
   -- `Rel.spark_sound` takes the native call as the reference's.
   (none, "negative_start", (ObsRow.native ["spark-substring"]).tracking 2544),
+  -- An offset outside the range gives a string where the reference raises. It is never returned:
+  -- a plan is proved not to have one, or the writer checks it.
+  (none, "substring_range", (ObsRow.native ["spark-substring-range"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
