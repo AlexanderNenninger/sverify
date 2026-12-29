@@ -277,14 +277,15 @@ def _retyped_type(ty: Any, old: str, new: str) -> Any:
 
 
 def _retyped(node: Any, old: str, new: str) -> Any:
-    """`node` with each `old` type of a typed `NULL` or a virtual table's schema made `new`."""
+    """`node` with each `old` type of a typed `NULL`, a constant list or a virtual table's schema
+    made `new`."""
     if isinstance(node, list):
         return [_retyped(v, old, new) for v in node]
     if not isinstance(node, dict):
         return node
 
     out = {
-        k: _retyped_type(v, old, new) if k == "null" else _retyped(v, old, new)
+        k: _retyped_type(v, old, new) if k in ("null", "list") else _retyped(v, old, new)
         for k, v in node.items()
     }
     if "virtualTable" in out:
@@ -305,6 +306,18 @@ def _retyped(node: Any, old: str, new: str) -> Any:
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "i32"),
         ("SELECT id, CAST(NULL AS BIGINT) AS n FROM t", "string"),
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t", "string"),
+        # Within a list or a struct, also below the result and in a `CASE` (#6306).
+        ("SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS BIGINT[][]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS STRUCT(a BIGINT, b VARCHAR)) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS STRUCT(a BIGINT[])[]) AS n FROM t", "i32"),
+        ("SELECT id, CAST(NULL AS DOUBLE[]) AS n FROM t", "fp32"),
+        ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT[]) END AS n FROM t", "i32"),
+        ("SELECT COUNT(n) AS c FROM (SELECT CAST(NULL AS BIGINT[]) AS n FROM t) u", "i32"),
+        ("SELECT x FROM (VALUES (CAST(NULL AS STRUCT(a BIGINT[])))) v(x)", "i32"),
+        # A constant list states its type by its elements' tags.
+        ("SELECT id, [CAST(1 AS BIGINT), 2] AS n FROM t", "i32"),
+        ("SELECT id, [[CAST(1 AS BIGINT)]] AS n FROM t", "i32"),
     ],
 )
 def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: str):
@@ -313,12 +326,34 @@ def test_a_plan_that_gives_a_constant_another_type_is_refused(query: str, new: s
     plan = _transform(report)
     verdict, _ = proposers.confirm(report, Script((), plan))
     assert verdict == Confirmation("confirmed", ("replay",))
-    other = _retyped(plan, "i64", new)
+    other = _retyped(plan, "fp64" if new == "fp32" else "i64", new)
     assert other != plan
     verdict, _ = proposers.confirm(report, Script((), other))
     assert verdict.code == "refused"
     # The result's columns are compared first.
     assert re.search("another type for a (constant|column of the result)", verdict.reason or "")
+
+
+@pytest.mark.parametrize("ty", ["DECIMAL(9,2)", "DECIMAL(9,2)[]", "STRUCT(a DECIMAL(9,2))"])
+def test_a_plan_that_gives_a_null_another_precision_is_refused(ty: str):
+    report = sv.verify(f"SELECT id, CAST(NULL AS {ty}) AS n FROM t", tables={"t": T})
+    plan = _transform(report)
+    other = json.loads(json.dumps(plan).replace('"precision": 9', '"precision": 10'))
+    assert other != plan
+    verdict, _ = proposers.confirm(report, Script((), other))
+    assert verdict.code == "refused"
+
+
+@pytest.mark.parametrize("narrow_first", [True, False])
+def test_two_nulls_of_a_union_have_the_wider_list(narrow_first: bool):
+    """The two projections share an entry, which has the wider type in either order (#6306)."""
+    branches = [f"SELECT CAST(NULL AS {ty}[]) AS n FROM t" for ty in ("INT", "BIGINT")]
+    query = " UNION ALL ".join(branches if narrow_first else reversed(branches))
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+    assert proposers.confirm(report, Script((), plan))[0].code == "confirmed"
+    verdict, _ = proposers.confirm(report, Script((), _retyped(plan, "i64", "i32")))
+    assert verdict.code == "refused"
 
 
 def test_a_plan_that_gives_a_list_in_the_result_another_type_is_refused():

@@ -102,7 +102,8 @@ end Request
 /-- Where the plan `P` declares another type than `T`, in words. `Rel.values`
 has no schema and `Value.null` no type, so equal relations may differ in what
 their plans declare (#6088). Compared are the parser's own entries
-(`isInternalKey`) that both plans have, and the types of the result's columns,
+(`isInternalKey`) that both plans have, with the widths within a list or a struct (#6306),
+and the types of the result's columns,
 as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
 struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). -/
 def typeConflict (T P : Plan) : Option String :=

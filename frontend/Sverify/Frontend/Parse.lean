@@ -4127,14 +4127,63 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
-/-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
-(ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
-partial def nullBits? (j : Json) : Option Nat :=
+/-- The type that holds both, a list's elements and a struct's fields compared in turn: the
+wider of two integers or doubles; `none` where the kinds differ. -/
+partial def widerType? (a b : Json) : Option Json :=
+  match field? a "list", field? b "list", field? a "struct", field? b "struct" with
+  | some l, some l', _, _ => do
+    let ty ← widerType? ((field? l "type").getD .null) ((field? l' "type").getD .null)
+    return Json.mkObj [("list", Json.mkObj [("type", ty)])]
+  | _, _, some _, some _ => do
+    let (ts, ts') := (columnTypes a, columnTypes b)
+    guard (ts.length == ts'.length)
+    let tys ← (ts.zip ts').mapM fun (t, t') => widerType? t t'
+    return Json.mkObj [("struct", Json.mkObj [("types", Json.arr tys.toArray)])]
+  | _, _, _, _ =>
+    if typeKind a == typeKind b then some (if intBits a < intBits b then b else a) else none
+
+/-- The type a constant states, and whether it is `NULL` in every row: a `NULL`'s own (ruling 556),
+a list's or a struct's from its values, and a `CASE`'s the widest of its branches' (#6128), where a
+`NULL` beside a value says nothing. A plain literal stands for its type, whose tag it has. `none`
+where a branch is no constant, or two have no type in common. -/
+partial def constantType? (j : Json) : Option (Bool × Json) :=
   if let some i := field? j "ifThen" then do
     let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
-    let bs ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM nullBits?
-    return bs.foldl max 0
-  else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+    let ts ← (ifs.filterMap (field? · "then") ++ (field? i "else").toList).mapM constantType?
+    let values := ts.filter (!·.1)
+    return (values.isEmpty, ← widest ((if values.isEmpty then ts else values).map (·.2)))
+  else (field? j "literal").bind fun l =>
+    if let some ty := field? l "null" then some (true, ty)
+    else if let some ty := field? l "emptyList" then some (false, Json.mkObj [("list", ty)])
+    else if let some vs := field? l "list" then do
+      return (false, Json.mkObj [("list", Json.mkObj [("type", ← widest (← within vs "values"))])])
+    else if let some vs := field? l "struct" then do
+      return (false, Json.mkObj [("struct", Json.mkObj
+        [("types", Json.arr (← within vs "fields").toArray)])])
+    else some (false, l)
+where
+  within (vs : Json) (key : String) : Option (List Json) := do
+    (← (← field? vs key).getArr?.toOption).toList.mapM fun v =>
+      (constantType? (Json.mkObj [("literal", v)])).map (·.2)
+  widest : List Json → Option Json
+    | [] => none
+    | t :: ts => ts.foldlM widerType? t
+
+#guard
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let ty (t : String) := o t (Json.mkObj [])
+  let list (t : Json) := o "list" (o "type" t)
+  let null (t : Json) := o "literal" (o "null" t)
+  let case_ (a b : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" a]), ("else", b)])
+  let values (vs : List Json) := o "literal" (o "list" (o "values" (Json.arr vs.toArray)))
+  let widths (j : Json) :=
+    (constantType? j).map fun (n, t) => (n, typeKind t, (leafTypes t).map intBits)
+  widths (null (list (ty "i32"))) == some (true, .list .int, [32]) &&
+    widths (case_ (null (list (ty "i32"))) (null (list (ty "i64")))) == some (true, .list .int, [64]) &&
+    widths (case_ (null (ty "i32")) (null (ty "string"))) == none &&
+    -- A `NULL` beside a value says nothing.
+    widths (case_ (values [o "i8" 1]) (null (list (ty "i64")))) == some (false, .list .int, [8]) &&
+    widths (values [o "i8" 1, o "null" (ty "i32")]) == some (false, .list .int, [32])
 
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
@@ -4156,7 +4205,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let floats := Thunk.pure (bits.map fun _ => Kind.float)
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     (e, statesFloat fns j && !e.isDouble floats bits && e.colBits floats bits != 32,
-      (nullBits? j).or ((declaredIntBits? j).filter (· != 0)),
+      (((constantType? j).filter (·.1)).bind fun (_, ty) => intTagBits? ty).or ((declaredIntBits? j).filter (· != 0)),
       min 64 (e.colBits (.pure []) bits))
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
@@ -4246,21 +4295,22 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
     bits most [greatest (lit "fp32")] [.float] [element] == some [32] &&
     bits most [greatest (lit "fp32")] [.float] [64] == some [64]
 
-/-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
-(`projectKey`). Projections with the same expressions share an entry; where
-their kinds differ, `Expr.kind` holds. One that declares nothing is recorded too
-where it has a bare `NULL`: another's kinds would be taken for its own (#5398). -/
-def recordKinds (es : List Expr) (kinds : List Kind) : P Unit := do
+/-- Record `types`, `{}` where nothing is declared, for a projection of `es`
+(`projectKey`). Projections with the same expressions share an entry, which has the
+wider type (`widerType?`); where their kinds differ, `Expr.kind` holds. One that
+declares nothing is recorded too where it has a bare `NULL`: another's kinds would be
+taken for its own (#5398). -/
+def recordTypes (es : List Expr) (types : List Json) : P Unit := do
   let key := projectKey es
   let prev := (← get).lookup key
-  if prev.isNone && kinds.all (· == .other) && !es.contains (.lit .null) then return
-  let kinds := match prev with
+  if prev.isNone && types.all (typeKind · == .other) && !es.contains (.lit .null) then return
+  let types := match prev with
     | some (_, s) =>
-      let pk := schemaKinds s
-      kinds.zipIdx.map fun ((k : Kind), (i : Nat)) => if pk[i]? == some k then k else Kind.other
-    | none => kinds
+      let was := columnTypes s
+      types.zipIdx.map fun (ty, i) => ((was[i]?).bind (widerType? ty)).getD (Json.mkObj [])
+    | none => types
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
-    ("types", Json.arr (kinds.map kindSchemaType).toArray)])]) :: ·)
+    ("types", Json.arr types.toArray)])]) :: ·)
 
 /-- Is the value a column with a type, or a `CASE` that may give one? -/
 def _root_.Substrait.Expr.valueColumn (cols : List Kind) : Expr → Bool
@@ -4274,20 +4324,29 @@ def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
   | .field _ => false
   | e => e.valueColumn cols
 
-/-- Record the kinds a projection's source plan declares (`recordKinds`)
+/-- Record the types a projection's source plan declares (`recordTypes`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
 or typed `NULL` (#96). A `NULL` keeps any type: engines otherwise read it as
 untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`, a list #6370), and the writer
-pads a set's input with a decimal one (a full outer join's branch, #1904). -/
+pads a set's input with a decimal one (a full outer join's branch, #1904). A constant's type is
+recorded with the widths in it, which its value doesn't say, also a list's whose kind
+`Expr.kind` gives: a rewrite may declare others (`typeConflict`, #6306). -/
 def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : List Json)
     (es : List Expr) : P Unit := do
-  recordKinds es <| (ejs.zip es).map fun (j, e) =>
+  recordTypes es <| (ejs.zip es).map fun (j, e) =>
+    if e.columnBranch cols then Json.mkObj [] else
     let k := declaredKind fns j
-    if e.columnBranch cols then Kind.other
-    else match e.kind cols with
-      | .other => k
-      | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
-      | _ => .other
+    let own := (constantType? j).map (·.2)
+    let typed (k : Kind) : Json :=
+      let ty := kindSchemaType k
+      (own.filter (typeKind · == typeKind ty)).getD ty
+    match e.kind cols with
+      | .other => typed k
+      | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then typed k
+        else Json.mkObj []
+      | .list k => (own.filter (typeKind · == .list k)).getD (Json.mkObj [])
+      | .struct ks => (own.filter (typeKind · == .struct ks)).getD (Json.mkObj [])
+      | _ => Json.mkObj []
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 
@@ -4519,7 +4578,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       -- The left join, plus the right rows nothing matches, padded with NULLs.
       | "JOIN_TYPE_OUTER" =>
         let nulls := List.replicate n (Expr.lit .null)
-        recordKinds nulls (cols.take n)
+        recordTypes nulls ((cols.take n).map kindSchemaType)
         let unmatched := Rel.project (.semi right left true swapped) nulls
         pure (.unionAll (.join left right .left on) (.emit unmatched ((List.range n).map (m + ·) ++ List.range m)))
       | t => throw s!"unsupported join type: {t}"
