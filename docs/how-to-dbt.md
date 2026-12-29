@@ -93,17 +93,17 @@ To start small, check one model and the models above it with `sverify-dbt check 
 
 A model is refused if its SQL uses one of these, and so is every model that reads a refused one. The report names the first construct that stopped each model:
 
-- `/`, `%`, `ROUND` and other number functions, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
+- `/`, `%`, `FLOOR` and other number functions but `ROUND`, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
-- window functions other than `ROW_NUMBER`, `LAG` and `LEAD`;
+- window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
 - text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
-- date functions such as `DATE_TRUNC`, `DATEDIFF` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
+- date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
 - `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
-[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` of days, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
+[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` of days, `YEAR`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
 
 ### Why a test can stay unproved
 
@@ -131,7 +131,7 @@ The selector holds for the SQL it was checked against, and only in a build that 
 - Check the compile of the same target and vars that `dbt build` uses. `dbt build` compiles again, and `var()`, `env_var()`, `target` and introspecting macros can give other SQL.
 - Build the upstream models and their tests too. In a partial build, select them with `+`: `dbt build --select +orders --exclude selector:sverify_proved`. Without them, a model may run on inputs that fail their tests.
 - Don't commit the `sverify_proved` selector. One written for an earlier compile can name tests that no longer hold.
-- Make sure that nothing but the build itself changes a relation's rows while it runs, such as a job loading a source. Sverify-dbt reads pre-hooks and post-hooks, but not every other writer ([materializations](dbt-reference.md#materializations)). Read a table the project builds itself with `ref()`, not as a source.
+- Make sure that nothing but the build itself changes a relation's rows while it runs, such as a job loading a source. Sverify-dbt sees pre-hooks, post-hooks and Python models, but not every other writer ([materializations](dbt-reference.md#materializations)). Read a table the project builds itself with `ref()`, not as a source.
 
 [The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
 
@@ -196,7 +196,7 @@ Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's 
 
 The verdicts of a test ([`result.py`](../dbt/src/sverify_dbt/result.py)):
 
-- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the proof assumes something that dbt doesn't check, or the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: beside a `SUM`, an `AVG` or a statistic such as `stddev_samp` that no test bounds, on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
+- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the proof assumes something that dbt doesn't check, or the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: beside a `SUM`, an `AVG` or a statistic such as `stddev_samp` that no test bounds, on an incremental model, on a model with another materialization than table, view or ephemeral, and on a model that a pre-hook, a post-hook or a Python model of the project may run before ([materializations](dbt-reference.md#materializations)).
 - `not_proved`: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. `dbt build` still runs it.
 - `not_checked`: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.
 - Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are `WITH RECURSIVE`, a Python model, or a table that is no `ref` or `source`. Its tests are not checked.
@@ -228,7 +228,7 @@ The agent skill `sverify-patterns`, in `sverify/skills/`, has the SQL form of co
 - Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
 - A model is refused where sverify cannot read its SQL (`WITH RECURSIVE`), where it reads a table that is no `ref` or `source`, where its inputs have no column types, and for Python models.
 - Sverify tracks the strings of a column while they are few (up to 64). Tests on what is inside a string (`LIKE`, regexes, lengths) are proved where the same test holds upstream and the column passes through ([the contracts guide](how-to-contracts.md#contracts)). A regex test with `flags` is not checked.
-- A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a model that reads one, or a seed or a snapshot, directly or through other models, since the stored table may have older column types. On DuckDB, `full_refresh: true` and a type for each column bring the skips back for a seed. Nor are the tests whose proof assumes something that dbt doesn't check ([skip the proved tests](#skip-the-proved-tests)). The same goes for the tests of a project with a pre-hook or post-hook. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
+- A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a model that reads one, or a seed or a snapshot, directly or through other models, since the stored table may have older column types. On DuckDB, `full_refresh: true` and a type for each column bring the skips back for a seed. Nor are the tests whose proof assumes something that dbt doesn't check ([skip the proved tests](#skip-the-proved-tests)). The same goes for the tests of a model that a pre-hook, a post-hook or a Python model of the project may run before: any but one on a model that reads it. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
 - Only tests carry from one model to the next. A key that sverify proves of a model's result, but that no test states, is unknown downstream.
 - A model whose proof needs a precondition no test states, such as a bound that rules out an overflow, stays unproved. The report names the test to add.
 - Sverify-dbt reads the `snowflake` adapter with sverify-snowflake installed ([what is refused](#what-is-refused-today)). It reads the `duckdb` and `spark` adapters too, each at the version its facts probe ([DuckDB's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md), [Spark's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md)). Spark's lift reads fewer functions than DuckDB's ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)). On Spark, a test's own SQL is checked within a small subset ([adapters](dbt-reference.md#adapters)). An engine plugin adds other adapters ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450)).

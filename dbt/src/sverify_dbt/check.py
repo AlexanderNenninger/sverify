@@ -26,7 +26,7 @@ from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
-from sverify_dbt.manifest import Column, Project, Relation, Test, load
+from sverify_dbt.manifest import Column, Hook, Project, Relation, Test, load, writers_named
 from sverify_dbt.result import (
     CheckResult,
     ContractIssue,
@@ -88,11 +88,14 @@ _REJECTED = (UnsupportedError, ValueError, ConditionTypeError)
 _AS_WRITTEN = (ValueError, ConditionTypeError)
 
 
-#: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
-_HOOKED = (
-    "the project has hooks (listed at the end), and dbt may run one after this model's "
-    "inputs are tested: it may change them, so dbt build keeps running its tests"
-)
+def _hooked(hooks: list[Hook]) -> str:
+    """Why `hooks` keep a model's proved tests in `dbt build` (rulings 437 and 652)."""
+    return (
+        f"the project has {writers_named(hooks)} (listed at the end), and dbt may run one after "
+        "this model's inputs are tested: it may change them, so dbt build keeps running its "
+        "tests. One on a model that reads this one, directly or through others, runs later and "
+        "doesn't count"
+    )
 
 
 def _in_names(names: Iterable[str], columns: Iterable[str]) -> tuple[str, ...]:
@@ -128,8 +131,8 @@ class _Checker:
         first: proved, and skippable (`_settle`)."""
         self.select_only: set[str] = set()
         """Unique ids of the tests proved of a model's SELECT only, not of
-        the table dbt builds from it (an incremental run), or proved in a
-        project with hooks."""
+        the table dbt builds from it (an incremental run), or proved where a
+        hook may run before the test."""
         self.unchecked: set[str] = set()
         """Unique ids of the tests whose proof assumes something that dbt does not
         check (`Postcondition.without_assumed`): they run (`_unchecked`)."""
@@ -156,6 +159,31 @@ class _Checker:
         """Sources by the parts of their relation name."""
         self.writers = _writers(project.relations.values(), self.dialect)
         """Per source over a table the project itself builds, the relation that writes it."""
+        self.file_writers = [
+            r
+            for r in project.relations.values()
+            if r.resource_type != "source"
+            and (
+                self.engine.writes_files(r)
+                or (r.materialized or "view") in project.materializations
+            )
+        ]
+        """The nodes that write, or may write, files a source can read."""
+        self.before_hook = {
+            h.node: self._upstream({h.node}) - {h.node} if h.node in project.relations else set()
+            for h in project.hooks
+        }
+        """Per node with a hook, the relations strictly upstream of it. dbt runs the hook after
+        them and after their tests (`_hooks_beside`). None are for a test's own hook: dbt puts
+        no test after another one."""
+
+    def _hooks_beside(self, uids: Iterable[str]) -> list[Hook]:
+        """The hooks that may run before a test over `uids`, or before a model it reads: all
+        but those on a node strictly downstream of every one of `uids` (ruling 437, H2).
+        dbt-core 1.12.6 starts such a node only after each test whose relations are all
+        upstream of it: `Compiler.add_test_edges` (dbt/compilation.py)."""
+        read = set(uids)
+        return [h for h in self.p.hooks if not read <= self.before_hook[h.node]]
 
     def run(self, select: set[str] | None) -> CheckResult:
         models = self.p.models
@@ -399,12 +427,14 @@ class _Checker:
     def _constraint_conditions(self, r: Relation) -> list:
         """The conditions of `r`'s contract constraints that hold of the
         relation downstream: proved of its SELECT, which is the built relation
-        only for a table or view without a hook. An incremental run appends to
-        a table its SELECT's proof does not cover, and a hook may change it
-        (#4518). One whose proof assumes something dbt does not check is left out:
+        only for a table or view that every hook and Python model runs after. An
+        incremental run appends to a table its SELECT's proof does not cover, and a hook
+        may change it (#4518). One whose proof assumes something dbt does not check is left out:
         unlike a test, a constraint does not run (ruling 631)."""
         res = self.results.get(r.unique_id)
-        if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
+        if not (r.is_model and r.contract and res) or self._not_the_select(r):
+            return []
+        if self._hooks_beside([r.unique_id]):
             return []
         return [
             k
@@ -631,9 +661,12 @@ class _Checker:
         before it, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
+        proved = [t.test for t in res.tests if t.status == "proved" and t.test in self.p.tests]
+        reads = {m.unique_id, *(d for t in proved for d in self.p.tests[t].depends_on)}
+        hooks = self._hooks_beside(reads)
         why = (
             self._not_the_select(m)
-            or (_HOOKED if self.p.hooks else None)
+            or (_hooked(hooks) if hooks else None)
             or (_unordered(unordered) if unordered else None)
         )
         if why:
@@ -660,8 +693,11 @@ class _Checker:
             for t in res.tests + res.constraints:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
-            if m.contract or any(t.status == "proved" for t in res.tests):
-                res.notes += _older_types(older, self.writers, self.engine)
+            # With a hook that may run before it, `_settle` says why every test runs.
+            if not self._hooks_beside([m.unique_id]) and (
+                m.contract or any(t.status == "proved" for t in res.tests)
+            ):
+                res.notes += _older_types(older, self.writers, self.file_writers, self.engine)
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
         elif older and not (
@@ -681,9 +717,12 @@ class _Checker:
         the column types sverify-dbt reads: a model's from its SELECT, a seed's from its
         `column_types`. A snapshot's is never made anew. A source's stated types are assumed,
         and so is that its table doesn't change after its tests, unless the project itself
-        writes the table: no edge of dbt's graph orders that before the readers."""
+        writes the table, or the source reads a file and the project writes files: no edge
+        of dbt's graph orders that before the readers."""
         if r.resource_type == "source":
-            return r.unique_id not in self.writers
+            return r.unique_id not in self.writers and not (
+                self.file_writers and self.engine.reads_files(r)
+            )
         if r.resource_type == "seed":
             return (
                 r.full_refresh
@@ -1135,11 +1174,15 @@ def _unchecked(tests: list[str], issues: list[Any]) -> str:
 
 
 def _older_types(
-    older: list[Relation], writers: dict[str, Relation], engine: adapters.Engine
+    older: list[Relation],
+    writers: dict[str, Relation],
+    file_writers: list[Relation],
+    engine: adapters.Engine,
 ) -> list[str]:
     """Why a model that reads `older`, directly or through other models, keeps its tests in
     `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
-    over a table the project builds (`writers`), and one for the other relations."""
+    over a table the project builds (`writers`), one for the sources that read a file where
+    the project writes files (`file_writers`), and one for the other relations."""
     contract = (
         "An enforced contract on a model in between that is materialized as a table removes this"
     )
@@ -1155,7 +1198,21 @@ def _older_types(
             "stated types, and dbt build keeps running this model's tests. Read the table with "
             f"{refs} instead of source() to remove this"
         )
-    if rest := [r for r in older if r.unique_id not in writers]:
+    others = [r for r in older if r.unique_id not in writers]
+    if files := [r for r in others if r.resource_type == "source"]:
+        shown = ", ".join(r.ref for r in file_writers[:3]) + (
+            f" and {len(file_writers) - 3} more" if len(file_writers) > 3 else ""
+        )
+        notes.append(
+            f"it reads {', '.join(r.ref for r in files)}, directly or through other models: that "
+            f"source reads a file, and the project may write files itself ({shown}), with no edge "
+            "in dbt's graph from there to the source, so dbt may test the source before it "
+            "writes the file. The proofs assume the source's tests and stated types, and dbt "
+            "build keeps running this model's tests. Reading the model that writes the file with "
+            "ref() instead of source() removes this; dbt build may still run the tests of its "
+            "readers"
+        )
+    if rest := [r for r in others if r.resource_type != "source"]:
         if engine.recreates_seeds and (seeds := [r.ref for r in rest if r.resource_type == "seed"]):
             ends.insert(
                 0,

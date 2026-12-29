@@ -123,6 +123,7 @@ from sverify._unsupported import (
     SverifyError,
     SverifyWarning,
     UnsupportedError,
+    noting_lost,
 )
 from sverify._weighted import (
     WEIGHT,
@@ -777,6 +778,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5807",
     "#5870",
     "#5677",
+    "#5794",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1240,6 +1242,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5870": lambda plan: False,  # the same
     # The sources know (`known_changes`): a source's `where` is no part of the plan.
     "#5677": lambda plan: False,
+    "#5794": lambda plan: False,  # the same: which table format a source reads
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1261,7 +1264,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1272,7 +1275,9 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
     path (#5801; a record names only the last engine, so any engine's counts); or a step of
     the query has a column with the name of a range's bound (#5807); or a source has a
-    `where`, which is read in UTC on every path since #5677. The names that this
+    `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
+    and a table of the query has a list or map of structs, whose NULL was read as an empty one
+    (#5794), whether the view reads that column or not. The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
@@ -1286,6 +1291,7 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
         "#5807": _touched.names_a_bound(query),
         "#5870": weight,
         "#5677": where,
+        "#5794": any(getattr(s, "_by_pyiceberg", False) for s in sources) and _holds_structs(query),
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1296,6 +1302,23 @@ def _has_where(source: Any) -> bool:
     else, and a source's `where` is no part of the plan. A plain test on the source's
     definition: it looks at no earlier session's zone, record or stored rows."""
     return getattr(source, "_given", None) is not None
+
+
+def _holds_structs(query: ir.Table | str) -> bool:
+    """Whether a table that `query` reads has a column with a struct inside a list or a map;
+    True for a text, whose tables aren't known here."""
+
+    def within(t: dt.DataType, *, listed: bool = False) -> bool:
+        if isinstance(t, dt.Struct):
+            return listed or any(within(f) for f in t.values())
+        if isinstance(t, dt.Array):
+            return within(t.value_type, listed=True)
+        return isinstance(t, dt.Map) and within(t.value_type, listed=True)
+
+    if isinstance(query, str):
+        return True
+    tables = query.op().find(ops.PhysicalTable)
+    return any(within(t) for table in tables for t in table.schema.types)
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:
@@ -2082,6 +2105,8 @@ class IncrementalView:
         resume: Stored | None = None,
     ):
         self.con, self.name = con, name
+        if con.has(name):  # publishing the view would replace it (#5696, G35)
+            raise ValueError(f"the connection already has a table {name!r}: rename the view")
         self.engine: Engine = con.engine if engine is None else engine
         self.tie_free = False
         """The view's plan has no window ties on data that meets its
@@ -2312,6 +2337,11 @@ class IncrementalView:
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
+        try:
+            self.pipeline._refuse_lost(self.pipeline.lost)
+        except UnsupportedError:
+            self.pipeline._views.pop()
+            raise
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
         """Plan the view, and how a batch changes it. Refused where a run is (`refuse_unread`),
@@ -2347,9 +2377,6 @@ class IncrementalView:
             )
             assert found is not None
             self.context = found.to_pyarrow()
-        # Publishing the view would replace the table it is computed from.
-        if self.name in self.tables:
-            raise ValueError(f"view name {self.name!r} is a table the view reads")
         for t in (*self.tables, self.name):
             _refuse_reserved(t)
         self.fallback: str | None = None
@@ -4823,6 +4850,9 @@ class Pipeline:
         self.beyond: dict[str, dict[str, int]] = {}
         """Of those, the copies that a source which forgets rows no longer returned
         on the first load (`_take_back`)."""
+        self.lost: dict[str, dict[str, str]] = {}
+        """By source, the columns whose rows here may have lost a NULL in the read, each with
+        why: a view that reads one is refused (`_refuse_lost`)."""
         self.ahead: dict[str, int] = {}
         """The sources for which the quarantine table is of a later state than the
         one resumed, with that state's version, until a batch brings them further
@@ -4851,7 +4881,8 @@ class Pipeline:
             put_table(self.con, name, native.scan)
             facts, read = native.facts, native.version
         else:
-            snap = source.snapshot(version)
+            lost = self.lost[name] = {}
+            snap = noting_lost(lost, source.snapshot, version)
             put_table(self.con, name, snap.table)
             facts, read = snap.facts, snap.version
         register_facts(self.con, name, facts)
@@ -4989,6 +5020,18 @@ class Pipeline:
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
                 )
+
+    def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
+        """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
+        reads it too, and so does what keeps or compares whole rows of the source: a
+        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
+        `whole` this very step."""
+        for t, columns in lost.items():
+            names = self.con.schema(t).names
+            keep = None if whole or not columns else self._kept_columns(t, names)
+            for c, why in columns.items():
+                if keep is None or c in keep:
+                    raise UnsupportedError(why)
 
     def _native(self, source: VersionedSource, version: int | None) -> ScanSnapshot | None:
         """The snapshot of `source` as files the engines read themselves,
@@ -5834,11 +5877,15 @@ class Pipeline:
         others: set[str] = set()
         """The sources that are another table than the one the pipeline holds: their
         rows are judged as a first read judges them, where none is late (ruling 649)."""
+        unread: dict[str, dict[str, str]] = {t: {} for t in self.sources}
+        """By table, the columns that this refresh can't read right (`_refuse_lost`)."""
         for t, src in self.sources.items():
+            read = functools.partial(noting_lost, unread[t])
             start = self.versions[t]
             pin = (until or {}).get(t)
+            span = (start,) if pin is None else (start, pin)
             if (reading := getattr(src, "_reading", None)) is None:
-                batch = src.changes(start) if pin is None else src.changes(start, pin)
+                batch = read(src.changes, *span)
             else:
                 # Another node over this source object may have read the table
                 # created again since, at this very version: the id this
@@ -5846,7 +5893,7 @@ class Pipeline:
                 # reads now is the one to remember. Both go through the call's
                 # own context, which refreshes in other threads don't share.
                 with reading(self.table_ids.get(t)) as box:
-                    batch = src.changes(start) if pin is None else src.changes(start, pin)
+                    batch = read(src.changes, *span)
                 if box["id"] is not None:
                     read_ids[t] = box["id"]
                     if (was := self.table_ids.get(t)) and table_changed(was, box["id"]):
@@ -5858,6 +5905,7 @@ class Pipeline:
                     f"{t}: the source's change starts at version {batch.start}, and the "
                     f"pipeline holds version {start}"
                 )
+            self._refuse_lost({t: unread[t]})
             # A table dropped and created again can be back at the same
             # version: its batch is the new table in full, not "no change" (#3751).
             if batch.end == start and batch.snapshot is None:
@@ -5883,7 +5931,7 @@ class Pipeline:
                 except (ValueError, pa.ArrowException) as e:
                     snap = batch.snapshot
                     if snap is None or batch.changes is not None:
-                        snap = src.snapshot(batch.end).table
+                        snap = read(src.snapshot, batch.end).table
                     entry = SourceRefresh(
                         t,
                         start,
@@ -5906,7 +5954,7 @@ class Pipeline:
             if batch.changes is None or gone:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
-                    new = src.snapshot(batch.end).table
+                    new = read(src.snapshot, batch.end).table
                     new = _conform(new, schema) if evolved else new
                 # The diff's inserts are rows of the new snapshot.
                 facts[t] = batch.snapshot_facts
@@ -5957,15 +6005,24 @@ class Pipeline:
                 if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
+                        # The files' reader kept the NULL.
+                        self._refuse_lost({t: unread[t]}, whole=True)
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
             if audit and batch.changes is not None and not gone:
                 # A source that reads its table itself reads it again in full.
                 reread = getattr(src, "_reread", None)
-                want = reread(batch.end) if reread else src.snapshot(batch.end).table
+                want = reread(batch.end) if reread else read(src.snapshot, batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                _audit_source(t, src, self._unlike(t, want, applying=ch), start, batch.end)
+                try:
+                    unlike = self._unlike(t, want, applying=ch)
+                except ValueError:  # a delete found no row, as the files' reader kept the NULL
+                    self._refuse_lost({t: unread[t]}, whole=True)
+                    raise
+                if unlike.num_rows:
+                    self._refuse_lost({t: unread[t]}, whole=True)
+                _audit_source(t, src, unlike, start, batch.end)
             if (
                 _in_place(src)
                 and t not in self.inputs
@@ -5974,7 +6031,7 @@ class Pipeline:
             ):
                 # Read in place at the version consumed (rulings 328 P2, 333 S1): the
                 # source's own table at `end`, never its table read later; no copy here.
-                whole[t] = src.snapshot(batch.end).table
+                whole[t] = read(src.snapshot, batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
             ch, aside = self._brought_again(t, ch)
             if self._quarantining(t):
@@ -5997,6 +6054,7 @@ class Pipeline:
                     self._holding(t, src, whole.get(t), start, batch.end, mode),
                 )
             )
+        self._refuse_lost(unread)
         replan = self._reading(set(rebuild))
         if bad := [v.name for v in replan if v.contracted]:
             why = [
@@ -6077,6 +6135,8 @@ class Pipeline:
                 entry.inserts = snap.num_rows
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
+        for t, columns in unread.items():
+            self.lost.setdefault(t, {}).update(columns)
         return BatchRefresh(
             report,
             pending.found,
@@ -6385,7 +6445,8 @@ class Pipeline:
                 merged = arrow_of(merge(old, rows))
                 _refuse_missing(store, merged, f"cannot delete rows from {t}")
                 input_updates[t] = (state, rows, merged, old)
-                new_tables[t] = self.con.get(t)
+                # Not the connection's: `con.rows` may hold a copy there (#5699, G11).
+                new_tables[t] = self._expanded(t, state)
                 continue
             if isinstance(state, Native) and _deletes(rows):
                 new = _delete(store, state, merge, rows, f"cannot delete rows from {t}")

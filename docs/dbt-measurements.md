@@ -198,7 +198,7 @@ dbt 1.12.6 with dbt-duckdb ran each project on homelab (12 cores, 15 GB, shared 
 
 Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). None of the 177 is such a test: a model may sum integers or decimals past their type, and the tests that the sum doesn't reach are proved without assuming that it stays in range ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
-Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run's own. They leave out a later rule: a project with hooks skips no test ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
+Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run's own. They leave out a later rule: a project with a hook on every model skips no test ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have such hooks.
 
 None of the nine projects enforces a model contract, so the run checked no contract. Snowflake's demo declares its keys with `dbt_constraints` tests, which sverify-dbt counts as tests.
 
@@ -223,7 +223,7 @@ Since [#6491](https://github.com/AlexanderNenninger/sverify/issues/6491) and [#6
 | stripe | 4 | 0 | 0 |
 | cagov | 7 | 7 | 7 |
 
-The tests are proved as before. jaffle_shop reads its seeds with `ref`, and the setting brings its skips back. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project's come from a loader. The change doesn't touch a source that is loaded from outside the project, such as cagov's. Snowflake-demo and mitodl have hooks, so sverify-dbt skips none of their tests, before or after.
+The tests are proved as before. jaffle_shop reads its seeds with `ref`, and the setting brings its skips back. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project's come from a loader. The change doesn't touch a source that is loaded from outside the project, such as cagov's. Snowflake-demo and mitodl have hooks on every model, so sverify-dbt skips none of their tests, before or after.
 
 ### Refusals by cause
 

@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from sverify.cli import ExitCode
 
-from sverify_dbt.manifest import Hook, Relation, Test
+from sverify_dbt.manifest import Hook, Relation, Test, writers_named
 
 #: A test's or constraint's state: `pending` while the check runs.
 Status = Literal["pending", "proved", "not_proved", "not_checked"]
@@ -172,8 +172,8 @@ class CheckResult:
     dbt_version: str = "unknown"
     """The dbt-core version that compiled the project."""
     _hooks: list[Hook] = field(default_factory=list, repr=False)
-    """The project's pre-hooks and post-hooks: with any, no proved test is
-    skippable, since a hook may change a relation after its tests ran."""
+    """The project's pre-hooks, post-hooks and Python models: a proved test is skippable only
+    where they all run after it, since one may change a relation after its tests ran."""
 
     def suggestions(self) -> list[Suggestion]:
         """The tests sverify suggests adding, so that it proves more: what
@@ -309,15 +309,16 @@ class CheckResult:
             )
         if self._hooks:
             lines.append(
-                "hooks, which may change a relation after its tests ran, so dbt build keeps "
-                "every proved test:"
+                f"{writers_named(self._hooks)}, which may change a relation after its tests ran, "
+                "so dbt build keeps the proved tests of each model that one of them may run "
+                "before:"
             )
             nodes: dict[tuple[str, str], list[str]] = {}
             for h in self._hooks:
                 nodes.setdefault((h.when, _short(h.sql)), []).append(h.node)
             for (when, sql), on in nodes.items():
                 where = on[0] if len(on) == 1 else f"{len(on)} nodes, such as {on[0]}"
-                lines.append(f"    {where}: {when} `{sql}`")
+                lines.append(f"    {where}: {when}" + (f" `{sql}`" if sql else ""))
         lines.append(self.summary())
         return "\n".join(lines)
 

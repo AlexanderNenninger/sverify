@@ -10,9 +10,10 @@ name for `UnsupportedError`.
 """
 
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 #: Where what sverify does not cover yet is tracked: the open coverage issues.
 COVERAGE_ISSUES = (
@@ -360,3 +361,24 @@ def warn_deprecated(old: str, new: str, since: str, *, stacklevel: int = 2) -> N
         f"and no sooner than six months after {since}."
     )
     warnings.warn(SverifyDeprecationWarning(message), stacklevel=stacklevel + 1)
+
+
+_LOST: ContextVar[dict[str, str] | None] = ContextVar("sverify_lost", default=None)
+
+
+def noting_lost[R](lost: dict[str, str], read: Callable[..., R], *args: Any) -> R:
+    """`read(*args)`, where a read of a source that would lose a NULL doesn't raise and says so
+    in `lost`, by column: for a caller that refuses only what reads the column (ruling 653,
+    R4). Any other caller has the read refused. The context is the calling thread's."""
+    token = _LOST.set(lost)
+    try:
+        return read(*args)
+    finally:
+        _LOST.reset(token)
+
+
+def note_lost(column: str, why: str) -> None:
+    """Raise `why`, or tell it to the caller that asked (`noting_lost`)."""
+    if (lost := _LOST.get()) is None:
+        raise UnsupportedError(why)
+    lost.setdefault(column, why)
