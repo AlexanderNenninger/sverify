@@ -319,6 +319,11 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     else the default engine's (`default_store`). Where `new` starts with the
     rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
+    # A column that allows no NULL from now on: the NULLs it had are deletes (#5698, G37).
+    left = {f.name for f in new.schema if not f.nullable and old.column(f.name).null_count}
+    if left:
+        loose = [f.with_nullable(f.nullable or f.name in left) for f in new.schema]
+        new = new.cast(pa.schema(loose))
     old = old.cast(new.schema)
     if new.slice(0, old.num_rows).equals(old):
         return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
