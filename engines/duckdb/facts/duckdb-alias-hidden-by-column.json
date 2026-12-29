@@ -2,7 +2,7 @@
   "id": "duckdb-alias-hidden-by-column",
   "engine": "duckdb",
   "engine_version": "2.0.1",
-  "title": "In a correlated subquery, a struct or map column of the inner table hides an outer table alias of its name",
+  "title": "In a correlated subquery, a column of the inner table that has fields or keys hides an outer table alias of its name",
   "verdict": "`a.b` in a subquery is first the field or key `b` of an inner column `a`, and only then the column `b` of an outer table `a`",
   "area": "relations",
   "constructs": [
@@ -13,11 +13,12 @@
   ],
   "settings": {},
   "description": [
-    "A qualified name `a.b` in a correlated `EXISTS` is looked up in the subquery's own tables first, their columns included: where one of them has a STRUCT or MAP column `a` (compared without case), `a.b` reads that column, also where `a` is the alias of a table outside the subquery.",
+    "A qualified name `a.b` in a correlated `EXISTS` is looked up in the subquery's own tables first, their columns included: where one of them has a STRUCT, MAP, JSON, UNION or VARIANT column `a`, or an untyped NULL, (compared without case), `a.b` reads that column, also where `a` is the alias of a table outside the subquery.",
     "A struct with a field `b` and a map with text keys give a value and no error, so `s.id = c.id` compares other values. A map without the key gives NULL. A struct without the field raises a BinderException, and a map with integer keys a ConversionException, since `b` is no integer.",
-    "A column of another type (an integer, text, a list, a list of structs, a date, a timestamp, a blob) leaves the alias alone. Within one scope the alias of a table comes before a column of its name: joins, semi and anti joins, and `range` beside a table aren't affected."
+    "A column of another type (an integer, text, a list, a list of structs, a date, a timestamp, a blob, a UUID, an enum, an unnamed row) leaves the alias alone. Within one scope the alias of a table comes before a column of its name: joins, semi and anti joins, and `range` beside a table aren't affected.",
+    "The rule holds at every level: a table of any subquery between the name and the outer table hides it, and so do a CTE's, a derived table's and an UNNEST's column, a column renamed by an alias list, and a LATERAL subquery's tables. It holds in the WHERE, an ON, a SELECT list and the list of an IN. A bare name `b` and a name with its schema, `main.a.b`, read the outer table."
   ],
-  "reference": "Not part of the reference, which has no names: a plan refers to columns by position. The SQL writer names its columns `c0`, `c1`, … and no writer gives a struct column a table's alias. The store's and the scans' own statements over a user's columns choose the outer alias against the inner table's names (`sverify_duckdb.weighted.matched`, #6604).",
+  "reference": "Not part of the reference, which has no names: a plan refers to columns by position. The SQL writer names its columns `c0`, `c1`, … and no writer gives a struct column a table's alias. The store's and the scans' own statements over a user's columns choose the outer alias against the inner table's names (`sverify_duckdb.weighted.matched`, #6604). The lift refuses such a name in a user's SQL (`sql_lift/scopes.py`, #6615).",
   "status": "workaround",
   "evidence": "probe",
   "provenance": [
@@ -47,9 +48,25 @@
           "note": "every statement of the store and the scans, with a struct and a map column of each alias's name"
         }
       ]
+    },
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "SQL lane, #6615 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "SELECT t.k FROM (VALUES (1, 10), (2, 20)) t(id, k) WHERE EXISTS (SELECT 1 FROM (SELECT id, {} AS t FROM (VALUES (2), (3)) z(id)) u WHERE u.id = t.id)",
+          "observed": "no row with '{\"id\":1}'::JSON, union_value(id := 1), {'id':1}::VARIANT, {'ID':1} and NULL; 20 with [{'id':1}], row(1), '101'::BIT, uuid(), 'x'::BLOB, 'id'::ENUM('id') and interval 1 day"
+        },
+        {
+          "file": "python/tests/test_sql_lift_hidden_tables.py",
+          "note": "the forms that hide the table (`HIDDEN`) and those that don't (`READ`), checked against DuckDB"
+        }
+      ]
     }
   ],
   "issues": [
-    6604
+    6604,
+    6615
   ]
 }
