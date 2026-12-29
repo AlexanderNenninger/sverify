@@ -7,6 +7,28 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.13.0 to 0.13.1
+
+0.13.1 fixes wrong results of 0.13.0 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+### `dbt build` runs more tests
+
+sverify-dbt no longer lists these tests in `sverify_proved`, because they can fail in the same `dbt build`. Write the selector again with `sverify-dbt check . --selectors` before the next build.
+
+| Tests | How to bring the skips back |
+|---|---|
+| Of models that read a seed or a snapshot ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)) | On DuckDB, for a seed: `full_refresh: true` and a type in `column_types` for each column of its CSV ([materializations](dbt-reference.md#materializations)) |
+| Of models that read a `source` over a table the project builds ([#6511](https://github.com/AlexanderNenninger/sverify/issues/6511)) | Read a model's table with `ref()`. A seed also needs the settings of the first row; for a snapshot there is no way |
+| Of models that read a file source, in a project with an `external` model ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)) | None for the model that reads the file. An enforced contract on it, as a table, brings back those of the models after it ([materializations](dbt-reference.md#materializations)) |
+| All tests of a project with an enabled Python model ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)) | None in 0.13.1 |
+| With an argument that sverify-dbt doesn't know ([#6554](https://github.com/AlexanderNenninger/sverify/issues/6554)) | None; the report names the argument |
+| On Snowflake, with `quote_columns: true` and names that aren't in upper case ([#6541](https://github.com/AlexanderNenninger/sverify/issues/6541)) | Write the names in upper case, if the columns have no quotes |
+| On Snowflake, of columns with quoted names that aren't in upper case ([#6559](https://github.com/AlexanderNenninger/sverify/issues/6559)) | None in 0.13.1 |
+
+### A restart can stop over a table with too many rows
+
+An earlier release may have stored more rows than an `ensures` or `requires` such as `sv.max_rows(3)` allows, or two rows with one `sv.unique` key ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285), [#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)). The first restart after the upgrade then raises and writes nothing. Look at the sink's table, for example with `SELECT count(*)`. Then raise the limit, or write the node to a new sink. If the node reads another node's sink, write both nodes to new sinks.
+
 ## From 0.12.2 to 0.13.0
 
 Most jobs need three things: the extra for their engine, a default engine if two are installed, and on Spark one more setting in a
