@@ -4961,8 +4961,9 @@ class Pipeline:
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the columns it reads bound over the table's schema, as
         `contracts._mentioned_names` reads them (#4641, F1). None where a
-        condition's columns can't be read, nothing is left out, or `t` sets
-        rows aside: quarantine tells rows apart by every column (#4297)."""
+        condition's columns can't be read, nothing is left out, nothing is
+        read of a table whose every column is nested, or `t` sets rows aside:
+        quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
         keep: set[str] = set()
@@ -4979,8 +4980,10 @@ class Pipeline:
             if (ws := _condition_reads(c, schema)) is None:
                 return None
             keep.update(ws)
-        # A view that reads no column (`SELECT 1`) keeps them all: a state
-        # of weights alone has no columns to write SQL over.
+        if not keep:
+            # Nothing is read (`SELECT 1`). A state of weights alone has no columns to write
+            # SQL over, so one column that every engine holds carries the count of the rows.
+            keep.update([c for c, d in schema.items() if not d.is_nested()][:1])
         return frozenset(keep) if 0 < len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:

@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#6568: the store's copy of a source keeps the columns that the checker names for its views (`--reads`), else the union of the columns that the plans' reads of the table name, else all: one rule for every engine and step. A column that no read names never reaches the plan, so leaving it out changes no result. A delete that is wrong only in such a column is no longer refused for aggregates, DISTINCT, outer joins, windows and IN, as it wasn't for filters and joins. A rule for Spark alone is declined.",
+  "summary": "#6568: the store's copy of a source keeps the columns that the checker names for its views (`--reads`), else the union of the columns that the plans' reads of the table name; where that leaves none, the first column that isn't nested; all only where every column is nested, a condition's columns can't be read, or the source has a quarantine (amendment A): one rule for every engine and step. A column that no read names never reaches the plan, so leaving it out changes no result. A delete that is wrong only in such a column is no longer refused for aggregates, DISTINCT, outer joins, windows and IN, as it wasn't for filters and joins. A rule for Spark alone is declined.",
   "issues": [
     6568
   ],

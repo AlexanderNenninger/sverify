@@ -188,7 +188,7 @@ def test_a_column_named_as_the_weight_is_refused():
 
 def test_a_view_that_reads_no_column_is_maintained():
     """#4319: a view of constants reads no column of its source; the source's
-    state keeps every column, where an empty set of columns gave DuckDB a
+    state keeps one column, where an empty set of columns gave DuckDB a
     `SELECT , -"__weight"`."""
     from sverify.io import StaticSource
 

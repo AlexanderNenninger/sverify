@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -184,6 +185,77 @@ def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(step, engine):
     src.told = _with_a_struct([7], x=2)  # wrong only where no view reads
     node.refresh(engine=on)
     assert rows(node) == rows(job(_Copied(src.table, name="w")))
+
+
+def _nested_first(ks: list[int], nulls: bool = False) -> pa.Table:
+    w = _with_a_struct(ks).select(["c", "k", "g"])
+    return w.set_column(0, "c", pa.nulls(len(ks), w.schema.field("c").type)) if nulls else w
+
+
+def _unread(form: str, src: Any) -> Any:
+    """A node that reads no column of `src`."""
+    if form == "sql":
+        return src.pipe(sv.sql("SELECT 1 AS one FROM w", name="w"))
+    if form == "input":
+        node = sv.transform()(lambda t, w: sv.sql("SELECT k FROM t", tables={"t": t}))
+        return node(StaticSource(pa.table({"k": [1, 2]}), name="t"), src)
+    requires = {"w": [sv.max_rows(9)]} if form == "max_rows" else {}
+    return sv.transform(requires=requires)(lambda w: w.select(one=ibis.literal(1)))(src)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("nulls", [False, True])
+@pytest.mark.parametrize("form", ["sql", "ibis", "input", "max_rows"])
+def test_a_source_of_which_nothing_is_read_keeps_one_column(form, nulls, engine, tmp_path):
+    """The first that isn't nested, which every engine holds and which carries the count of
+    the rows (#6568, ruling 656 A)."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    on = _on(engine)
+    src = _Told(_nested_first([1, 2, 2], nulls), name="w")
+
+    def job() -> Any:
+        return _unread(form, src).write(DeltaSink(str(tmp_path / "o"), name="o"))
+
+    def check(node: Any, n: int) -> None:
+        node.refresh(engine=on, audit=True)
+        assert node._stage.pipe.kept["w"] == {"k"}
+        assert node.to_arrow().num_rows == (2 if form == "input" else n)
+
+    node = job()
+    check(node, 3)
+    src.apply(Changes(inserts=_nested_first([6, 7], nulls)))
+    check(node, 5)
+    src.apply(Changes(deletes=_nested_first([2, 6], nulls)))
+    check(node, 3)
+    node = job()  # a restart
+    src.apply(Changes(inserts=_nested_first([8], nulls)))
+    check(node, 4)
+    src.apply(Changes(deletes=_nested_first([8], nulls)))
+    src.told = _nested_first([9], nulls)
+    with pytest.raises(ValueError, match="no such row"):
+        node.refresh(engine=on)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_what_an_unread_source_keeps_beside_a_rule(engine):
+    """A condition's column, every column for a quarantine, and every column where each is
+    nested, which Spark refuses by name (`test_spark_unread_columns.py`)."""
+    on = _on(engine)
+
+    def kept(rows: pa.Table, **rules: Any) -> Any:
+        node = sv.transform(**rules)(lambda w: w.select(one=ibis.literal(1)))(
+            _Copied(rows, name="w")
+        )
+        node.refresh(engine=on)
+        assert node._stage is not None and node.to_arrow().num_rows == rows.num_rows
+        return node._stage.pipe.kept.get("w")
+
+    rows = _nested_first([1, 2])
+    assert kept(rows, requires={"w": [_.g >= 0]}) == {"g"}
+    assert kept(rows, requires={"w": [_.g >= 0]}, on_violation="quarantine") is None
+    assert kept(rows.select(["c"])) is None
 
 
 def test_a_distinct_over_whole_rows_keeps_every_column():
