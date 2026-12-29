@@ -191,6 +191,7 @@ from sverify.engine import (
     connect,
     connection_of,
     delta_plans,
+    ibis_schema,
     plan_json,
     put_table,
     read_tables,
@@ -4932,7 +4933,7 @@ class Pipeline:
             if (cols := _reads(v, t, names)) is None:
                 return None
             keep.update(cols)
-        schema = dict(ibis.Schema.from_pyarrow(self.con.schema(t)).items())
+        schema = dict(ibis_schema(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
             if (ws := _condition_reads(c, schema)) is None:
                 return None

@@ -23,7 +23,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-import ibis
 import pyarrow as pa
 
 
@@ -172,6 +171,7 @@ def _plan_of(plan: dict, node: dict, rel: Any) -> str:
 
 
 def _read(name: str, schema: pa.Schema) -> dict:
+    from sverify.engine import ibis_schema
     from sverify.plan_json import read_rel
 
-    return read_rel(name, ibis.Schema.from_pyarrow(schema))
+    return read_rel(name, ibis_schema(schema))

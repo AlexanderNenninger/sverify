@@ -16,7 +16,7 @@ import base64
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -205,10 +205,20 @@ OPAQUE_TYPES = ("binary", "fixedBinary", "map", "uuid", "userDefined")
 def holds_opaque(t: Any) -> bool:
     """Does the Substrait type `t` hold an opaque type anywhere? A list or
     struct that holds one is opaque as a whole."""
+    return _holds(t, OPAQUE_TYPES)
+
+
+def holds_struct(t: Any) -> bool:
+    """Is the Substrait type `t` a struct, also one without fields, or does a list or map
+    in it hold one?"""
+    return _holds(t, ("struct",))
+
+
+def _holds(t: Any, kinds: Collection[str]) -> bool:
     if isinstance(t, dict):
-        return any(k in OPAQUE_TYPES or holds_opaque(v) for k, v in t.items())
+        return any(k in kinds or _holds(v, kinds) for k, v in t.items())
     if isinstance(t, list):
-        return any(holds_opaque(x) for x in t)
+        return any(_holds(x, kinds) for x in t)
     return False
 
 
