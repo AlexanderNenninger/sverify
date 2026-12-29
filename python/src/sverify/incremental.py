@@ -2109,9 +2109,6 @@ class IncrementalView:
         self.not_null: list[str] = contract.not_null if contract else []
         """The columns the view's proved report shows never NULL, in every
         state (not nullable in `Report.output`)."""
-        self.check_engine: Engine | None = contract.check_engine if contract else None
-        """Where the view's data checks run: the transform's `check_engine`,
-        else the pipeline's engine (#4502 Z30)."""
         self.checked: list[Condition] = contract.checked if contract else []
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
@@ -2140,6 +2137,10 @@ class IncrementalView:
         before it stores rows the engine computed, each with its tables' names
         here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
+        checks = contract.check_engine if contract else None
+        self.check_engine: Engine = self.pipeline.engine if checks is None else checks
+        """Where the view's data checks run: the transform's `check_engine`,
+        else the pipeline's engine (#4502 Z30)."""
         self.pipeline._check_new_requires(
             self.requires,
             contract.policies if contract else None,
@@ -2755,7 +2756,7 @@ class IncrementalView:
         schema = self.table.schema()
         whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
         for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
-            if not violations(self.table, c, self.check_engine or self.pipeline.engine):
+            if not violations(self.table, c, self.check_engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
@@ -3209,7 +3210,7 @@ class IncrementalView:
         """
         out = []
         for c in conds:
-            if n := violations(table, c, self.check_engine or self.pipeline.engine):
+            if n := violations(table, c, self.check_engine):
                 raise PostconditionError(
                     f"{n} {what} of {self.name} violate {label(named or c)}"
                     f"{self._why_resting(table, named or c)}; nothing was applied"
@@ -4731,8 +4732,7 @@ class Pipeline:
     def __init__(self, con: Connection, engine: Engine | None = None):
         self.con = con
         self.engine: Engine = con.engine if engine is None else engine
-        """The engine for plans and precondition checks; None: the
-        connection's for plans, Ibis on the connection for checks."""
+        """The engine for plans and precondition checks, by default the connection's."""
         self._views: list[IncrementalView] = []
         self.requires: dict[str, list[Condition]] = {}
         """Preconditions on base tables, of every contracted view."""

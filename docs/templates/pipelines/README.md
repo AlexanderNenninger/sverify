@@ -146,8 +146,8 @@ the sverify container image exists
 - No long-lived key is stored for S3, GCS, Azure or MinIO: the workflows
   log in through OIDC, and each environment's role reads the sources and
   writes only its stage. R2 is the exception: each environment stores an R2
-  API token scoped to its stage
-  ([the enterprise guide's stages](docs/for-enterprise.md#stages)).
+  API token scoped to its own bucket
+  ([the enterprise guide](docs/for-enterprise.md#cloudflare-r2)).
 - A Claude Code session holds no lake credentials and reads only public
   sources while it probes.
 

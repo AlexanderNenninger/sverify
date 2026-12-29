@@ -145,6 +145,20 @@ def test_a_refresh_runs_on_a_session_that_counts_as_false(engine, monkeypatch):
     assert seen and all(s is on for s in seen)
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_views_checks_run_on_a_session_that_counts_as_false(engine, monkeypatch):
+    """`check_engine`: the checks ran on the engine of the refresh instead."""
+    seen: list[Any] = []
+    _con, on = named(engine, "session", monkeypatch, seen)
+
+    @sv.transform(ensures=[sv.unique("x")], on_unproved="check", check_engine=on)
+    def ids(t):
+        return t.select(t.x)
+
+    ids(sv.io.StaticSource(table([1.0, 2.0]), name="t")).refresh(engine=engine)
+    assert any(s is on for s in seen)
+
+
 def test_a_margin_check_is_not_looked_up_by_another_name():
     """A name that no engine has finds no check, so it is an error and not an answer."""
     report = sv.verify(HAVING, tables={"t": SCHEMA}, requires=IN_RANGE)
