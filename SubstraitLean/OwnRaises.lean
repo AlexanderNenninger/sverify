@@ -226,10 +226,13 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
 /-- May the aggregate meet the one input of `stat_degenerate` where the reference has a value, not
 NULL (`AggFn.degenerate`): a `VAR_POP` or `STDDEV_POP` of one NaN or infinity? `a` describes its
 argument. -/
-def _root_.Substrait.AggFn.mayMeetOneNonFinite (f : AggFn) (a : AVal) : Bool :=
-  f matches .var _ _ && a.nk matches none | some .float &&
-    [FloatCode.nan, FloatCode.posInf, FloatCode.negInf].any fun c =>
-      a.has c && f.degenerate [.float c] && f.eval [.float c] != .null
+def _root_.Substrait.AggFn.mayMeetOneNonFinite : AggFn → AVal → Bool
+  | .var sample sqrt, a =>
+    (a.nk.isNone || a.nk == some .float) &&
+      [FloatCode.nan, FloatCode.posInf, FloatCode.negInf].any fun c =>
+        a.has c && (AggFn.var sample sqrt).degenerate [.float c] &&
+          varOf sample sqrt [.float c] != Value.null
+  | _, _ => false
 
 /-- **The population variances whose value on the engine `E` may be 0 where the reference's is NaN**,
 each argument with its position (DD-3, duckdb-var-pop-one-value; ruling 662, R2). It asks an engine
