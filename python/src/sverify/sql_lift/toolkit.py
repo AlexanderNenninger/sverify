@@ -10,8 +10,9 @@ import copy
 import dataclasses
 import functools
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal, localcontext
+from enum import Enum
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,7 @@ from sverify.plan_json import (
     SqlUnsupported,
     anchor,
     call,
+    called,
     cast_json,
     column_of,
     field_ref,
@@ -351,7 +353,10 @@ class E:
     `i8 + (50 + 50)` are INTEGER (`duckdb-coerce-int-literal-width`).
 
     `whole_days`: an interval from columns that is a count of whole days
-    (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight."""
+    (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight.
+
+    `declared`: a column whose type the report gives as `type`
+    (`Column.declared`). See `gives_type`."""
 
     json: Json
     type: Any
@@ -359,6 +364,13 @@ class E:
     midnight: bool = False
     literal: bool = False
     whole_days: bool = False
+    declared: bool = False
+
+    @property
+    def gives_type(self) -> bool:
+        """Whether the plan's result has `type`: a declared column, a constant and a
+        cast do. Any other integer is a BIGINT there (ruling 114)."""
+        return self.declared or not self.json.keys().isdisjoint(("literal", "cast"))
 
     @property
     def constant(self) -> bool:
@@ -389,6 +401,17 @@ class Bound(dict):
         self.grouped = grouped
 
 
+class Range(Enum):
+    """What the checker knows of the values of an integer expression."""
+
+    NONE = "none"
+    """Nothing: it can't show that a cast to a narrower type fits."""
+    NULL = "null"
+    """Each is NULL, so it knows no type and refuses a cast."""
+    SOME = "some"
+    """A range, from the type or the declared bounds of the columns read."""
+
+
 @dataclasses.dataclass
 class Column:
     table: str | None
@@ -398,6 +421,66 @@ class Column:
     """The name as DuckDB shows it, where its case differs from `name`:
     names resolve without case, and an output column keeps the case of its
     definition (a table's column, an alias as written) (#3116)."""
+    declared: bool = False
+    """The report gives the column `type`: a table's column, or an output of a
+    SELECT that gives it (`E.gives_type`)."""
+    range: Range = Range.NONE
+    """What the checker knows of an integer column's values (`range_of`)."""
+
+
+#: The functions whose integer result the checker bounds by the ranges of their arguments:
+#: those that give one of them, and arithmetic. `nullif` gives its first.
+_PICKS = frozenset({"coalesce", "greatest_skip_null", "least_skip_null", "nullif", "negate"})
+_ARITHMETIC = frozenset({"add", "subtract", "multiply", "abs"})
+
+#: The aggregates and window functions it bounds by the range of their first argument.
+_BOUNDED = frozenset(
+    {"min", "max", "any_value", "arg_min", "arg_max", "mode", "quantile_disc", "lag", "lead"}
+)
+
+
+def joint_range(ranges: Iterable[Range]) -> Range:
+    """The range of a value that is one of several, of `ranges`."""
+    rs = set(ranges)
+    if not rs or Range.NONE in rs:
+        return Range.NONE
+    return Range.SOME if Range.SOME in rs else Range.NULL
+
+
+def range_of(j: Json, scope: Sequence[Column]) -> Range:
+    """What the checker knows of the values of the integer `j` over the columns `scope`.
+    `NONE` for every form not listed here: a cast the lift adds there would leave a query
+    unproved that is proved without it."""
+    if (i := column_of(j)) is not None:
+        return scope[i].range if i < len(scope) else Range.NONE
+    if "literal" in j:
+        return Range.NULL if "null" in j["literal"] else Range.SOME
+    if "cast" in j:
+        value = j["cast"]["input"]
+        given = value.get("scalarFunction", {}).get("outputType", {})
+        if not given.keys().isdisjoint(("fp32", "fp64")):
+            return Range.SOME  # `CAST(floor(x) AS SMALLINT)`: proved to fit, or no verdict is
+        return range_of(value, scope)
+    if (case := j.get("ifThen")) is not None:
+        return joint_range(
+            range_of(v, scope) for v in (*(c["then"] for c in case["ifs"]), case["else"])
+        )
+    for kind in ("scalarFunction", "windowFunction", "measure"):
+        if (f := j.get(kind)) is not None:
+            args = [a["value"] for a in f.get("arguments", ()) if "value" in a]
+            name = called(f)
+            if kind != "scalarFunction":
+                known = name in _BOUNDED
+                args = args[:1]
+            else:
+                known = name in _PICKS or name in _ARITHMETIC
+                # `x % 3` by the constant; the checker has no range for a column's.
+                known |= name == "modulus" and "literal" in args[1]
+                args = args[:1] if name == "nullif" else args
+            found = joint_range(range_of(a, scope) for a in args) if known else Range.NONE
+            # Of `NULL + NULL` or `max(NULL)` it knows no type either.
+            return found if name in _PICKS or found is Range.SOME else Range.NONE
+    return Range.NONE
 
 
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.
