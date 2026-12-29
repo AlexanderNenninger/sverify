@@ -173,6 +173,8 @@ def callType (name : String) (args : List Json) (stated : Json) : Json :=
   -- An element's type that isn't given leaves the whole one to what the call states.
   if (leafTypes given).any (·.isNull) then stated else given
 
+mutual
+
 /-- The type of an expression over columns of the types `cols`, where `fns` names the plan's
 functions. -/
 partial def exprType (fns : List (Nat × String)) (cols : List Json) (j : Json) : Json :=
@@ -184,6 +186,11 @@ partial def exprType (fns : List (Nat × String)) (cols : List Json) (j : Json) 
   else if let some s := field? j "selection" then
     let base := ((field? s "expression").map (exprType fns cols)).getD (structType cols)
     ((field? s "directReference").map (referenceType base)).getD .null
+  else if let some s := field? j "subquery" then
+    -- One value of the query's one column; the other kinds are conditions.
+    match (field? s "scalar").bind (field? · "input") with
+    | some q => (relTypes fns q).headD .null
+    | none => kindSchemaType .bool
   else
     let f := ((field? j "scalarFunction").or (field? j "windowFunction")).getD j
     let args := (arrayOf f "arguments").filterMap (field? · "value")
@@ -202,7 +209,10 @@ partial def exprType (fns : List (Nat × String)) (cols : List Json) (j : Json) 
 partial def relTypes (fns : List (Nat × String)) (j : Json) : List Json :=
   let input := fun (r : Json) (key : String) => ((field? r key).map (relTypes fns)).getD []
   let (r, types) : Json × List Json :=
-    if let some r := field? j "read" then (r, columnTypes ((field? r "baseSchema").getD .null))
+    if let some r := field? j "read" then
+      let cols := columnTypes ((field? r "baseSchema").getD .null)
+      let mask := (field? r "projection").bind (parseMask · |>.toOption)
+      (r, (mask.map fun is => is.map (cols.getD · .null)).getD cols)
     else if let some r := field? j "project" then
       let cols := input r "input"
       (r, cols ++ (arrayOf r "expressions").map (exprType fns cols))
@@ -237,6 +247,8 @@ partial def relTypes (fns : List (Nat × String)) (j : Json) : List Json :=
   match (field? r "common").bind (field? · "emit") with
   | some e => (arrayOf e "outputMapping").map fun i => types.getD (i.getNat?.toOption.getD 0) .null
   | none => types
+
+end
 
 /-- The types of a plan's result. -/
 def planTypes (j : Json) : List Json :=
@@ -273,6 +285,12 @@ def statesOther (a b : Json) : Bool :=
     !same wide (call 1 [narrow, narrow] (list (ty "i64"))) &&
     same wide (call 1 [wide, wide] (list (ty "i32"))) &&
     !same wide (call 2 [wide, o "lambda" (o "body" (null (ty "i32")))] (list (ty "i64"))) &&
+    -- A scalar subquery has its query's type, and a masked read its mask's columns.
+    (let read := o "read" (Json.mkObj
+      [("baseSchema", o "struct" (o "types" (Json.arr #[ty "i64", ty "string", list (ty "i32")]))),
+       ("projection", o "select" (o "structItems" (Json.arr #[o "field" 2, o "field" 0])))])
+     relTypes fns read == [list (ty "i32"), ty "i64"] &&
+       !same wide (o "subquery" (o "scalar" (o "input" read)))) &&
     -- A call that states no type isn't compared.
     same wide (o "scalarFunction" (Json.mkObj []))
 

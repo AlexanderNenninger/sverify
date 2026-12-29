@@ -427,6 +427,38 @@ def test_a_list_built_from_a_constant_of_another_type_is_refused(narrow: str):
     assert proposers.confirm(report, Script((), other))[0].code == "refused"
 
 
+def test_a_scalar_subquerys_type_is_compared():
+    query = "SELECT id, (SELECT CAST(NULL AS {ty}[]) FROM t LIMIT 1) AS n FROM t"
+    report = _sql(query.format(ty="BIGINT"))
+    assert proposers.confirm(report, Script((), _transform(report)))[0].code == "confirmed"
+    other = _transform(_sql(query.format(ty="INT")))
+    assert proposers.confirm(report, Script((), other))[0].code == "refused"
+
+
+def test_a_masked_read_keeps_its_columns_types_in_place():
+    """A proposal may mask a read's columns, which shifts those after it (#6306)."""
+    t = ibis.table({"id": "int64", "g": "int64", "xs": "array<int64>"}, name="t")
+    query = "SELECT id, CAST(NULL AS {ty}[]) AS n FROM t"
+    report = sv.verify(query.format(ty="BIGINT"), tables={"t": t})
+
+    def masked(ty: str) -> dict[str, Any]:
+        """The projection over `id` and `g` alone, where the `NULL` stands third, as `xs` does."""
+        plan = _transform(sv.verify(query.format(ty=ty), tables={"t": t}))
+        project = plan["relations"][0]["root"]["input"]["project"]
+        project["input"]["read"]["projection"] = {
+            "select": {"structItems": [{"field": 0}, {"field": 1}]}
+        }
+        [null] = [e for e in project["expressions"] if "literal" in e]
+        project["expressions"] = [null]
+        project["common"]["emit"]["outputMapping"] = [0, 2]
+        return plan
+
+    verdict, _ = proposers.confirm(report, Script((), masked("INT")))
+    assert "another type for a column of the result" in (verdict.reason or "")
+    verdict, _ = proposers.confirm(report, Script((), masked("BIGINT")))
+    assert "another type" not in (verdict.reason or "")
+
+
 def _retype(node: Any, key: str, old: str, new: str) -> Any:
     """`node` with the type `old` as `new` in each member `key`."""
     if isinstance(node, list):
