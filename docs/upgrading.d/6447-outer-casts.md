@@ -8,4 +8,4 @@ Two kinds of integer columns change their type in `report.output` and in the run
 
 To keep a narrow type, write the cast around the whole expression: `CAST(CASE WHEN b THEN 1 ELSE 0 END AS INTEGER)`. In Ibis, a cast to the type Ibis already gives is dropped before sverify sees it, so cast through a wider type: `.cast("int32").cast("int16")`.
 
-A Delta or Iceberg table that a pipeline wrote before keeps its column's type and its values. So does a column of lists of integers. A new table gets the type the engine returns, and so do a function sink and your own `Sink`: for `CAST(COALESCE(a, a) AS SMALLINT)` or a cast around `GREATEST`, DuckDB now returns a `BIGINT` where it returned a `SMALLINT` ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). In a sink of your own, cast the column if it needs the narrow type.
+A Delta or Iceberg table that a pipeline wrote before keeps its column's type and its values. So does a column of lists of integers. A new table gets the types in `report.output`, and so do a function sink and your own `Sink` ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)).

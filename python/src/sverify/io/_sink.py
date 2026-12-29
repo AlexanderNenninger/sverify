@@ -202,7 +202,7 @@ class SinkChange:
             row. `contract.epoch` grows with every state; a sink that stores
             it can tell the state it holds (`Sink.contract`).
         schema: The table's schema: the node's columns, NOT NULL where the
-            node proves it.
+            node proves it, with the integer and float types that its report gives.
         replace: True if the sink's contents must be replaced by `table`:
             the first write, contents this process did not write, or
             contents another plan wrote. Then `inserts` is `table` and
@@ -217,14 +217,15 @@ class SinkChange:
         schema: pa.Schema,
         change: pa.Table | None,
     ):
-        self.contract, self.schema = contract, schema
+        self.contract, self._engine = contract, schema
         self.replace = change is None
         self._view, self._change = view, change
+        self.schema = sink_types(None, schema, self._reported)
 
     @cached_property
     def table(self) -> pa.Table:
         """The node's whole state."""
-        return expanded(arrow_of(self._view.state)).cast(self.schema)
+        return fitted(expanded(arrow_of(self._view.state)), self.schema)
 
     @property
     def change(self) -> pa.Table:
@@ -237,7 +238,7 @@ class SinkChange:
     @property
     def _reported(self) -> Mapping[str, dt.DataType]:
         """The types the node's report gives its columns; none without a report, or once
-        a table it reads holds an integer column at a type the reports don't cover: the
+        a table it reads holds a number column at a type the reports don't cover: the
         reports are those of the schemas that the node was built over."""
         view = self._view
         if view._prov is None:
@@ -250,7 +251,7 @@ class SinkChange:
                     continue  # another step's result
                 now = view.con.schema(table)
                 for c, t in schema.items():
-                    if _integers(t.to_pyarrow()) and not (
+                    if _number(t.to_pyarrow()) and not (
                         c in now.names and widens(now.field(c).type, t.to_pyarrow())
                     ):
                         return {}
@@ -345,7 +346,7 @@ class SinkChange:
         if self._change is None:
             return self.table, self.schema.empty_table()
         inserts, deletes = split(self.change)
-        return inserts.cast(self.schema), deletes.cast(self.schema)
+        return fitted(inserts, self.schema), fitted(deletes, self.schema)
 
     def _retype(self, schema: pa.Schema) -> None:
         """Take `schema` for the change's rows, whose columns of another type in it hold
@@ -1454,7 +1455,7 @@ class _TableSink[T](Sink, ABC):
         else:
             self._check(table, contract, read)
             stored = self._schema_of(table)
-            change.schema = kept_schema(stored, change.schema, change._reported)
+            change.schema = sink_types(stored, change._engine, change._reported)
             if not change.replace:
                 _fit_kinds(self.location, stored, change)
         table = self._opened(table, created, change)
@@ -1498,36 +1499,43 @@ def _readable(reader: Any, version: int) -> bool:
         return False
 
 
-def _integers(t: pa.DataType) -> bool:
-    """Whether `t` is a signed integer type, or a list of one at any depth."""
+def _number(t: pa.DataType) -> str | None:
+    """`int` for a signed integer or a list of one at any depth, `float` for a float32 or
+    a float64: the kinds whose width an engine may give otherwise than the report."""
+    if pa.types.is_floating(t):
+        return "float"
     while pa.types.is_list(t) or pa.types.is_large_list(t):
         t = t.value_type
-    return pa.types.is_signed_integer(t)
+    return "int" if pa.types.is_signed_integer(t) else None
 
 
-def kept_schema(
-    stored: pa.Schema, new: pa.Schema, reported: Mapping[str, dt.DataType]
+def sink_types(
+    stored: pa.Schema | None, engine: pa.Schema, reported: Mapping[str, dt.DataType]
 ) -> pa.Schema:
-    """`new`, the engine's types, with each of the table's columns at its stored type
+    """The schema a sink writes, from `engine`, the types the engine returns, for each path
+    that creates a table or adds to one.
+
+    A column the table doesn't hold yet takes the type the node's report gives, for integers
+    and floats: the same on every engine (ruling 660). One it holds (`stored`) keeps its type
     where that holds every value of the node: where it widens the engine's type
-    (`_scan.widens`: a decimal of greater precision at the same scale), or is an integer,
-    or a list of them, that widens the `reported` one, whose cast the engine has checked.
-    The write casts the values, raising on one that doesn't fit, and the table keeps its
-    schema: sverify's typing changed, not the data (rulings 339 and 644 C). A column of
-    another type, or a new one, takes the node's."""
-    have = {f.name: f.type for f in stored}
+    (`_scan.widens`: a decimal of greater precision at the same scale), or is a number that
+    widens the `reported` one. sverify's typing changed, not the data (rulings 339 and 644 C).
+    Else it takes the engine's. The write casts the values, raising on one that doesn't fit."""
+    have = {} if stored is None else {f.name: f.type for f in stored}
 
-    def keeps(name: str, engine: pa.DataType) -> bool:
-        if name not in have or widens(engine, held := have[name]):
-            return name in have
-        return (
-            _integers(held)
-            and _integers(engine)
-            and name in reported
-            and widens(reported[name].to_pyarrow(), held)
-        )
+    def of(name: str, given: pa.DataType) -> pa.DataType:
+        held = have.get(name)
+        if held is not None and widens(given, held):
+            return held
+        kind = _number(given) if name in reported else None
+        want = reported[name].to_pyarrow() if kind else None
+        if want is None or _number(want) != kind:
+            return given
+        if held is None:
+            return want
+        return held if _number(held) == kind and widens(want, held) else given
 
-    return pa.schema([f.with_type(have[f.name]) if keeps(f.name, f.type) else f for f in new])
+    return pa.schema([f.with_type(of(f.name, f.type)) for f in engine], engine.metadata)
 
 
 def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:

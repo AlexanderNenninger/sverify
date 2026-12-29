@@ -2588,7 +2588,7 @@ SQL as written.
 Recomputes sinks: no, as no value changes (no `MEANING_CHANGES` entry). A sink whose plan has an
 integer literal in decimal arithmetic recomputes once, as its plan digest changes; the values are
 the same. A Delta or Iceberg sink keeps its stored column type there: the
-narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes the narrower type.
+narrower values cast up into it (ruling 339, `sink_types`). A new sink takes the narrower type.
 
 ### D80. Environment values are inputs: the context source
 
