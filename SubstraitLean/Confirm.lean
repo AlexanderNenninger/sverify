@@ -257,10 +257,14 @@ def planTypes (j : Json) : List Json :=
 
 /-- Do two plans state other types, `a` and `b`, for a column of kind `k`, where both state one?
 Only a kind that leaves the type open asks: a list, a struct, a double, or none, as of the first
-element of a `NULL` list. `Rel.outBits` has an integer's width, and the other kinds are types. -/
+element of a `NULL` list. `Rel.outBits` has an integer's width, and the other kinds are types.
+Values without a common type (`{}`) differ from any type: the parser reads a `CASE`'s kind from
+one branch. -/
 def statesOther (k : Kind) (a b : Json) : Bool :=
   let shape := fun (ty : Json) => (typeKind ty, (leafTypes ty).map intBits)
-  (k matches .list _ | .struct _ | .float | .other) && !a.isNull && !b.isNull && shape a != shape b
+  let none_ := Json.mkObj []
+  ((k matches .list _ | .struct _ | .float | .other) || a == none_ || b == none_) &&
+    !a.isNull && !b.isNull && shape a != shape b
 
 #guard
   let o (k : String) (v : Json) := Json.mkObj [(k, v)]
@@ -279,6 +283,9 @@ def statesOther (k : Kind) (a b : Json) : Bool :=
   let field := o "selection" (o "directReference" (o "structField" (Json.mkObj [])))
   let first (a : Json) := o "selection" (Json.mkObj
     [("expression", a), ("directReference", o "listElement" (Json.mkObj []))])
+  let int := null (ty "i64")
+  let mixed := case_ int (null (ty "string"))
+  statesOther .int (exprType fns [] (case_ int int)) (exprType fns [] mixed) &&
   same field wide && !same field narrow && same field (case_ narrow wide) &&
     !same wide (case_ wide (null (ty "string"))) &&
     !same (first (null (list (list (ty "i64"))))) (first (null (list (list (ty "i32"))))) &&
