@@ -1339,8 +1339,8 @@ def _has_where(source: Any) -> bool:
 def _names_a_table(where: str) -> bool:
     """Whether a name in `where` has a part `t` before its last, or can't be told. `t` was the
     name of the source's rows on some paths, so `t.id` was the table's column `id` there and
-    not the field of a column `t`. No other column makes such a name valid."""
-    names = qualified_names(where)
+    not the field of a column `t`, or of a lambda's or comprehension's variable `t`."""
+    names = qualified_names(where, variables=True)
     return names is None or any("t" in map(str.lower, name[:-1]) for name in names)
 
 

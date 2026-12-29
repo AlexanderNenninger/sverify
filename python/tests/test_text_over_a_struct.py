@@ -102,6 +102,8 @@ FIELDS = [
     ("t", "t['id'] = 1"),
     ("u", "u.id = 1"),
     ("file", "file.id = 1"),
+    ("t", "len(list_filter([t], lambda t: t.id = 1)) = 1"),
+    ("u", "len([t FOR t IN [u] IF t.id = 1]) = 1"),
 ]
 
 
@@ -230,6 +232,7 @@ def test_the_qualified_names_of_a_text() -> None:
         ("CAST(t.a.b AS INT) = id", [("t", "a", "b")]),
         ("list_filter(l, x -> x.id = t.id)", [("t", "id")]),
         ("list_filter(l, lambda x: x.id = 1)", []),
+        ('list_filter(l, lambda T: T.id = "t".id)', []),
         ("[x.a for x in l] = []", []),
         ("ts.year() > 1", []),
         ("(t).id = 1", []),
@@ -238,6 +241,8 @@ def test_the_qualified_names_of_a_text() -> None:
         ("(", None),
     ):
         assert qualified_names(text) == names, text
+    for text in ("list_filter(l, lambda T: T.id = 1)", "[T.id FOR T IN l] = []"):
+        assert qualified_names(text, variables=True) == [("T", "id")]
 
 
 # -- sinks of an earlier release ----------------------------------------------------------
@@ -264,7 +269,16 @@ def started(node: Any, engine: str = "duckdb") -> str:
 
 @pytest.mark.parametrize(
     ("where", "again"),
-    [("t.id = 1", True), ("T.id = 1", True), ("(t).id = 1", False), ("id < 9", False)],
+    [
+        ("t.id = 1", True),
+        ("T.id = 1", True),
+        ("len(list_filter([t], lambda t: t.id = 1)) = 1", True),
+        ("len(list_filter([t], lambda T: T.id = 1)) = 1", True),
+        ("len([t FOR t IN [t] IF t.id = 1]) = 1", True),
+        ("len(list_filter([t], lambda x: x.id = 1)) = 1", False),
+        ("(t).id = 1", False),
+        ("id < 9", False),
+    ],
 )
 def test_a_sink_under_such_a_where_is_computed_again_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str, again: bool

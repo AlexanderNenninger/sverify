@@ -1920,10 +1920,10 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str | None) -> Con
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
 
 
-def qualified_names(text: str) -> list[tuple[str, ...]] | None:
+def qualified_names(text: str, *, variables: bool = False) -> list[tuple[str, ...]] | None:
     """Each qualified name in the SQL expression `text`, as its parts (`t.id`: `("t", "id")`),
     without quotes; None where SQLGlot can't read the text. A field of a lambda's parameter or
-    of a comprehension's variable is no such name, nor are `(t).id` and `t['id']`."""
+    of a comprehension's variable is one with `variables` only; `(t).id` and `t['id']` never are."""
     import sqlglot as sg
     from sqlglot import exp
 
@@ -1933,8 +1933,8 @@ def qualified_names(text: str) -> list[tuple[str, ...]] | None:
         tree = sg.parse_one(text, read=SQL_DIALECT)
     except sg.errors.SqlglotError:
         return None
-    own = {i.name for e in tree.find_all(exp.Lambda) for i in e.expressions}
-    own |= {e.expression.name for e in tree.find_all(exp.Comprehension)}
+    own = {i.name.lower() for e in tree.find_all(exp.Lambda) for i in e.expressions}
+    own |= {e.expression.name.lower() for e in tree.find_all(exp.Comprehension)}
     out = []
     for e in tree.find_all(exp.Column, exp.Dot):
         if isinstance(e.parent, exp.Dot):
@@ -1945,7 +1945,7 @@ def qualified_names(text: str) -> list[tuple[str, ...]] | None:
         if isinstance(chain[0], exp.Column):
             chain[:1] = chain[0].parts
         parts = list(itertools.takewhile(lambda p: isinstance(p, exp.Identifier), chain))
-        if len(parts) > 1 and parts[0].name not in own:
+        if len(parts) > 1 and (variables or parts[0].name.lower() not in own):
             out.append(tuple(p.name for p in parts))
     return out
 
