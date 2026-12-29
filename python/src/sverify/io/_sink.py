@@ -576,7 +576,7 @@ class Sink:
         `base` the record whose rows it replaces. Refused where a restart could leave a row
         in the sink twice: it keeps retired rows, so it is never replaced, none of them can be
         read, and two computations of the view may differ (#5222, ruling 654)."""
-        if self.keeps_retired and view.reruns_vary and not self._reads_back():
+        if self.keeps_retired and view.stored_rows_vary and not self._reads_back():
             raise UnsupportedError(
                 f"{view.name}: two computations of the node may differ, such as in the last "
                 f"digits of a double, and the sink {self.location} keeps retired rows but can't "

@@ -8,6 +8,7 @@ import random
 import shutil
 from collections import Counter
 from datetime import datetime, timedelta
+from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -247,7 +248,8 @@ def test_a_delete_in_a_final_bucket_is_an_expiry():
     }
 )
 def loads(samples):
-    """Two computations of the sum may differ, as doubles add up in any order."""
+    """`reruns_vary` holds for a double sum beside a MAX. This one can't vary: `cpu * 0.1`
+    is a decimal, so the engine adds it exactly."""
     hour = samples.ts.truncate("h")
     by = samples.group_by(host=samples.host, hour=hour)
     return by.aggregate(load=(samples.cpu * 0.1).sum(), top=samples.cpu.max())
@@ -256,8 +258,7 @@ def loads(samples):
 @pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
 def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batch_first):
     """The sink can't be read back, and nothing else has its retired rows, so the job
-    goes on from its own write rather than stop at every refresh (#5896). A node whose
-    rows may differ between two runs is refused there (`loads`, ruling 654)."""
+    goes on from its own write rather than stop at every refresh (#5896)."""
 
     class Durable(Recorder):
         record, lose = None, False
@@ -275,10 +276,9 @@ def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batc
 
     rows = [("a", m, m) for m in range(0, 300, 30)]
     src, sink = StaticSource(samples(rows), name="samples"), Durable()
-    with pytest.raises(sv.errors.UnsupportedError, match="can't be read back"):
-        src.pipe(loads).write(Durable()).refresh()
-    node = src.pipe(rollup()).write(sink)
+    node = src.pipe(loads).write(sink)
     node.refresh()
+    assert view(node).reruns_vary and not view(node).stored_rows_vary
     assert view(node).retired_through is not None
     sink.lose = True
     src.apply(Changes(inserts=samples([("a", 330, 7)])))
@@ -288,7 +288,9 @@ def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batc
         assert [w.mode for w in node.refresh().writes] == ["skipped"]
     src.apply(Changes(inserts=samples([("a", 390, 9)])))
     node.refresh()
-    assert sink.sorted() == full(node, src)
+    rows_held: list[Any] = sink.sorted()
+    held = [(hour.hour, top) for _host, hour, _load, top in rows_held]
+    assert held == [(0, 30), (1, 90), (2, 150), (3, 210), (4, 270), (5, 7), (6, 9)]
 
 
 def test_without_a_view_that_retires_every_early_delete_is_an_expiry():

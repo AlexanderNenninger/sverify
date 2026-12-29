@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -22,7 +23,7 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
-from sverify.errors import UnsupportedError
+from sverify.errors import SverifyError, UnsupportedError
 from sverify.incremental import AuditError, IncrementalView, ResumeRefused
 from sverify.io import DeltaSink, DeltaSource, Sink
 
@@ -433,12 +434,70 @@ def test_a_sink_that_could_hold_a_row_twice_is_refused(tmp_path, node, engine):
     assert held == {"rows": Counter(), "record": None}
 
 
+SUM = "sum(x) FILTER (WHERE keep > 0)"
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("columns", ["g, keep AS s, keep AS top", "g, x AS s, x AS top"])
+def test_a_step_in_sql_whose_rows_cannot_vary_goes_on(tmp_path, columns, engine):
+    """`reruns_vary` holds for any SQL over a table with doubles; these only copy them."""
+    _put(tmp_path, NEAR)
+    held: dict[str, Any] = {"rows": Counter(), "record": None}
+
+    @sv.transform(requires={"t": REQUIRES})
+    def copied(t):
+        return sv.sql(f"SELECT {columns} FROM t", tables={"t": t})
+
+    _by_group(tmp_path, held, copied).refresh(engine=engine)
+    assert held["rows"].total() == len(NEAR)
+
+
+def _summed(t):
+    kept = t.keep > 0
+    return t.group_by("g").aggregate(s=t.x.sum(where=kept), top=t.x.max(where=kept))
+
+
+def _bounded(kind):
+    return f"SELECT g, CAST(least(9, greatest(-9, {SUM})) AS {kind}) AS s FROM t GROUP BY g"
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize(
+    "query",
+    [
+        lambda t: _summed(t).select("g", s=_.s.clip(-9, 9).cast("int64")),
+        _bounded("BIGINT"),
+        _bounded("DECIMAL(9, 2)"),
+        lambda t: _summed(t).select("g", s=(_.s > 0.5).ifelse(1, 0)),
+        lambda t: _summed(t).select("g", "top", s=ibis.array([_.s])),
+        f"SELECT g, [{SUM}] AS s, max(x) AS top FROM t GROUP BY g",
+        lambda t: _summed(t).select("g", "top", s=_.s.cast("string")),
+        f"SELECT g, CAST({SUM} AS VARCHAR) AS s, max(x) AS top FROM t GROUP BY g",
+    ],
+    ids=["integer", "integer in SQL", "decimal", "case", "list", "list in SQL", "text", "text SQL"],
+)
+def test_a_varying_sum_in_no_double_column_is_refused_before_the_sink(tmp_path, query, engine):
+    """`_rounded` names double columns only, so nothing else may bring a rounded sum to a
+    sink (ruling 654, A3)."""
+    _put(tmp_path, NEAR)
+
+    @sv.transform(requires={"t": [*REQUIRES, sv.max_rows(1000)]})
+    def node(t):
+        return sv.sql(query, tables={"t": t}) if isinstance(query, str) else query(t)
+
+    held: dict[str, Any] = {"rows": Counter(), "record": None}
+    with pytest.raises(SverifyError, match="a rerun must give|unsupported cast") as refused:
+        _by_group(tmp_path, held, node).refresh(engine=engine)
+    assert "in it twice" not in str(refused.value)
+    assert held == {"rows": Counter(), "record": None}
+
+
 def test_such_a_sink_stored_before_the_refusal_is_left_as_it_is(tmp_path, monkeypatch):
     """0.12 and 0.13.0 wrote it and warned."""
     _put(tmp_path, NEAR)
     held: dict[str, Any] = {"rows": Counter(), "record": None}
     with monkeypatch.context() as earlier:
-        earlier.setattr(IncrementalView, "reruns_vary", False)
+        earlier.setattr(IncrementalView, "stored_rows_vary", False)
         _by_group(tmp_path, held, tops).refresh()
     before = dict(held)
     assert len(before["rows"]) == 2

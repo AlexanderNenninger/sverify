@@ -2894,6 +2894,16 @@ class IncrementalView:
         exact = self.linear is not None and self.linear.exact
         return not exact and _sums_doubles(self.query)
 
+    @property
+    def stored_rows_vary(self) -> bool:
+        """Whether two runs on one engine may store different rows: the plan leaves a choice
+        open, or a double column has no bound of zero. Narrower than `reruns_vary`, which any
+        step in SQL over a double makes true. It misses nothing: where the plan is determined,
+        runs differ only by how the engine rounds doubles. That reaches a row as a double, which
+        `_rounded` names, or through a decision, a conversion or a list that reads one, and the
+        rerun check refuses such a node before it has a sink (ruling 654, A2)."""
+        return not self.deterministic or bool(self._rounded)
+
     def _differing_by_more(self, rows: pa.Table) -> pa.Table:
         """Of the rows by which the stored ones differ from the view's, those
         that the engine's order of adding doubles can't explain (ruling 545)."""

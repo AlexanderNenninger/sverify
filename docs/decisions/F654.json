@@ -4,11 +4,12 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "A stored node resumes on another engine only where, on both engines, the checker says that every row decision is exact (`rows_exact`) and bounds each double column at zero; else it is computed once. The store's exact sums are exempt from the bound, not from the rest. Another version of the same engine resumes as before: a release whose probes show that a function's digits moved carries an entry of `MEANING_CHANGES`. `ViewContract.deterministic` stays the portable answer. A sink that keeps retired rows and can't be read back is refused for a node whose rows may differ between two runs, before anything is written; a digest of its rows would need new stored state and leave the job as stuck. A stored column of another kind of value than the node gives stops the write, where the cast would happen; NULLs alone, and another width, unit, scale or encoding, go on.",
+  "summary": "A stored node resumes on another engine only where, on both engines, the checker says that every row decision is exact (`rows_exact`) and bounds each double column at zero; else it is computed once. The store's exact sums are exempt from the bound, not from the rest. Another version of the same engine resumes as before: a release whose probes show that a function's digits moved carries an entry of `MEANING_CHANGES`. `ViewContract.deterministic` stays the portable answer. A sink that keeps retired rows and can't be read back is refused, before anything is written, for a node whose rows may differ between two runs: its plan leaves a choice open, or a double column has no bound of zero (amendment A); a digest of its rows would need new stored state and leave the job as stuck. A stored column of another kind of value than the node gives stops the write, where the cast would happen; NULLs alone go on, and so do another width, unit, scale or encoding, which is right only where no value loses digits (#6581).",
   "issues": [
     5220,
     5222,
-    5575
+    5575,
+    6581
   ],
   "source": "fable-ruling-654-5220-5222-5575-a-resume-on-another-engine-needs-exact-rows-and-doubles-an-unreadable-keeping-sink-is-refused-a-changed-kind-stops-at-the-write.md",
   "note": "Applies F521 (H10) and decides what its part Q left open for #5222. An exact sum is exempt only where its arguments are columns of base tables: over `x / 3` the store adds up values that each engine rounded. The stop for a changed kind is the backstop: a fix that moves a column's type still owes its entry (F573)."
