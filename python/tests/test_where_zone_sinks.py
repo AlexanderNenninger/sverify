@@ -24,7 +24,7 @@ import deltalake  # noqa: E402
 U = d.UTC
 SCHEMA = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us", "UTC"))])
 WHERE = "ts >= '2026-01-01'"
-BEFORE = incremental.MEANING_CHANGES[:-1]
+BEFORE = incremental.MEANING_CHANGES[: incremental.MEANING_CHANGES.index("#5677")]
 
 
 def _t(*a: int) -> d.datetime:
@@ -85,7 +85,8 @@ def _host_in_new_york(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr("sverify.io.delta.filter_rows", old)
     patch.setattr(incremental, "MEANING_CHANGES", BEFORE)
-    patch.setattr(incremental, "KNOWABLE", incremental.KNOWABLE[:-1])  # a view knew no `where`
+    knew = incremental.KNOWABLE[: incremental.KNOWABLE.index("#5677")]  # nothing of a `where`
+    patch.setattr(incremental, "KNOWABLE", knew)
     incremental._changes_of.cache_clear()
 
 

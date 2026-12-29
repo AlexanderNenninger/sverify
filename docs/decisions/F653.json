@@ -1,0 +1,13 @@
+{
+  "id": "F653",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "While the installed pyiceberg loses the NULL of a list of structs or of a map with struct values, sverify refuses what would lose one. An `IcebergSink` compares the rows that it would write, and those that it deletes, with what pyiceberg's projection makes of them, before it writes. An `IcebergSource` looks into the data files: a footer that counts no NULL rules one out, else the column is read. A node that doesn't read the column goes on; `snapshot()`, `changes()`, a condition on the column, a quarantine and a view that keeps whole rows count as reading it. A NULL in a deleted row is refused too. sverify asks pyiceberg with a sample, not its version, so its fix ends the refusal. Nodes over such a table are computed again once (`#5794` of `MEANING_CHANGES`), since a retraction computed from the NULL can miss what was computed from the empty list without a stop.",
+  "issues": [
+    5794
+  ],
+  "source": "fable-ruling-653-5794-an-iceberg-table-is-refused-where-the-installed-pyiceberg-loses-a-null-and-only-for-what-reads-the-column.md",
+  "note": "Applies F573 (no look into stored tables) and F544 A2 (an entry that the sources know). No option and no second path around pyiceberg (R1, R10). The entry follows from the traces that R2 asked for: nodes that keep a row, or a value per row, stop with \"changes delete rows that are not in the inputs\"; a filter on the column and a count grouped by it kept a deleted row for good. Amendment A: the entry counts for every engine, since a record names only the last one, although DuckDB and Spark run no node that reads such a column (0.13.0, each type); no entry for a sink that holds the empty value, which stops. A column's id may come from the table's name mapping, and a file with ids that lacks the column's was written before it, where pyiceberg gives NULL rightly. Where an engine reads the files itself there is no check: Polars keeps the NULL, so a node loads and stops at the first change that holds one."
+}

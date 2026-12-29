@@ -112,6 +112,7 @@ from sverify.io._common import (
     q,
 )
 from sverify.io._credentials import Access, CredentialUse, use
+from sverify.io._iceberg_nulls import loses, refuse_lost, refuse_lost_in
 from sverify.io._sink import (
     ROWS_CHANGED,
     SinkChange,
@@ -374,6 +375,7 @@ def _scan(t: Table, tasks: Sequence[FileScanTask]) -> pa.Table:
     """The rows of `tasks` (data files with their deletes applied)."""
     if not tasks:
         return _arrow_schema(t).empty_table()
+    refuse_lost_in(t, (task.file for task in tasks))
     return ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue()).to_table(tasks)
 
 
@@ -721,6 +723,9 @@ class IcebergSource(_TableSource):
             precondition, for transforms that set none: `"error"`,
             `"quarantine"`, `"hold"`, or None (`"error"`).
     """
+
+    _by_pyiceberg = True
+    """Its rows may have come through pyiceberg's projection (`known_changes`, #5794)."""
 
     def __init__(
         self,
@@ -1842,6 +1847,7 @@ class IcebergSink(_TableSink[Table]):
         if table is None:
             table = self.catalog.create_table(self.identifier, schema=rows.schema)
         props = {_quarantine.RECORD_KEY: json.dumps(record)}
+        refuse_lost(rows, self.identifier)
         table.overwrite(rows, snapshot_properties=props)
 
     def _read_quarantine(self) -> tuple[pa.Table, dict[str, Any]] | None:
@@ -1852,7 +1858,8 @@ class IcebergSink(_TableSink[Table]):
         text = _last_record(table, lambda m: m.get(_quarantine.RECORD_KEY), _rewrites).record
         if text is None:
             return None
-        return table.scan().to_arrow(), _quarantine.read_record(json.loads(text))
+        rows = _read(table, table.current_snapshot())
+        return rows, _quarantine.read_record(json.loads(text))
 
     def _version_of(self, table: Table) -> int:
         return _version(table.current_snapshot())
@@ -1988,6 +1995,7 @@ class IcebergSink(_TableSink[Table]):
     def _create(self, change: SinkChange) -> Table:
         """Create the table with the create options and the contract, in
         one commit."""
+        self._refuse_lost(change, whole=True)
         self._checked = True
         schema = change.schema
         props = {**self.properties, KEY: change.contract.to_json()}
@@ -2003,8 +2011,19 @@ class IcebergSink(_TableSink[Table]):
                 update.add_field(column, transform, field)
         return tx.commit_transaction()
 
+    def _refuse_lost(self, change: SinkChange, *, whole: bool) -> None:
+        """Refuse a change that pyiceberg would write as other rows, before anything is. With
+        a delete, such a table is written anew (`_positions`), so its rows are asked too."""
+        if any(loses(f.type) for f in change.schema):
+            parts = [] if whole else [change.inserts, change.deletes]
+            if whole or change.deletes.num_rows:
+                parts.append(change.table)
+            for rows in parts:
+                refuse_lost(rows, self.identifier)
+
     def _opened(self, table: Table, created: bool, change: SinkChange) -> Table:
         if not created:
+            self._refuse_lost(change, whole=change.replace)
             self._check_existing(table)
         return table
 
