@@ -21,10 +21,11 @@ from hypothesis import strategies as st
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from _pipelines import connect_with, doubled, paid, random_batch
+from sverify.engine import connect
 from sverify.engines import ENGINES
 from sverify.errors import NotIncrementalError
-from sverify.incremental import IncrementalView, Pipeline
-from sverify.io import Changes
+from sverify.incremental import IncrementalView, Pipeline, arrow_rows
+from sverify.io import Changes, Snapshot, SourceBatch
 from sverify_dev.examples import PIPELINES, UNSUPPORTED
 
 # Plain SQL goes through the same route as Ibis ;
@@ -93,11 +94,61 @@ def test_count_and_sum_per_group_are_maintained(engine):
     assert view.rows() == view.recompute() == [("ada", None, 1), ("bob", 5, 1), ("cy", 7, 1)]
 
 
-def test_view_named_after_an_input_is_rejected():
+@pytest.mark.parametrize("name", ["orders", "other"])
+def test_a_view_named_like_a_table_is_rejected(name):
+    """Also like one that it doesn't read (#5696, G35)."""
     con = connect_with([(1, "ada", 30), (2, "bob", 5)], [])
-    with pytest.raises(ValueError, match="is a table the view reads"):
-        IncrementalView(con, PIPELINES["filter_project"], "orders")
-    assert con.rows("orders") == [(1, "ada", 30), (2, "bob", 5)]
+    con.put("other", pa.table({"x": [None]}, pa.schema([("x", pa.int64())])))
+    held = con.rows(name)
+    with pytest.raises(ValueError, match=f"already has a table '{name}'"):
+        IncrementalView(con, PIPELINES["filter_project"], name)
+    assert con.rows(name) == held
+
+
+class Feed:
+    """A versioned source that isn't a `sverify.io.Source`: the pipeline keeps its rows."""
+
+    def __init__(self, name, table):
+        self.name, self.table, self.log = name, table, []
+        self.schema = table.schema
+
+    def latest(self):
+        return len(self.log)
+
+    def snapshot(self, version=None):
+        return Snapshot(version=self.latest(), table=self.table, facts=[])
+
+    def add(self, rows):
+        self.log.append(rows)
+        self.table = pa.concat_tables([self.table, rows])
+
+    def changes(self, since, until=None):
+        until = self.latest() if until is None else until
+        if since == until:
+            return SourceBatch.unchanged(since)
+        new = pa.concat_tables(self.log[since:until])
+        return SourceBatch.from_changes(since, until, inserts=new, assumes="the test")
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_table_read_between_two_batches_goes_on(engine):
+    """#5699, G11: `con.rows` left a copy of the source's rows in the connection. The next
+    batches went into the store alone, and a join read the copy."""
+    con = connect(engine)
+    pipe = Pipeline(con, engine)
+    a = Feed("a", pa.table({"k": [1], "a": [10]}))
+    b = Feed("b", pa.table({"k": [1], "b": [5]}))
+    pipe.source("a", a)
+    pipe.source("b", b)
+    view = pipe.view("joined", con.table("a").join(con.table("b"), "k"))
+    pipe.seal()
+    for k in (2, None, 3):
+        assert sorted(con.rows("a"), key=repr) == sorted(arrow_rows(a.table), key=repr)
+        a.add(pa.table({"k": pa.array([k], pa.int64()), "a": [20]}))
+        pipe.refresh()
+        b.add(pa.table({"k": pa.array([k], pa.int64()), "b": [6]}))
+        pipe.refresh()
+    assert view.rows() == view.recompute() == [(1, 10, 5), (2, 20, 6), (3, 20, 6)]
 
 
 def test_a_table_named_like_another_s_change_is_refused():
