@@ -4404,8 +4404,9 @@ def violation_counts(
     proved under (#4623): `x % 2` under Polars's is not the portable one's.
 
     With an `engine`, the row-wise conditions that are SQL strings run there
-    as one plan, and the Ibis ones as another (`conditions_query`): one plan
-    per table where each condition had one. A plan that raises is a violation
+    as one plan, and the Ibis ones as another (`_run_conditions`): one plan
+    per table where each condition had one. A text condition runs as its Ibis form, since
+    its SQL is DuckDB's (#6636). A plan that raises is a violation
     of the first condition that raises alone. A condition the writer refuses
     for the engine refuses the check (`SverifyError`), with no fallback to
     Ibis. Without an `engine`, the connection's engine runs them; Ibis counts
@@ -4428,8 +4429,12 @@ def violation_counts(
                 else (violations(table, c), None)
             )
         return [(c, *counts[i]) for i, c in enumerate(conds)]
+    asked = [
+        c if (told := declared_text(c, table)) is None else cast("Condition", told.over(table))
+        for c in conds
+    ]
     groups: dict[bool, list[int]] = {True: [], False: []}
-    for i, c in enumerate(conds):
+    for i, c in enumerate(asked):
         if i in counts:
             continue
         if isinstance(c, PlannedCondition):
@@ -4443,7 +4448,7 @@ def violation_counts(
         if con is None:
             raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         try:
-            out = _run_conditions(con, table, [conds[i] for i in idxs], engine, semantics)
+            out = _run_conditions(con, table, [asked[i] for i in idxs], engine, semantics)
             for k, i in enumerate(idxs):
                 counts[i] = (_not_true(out.column(k)), None)
         except SverifyError:
@@ -4454,7 +4459,7 @@ def violation_counts(
                 try:
                     counts[i] = (
                         _not_true(
-                            _run_conditions(con, table, [conds[i]], engine, semantics).column(0)
+                            _run_conditions(con, table, [asked[i]], engine, semantics).column(0)
                         ),
                         None,
                     )
