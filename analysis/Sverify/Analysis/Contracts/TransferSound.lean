@@ -359,16 +359,8 @@ theorem AVal.positionAbs_sound {a : AVal} {v : Value} (h : a.Mem v) (w : Value) 
 omit [Boxes.Ambient] in
 theorem AVal.mem_items {a : AVal} {vs : List Value} (h : a.Mem (.list vs)) :
     ∀ v ∈ vs, a.items.Mem v := by
-  obtain ⟨hl, hc, he⟩ := AVal.mem_list.mp h
-  intro v hv
-  unfold AVal.items
-  split
-  · exact he v hv
-  · rename_i h0
-    have hi : a.card.hi = some 0 := by simpa [hl] using h0
-    have := hc.2 0 hi
-    have := List.length_pos_of_mem hv
-    omega
+  obtain ⟨hl, _, he⟩ := AVal.mem_list.mp h
+  simpa only [AVal.items, hl, ↓reduceIte] using he
 
 omit [Boxes.Ambient] in
 /-- A value that is neither a list nor `NULL` counts as one where `NULL` is left out. -/

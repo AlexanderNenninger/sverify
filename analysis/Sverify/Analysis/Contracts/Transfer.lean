@@ -591,9 +591,8 @@ list may be `NULL` or another value, or too short. -/
 def AVal.elementAbs (off : Int) (a : AVal) : AVal :=
   if a.nonList || !a.card.hasElem off then a.elemsOf.nullable else a.elemsOf
 
-/-- What the elements of a list in `a` may be; nothing where `a` has no list, or empty ones only. -/
-def AVal.items (a : AVal) : AVal :=
-  if a.list && a.card.hi != some 0 then a.elemsOf else AVal.bot
+/-- What the elements of a list in `a` may be; nothing where `a` has no list. -/
+def AVal.items (a : AVal) : AVal := if a.list then a.elemsOf else AVal.bot
 
 /-- `list_prepend(x, l)`: `x` or an element of `l`, and at least one; `NULL` where `l` is
 neither a list nor `NULL`, which counts as an empty one (#812). -/
@@ -1032,7 +1031,10 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
   let one := BinFn.abs (.listFn .prepend) (x 20 30) (AVal.ofValue (.list []))
   let l : AVal := { list := true, elems := some (x 1 9) }
   UnFn.abs (.listElement 0) one == x 20 30 &&
-    UnFn.abs (.listElement 0) (BinFn.abs (.listFn .concat) l one) == (x 1 30).nullable
+    UnFn.abs (.listElement 0) (BinFn.abs (.listFn .concat) l one) == (x 1 30).nullable &&
+    -- The constant `[]` adds no element, and `[5, NULL]` those it has.
+    (l.join (AVal.ofValue (.list []))).elemsOf == x 1 9 &&
+    (l.join (AVal.ofValue (.list [.int 5, .null]))).elemsOf == (x 1 9).nullable
 
 -- A position in a list of at most 9 elements is in [1, 9], and in a list of any length in [1, 2⁶²].
 #guard letI := Boxes.Ambient.none
