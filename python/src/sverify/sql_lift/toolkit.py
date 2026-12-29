@@ -10,8 +10,9 @@ import copy
 import dataclasses
 import functools
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal, localcontext
+from enum import Enum
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -400,6 +401,17 @@ class Bound(dict):
         self.grouped = grouped
 
 
+class Range(Enum):
+    """What the checker knows of the values of an integer expression."""
+
+    NONE = "none"
+    """Nothing: it can't show that a cast to a narrower type fits."""
+    NULL = "null"
+    """Each is NULL, so it knows no type and refuses a cast."""
+    SOME = "some"
+    """A range, from the type or the declared bounds of the columns read."""
+
+
 @dataclasses.dataclass
 class Column:
     table: str | None
@@ -412,37 +424,63 @@ class Column:
     declared: bool = False
     """The report gives the column `type`: a table's column, or an output of a
     SELECT that gives it (`E.gives_type`)."""
-    null: bool = False
-    """The column is NULL in every row (`always_null`)."""
+    range: Range = Range.NONE
+    """What the checker knows of an integer column's values (`range_of`)."""
 
 
-#: The functions that are NULL where every argument is, and where the first is. Of an
-#: argument that is always NULL the checker knows no kind, nor of these.
-_NULL_OF_ALL = frozenset({"coalesce", "greatest_skip_null", "least_skip_null"})
-_NULL_OF_FIRST = frozenset({"nullif", "negate"})
+#: The functions whose integer result the checker bounds by the ranges of their arguments:
+#: those that give one of them, and arithmetic. `nullif` gives its first.
+_PICKS = frozenset({"coalesce", "greatest_skip_null", "least_skip_null", "nullif", "negate"})
+_ARITHMETIC = frozenset({"add", "subtract", "multiply", "abs"})
+
+#: The aggregates and window functions it bounds by the range of their first argument.
+_BOUNDED = frozenset(
+    {"min", "max", "any_value", "arg_min", "arg_max", "mode", "quantile_disc", "lag", "lead"}
+)
 
 
-def always_null(j: Json, scope: Sequence[Column]) -> bool:
-    """Is the integer `j`, over the columns `scope`, seen to be NULL in every row? The checker
-    knows no kind for it and refuses a cast of it."""
+def joint_range(ranges: Iterable[Range]) -> Range:
+    """The range of a value that is one of several, of `ranges`."""
+    rs = set(ranges)
+    if not rs or Range.NONE in rs:
+        return Range.NONE
+    return Range.SOME if Range.SOME in rs else Range.NULL
+
+
+def range_of(j: Json, scope: Sequence[Column]) -> Range:
+    """What the checker knows of the values of the integer `j` over the columns `scope`.
+    `NONE` for every form not listed here: a cast the lift adds there would leave a query
+    unproved that is proved without it."""
     if (i := column_of(j)) is not None:
-        return i < len(scope) and scope[i].null
+        return scope[i].range if i < len(scope) else Range.NONE
     if "literal" in j:
-        return "null" in j["literal"]
+        return Range.NULL if "null" in j["literal"] else Range.SOME
     if "cast" in j:
-        return always_null(j["cast"]["input"], scope)
+        value = j["cast"]["input"]
+        given = value.get("scalarFunction", {}).get("outputType", {})
+        if not given.keys().isdisjoint(("fp32", "fp64")):
+            return Range.SOME  # `CAST(floor(x) AS SMALLINT)`: proved to fit, or no verdict is
+        return range_of(value, scope)
     if (case := j.get("ifThen")) is not None:
-        values = [*(c["then"] for c in case["ifs"]), case["else"]]
-        return all(always_null(v, scope) for v in values)
+        return joint_range(
+            range_of(v, scope) for v in (*(c["then"] for c in case["ifs"]), case["else"])
+        )
     for kind in ("scalarFunction", "windowFunction", "measure"):
         if (f := j.get(kind)) is not None:
             args = [a["value"] for a in f.get("arguments", ()) if "value" in a]
             name = called(f)
-            if kind == "scalarFunction" and name in _NULL_OF_ALL:
-                return all(always_null(a, scope) for a in args)
-            first = name in _NULL_OF_FIRST if kind == "scalarFunction" else name != "count"
-            return first and bool(args) and always_null(args[0], scope)
-    return False
+            if kind != "scalarFunction":
+                known = name in _BOUNDED
+                args = args[:1]
+            else:
+                known = name in _PICKS or name in _ARITHMETIC
+                # `x % 3` by the constant; the checker has no range for a column's.
+                known |= name == "modulus" and "literal" in args[1]
+                args = args[:1] if name == "nullif" else args
+            found = joint_range(range_of(a, scope) for a in args) if known else Range.NONE
+            # Of `NULL + NULL` or `max(NULL)` it knows no type either.
+            return found if name in _PICKS or found is Range.SOME else Range.NONE
+    return Range.NONE
 
 
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.

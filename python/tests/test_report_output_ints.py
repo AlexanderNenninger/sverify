@@ -194,6 +194,13 @@ NULLS = [
     "-(NULL::SMALLINT)",
     "any_value(NULL::SMALLINT)",
     "lag(NULL::SMALLINT) OVER (ORDER BY k)",
+    "NULL::SMALLINT - NULL::SMALLINT",
+    "NULL::SMALLINT * NULL::SMALLINT",
+    "first(NULL::SMALLINT ORDER BY k)",
+    "last(NULL::SMALLINT ORDER BY k)",
+    "arg_max(NULL::SMALLINT, k)",
+    "nth_value(NULL::SMALLINT, 2) OVER (ORDER BY k)",
+    "TRY_CAST(NULL::VARCHAR AS SMALLINT)",
 ]
 
 
@@ -208,6 +215,7 @@ def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
         f"SELECT CAST(COALESCE(c, c) AS SMALLINT) AS o FROM ({below})",
         f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL {below})",
         f"SELECT CAST(c AS SMALLINT) AS o FROM ({below}) GROUP BY c",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL SELECT a FROM t WHERE a IS NULL)",
     ]
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
@@ -219,6 +227,47 @@ def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
         )
         assert report.verdict == "proved", query
         assert set(report.run(con, engine)["o"].to_pylist()) == {None}, query
+
+
+#: Integers for which the checker finds no range, over the SMALLINT column `a`.
+NO_RANGE = {
+    "first(a ORDER BY k)": [7],
+    "last(a ORDER BY k)": [2],
+    "[a][1]": [7, 2],
+    "first_value(a) OVER (ORDER BY k)": [7, 7],
+    "last_value(a) OVER (ORDER BY k)": [7, 2],
+    "nth_value(a, 2) OVER (ORDER BY k)": [None, 2],
+    "max(CAST(v AS SMALLINT))": [2],
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("value", NO_RANGE)
+def test_a_cast_the_checker_finds_no_range_for_leaves_the_query_proved(value, engine):
+    """The plan has no cast there, as before #6447: the checker couldn't show that it fits."""
+    queries = [
+        f"SELECT CAST({value} AS SMALLINT) AS o FROM t",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM (SELECT {value} AS c FROM t)",
+        f"SELECT CAST(COALESCE(c, c) AS SMALLINT) AS o FROM (SELECT {value} AS c FROM t)",
+    ]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, 2], pa.int16()), "k": [1, 2], "v": ["1", "2"]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT", "v": "VARCHAR"}},
+            requires={"t": ["a BETWEEN -9 AND 9", sv.unique("k")]},
+        )
+        assert report.verdict == "proved", query
+        rows = report.run(con, engine)["o"].to_pylist()
+        assert sorted(rows, key=str) == sorted(NO_RANGE[value], key=str), query
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_cast_of_a_values_column_to_its_type_runs(engine):
+    report = sv.verify("SELECT CAST(c AS INTEGER) AS o FROM (VALUES (1), (2)) v(c)")
+    out = report.run(sv.connect(), engine)
+    assert (out.schema.field("o").type, sorted(out["o"].to_pylist())) == (pa.int32(), [1, 2])
 
 
 def test_a_cast_of_a_column_with_the_type_writes_nothing():
