@@ -10,7 +10,6 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.routes import RouteError
 
 SCHEMA = {"a": "int8", "b": "int16", "c": "timestamp", "s": "string", "d": "timestamp"}
 
@@ -215,6 +214,8 @@ NULLS = [
 @pytest.mark.parametrize("null", NULLS)
 def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
     """The checker knows no kind for it and refuses a cast of it, so the plan has none."""
+    if "TRY_CAST" in null and engine == "polars":
+        pytest.skip("Polars refuses a cast of text (#806)")
     below = f"SELECT {null} AS c FROM t"
     queries = [
         f"SELECT CAST({null} AS SMALLINT) AS o FROM t",
@@ -245,7 +246,7 @@ NO_RANGE = {
     "first_value(a) OVER (ORDER BY k)": [7, 7],
     "last_value(a) OVER (ORDER BY k)": [7, 2],
     "nth_value(a, 2) OVER (ORDER BY k)": [None, 2],
-    "max(CAST(v AS SMALLINT))": [2],
+    "max(TRY_CAST(v AS SMALLINT))": [2],
 }
 
 
@@ -253,6 +254,8 @@ NO_RANGE = {
 @pytest.mark.parametrize("value", NO_RANGE)
 def test_a_cast_the_checker_finds_no_range_for_leaves_the_query_proved(value, engine):
     """The plan has no cast there, as before #6447: the checker couldn't show that it fits."""
+    if "TRY_CAST" in value and engine == "polars":
+        pytest.skip("Polars refuses a cast of text (#806)")
     queries = [
         f"SELECT CAST({value} AS SMALLINT) AS o FROM t",
         f"SELECT CAST(c AS SMALLINT) AS o FROM (SELECT {value} AS c FROM t)",
@@ -272,10 +275,13 @@ def test_a_cast_the_checker_finds_no_range_for_leaves_the_query_proved(value, en
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
-def test_a_cast_of_a_values_column_to_its_type_runs(engine):
-    report = sv.verify("SELECT CAST(c AS INTEGER) AS o FROM (VALUES (1), (2)) v(c)")
-    out = report.run(sv.connect(), engine)
-    assert (out.schema.field("o").type, sorted(out["o"].to_pylist())) == (pa.int32(), [1, 2])
+@pytest.mark.parametrize("value", ["c", "COALESCE(c, c)", "-(-c)", "CASE WHEN c > 0 THEN c END"])
+def test_a_cast_of_a_values_column_to_its_type_runs(value, engine):
+    """Polars had the column at 32 bits and refused a cast of what was computed from it."""
+    query = f"SELECT CAST({value} AS INTEGER) AS o FROM (VALUES (1), (2), (NULL)) v(c)"
+    out = sv.verify(query).run(sv.connect(), engine)
+    assert out.schema.field("o").type == pa.int32()
+    assert sorted(out["o"].to_pylist(), key=str) == [1, 2, None]
 
 
 def test_a_cast_of_a_column_with_the_type_writes_nothing():
@@ -400,11 +406,6 @@ def test_a_union_with_grouping_sets_keeps_its_bigint(query, engine):
     assert report.output["o"] == dt.int64
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([2_000_000_000, 3], pa.int32())}))
-    if engine == "polars" and "VALUES" in query:
-        # Polars refuses `VALUES (1)` beside any BIGINT branch, also without a grouping set.
-        with pytest.raises(RouteError, match="union column 0 of Int32 and Int64"):
-            report.run(con, engine)
-        return
     out = report.run(con, engine)
     assert out.schema.field("o").type == pa.int64()
     assert max(v for v in out["o"].to_pylist() if v is not None) >= 3_999_999_999_999_999_999
