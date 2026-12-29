@@ -243,7 +243,7 @@ def floatBounds (root : Rel) : Option Json := do
 
 variable [Boxes.Ambient]
 def check (input : Json) : Except String Json := do
-  let read ← parsePlan ((input.getObjVal? "plan").toOption.getD .null).compress
+  let read ← parsePlan ((input.getObjVal? "plan").toOption.getD .null).compress .either
   let plan := read.filled read.root
   let sharded := ((input.getObjValAs? (Array String) "sharded").toOption.getD #[]).toList
   let S : String → Bool := (sharded.contains ·)

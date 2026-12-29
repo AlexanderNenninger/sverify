@@ -460,8 +460,8 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - The package says that its code can leave the checks out: `Profile.guard_free_theorem` names the theorem of the
   writer without guards, and a runner that takes marks declares the keyword `unchecked`. Without them a run keeps
   every check.
-- The functions that rest on a named exception of the writer (`renderings`) are named for a loaded engine too, which
-  makes such a plan's evidence `tested`.
+- The functions that rest on a named exception of the writer (`renderings`) are named for a loaded engine too. Since
+  #6363 they lower no plan's evidence.
 
 ## Amendment, 2026-12-27: a loaded engine may select a kind (#5482, ruling 585)
 
