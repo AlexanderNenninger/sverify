@@ -164,6 +164,7 @@ from sverify.conditions import (
     condition_text,
     distinct_labels,
     label,
+    qualified_names,
     show_duration,
 )
 from sverify.contracts import (
@@ -790,6 +791,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5794",
     "#6578",  # and #6595: both of its tests ship in one release, else each needs an entry
     "#6605",
+    "#6612",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1262,6 +1264,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
         for n in objects(plan)
         if isinstance(r := n.get("read"), dict)
     ),
+    "#6612": lambda plan: False,  # the same as #5677: what a source's `where` names
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1283,7 +1286,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578", "#6612")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1292,19 +1295,20 @@ node as if the plan's test had said yes."""
 def known_changes(
     query: ir.Table | str, sources: Iterable[Any], tables: Iterable[pa.Schema] | None = None
 ) -> tuple[str, ...]:
-    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
-    partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
-    path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807); or a source has a
-    `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
-    and a table of the query has a list or map of structs, whose NULL was read as an empty one
-    (#5794), whether the view reads that column or not, or a struct in two of them, whose
-    fields were read by name after a rename (#6578); or the view has a column that an
-    `IcebergSink` stored with a NULL for a field, whatever sink it has (#6595): for a text, whose
-    columns aren't known before it runs, a table of `tables`, which it reads. The names that this
-    release gives the bounds wouldn't do: it may keep a view by another strategy, with no
-    bounds, than the release that stored the rows did. Nor would today's choice of the count
-    per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is partitioned
+    by a column `file` in any case, which DuckDB read as NULL or as the file's path (#5801; a
+    record names only the last engine, so any engine's counts); or a step of the query has a
+    column with the name of a range's bound (#5807); or a source has a `where`, which is read in
+    UTC on every path since #5677; or a source is an Iceberg table and a table of the query has
+    a list or map of structs, whose NULL was read as an empty one (#5794), whether the view
+    reads that column or not, or a struct in two of them, whose fields were read by name after a
+    rename (#6578); or the view has a column that an `IcebergSink` stored with a NULL for a
+    field, whatever sink it has (#6595): for a text, whose columns aren't known before it runs,
+    a table of `tables`, which it reads; or a source's `where` has a name that some paths read
+    as a column of the table `t` (#6612). The names that this release gives the bounds wouldn't
+    do: it may keep a view by another strategy, with no bounds, than the release that stored the
+    rows did. Nor would today's choice of the count per key for a step's column `__weight`,
+    which stood for the change's weight (#5870)."""
     sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
@@ -1319,6 +1323,7 @@ def known_changes(
         "#5677": where,
         "#5794": lists > 0,
         "#6578": lists > 1 or _loses_a_name(query, tables),
+        "#6612": any(_has_where(s) and _names_a_table(s._given) for s in sources),
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1329,6 +1334,14 @@ def _has_where(source: Any) -> bool:
     else, and a source's `where` is no part of the plan. A plain test on the source's
     definition: it looks at no earlier session's zone, record or stored rows."""
     return getattr(source, "_given", None) is not None
+
+
+def _names_a_table(where: str) -> bool:
+    """Whether a name in `where` has a part `t` before its last, or can't be told. `t` was the
+    name of the source's rows on some paths, so `t.id` was the table's column `id` there and
+    not the field of a column `t`, or of a lambda's or comprehension's variable `t`."""
+    names = qualified_names(where, variables=True)
+    return names is None or any("t" in map(str.lower, name[:-1]) for name in names)
 
 
 def _structs(t: dt.DataType, lists: int = 0) -> Iterator[tuple[int, dt.Struct]]:
@@ -1384,7 +1397,8 @@ def _knowable() -> Iterator[tuple[str, ...]]:
 
 def same_plan(recorded: str, plan: str, semantics: str) -> bool:
     """Whether `recorded` is today's digest of `plan`, whatever the view knew."""
-    return any(recorded == plan_digest(plan, changes_of(plan, k), semantics) for k in _knowable())
+    may = dict.fromkeys(changes_of(plan, k) for k in _knowable())
+    return any(recorded == plan_digest(plan, changes, semantics) for changes in may)
 
 
 def unseen_changes(
@@ -1443,10 +1457,15 @@ def changes_of(plan: str, known: tuple[str, ...] = ()) -> tuple[str, ...]:
     return _changes_of(plan, MEANING_CHANGES, known)
 
 
-@functools.lru_cache(maxsize=64)
 def _changes_of(plan: str, changes: tuple[str, ...], known: tuple[str, ...]) -> tuple[str, ...]:
-    later = (c for c in changes[BEFORE_NARROW:] if c in known or can_move(c, plan))
-    return (*changes[:BEFORE_NARROW], *later)
+    held = _moving(plan, changes).union(known)
+    return (*changes[:BEFORE_NARROW], *(c for c in changes[BEFORE_NARROW:] if c in held))
+
+
+@functools.lru_cache(maxsize=64)
+def _moving(plan: str, changes: tuple[str, ...]) -> frozenset[str]:
+    """The narrow entries of `changes` that can move `plan` by their own tests."""
+    return frozenset(c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
 
 
 def can_move(change: str, plan: str) -> bool:

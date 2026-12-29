@@ -1,0 +1,13 @@
+{
+  "id": "F663",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "A qualified name in a source's `where` names the row's own columns: `t.id` is the field of a struct or map column `t` on every path, and a name that begins with no such column is refused before the first load. In a condition, `t.` stays a name for the table, and a qualified name whose first part is a struct or map column of the declared table is refused, since sverify reads no field there yet. A source with a `where` that has such a name has the entry `#6612`, for every engine; a condition has none.",
+  "issues": [
+    6612
+  ],
+  "source": "fable-ruling-663-6612-a-qualified-name-in-a-where-is-the-rows-own-and-in-a-condition-it-is-refused-where-its-first-part-is-a-nested-column.md",
+  "note": "Applies F565 and F573. One rule for both texts is an API question for after 1.0 (#4029)."
+}

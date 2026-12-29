@@ -316,11 +316,13 @@ def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """`Store.filter_rows`. On a connection of its own, with the time zone UTC as on
     every path that reads a source's `where` (ruling 581, #5677): a `where` that
     compares a zoned column with a time without an offset keeps the same rows on any
-    host."""
+    host. The subquery has no name, as in DuckDB's own scan of the source: `t.id` is the
+    field of a column `t` (duckdb-table-before-struct-field, #6612)."""
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     con.register("t", table)
-    return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+    rows = con.sql(f"SELECT * FROM (SELECT * FROM t) WHERE {where}")
+    return rows.fetch_arrow_table().cast(table.schema)
 
 
 class WeightedSQL:
