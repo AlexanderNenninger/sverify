@@ -1,5 +1,117 @@
 # Changelog
 
+## 0.13.1 (2026-12-29)
+
+0.13.1 fixes wrong results of 0.13.0 and adds no feature. sverify-dbt listed tests as safe to skip that can fail in the same `dbt build`, and a stored table could end up with wrong or too many rows after a restart or with two jobs. Upgrade if you use sverify-dbt's `sverify_proved` selector or run more than one job on a sink. [Upgrading](upgrading.md#from-0130-to-0131) says what to expect.
+
+The known issues of 0.13.0 stay open, except those marked as fixed in 0.13.1. The sinks of 0.13.0 resume without being computed again.
+
+### sverify-dbt keeps the tests of a seed's and a snapshot's readers in the build
+
+A plain `dbt build` loads a seed into the table that is there. When the seed's `column_types` had changed, that table kept its old types, while sverify-dbt proved the readers' tests over the new ones, and `sverify_proved` could hold a test that fails. A stale `target/catalog.json` gave the wrong types the other way round, in a new schema. 0.12.2 and 0.13.0 have this bug too. Now every test of a model that reads a seed or a snapshot, directly or through other models, runs in `dbt build`. The report lists the proved ones with a note that names the seed ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)).
+
+This takes tests out of the selector in every project whose models read seeds. On DuckDB, bring them back with `full_refresh: true` in the seed's config and a type in `column_types` for each column of its CSV ([materializations](dbt-reference.md#materializations)):
+
+```yaml
+seeds:
+  - name: raw_orders
+    config:
+      full_refresh: true
+      column_types: {id: integer, order_date: date, status: varchar}
+```
+
+### sverify-dbt keeps the tests of a source's readers in the build where the project builds the source's table
+
+A source may be declared over a table that a seed, a model or a snapshot of the same project writes. dbt's graph has no edge between the two, so `dbt build` can test the source on the old table, build the new one and then run the models that read it. `sverify_proved` could then hold a test that fails, after new rows or another column type. 0.12.2 and 0.13.0 have this bug too. Now every test of such a model, and of the models after it, runs in `dbt build`. The report lists the proved ones with a note that names the source and what writes its table ([#6511](https://github.com/AlexanderNenninger/sverify/issues/6511)).
+
+To bring the skips back, read the table with `ref()` instead of `source()`.
+
+### sverify-dbt skips no test in a project with a Python model
+
+A Python model gets dbt's connection, so its code can write to any table or file, also after dbt has tested it. In such a project, 0.13.0 can list a test in `sverify_proved` that fails in the same `dbt build`. Now a Python model counts as a hook does: in a project with an enabled one, a package's included, every proved test runs in `dbt build`, and the report names the model. Such a project gets no skips; its proofs and verdicts stay ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)).
+
+### sverify-dbt keeps the tests of a file source's readers in the build where the project writes files
+
+A dbt-duckdb source may read a file that an `external` model of the same project writes. dbt's graph has no edge between the two, so `dbt build` can test the source on the old file, write the new one and then run the models that read it. `sverify_proved` could then hold a test that fails. 0.13.0 has this bug too. Now, in a project with an `external` model, every test of a model that reads a source from a file or through a plugin runs in `dbt build`, and so do the tests of the models after it ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)).
+
+### On Snowflake, sverify-dbt leaves a test with `quote_columns: true` to dbt
+
+With `quote_columns: true`, dbt_utils, dbt_expectations and dbt_constraints write a test's columns in quotes, so `[status]` asks Snowflake for `"status"`. sverify-dbt ignored the argument: it proved such a test of a model with the column `STATUS` and listed it as safe to skip, though dbt's query ends in an error. 0.13.0 has this bug. Now the test stays unproved, unless its names are in upper case, and the report gives the reason. On every engine, a name that is already in quotes, such as `'"ID"'`, is refused with `quote_columns: true`, since dbt puts it in quotes once more. Nothing else changes on DuckDB and Spark, which match names in any case ([#6541](https://github.com/AlexanderNenninger/sverify/issues/6541)).
+
+### sverify-dbt reads `condition` of `expression_is_true`, and refuses arguments it doesn't know
+
+In dbt-utils 0.8 and 0.9, `expression_is_true` takes a `condition` and tests only the rows that meet it. sverify-dbt ignored the argument and took the expression to hold on every row. So with `condition: paid` on a source's test, it could prove a model's test that fails on an unpaid row, and list it as safe to skip. 0.13.0 has this bug, on every engine. Now the condition limits the rows, as `row_condition` does for dbt-expectations. A test with an argument that sverify-dbt doesn't know is left to dbt, and the report names the argument ([#6554](https://github.com/AlexanderNenninger/sverify/issues/6554)).
+
+### On Snowflake, sverify-dbt leaves a test of a column with a quoted name to dbt
+
+Snowflake keeps `"Total"` and `TOTAL` apart. sverify-dbt took them for one column: for a model with the column `"Total"`, it proved a `not_null` test on `Total` and listed it as safe to skip, though dbt's query ends in an error. 0.13.0 has this bug. Now a test stays unproved if it names a column that the model or its SQL has in quotes and not in upper case, or if it writes such a name itself. The report gives the reason. Names without quotes keep their proofs, in any case. Tests of quoted columns are proved again in 0.14 ([#6559](https://github.com/AlexanderNenninger/sverify/issues/6559)).
+
+### A running job goes on where its source table was created again
+
+If the source table of a node with `arrives_within` was dropped and created again while a
+job ran, and the new table had rows older than the job's watermark, every refresh stopped
+with a `PreconditionError` until you restarted the job
+([#5917](https://github.com/AlexanderNenninger/sverify/issues/5917)). The watermark now
+starts anew from the new table's rows, as after a restart, and the report says so. The job
+then rewrites the sink from the new table where the sink holds no final time bucket: an
+`IcebergSink`, and a `DeltaSink` before its first bucket is final.
+
+A sink that holds final buckets of the old table still stops the refresh with `SinkKept`,
+and nothing is written. Write the node to a new sink, and keep the old one as the record.
+
+### A restart counts the stored rows against a row limit
+
+After a restart, a node could store more rows than an `ensures` such as
+`sv.max_rows(3)` allows, if it was proved from a row limit of the source and the
+source no longer returned an old row (`from_query` or `from_files`). The node now
+counts its stored rows too, at the restart and with each batch, and raises
+`PostconditionError` before it writes too many
+([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)).
+
+The same holds for an `ensures` about the whole output that you add to a node
+whose sink keeps final time buckets. It was proved from the source alone, though
+the sink could already break it, or break it with a later batch
+([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596),
+[#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Over a sink
+of your own that can't be read back, nothing can count those buckets, so the
+restart raises `SinkKept`.
+
+A release up to 0.13.0 may have stored too many rows. The first restart after the
+upgrade then stops: `SELECT count(*)` over the sink's table shows how many it
+holds. Raise the limit, or write the node to a new sink.
+
+### A node over another node's sink checks a row limit after a restart
+
+A node that reads another node's sink could store more rows than its `requires` or
+`ensures`, such as `sv.max_rows(3)`, allows, or two rows with one `sv.unique` key.
+That happened after a restart, where the first node's source no longer returned an old
+row (`from_query` or `from_files`). The condition was still taken as proved from the
+source, though the first node's sink kept the old row. It is now checked on the stored
+table, at the restart and with each batch: a batch that breaks it raises before the
+second node is written, and the refresh report says what is checked and why
+([#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)). A key that the
+first node passes on stays proved.
+
+If an earlier release already stored too many rows, the first restart after the upgrade
+stops. Raise the limit, or write both nodes to new sinks.
+
+### Two jobs that refresh a node at once no longer ask for a new sink
+
+If two jobs refreshed a node with final time buckets (`sv.arrives_within`) at the same moment, and the second had to compute the node, it could stop with a `SinkKept` that blamed another writer and advised a new sink. No stored table was wrong. Now that job reads the sink again and goes on from the other job's commit. If you got this error in 0.13.0 and only sverify's jobs write the table, refresh again: you don't need a new sink ([#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)).
+
+### Two jobs over a source table that is created again
+
+If two jobs refreshed the same node while its source table was dropped and created again, the
+job that had read the old table could write last
+([#6550](https://github.com/AlexanderNenninger/sverify/issues/6550)). The sink then held the
+old table's rows, or, in a `DeltaSink` with time buckets, rows of both tables, with no warning.
+Often only a restart put that right, and where that job's batch had made a time bucket final,
+the node needed a new sink. 0.12.2 and 0.13.0 did this.
+
+Now a job reads the source's id again before it replaces rows of another table. If the table
+it read is gone, it writes nothing, reads the new one and tries once more. If that fails too,
+the refresh raises `ConcurrentWriteError`.
+
 ## 0.13.0 (2026-12-28)
 
 0.13.0 corrects most of the wrong results that 0.12.2 lists as known issues, reads more Spark SQL, Ibis and Snowflake SQL, and no longer lets a refresh replace rows that only the sink still has. It also makes the install smaller and changes how you choose an engine, so read [Upgrading](upgrading.md#from-0122-to-0130) first.
@@ -120,20 +232,28 @@ Gone, and engine packages:
 
 A failing test can be skipped:
 
-- sverify-dbt can list a failing test as proved and skippable if its model reads a seed, directly or through other models, after the seed's `column_types` changed ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). A plain `dbt build` keeps the seed's old table, a build in a new schema or with `--full-refresh` makes a new one, and sverify-dbt can take the types of the other one from the YAML or `target/catalog.json`. After such a change, don't skip the tests of models that read the seed until you have run `dbt build --full-refresh` and then `dbt docs generate`. We haven't run this way around.
+- sverify-dbt can list a failing test as proved and skippable if its model reads a seed, directly or through other models, after the seed's `column_types` changed ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). A plain `dbt build` keeps the seed's old table, a build in a new schema or with `--full-refresh` makes a new one, and sverify-dbt can take the types of the other one from the YAML or `target/catalog.json`. After such a change, don't skip the tests of models that read the seed until you have run `dbt build --full-refresh` and then `dbt docs generate`. We haven't run this way around. Fixed in 0.13.1.
+- sverify-dbt can also list a failing test as proved and skippable if its model reads a `source` that is declared over a table the same project builds, as a model or a seed ([#6511](https://github.com/AlexanderNenninger/sverify/issues/6511)). dbt doesn't order the two, so the source's tests can run on the old table. Read such a table with `ref()` instead, or don't skip the tests of the models that read the source, directly or through other models. 0.12.2 does the same. Fixed in 0.13.1.
+- The same happens with files on dbt-duckdb: sverify-dbt can list a failing test as proved and skippable if its model reads a `source` over a file that an `external` model of the same project writes ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)). Don't skip the tests of the models that read such a file, directly or through other models. Or read the `external` model with `ref()`: in 65 builds with 0.13.0, no test that sverify-dbt then listed as skippable failed. Fixed in 0.13.1.
+- On Snowflake, sverify-dbt ignores `quote_columns: true` on a uniqueness test such as `dbt_utils.unique_combination_of_columns`. It can list the test as proved and skippable although dbt's query fails, because the quoted lower-case names don't exist in the table ([#6541](https://github.com/AlexanderNenninger/sverify/issues/6541)). Don't skip tests with this setting. Fixed in 0.13.1.
+- In a project with a Python model, sverify-dbt can list a test as skippable although it fails in the same `dbt build`, because the model's code can change a table or file after its tests ([#6565](https://github.com/AlexanderNenninger/sverify/pull/6565)). Don't skip tests in such a project, unless you know that its Python models write nothing but their own tables. Fixed in 0.13.1.
+- On Snowflake, sverify-dbt can also list a test as proved and skippable although dbt's query for it fails, if the test names a column that was made with a quoted name, like `"Total"`, without the quotes ([#6559](https://github.com/AlexanderNenninger/sverify/issues/6559)). Give the column `quote: true` in the YAML for its own tests. In a test on the model, such as `unique_combination_of_columns`, write the name in quotes: `'"Total"'`. Or don't skip the tests of such columns. Fixed in 0.13.1.
+- With dbt-utils 0.8 or 0.9, sverify-dbt ignores the `condition` of a `dbt_utils.expression_is_true` test and takes the test to hold on every row. It can then list a failing test of a model that reads the tested table as proved and skippable ([#6554](https://github.com/AlexanderNenninger/sverify/issues/6554)). dbt-utils 1.0 and later don't have this argument. Don't skip tests in a project that uses it. Fixed in 0.13.1.
 
 Rows can be wrong in a stored table, without a message:
 
-- After a restart, a sink can hold more rows than a proved `max_rows` allows, if a `from_query` or `from_files` source no longer returns an old row ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)). Keep the old rows in the source. Seen on DuckDB, Polars and Spark with a Delta sink.
-- A proved guarantee about the whole table, such as `max_rows`, that you add after the node dropped final time buckets isn't checked against the rows in the sink ([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596), [#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Write the node with the new guarantee to a new sink. 0.12 does the same.
+- After a restart, a sink can hold more rows than a proved `max_rows` allows, if a `from_query` or `from_files` source no longer returns an old row ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285)). Keep the old rows in the source. Seen on DuckDB, Polars and Spark with a Delta sink. Fixed in 0.13.1.
+- A proved guarantee about the whole table, such as `max_rows`, that you add after the node dropped final time buckets isn't checked against the rows in the sink ([#4596](https://github.com/AlexanderNenninger/sverify/issues/4596), [#4516](https://github.com/AlexanderNenninger/sverify/issues/4516)). Write the node with the new guarantee to a new sink. 0.12 does the same. Fixed in 0.13.1.
 - On Polars, an `IcebergSink` stores a `NULL` list of structs, or a `NULL` map with struct values, as an empty one, and an `IcebergSource` reads it as one ([#5794](https://github.com/AlexanderNenninger/sverify/issues/5794)). A `DeltaSink` keeps the `NULL`.
-- After a restart over a source that no longer returns its old rows, a node that reads another node's sink can count a row limit or a unique key as proved although the sink breaks it. Until this is fixed, run that node in a job of its own that reads the stored table with `DeltaSource`: it then checks the condition on the stored rows ([#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)).
+- After a restart over a source that no longer returns its old rows, a node that reads another node's sink can count a row limit or a unique key as proved although the sink breaks it. Until this is fixed, run that node in a job of its own that reads the stored table with `DeltaSource`: it then checks the condition on the stored rows ([#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)). Fixed in 0.13.1.
 - An Iceberg table whose metadata has lost its earlier schemas may still have values of an old column under a reused name, and the node resumes ([#5853](https://github.com/AlexanderNenninger/sverify/issues/5853)). If you know of one, write the node to a new sink.
+- If two jobs refresh the same node while its source table is dropped and created again, the job that read the old table can write last. The sink then holds the old table's rows, or, in a `DeltaSink` with time buckets, rows of both tables. The report doesn't warn about it ([#6550](https://github.com/AlexanderNenninger/sverify/issues/6550)). After you recreate a source table, stop every job that reads it and start them again: the next refresh puts the rows right. If it stops with `SinkKept`, write the node to a new sink. To avoid this, run only one job while you recreate the table. 0.12.2 does the same. Fixed in 0.13.1.
 
 A proved plan can give another value, or be about another query:
 
 - An interval that an earlier step puts in a column is cast to text as its microseconds: 259200000000 for 3 days ([#6055](https://github.com/AlexanderNenninger/sverify/issues/6055)). Cast it outside of sverify. 0.12.1 does the same.
 - In SQL, a `CASE` whose branches are `SMALLINT` or `INTEGER` gives a `BIGINT` column, now also where a branch casts a double, as in `CASE WHEN x BETWEEN 0 AND 9 THEN CAST(floor(x) AS SMALLINT) END`, which was a `SMALLINT` in 0.12.2 ([#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). The values are right, and an outer cast doesn't change the type. State a bound on `x` or clamp it, and leave the `CASE` out ([Upgrading](upgrading.md#casts-of-doubles-to-integer-and-narrower)).
+- In SQL, a grouping key such as `CAST(CAST(k AS INTEGER) AS BIGINT)` is an `INTEGER` column ([#6519](https://github.com/AlexanderNenninger/sverify/issues/6519)). The rows are right. 0.12.2 does the same.
 - `Report.to_substrait` writes SQL's `greatest` and `least` under names that mean `NULL` for any `NULL` argument, so another consumer can give other rows ([#5905](https://github.com/AlexanderNenninger/sverify/issues/5905)).
 - `DeltaSource.contract()` still names a table's old guarantees after another tool has written to it, and the pipelines template's catalog shows them ([#4318](https://github.com/AlexanderNenninger/sverify/issues/4318)). Refresh the node before you build the catalog. 0.12 does the same.
 - For an engine package from outside, the error bound of a double can be marked proved without a basis ([#6327](https://github.com/AlexanderNenninger/sverify/issues/6327)). This happens where its manifest leaves out `sum_order`, `window_sum_algo` or `stat_algo`, where the query calls `EXP`, and where sverify has no profile of the engine. State the three options in the manifest, and take the bound of an `EXP`, or any bound on an engine without a profile, as not proved. DuckDB, Polars and Spark aren't affected.
@@ -141,20 +261,30 @@ A proved plan can give another value, or be about another query:
 A run or refresh can stop, or change your session, without wrong rows:
 
 - In Ibis, a `BIGINT` column times a constant such as 0.1 times the column (`t.n * 0.1 * t.n`) is `proved`, but on Polars the run stops with `IntegerOverflow` if the column holds the smallest `BIGINT`, -2^63. DuckDB and Spark compute it. To run it on Polars, leave that value out with a bound, `requires={"t": [_.n.between(-(2**63 - 1), 2**63 - 1)]}`, or compute in double as 0.12 did, `t.n.cast("float64") * 0.1 * t.n`, whose last digits can differ ([#6448](https://github.com/AlexanderNenninger/sverify/issues/6448)).
-- On Spark, a proved query with a `FULL JOIN` or a `UNION ALL`, a constant column and an `ORDER BY` can stop with `PLAN_VALIDATION_FAILED` ([#5296](https://github.com/AlexanderNenninger/sverify/issues/5296)). Set `spark.sql.lightweightPlanChangeValidation` to `false`.
+- On Spark, a proved query with a `FULL JOIN`, a `UNION ALL`, `GROUPING SETS` or `CUBE`, a constant column and an `ORDER BY` can stop with `PLAN_VALIDATION_FAILED` ([#5296](https://github.com/AlexanderNenninger/sverify/issues/5296)). Set `spark.sql.lightweightPlanChangeValidation` to `false`.
 - On Spark, a run stops when it reads an empty table that has a list or map column ([#6470](https://github.com/AlexanderNenninger/sverify/issues/6470)). 0.12.2 does the same.
 - On Spark, a run stops when a table it reads, or checks a bound on, has a `STRUCT` column, even if the query doesn't use that column ([#6471](https://github.com/AlexanderNenninger/sverify/issues/6471)). 0.12.2 does the same.
+- A column that the query never names can still get it refused or stop its run: a list of structs on DuckDB and Spark ([#6515](https://github.com/AlexanderNenninger/sverify/issues/6515)), a `STRUCT` in the refresh of an `sv.sql` step ([#6516](https://github.com/AlexanderNenninger/sverify/issues/6516)), and a `UUID` in `Report.run` ([#6517](https://github.com/AlexanderNenninger/sverify/issues/6517)). 0.12.2 does the same.
+- `sv.unique` on a column named `n`, or `sv.rows_per` on one named `rows`, stops every run before it starts ([#6512](https://github.com/AlexanderNenninger/sverify/issues/6512)). Rename the column. 0.12.2 does the same.
 - Spark can stop on an overflow or a division by zero between constants even if no row reaches it ([#6472](https://github.com/AlexanderNenninger/sverify/issues/6472)). sverify calls such a query `unproved`. 0.12.2 does the same.
-- On Spark, a small query with arithmetic on doubles can use up the default 1 GB heap, and the run then usually hangs ([#6483](https://github.com/AlexanderNenninger/sverify/issues/6483)). `SVERIFY_MEMORY_LIMIT`, such as `4GB`, sets a higher limit in a session that sverify opens. In your own, set `spark.driver.memory` before Spark starts. 0.12.2 does the same.
+- On Spark, in a long random search, a few small queries with arithmetic on doubles used up the default 1 GB heap, and the run then usually hung ([#6483](https://github.com/AlexanderNenninger/sverify/issues/6483)). Run on their own, the ones we measured need between 0.1 and 0.7 GB, the same as on 0.12.2. After the release we found one, a join with a window function and `UNION ALL`, that fills the 1 GB on its own in a new session, on 0.12.2 as on 0.13.0. With 4 GB it gave the right rows on both in every run. After such an error, start a new Spark session: the old one can fail or hang on the next query. `SVERIFY_MEMORY_LIMIT`, such as `4GB`, sets a higher limit in a session that sverify opens. In your own, set `spark.driver.memory` before Spark starts.
 - Spark 4.3.0 can stop with a `ClassCastException` where a `UNION ALL` of small tables in memory is one side of a broadcast join without an equality. Set `spark.sql.autoBroadcastJoinThreshold` to `-1` ([Upgrading](upgrading.md#set-these-in-a-session-of-your-own)).
 - A run by engine name on Spark changes the settings of a session that the process already has ([#5494](https://github.com/AlexanderNenninger/sverify/issues/5494)). Pass your session, or stop it first.
 - After a vacuum removed files that were added since the job's last refresh, or over a table without a change feed, a job with `arrives_within` stops if the table has a row before the watermark, and the error says how to go on ([#5812](https://github.com/AlexanderNenninger/sverify/issues/5812)). Keep the table's old files longer than the longest time between two refreshes.
-- If two jobs refresh the same node with final time buckets at the same moment, and its sink is new or another program has changed it, one of them can stop with `SinkKept` and advise a new sink, although the table is right. Run it again; no new sink is needed ([#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)). This is new in 0.13: 0.12.2 goes on in both cases.
+- If two jobs refresh the same node with final time buckets at the same moment, and its sink is new or another program has changed it, one of them can stop with `SinkKept` and advise a new sink, although the table is right. Run it again; no new sink is needed ([#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)). This is new in 0.13: 0.12.2 goes on in both cases. Fixed in 0.13.1.
+- If two jobs write the same sink and their source drops old rows between the two jobs' reads, a node with `arrives_within` can stop with a `PreconditionError` that calls old rows late ([#6494](https://github.com/AlexanderNenninger/sverify/issues/6494)). Nothing is written, and refreshing again doesn't help: restart the job. After that, a bucket or total that still changes and has lost rows in the source stops with `SinkKept`; its way on is a new sink. 0.12.2 stored such rows twice.
+- If a source table is dropped and created again before a job restarts, a node with final time buckets can stop with `SinkKept`, and the message may wrongly name an earlier release ([#6495](https://github.com/AlexanderNenninger/sverify/issues/6495)). Nothing is written. Write the node to a new sink, which is computed from what the source has now, and keep the old one as the record. 0.12.2 stops too.
+- If a source table is dropped and created again while a job runs, a node with `arrives_within` can stop with `SinkKept` or `PreconditionError` at every refresh ([#5917](https://github.com/AlexanderNenninger/sverify/issues/5917)). Nothing is written. Restart the job. If it still stops, write the node to a new sink and keep the old one as the record. Fixed in 0.13.1.
 
 Other limits:
 
 - Polars returns a `BLOB` column as `large_binary`, where DuckDB and Spark return `binary` ([#6473](https://github.com/AlexanderNenninger/sverify/issues/6473)). The values are the same, and 0.12.2 does the same.
 - On Snowflake, the tests of a model that reads `CURRENT_DATE` stay unproved ([#6467](https://github.com/AlexanderNenninger/sverify/issues/6467)).
+
+### Not tested
+
+- We haven't run an upgrade from the published 0.12.2 packages to the published 0.13.0 packages on existing stored tables.
+- We haven't checked this release by hand against hosted catalogs (Databricks, AWS Glue, S3 Tables and Snowflake Open Catalog) or against Unity Catalog.
 
 ### Verified runs on Snowflake go ahead on later versions, with a warning
 
