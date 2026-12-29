@@ -43,6 +43,8 @@ class Relation:
     external: bool = False
     """A source dbt-duckdb reads from files (`meta.external_location`): its
     `relation_name` is the file's path, quoted."""
+    plugin: bool = False
+    """A source a dbt-duckdb plugin loads (`meta.plugin`), from a file or another system."""
     path: str | None = None
     compiled_code: str | None = None
     language: str = "sql"
@@ -384,6 +386,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             # dbt-duckdb reads the location from `meta` and from `config`, which wins (Q52).
             external=kind == "source"
             and bool(((n.get("meta") or {}) | config).get("external_location")),
+            plugin=kind == "source" and "plugin" in ((n.get("meta") or {}) | config),
             path=file,
             compiled_code=n.get("compiled_code"),
             language=n.get("language") or "sql",
