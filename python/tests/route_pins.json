@@ -755,9 +755,9 @@
   "spark": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
 "coverage: strings: substr": {
-  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
-  "polars": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.sub's string_positions: substring from the slice"]},
-  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+  "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.sub's substring_range: substring from the slice", "str.sub's string_positions: substring from the slice"]},
+  "spark": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
 "coverage: strings: split": {
   "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
@@ -830,9 +830,9 @@
   "spark": {"class": "refused", "evidence": null, "refused": ["needs a precondition"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: strings: find from": {
-  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
-  "polars": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.match's string_positions: strpos from the split", "str.sub's string_positions: substring from the slice"]},
-  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+  "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.match's string_positions: strpos from the split", "str.sub's substring_range: substring from the slice", "str.sub's string_positions: substring from the slice"]},
+  "spark": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
 "coverage: strings: ascii": {
   "duckdb": {"class": "refused", "evidence": null, "refused": ["needs a precondition"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
@@ -860,9 +860,9 @@
   "spark": {"class": "refused", "evidence": null, "refused": ["not verified: may fail: text the engines' case mapping treats differently: UPPER((name SUBSTRING_FOR_1 1))"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: strings: slice": {
-  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
-  "polars": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.sub's string_positions: substring from the slice"]},
-  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+  "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": ["str.sub's substring_range: substring from the slice", "str.sub's string_positions: substring from the slice"]},
+  "spark": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
 "coverage: strings: re_extract": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
