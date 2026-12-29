@@ -451,6 +451,13 @@ def anchor(name: str) -> int:
     return _COMPILER.get().anchor(name)
 
 
+def called(function: Json) -> str | None:
+    """The name of the function that a call, a window function or a measure reads in the
+    plan being built."""
+    at = function["functionReference"]
+    return next((n for n, a in _COMPILER.get().functions.items() if a == at), None)
+
+
 def call(name: str, args: Iterable[Json]) -> Json:
     return {
         "scalarFunction": {

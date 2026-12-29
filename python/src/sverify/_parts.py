@@ -425,6 +425,10 @@ class PartsState(Native):
         # Plain rows (no weight column) have nothing to add up.
         self.consolidated = consolidated or WEIGHT not in schema.names
 
+    def retyped(self, schema: pa.Schema) -> PartsState:
+        """These plain rows with the types of `schema`, which has the same columns."""
+        return PartsState(self.parts, schema, self.backend)
+
     def raw(self) -> Any:
         """The union of the parts as they lie, in the state's columns."""
         if not self.parts:
@@ -525,6 +529,10 @@ class Expanded(Native):
         self.state, self.schema, self.backend = state, schema, state.backend
         self._frame: Any = None
         self._written: PartsState | None = None
+
+    def retyped(self, schema: pa.Schema) -> Expanded:
+        """These rows with the types of `schema`, which has the same columns."""
+        return Expanded(self.state, schema)
 
     def raw(self) -> Any:
         return self.view()

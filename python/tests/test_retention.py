@@ -795,6 +795,7 @@ def _arrivals_at(
         latest={("t", "ts"): latest},
         _views=retiring,
         _retiring=lambda t, col=None: retiring,
+        _lateness=lambda t: [cond],
     )
     batch = pa.table(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
