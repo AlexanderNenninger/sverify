@@ -4,10 +4,13 @@
   engines may round one of its doubles differently, as for `log10` or a division
   ([#5220](https://github.com/AlexanderNenninger/sverify/issues/5220)). In 0.13 and earlier it
   went on, and then stopped at every refresh with "changes delete rows that are not in the inputs"
-  once a stored row changed. Nothing wrong was stored. The new rows replace the stored ones at
-  that first refresh, also if no source has changed. If the node can't be computed again,
-  since its source has forgotten rows that the sink holds, it stops with `SinkKept`. A new version of
-  the same engine changes nothing here.
+  once a stored row changed. A `DeltaSink` or an `IcebergSink` stored nothing wrong. The new rows
+  replace the stored ones at that first refresh, also if no source has changed. If the node can't
+  be computed again, since its source has forgotten rows that the sink holds, it stops with
+  `SinkKept`. A new version of the same engine changes nothing here.
+- If two jobs refresh such a node on different engines, as while you move it, each now replaces
+  the other's rows. A running job used to merge its next change into them. In a sink of your own that sets
+  `keeps_retired = True` and can't be read back, a deleted row could stay that way.
 - If a column of a node has another kind of value than its stored table, such as a text or a
   double for a stored `BIGINT`, the refresh stops before it writes, with an error that names the
   column and both types

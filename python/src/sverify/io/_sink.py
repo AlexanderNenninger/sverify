@@ -790,7 +790,7 @@ class Sink:
         elif done is not None and self._of_other_engine(view, done, contract, at_cursor):
             # The view was computed again as these rows may have other doubles than this
             # engine gives. A skip would leave them, and each restart would compute it again.
-            cause = self._moved
+            self._written, cause = None, self._moved
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)
@@ -992,7 +992,7 @@ class Sink:
         if any(ids.get(t, i) != i for t, i in (done.table_ids or {}).items()):
             return False
         if self.keeps_retired and not self._reads_back():
-            return True
+            return not view.may_differ_on(done.engine)
         if known_id is _UNREAD or known_id == self._read_id:
             return True
         engines = [(c.engine, c.engine_version) for c in (done, known)]
@@ -1042,7 +1042,11 @@ class Sink:
         A sink that can't be read back (no `source()`, or not
         `writes_atomically`) is replaced at the next write, but for one that
         keeps retired buckets: it may hold the only copy of some, so this
-        process goes on as if the rows were its own."""
+        process goes on as if the rows were its own. Rows that another engine may have
+        rounded otherwise are replaced too: a table with rows of both has no engine that a
+        restarted job could go on with (ruling 654)."""
+        if view.may_differ_on(done.engine):
+            return False
         stored = self._stored()
         if stored is None:
             # A sink that reads back gives none where another writer changed rows.

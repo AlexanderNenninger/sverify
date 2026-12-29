@@ -3,6 +3,7 @@ rounds alike (#5220), a column keeps its kind (#5575), and a column that lost it
 since the proof gives no wrong row (#5921)."""
 
 import datetime as d
+from collections import Counter
 from decimal import Decimal
 from typing import Any
 
@@ -20,7 +21,7 @@ from ibis import _
 from sverify import incremental
 from sverify.errors import SinkKept
 from sverify.incremental import IncrementalView, ResumeRefused
-from sverify.io import DeltaSink, DeltaSource, IcebergSink
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, Sink
 
 FEED = {"delta.enableChangeDataFeed": "true"}
 
@@ -126,23 +127,104 @@ def test_the_rows_are_replaced_also_over_an_unchanged_source(tmp_path, fmt, firs
     assert str(done.nodes[0].started).startswith("resumed")
 
 
-def test_of_two_jobs_on_the_new_engine_one_replaces_the_rows(tmp_path, monkeypatch):
-    """Both computed the node again. The later one finds this engine in the record."""
-    _measured(str(tmp_path / "s"))
-    _node(tmp_path, OTHERWISE["log10"]).refresh(engine="duckdb")
-    commit, other = DeltaSink._commit, []
+def _overtaken(monkeypatch, job, engine: str, other, on: str) -> tuple[Any, Any]:
+    """`job` refreshes on `engine`, and `other` commits on the engine `on` just before it."""
+    commit, ran = DeltaSink._commit, []
 
     def late(self, *args, **options):
-        if not other:
-            other.append(None)
-            other[0] = _node(tmp_path, OTHERWISE["log10"]).refresh(engine="polars")
+        if not ran:
+            ran.append(None)
+            ran[0] = other.refresh(engine=on)
         return commit(self, *args, **options)
 
-    monkeypatch.setattr(DeltaSink, "_commit", late)
-    done = _node(tmp_path, OTHERWISE["log10"]).refresh(engine="polars")
-    for ran, mode in ((other[0], "overwrite"), (done, "skipped")):
+    with monkeypatch.context() as patched:
+        patched.setattr(DeltaSink, "_commit", late)
+        return job.refresh(engine=engine), ran[0]
+
+
+def _modes(*reports) -> list[str]:
+    return [w.mode for r in reports for w in r.writes]
+
+
+def _goes_on(tmp_path, engine: str) -> None:
+    """The table is what `engine` computes, and a restarted job on it applies a delete."""
+    for ids in ("id = 0", "id % 2 = 0"):
+        _node(tmp_path, OTHERWISE["log10"], f"fresh {ids}").refresh(engine=engine)
+        assert _rows(tmp_path / "out") == _rows(tmp_path / f"fresh {ids}")
+        DeltaTable(str(tmp_path / "s")).delete(ids)
+        done = _node(tmp_path, OTHERWISE["log10"]).refresh(engine=engine)
+        assert str(done.nodes[0].started).startswith("resumed")
+
+
+def test_of_two_jobs_on_the_new_engine_one_replaces_the_rows(tmp_path, monkeypatch):
+    """Both computed the node again. The later one finds this engine in the record, and once
+    a job on the old engine has replaced the rows, it writes its own whole."""
+    _measured(str(tmp_path / "s"))
+    query = OTHERWISE["log10"]
+    _node(tmp_path, query).refresh(engine="duckdb")
+    late = _node(tmp_path, query)
+    done, first = _overtaken(monkeypatch, late, "polars", _node(tmp_path, query), "polars")
+    for ran in (first, done):
         assert ran.nodes[0].started.startswith("computed: the engine changed")
-        assert [w.mode for w in ran.writes] == [mode]
+    assert _modes(first, done) == ["overwrite", "skipped"]
+    assert _modes(_node(tmp_path, query).refresh(engine="duckdb")) == ["overwrite"]
+    assert _modes(late.refresh(engine="polars")) == ["overwrite"]
+    _goes_on(tmp_path, "polars")
+
+
+def test_a_running_job_does_not_go_on_from_another_engines_rows(tmp_path):
+    """A node moves to Polars while its old job still runs: that one merged its next change
+    into Polars's rows, under a record that named DuckDB."""
+    _measured(str(tmp_path / "s"))
+    query = OTHERWISE["log10"]
+    old = _node(tmp_path, query)
+    old.refresh(engine="duckdb")
+    assert _modes(_node(tmp_path, query).refresh(engine="polars")) == ["overwrite"]
+    assert _modes(old.refresh(engine="duckdb")) == ["skipped"]
+    more = {"id": [99], "g": [1], "x": [3.3]}
+    write_deltalake(str(tmp_path / "s"), pa.table(more), mode="append")
+    assert _modes(old.refresh(engine="duckdb")) == ["overwrite"]
+    _goes_on(tmp_path, "duckdb")
+
+
+class _Unread(Sink):
+    """It keeps retired rows and can't be read back; `held` has its rows and record."""
+
+    keeps_retired = True
+
+    def __init__(self, held):
+        super().__init__("unread")
+        self.held = held
+
+    def contract(self, version=None):
+        return self.held["record"]
+
+    def write(self, change):
+        def rows(table):
+            return Counter(tuple(r.values()) for r in table.to_pylist())
+
+        kept = Counter() if change.replace else self.held["rows"] - rows(change.deletes)
+        self.held.update(rows=kept + rows(change.inserts), record=change.contract)
+
+
+def test_jobs_on_two_engines_over_a_sink_that_cant_be_read_back(tmp_path):
+    """The second one took the first's rows for its own, and its delete found no row."""
+    _measured(str(tmp_path / "s"))
+    held: dict[str, Any] = {"rows": Counter(), "record": None}
+
+    def job():
+        source = DeltaSource(str(tmp_path / "s"), name="t")
+        node = sv.transform(requires={"t": BOUNDS})(OTHERWISE["log10"])(source)
+        return node.write(_Unread(held))
+
+    jobs = {engine: job() for engine in DUCKDB_POLARS}
+    for engine, node in jobs.items():
+        node.refresh(engine=engine)
+    for i, engine in enumerate([*reversed(DUCKDB_POLARS), *DUCKDB_POLARS]):
+        DeltaTable(str(tmp_path / "s")).delete(f"id = {i}")
+        jobs[engine].refresh(engine=engine)
+        _node(tmp_path, OTHERWISE["log10"], f"fresh{i}").refresh(engine=engine)
+        assert sorted(held["rows"].elements()) == _rows(tmp_path / f"fresh{i}")
 
 
 @_moves(ALIKE, on_spark="x")

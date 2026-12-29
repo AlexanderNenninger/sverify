@@ -2786,6 +2786,14 @@ class IncrementalView:
         doubles = [c for c, t in report.output.items() if t.is_floating()]
         return all(exact.get(e) and not self._inexact(report, e, doubles) for e in engines)
 
+    def may_differ_on(self, engine: str | None) -> bool:
+        """Whether `engine`, as a sink's record names it, is another one than the view's and
+        may give other rows (`_same_rows_on`)."""
+        now = _plugins.runtime(self.engine)["engine"]
+        if engine is None or now is None or engine == now:
+            return False
+        return not self._same_rows_on(engine, now)
+
     def _whole_report(self) -> Report | None:
         """The report that bounds the doubles of the view's rows: its whole query's, or its
         own where the view is SQL; None where there is none."""
