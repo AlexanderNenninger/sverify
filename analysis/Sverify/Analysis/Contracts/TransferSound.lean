@@ -403,19 +403,16 @@ theorem AVal.concatAbs_sound {l m : AVal} {v w : Value} (hl : l.Mem v) (hm : m.M
     fun u hu => AVal.mem_join_left (AVal.mem_items h u hu)
   have right {ws : List Value} (h : m.Mem (.list ws)) : ∀ u ∈ ws, (l.items.join m.items).Mem u :=
     fun u hu => AVal.mem_join_right (AVal.mem_items h u hu)
-  by_cases hn : Value.listConcat v w = .null
-  · rw [hn]
-    show (l.concatAbs m).null = true
-    simp only [AVal.concatAbs, Bool.or_eq_true]
-    cases v <;> cases w <;> simp only [Value.listConcat, reduceCtorEq] at hn <;>
-      first
-        | exact .inl (AVal.nonList_of_ne_null hl (by simp) (by simp))
-        | exact .inr (AVal.nonList_of_ne_null hm (by simp) (by simp))
-  · cases v <;> cases w <;> simp only [Value.listConcat, not_true_eq_false] at hn ⊢
-    · exact lists (by simp)
-    · exact lists (right hm)
-    · exact lists (left hl)
-    · exact lists fun u hu => (List.mem_append.mp hu).elim (left hl u) (right hm u)
+  have other (h : { l with null := false }.nonList = true ∨ { m with null := false }.nonList = true) :
+      (l.concatAbs m).Mem .null := show (l.concatAbs m).null = true from Bool.or_eq_true_iff.mpr h
+  cases v <;> cases w <;>
+    first
+    | exact lists (right hm)
+    | exact lists (left hl)
+    | exact lists fun u hu => (List.mem_append.mp hu).elim (left hl u) (right hm u)
+    | exact lists fun u hu => absurd hu List.not_mem_nil
+    | exact other (.inl (AVal.nonList_of_ne_null hl (by simp) (by simp)))
+    | exact other (.inr (AVal.nonList_of_ne_null hm (by simp) (by simp)))
 
 theorem AVal.flattenAbs_sound {a : AVal} {v : Value} (h : a.Mem v) :
     a.flattenAbs.Mem (UnFn.apply .flatten v) := by
