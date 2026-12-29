@@ -25,6 +25,7 @@ from typing import Any, ClassVar
 
 import ibis
 import ibis.expr.datatypes as dt
+import sqlglot
 import sqlglot.expressions as sge
 from sqlglot.dialects.snowflake import Snowflake
 from sqlglot.errors import SqlglotError
@@ -77,10 +78,12 @@ RULES: Mapping[str, str] = {
     "Union": "sf-ev-055",
     "Intersect": "sf-ev-055",
     "Except": "sf-ev-047",
-    # `QUALIFY` over `ROW_NUMBER` (`_check_windows`)
+    # `QUALIFY` over `ROW_NUMBER`, `LAG` and `LEAD` (`_check_windows`)
     "Qualify": "sf-ev-051",
     "Window": "sf-ev-051",
     "RowNumber": "sf-ev-035",
+    "Lag": "sf-ev-046",
+    "Lead": "sf-ev-046",
     # Values
     "Literal": "sf-ev-058",
     "Null": "sf-ev-052",
@@ -90,6 +93,8 @@ RULES: Mapping[str, str] = {
     "Add": "sf-ev-058",
     "Sub": "sf-ev-058",
     "Mul": "sf-ev-058",
+    # `DATEADD` of a constant number of days to a date (`_date_add`)
+    "DateAdd": "sf-ev-010",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -170,33 +175,98 @@ def _name(identifier: Any) -> str:
     return (identifier if isinstance(identifier, str) else identifier.name).upper()
 
 
-def _check_case(tree: Any) -> Any:
-    """Refuse two names that differ only in case, `"id"` beside `id`: they are two
-    names to Snowflake, and the lift holds each in upper case."""
+def _fold_names(tree: Any) -> Any:
+    """Write each quoted name in upper case, as the lift holds names: `lift_snowflake` gives
+    an output column its own spelling back. That merges no two names, since two that differ
+    only in case, `"id"` beside `id`, are refused here: they are two names to Snowflake.
+    A name listed in lower case stands for the one a query has, `"id"` or `ID`; one listed
+    in both cases, `Id`, only for `"Id"`."""
+    tables = list(tree.find_all(sge.Table))
     schemas = parse_schemas()
+    columns: dict[str, set[str]] = {}
     for table, schema in schemas.items():
+        if not any(_reads(n, table) for n in tables):
+            continue
         seen: dict[str, str] = {}
         for c in schema:
+            columns.setdefault(c.upper(), set()).add(c)
             if (other := seen.setdefault(c.upper(), c)) != c:
                 raise _refuse(
                     f"the columns {other} and {c} of {table} differ only in case",
                     "rename one of them",
                     "COLUMN",
                 )
-    known = {_name(i) for i in tree.find_all(sge.Identifier) if not i.quoted}
-    known |= {c.upper() for schema in schemas.values() for c in schema}
-    known |= {part for t in schemas for part in t.upper().split(".")}
-    quoted = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
-    for name in sorted(quoted):
-        folded = name.upper()
-        if name != folded and (folded in known or folded in quoted):
+    listed = {folded: set(names) for folded, names in columns.items()}
+    # `lift_snowflake` gives the tables' names in upper case, however the caller lists them.
+    for part in {p for t in schemas for p in t.upper().split(".")}:
+        listed.setdefault(part, set()).add(part)
+    written: dict[str, set[str]] = {}
+    for i in tree.find_all(sge.Identifier):
+        written.setdefault(i.name.upper(), set()).add(_name(i))
+    for folded, names in written.items():
+        for name in sorted(names - {folded}):
+            if others := sorted((names | listed.get(folded, set())) - {name}):
+                raise _refuse(
+                    f'the quoted name "{name}" and the name {others[0]} differ only in case, '
+                    "and are two names in Snowflake",
+                    f'write "{others[0]}" if that one is meant',
+                    "IDENTIFIER",
+                )
+        _one_spelling(columns.get(folded, set()))
+        mixed = {c for c in columns.get(folded, ()) if c not in (folded, c.lower())}
+        for c in sorted(mixed - names):
             raise _refuse(
-                f'the quoted name "{name}" and the name {folded} differ only in case, '
+                f"the name {folded} and the listed column {c} differ only in case, "
                 "and are two names in Snowflake",
-                f'write "{folded}" if the upper-case one is meant',
+                f'write "{c}" if that one is meant, or list the column as {folded}',
                 "IDENTIFIER",
             )
+    if any(str(j.args.get("method") or "").upper() == "NATURAL" for j in tree.find_all(sge.Join)):
+        for spelled in columns.values():
+            _one_spelling(spelled)
+    for i in tree.find_all(sge.Identifier):
+        if i.quoted:
+            i.set("this", i.name.upper())
     return tree
+
+
+def _one_spelling(columns: set[str]) -> None:
+    """Refuse a name that two tables list in different cases: they are two names."""
+    if len(columns) > 1:
+        one, other = sorted(columns)[:2]
+        raise _refuse(
+            f"the tables' columns {one} and {other} differ only in case, "
+            "and are two names in Snowflake",
+            "list each column with the name Snowflake shows",
+            "COLUMN",
+        )
+
+
+def _quoted(query: str) -> dict[str, str]:
+    """The quoted names of `query` that aren't in upper case, by their upper-case form."""
+    if '"' not in query:
+        return {}
+    try:
+        tree = sqlglot.parse_one(query, read="snowflake")
+    except SqlglotError:
+        return {}  # the lift says why
+    names = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
+    return {n.upper(): n for n in names if n != n.upper()}
+
+
+def _spelled(lifted: Lifted, names: Mapping[str, str]) -> Lifted:
+    """`lifted` with the output columns under the names `names` gives them."""
+    if not names:
+        return lifted
+    schema = ibis.schema({names.get(c, c): t for c, t in lifted.schema.items()})
+    relations = [
+        {"root": {**r["root"], "names": [names.get(c, c) for c in r["root"]["names"]]}}
+        if "root" in r
+        else r
+        for r in lifted.plan["relations"]
+    ]
+    plan = {**lifted.plan, "relations": relations}
+    return dataclasses.replace(lifted, plan=plan, schema=schema)
 
 
 def _fold_aliases(tree: Any) -> Any:
@@ -460,11 +530,25 @@ def _is_text(t: Any) -> bool:
     return t.is_type("varchar", "text") and not t.expressions
 
 
+def _check_date_add(tree: Any) -> Any:
+    """Read `DATEADD` of days only, and take the unit away: it is no value."""
+    for node in tree.find_all(sge.DateAdd):
+        unit = node.args.get("unit")
+        if unit is None or unit.name.upper() != "DAY":
+            raise _refuse(
+                f"{_sql(node)}: DATEADD is read of days only in Snowflake SQL so far",
+                "compute it in Ibis",
+                "DATEADD",
+            )
+        node.set("unit", None)
+    return tree
+
+
 def _check_windows(tree: Any) -> Any:
-    """Read `ROW_NUMBER() OVER (… ORDER BY …)` only, and `QUALIFY` only beside a window
-    function, without which Snowflake rejects both."""
+    """Read `ROW_NUMBER`, `LAG` and `LEAD` `OVER (… ORDER BY …)` only, and `QUALIFY` only
+    beside a window function, without which Snowflake rejects both."""
     for w in tree.find_all(sge.Window):
-        if not isinstance(w.this, sge.RowNumber):
+        if not isinstance(w.this, sge.RowNumber | sge.Lag | sge.Lead):
             raise _refuse(
                 f"{_sql(w.this)} over a window is not read in Snowflake SQL yet",
                 "compute it in Ibis",
@@ -665,6 +749,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return all(map(_number, operands))
     if construct in ("Add", "Sub", "Mul"):
         return len(known) == len(operands) and all(map(_number, known))
+    if construct == "DateAdd":
+        return bool(known) and known[0].is_date()
     if construct == "Neg":
         return all(map(_number, known))
     if construct in ("DPipe", "Trim", "Upper", "Lower"):
@@ -833,6 +919,26 @@ def _widened(e: E) -> Any:
     if e.constant and e.value is not None:
         return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
     return dt.Decimal(*_digits(e.type), nullable=True)
+
+
+def _date_add(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATEADD(DAY, n, d)` of a date `d` and a constant whole number `n`: a date, as the
+    shared lift reads `d + n`. `_check_date_add` refuses the other units."""
+    d, n = sub(node.this), sub(node.expression)
+    if not d.type.is_date():
+        raise _refuse(
+            f"{_sql(node)}: DATEADD of a {d.type} is not read in Snowflake SQL yet, of a DATE only",
+            "cast a timestamp to DATE where its time doesn't matter, or compute it in Ibis",
+            "DATEADD",
+        )
+    if not (n.constant and n.type.is_integer() and n.value is not None):
+        raise _refuse(
+            f"{_sql(node)}: the number of days is read as a constant whole number only",
+            "write a number, such as DATEADD(DAY, -1, d)",
+            "DATEADD",
+        )
+    plus = sge.Add(this=sge.null(), expression=sge.null())
+    return SHARED[sge.Add](lf, plus, lambda e: d if e is plus.this else n, scope)
 
 
 def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1062,6 +1168,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Cast: _cast,
     sge.Coalesce: _coalesce,
     sge.Column: _column,
+    sge.DateAdd: _date_add,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -1098,12 +1205,13 @@ def snowflake_sql() -> Surface:
         context=CONTEXT_TYPES,
         checks=(_check_tokens,),
         rewrites=(
-            _check_case,
+            _fold_names,
             _check_clock,
             _fold_aliases,
             _check_ctes,
             _bind_aliases,
             _check_coalesce,
+            _check_date_add,
             _check_windows,
             _check_text,
             _not_in,
@@ -1141,5 +1249,5 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
         folded: ibis.schema({c: opaque(t) for c, t in schemas[name].items()})
         for folded, name in names.items()
     }
-    lifted = lift(query, upper, semantics, surface=snowflake_sql())
+    lifted = _spelled(lift(query, upper, semantics, surface=snowflake_sql()), _quoted(query))
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))

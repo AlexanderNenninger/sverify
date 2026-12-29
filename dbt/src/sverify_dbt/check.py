@@ -14,7 +14,7 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +118,7 @@ class _Checker:
         self.counterexamples = counterexamples
         self._not_nulls: dict[str, set[str]] = {}
         self.engine = adapters.engine(project.adapter)
-        self.names = _input_names(project.relations.values(), self.engine.name)
+        self.names = _input_names(project.relations.values(), self.engine.name, self.engine.dialect)
         self.by_input = {n: uid for uid, n in self.names.items()}
         """The relation of each input table name (`names` inverted)."""
         self.dialect = self.engine.dialect
@@ -141,19 +141,21 @@ class _Checker:
         sverify needs (`NUMBER`), each with that type."""
         self.converted: dict[str, str] = {}
         """Per model, why its contract's table may hold other values than its SELECT."""
-        self.older: dict[str, list[str]] = {}
+        self.older: dict[str, list[Relation]] = {}
         """Per model whose readers may meet other column types than `_ensure_relation`
-        gives them, the models dbt does not make anew that they come from (`_mark`)."""
+        gives them, the relations dbt does not make anew that they come from (`_mark`)."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
         """The sources whose column types were read from their files."""
         self.by_name = {
-            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect)): r
+            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect), self.engine.name): r
             for r in project.relations.values()
             if r.relation_name and r.resource_type == "source"
         }
         """Sources by the parts of their relation name."""
+        self.writers = _writers(project.relations.values(), self.dialect)
+        """Per source over a table the project itself builds, the relation that writes it."""
 
     def run(self, select: set[str] | None) -> CheckResult:
         models = self.p.models
@@ -248,15 +250,18 @@ class _Checker:
         # A name an input already has is that input, whichever relation
         # `by_name` holds for it.
         have = {
-            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect))
+            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect), self.engine.name)
             for r in inputs
             if r.relation_name
         }
         out: dict[str, Relation] = {}
         for t in tree.find_all(sg.exp.Table):
-            if not isinstance(t.this, sg.exp.Identifier) or _parts(t) in have:
+            if not isinstance(t.this, sg.exp.Identifier):
                 continue
-            r = self.by_name.get(_parts(t))
+            parts = _parts(t, self.engine.name)
+            if parts in have:
+                continue
+            r = self.by_name.get(parts)
             if r is not None:
                 out[r.unique_id] = r
         return list(out.values())
@@ -314,14 +319,17 @@ class _Checker:
     def _declared(self, r: Relation) -> dict[str, str] | None:
         """The column types the project states of `r`, by the engine's column names. A type
         catalog.json gives without its digits (`NUMBER`) states no scale, so the YAML's
-        stands for it, where that is complete."""
+        stands for it, where that is complete. A seed that each build makes anew has the
+        types of its `column_types`, whatever table the catalog describes."""
+        if r.resource_type == "seed" and self._made_anew(r):
+            r = dataclasses.replace(r, catalog=None)
         types = r.declared_types()
         if types is None:
             return None
         yaml = {c.name.lower(): c for c in r.columns.values()}
         out = {}
         for c, t in types.items():
-            col = yaml.get(c.lower())
+            col = r.columns.get(c) or yaml.get(c.lower())
             if c not in (r.catalog or {}):  # the YAML's name, or a CSV header's
                 c = self.engine.name(c, quoted=col is not None and col.quoted)
             out[c] = self.engine.complete(t, col.data_type if col else None)
@@ -467,6 +475,31 @@ class _Checker:
             conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
+
+    def _no_such_name(self, t: Test, columns: Iterable[str]) -> str | None:
+        """Why the engine finds no column by a name `t` writes: Snowflake keeps `"id"` and
+        `ID` apart, and the test's query fails on the one the model doesn't have."""
+        if not self.engine.upper:
+            return None
+        have = {c.upper(): c for c in columns}
+        try:
+            names = sorted(mapping.names_written(t))
+        except sg.errors.SqlglotError as e:
+            return f"sverify cannot read its names: {e}"
+        for text, quoted in names:
+            name = self.engine.name(text, quoted=quoted)
+            if (own := have.get(name.upper(), name)) != name:
+                why = (
+                    f"the test has the name in quotes, so write {own} there"
+                    if quoted
+                    else "`quote: true`, or `quote_columns: true` in a test of several columns, "
+                    "keeps a column's name as it is written"
+                )
+                return (
+                    f"it reads the column {name}, and the model has {own}, another name in "
+                    f"{self.engine.title}: {why}"
+                )
+        return None
 
     def _refuses(self, conditions: list, columns: dict[str, str]) -> str | None:
         """Why the engine may read one of a test's `conditions` otherwise than sverify."""
@@ -617,28 +650,49 @@ class _Checker:
 
     def _mark(self, m: Relation, res: ModelResult, inputs: list[Relation]) -> None:
         """Keep `m`'s tests in the build where it reads, directly or through other models,
-        a table dbt does not make anew: its columns may have older types than the SELECT
-        the proofs read. The mark goes on to `m`'s readers, unless dbt creates `m`'s table
-        with its contract's types (#6481, ruling 640)."""
-        older = list(dict.fromkeys(ref for r in inputs for ref in self.older.get(r.unique_id, [])))
+        a table dbt does not make anew before it: its columns may have older types than the
+        ones the proofs read, and a source's rows may be untested. The mark goes on to `m`'s
+        readers, unless dbt creates `m`'s table with its contract's types (#6481, #6491,
+        #6511, rulings 640, 645 and 647)."""
+        found = [o for r in inputs for o in self._older(r)]
+        older = list({r.unique_id: r for r in found}.values())
         if older:
             for t in res.tests + res.constraints:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
             if m.contract or any(t.status == "proved" for t in res.tests):
-                res.notes.append(_older_types(older, self.engine.creates_contract))
+                res.notes += _older_types(older, self.writers, self.engine)
         if not self._made_anew(m):
-            self.older[m.unique_id] = [m.ref]
+            self.older[m.unique_id] = [m]
         elif older and not (
             # No issue: the readers' types are the contract's.
             self._contract_table(m) and self.engine.creates_contract and res.contract == []
         ):
             self.older[m.unique_id] = older
 
-    def _made_anew(self, m: Relation) -> bool:
-        """Whether each build makes `m`'s table or view anew from its SELECT."""
-        kind = "view" if m.materialized is None else m.materialized  # dbt's default
-        return kind in ("table", "view") and kind not in self.p.materializations
+    def _older(self, r: Relation) -> list[Relation]:
+        """The relations dbt does not make anew that `r`'s column types come from."""
+        if not r.is_model and not self._made_anew(r):
+            return [r]
+        return self.older.get(r.unique_id, [])
+
+    def _made_anew(self, r: Relation) -> bool:
+        """Whether each build makes the table or view of `r` anew before its readers, with
+        the column types sverify-dbt reads: a model's from its SELECT, a seed's from its
+        `column_types`. A snapshot's is never made anew. A source's stated types are assumed,
+        and so is that its table doesn't change after its tests, unless the project itself
+        writes the table: no edge of dbt's graph orders that before the readers."""
+        if r.resource_type == "source":
+            return r.unique_id not in self.writers
+        if r.resource_type == "seed":
+            return (
+                r.full_refresh
+                and r.column_types is not None
+                and self.engine.recreates_seeds
+                and "seed" not in self.p.materializations
+            )
+        kind = "view" if r.materialized is None else r.materialized  # dbt's default
+        return r.is_model and kind in ("table", "view") and kind not in self.p.materializations
 
     def _contract_table(self, r: Relation) -> bool:
         """Whether each build creates `r`'s table under its enforced contract."""
@@ -820,7 +874,9 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                if why := self._refuses(got.conditions, res.types):
+                if why := self._no_such_name(t, res.types) or self._refuses(
+                    got.conditions, res.types
+                ):
                     tr.skip(f"{why}; dbt still runs it")
                     continue
                 conditions = [_recase(k, res.types) for k in got.conditions]
@@ -1078,21 +1134,68 @@ def _unchecked(tests: list[str], issues: list[Any]) -> str:
     )
 
 
-def _older_types(refs: list[str], contract_ends: bool) -> str:
-    """Why a model that reads `refs`, directly or through other models, keeps its tests in
-    `dbt build` (`_Checker._mark`), and whether a contract ends that (`creates_contract`)."""
-    return (
-        f"it reads {', '.join(refs)}, directly or through other models, and assumes the column "
-        "types of the current SQL there: dbt does not make that table anew from its SELECT in "
-        "each build, so it may have older types, and dbt build keeps running this model's "
-        "tests"
-        + (
-            ". An enforced contract on a model in between that is materialized as a table "
-            "removes this"
-            if contract_ends
-            else ""
-        )
+def _older_types(
+    older: list[Relation], writers: dict[str, Relation], engine: adapters.Engine
+) -> list[str]:
+    """Why a model that reads `older`, directly or through other models, keeps its tests in
+    `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
+    over a table the project builds (`writers`), and one for the other relations."""
+    contract = (
+        "An enforced contract on a model in between that is materialized as a table removes this"
     )
+    ends = [contract] if engine.creates_contract else []
+    notes = []
+    if own := [r for r in older if r.unique_id in writers]:
+        over = ", ".join(f"{r.ref} (written by {writers[r.unique_id].ref})" for r in own)
+        refs = ", ".join(dict.fromkeys(writers[r.unique_id].ref for r in own))
+        notes.append(
+            f"it reads {over}, directly or through other models: the project builds that table "
+            "itself, and dbt's graph has no edge from there to the source, so dbt may test the "
+            "source before it builds the table. The proofs assume the source's tests and "
+            "stated types, and dbt build keeps running this model's tests. Read the table with "
+            f"{refs} instead of source() to remove this"
+        )
+    if rest := [r for r in older if r.unique_id not in writers]:
+        if engine.recreates_seeds and (seeds := [r.ref for r in rest if r.resource_type == "seed"]):
+            ends.insert(
+                0,
+                f"`full_refresh: true` in the config of {', '.join(seeds)}, with a type for each "
+                "column in `column_types`, removes this for a seed",
+            )
+        notes.append(
+            f"it reads {', '.join(r.ref for r in rest)}, directly or through other models, and "
+            "assumes the column types the project states or computes there: dbt does not make "
+            "that table anew in each build, so it may have older types, and dbt build keeps "
+            "running this model's tests"
+        )
+    notes[-1] = ". ".join([notes[-1], *ends])
+    return notes
+
+
+def _writers(relations: Iterable[Relation], dialect: str) -> dict[str, Relation]:
+    """The seed, model or snapshot that writes a source's table, by the source's id: their
+    relation names agree in each part both state, without their case. dbt gives an
+    ephemeral model no name, and leaves a disabled one out of the manifest's nodes."""
+    built: dict[str, list[tuple[sg.exp.Table, Relation]]] = {}
+    sources = []
+    for r in relations:
+        if not r.relation_name or r.materialized == "ephemeral":
+            continue
+        t = sg.exp.to_table(r.relation_name, dialect=dialect)
+        if r.resource_type == "source":
+            sources.append((t, r))
+        else:
+            built.setdefault(t.name.lower(), []).append((t, r))
+
+    def one(a: str, b: str) -> bool:
+        return not (a and b) or a.lower() == b.lower()
+
+    return {
+        s.unique_id: r
+        for t, s in sources
+        for o, r in built.get(t.name.lower(), [])
+        if one(t.db, o.db) and one(t.catalog, o.catalog)
+    }
 
 
 def _unordered(sources: list[Relation]) -> str:
@@ -1121,14 +1224,27 @@ def _changed_settings(project: Project, engine: adapters.Engine) -> str | None:
     return None
 
 
-def _input_names(relations: Iterable[Relation], fold: Callable[[str], str] = str) -> dict[str, str]:
+def _input_names(
+    relations: Iterable[Relation], fold: Callable[..., str] = str, dialect: str = "duckdb"
+) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
     seed's name, `<model>_v<version>` for a versioned model's versions, a
     source's table name, or `<source>__<table>` where two collide. `fold` gives
-    the name the engine keeps of an unquoted one."""
+    the name the engine keeps of an unquoted one. A relation that dbt names in quotes, as
+    `"orders"` where the engine keeps `ORDERS`, is `ORDERS__QUOTED`: the query may call it
+    `"orders"`, another name than `ORDERS`."""
     rels = list(relations)
+
+    def quoted(r: Relation) -> str:
+        if not (_folds_up(fold) and r.relation_name):
+            return ""
+        this = sg.exp.to_table(r.relation_name, dialect=dialect).this
+        kept = isinstance(this, sg.exp.Identifier) and this.quoted and this.name != fold(this.name)
+        return "__quoted" if kept else ""
+
     base = {
-        r.unique_id: fold(r.name if r.version is None else f"{r.name}_v{r.version}") for r in rels
+        r.unique_id: fold((r.name if r.version is None else f"{r.name}_v{r.version}") + quoted(r))
+        for r in rels
     }
     counts = Counter(base.values())
     out = {}
@@ -1151,17 +1267,53 @@ def _input_names(relations: Iterable[Relation], fold: Callable[[str], str] = str
     return out
 
 
-def _parts(t: sg.exp.Table) -> tuple[str, ...]:
-    return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
+def _parts(t: sg.exp.Table, fold: Callable[..., str] = str) -> tuple[str, ...]:
+    """The name of `t`, by which two relations are one: in lower case, but where `fold`
+    keeps names in upper case (Snowflake) as the engine does, a quoted part as written."""
+    if not _folds_up(fold):
+        return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
+    return tuple(fold(p.name, quoted=p.quoted) for p in _name_parts(t))
+
+
+def _folds_up(fold: Callable[..., str]) -> bool:
+    return fold("a") == "A"
 
 
 def _name_parts(t: sg.exp.Table) -> list[Any]:
     return [p for p in (t.args.get("catalog"), t.args.get("db"), t.this) if p]
 
 
-def _name_of(t: sg.exp.Table) -> sg.exp.Identifier:
+def _name_of(t: sg.exp.Table, fold: Callable[..., str] = str) -> sg.exp.Identifier:
     """What the query calls `t`, a table it gives no alias."""
-    return sg.exp.to_identifier(t.name)
+    quoted = _folds_up(fold) and t.this.quoted and t.name != fold(t.name)
+    return sg.exp.to_identifier(t.name, quoted=quoted or None)
+
+
+def _called(t: sg.exp.Table, tree: sg.exp.Expr, dialect: str, fold: Callable[..., str]) -> str:
+    """The alias that keeps what the query calls `t`, for a table that gets another name. A
+    quoted name no column is read by, as in `with orders as (select * from "orders")`, is
+    left out: the engine keeps it apart from `ORDERS`, and sverify refuses the two names."""
+    name = _name_of(t, fold)
+    if name.quoted and not any(
+        isinstance(i := c.args.get("table"), sg.exp.Identifier) and i.quoted and i.name == name.name
+        for c in tree.find_all(sg.exp.Column)
+    ):
+        return ""
+    return f" AS {name.sql(dialect)}"
+
+
+def _check_ctes(tree: sg.exp.Expr, ctes: Container[int], fold: Callable[..., str]) -> None:
+    """Refuse a CTE whose name another CTE, or a table read by a bare name, has in another
+    case, where the engine keeps the two apart: `"orders"` beside `orders`."""
+    ids = [c.args["alias"].this for c in tree.find_all(sg.exp.CTE)]
+    ids += [t.this for t in tree.find_all(sg.exp.Table) if id(t) in ctes]
+    seen: dict[str, str] = {}
+    for n in sorted({fold(i.name, quoted=i.quoted) for i in ids}):
+        if (other := seen.setdefault(n.upper(), n)) != n:
+            raise _Unreadable(
+                f"it has the names {other} and {n}, which differ only in case: they are two "
+                "names to the engine, and sverify does not tell them apart; rename the CTE"
+            )
 
 
 def _quoted(name: str, dialect: str) -> str:
@@ -1206,7 +1358,7 @@ def _rewrite(
     dialect: str,
     own: str | None = None,
     tree: sg.exp.Expr | None = None,
-    fold: Callable[[str], str] = str,
+    fold: Callable[..., str] = str,
 ) -> str:
     """The query `sql` in `dialect` with each relation of `inputs` (dbt's
     `relation_name`) read by its input name, keeping what the query calls it
@@ -1219,7 +1371,7 @@ def _rewrite(
     edits: list[tuple[int, int, str]] = []
     wanted: dict[tuple[str, ...], str] = {}
     for rel, name in inputs.items():
-        parts = _parts(sg.exp.to_table(rel, dialect=dialect))
+        parts = _parts(sg.exp.to_table(rel, dialect=dialect), fold)
         if wanted.setdefault(parts, name) != name:
             # Two relations that differ in case only (two files `A.csv` and
             # `a.csv`) would read as one input and share its guarantees.
@@ -1228,8 +1380,10 @@ def _rewrite(
                 "reads them as one relation, so it cannot tell them apart"
             )
     ctes = _cte_reads(tree)
+    if _folds_up(fold):
+        _check_ctes(tree, ctes, fold)
 
-    own_parts = _parts(sg.exp.to_table(own, dialect=dialect)) if own else None
+    own_parts = _parts(sg.exp.to_table(own, dialect=dialect), fold) if own else None
     unknown = []
     for t in list(tree.find_all(sg.exp.Table)):
         if isinstance(t.this, sg.exp.GenerateSeries):
@@ -1250,8 +1404,8 @@ def _rewrite(
                 "name would drop: sverify-dbt does not read it yet; select from a model or "
                 "source that does it"
             )
-        name = wanted.get(_parts(t))
-        if name is None and own_parts and _parts(t) == own_parts:
+        name = wanted.get(_parts(t, fold))
+        if name is None and own_parts and _parts(t, fold) == own_parts:
             raise _Unreadable(
                 "it reads its own table, `{{ this }}`: this compile rendered the "
                 "`is_incremental()` branch, since the model has run; compile with "
@@ -1267,7 +1421,7 @@ def _rewrite(
             # names, and on a subquery by position as the engines do (#3773).
             new = f"(SELECT * FROM {new})"
         if not (alias and alias.this) and (t.name != name or (alias and alias.columns)):
-            new += f" AS {_name_of(t).sql(dialect)}"
+            new += _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), new))
     if unknown:
         raise _Unreadable(
@@ -1344,7 +1498,7 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
 
 
 def _renamed_ctes(
-    tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str, fold: Callable[[str], str]
+    tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str, fold: Callable[..., str]
 ) -> list[tuple[int, int, str]]:
     """The edits of the SQL that rename each CTE of `tree` whose name is in `taken`
     (an input's), and the tables in `reads` that read it, keeping what the query
@@ -1367,7 +1521,7 @@ def _renamed_ctes(
         new = renamed.get(id(cte))
         if new is None:
             continue
-        kept = "" if t.alias else f" AS {_name_of(t).sql(dialect)}"
+        kept = "" if t.alias else _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), _quoted(new, dialect) + kept))
     return edits
 

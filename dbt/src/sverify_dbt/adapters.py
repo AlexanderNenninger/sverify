@@ -105,6 +105,11 @@ class Engine:
     """dbt creates a table that has an enforced contract with the declared column types, or
     fails the build. False where no dbt run has shown it, as on Spark."""
 
+    recreates_seeds = False
+    """dbt creates the table of a seed with `full_refresh: true` anew in each build, with the
+    types of its `column_types`. False where no dbt run has shown it, as on Spark and
+    Snowflake."""
+
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
         self.title = plugin.title or plugin.engine
@@ -268,6 +273,7 @@ class DuckDBEngine(Engine):
     model DuckDB cannot read."""
 
     creates_contract = True
+    recreates_seeds = True
 
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
@@ -376,9 +382,29 @@ class LiftedEngine(Engine):
 
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
         tables = {n: self.tables[n] for n in inputs}
+        if self.upper:
+            self._check_names(sql, tables)
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
+
+    def _check_names(self, sql: str, tables: dict[str, ibis.Table]) -> None:
+        """Refuse a name that matches an input's column only in another case: `"id"` and
+        `ID` are two names to the engine, and the front-end takes a table's `id` for either."""
+        written = {
+            self.name(i.name, quoted=i.quoted)
+            for i in sg.parse_one(sql, read=self.dialect).find_all(sg.exp.Identifier)
+        }
+        folded = {n.upper(): n for n in written}
+        for table, t in tables.items():
+            for c in t.columns:
+                if c not in written and (other := folded.get(c.upper())) is not None:
+                    raise Unplannable(
+                        f"it has the name {other}, and {table} has the column {c}: "
+                        f"{self.title} keeps the two apart. If they are one column, state its "
+                        "name in the YAML as the table has it, with `quote: true` where it "
+                        "isn't in upper case, or run `dbt docs generate`"
+                    )
 
     def built(
         self, sql: str, types: dict[str, str], declared: dict[str, str | None] | None = None

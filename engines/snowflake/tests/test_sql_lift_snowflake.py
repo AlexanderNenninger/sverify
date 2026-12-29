@@ -58,6 +58,11 @@ ROWS: dict[str, list[tuple]] = {
 }
 
 
+def _day(*ymd: int) -> int:
+    """A date as Lean's evaluator gives it: the days since 1970."""
+    return (datetime.date(*ymd) - datetime.date(1970, 1, 1)).days
+
+
 def rows(query: str) -> list[tuple]:
     """The rows Lean's evaluator gives for `query` over `ROWS`, sorted."""
     plan = lift_snowflake(query, SCHEMAS, "portable").plan
@@ -261,6 +266,25 @@ READ: dict[str, tuple[str, list[tuple]]] = {
     "distinct": ("SELECT DISTINCT cust FROM orders", [(10,), (20,), (None,)]),
     "count distinct": ("SELECT COUNT(DISTINCT cust) AS n FROM orders", [(2,)]),
     "in with a NULL": ("SELECT id FROM orders WHERE NOT id IN (1, NULL)", []),
+    "dateadd of days": (
+        "SELECT id, DATEADD(DAY, 1, d) AS a, DATEADD('day', -1, d) AS b FROM orders WHERE id > 1",
+        [
+            (2, None, None),
+            (3, _day(2024, 3, 1), _day(2024, 2, 28)),
+            (4, _day(2024, 1, 2), _day(2023, 12, 31)),
+        ],
+    ),
+    "lag and lead": (
+        "SELECT id, LAG(status) OVER (ORDER BY id) AS a, LEAD(id, 2) OVER (ORDER BY id) AS b,"
+        " LAG(status, 1, '-') OVER (PARTITION BY cust ORDER BY id) AS c FROM orders",
+        [(1, None, 3, "-"), (2, "x", 4, "x"), (3, None, None, "-"), (4, "y", None, "-")],
+    ),
+    "the day before the next row's": (
+        "SELECT id, CASE WHEN LEAD(d) OVER (PARTITION BY flag ORDER BY id) IS NOT NULL"
+        " THEN DATEADD(DAY, -1, LEAD(d) OVER (PARTITION BY flag ORDER BY id))"
+        " ELSE DATE '2099-12-31' END AS until FROM orders WHERE flag",
+        [(1, _day(2023, 12, 31)), (4, _day(2099, 12, 31))],
+    ),
     "star": (
         "WITH s AS (SELECT * EXCLUDE (d, flag, amount) RENAME (cust AS c) FROM orders)"
         " SELECT * FROM s WHERE c = 20",
@@ -353,7 +377,7 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT id AS n FROM orders WHERE EXISTS (SELECT name AS n FROM cust WHERE n = 'ann')",
         "a name of the query around it",
     ),
-    "a quoted lower-case name": ('SELECT "id" FROM orders', "differ only in case"),
+    "a quoted lower-case name": ('SELECT "id", ID FROM orders', "differ only in case"),
     "a sort by a double": ("SELECT id FROM raw ORDER BY x, id", "orders float64 values"),
     "a sort by a double in a comparison": (
         "SELECT x < (SELECT r.x FROM raw AS r ORDER BY r.x LIMIT 1) AS a FROM raw",
@@ -366,6 +390,29 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a window partitioned by a double": (
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
+    ),
+    "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
+    "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
+    "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
+    "DATEADD of a column's days": (
+        "SELECT DATEADD(DAY, id, d) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "DATEADD of a fraction": (
+        "SELECT DATEADD(DAY, 1.5, d) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "a COALESCE of DATEADD": (
+        "SELECT COALESCE(d, DATEADD(DAY, 1, d)) AS e FROM orders",
+        "it may raise there",
+    ),
+    "LEAD without an ORDER BY": (
+        "SELECT LEAD(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "LAG that skips NULLs": (
+        "SELECT LAG(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
     ),
     "QUALIFY without a window": ("SELECT id FROM orders QUALIFY id = 1", "window function"),
     "ROW_NUMBER without an ORDER BY": (
@@ -536,6 +583,44 @@ def test_every_rule_has_a_query() -> None:
     for query, _ in READ.values():
         used |= {type(n).__name__ for n in sqlglot.parse_one(query, read="snowflake").walk()}
     assert set(RULES) - used == set()
+
+
+@pytest.mark.parametrize(
+    ("query", "names"),
+    [
+        ('SELECT "id", "id" + 1 AS "next", "id" * 2 AS twice FROM t', ["id", "next", "TWICE"]),
+        ('SELECT x."id" FROM t AS x WHERE "id" > 1 ORDER BY "id"', ["id"]),
+        ('WITH "c" AS (SELECT "id" AS k FROM t) SELECT k AS "Key" FROM "c"', ["Key"]),
+        ('SELECT * EXCLUDE ("web") FROM t', ["id"]),
+        ("SELECT * FROM t", ["id", "web"]),
+    ],
+)
+def test_a_quoted_name_is_read(query: str, names: list[str]) -> None:
+    schemas = {"t": ibis.schema({"id": "int64", "web": "string"})}
+    assert list(lift_snowflake(query, schemas, "portable").schema) == names
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        'SELECT "Id", 1 AS "ID" FROM t',
+        'SELECT "Id", 1 AS id FROM t',
+        'SELECT "Id" FROM t WHERE id > 1',
+        'SELECT "ID" FROM t',
+        "SELECT id FROM t",
+        'WITH a AS (SELECT "Id" FROM t) SELECT id FROM a',
+        'WITH "a" AS (SELECT 1 AS k) SELECT k FROM a',
+        'SELECT 1 AS "k", 2 AS "K"',
+        'SELECT "t"."Id" FROM t',
+        "SELECT * FROM t NATURAL JOIN u",
+        'SELECT u.id FROM t JOIN u ON t."Id" = u.id',
+        "SELECT *, 1 AS id FROM t",
+    ],
+)
+def test_names_that_differ_only_in_case_are_never_one(query: str) -> None:
+    schemas = {"t": ibis.schema({"Id": "int64"}), "u": ibis.schema({"ID": "int64"})}
+    with pytest.raises(Unsupported, match="differ only in case"):
+        lift_snowflake(query, schemas, "portable")
 
 
 def test_two_columns_that_differ_in_case_are_refused() -> None:

@@ -44,6 +44,9 @@ def Profile.polars.table : ProfileTable where
     -- By a length-1 divisor, `x * (1 / c)` (polars-scalar-divisor).
     (some "fp.div", "rounding", .oneOf ["TIE_TO_EVEN", "RECIPROCAL"]),
     (some "fp.mod", "division_type", .oneOf ["FLOOR"]),
+    -- Dates and timestamps go on past 0001-01-01 … 9999-12-31 (polars-date-range); past 64
+    -- bits the translation raises.
+    (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     -- A zero result is a member of the zero class (D47 rule 1, as amended): the literal
@@ -150,6 +153,11 @@ def Profile.polars.obs : ObsTable := [
   -- choice is the reference's (`Profile.polars` states no case), so the generated
   -- lowering's entries are native (`Lowering.polars_exact`, #271).
   (none, "rounding", (ObsRow.native ["polars-fp-ieee", "polars-ieee-arith-macos-arm64", "polars-ieee-arith-linux-x86-64", "polars-elem-rounding", "polars-ulp-arith", "polars-ulp-libm", "polars-var-std-streaming"]).proved "Lowering.polars_exact"),
+  -- Read by days and months added to a date, months added to a timestamp, `date_diff` and
+  -- `date_bin`: a plan is proved to keep them inside the calendar, or the writer checks the
+  -- value. A timestamp plus an interval is integer arithmetic, doesn't read the option and may
+  -- leave the calendar.
+  (none, "date_range", (ObsRow.native ["polars-date-range"]).tracking 2544),
   (none, "nan_creation", (ObsRow.native ["polars-double-arith", "polars-nonfinite-aggregates", "polars-double-divide", "polars-double-modulus", "polars-double-scalar-divisor"]).proved "Rel.polars_sound"),
   -- A zero result is a member of the reference's class (D47 rule 1, as amended; ruling
   -- 301), as DuckDB's and Spark's are, which the translation leaves as Polars gives it.

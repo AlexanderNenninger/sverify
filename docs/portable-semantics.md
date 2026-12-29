@@ -919,7 +919,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
-  `QUALIFY` over `ROW_NUMBER`;
+  `QUALIFY`;
+- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
@@ -927,6 +928,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   dates and timestamps without a time zone;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
+- `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
+  result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
@@ -943,6 +946,12 @@ Output columns have Snowflake's names: an unquoted alias is in upper case (`coun
 gives `C`), and a quoted one stays as written. A column without an alias keeps the name its
 table is listed with, so list tables with the names Snowflake shows. An expression without
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
+
+A quoted name is read as Snowflake reads it: `"id"` is the column `id`, and not the column
+`ID` that `id` and `"ID"` name. sverify refuses a query with two names that differ only in
+case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in lower case
+stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
+`"Id"`.
 
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A

@@ -1,0 +1,16 @@
+{
+  "id": "F645",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#6491: in sverify-dbt every test of a model that reads a seed or a snapshot, directly or through others, runs, with its verdict and a note, as F640 has it for a model dbt doesn't make anew, with or without a catalog. A seed is exempt where its config sets `full_refresh: true`, `column_types` has a type for each column of its CSV, and a dbt run has shown for the adapter that each build makes the table anew. Its `column_types` then come before the catalog's types. A source's stated types stay the assumption under every result, without a mark.",
+  "issues": [
+    6491
+  ],
+  "prs": [
+    6504
+  ],
+  "source": "fable-ruling-645-6491-the-readers-of-a-seed-or-snapshot-carry-the-mark-of-640-unless-the-seed-is-made-anew-in-every-build-and-a-sources-stated-types-stay-the-assumption.md",
+  "note": "Applies F640 and its amendment A, F631 and F577 (Q2). DuckDB is the only adapter with such a run so far. Not exempt: a catalog that agrees with the YAML, which gets the same answer as for an incremental model. A snapshot's types from its SELECT are a follow-up."
+}

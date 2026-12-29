@@ -758,7 +758,8 @@ def test_a_list_argument_must_be_a_list_of_values(test: Test, why: str) -> None:
 def test_a_test_is_mapped_only_for_the_macro_its_mapping_reads(
     kind: str, macro: str | None, mapped: bool
 ) -> None:
-    test = dataclasses.replace(t(kind, min_value=0), macro=macro)
+    given = t(kind, min_value=0) if kind.endswith("accepted_range") else t(kind)
+    test = dataclasses.replace(given, macro=macro)
     got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
     assert bool(got.conditions) == mapped
     if not mapped:

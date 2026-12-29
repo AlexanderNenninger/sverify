@@ -51,6 +51,7 @@ from sverify.io._common import (
     ConcurrentWriteError,
     Contract,
     SinkWrite,
+    _TableSource,
     check_same_sources,
     check_same_state,
     other_tables,
@@ -755,6 +756,13 @@ class Sink:
                     "this refresh read, as another job wrote it. Nothing was written; the next "
                     "refresh reads the sources again"
                 )
+        if left := _left(view, contract, other):
+            self._written = None
+            raise ConcurrentWriteError(
+                f"{self.location}: {', '.join(left)} is no longer the table that this refresh "
+                "read, as after a drop and a create, and another job may have written the sink "
+                "from the new one. Nothing was written; the next refresh reads the sources again"
+            )
         if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
             # rows computed from other tables (a source dropped and created
@@ -812,12 +820,21 @@ class Sink:
                 "can't write the final buckets there again. Nothing was written; call refresh() "
                 "again: the next refresh starts over from the sink"
             )
-        if since is None and view.retired_through is not None:
-            if other and done is not None:
-                # The final buckets are of the table that the source was (#5917).
-                # A restarted job asks the same.
-                record = Stored.of(self.location, self.location, done, pa.table({}))
-                _refuse_over_final(view, self, record, cause or "")
+        if (
+            other
+            and done is not None
+            and self.keeps_retired
+            and (self._reads_back() or self._base is not None)
+        ):
+            # The sink's final buckets are of the table that the source was, whatever the
+            # view holds of the new one (#5917). A restarted job asks the same, but over a
+            # sink that can't be read back, which `refuse_unread_final` decides (F573).
+            record = Stored.of(self.location, self.location, done, pa.table({}))
+            _refuse_over_final(view, self, record, cause or "")
+        # Rows of another table are replaced whole: they may be in a bucket that closed for
+        # this view without a row, and `_onto_retired` leaves such buckets alone.
+        whole = other and not view.retired_rows
+        if since is None and view.retired_through is not None and not whole:
             since, erased = self._onto_retired(view, foreign)
             cause = erased or cause
         if since is None and done is not None and self.keeps_retired and not self._reads_back():
@@ -1504,6 +1521,21 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
     return gone
 
 
+def _left(view: IncrementalView, contract: Contract, other: Collection[str]) -> list[str]:
+    """Which of `other`, the sources whose rows in the sink are of another table, are by now
+    another table than `contract` read. No version orders two tables, but an id never comes
+    back: asked after the sink's record was read, a source that still is the table read is
+    the newer of the two (ruling 650). An error reading an id is raised."""
+    out = []
+    for t in other:
+        src, read = view.pipeline.sources.get(t), contract.table_ids.get(t)
+        if read is not None and isinstance(src, _TableSource):
+            now = src._id_at(None)
+            if now is None or src._named(now) != read:
+                out.append(t)
+    return out
+
+
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1522,7 +1554,8 @@ def _refuse_over_final(
     if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
-        holds = "may hold final buckets that an earlier release dropped into it"
+        # The source's old files were gone at a commit, or the record before said less.
+        holds = "may hold final buckets, as its record can't say that the source had every row"
     elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:

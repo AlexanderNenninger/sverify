@@ -24,12 +24,14 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
+from ibis.formats.pyarrow import PyArrowType
 
 from sverify import _checker, _context, _engines, _plan_read, _plugins, _stages, _support
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
@@ -229,7 +231,7 @@ class Connection:
         Raises:
             KeyError: The connection has no table `name`.
         """
-        schema = ibis.Schema.from_pyarrow(self.schema(name))
+        schema = ibis_schema(self.schema(name))
         return ops.DatabaseTable(name, schema=schema, source=self._source).to_expr()
 
     def _in_ibis(self) -> Any:
@@ -393,7 +395,7 @@ def plan_json(con: Connection, query: ir.Table | str, semantics: str = "portable
     through the vendored producer, SQL through sverify's lift
     (`substrait_json`) with `semantics`."""
     schemas = (
-        {name: ibis.Schema.from_pyarrow(con.schema(name)) for name in con._arrow}
+        {name: ibis_schema(con.schema(name)) for name in con._arrow}
         if isinstance(query, str)
         else {}
     )
@@ -447,7 +449,7 @@ def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> st
             `ValueError`), saying what.
     """
 
-    schemas = {name: ibis.Schema.from_pyarrow(con.schema(name)) for name in con._arrow}
+    schemas = {name: ibis_schema(con.schema(name)) for name in con._arrow}
     return json.dumps(lift_sql_plan(sql, schemas, semantics).plan)
 
 
@@ -1448,6 +1450,22 @@ def plain_schema(schema: pa.Schema) -> pa.Schema:
     plain = (pa.types.is_large_string, pa.types.is_string_view)
     fields = [f.with_type(pa.string()) if any(p(f.type) for p in plain) else f for f in schema]
     return pa.schema(fields, metadata=schema.metadata)
+
+
+def ibis_schema(schema: pa.Schema) -> ibis.Schema:
+    """`schema` in Ibis. An Arrow type Ibis has no name for is `unknown`, by its Arrow name,
+    and `arrow.uuid` is `uuid`: no plan holds either, so a column of one is left out where
+    no part of the query mentions it, and refused by name where one does (#6517)."""
+
+    def read(f: pa.Field) -> dt.DataType:
+        if isinstance(f.type, pa.UuidType):
+            return dt.UUID(nullable=f.nullable)
+        try:
+            return PyArrowType.to_ibis(f.type, f.nullable)
+        except (KeyError, ValueError):
+            return dt.Unknown(raw_type=str(f.type), nullable=f.nullable)
+
+    return ibis.schema([(f.name, read(f)) for f in schema])
 
 
 def arrow_rows(table: pa.Table) -> list[tuple]:

@@ -13,11 +13,13 @@ of both is tested through nodes in `test_nodes.py`."""
 from datetime import datetime
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 from _pipelines import connect_with, doubled, paid, random_batch
 from sverify.engines import ENGINES
 from sverify.errors import NotIncrementalError
@@ -103,8 +105,6 @@ def test_a_table_named_like_another_s_change_is_refused():
     `a$delta`, which would overwrite a source of that name. A name of the form
     the store gives its tables is refused where the source is registered,
     before the connection holds it."""
-    import pyarrow as pa
-
     import sverify as sv
     from sverify.io import from_frame
 
@@ -122,8 +122,6 @@ def test_a_table_named_like_another_s_change_is_refused():
 def test_a_column_named_as_the_weight_is_refused():
     """#4319: a change carries each row's weight in a column `__weight`; a
     source column of that name is refused where the source is registered."""
-    import pyarrow as pa
-
     from sverify.io import from_frame
 
     @sv.transform()
@@ -141,8 +139,6 @@ def test_a_view_that_reads_no_column_is_maintained():
     """#4319: a view of constants reads no column of its source; the source's
     state keeps every column, where an empty set of columns gave DuckDB a
     `SELECT , -"__weight"`."""
-    import pyarrow as pa
-
     from sverify.io import StaticSource
 
     @sv.transform()
@@ -175,8 +171,6 @@ def test_a_double_narrowed_back_to_a_float_must_fit():
     """#4319: a float column widened to double is cast back to the pipeline's
     float; Arrow's safe cast rounds without a word, so a value that does not
     come back the same is refused (NULL and NaN fit)."""
-    import pyarrow as pa
-
     from sverify.incremental import _conform
 
     schema = pa.schema([pa.field("x", pa.float32())])
@@ -191,8 +185,6 @@ def test_a_snapshot_with_its_columns_reordered_diffs_by_name():
     """#4319: a source that reorders its columns has the same schema by name;
     the snapshot diff matches them by name, where Arrow's cast needs one
     order."""
-    import pyarrow as pa
-
     from sverify.incremental import snapshot_diff
 
     old = pa.table({"a": [1, 2], "b": ["x", "y"]})
@@ -201,14 +193,41 @@ def test_a_snapshot_with_its_columns_reordered_diffs_by_name():
     assert got == [{"a": 2, "b": "y", "__weight": -1}, {"a": 3, "b": "z", "__weight": 1}]
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("rows", [[], [(1, 1)], [(1, 1), (1, 1), (2, 5)]], ids=len)
+def test_a_column_that_loses_its_nulls_and_allows_none(engine, rows):
+    """#5698, G37: the NULL that a source no longer has is a delete, also where its new
+    schema says that the column has none."""
+    fields = [("id", pa.int64()), pa.field("x", pa.int64(), nullable=False)]
+    some = pa.schema([("id", pa.int64()), ("x", pa.int64())])
+
+    def table(schema, *rows):
+        return pa.table({"id": [r[0] for r in rows], "x": [r[1] for r in rows]}, schema)
+
+    @sv.transform()
+    def sums(t):
+        return t.group_by("id").aggregate(n=t.count(), x=t.x.sum())
+
+    source = sv.io.StaticSource(table(some, (0, None), (1, 1), (1, None)), name="t")
+    node = sums(source)
+    node.refresh(engine=engine)
+    nulls = table(some, (1, None), (3, None))
+    steps = [table(pa.schema(fields), *rows), nulls, table(some, (4, 4))]
+    for version, now in enumerate(steps, 1):
+        source.replace(now, version)
+        node.refresh(engine=engine)
+        want = sums(sv.io.StaticSource(now, name="t"))
+        want.refresh(engine=engine)
+        order = [("id", "ascending")]
+        assert node.to_arrow().sort_by(order).equals(want.to_arrow().sort_by(order))
+
+
 def test_a_bucket_range_past_the_calendar_reads_every_row():
     """#4319: the touched buckets' range ends a bucket past the last one; past
     the calendar's last day there is no range to write, and the recompute
     reads every row."""
     from datetime import timedelta
     from types import SimpleNamespace
-
-    import pyarrow as pa
 
     from sverify.incremental import _bucket_range
 
