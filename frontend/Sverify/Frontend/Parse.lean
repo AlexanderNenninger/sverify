@@ -4307,7 +4307,7 @@ def recordTypes (es : List Expr) (types : List Json) : P Unit := do
   let types := match prev with
     | some (_, s) =>
       let was := columnTypes s
-      types.zipIdx.map fun (ty, i) => ((was[i]?).bind (widerType? ty)).getD (Json.mkObj [])
+      types.zipIdx.map fun ((ty : Json), (i : Nat)) => ((was[i]?).bind (widerType? ty)).getD (Json.mkObj [])
     | none => types
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr types.toArray)])]) :: ·)
