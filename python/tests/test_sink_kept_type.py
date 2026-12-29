@@ -1,6 +1,6 @@
 """Ruling 339 (D79): a sink written before an integer literal counted at its own
 digits recomputes once, and keeps its stored column type: the node's narrower
-decimal casts up into it (`_sink.kept_schema`). Ruling 644 C (#6447): so does an integer
+decimal casts up into it (`_sink.sink_types`). Ruling 644 C (#6447): so does an integer
 column whose stored type holds the type the report gives, where the engine returns a wider
 one."""
 

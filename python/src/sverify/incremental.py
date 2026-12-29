@@ -334,11 +334,15 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
 def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
     """`table` with the columns of `schema`, by position. A column of only NULLs
     takes its type and isn't cast: an engine gives such a one no type, or an
-    integer's, and Arrow casts no integer to a date (#5452)."""
-    columns = [
-        pa.nulls(len(c), f.type) if c.null_count == len(c) else c.cast(f.type)
-        for c, f in zip(table.columns, schema, strict=True)
-    ]
+    integer's, and Arrow casts no integer to a date (#5452). Raises on a value that the
+    type doesn't hold."""
+    columns = []
+    for c, f in zip(table.columns, schema, strict=True):
+        if c.null_count == len(c):
+            columns.append(pa.nulls(len(c), f.type))
+        else:
+            columns.append(c.cast(f.type))
+            _check_fits(c, columns[-1], f)
     return pa.table(columns, schema=schema)
 
 

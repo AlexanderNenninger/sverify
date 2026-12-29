@@ -118,6 +118,16 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
             db.unregister(name)
 
 
+def _cast(column: str, to: str) -> str:
+    """`column` as the type `to`, raising on a value that doesn't fit: a cast to FLOAT rounds."""
+    c, out = _q(column), f"CAST({_q(column)} AS {to})"
+    if to != "FLOAT":
+        return out
+    error = f"error({lit(f'a value of column {column} does not fit float')})"
+    same = f"CAST({out} AS DOUBLE) IS NOT DISTINCT FROM CAST({c} AS DOUBLE)"
+    return f"CASE WHEN {same} THEN {out} ELSE {error} END"
+
+
 def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | None = None) -> int:
     """Write the rows of `sql` (with the columns of `schema`) to the Parquet
     file `path`, in `schema`'s types. Returns the number of rows.
@@ -128,9 +138,7 @@ def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | Non
     a second time, with a filter that rules it out. A file with a NULL stays as it is,
     for the caller to refuse."""
     types = duckdb_types(schema)
-    cast = ", ".join(
-        f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
-    )
+    cast = ", ".join(f"{_cast(c, t)} AS {_q(c)}" for c, t in zip(schema.names, types, strict=True))
     query, options = f"SELECT {cast} FROM ({sql})", "FORMAT parquet"
     if field_ids is not None:
         ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
