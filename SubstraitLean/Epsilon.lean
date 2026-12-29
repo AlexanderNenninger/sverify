@@ -2088,9 +2088,21 @@ def floorsReciprocal (es : List EngineProfile) (engine : String) (schemas : Writ
           reciprocal es engine held b
         | _ => false
 
+/-- Is `s` a string or a key of the JSON? -/
+partial def holdsString (s : String) : Json → Bool
+  | .str t => t == s
+  | .arr a => a.any (holdsString s)
+  | .obj kvs => kvs.any fun k v => k == s || holdsString s v
+  | _ => false
+
 /-- Does the plan read or write a single-precision column? Polars sums
 `Float32` in single precision (polars-sum-float-streaming), which no bound here covers. -/
-def hasFp32 (tj : Json) : Bool := (tj.compress.splitOn "\"fp32\"").length > 1
+def hasFp32 (tj : Json) : Bool := holdsString "fp32" tj
+
+#guard
+  let col (type : Json) : Json := Json.mkObj [("types", Json.arr #[Json.mkObj [("i64", .null)], type])]
+  hasFp32 (col (Json.mkObj [("fp32", .null)])) && hasFp32 (col "fp32") &&
+    !hasFp32 (col (Json.mkObj [("fp64", .null)])) && !hasFp32 (col "an fp32")
 
 /-- What `"epsilon"` says of a double `SUM` of exact values with no row cap,
 grouped by exact keys, on engines whose orders `StdModel.Summed` covers
@@ -2110,12 +2122,13 @@ def perGroupJson (avg : Bool) : Json := Json.mkObj [("abs", Json.null),
 def epsJson (e : Rat) : Json := toJsonUp e
 
 /-- What `epsilonByEngine`, `rowsExactByEngine`, `marginChecksJson`,
-`epsilon` and `depends` start from: a request's transformation (`tj`, `plan`), the tables'
+`epsilon` and `depends` start from: whether a request's transformation reads or writes a
+single-precision column (`fp32`), its plan, the tables'
 arities (`cat`), each table's columns and facts under its preconditions (`A`,
 `F`), the row caps, the plan with its reads capped (`root`) and the window
 keys (`T`). -/
 structure Inputs where
-  tj : Json
+  fp32 : Bool
   plan : Plan
   cat : Catalog
   A : String → List AVal
@@ -2148,7 +2161,7 @@ def Inputs.of (input : Json) (plan : Plan) (reqs : List Plan) : Inputs :=
   let caps := rowCaps ((input.getObjVal? "max_rows").toOption.getD (.obj {}))
   let root := plan.root.capReads caps
   let T := Rel.keyedWindows cat A F { keys := fun _ => [] }
-  ⟨tj, plan, cat, A, F, caps, root, T⟩
+  ⟨hasFp32 tj, plan, cat, A, F, caps, root, T⟩
 
 /-- A `--contract` request as every pass reads it, parsed once (#2821): the
 request (`ContractCheck.parse`) and its `Inputs`, none without a
@@ -2168,11 +2181,10 @@ not bounded). `rel` is `abs` over the least magnitude the reference's value
 may have, where its range leaves out zero: a difference of nearly equal
 values loses it, as cancellation loses relative accuracy. -/
 def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json := do
-  let some ⟨tj, plan, cat, A, F, _, root, T⟩ := P.I? | return Json.mkObj []
+  let some ⟨fp32, plan, cat, A, F, _, root, T⟩ := P.I? | return Json.mkObj []
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let names := if plan.names.length == kinds.length then plan.names
     else (List.range kinds.length).map (s!"#{·}")
-  let f32 := hasFp32 tj
   -- The least magnitude of each column, for the relative bound.
   let mins : List (Option Rat) := (root.aeval cat A F T).map fun a => do
     guard a.intsOnly
@@ -2185,7 +2197,7 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
     (engine, Json.mkObj <| ((names.zip kinds).zipIdx.filter (·.1.2 == .float)).map
       fun ((name, _), i) => match cols.bind (·.getD i none) with
         | some (e, p) =>
-          let p := p && !f32
+          let p := p && !fp32
           -- Relative to the reference's value, at least `m` in magnitude: a value
           -- near zero (cancellation) has no relative bound.
           match mins.getD i none with
@@ -2515,7 +2527,7 @@ reads, on every engine, the same values in the same rows and groups as the
 reference (`colEps`), in a plan without single-precision columns, where
 every engine's `sum_order` is a proved order (`ordersProved`). -/
 def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := do
-  let some ⟨tj, plan, cat, A, F, _, root, T⟩ := P.I? | return Json.mkObj []
+  let some ⟨fp32, plan, cat, A, F, _, root, T⟩ := P.I? | return Json.mkObj []
   let wins := winSrcs es cat root
   let winNames := if plan.names.length == wins.length then plan.names
     else (List.range wins.length).map (s!"#{·}")
@@ -2525,7 +2537,7 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
     | .bounded r m part sort =>
       let reads := m.arg :: part.map .field ++ sort.map (.field ·.col) ++ m.filter.toList
       let env := r.aeval cat A F T
-      let p := !hasFp32 tj && ordersProved es && (es.map (·.name)).all fun engine =>
+      let p := !fp32 && ordersProved es && (es.map (·.name)).all fun engine =>
         match colEps es engine cat A F T r with
         | some cs => reads.all fun e => exactP (exprEps es engine env cs e)
         | none => false
@@ -2541,14 +2553,15 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
     else (List.range mk.length).map (s!"#{·}")
   let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let marked := ((mnames.zip mk).zipIdx).filterMap fun ((name, m), i) =>
-    if m then some (name, columnJson (hasFp32 tj)
+    if m then some (name, columnJson fp32
       (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none)))) else none
   let some (r, gs, ms) := findAggregate root | return Json.mkObj (winCols ++ marked)
   let some (srcs, _) := colSrcs plan.root | return Json.mkObj (winCols ++ marked)
   let env := r.aeval cat A F T
+  let below := Thunk.mk fun _ => es.map fun E => (E.name, colEps es E.name cat A F T r)
   -- The measure's values, rows and groups are the same on every engine.
-  let same (m : Measure) : Bool := !hasFp32 tj && ordersProved es &&
-    (es.map (·.name)).all fun engine => match colEps es engine cat A F T r with
+  let same (m : Measure) : Bool := !fp32 && ordersProved es &&
+    below.get.all fun (engine, cs?) => match cs? with
       | some cs => (m.arg :: gs ++ m.filter.toList).all fun e => exactP (exprEps es engine env cs e)
       | none => false
   let doubles := (doubleIdx ms).filterMap (ms[·]?)
@@ -2598,7 +2611,7 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
 where an engine's `colEps` gives none. An unhandled shape means no bound, never exact. -/
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
-  let some ⟨tj, plan, cat, A, F, _, root, T⟩ := P.I? | return core
+  let some ⟨fp32, plan, cat, A, F, _, root, T⟩ := P.I? | return core
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let names := if plan.names.length == kinds.length then plan.names
     else (List.range kinds.length).map (s!"#{·}")
@@ -2608,7 +2621,7 @@ def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
-    else some (name, columnJson (hasFp32 tj)
+    else some (name, columnJson fp32
       (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none))))
   match core with
   | .obj kvs => return Json.mkObj (kvs.toList ++ extra)
