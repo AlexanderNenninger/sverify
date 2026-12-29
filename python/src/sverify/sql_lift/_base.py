@@ -343,7 +343,7 @@ class _Lift:
         elem = x.type.value_type
         out = Bound(bound, grouped=bound.grouped)
         out[node] = E(field_ref(width), elem)
-        return rel, [*scope, Column(None, "", elem)], out
+        return rel, [*scope, Column(None, "", elem, range=range_of(x.json, scope))], out
 
     def lateral_unnest(
         self, rel: Json, scope: list[Column], node: sge.Unnest
@@ -374,7 +374,11 @@ class _Lift:
         rel = {"project": {"input": rel, "expressions": [x.json]}}
         detail = {"@type": "type.googleapis.com/sverify.Unnest", "column": width}
         rel = {"extensionSingle": {"input": rel, "detail": detail}}
-        return rel, [*scope, Column(table, _normalized(name), x.type.value_type, name)]
+        element = range_of(x.json, scope)
+        return rel, [
+            *scope,
+            Column(table, _normalized(name), x.type.value_type, name, range=element),
+        ]
 
     def set_op(self, node: sge.SetOperation) -> tuple[Json, list[Column]]:
         """`UNION`, `EXCEPT`, `INTERSECT` [`ALL`] (#344): the branches at

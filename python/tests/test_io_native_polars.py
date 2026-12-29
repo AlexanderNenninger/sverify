@@ -5,8 +5,10 @@ engine's ingestion of the descriptor's `to_arrow()`, as a multiset, over
 generated table histories, and for position deletes, equality deletes and
 renamed Iceberg columns. Files whose column types do not widen must raise."""
 
+import itertools
 import warnings
 from collections import Counter
+from typing import Any
 
 import ibis
 import polars as pl
@@ -16,6 +18,7 @@ import pytest
 from deltalake import DeltaTable, write_deltalake
 from hypothesis import HealthCheck, given, settings
 from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.types import LongType
 
 from _table_histories import build_delta, build_iceberg, histories
 from sverify._scan import Scan
@@ -131,6 +134,77 @@ def test_equality_deletes_and_a_rename(tmp_path):
     agree(snap.scan)
     got = lazy_scan(snap.scan).collect()
     assert sorted(got["id"].to_list()) == [2, 3, 4]
+
+
+@pytest.mark.parametrize("named", ["by id", "by physical name", "by name"])
+@pytest.mark.parametrize("deleted", [False, True])
+def test_only_some_files_have_a_dropped_column(tmp_path, named, deleted):
+    """In every order of the files (#6606): Polars takes the first one's columns, and
+    stopped at a later file with another."""
+    ids = {"id": 1, "x": 2, "z": 3, "w": 4}
+    extra = {"none": {}, "int": {"z": [7, 7]}, "text": {"z": ["a", "b"], "w": [[1], None]}}
+    files, rows_of = {}, {}
+    for i, (label, more) in enumerate(extra.items()):
+        held = pa.table({"id": [2 * i, 2 * i + 1], "x": [f"x{i}", None], **more})
+        marked = [f.with_metadata({"PARQUET:field_id": str(ids[f.name])}) for f in held.schema]
+        held = held.cast(pa.schema(marked))
+        if named == "by physical name":
+            held = held.rename_columns([f"col-{c}" for c in held.column_names])
+        files[label] = str(tmp_path / f"{label}.parquet")
+        pq.write_table(held, files[label])
+        rows_of[files[label]] = [(2 * i, f"x{i}"), (2 * i + 1, None)]
+    schema = pa.schema([("id", pa.int64()), ("x", pa.string())])
+    how: dict[str, Any] = {
+        "by id": {"field_ids": (1, 2)},
+        "by physical name": {"physical": ("col-id", "col-x")},
+    }
+    gone = pa.table({"file": [files["int"]], "pos": pa.array([0], pa.int64())})
+    for order in itertools.permutations(files.values()):
+        scan = Scan(order, schema, deleted=gone if deleted else None, **how.get(named, {}))
+        got = lazy_scan(scan).collect()
+        assert got.columns == ["id", "x"]
+        # The files in the scan's order, which DuckDB's join with the deleted rows may change.
+        held = [r for f in order for r in rows_of[f] if not (deleted and r[0] == 2)]
+        assert got.rows() == held
+        assert bag(scan.to_arrow()) == Counter(held)
+
+
+def test_a_refresh_over_an_iceberg_table_with_a_dropped_column(tmp_path):
+    """The order of the files is the table's, so each of several tables has its own."""
+    import sverify as sv
+    from sverify.io import IcebergSource
+
+    warnings.filterwarnings("ignore", module="pyiceberg")
+    cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    for n in range(8):
+        t = cat.create_table(f"db.t{n}", schema=rows([1]).schema)
+        t.append(rows([1, 2]))
+        with t.update_schema() as update:
+            update.add_column("z", LongType())
+        t.append(rows([3]).append_column("z", pa.array([5], pa.int64())))
+        with t.update_schema() as update:
+            update.delete_column("z")
+        node = sv.transform()(lambda t: t.select("id"))(IcebergSource(cat, f"db.t{n}", name="t"))
+        node.refresh(engine="polars")
+        t.append(rows([4]))
+        node.refresh(engine="polars")
+        assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 2, 3, 4]
+
+
+def test_a_scan_reads_each_footer_once(tmp_path, monkeypatch):
+    """Over S3 each read is a request."""
+    from sverify_polars import scan as polars_scan
+
+    files = [str(tmp_path / f"{i}.parquet") for i in range(3)]
+    for f in files:
+        pq.write_table(pa.table({"a": [1], "b": ["x"], "c": [0.5]}), f)
+    seen = []
+    read = pq.read_schema
+    monkeypatch.setattr(polars_scan.pq, "read_schema", lambda f, **kw: seen.append(f) or read(f))
+    schema = pa.schema([("a", pa.int64()), ("b", pa.string()), ("c", pa.float64())])
+    assert lazy_scan(Scan(tuple(files), schema)).collect().height == 3
+    assert seen == files
 
 
 def test_a_type_that_does_not_widen_raises(tmp_path):

@@ -949,7 +949,24 @@ def engineMeasure (sized tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool)
     let ends := if m.fn = .avg then a.avgEnds else a.sumEnds
     { v with int := some (near.meet (if tree then ends else ends.signPart)) }
   | .count | .sum | .min | .max | .pick _ | .mode | .quantile false _ _ | .var _ _ => v
+  -- A list of the argument's values, which an engine may give with the NULLs (`agg_nulls`) and,
+  -- without values, as `[]` (`empty_group_aggregates`).
+  | .collect => { null := true, list := true, elems := some a }
   | _ => AVal.top
+
+/-- `FIRST` and `LAST` may be NULL whatever their argument, filter and group: an engine may keep a
+NULL (`agg_nulls`), and a group or a window's frame may have no value (ruling 655, R5 and A2). -/
+theorem engineMeasure_pick_null {sized tree : Bool} {a : AVal} {m : Measure} {nonEmpty : Bool}
+    {rows : Option Nat} {last : Bool} (h : m.fn = .pick last) :
+    (engineMeasure sized tree a m nonEmpty rows).null = true := by
+  simp [engineMeasure, Measure.abs, h, AVal.nullable]
+
+/-- An engine's list holds what the argument may be, a NULL where the argument may be one, and may
+itself be NULL (ruling 655, R5). -/
+theorem engineMeasure_collect {sized tree : Bool} {a : AVal} {m : Measure} {nonEmpty : Bool}
+    {rows : Option Nat} (h : m.fn = .collect) :
+    engineMeasure sized tree a m nonEmpty rows = { null := true, list := true, elems := some a } := by
+  simp [engineMeasure, h]
 
 /-- What `exprEps` reads of the rows of `r` on `engine`: their description, their columns' errors
 and which of them Polars holds (`Rel.polarsHeldOver`). A node binds it once, for all its
