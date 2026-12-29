@@ -5,6 +5,7 @@ the old table keeps them, and the refresh stops."""
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 from collections import Counter
 from collections.abc import Callable
@@ -16,7 +17,7 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import PreconditionError, SverifyError
+from sverify.errors import ConcurrentWriteError, PreconditionError, SverifyError
 from sverify.io import Batch, DeltaSink, DeltaSource, IcebergSink, IcebergSource, Sink, Source
 from sverify.nodes import SinkKept
 
@@ -288,15 +289,18 @@ class Purged(Source):
 
 
 @both
-@sources
+@pytest.mark.parametrize("source", ["delta", "delta, old files kept", "iceberg"])
 @sinks
 @pytest.mark.parametrize("purged", ["before", "after"])
 @pytest.mark.parametrize("new", [(2,), (10, 11)], ids=["before the watermark", "after it"])
 def test_beside_a_source_that_forgets(tmp_path, source, sink, engine, purged, new) -> None:
-    """`purged` before the running job starts, or after it read the rows."""
+    """`purged` before the running job starts, or after it read the rows. A running job
+    that holds the purged rows loses none and writes (F634, R4). A restarted one knows only
+    the record, and stops (F573, Q1). So does one that resumed and holds the Delta table as
+    its files, once they are gone: it starts again from the sink."""
 
     def end(root: Any, restart: bool) -> tuple[str, dict[int, int]]:
-        lake = Lake(root, source, sink, engine)
+        lake = Lake(root, source.split(",")[0], sink, engine)
         lake.create(10, 10.5)
         hours: list[float] = [3, 4, 9]
 
@@ -315,7 +319,11 @@ def test_beside_a_source_that_forgets(tmp_path, source, sink, engine, purged, ne
         job = start()
         job()
         hours[:] = [9]
+        files = {f: f.read_bytes() for f in (root / "samples").glob("*.parquet")}
         lake.create(*new)
+        if "kept" in source:
+            for file, content in files.items():
+                file.write_bytes(content)
         try:
             (start() if restart else job)()
         except SverifyError as e:
@@ -325,8 +333,8 @@ def test_beside_a_source_that_forgets(tmp_path, source, sink, engine, purged, ne
     running, restarted = end(tmp_path / "a", False), end(tmp_path / "b", True)
     held = {3: 1, 4: 1, 9: 1, 10: 2}
     assert restarted == ("SinkKept", held)
-    if source == "iceberg" and purged == "after":
-        # The running job still has the purged rows, so its result lacks none.
+    if source != "delta" and purged == "after":
+        # Every row of `events` that the job read, the purged ones at 3 and 4 too.
         assert running == ("ran", {3: 1, 4: 1, 9: 1} | dict.fromkeys(new, 1))
     else:
         assert running == ("SinkKept", held)
@@ -479,4 +487,34 @@ def test_a_job_that_read_the_old_table_writes_after_the_other_one(
     assert lake.rows() == {10: 3}
     two()
     one()
+    assert lake.rows() == {2: 2}
+
+
+@both
+@sources
+def test_an_older_job_that_dropped_buckets_stops(tmp_path, source, engine) -> None:
+    """Its view lacks their rows, and the sink has the new table's, in a record that names
+    no final bucket: the sink was dropped, or no other job could have written it."""
+    lake = Lake(tmp_path, source, "delta", engine)
+    lake.create(10, 10.5)
+    older = lake.job()
+    older()
+    lake.arrive(13)
+    older()
+    lake.arrive(13.5)
+    commit, raced = Sink._commit, []
+
+    def races(self: Any) -> Any:
+        if not raced:
+            raced.append(self._view.retired_rows)
+            shutil.rmtree(lake.root / "out")
+            lake.create(2, 2.5)
+            lake.job()()
+        return commit(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Sink, "_commit", races)
+        with contextlib.suppress(ConcurrentWriteError):
+            older()
+    assert raced == [1]
     assert lake.rows() == {2: 2}

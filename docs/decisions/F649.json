@@ -9,5 +9,5 @@
     5917
   ],
   "source": "fable-ruling-649.md",
-  "note": "Applies F464, F573 and F634, beside F566 and F621. No option and no comparison of old and new rows."
+  "note": "Applies F464, F573 and F634, beside F566 and F621. No option and no comparison of old and new rows. Amendment A: a running job that still holds rows which another source has purged may write where a restarted one stops, as in F634 (R4). Amendment B: where the record is of another table, a view that has dropped no row replaces the sink's rows whole."
 }
