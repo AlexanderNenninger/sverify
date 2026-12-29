@@ -574,17 +574,16 @@ class Timeline:
     def refreshed(self, todo: Any) -> dict[str, str]:
         """Refresh `todo`; how each node was written, by its name.
 
-        A delete from final buckets is recorded with a warning (ruling 621). A refresh that
-        stopped may have recorded it before it came to the warning."""
-        before, stopped = self.commits(), True
+        A delete from final buckets is recorded with a warning (ruling 621), also where the
+        refresh stopped after its commit (#6607). One that didn't commit records nothing."""
+        before = self.commits()
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
             try:
                 done = todo.refresh(engine=self.engine)
-                stopped = False
             finally:
                 warned = any(DELETED in str(w.message) for w in said)
-                if self.deleted and (warned or (stopped and self.commits() != before)):
+                if self.deleted and warned and self.commits() != before:
                     self.erased += self.deleted - (self.stored("hourly") or Counter())
                     self.deleted.clear()
         return {w.contract.node: w.mode for w in done.writes}

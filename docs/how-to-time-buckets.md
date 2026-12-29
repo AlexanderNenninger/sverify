@@ -216,8 +216,8 @@ that is still open, a row that you delete only in the sink does come back, so
 delete it from the source too. The deleted rows stay in the tables' earlier
 versions until a `VACUUM`.
 
-The refresh warns how many rows are gone from final buckets, whoever deleted
-them. If that was a mistake, read the rows from the table's earlier version and
+Before it writes, the refresh warns how many rows are gone from final buckets,
+whoever deleted them. If that was a mistake, read the rows from the table's earlier version and
 write them elsewhere: the next refresh raises `SinkKept` if you restore the
 table to that version. It also does if someone added a row to a final bucket or
 changed one there.
