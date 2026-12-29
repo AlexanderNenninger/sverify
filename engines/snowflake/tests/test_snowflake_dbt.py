@@ -264,6 +264,140 @@ def test_columns_that_differ_in_case_are_refused(tmp_path: Path) -> None:
     assert "differ only in case" in res["stg_orders"].refused
 
 
+QUOTED = 'select amount as "Total", status from RAW.PUBLIC.orders where amount is not null'
+
+
+@pytest.mark.parametrize(
+    ("column", "proved"),
+    [('"Total"', True), ("Total", False), ("total", False), ('"TOTAL"', False)],
+)
+def test_a_test_reads_a_quoted_column_by_its_name(
+    tmp_path: Path, column: str, proved: bool
+) -> None:
+    test = _test(STG, "not_null", column_name=column)
+    [stg] = _check(tmp_path, [_model("stg_orders", QUOTED, SRC)], [test]).values()
+    assert list(stg.types) == ["Total", "STATUS"]
+    [t] = stg.tests
+    assert t.skippable is proved
+    if not proved:
+        assert "another name in Snowflake" in t.why
+
+
+@pytest.mark.parametrize("where", ['"Total" > 0', "total > 0"])
+def test_the_where_of_a_test_reads_a_column_by_its_name(tmp_path: Path, where: str) -> None:
+    test = _test(STG, "not_null", column_name='"Total"')
+    test["config"]["where"] = where
+    [stg] = _check(tmp_path, [_model("stg_orders", QUOTED, SRC)], [test]).values()
+    assert [t.skippable for t in stg.tests] == [where.startswith('"')]
+
+
+@pytest.mark.parametrize(
+    ("sql", "read"),
+    [
+        ('select "Total" from ANALYTICS.PUBLIC.stg_orders', True),
+        ("select * from ANALYTICS.PUBLIC.stg_orders", True),
+        ('select "TOTAL" from ANALYTICS.PUBLIC.stg_orders', False),
+        ("select total from ANALYTICS.PUBLIC.stg_orders", False),
+        ("select status as total from ANALYTICS.PUBLIC.stg_orders", False),
+        ('select "Total", status as "TOTAL" from ANALYTICS.PUBLIC.stg_orders', False),
+    ],
+)
+def test_a_ref_keeps_the_case_of_a_quoted_column(tmp_path: Path, sql: str, read: bool) -> None:
+    models = [_model("stg_orders", QUOTED, SRC), _model("down", sql, STG)]
+    down = _check(tmp_path, models)["down"]
+    assert (down.refused is None) is read
+    if read:
+        assert "Total" in down.types
+    else:
+        assert re.search("keeps the two apart|differ only in case", down.refused)
+
+
+@pytest.mark.parametrize("listed", ["id", "ID"])
+def test_a_source_has_the_names_of_its_catalog(tmp_path: Path, listed: str) -> None:
+    """Snowflake shows a column made with a quoted name as it was written."""
+    catalog = {("id" if c == "ID" else c): t for c, t in CATALOG.items()}
+    sql = f'select "{listed}" as k from RAW.PUBLIC.orders'
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], catalog=catalog).values()
+    assert (stg.refused is None) is (listed == "id")
+
+
+def test_a_yaml_may_state_a_quoted_name(tmp_path: Path) -> None:
+    yaml = {**YAML, "status": "varchar", "id": {"data_type": "number(38,0)", "quote": True}}
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    model = _model("stg_orders", 'select "id" as k from RAW.PUBLIC.orders', SRC)
+    [stg] = _check(tmp_path / "a", [model], yaml=yaml, catalog=None).values()
+    assert stg.refused is None
+    # `id` beside `"id"` is a second column.
+    yaml["ID"] = "varchar"
+    [stg] = _check(tmp_path / "b", [model], yaml=yaml, catalog=None).values()
+    assert "keeps the two apart" in stg.refused
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'select id from RAW.PUBLIC."orders"',
+        'with "orders" as (select id from RAW.PUBLIC.orders) select id from orders',
+        'with "c" as (select id from RAW.PUBLIC.orders), c as (select 1 as id) select id from c',
+    ],
+)
+def test_a_table_in_another_case_is_another_table(tmp_path: Path, sql: str) -> None:
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)]).values()
+    assert stg.refused
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select id from {}",
+        "select o.id from {} as o",
+        'select "{name}".id from {}',
+        "with s as (select * from {}) select id from s",
+        "with {name} as (select * from {}) select id from {name}",
+        "with {name} as (select * from {}) select {name}.id from {name}",
+        "select id from {} union all select a.id from {} as a",
+        "select id from (select id from {}) as {name}",
+    ],
+)
+@pytest.mark.parametrize("over", ["model", "source"])
+def test_a_table_that_dbt_names_in_quotes_is_read(tmp_path: Path, sql: str, over: str) -> None:
+    """dbt writes `"stg_orders"` under `quoting: identifier: true` (the review of #6529)."""
+    if over == "model":
+        table, name, reads = '"ANALYTICS"."PUBLIC"."stg_orders"', "stg_orders", STG
+        nodes = None
+    else:
+        table, name, reads = '"RAW"."PUBLIC"."lines"', "lines", "source.shop.raw.lines"
+        nodes = {
+            reads: {
+                "resource_type": "source",
+                "name": "lines",
+                "source_name": "raw",
+                "relation_name": table,
+                "columns": _columns({"id": "number(38,0)"}),
+            }
+        }
+    query = sql.replace("{name}", name).replace("{}", table)
+    models = [
+        _model("stg_orders", SELECT, SRC, relation_name='"ANALYTICS"."PUBLIC"."stg_orders"'),
+        _model("down", query, reads),
+    ]
+    tests = [*KEYS, _test(reads, "not_null", "id"), _test("model.shop.down", "not_null", "id")]
+    down = _check(tmp_path, models, tests, nodes=nodes)["down"]
+    assert down.refused is None, down.refused
+    assert _statuses(down) == {"not_null(id)": "proved"}
+
+
+def test_a_quoted_table_is_not_read_by_an_unquoted_name(tmp_path: Path) -> None:
+    """Snowflake has no `STG_ORDERS` in this query."""
+    sql = 'select stg_orders.id from "ANALYTICS"."PUBLIC"."stg_orders"'
+    models = [
+        _model("stg_orders", SELECT, SRC, relation_name='"ANALYTICS"."PUBLIC"."stg_orders"'),
+        _model("down", sql, STG),
+    ]
+    assert _check(tmp_path, models)["down"].refused
+
+
 def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
     sql = 'select id, amount as "amt" from RAW.PUBLIC.orders'
     contract: dict[str, Any] = {
