@@ -87,7 +87,7 @@ def _host_in_new_york(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(incremental, "MEANING_CHANGES", BEFORE)
     knew = incremental.KNOWABLE[: incremental.KNOWABLE.index("#5677")]  # nothing of a `where`
     patch.setattr(incremental, "KNOWABLE", knew)
-    incremental._changes_of.cache_clear()
+    incremental._moving.cache_clear()
 
 
 def _append(source: str) -> None:
@@ -129,7 +129,7 @@ def test_a_node_without_a_where_resumes_and_writes_nothing(
     with monkeypatch.context() as old:
         _host_in_new_york(old)
         _refresh(_node(source, out, where=None))
-    incremental._changes_of.cache_clear()
+    incremental._moving.cache_clear()
     before = _version(out)
     report = _node(source, out, where=None).refresh()
     assert str(report.nodes[0].started).startswith("resumed"), report.nodes[0].started

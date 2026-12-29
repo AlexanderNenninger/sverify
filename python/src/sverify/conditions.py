@@ -10,6 +10,7 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import operator
@@ -1917,6 +1918,36 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str | None) -> Con
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def qualified_names(text: str, *, variables: bool = False) -> list[tuple[str, ...]] | None:
+    """Each qualified name in the SQL expression `text`, as its parts (`t.id`: `("t", "id")`),
+    without quotes; None where SQLGlot can't read the text. A field of a lambda's parameter or
+    of a comprehension's variable is one with `variables` only; `(t).id` and `t['id']` never are."""
+    import sqlglot as sg
+    from sqlglot import exp
+
+    from sverify._plugins import SQL_DIALECT
+
+    try:
+        tree = sg.parse_one(text, read=SQL_DIALECT)
+    except sg.errors.SqlglotError:
+        return None
+    own = {i.name.lower() for e in tree.find_all(exp.Lambda) for i in e.expressions}
+    own |= {e.expression.name.lower() for e in tree.find_all(exp.Comprehension)}
+    out = []
+    for e in tree.find_all(exp.Column, exp.Dot):
+        if isinstance(e.parent, exp.Dot):
+            continue  # a part of a longer name, or of `t.ts.year()`
+        chain: list[exp.Expr] = [e]
+        while isinstance(chain[0], exp.Dot):
+            chain[:1] = [chain[0].this, chain[0].expression]
+        if isinstance(chain[0], exp.Column):
+            chain[:1] = chain[0].parts
+        parts = list(itertools.takewhile(lambda p: isinstance(p, exp.Identifier), chain))
+        if len(parts) > 1 and (variables or parts[0].name.lower() not in own):
+            out.append(tuple(p.name for p in parts))
+    return out
 
 
 def _own_table(cond: ir.Value, schema: ibis.Schema, name: str) -> ops.Relation | None:
