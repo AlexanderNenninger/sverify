@@ -172,10 +172,7 @@ def test_a_route_asks_about_the_plan_a_run_takes(engine: str) -> None:
     from sverify import _plugins
     from sverify.engine import writer_refusal, written_plan
 
-    if engine == "polars":
-        expr = _W.select(y=_W.i + 1)
-    else:
-        expr = _W.filter(_W.d - ibis.date("1970-01-05") > ibis.interval(days=1))
+    expr = _W.filter(_W.d - ibis.date("1970-01-05") > ibis.interval(days=1))
     report = sv.verify(expr, requires=[ibis._.i.between(0, 9)], on_inferred="ignore")
     assert report.internal_plan is not None
     plugin = _plugins.find(engine)

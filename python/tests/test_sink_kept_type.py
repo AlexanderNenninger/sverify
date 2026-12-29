@@ -200,3 +200,52 @@ def test_an_integer_the_stored_type_may_not_hold_takes_the_nodes_type(kind, engi
     src.pipe(_step("CAST(a AS BIGINT) + 40000")).write(sink()).refresh(engine=engine)
     assert read().schema.field("x").type == pa.int64()
     assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, 40007), (2, None)]
+
+
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_list_of_integers_keeps_its_type(kind, tmp_path):
+    """Polars gives a `VALUES` integer 64 bits and gave it 32 (#6447): a list of one in a
+    table stored before still takes the rows."""
+    pytest.importorskip("duckdb")
+    pytest.importorskip("polars")
+    sink, read = _sink(kind, tmp_path)
+    lists = pa.array([[5], [None]], pa.list_(pa.int32()))
+    before = StaticSource(pa.table({"id": INTS["id"], "x": lists}), name="t")
+    before.pipe(lambda t: t.select("id", "x")).write(sink()).refresh(engine="duckdb")
+    assert read().schema.field("x").type.value_type == pa.int32()
+    src = StaticSource(INTS, name="t")
+    step = "SELECT id, [v.c] AS x FROM t CROSS JOIN (VALUES (5), (NULL)) v(c)"
+    node = src.pipe(sv.sql(step, name="t")).write(sink())
+    for batch in (None, _ints([], []), _ints([3], [1])):
+        if batch is not None:
+            src.apply(Changes(inserts=batch))
+        node.refresh(engine="polars")
+    assert read().schema.field("x").type.value_type == pa.int32()
+    rows = sorted((r["id"], str(r["x"])) for r in read().to_pylist())
+    assert rows == sorted((i, x) for i in (1, 2, 3) for x in ("[5]", "[None]"))
+
+
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_list_from_a_wider_source_is_not_kept_at_the_old_type(kind, tmp_path):
+    """The report is of the source's old schema, so it doesn't say that the values fit."""
+    pytest.importorskip("duckdb")
+    pytest.importorskip("deltalake")
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    uri = str(tmp_path / "t")
+
+    def write(values, dtype):
+        rows = {"id": pa.array([1], pa.int64()), "a": pa.array([values], pa.list_(dtype))}
+        write_deltalake(uri, pa.table(rows), mode="overwrite", schema_mode="overwrite")
+
+    write([7, None], pa.int32())
+    sink, read = _sink(kind, tmp_path)
+    node = DeltaSource(uri, name="t").pipe(lambda t: t.select("id", x="a")).write(sink())
+    node.refresh(engine="duckdb")
+    assert read().schema.field("x").type.value_type == pa.int32()
+    write([2**40, None], pa.int64())
+    node.refresh(engine="duckdb")
+    assert read().schema.field("x").type.value_type == pa.int64()
+    assert read()["x"].to_pylist() == [[2**40, None]]
