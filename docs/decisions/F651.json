@@ -4,10 +4,10 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#6519: a grouping key that is a cast to BIGINT of a narrower integer is computed in a projection below the aggregate, so the report and the run give a BIGINT. The written plan holds that projection, so the digest of such nodes of 0.13.0 moves and they are computed again once, with the same rows and stored types. Where the source no longer has the rows, the refresh stops with SinkKept and writes nothing. The writer doesn't leave the projection out of the text, and the key doesn't stay narrow. This change, #6515's and #6447's reach users in one release.",
+  "summary": "#6519: a grouping key that is a cast to BIGINT of an operand the parser holds in fewer than 64 bits is computed in a projection below the aggregate, so the report and the run give a BIGINT. The written plan holds that projection, so the digest of such nodes of 0.13.0 moves and they are computed again once, with the same rows and stored types. Where the source no longer has the rows, the refresh stops with SinkKept and writes nothing. The writer doesn't leave the projection out of the text, and the key doesn't stay narrow. This change, #6515's and #6447's reach users in one release.",
   "issues": [
     6519
   ],
   "source": "fable-ruling-651-6519-keeping-a-grouping-keys-cast-to-bigint-recomputes-such-sinks-once-accepted-under-648s-conditions.md",
-  "note": "Applies F573 (P2, Q1), F644 (R3, amendment C) and F648, and amends none. A width per expression at the aggregate is left for after 1.0. An upgrade test over sinks that 0.13.0 wrote names the forms that are computed again."
+  "note": "Applies F573 (P2, Q1), F644 (R3, amendment C) and F648, and amends none. A width per expression at the aggregate is left for after 1.0. An upgrade test over sinks that 0.13.0 wrote names the forms that are computed again. Amendment A (2026-12-29): that takes in a BOOLEAN, a CASE of integer constants and a + a of narrow integers, whose keys were reported as BIGINT before."
 }

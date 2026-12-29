@@ -446,7 +446,7 @@ WIDE_KEYS = {
     "a cast": "SELECT CAST(CAST(k + k AS INTEGER) AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
     "a column": "SELECT CAST(a AS BIGINT) AS o, count(*) AS n FROM t GROUP BY 1",
     "no aggregate": "SELECT CAST(a AS BIGINT) AS o FROM t GROUP BY 1",
-    "beside the column": "SELECT CAST(a AS BIGINT) AS o, a, sum(k) AS n FROM t GROUP BY 1, 2",
+    "beside the column": "SELECT CAST(a AS BIGINT) AS o, a, max(k) AS n FROM t GROUP BY 1, 2",
     "a grouping set": "SELECT CAST(a AS BIGINT) AS o, k FROM t GROUP BY GROUPING SETS ((1, k), 1)",
 }
 
@@ -472,6 +472,28 @@ def test_a_grouping_key_cast_to_a_bigint_is_one(query, engine):
     assert set(out["o"].to_pylist()) == ({2, 4} if query == "a cast" else {7, None})
     if query == "beside the column":
         assert out.schema.field("a").type == pa.int16()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("key", ["a", "a + a", "CASE WHEN f THEN 100 ELSE 0 END", "f"])
+def test_an_outer_query_computes_with_such_a_key_in_64_bits(key, engine):
+    """As without the `GROUP BY` (ruling 651, amendment A)."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([100, None], pa.int16()), "f": [True, None]}))
+    want = {"a": {10**8, None}, "a + a": {16 * 10**8, None}, "f": {1, None}}.get(key, {10**8, 0})
+    for group in ("", " GROUP BY 1"):
+        inner = f"SELECT CAST({key} AS BIGINT) AS o FROM t{group}"
+        report = sv.verify(
+            f"SELECT o * o * o * o AS r FROM ({inner})",
+            tables={"t": {"a": "SMALLINT", "f": "BOOLEAN"}},
+            requires={"t": ["a BETWEEN 0 AND 100 OR a IS NULL"]},
+        )
+        assert report.verdict == "proved"
+        assert set(report.run(con, engine)["r"].to_pylist()) == want
 
 
 def test_an_ibis_key_cast_to_a_bigint_is_one():

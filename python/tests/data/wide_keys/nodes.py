@@ -10,6 +10,7 @@ import sys
 import warnings
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,8 @@ from sverify.io import DeltaSink, DeltaSource, from_query
 ENGINES = ("duckdb", "polars")
 DAY = datetime(2026, 11, 3)
 _KEY = "SELECT CAST(a AS BIGINT) AS o"
-#: Computed again once: a key cast to BIGINT, over a SMALLINT.
+#: Computed again once: a key cast to BIGINT, of what the parser holds in fewer bits. The first
+#: seven are of a SMALLINT column.
 WIDE = {
     "count": f"{_KEY}, count(*) AS n FROM w GROUP BY 1",
     "sum": f"{_KEY}, sum(k) AS n FROM w GROUP BY 1",
@@ -31,6 +33,10 @@ WIDE = {
     "none": f"{_KEY} FROM w GROUP BY 1",
     "where": f"{_KEY}, count(*) AS n FROM w WHERE k > 0 GROUP BY 1",
     "sets": f"{_KEY}, count(*) AS n FROM w GROUP BY GROUPING SETS ((1), ())",
+    "boolean": "SELECT CAST(f AS BIGINT) AS o, count(*) AS n FROM w GROUP BY 1",
+    "case": "SELECT CAST(CASE WHEN f THEN 100 ELSE 0 END AS BIGINT) AS o, count(*) AS n "
+    "FROM w GROUP BY 1",
+    "addition": "SELECT CAST(a + a AS BIGINT) AS o, count(*) AS n FROM w GROUP BY 1",
 }
 #: The same plan as before.
 SAME = {
@@ -40,21 +46,48 @@ SAME = {
     "integer": "SELECT CAST(a AS INTEGER) AS o, count(*) AS n FROM w GROUP BY 1",
     "smallint": "SELECT CAST(b AS SMALLINT) AS o, count(*) AS n FROM w GROUP BY 1",
     "expression": "SELECT k // 4 AS o, count(*) AS n FROM w GROUP BY 1",
+    "double": "SELECT CAST(x AS BIGINT) AS o, count(*) AS n FROM w GROUP BY 1",
+    "decimal": "SELECT CAST(d AS BIGINT) AS o, count(*) AS n FROM w GROUP BY 1",
+    "whole": "SELECT CAST(e AS BIGINT) AS o, count(*) AS n FROM w GROUP BY 1",
 }
 #: Nodes over a source that no longer gives its old rows.
-FEEDS = ("feed-none", "feed-count", "feed-hourly")
+FEEDS = ("feed-none", "feed-count", "feed-boolean", "feed-hourly")
+#: The column whose range a cast needs to be proved.
+RANGED = {"addition": "a", "double": "x", "decimal": "d", "whole": "e"}
 
 
 def rows(ks: list[int]) -> pa.Table:
     """Three keys and a NULL, and a key that only the row 2 has."""
     a = [9 if k == 2 else None if k % 4 == 0 else k % 4 for k in ks]
-    ints = {"k": pa.int64(), "a": pa.int16(), "b": pa.int8()}
-    return pa.table({c: pa.array(ks if c == "k" else a, t) for c, t in ints.items()})
+    columns = {
+        "k": (ks, pa.int64()),
+        "a": (a, pa.int16()),
+        "b": (a, pa.int8()),
+        "f": ([v and v > 1 for v in a], pa.bool_()),
+        "x": (a, pa.float64()),
+        "d": ([v and Decimal(v) for v in a], pa.decimal128(9, 2)),
+        "e": ([v and Decimal(v) for v in a], pa.decimal128(9, 0)),
+    }
+    return pa.table({c: pa.array(v, t) for c, (v, t) in columns.items()})
 
 
 @sv.transform(requires={"w": [sv.arrives_within("ts", timedelta(hours=1))]})
 def _hourly(w: Any) -> Any:
     return w.group_by(h=w.ts.truncate("h"), o=w.a.cast("int64")).aggregate(n=w.count())
+
+
+def _step(name: str) -> Any:
+    query = {**WIDE, **SAME}[name]
+    if name not in RANGED:
+        return sv.sql(query, name="w")
+
+    c = RANGED[name]
+
+    @sv.transform(requires={"w": [f"{c} IS NULL OR {c} BETWEEN 0 AND 100"]})
+    def bounded(w: Any) -> Any:
+        return sv.sql(query, tables={"w": w})
+
+    return bounded
 
 
 def _feed(root: Path) -> Any:
@@ -74,7 +107,7 @@ def node(name: str, root: Path, sink: Callable[[str], Any] | None = None) -> Any
     one that `sink` gives for the name."""
     kind, _, step = name.rpartition("-")
     source = _feed(root) if kind else DeltaSource(str(root / "in"), name="w")
-    made = source.pipe(_hourly if step == "hourly" else sv.sql({**WIDE, **SAME}[step], name="w"))
+    made = source.pipe(_hourly if step == "hourly" else _step(step))
     return made.write(sink(name) if sink else DeltaSink(str(root / name)))
 
 
