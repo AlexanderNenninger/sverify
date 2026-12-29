@@ -11,6 +11,7 @@ import csv
 import json
 import re
 import warnings
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -246,15 +247,25 @@ def _norm(s: str) -> str:
 @dataclass(frozen=True)
 class Hook:
     """A pre-hook or post-hook of a node: SQL dbt runs right before or after
-    the node, which may write to any relation (ruling 437). Or an `on-run-start`
-    or `on-run-end` hook of a project (`Project.run_hooks`)."""
+    the node, which may write to any relation (ruling 437). A Python model counts as one:
+    dbt gives its code the connection, and sverify-dbt doesn't read it (ruling 652). Or an
+    `on-run-start` or `on-run-end` hook of a project (`Project.run_hooks`)."""
 
     node: str
     """The unique id of the node it is configured on, or of its operation."""
     when: str
-    """`pre-hook`, `post-hook`, `on-run-start` or `on-run-end`."""
+    """`pre-hook`, `post-hook`, `on-run-start`, `on-run-end` or, for a model in another
+    language than SQL, `python model`."""
     sql: str
-    """As written, its Jinja unrendered."""
+    """As written, its Jinja unrendered; empty for a Python model."""
+
+
+def writers_named(hooks: Iterable[Hook]) -> str:
+    """What `hooks` are, for a message: `hooks`, `Python models` or both."""
+    whens = {h.when for h in hooks}
+    # A hook's name ends in `-hook`, and a model's in its language and `model`.
+    models = sorted(w.capitalize() + "s" for w in whens if w.endswith(" model"))
+    return " and ".join([*(["hooks"] if len(whens) > len(models) else []), *models])
 
 
 @dataclass
@@ -271,7 +282,7 @@ class Project:
     hooks: list[Hook] = field(default_factory=list)
     """The non-empty hooks of every node, whatever its kind or package, but
     an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
-    and dbt runs no hook of its config."""
+    and dbt runs no hook of its config. The Python models are here too."""
     run_hooks: list[Hook] = field(default_factory=list)
     """The `on-run-start` and `on-run-end` hooks, one operation each."""
     materializations: dict[str, str] = field(default_factory=dict)
@@ -526,6 +537,11 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             for when in ("pre-hook", "post-hook")
             for h in (n.get("config") or {}).get(when) or []
             if (sql := (h.get("sql") if isinstance(h, dict) else str(h)) or "").strip()
+        ]
+        + [
+            Hook(uid, f"{language} model", "")
+            for uid, n in manifest["nodes"].items()
+            if (language := n.get("language") or "sql") != "sql"
         ],
     )
 

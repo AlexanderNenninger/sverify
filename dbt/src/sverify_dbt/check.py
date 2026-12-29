@@ -27,7 +27,7 @@ from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
-from sverify_dbt.manifest import Column, Project, Relation, Test, load
+from sverify_dbt.manifest import Column, Hook, Project, Relation, Test, load, writers_named
 from sverify_dbt.result import (
     CheckResult,
     ContractIssue,
@@ -89,11 +89,13 @@ _REJECTED = (UnsupportedError, ValueError, ConditionTypeError)
 _AS_WRITTEN = (ValueError, ConditionTypeError)
 
 
-#: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
-_HOOKED = (
-    "the project has hooks (listed at the end), and dbt may run one after this model's "
-    "inputs are tested: it may change them, so dbt build keeps running its tests"
-)
+def _hooked(hooks: list[Hook]) -> str:
+    """Why a project with hooks or Python models keeps its proved tests in `dbt build`
+    (rulings 437 and 652)."""
+    return (
+        f"the project has {writers_named(hooks)} (listed at the end), and dbt may run one after "
+        "this model's inputs are tested: it may change them, so dbt build keeps running its tests"
+    )
 
 
 def _in_names(names: Iterable[str], columns: Iterable[str]) -> tuple[str, ...]:
@@ -407,9 +409,9 @@ class _Checker:
     def _constraint_conditions(self, r: Relation) -> list:
         """The conditions of `r`'s contract constraints that hold of the
         relation downstream: proved of its SELECT, which is the built relation
-        only for a table or view without a hook. An incremental run appends to
-        a table its SELECT's proof does not cover, and a hook may change it
-        (#4518). One whose proof assumes something dbt does not check is left out:
+        only for a table or view in a project without a hook or a Python model. An
+        incremental run appends to a table its SELECT's proof does not cover, and a hook
+        may change it (#4518). One whose proof assumes something dbt does not check is left out:
         unlike a test, a constraint does not run (ruling 631)."""
         res = self.results.get(r.unique_id)
         if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
@@ -642,7 +644,7 @@ class _Checker:
         `dbt build` (#3693)."""
         why = (
             self._not_the_select(m)
-            or (_HOOKED if self.p.hooks else None)
+            or (_hooked(self.p.hooks) if self.p.hooks else None)
             or (_unordered(unordered) if unordered else None)
         )
         if why:
@@ -669,7 +671,8 @@ class _Checker:
             for t in res.tests + res.constraints:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
-            if m.contract or any(t.status == "proved" for t in res.tests):
+            # With a hook every proved test runs, and `_settle` says why.
+            if not self.p.hooks and (m.contract or any(t.status == "proved" for t in res.tests)):
                 res.notes += _older_types(older, self.writers, self.file_writers, self.engine)
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
