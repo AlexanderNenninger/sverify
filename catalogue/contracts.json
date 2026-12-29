@@ -695,29 +695,20 @@
   "stddev-nonneg": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
-        "class": "observed",
-        "outcome": "tested"
+        "class": "shim",
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.sd.isnull() | (_.sd >= 0)) reads sd, which the plan computes; write it as sv.approx((_.sd.isnull() | (_.sd >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",
@@ -726,18 +717,12 @@
   "stddev-unique-key": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
-        "class": "observed",
-        "outcome": "tested"
+        "class": "shim",
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "causes": [
@@ -747,11 +732,8 @@
         "outcome": "tested"
       },
       "spark": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "key",
@@ -1089,29 +1071,20 @@
   "var-nonneg": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
-        "class": "observed",
-        "outcome": "tested"
+        "class": "shim",
+        "outcome": "proved"
       },
       "polars": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "snowflake": {
         "outcome": "refused",
         "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.v.isnull() | (_.v >= 0)) reads v, which the plan computes; write it as sv.approx((_.v.isnull() | (_.v >= 0))), or run on an engine with a profile"
       },
       "spark": {
-        "causes": [
-          "no recorded fact says what the engine does at agg.var's distribution, agg.var's stat_degenerate"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       }
     },
     "pattern": "bound",

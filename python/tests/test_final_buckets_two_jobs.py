@@ -286,6 +286,43 @@ def test_rows_deleted_from_a_final_bucket_stay_deleted(tmp_path, engine) -> None
         again()
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("stop", [OSError, KeyboardInterrupt])
+@pytest.mark.parametrize("lands", [True, False])
+def test_a_refresh_that_stops_has_said_what_was_deleted(
+    tmp_path, engine, monkeypatch, stop, lands
+) -> None:
+    """#6607: the commit leaves the deleted row out, so no later refresh can tell. Where the
+    write didn't land, the next refresh finds the delete again and says so."""
+    lake = Lake(tmp_path, engine)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    before = DeltaTable(lake.out).version()
+    DeltaTable(lake.out).delete(f"hour = '{T0 + timedelta(hours=1)}'")
+    lake.arrive(14)
+    write = DeltaSink.write
+
+    def stops(sink: Any, change: Any) -> Any:
+        if lands:
+            write(sink, change)
+        raise stop("the connection is gone")
+
+    said = rf"deleted 1 row\(s\) .* commit, v{before}\. The refresh records"
+    with monkeypatch.context() as patch, pytest.warns(SverifyWarning, match=said):
+        patch.setattr(DeltaSink, "write", stops)
+        with pytest.raises(stop):
+            job()
+    left = {10: 2, 13: 1, 14: 1}
+    with warnings.catch_warnings(record=True) as again:
+        warnings.simplefilter("always")
+        job()
+        lake.job()()
+    assert sum("deleted 1 row(s)" in str(w.message) for w in again) == (0 if lands else 1)
+    assert lake.rows() == left
+
+
 def test_another_writers_change_of_an_open_bucket_is_repaired(tmp_path) -> None:
     lake = Lake(tmp_path)
     job = lake.job()

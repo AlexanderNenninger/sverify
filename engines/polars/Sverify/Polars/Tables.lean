@@ -50,6 +50,12 @@ def Profile.polars.table : ProfileTable where
     -- `str.slice` takes any 64-bit offset (polars-substring-range); the written slice raises
     -- outside `[-2³², 2³²)`.
     (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- The translation passes `ddof` 1 or 0 (polars-var-std-streaming).
+    (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
+    -- are NULL (polars-var-std-streaming).
+    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
+    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     -- A zero result is a member of the zero class (D47 rule 1, as amended): the literal
@@ -343,6 +349,9 @@ def Profile.polars.obs : ObsTable := [
   (none, "substring_range", (ObsRow.shimmed "substring from the slice"
       "substring positions rewritten as the portable semantics reads them"
     ["polars-substring-range"]).proved "Polars.substrWrap_agree"),
+  (none, "distribution", (ObsRow.native ["polars-var-std-streaming"]).tracking 2544),
+  (some "agg.var", "stat_degenerate", (ObsRow.native
+    ["polars-var-std-streaming", "polars-var-pop-one-nan-2"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["polars-match-functions"]).proved "Lowering.polars_exact"),
   -- `substring` from Polars's `str.slice`, code points from 0 (ruling 286 B).
   (some "str.sub", "string_positions", (ObsRow.shimmed "substring from the slice"
