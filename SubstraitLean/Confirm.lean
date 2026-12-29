@@ -255,12 +255,12 @@ def planTypes (j : Json) : List Json :=
   let root := ((arrayOf j "relations").findSome? (field? · "root")).bind (field? · "input")
   root.elim [] (relTypes ((parseExtensions j).toOption.getD []))
 
-/-- Do two plans state other types for a column, where both state one that `Rel.outBits` has no
-width for: a list, a struct, or one of no common type? -/
-def statesOther (a b : Json) : Bool :=
+/-- Do two plans state other types, `a` and `b`, for a column of kind `k`, where both state one?
+Only a kind that leaves the type open asks: a list, a struct, a double, or none, as of the first
+element of a `NULL` list. `Rel.outBits` has an integer's width, and the other kinds are types. -/
+def statesOther (k : Kind) (a b : Json) : Bool :=
   let shape := fun (ty : Json) => (typeKind ty, (leafTypes ty).map intBits)
-  let nested := fun (ty : Json) => typeKind ty matches .list _ | .struct _ || ty == Json.mkObj []
-  !a.isNull && !b.isNull && (nested a || nested b) && shape a != shape b
+  (k matches .list _ | .struct _ | .float | .other) && !a.isNull && !b.isNull && shape a != shape b
 
 #guard
   let o (k : String) (v : Json) := Json.mkObj [(k, v)]
@@ -272,7 +272,8 @@ def statesOther (a b : Json) : Bool :=
   let call (f : Nat) (args : List Json) (out : Json) := o "scalarFunction" (Json.mkObj
     [("functionReference", Lean.toJson f), ("arguments", Json.arr (args.map (o "value")).toArray),
      ("outputType", out)])
-  let same (a b : Json) := !statesOther (exprType fns [list (ty "i64")] a) (exprType fns [] b)
+  let same (a b : Json) :=
+    !statesOther .other (exprType fns [list (ty "i64")] a) (exprType fns [] b)
   let wide := null (list (ty "i64"))
   let narrow := null (list (ty "i32"))
   let field := o "selection" (o "directReference" (o "structField" (Json.mkObj [])))
@@ -300,9 +301,9 @@ their plans declare (#6088). Compared are the parser's own entries
 (`isInternalKey`) that both plans have, and the types of the result's columns,
 as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
 struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). The
-types within a list or a struct are those that the plans state, `T`'s in `Tj` and `P`'s in `Pj`
-(`planTypes`, #6306); those of a constant that the result doesn't hold, such as one under a
-`COUNT`, aren't compared. -/
+types within a list or a struct, and that of a `NULL` or a double taken from one, are those that
+the plans state, `T`'s in `Tj` and `P`'s in `Pj` (`planTypes`, #6306); those of a constant that
+the result doesn't hold, such as one under a `COUNT`, aren't compared. -/
 def typeConflict (T P : Plan) (Tj Pj : Json) : Option String :=
   let types := fun (s : Json) =>
     (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
@@ -315,7 +316,8 @@ def typeConflict (T P : Plan) (Tj Pj : Json) : Option String :=
   else if result T != result P ||
       ((T.root.bits T.tables).zip (P.root.bits P.tables)).any (fun (w, w') =>
         w > 100 && w' > 100 && w != w') ||
-      ((planTypes Tj).zip (planTypes Pj)).any (fun (t, t') => statesOther t t') then
+      ((T.root.kinds T.tables).zip ((planTypes Tj).zip (planTypes Pj))).any
+        (fun (k, t, t') => statesOther k t t') then
     some "a column of the result"
   else none
 

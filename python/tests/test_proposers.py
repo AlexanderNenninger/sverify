@@ -315,6 +315,9 @@ def _retyped(node: Any, old: str, new: str) -> Any:
         ("SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT[]) END AS n FROM t", "i32"),
         ("SELECT id, COALESCE(CAST(NULL AS BIGINT[]), CAST(NULL AS BIGINT[])) AS n FROM t", "i32"),
         ("SELECT id, (CAST(NULL AS BIGINT[][]))[1] AS n FROM t", "i32"),
+        ("SELECT id, (CAST(NULL AS BIGINT[]))[1] AS n FROM t", "i32"),
+        ("SELECT id, (CAST(NULL AS DOUBLE[]))[1] AS n FROM t", "fp32"),
+        ("SELECT id, unnest(CAST(NULL AS DOUBLE[])) AS n FROM t", "fp32"),
         ("SELECT x FROM (VALUES (CAST(NULL AS STRUCT(a BIGINT[])))) v(x)", "i32"),
         # A constant list states its type by its elements' tags.
         ("SELECT id, [CAST(1 AS BIGINT), 2] AS n FROM t", "i32"),
@@ -457,6 +460,14 @@ def test_a_masked_read_keeps_its_columns_types_in_place():
     assert "another type for a column of the result" in (verdict.reason or "")
     verdict, _ = proposers.confirm(report, Script((), masked("BIGINT")))
     assert "another type" not in (verdict.reason or "")
+
+
+def test_an_unnested_integer_is_a_bigint_whatever_its_list_states():
+    """So the result's type stays, and the plan is confirmed (ruling 114)."""
+    query = "SELECT id, unnest(CAST(NULL AS {}[])) AS n FROM t"
+    report, narrow = _sql(query.format("BIGINT")), _sql(query.format("INT"))
+    assert report.output["n"] == narrow.output["n"]
+    assert proposers.confirm(report, Script((), _transform(narrow)))[0].code == "confirmed"
 
 
 def _retype(node: Any, key: str, old: str, new: str) -> Any:
