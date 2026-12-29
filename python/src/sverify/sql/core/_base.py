@@ -3936,7 +3936,7 @@ class _Parser:
         types = _schema_types(schema)
         # A struct compares as DuckDB's own equality and order
         # (duckdb-struct-equality), which no profile states yet.
-        if any(isinstance(t, dict) and "struct" in t for t in types):
+        if any(map(_plan_read.nested_names, types)):  # also one in a list (#6515)
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
         lean = [_lean_type_kind(t) for t in types]

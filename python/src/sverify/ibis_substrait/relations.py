@@ -1043,18 +1043,30 @@ def sql_model_schema(
     query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = SQL_DIALECT
 ) -> Any:
     """The schema of `query` over tables of these (Ibis) schemas."""
-    return _lift(query, tables, semantics, dialect).schema
+    return _lift_alone(query, tables, semantics, dialect).schema
+
+
+def _lift_alone(query: str, tables: Mapping[str, Any], semantics: str, dialect: str) -> Any:
+    """The lift of a step for what it says beside its plan. As in the plan, a column that no
+    plan holds is left out where the query doesn't mention it (`prune`)."""
+    from sverify.ibis_substrait.prune import drop_unmentioned, step_mentions
+
+    read = drop_unmentioned(tables, step_mentions(query, dialect, tables))
+    return _lift(query, read, semantics, dialect)
 
 
 def lifted(op: Any) -> Any:
-    """The lift of the `sverify.sql` step `op` (`SQLModel`), once per query,
-    inputs and semantics (`_lift`)."""
+    """The lift of the `sverify.sql` step `op` (`SQLModel`), for its context and partial
+    sums (`_lift_alone`)."""
     tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-    return _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
+    return _lift_alone(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
 
 
 def _sql_model(op: Any) -> Json:
-    return _splice(lifted(op).plan, dict(zip(op.names, op.inputs, strict=True)))
+    inputs = dict(zip(op.names, op.inputs, strict=True))
+    tables = {n: i.schema for n, i in inputs.items()}
+    lift = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
+    return _splice(lift.plan, inputs)
 
 
 def _sql_string_view(op: Any) -> Json:

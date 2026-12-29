@@ -82,7 +82,7 @@ from sverify.conditions import (
     label,
 )
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import connect, plain_schema, plan_json_over, written_plan
+from sverify.engine import connect, ibis_schema, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     _UNCHECKABLE,
     BatchRefresh,
@@ -703,7 +703,7 @@ class Node:
         def types(schema: ibis.Schema) -> dict[str, Any]:
             return {c: t.copy(nullable=True) for c, t in schema.items()}
 
-        read = {n.name: ibis.Schema.from_pyarrow(stage.pipe.con.schema(n.name)) for n in leaves}
+        read = {n.name: ibis_schema(stage.pipe.con.schema(n.name)) for n in leaves}
         if self._now is None and all(
             types(read[n.name]) == types(n._expr.schema()) for n in leaves
         ):
@@ -937,7 +937,7 @@ class _Source(Node):
     """A source as a node: the leaf of a stage."""
 
     def __init__(self, source: VersionedSource):
-        schema = ibis.Schema.from_pyarrow(plain_schema(source.schema()))
+        schema = ibis_schema(plain_schema(source.schema()))
         super().__init__(source.name, ibis.table(schema, name=source.name), [])
         self.source = source
 
