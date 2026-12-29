@@ -13,6 +13,9 @@
     6504,
     6565
   ],
+  "amended_by": [
+    "F652"
+  ],
   "source": "fable-ruling-647-6511-the-readers-of-a-source-over-a-table-the-project-builds-carry-the-mark-of-640.md",
   "note": "Applies F640 and F645 and amends neither. Ephemeral and disabled models write no table; a package's models count. Such a source isn't treated as the relation that writes it: dbt's graph has no edge, so there is no order to rest on."
 }

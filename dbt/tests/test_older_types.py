@@ -116,7 +116,8 @@ def _check(
         (root / "target" / "catalog.json").write_text(json.dumps({"nodes": {src: entry}}))
     (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     result = sverify_dbt.check(root, counterexamples=0)
-    assert all(m.refused is None for m in result.models), str(result)
+    # A Python model `w` is never read.
+    assert all(m.refused is None for m in result.models if m.name != "w"), str(result)
     return result
 
 
