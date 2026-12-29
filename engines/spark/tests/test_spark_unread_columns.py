@@ -7,6 +7,8 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._state import arrow_of
+from sverify.io import Changes, StaticSource
 
 STRUCT = pa.struct([("x", pa.int32()), ("y", pa.string())])
 UNREAD = {
@@ -121,6 +123,53 @@ def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, s
     write_deltalake(uri, data([5]), mode="append")
     job().refresh(engine=spark)
     assert stored() == [*ks, 4, 5]
+
+
+#: Steps for which the checker says that every column is read.
+WHOLE = {
+    "group": "SELECT g, count(*) AS n FROM w GROUP BY g",
+    "distinct": "SELECT DISTINCT g FROM w",
+    "count": "SELECT count(*) AS n FROM w",
+    "left": "SELECT w.k, v.k AS n FROM w LEFT JOIN w v ON w.k = v.g",
+    "window": "SELECT k, row_number() OVER (PARTITION BY g ORDER BY k) AS n FROM w",
+}
+
+
+class _Copied(StaticSource):
+    """A source whose rows the pipeline keeps in the engine's store, as it does those of a
+    `VersionedSource` that hands over Arrow tables."""
+
+    _vouches = None
+
+
+@pytest.mark.filterwarnings("error::sverify.errors.SverifyWarning")
+@pytest.mark.parametrize("source", [_Copied, StaticSource])
+@pytest.mark.parametrize("step", WHOLE)
+@pytest.mark.parametrize("of", ["struct", "null struct", "list", "map"])
+def test_a_step_that_reads_whole_rows_refreshes_over_a_column_without_a_spark_type(
+    of, step, source, spark
+):
+    """The store holds a stand-in for the column (#6568), through an insert and an audited
+    delete, and the rows are DuckDB's."""
+    arrow, value = UNTYPED[of.removeprefix("null ")]
+    if of.startswith("null"):
+        value = None
+
+    def data(ks):
+        gs = pa.array([k % 3 for k in ks], pa.int64())
+        values = [value if k % 2 else None for k in ks]
+        return pa.table({"k": pa.array(ks, pa.int64()), "g": gs, "c": pa.array(values, arrow)})
+
+    def views(engine):
+        src = source(data([1, 2, 3, 4, 5]), name="w")
+        node = src.pipe(sv.sql(WHOLE[step], name="w"))
+        for change in (None, Changes(inserts=data([6, 7])), Changes(deletes=data([2, 3]))):
+            if change is not None:
+                src.apply(change)
+            node.refresh(engine=engine, audit=change is not None)
+            yield sorted(map(str, arrow_of(node._stage.view.state).to_pylist()))
+
+    assert list(views(spark)) == list(views("duckdb"))
 
 
 @pytest.mark.parametrize("value", [None, {"x": 1, "y": "a"}])

@@ -107,6 +107,24 @@ def test_a_condition_keeps_the_column_it_reads():
         node.refresh()
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(engine):
+    """The plan of a `GROUP BY` leaves out a struct that the query doesn't mention, and so
+    does the store (#6568). A column the plan names stays, read or not."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    tag = pa.array([{"x": 1}, None, {"x": 2}, {"x": 3}], pa.struct([("x", pa.int64())]))
+    orders = _Copied(ORDERS.append_column("tag", tag), name="orders")
+    node = orders.pipe(sv.sql("SELECT customer, count(*) AS n FROM orders GROUP BY customer"))
+    node.refresh(engine=engine)
+    assert node._stage is not None
+    assert node._stage.pipe.kept["orders"] == set(ORDERS.schema.names)
+    orders.apply(Changes(deletes=orders.table.slice(0, 1)))
+    node.refresh(engine=engine)
+    rows = arrow_of(node._stage.view.state).select(["customer", "n"]).to_pylist()
+    assert {(r["customer"], r["n"]) for r in rows} == {(10, 1), (20, 1), (30, 1)}
+
+
 def test_a_view_added_later_that_reads_a_dropped_column_is_refused():
     """`Pipeline._covers`: the store keeps only what the views before it read."""
     orders = _Copied(ORDERS, name="orders")
