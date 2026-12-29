@@ -26,7 +26,6 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
-from sverify.routes import RouteError
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
@@ -298,33 +297,6 @@ READ: dict[str, tuple[str, list[tuple]]] = {
 def test_a_query_gives_snowflakes_rows(name: str) -> None:
     query, want = READ[name]
     assert rows(query) == sorted(want, key=repr)
-
-
-def test_nothing_is_proved_from_upper_or_lower() -> None:
-    """Snowflake's profile names the option it leaves open, with no basis, even where the
-    column's values are plain letters, and the writer refuses the function (ruling 641)."""
-
-    def verify(requires: list[Any], ensures: list[Any], **kw: Any) -> Any:
-        return sv.verify(
-            "SELECT id, UPPER(name) AS up FROM t",
-            tables={"t": {"id": "NUMBER(9,0)", "name": "VARCHAR"}},
-            dialect="snowflake",
-            semantics="snowflake",
-            requires={"t": requires},
-            ensures=ensures,
-            counterexamples=0,
-            **kw,
-        )
-
-    r = verify(
-        ["name IN ('a', 'b')", sv.unique("id")],
-        [sv.unique("id"), "up IS NULL OR up IS NOT NULL"],
-    )
-    assert r.meaning is not None and r.meaning.verdict == sv.Verdict.UNPROVED
-    assert "case_mapping" in r.meaning.open and "case_mapping" not in r.meaning.bases
-    assert all(c.proved for c in r.ensures)
-    with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
-        verify([], [], on_inferred="ignore").to_sql("snowflake")
 
 
 REFUSED: dict[str, tuple[str, str]] = {

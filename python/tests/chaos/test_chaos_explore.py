@@ -252,6 +252,19 @@ def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
 
 
 @pytest.mark.in_ci
+@pytest.mark.parametrize("before", [[], [Meddle("kept")]], ids=["unchanged", "changed"])
+@pytest.mark.parametrize("point", ["quarantine", "cursor"])
+def test_the_quarantine_keeps_the_rows_of_a_refresh_that_never_reached_the_sink(point, before):
+    """The bad row is set aside, and a fault stops the refresh before `kept` is written
+    with the good rows. The source drops the bad row, and the quarantine keeps it."""
+    last = Fault("delta.overwrite", "after") if before else Fault("delta.committed", "before", 3)
+    fault = last if point == "quarantine" else Fault("cursor.record")
+    rows = [Change("arrive", 2), Change("spoil"), Change("arrive", 1)]
+    world = play_in("query", [*rows, *before, Refresh(node="kept", fault=fault)])
+    assert any(k.cpu < 0 for k in world.built_from["kept"].values())
+
+
+@pytest.mark.in_ci
 @pytest.mark.parametrize("restarted", [False, True])
 def test_a_job_keeps_the_rows_it_has_read_from_a_query(restarted):
     """One node's refresh reads the rows for all of the job's nodes: another
