@@ -735,10 +735,9 @@ class Sink:
         if left := _left(view, contract, other):
             self._written = None
             raise ConcurrentWriteError(
-                f"{self.location}: the sink holds rows of another table of the name "
-                f"{', '.join(left)}, and this refresh read a table that the source no longer is: "
-                "it was dropped and created again meanwhile, and another job may have written "
-                "the new rows. Nothing was written; the next refresh reads the sources again"
+                f"{self.location}: {', '.join(left)} is no longer the table that this refresh "
+                "read, as after a drop and a create, and another job may have written the sink "
+                "from the new one. Nothing was written; the next refresh reads the sources again"
             )
         if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
