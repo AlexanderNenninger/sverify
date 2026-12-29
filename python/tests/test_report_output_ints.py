@@ -173,7 +173,6 @@ DIRECT = [
     "last(a ORDER BY k)",
     "[a][1]",
     "[1::SMALLINT, NULL, a][2]",
-    "array_agg(a ORDER BY k)[1]",
     "first_value(a) OVER (ORDER BY k)",
     "last_value(a) OVER (ORDER BY k)",
     "nth_value(a, 2) OVER (ORDER BY k)",
@@ -189,7 +188,9 @@ def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
 
         session()  # skips without pyspark or a JVM
     queries = [q.format("CAST(c AS SMALLINT)") for q in READ.values()]
-    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in DIRECT]
+    # `flatten`, which `array_agg` is lifted with, runs on DuckDB only.
+    direct = [*DIRECT, "array_agg(a ORDER BY k)[1]"] if engine == "duckdb" else DIRECT
+    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in direct]
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
     for query in queries:
