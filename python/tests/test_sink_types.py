@@ -1,0 +1,243 @@
+"""Ruling 660 (#6500): a new sink's integer and float columns have the types that the node's
+report gives, on every engine, and a column that a table holds keeps its own."""
+
+import datetime as dt
+import warnings
+from decimal import Decimal
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from _engines import PROFILED
+from sverify.io import Changes, Sink, SinkChange, StaticSource, sink_from
+from sverify.io import _sink as sinks
+
+pytest.importorskip("deltalake")
+
+NOW = dt.datetime(2026, 1, 2, 3, 4, 5, 678901)
+SCHEMA = pa.schema(
+    {
+        "id": pa.int64(),
+        "a": pa.int16(),
+        "b": pa.int32(),
+        "f": pa.float32(),
+        "g": pa.float64(),
+        "d": pa.decimal128(5, 2),
+        "s": pa.string(),
+        "o": pa.bool_(),
+        "y": pa.date32(),
+        "ts": pa.timestamp("us"),
+        "tz": pa.timestamp("us", "UTC"),
+        "l": pa.list_(pa.int16()),
+    }
+)
+#: Each computed column with the type its report gives; an engine alone gives others.
+COMPUTED = {
+    "CAST(a AS INTEGER)": pa.int32(),
+    "1::SMALLINT": pa.int16(),
+    "CAST(CASE WHEN id > 1 THEN 1 ELSE 0 END AS INTEGER)": pa.int32(),
+    "COALESCE(a, a)": pa.int64(),
+    "GREATEST(a, a)": pa.int64(),
+}
+QUERY = (
+    f"SELECT {', '.join(SCHEMA.names)}, "
+    f"{', '.join(f'{e} AS c{i}' for i, e in enumerate(COMPUTED))} FROM t"
+)
+TYPES = dict(zip(SCHEMA.names, SCHEMA.types, strict=True)) | {
+    f"c{i}": t for i, t in enumerate(COMPUTED.values())
+}
+
+
+def _rows(*ids: int, f: float = 0.1) -> pa.Table:
+    """A row an id, and NULLs for an even one."""
+
+    def row(i: int) -> dict[str, Any]:
+        full = {"a": i, "b": 10 * i, "f": f, "g": 0.1, "d": Decimal("1.25"), "s": "x", "o": True}
+        full |= {"y": NOW.date(), "ts": NOW, "tz": NOW.replace(tzinfo=dt.UTC), "l": [i, None]}
+        return {"id": i} | (full if i % 2 else dict.fromkeys(full))
+
+    return pa.Table.from_pylist([row(i) for i in ids], schema=SCHEMA)
+
+
+def _written(kind: str) -> tuple[str, dict[str, pa.DataType]]:
+    """The query and the types of its columns. A delete replaces an Iceberg table that has a
+    list, and no stored row is then compared: `test_sink_kept_type` has that list."""
+    if kind == "delta":
+        return QUERY, TYPES
+    return QUERY.replace(", l,", ","), {c: t for c, t in TYPES.items() if c != "l"}
+
+
+def _on(engine: str) -> Any:
+    pytest.importorskip(f"sverify_{engine}")
+    if engine != "spark":
+        return engine
+    from spark_session import session
+
+    return session()  # skips without pyspark or a JVM
+
+
+def _sink(kind: str, tmp_path):
+    """A sink over one table, and what reads the table."""
+    if kind == "delta":
+        from deltalake import DeltaTable
+
+        from sverify.io import DeltaSink
+
+        uri = str(tmp_path / "o")
+
+        def read() -> pa.Table:
+            return pa.table(DeltaTable(uri).to_pyarrow_table())
+
+        return lambda: DeltaSink(uri, name="o"), read
+    pytest.importorskip("pyiceberg")
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    from sverify.io import IcebergSink
+
+    warnings.filterwarnings("ignore", module="pyiceberg")
+    cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    return lambda: IcebergSink(cat, "db.o"), lambda: cat.load_table("db.o").scan().to_arrow()
+
+
+def _plain(t: pa.DataType, kind: str = "delta") -> pa.DataType:
+    """`t` without what a reader of Arrow may choose, as the table format holds it."""
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return pa.list_(pa.field("item", _plain(t.value_type, kind)))
+    if pa.types.is_large_string(t):
+        return pa.string()
+    return pa.int32() if kind == "iceberg" and t == pa.int16() else t
+
+
+def _types(table: pa.Table) -> dict[str, pa.DataType]:
+    return {f.name: _plain(f.type) for f in table.schema}
+
+
+def _plan(sink: Any) -> str:
+    """The digest of the plan that the table records."""
+    contract = sink.contract()
+    assert contract is not None
+    return contract.plan
+
+
+def _sorted(table: pa.Table) -> list[dict[str, Any]]:
+    return sorted(table.to_pylist(), key=lambda r: r["id"])
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_new_table_has_the_reports_types_and_keeps_them(kind, engine, tmp_path):
+    """One list of types for the three engines. An insert, a delete, an update of a row and a
+    restart find the stored rows, each audited."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(_rows(1, 2, 3), name="t")
+    query, types = _written(kind)
+    want = {c: _plain(t, kind) for c, t in types.items()}
+    node = src.pipe(sv.sql(query, name="t")).write(sink())
+    node.refresh(engine=on)
+    first = _sorted(read())
+    assert _types(read()) == want
+    tenth = pa.scalar(0.1, pa.float32()).as_py()
+    assert [r["f"] for r in first] == [tenth, None, tenth]
+    for i, change in enumerate(
+        (
+            Changes(inserts=_rows(4, 5)),
+            Changes(deletes=_rows(1)),
+            Changes(deletes=_rows(3), inserts=_rows(3, f=0.7)),
+            Changes(deletes=_rows(2, 5)),
+        )
+    ):
+        if i == 2:  # a job started again
+            node = src.pipe(sv.sql(query, name="t")).write(sink())
+            assert "already committed" in str(node.refresh(engine=on))
+        src.apply(change)
+        report = str(node.refresh(engine=on, audit=True))
+        assert "overwrite" not in report
+        assert _types(read()) == want
+    fresh = src.pipe(sv.sql(query, name="t"))
+    fresh.refresh(engine=on)
+    assert _sorted(read()) == _sorted(fresh.to_arrow().cast(read().schema))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_table_with_the_engines_types_keeps_them(kind, engine, tmp_path, monkeypatch):
+    """As 0.13.0 stored it: a batch, a restart and a recomputation leave the types and the
+    digest of the plan."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    query, reported = _written(kind)
+    src = StaticSource(_rows(1, 2, 3), name="t")
+    with monkeypatch.context() as before:
+        before.setattr(sinks, "sink_types", lambda stored, engine, reported: engine)
+        src.pipe(sv.sql(query, name="t")).write(sink()).refresh(engine=on)
+    types, plan = _types(read()), _plan(sink())
+    assert types != {c: _plain(t, kind) for c, t in reported.items()}
+    node = src.pipe(sv.sql(query, name="t")).write(sink())
+    assert "overwrite" not in str(node.refresh(engine=on))
+    src.apply(Changes(inserts=_rows(5), deletes=_rows(1)))
+    assert "overwrite" not in str(node.refresh(engine=on, audit=True))
+    assert (_types(read()), _plan(sink())) == (types, plan)
+    again = src.pipe(sv.sql(f"{query} WHERE id > 0", name="t")).write(sink())
+    assert "overwrite" in str(again.refresh(engine=on))
+    assert _types(read()) == types
+    assert [r["id"] for r in _sorted(read())] == [2, 3, 5]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_column_new_to_a_table_has_the_reports_type(engine, tmp_path):
+    on = _on(engine)
+    sink, read = _sink("delta", tmp_path)
+    src = StaticSource(_rows(1, 2), name="t")
+    src.pipe(sv.sql("SELECT id FROM t", name="t")).write(sink()).refresh(engine=on)
+    query = "SELECT id, b, f, COALESCE(a, a) AS c FROM t"
+    src.pipe(sv.sql(query, name="t")).write(sink()).refresh(engine=on)
+    want = {"id": pa.int64(), "b": pa.int32(), "f": pa.float32(), "c": pa.int64()}
+    assert _types(read()) == want
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "column, narrow", [("g", pa.float32()), ("id", pa.int16())], ids=["float", "int"]
+)
+@pytest.mark.parametrize("rows", [2, 1])
+def test_a_value_that_the_type_does_not_hold_raises(
+    column, narrow, rows, engine, tmp_path, monkeypatch
+):
+    """No report should state such a type. Were one to, no value is rounded or wrapped, neither
+    as an engine writes the files nor from an Arrow table."""
+    on = _on(engine)
+    sink, _read = _sink("delta", tmp_path)
+
+    def wrong(stored, engine, reported):
+        return pa.schema([f.with_type(narrow) if f.name == column else f for f in engine])
+
+    ids = [2, 2**40 + 1][-rows:]
+    table = pa.table({"id": pa.array(ids, pa.int64()), "g": pa.array([None, 0.1][-rows:])})
+    node = StaticSource(table, name="t").pipe(sv.sql("SELECT id, g FROM t", name="t"))
+    monkeypatch.setattr(sinks, "sink_types", wrong)
+    with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conversion"):
+        node.write(sink()).refresh(engine=on)
+    contract = sink().contract()
+    assert contract is None or contract.epoch == 0
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sink_of_ones_own_gets_the_reports_types(engine):
+    on = _on(engine)
+    got: list[pa.Table] = []
+
+    class Own(Sink):
+        def write(self, change: SinkChange) -> None:
+            got.extend([change.table, change.inserts])
+
+    node = StaticSource(_rows(1, 2), name="t").pipe(sv.sql(QUERY, name="t"))
+    node.write(sink_from(got.append, name="fn")).refresh(engine=on)
+    node.write(Own("own")).refresh(engine=on)
+    assert len(got) == 3
+    for table in got:
+        assert _types(table) == {c: _plain(t) for c, t in TYPES.items()}
+        assert table.num_rows == 2

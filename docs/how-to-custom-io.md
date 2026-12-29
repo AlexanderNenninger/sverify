@@ -185,7 +185,7 @@ Every refresh that changes a node hands its sink a `SinkChange`:
 - `inserts` and `deletes`: the rows added and removed since the state the sink wrote last;
 - `table`: the node's whole state;
 - `replace`: True when the sink's contents must be replaced by `table`: on the first write, and over contents this process or this plan did not write. Then `inserts` is `table`, and `deletes` is empty;
-- `schema`: the node's columns, NOT NULL where the node proves it;
+- `schema`: the node's columns, NOT NULL where the node proves it, with the integer and float types in `report.output`;
 - `contract`: what to record with the write: the node, the plan, the source versions and cursors, and what the node proved about every row.
 
 A sink that can apply a change writes `inserts` and `deletes` unless `replace` is set. The example's sink writes `table` every time, which costs the whole table per write. `write` may return a `SinkWrite` to report its own mode and version. None reports `"overwrite"` or `"update"`.
