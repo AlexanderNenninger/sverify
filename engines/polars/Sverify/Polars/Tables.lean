@@ -44,6 +44,9 @@ def Profile.polars.table : ProfileTable where
     -- By a length-1 divisor, `x * (1 / c)` (polars-scalar-divisor).
     (some "fp.div", "rounding", .oneOf ["TIE_TO_EVEN", "RECIPROCAL"]),
     (some "fp.mod", "division_type", .oneOf ["FLOOR"]),
+    -- Dates and timestamps go on past 0001-01-01 … 9999-12-31 (polars-date-range); past 64
+    -- bits the translation raises.
+    (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     -- A zero result is a member of the zero class (D47 rule 1, as amended): the literal
@@ -150,6 +153,11 @@ def Profile.polars.obs : ObsTable := [
   -- choice is the reference's (`Profile.polars` states no case), so the generated
   -- lowering's entries are native (`Lowering.polars_exact`, #271).
   (none, "rounding", (ObsRow.native ["polars-fp-ieee", "polars-ieee-arith-macos-arm64", "polars-ieee-arith-linux-x86-64", "polars-elem-rounding", "polars-ulp-arith", "polars-ulp-libm", "polars-var-std-streaming"]).proved "Lowering.polars_exact"),
+  -- Read by days and months added to a date, months added to a timestamp, `date_diff` and
+  -- `date_bin`: a plan is proved to keep them inside the calendar, or the writer checks the
+  -- value. A timestamp plus an interval is integer arithmetic, doesn't read the option and may
+  -- leave the calendar.
+  (none, "date_range", (ObsRow.native ["polars-date-range"]).tracking 2544),
   (none, "nan_creation", (ObsRow.native ["polars-double-arith", "polars-nonfinite-aggregates", "polars-double-divide", "polars-double-modulus", "polars-double-scalar-divisor"]).proved "Rel.polars_sound"),
   -- A zero result is a member of the reference's class (D47 rule 1, as amended; ruling
   -- 301), as DuckDB's and Spark's are, which the translation leaves as Polars gives it.
@@ -291,13 +299,13 @@ def Profile.polars.obs : ObsTable := [
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
   (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
-    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). The ulps are measured, and a proof takes them as given." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
-  -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
-  -- proved (#1270).
+  -- which the plan's bound adds per call (`Epsilon.opExtra`, #1270). Both rows' ulps are
+  -- measured, and a proof takes them as the profile's (`Evidence.given`).
   (some "fp.log", "rounding", ({ ObsRow.approxWithin "plan" ["polars-log-base", "polars-ulp-libm"] with
-    note := "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). A bound tested, not proved." }).tracking 2544),
+    note := "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). The ulps are measured, and a proof takes them as given." }).tracking 2544),
   -- Polars floors `%` of doubles (`x - y * floor(x / y)`, D41), where the
   -- reference truncates, and no shim gives the truncating `fmod` exactly
   -- (polars-double-modulus, #1270): the reference route refuses it. A plan

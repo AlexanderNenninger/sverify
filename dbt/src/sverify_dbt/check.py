@@ -12,10 +12,9 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
-import re
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -119,7 +118,7 @@ class _Checker:
         self.counterexamples = counterexamples
         self._not_nulls: dict[str, set[str]] = {}
         self.engine = adapters.engine(project.adapter)
-        self.names = _input_names(project.relations.values(), self.engine.name)
+        self.names = _input_names(project.relations.values(), self.engine.name, self.engine.dialect)
         self.by_input = {n: uid for uid, n in self.names.items()}
         """The relation of each input table name (`names` inverted)."""
         self.dialect = self.engine.dialect
@@ -150,7 +149,7 @@ class _Checker:
         self.file_typed: set[str] = set()
         """The sources whose column types were read from their files."""
         self.by_name = {
-            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect)): r
+            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect), self.engine.name): r
             for r in project.relations.values()
             if r.relation_name and r.resource_type == "source"
         }
@@ -251,15 +250,18 @@ class _Checker:
         # A name an input already has is that input, whichever relation
         # `by_name` holds for it.
         have = {
-            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect))
+            _parts(sg.exp.to_table(r.relation_name, dialect=self.dialect), self.engine.name)
             for r in inputs
             if r.relation_name
         }
         out: dict[str, Relation] = {}
         for t in tree.find_all(sg.exp.Table):
-            if not isinstance(t.this, sg.exp.Identifier) or _parts(t) in have:
+            if not isinstance(t.this, sg.exp.Identifier):
                 continue
-            r = self.by_name.get(_parts(t))
+            parts = _parts(t, self.engine.name)
+            if parts in have:
+                continue
+            r = self.by_name.get(parts)
             if r is not None:
                 out[r.unique_id] = r
         return list(out.values())
@@ -327,7 +329,7 @@ class _Checker:
         yaml = {c.name.lower(): c for c in r.columns.values()}
         out = {}
         for c, t in types.items():
-            col = yaml.get(c.lower())
+            col = r.columns.get(c) or yaml.get(c.lower())
             if c not in (r.catalog or {}):  # the YAML's name, or a CSV header's
                 c = self.engine.name(c, quoted=col is not None and col.quoted)
             out[c] = self.engine.complete(t, col.data_type if col else None)
@@ -356,7 +358,7 @@ class _Checker:
             return None
         for r in inputs:
             missing = self.incomplete.get(r.unique_id) or {}
-            if used := [c for c in missing if re.search(rf"\b{re.escape(c)}\b", str(e))]:
+            if used := [c for c in missing if f"the column {c} of " in str(e)]:
                 listed = ", ".join(f"{c} ({t})" for c, t in missing.items())
                 return (
                     f"sverify cannot check it: it uses {', '.join(used)} of {r.ref}, whose type "
@@ -473,6 +475,21 @@ class _Checker:
             conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
+
+    def _no_such_name(self, t: Test, columns: Iterable[str]) -> str | None:
+        """Why the engine finds no column by a name `t` writes: Snowflake keeps `"id"` and
+        `ID` apart, and the test's query fails on the one the model doesn't have."""
+        if not self.engine.upper:
+            return None
+        have = {c.upper(): c for c in columns}
+        for text, quoted in sorted(mapping.names_written(t)):
+            name = self.engine.name(text, quoted=quoted)
+            if (own := have.get(name.upper(), name)) != name:
+                return (
+                    f"it reads the column {name}, and the model has {own}, another name in "
+                    f"{self.engine.title}: `quote: true` keeps a column's name as it is written"
+                )
+        return None
 
     def _refuses(self, conditions: list, columns: dict[str, str]) -> str | None:
         """Why the engine may read one of a test's `conditions` otherwise than sverify."""
@@ -847,7 +864,9 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                if why := self._refuses(got.conditions, res.types):
+                if why := self._no_such_name(t, res.types) or self._refuses(
+                    got.conditions, res.types
+                ):
                     tr.skip(f"{why}; dbt still runs it")
                     continue
                 conditions = [_recase(k, res.types) for k in got.conditions]
@@ -967,9 +986,13 @@ class _Checker:
         # `report.ensures` is in the order of the conditions given, each
         # with its condition (`Postcondition.condition`).
         results = iter(report.ensures)
-        needed = report.needs
-        res.needed = _needed(report, self)
-        res.may_fail = [str(i) for i in report.errors]
+        # Under the portable route: `semantics="duckdb"` has the engine's own verdict per
+        # condition, with its own reasons.
+        own = report.semantics == self.engine.semantics
+        unread = () if own else self._profile_open(report) or ()
+        needed = [n for n in report.needs if not _portable_only(n, unread)]
+        res.needed = _needed(needed, self)
+        res.may_fail = [str(i) for i in report.errors if not _portable_only(i, unread)]
         # dbt runs the SQL on its own engine, whose profile may leave a value open
         # (a double sum's order of additions) that the portable semantics fixes.
         opened = self._profile_open(report)
@@ -1002,6 +1025,14 @@ class _Checker:
             elif not bad:
                 tr.status = "not_proved"
                 tr.why = "it holds, but the model may fail without the source tests under 'needs'"
+            elif unread and not any(not _portable_only(n, unread) for c in bad for n in c.needs):
+                # The search for a counterexample evaluates the portable value, and the
+                # engine's may be another (ruling 641 R6).
+                tr.status, tr.reason = "not_proved", "profile_open"
+                tr.why = (
+                    f"{self.engine.title}'s own profile leaves options open "
+                    f"({', '.join(unread)}), so sverify cannot tell whether it holds"
+                )
             elif bad[0].reason == "needs":
                 tr.status = "not_proved"
                 tr.why = "proved only with the source tests listed under 'needs'"
@@ -1010,9 +1041,12 @@ class _Checker:
                 tr.status = "not_proved"
                 tr.why = _why(c, self.engine.title)
                 tr.reason = c.reason
-                tr.counterexample = str(c.counterexample) if c.counterexample else None
+                if c.counterexample and not unread:
+                    tr.counterexample = str(c.counterexample)
                 tr.would_hold = {}
                 for n in c.needs:
+                    if _portable_only(n, unread):
+                        continue
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
         if rest := [t for t in res.tests if t.must_run]:
@@ -1180,14 +1214,27 @@ def _changed_settings(project: Project, engine: adapters.Engine) -> str | None:
     return None
 
 
-def _input_names(relations: Iterable[Relation], fold: Callable[[str], str] = str) -> dict[str, str]:
+def _input_names(
+    relations: Iterable[Relation], fold: Callable[..., str] = str, dialect: str = "duckdb"
+) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
     seed's name, `<model>_v<version>` for a versioned model's versions, a
     source's table name, or `<source>__<table>` where two collide. `fold` gives
-    the name the engine keeps of an unquoted one."""
+    the name the engine keeps of an unquoted one. A relation that dbt names in quotes, as
+    `"orders"` where the engine keeps `ORDERS`, is `ORDERS__QUOTED`: the query may call it
+    `"orders"`, another name than `ORDERS`."""
     rels = list(relations)
+
+    def quoted(r: Relation) -> str:
+        if not (_folds_up(fold) and r.relation_name):
+            return ""
+        this = sg.exp.to_table(r.relation_name, dialect=dialect).this
+        kept = isinstance(this, sg.exp.Identifier) and this.quoted and this.name != fold(this.name)
+        return "__quoted" if kept else ""
+
     base = {
-        r.unique_id: fold(r.name if r.version is None else f"{r.name}_v{r.version}") for r in rels
+        r.unique_id: fold((r.name if r.version is None else f"{r.name}_v{r.version}") + quoted(r))
+        for r in rels
     }
     counts = Counter(base.values())
     out = {}
@@ -1210,17 +1257,53 @@ def _input_names(relations: Iterable[Relation], fold: Callable[[str], str] = str
     return out
 
 
-def _parts(t: sg.exp.Table) -> tuple[str, ...]:
-    return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
+def _parts(t: sg.exp.Table, fold: Callable[..., str] = str) -> tuple[str, ...]:
+    """The name of `t`, by which two relations are one: in lower case, but where `fold`
+    keeps names in upper case (Snowflake) as the engine does, a quoted part as written."""
+    if not _folds_up(fold):
+        return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
+    return tuple(fold(p.name, quoted=p.quoted) for p in _name_parts(t))
+
+
+def _folds_up(fold: Callable[..., str]) -> bool:
+    return fold("a") == "A"
 
 
 def _name_parts(t: sg.exp.Table) -> list[Any]:
     return [p for p in (t.args.get("catalog"), t.args.get("db"), t.this) if p]
 
 
-def _name_of(t: sg.exp.Table) -> sg.exp.Identifier:
+def _name_of(t: sg.exp.Table, fold: Callable[..., str] = str) -> sg.exp.Identifier:
     """What the query calls `t`, a table it gives no alias."""
-    return sg.exp.to_identifier(t.name)
+    quoted = _folds_up(fold) and t.this.quoted and t.name != fold(t.name)
+    return sg.exp.to_identifier(t.name, quoted=quoted or None)
+
+
+def _called(t: sg.exp.Table, tree: sg.exp.Expr, dialect: str, fold: Callable[..., str]) -> str:
+    """The alias that keeps what the query calls `t`, for a table that gets another name. A
+    quoted name no column is read by, as in `with orders as (select * from "orders")`, is
+    left out: the engine keeps it apart from `ORDERS`, and sverify refuses the two names."""
+    name = _name_of(t, fold)
+    if name.quoted and not any(
+        isinstance(i := c.args.get("table"), sg.exp.Identifier) and i.quoted and i.name == name.name
+        for c in tree.find_all(sg.exp.Column)
+    ):
+        return ""
+    return f" AS {name.sql(dialect)}"
+
+
+def _check_ctes(tree: sg.exp.Expr, ctes: Container[int], fold: Callable[..., str]) -> None:
+    """Refuse a CTE whose name another CTE, or a table read by a bare name, has in another
+    case, where the engine keeps the two apart: `"orders"` beside `orders`."""
+    ids = [c.args["alias"].this for c in tree.find_all(sg.exp.CTE)]
+    ids += [t.this for t in tree.find_all(sg.exp.Table) if id(t) in ctes]
+    seen: dict[str, str] = {}
+    for n in sorted({fold(i.name, quoted=i.quoted) for i in ids}):
+        if (other := seen.setdefault(n.upper(), n)) != n:
+            raise _Unreadable(
+                f"it has the names {other} and {n}, which differ only in case: they are two "
+                "names to the engine, and sverify does not tell them apart; rename the CTE"
+            )
 
 
 def _quoted(name: str, dialect: str) -> str:
@@ -1265,7 +1348,7 @@ def _rewrite(
     dialect: str,
     own: str | None = None,
     tree: sg.exp.Expr | None = None,
-    fold: Callable[[str], str] = str,
+    fold: Callable[..., str] = str,
 ) -> str:
     """The query `sql` in `dialect` with each relation of `inputs` (dbt's
     `relation_name`) read by its input name, keeping what the query calls it
@@ -1278,7 +1361,7 @@ def _rewrite(
     edits: list[tuple[int, int, str]] = []
     wanted: dict[tuple[str, ...], str] = {}
     for rel, name in inputs.items():
-        parts = _parts(sg.exp.to_table(rel, dialect=dialect))
+        parts = _parts(sg.exp.to_table(rel, dialect=dialect), fold)
         if wanted.setdefault(parts, name) != name:
             # Two relations that differ in case only (two files `A.csv` and
             # `a.csv`) would read as one input and share its guarantees.
@@ -1287,8 +1370,10 @@ def _rewrite(
                 "reads them as one relation, so it cannot tell them apart"
             )
     ctes = _cte_reads(tree)
+    if _folds_up(fold):
+        _check_ctes(tree, ctes, fold)
 
-    own_parts = _parts(sg.exp.to_table(own, dialect=dialect)) if own else None
+    own_parts = _parts(sg.exp.to_table(own, dialect=dialect), fold) if own else None
     unknown = []
     for t in list(tree.find_all(sg.exp.Table)):
         if isinstance(t.this, sg.exp.GenerateSeries):
@@ -1309,8 +1394,8 @@ def _rewrite(
                 "name would drop: sverify-dbt does not read it yet; select from a model or "
                 "source that does it"
             )
-        name = wanted.get(_parts(t))
-        if name is None and own_parts and _parts(t) == own_parts:
+        name = wanted.get(_parts(t, fold))
+        if name is None and own_parts and _parts(t, fold) == own_parts:
             raise _Unreadable(
                 "it reads its own table, `{{ this }}`: this compile rendered the "
                 "`is_incremental()` branch, since the model has run; compile with "
@@ -1326,7 +1411,7 @@ def _rewrite(
             # names, and on a subquery by position as the engines do (#3773).
             new = f"(SELECT * FROM {new})"
         if not (alias and alias.this) and (t.name != name or (alias and alias.columns)):
-            new += f" AS {_name_of(t).sql(dialect)}"
+            new += _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), new))
     if unknown:
         raise _Unreadable(
@@ -1403,7 +1488,7 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
 
 
 def _renamed_ctes(
-    tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str, fold: Callable[[str], str]
+    tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str, fold: Callable[..., str]
 ) -> list[tuple[int, int, str]]:
     """The edits of the SQL that rename each CTE of `tree` whose name is in `taken`
     (an input's), and the tables in `reads` that read it, keeping what the query
@@ -1426,7 +1511,7 @@ def _renamed_ctes(
         new = renamed.get(id(cte))
         if new is None:
             continue
-        kept = "" if t.alias else f" AS {_name_of(t).sql(dialect)}"
+        kept = "" if t.alias else _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), _quoted(new, dialect) + kept))
     return edits
 
@@ -1479,10 +1564,28 @@ def _user_table(name: str, checker: _Checker) -> str:
     return checker.p.relations[uid].ref if uid else name
 
 
-def _needed(report: Any, checker: _Checker) -> list[NeededTest]:
+#: The kind of the portable semantics' error at `UPPER` and `LOWER`.
+_CASE_ERROR = "text the engines' case mapping treats differently"
+
+
+def _portable_only(found: Any, opened: tuple[str, ...]) -> bool:
+    """Whether `found`, an `Issue` or a `Needed`, speaks of the error that the portable
+    semantics has at `UPPER` and `LOWER`, where the engine's own profile leaves
+    `case_mapping` open: the report doesn't name it (ruling 641 R5). No test of such a
+    model is proved."""
+    if "case_mapping" not in opened:
+        return False
+    if (kind := getattr(found, "kind", None)) is not None:
+        return kind == _CASE_ERROR
+    # A `Needed` names no issue where the argument is itself an expression. Of the
+    # conditions sverify infers, only this error's search for a character.
+    return " NOT regexp_matches(" in found.sql
+
+
+def _needed(needs: list[Any], checker: _Checker) -> list[NeededTest]:
     """`Report.needs` as tests to add to the inputs."""
     out = []
-    for n in report.needs:
+    for n in needs:
         issue = n.issue
         # A test on the table, not on the column, unless it is a range or not-null (Q74).
         column, test = mapping.needed_test(n)

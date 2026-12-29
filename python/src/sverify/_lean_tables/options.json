@@ -964,7 +964,7 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "duckdb-R15-round",
      "duckdb-round-digits-3",
@@ -973,6 +973,7 @@
      "duckdb-round-even"
     ],
     "group": "fp.round",
+    "issue": 1985,
     "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
     "option": "rounding",
     "q": {},
@@ -985,9 +986,8 @@
      "duckdb-ulp-round",
      "duckdb-round-even"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 1985,
     "shim": null,
-    "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
    },
    {
@@ -1043,6 +1043,26 @@
     "rerun_issue": 3638,
     "shim": "trunc before the cast",
     "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-date-range"
+    ],
+    "group": null,
+    "issue": 1985,
+    "option": "date_range",
+    "q": {},
+    "shim": null,
     "version": "2.0.0"
    },
    {
@@ -1997,17 +2017,6 @@
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
    },
    {
     "choice": {
@@ -3042,6 +3051,26 @@
      "polars-materialized-divisor"
     ],
     "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-date-range"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "date_range",
+    "q": {},
     "shim": null,
     "version": "2.2.0"
    },
@@ -4142,17 +4171,6 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "DROP_MONTHS",
       "ERROR"
      ],
@@ -4428,7 +4446,7 @@
     ],
     "group": "fp.pow",
     "issue": 2544,
-    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
+    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). The ulps are measured, and a proof takes them as given.",
     "option": "rounding",
     "q": {
      "floats": {
@@ -4465,7 +4483,7 @@
     ],
     "group": "fp.log",
     "issue": 2544,
-    "note": "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). A bound tested, not proved.",
+    "note": "Polars has no libm log10 or log2: both divide natural logarithms, log10 as x.log(10), log2 as x.log(2), within 2.1 ulp of libm's (polars-ulp-libm, measured). The translation runs them natively (#1270); the plan's bound adds 2.1 ulp per call (Epsilon.opExtra). The ulps are measured, and a proof takes them as given.",
     "option": "rounding",
     "q": {
      "floats": {
@@ -6089,11 +6107,12 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-round"
     ],
     "group": "fp.round",
+    "issue": 2544,
     "note": "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it.",
     "option": "rounding",
     "q": {},
@@ -6102,9 +6121,8 @@
     "rerun_facts": [
      "spark-round"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -6150,6 +6168,26 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-date-range"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "date_range",
+    "q": {},
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -6287,12 +6325,13 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-zero-sign",
      "spark-float-power-atan2"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
     "option": "round_zero_sign",
     "q": {},
     "rerun": {},
@@ -6301,9 +6340,8 @@
      "spark-zero-sign",
      "spark-float-power-atan2"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -6315,13 +6353,14 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-math-domain",
      "spark-elem-rounding",
      "spark-float-power-atan2"
     ],
     "group": null,
+    "issue": 2544,
     "option": "pow_one_inf",
     "q": {},
     "rerun": {},
@@ -6331,9 +6370,8 @@
      "spark-elem-rounding",
      "spark-float-power-atan2"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -6843,11 +6881,12 @@
     },
     "class": "refines",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-substring"
     ],
     "group": null,
+    "issue": 2544,
     "option": "negative_start",
     "q": {},
     "rerun": {},
@@ -6855,9 +6894,8 @@
     "rerun_facts": [
      "spark-substring"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Rel.spark_sound",
     "version": "4.3.0"
    },
    {
@@ -7117,17 +7155,6 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "date_range"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "DROP_MONTHS",
       "ERROR"
      ],
@@ -7204,7 +7231,7 @@
     ],
     "rerun_issue": 3638,
     "shim": "int_sum_decimal",
-    "theorem": "Shim.sum_empty_null",
+    "theorem": "Spark.partial_sums_fit",
     "version": "4.3.0"
    },
    {
@@ -7527,13 +7554,14 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-zero-sign",
      "spark-float-power-atan2",
      "spark-math-domain"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
     "option": "zero_sign",
     "q": {},
     "rerun": {},
@@ -7543,9 +7571,8 @@
      "spark-float-power-atan2",
      "spark-math-domain"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -7560,11 +7587,12 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-elem-rounding"
     ],
     "group": "fp.atan2",
+    "issue": 2544,
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -7572,9 +7600,8 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -7589,11 +7616,12 @@
     },
     "class": "refused",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-elem-rounding"
     ],
     "group": "fp.pow",
+    "issue": 2544,
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -7601,9 +7629,8 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 2544,
     "shim": null,
-    "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
    },
    {
@@ -9659,6 +9686,30 @@
    },
    {
     "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-date-range"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "nan_creation",
     "row": {
      "class": "refines",
@@ -10230,14 +10281,14 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 1985,
+      "tested": [
        "duckdb-R15-round",
        "duckdb-round-digits-3",
        "duckdb-float-math-double",
        "duckdb-ulp-round",
        "duckdb-round-even"
-      ],
-      "proved": "Lowering.duckdb_exact"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10874,6 +10925,30 @@
        "polars-var-std-streaming"
       ],
       "proved": "Lowering.polars_exact"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-date-range"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13127,7 +13202,7 @@
        "spark-sum-int",
        "spark-exec-parallel"
       ],
-      "proved": "Shim.sum_empty_null"
+      "proved": "Spark.partial_sums_fit"
      },
      "q": {
       "decimals": "exact",
@@ -13494,10 +13569,34 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-round"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "date_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-date-range"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13817,12 +13916,12 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-zero-sign",
        "spark-float-power-atan2",
        "spark-math-domain"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13843,10 +13942,10 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-elem-rounding"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13867,11 +13966,11 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-zero-sign",
        "spark-float-power-atan2"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13892,10 +13991,10 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-elem-rounding"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13942,12 +14041,12 @@
     "row": {
      "class": "refused",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-math-domain",
        "spark-elem-rounding",
        "spark-float-power-atan2"
-      ],
-      "proved": "Lowering.spark_refuses"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -14427,10 +14526,10 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [
+      "issue": 2544,
+      "tested": [
        "spark-substring"
-      ],
-      "proved": "Rel.spark_sound"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -15139,7 +15238,12 @@
     "ERROR",
     "COMPUTE"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "COMPUTE",
+     "duckdb-date-range"
+    ]
+   ],
    "id": "date_range",
    "substrait": null,
    "yaml": []

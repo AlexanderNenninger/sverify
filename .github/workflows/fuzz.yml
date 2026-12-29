@@ -30,6 +30,7 @@ on:
       - python/tools/sverify_dev/duckdb_fuzz.py
       - python/tools/sverify_dev/decision_fuzz.py
       - python/tools/sverify_dev/sql_fuzz.py
+      - python/tools/sverify_dev/untidy.py
       - python/tests/_suite.py
   workflow_dispatch:
     inputs:

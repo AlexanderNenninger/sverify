@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import warnings
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -73,6 +74,8 @@ SAMPLES = pa.schema(
 )
 CDF = {"delta.enableChangeDataFeed": "true"}
 LATENESS = timedelta(hours=1)
+#: What sverify says as it records a table without rows of final buckets (ruling 621).
+DELETED = "another writer deleted"
 VALID = [_.cpu.notnull(), _.cpu >= 0, _.cpu < 1000]
 
 
@@ -227,8 +230,19 @@ class Timeline:
     may change it."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
+    newest: datetime | None = None
+    """The newest time that `hourly`'s table was ever built from: sverify's boundary of the
+    final buckets stays there when the source takes that row back."""
+    deleted: Counter = field(default_factory=Counter)
+    """The rows of final buckets that another writer deleted from `hourly`'s table, while no
+    refresh recorded that: they may still be written back."""
+    erased: Counter = field(default_factory=Counter)
+    """Those that sverify recorded the table without: they stay gone."""
     unread: set[str] = field(default_factory=set)
     """The tables whose record names a source version that was vacuumed."""
+    rewritten: bool = False
+    """Whether a row was deleted, or a column added: after a vacuum, sverify can't tell
+    whether a row before the watermark is late (ruling 637)."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
     read: dict[int, dict[str, dict[int, bool]]] = field(default_factory=dict)
     """By job and node, the `k` of the rows that the job's query source has read
@@ -299,6 +313,7 @@ class Timeline:
     def _delete(self, gone: list[Sample]) -> None:
         if not gone:
             return
+        self.rewritten = True
         self.rows = [r for r in self.rows if r not in gone]
         where = f"k IN ({', '.join(str(r.k) for r in gone)})"
         if self.source_kind == "delta":
@@ -340,7 +355,7 @@ class Timeline:
         self._delete(bad)
 
     def add_column(self) -> None:
-        self.columns += 1
+        self.columns, self.rewritten = self.columns + 1, True
         self._widen(f"note{self.columns}")
 
     def _widen(self, name: str) -> None:
@@ -492,11 +507,12 @@ class Timeline:
         if self.sink_kind == "own" and node == "hourly" and wrote and unsaid:
             right.append(self.rows)
         aside = self.aside() if node == "kept" else None
+        less = self.erased if node == "hourly" else Counter()
         over = next(
             (
                 r
                 for r in right
-                if result(node, r) == now
+                if now in (want := result(node, r), want - less)
                 and (aside is None or not done or aside == Counter(s.k for s in r if s.cpu < 0))
             ),
             None,
@@ -512,6 +528,10 @@ class Timeline:
                 self.final = False
             if node == "hourly":
                 read = self.built_from[node].values()
+                times = [s.ts for s in read] + ([self.newest] if self.newest else [])
+                self.newest = max(times, default=None)
+                self.deleted -= now or Counter()  # written back
+                self.erased -= now or Counter()
                 self.final |= any(
                     r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read
                 )
@@ -525,8 +545,16 @@ class Timeline:
                         ks.update(dict.fromkeys(ks, False))
         return over is not None
 
+    def set_aside(self) -> None:
+        """A refresh stopped, perhaps between `kept`'s two writes: its quarantine has
+        rows then that its table was not built from yet, and keeps them."""
+        aside = self.aside() or ()
+        bad = {r.k: r for r in (*self.rows, *self.expired) if r.cpu < 0 and r.k in aside}
+        self.built_from.setdefault("kept", {}).update(bad)
+
     def meddle(self, node: str) -> None:
-        """Another writer deletes the first row of a stored table."""
+        """Another writer deletes the first row of a stored table: of `hourly`'s, the
+        oldest bucket, which the job may no longer hold."""
         rows = self.stored(node)
         if not rows:
             return
@@ -539,6 +567,31 @@ class Timeline:
             self.catalog().load_table(f"db.{node}").delete(where)
         self.touched.add(node)
         self.seen[node] = self.stored(node)
+        final = self.newest and self.newest - LATENESS - timedelta(hours=1)
+        if node == "hourly" and self.sink_kind == "delta" and final and first <= final:
+            self.deleted += rows - (self.seen[node] or Counter())
+
+    def refreshed(self, todo: Any) -> dict[str, str]:
+        """Refresh `todo`; how each node was written, by its name.
+
+        A delete from final buckets is recorded with a warning (ruling 621). A refresh that
+        stopped may have recorded it before it came to the warning."""
+        before, stopped = self.commits(), True
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            try:
+                done = todo.refresh(engine=self.engine)
+                stopped = False
+            finally:
+                warned = any(DELETED in str(w.message) for w in said)
+                if self.deleted and (warned or (stopped and self.commits() != before)):
+                    self.erased += self.deleted - (self.stored("hourly") or Counter())
+                    self.deleted.clear()
+        return {w.contract.node: w.mode for w in done.writes}
+
+    def commits(self) -> int | None:
+        """The version of `hourly`'s table, while a delete from it isn't recorded."""
+        return DeltaTable(self.out("hourly")).version() if self.deleted else None
 
     def play(self, script: list[Event]) -> None:
         play(self, script)
@@ -713,7 +766,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
             )
         try:
             todo = nodes[event.node] if event.node else sv.group(*nodes.values())
-            modes = {w.contract.node: w.mode for w in todo.refresh(engine=world.engine).writes}
+            modes = world.refreshed(todo)
         except (Exception, Interrupt) as e:  # noqa: BLE001
             failed = e
     if world.wrong:
@@ -729,6 +782,8 @@ def refresh(world: Timeline, event: Refresh) -> bool:
         world.anew[event.job] = "crashed"
     if not crashed:
         world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
+    if failed is not None and "kept" in asked:
+        world.set_aside()
     for n in asked:
         # A group that stopped names no writes, though some of its nodes were written.
         idle = modes.get(n, "skipped") == "skipped" and world.stored(n) == world.seen.get(n)
@@ -779,12 +834,12 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
     for n in asked:
         world.seen[n] = world.stored(n)  # `job` may have written it already
         try:
-            done = world.job(1 - job)[n].refresh(engine=world.engine)
+            done = world.refreshed(world.job(1 - job)[n])
         except (SinkKept, PreconditionError, ConcurrentWriteError) as e:
             if not may_stop(world, e, 1 - job, [n], raced=True):
                 world.wrong.append(e)
             continue
-        wrote = any(w.mode != "skipped" for w in done.writes)
+        wrote = any(mode != "skipped" for mode in done.values())
         if n in world.touched and not wrote:
             continue  # nobody has written it since the other writer did
         due = world.due(n, 1 - job)
@@ -793,18 +848,20 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
 
 
 def may_stop(world: Timeline, e: BaseException, job: int, asked: list[str], raced: bool) -> bool:
-    """Whether a rule asks for the stop `e`: a row breaks a precondition; another
-    job wrote the table during the refresh; or a table holds a row that can't be
-    computed again (ruling 573, Q1): its source or its sink keeps rows that are
-    gone, and a stored row isn't in the view of the source as it is now. sverify
-    also stops, whatever the source still holds, where another writer changed a
-    table of final buckets, or a new job can't read the source version that the
-    table's record names (F464). Final buckets in a sink that can't be read back
+    """Whether a rule asks for the stop `e`: a row breaks a precondition, or
+    may break it after a vacuum (ruling 637); another job wrote the table during the
+    refresh; or a table holds a row that can't be computed again (ruling 573, Q1):
+    its source or its sink keeps rows that are gone, and a stored row isn't in the
+    view of the source as it is now. sverify also stops, whatever the source
+    still holds, where another writer changed a table of final buckets, or a new
+    job can't read the source version that its record names (F464). Final
+    buckets in a sink that can't be read back
     stop a job that computes them again (`Timeline.anew`): the source was created
     again or dropped a row, or the sink's record can't say whether it did. A fault alone
     is no reason (ruling 634)."""
     if isinstance(e, PreconditionError):
-        return any(r.cpu < 0 for r in world.rows)
+        unknown = world.rewritten and "may be old rows" in str(e)
+        return unknown or any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
         return raced
     if world.sink_kind == "own":
@@ -877,18 +934,6 @@ def _two_jobs(script: list[Event]) -> bool:
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
-    # Another writer's delete is recorded, with a warning (ruling 621).
-    5759: Known(
-        "delta",
-        (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
-        lambda script, e: isinstance(e, Violation) and Meddle("hourly") in script,
-    ),
-    5812: Known(
-        "delta",
-        # Rows that came before the vacuum: the change feed's files are gone too.
-        (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
-        lambda script, e: isinstance(e, PreconditionError) and "may be old rows" in str(e),
-    ),
     # A table created again: its rows are before the old one's watermark.
     5917: Known(
         "delta",
@@ -897,6 +942,27 @@ OPEN = {
             isinstance(e, PreconditionError)
             and "arrives_within" in str(e)
             and Change("create_again") in script
+        ),
+    ),
+    # A job that goes on from the other one's record can't tell purged rows from late ones.
+    # It stops and says that a restart does, which this model doesn't try.
+    6494: Known(
+        "query",
+        (
+            Change("arrive", 1),
+            Change("arrive", 1),
+            Change("arrive", 1),
+            Restart(),
+            Refresh(node="kept"),
+            Change("arrive", 6),
+            Change("arrive", 5),
+            Refresh(1, "hourly", Fault("quarantine.write", "after", 2, "interrupt")),
+            Change("expire"),
+        ),
+        lambda script, e: (
+            isinstance(e, PreconditionError)
+            and "refuses a row only if the source still has it" in str(e)
+            and _two_jobs(script)
         ),
     ),
     6041: Known(
@@ -908,8 +974,66 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    # Another writer's delete is recorded, with a warning (ruling 621).
+    5759: Known(
+        "delta",
+        (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
+        others=(
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Meddle("hourly"),
+                Change("arrive", 1),
+                Refresh(),
+                Restart(),
+                Change("arrive", 3),
+                Refresh(),
+            ),
+            # Recorded by a refresh that stopped before its warning.
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Meddle("hourly"),
+                Refresh(fault=Fault("delta.write", when="after")),
+                Change("arrive", 1),
+                Refresh(),
+            ),
+            # The source takes back the row that made the bucket final.
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Change("take_back"),
+                Refresh(),
+                *[Meddle("hourly")] * 4,
+                Refresh(),
+            ),
+            # Two deletes, each with a warning of its own.
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Meddle("hourly"),
+                Change("arrive", 1),
+                Refresh(),
+                Meddle("hourly"),
+                Change("arrive", 1),
+                Refresh(),
+            ),
+        ),
+    ),
     6275: Known("own", (Change("create_again"), Refresh())),
     6318: Known("own", (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3)))),
+    # No bucket was final as the source was created again, so the restart goes on.
+    6495: Known(
+        "delta",
+        (
+            Change("create_again"),
+            Change("arrive", 2),
+            Refresh(fault=Fault("delta.merge")),
+            Change("arrive", 1),
+            Change("vacuum"),
+            Restart(),
+        ),
+    ),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
@@ -1016,6 +1140,14 @@ FIXED = {
             Change("arrive", 1),
             Refresh(node="kept"),
             Refresh(node="totals"),
+        ),
+    ),
+    5812: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
+        # Rows that came before the vacuum: the change feed's files are gone too.
+        others=(
+            (Change("arrive", 2), Refresh(), Change("arrive", 1), Change("vacuum"), Refresh()),
         ),
     ),
     6264: Known(

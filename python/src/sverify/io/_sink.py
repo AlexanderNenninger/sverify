@@ -637,6 +637,16 @@ class Sink:
         stop._final = True
         return stop
 
+    def _overtaken(self, view: IncrementalView, now: Stored) -> ConcurrentWriteError:
+        """The error where another job stored `now` in a sink that had no state when this
+        refresh began to load `view` (ruling 643)."""
+        if view._as_now(now, self.keeps_retired).plan != view.digest:
+            return self._replanned()
+        return ConcurrentWriteError(
+            f"{self.location}: another sverify job committed to the sink while this refresh read "
+            "its sources. Nothing was written; the next refresh starts from that job's commit"
+        )
+
     # -- the quarantine table (#184) ------------------------------------------
 
     def _quarantine_default(self) -> Sink | None:
@@ -1471,7 +1481,8 @@ def _refuse_over_final(
     if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
-        holds = "may hold final buckets that an earlier release dropped into it"
+        # The source's old files were gone at a commit, or the record before said less.
+        holds = "may hold final buckets, as its record can't say that the source had every row"
     elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:

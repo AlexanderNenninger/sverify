@@ -15,16 +15,22 @@ front-end doesn't read: the plan keeps their places, and a use is refused (`_col
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import ibis
 import ibis.expr.datatypes as dt
+import sqlglot
 import sqlglot.expressions as sge
+from sqlglot.dialects.snowflake import Snowflake
+from sqlglot.errors import SqlglotError
+from sqlglot.parsers.snowflake import SnowflakeParser
+from sqlglot.tokens import TokenType
 
 from sverify.engines import Lifted
 from sverify.sql_lift import (
@@ -34,6 +40,7 @@ from sverify.sql_lift import (
     Profile,
     SqlUnsupported,
     Surface,
+    fn,
     lift,
     literal,
     parse_schemas,
@@ -49,6 +56,9 @@ ISSUE = 3262
 
 #: The most digits a `NUMBER` has.
 MAX_DIGITS = 38
+
+#: The most digits after the point a product has, unless a factor has more.
+PRODUCT_SCALE = 12
 
 
 #: The constructs the lift reads in Snowflake's SQL, by SQLGlot node class, each with
@@ -77,6 +87,10 @@ RULES: Mapping[str, str] = {
     "Null": "sf-ev-052",
     "Boolean": "sf-ev-053",
     "Neg": "sf-ev-019",
+    # Arithmetic of numbers (`_arithmetic`)
+    "Add": "sf-ev-058",
+    "Sub": "sf-ev-058",
+    "Mul": "sf-ev-058",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -97,6 +111,12 @@ RULES: Mapping[str, str] = {
     "Nullif": "sf-ev-052",
     "Cast": "sf-ev-057",
     "DPipe": "sf-ev-006",
+    "Trim": "sf-ev-061",
+    # The entry states the type of the result and the value on NULL. It doesn't state that
+    # they raise on no input: that comes with the table of the case mapping. Until then no
+    # construct that turns an error into a value (`TRY_CAST`) may read them (ruling 641 B).
+    "Upper": "sf-ev-003",
+    "Lower": "sf-ev-003",
     # Aggregates
     "Count": "sf-ev-056",
     "Min": "sf-ev-056",
@@ -151,33 +171,98 @@ def _name(identifier: Any) -> str:
     return (identifier if isinstance(identifier, str) else identifier.name).upper()
 
 
-def _check_case(tree: Any) -> Any:
-    """Refuse two names that differ only in case, `"id"` beside `id`: they are two
-    names to Snowflake, and the lift holds each in upper case."""
+def _fold_names(tree: Any) -> Any:
+    """Write each quoted name in upper case, as the lift holds names: `lift_snowflake` gives
+    an output column its own spelling back. That merges no two names, since two that differ
+    only in case, `"id"` beside `id`, are refused here: they are two names to Snowflake.
+    A name listed in lower case stands for the one a query has, `"id"` or `ID`; one listed
+    in both cases, `Id`, only for `"Id"`."""
+    tables = list(tree.find_all(sge.Table))
     schemas = parse_schemas()
+    columns: dict[str, set[str]] = {}
     for table, schema in schemas.items():
+        if not any(_reads(n, table) for n in tables):
+            continue
         seen: dict[str, str] = {}
         for c in schema:
+            columns.setdefault(c.upper(), set()).add(c)
             if (other := seen.setdefault(c.upper(), c)) != c:
                 raise _refuse(
                     f"the columns {other} and {c} of {table} differ only in case",
                     "rename one of them",
                     "COLUMN",
                 )
-    known = {_name(i) for i in tree.find_all(sge.Identifier) if not i.quoted}
-    known |= {c.upper() for schema in schemas.values() for c in schema}
-    known |= {part for t in schemas for part in t.upper().split(".")}
-    quoted = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
-    for name in sorted(quoted):
-        folded = name.upper()
-        if name != folded and (folded in known or folded in quoted):
+    listed = {folded: set(names) for folded, names in columns.items()}
+    # `lift_snowflake` gives the tables' names in upper case, however the caller lists them.
+    for part in {p for t in schemas for p in t.upper().split(".")}:
+        listed.setdefault(part, set()).add(part)
+    written: dict[str, set[str]] = {}
+    for i in tree.find_all(sge.Identifier):
+        written.setdefault(i.name.upper(), set()).add(_name(i))
+    for folded, names in written.items():
+        for name in sorted(names - {folded}):
+            if others := sorted((names | listed.get(folded, set())) - {name}):
+                raise _refuse(
+                    f'the quoted name "{name}" and the name {others[0]} differ only in case, '
+                    "and are two names in Snowflake",
+                    f'write "{others[0]}" if that one is meant',
+                    "IDENTIFIER",
+                )
+        _one_spelling(columns.get(folded, set()))
+        mixed = {c for c in columns.get(folded, ()) if c not in (folded, c.lower())}
+        for c in sorted(mixed - names):
             raise _refuse(
-                f'the quoted name "{name}" and the name {folded} differ only in case, '
+                f"the name {folded} and the listed column {c} differ only in case, "
                 "and are two names in Snowflake",
-                f'write "{folded}" if the upper-case one is meant',
+                f'write "{c}" if that one is meant, or list the column as {folded}',
                 "IDENTIFIER",
             )
+    if any(str(j.args.get("method") or "").upper() == "NATURAL" for j in tree.find_all(sge.Join)):
+        for spelled in columns.values():
+            _one_spelling(spelled)
+    for i in tree.find_all(sge.Identifier):
+        if i.quoted:
+            i.set("this", i.name.upper())
     return tree
+
+
+def _one_spelling(columns: set[str]) -> None:
+    """Refuse a name that two tables list in different cases: they are two names."""
+    if len(columns) > 1:
+        one, other = sorted(columns)[:2]
+        raise _refuse(
+            f"the tables' columns {one} and {other} differ only in case, "
+            "and are two names in Snowflake",
+            "list each column with the name Snowflake shows",
+            "COLUMN",
+        )
+
+
+def _quoted(query: str) -> dict[str, str]:
+    """The quoted names of `query` that aren't in upper case, by their upper-case form."""
+    if '"' not in query:
+        return {}
+    try:
+        tree = sqlglot.parse_one(query, read="snowflake")
+    except SqlglotError:
+        return {}  # the lift says why
+    names = {i.name for i in tree.find_all(sge.Identifier) if i.quoted}
+    return {n.upper(): n for n in names if n != n.upper()}
+
+
+def _spelled(lifted: Lifted, names: Mapping[str, str]) -> Lifted:
+    """`lifted` with the output columns under the names `names` gives them."""
+    if not names:
+        return lifted
+    schema = ibis.schema({names.get(c, c): t for c, t in lifted.schema.items()})
+    relations = [
+        {"root": {**r["root"], "names": [names.get(c, c) for c in r["root"]["names"]]}}
+        if "root" in r
+        else r
+        for r in lifted.plan["relations"]
+    ]
+    plan = {**lifted.plan, "relations": relations}
+    return dataclasses.replace(lifted, plan=plan, schema=schema)
 
 
 def _fold_aliases(tree: Any) -> Any:
@@ -401,10 +486,12 @@ def _bind_aliases(tree: Any) -> Any:
 
 # -- constructs ---------------------------------------------------------------
 
-#: What an argument of `COALESCE` after the first may hold: it can't raise.
+#: What an argument of `COALESCE` after the first may hold: it can't raise. Of `UPPER` and
+#: `LOWER` that isn't stated. If one raises, the statement fails and stores no row, and
+#: `case_mapping` stays open in the report (ruling 641 B2).
 _NEVER_RAISES = (
     *(sge.Column, sge.Identifier, sge.Literal, sge.Null, sge.Boolean, sge.Paren),
-    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe),
+    *(sge.Coalesce, sge.DataType, sge.Neg, sge.DPipe, sge.Trim, sge.Upper, sge.Lower),
 )
 
 
@@ -573,23 +660,27 @@ def _check_text(tree: Any) -> Any:
     return tree
 
 
-#: Tokens that end an operand: a `+` after any other is a unary plus.
-_OPERAND_ENDS = frozenset(
-    {"NUMBER", "STRING", "VAR", "IDENTIFIER", "R_PAREN", "R_BRACKET", "NULL", "TRUE", "FALSE"}
-    | {"END"}
-)
+def _unary_plus(_: Any) -> Any:
+    raise _refuse("a unary + is not read in Snowflake SQL", "write the value without it", "unary +")
+
+
+class _Parser(SnowflakeParser):
+    """SQLGlot's parser, which drops a unary `+`: this one refuses it. Its tree is not used."""
+
+    UNARY_PARSERS: ClassVar[dict[Any, Any]] = {
+        **SnowflakeParser.UNARY_PARSERS,
+        TokenType.PLUS: _unary_plus,
+    }
 
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
     with a backslash, whose escapes are not read yet."""
-    prev = None
+    if any(t.token_type == TokenType.PLUS for t in tokens):
+        with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
+            _Parser(dialect=Snowflake()).parse(list(tokens), query)
     for t in tokens:
         kind = t.token_type.name
-        if kind == "PLUS" and (prev is None or prev.token_type.name not in _OPERAND_ENDS):
-            raise _refuse(
-                "a unary + is not read in Snowflake SQL", "write the value without it", "unary +"
-            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -602,7 +693,6 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write the character itself",
                 "LITERAL",
             )
-        prev = t
 
 
 # -- types --------------------------------------------------------------------
@@ -627,8 +717,8 @@ def _compares(types: Sequence[Any]) -> bool:
 
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
-    (`_cast_reads`), `SUM` is read of whole numbers, and numbers are compared where
-    their common type holds both (`_compares`)."""
+    (`_cast_reads`), `SUM` and arithmetic are read of numbers, and numbers are compared
+    where their common type holds both (`_compares`)."""
     if construct == "Column":  # `_column` says where one of another type may stand
         return True
     if not all(map(reads, [*operands, result])):
@@ -638,10 +728,12 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if construct == "Cast":
         return all(_cast_reads(t, result) for t in known)
     if construct == "Sum":
-        return all(_number(t) and _digits(t)[1] == 0 for t in operands)
+        return all(map(_number, operands))
+    if construct in ("Add", "Sub", "Mul"):
+        return len(known) == len(operands) and all(map(_number, known))
     if construct == "Neg":
         return all(map(_number, known))
-    if construct == "DPipe":
+    if construct in ("DPipe", "Trim", "Upper", "Lower"):
         return all(t.is_string() for t in known)
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
@@ -756,6 +848,73 @@ def _neg(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     return (_constant if number else SHARED[sge.Neg])(lf, node, sub, scope)
 
 
+#: The arithmetic `_arithmetic` reads, by SQLGlot node class.
+_ARITHMETIC: dict[type, str] = {sge.Add: "add", sge.Sub: "subtract", sge.Mul: "multiply"}
+
+
+def _result_digits(name: str, a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int] | None:
+    """Snowflake's type of `a + b`, `a - b` and `a * b` of numbers of the types `a` and
+    `b`: the larger scale and one more integer digit, or the integer digits and the
+    scales added, with at most 38 digits. None where Snowflake rounds: a product has at
+    most 12 digits after the point (`PRODUCT_SCALE`), or a factor's own scale."""
+    (p1, s1), (p2, s2) = a, b
+    if name == "multiply":
+        if s1 + s2 > max(PRODUCT_SCALE, s1, s2):
+            return None
+        p, s = p1 + p2, s1 + s2
+    else:
+        s = max(s1, s2)
+        p = max(p1 - s1, p2 - s2) + s + 1
+    return min(p, MAX_DIGITS), s
+
+
+def _arithmetic(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`+`, `-` and `*` of numbers, as decimals of Snowflake's type (`_result_digits`), a
+    count or a row number widened to one. The plan raises past 38 digits, by the
+    `overflow` option."""
+    a, b = sub(node.this), sub(node.expression)
+    name = _ARITHMETIC[type(node)]
+    if any(e.type.is_null() or not _number(e.type) for e in (a, b)):
+        raise _refuse(
+            f"{_sql(node)}: {name} of {a.type} and {b.type} is not read in Snowflake SQL yet",
+            "write a NUMBER on both sides, or compute it in Ibis",
+            name.upper(),
+        )
+    a, b = (e if e.type.is_decimal() else lf.to(e, _widened(e)) for e in (a, b))
+    out = _result_digits(name, _digits(a.type), _digits(b.type))
+    if out is None:
+        raise _refuse(
+            f"{_sql(node)} has more than {PRODUCT_SCALE} digits after the point, which "
+            "Snowflake rounds, and is not read in Snowflake SQL yet",
+            "cast a factor to fewer digits after the point, such as NUMBER(18, 6)",
+            "MULTIPLY",
+        )
+    t = dt.Decimal(*out, nullable=True)
+    overflow = [{"name": "overflow", "preference": [lf.profile.overflow]}]
+    return E(fn(name, [a.json, b.json], t, overflow), t)
+
+
+def _widened(e: E) -> Any:
+    """The decimal an integer is: a constant's of its own digits, a count's of 19."""
+    if e.constant and e.value is not None:
+        return dt.Decimal(len(str(abs(e.value))), 0, nullable=True)
+    return dt.Decimal(*_digits(e.type), nullable=True)
+
+
+def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`TRIM`, `LTRIM` and `RTRIM`: of spaces only, or of the characters a constant lists."""
+    if isinstance(node.args.get("position"), sge.Expression):  # SQLGlot's place for a third one
+        raise _refuse(f"{_sql(node)}: TRIM takes at most two arguments", "leave it out", "TRIM")
+    chars = node.args.get("expression")
+    if chars is not None and not (isinstance(chars, sge.Literal) and chars.is_string):
+        raise _refuse(
+            f"{_sql(node)}: the characters to trim are read as a constant only",
+            "write them as a text in quotes",
+            "TRIM",
+        )
+    return SHARED[sge.Trim](lf, node, sub, scope)
+
+
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`(x)`, and a window's key (`_mark_window_keys`): a sort key of a type `orders` has,
     and a partition key that is no double, as -0.0 and 0.0 may be two partitions."""
@@ -863,7 +1022,7 @@ def _compared(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`CAST(x AS T)` and `x::T`. A cast to text of a stated length raises on a longer
     one, which the plan's type doesn't say: refused. A cast to a timestamp keeps every
-    digit of the value, so it is the value itself, a date's its midnight."""
+    digit of the value, so it is the value itself, a date's its midnight, NULL's NULL."""
     sub = read_once(sub)
     a = sub(node.this)
     target = node.to
@@ -883,6 +1042,8 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         _check_date_text(node, [a, dataclasses.replace(a, type=dt.date)])
     if target.is_type("timestamp", "timestampntz"):
         wanted = int(target.expressions[0].name) if target.expressions else 9
+        if a.type.is_null():
+            return lf.to(a, dt.dtype(f"timestamp({wanted})"), written=True)
         if a.type.is_date():
             return lf.to(a, dt.Timestamp(scale=6, nullable=True), written=True)
         had = a.type.scale if a.type.is_timestamp() and a.type.scale is not None else 9
@@ -963,20 +1124,25 @@ def _check_clock(tree: sge.Expr) -> sge.Expr:
 
 
 TRANSLATIONS: Mapping[type, Any] = {
+    **dict.fromkeys(_ARITHMETIC, _arithmetic),
     sge.Cast: _cast,
     sge.Coalesce: _coalesce,
     sge.Column: _column,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
+    sge.Trim: _trim,
     **dict.fromkeys((*_EQUALITY, *_ORDER, sge.In, sge.Between), _compared),
 }
 
 
 @functools.cache
 def snowflake_sql() -> Surface:
-    """Snowflake's SQL as the lift reads it. Its own semantics is the portable
-    semantics: no construct of `RULES` reads an option the two differ on."""
+    """Snowflake's SQL as the lift reads it. A construct of `RULES` may read an option that
+    Snowflake's table leaves open, as `UPPER` and `LOWER` read `case_mapping`. Its entry then
+    states the type of the result and its value on NULL, and the checker's verdict under
+    Snowflake's own profile (`Report.meaning`) names the option, with no basis, so that
+    nothing is proved from the value there (ruling 641)."""
     return Surface(
         "snowflake",
         "Snowflake",
@@ -998,7 +1164,7 @@ def snowflake_sql() -> Surface:
         context=CONTEXT_TYPES,
         checks=(_check_tokens,),
         rewrites=(
-            _check_case,
+            _fold_names,
             _check_clock,
             _fold_aliases,
             _check_ctes,
@@ -1041,5 +1207,5 @@ def lift_snowflake(query: str, schemas: Mapping[str, Any], semantics: str = "sno
         folded: ibis.schema({c: opaque(t) for c, t in schemas[name].items()})
         for folded, name in names.items()
     }
-    lifted = lift(query, upper, semantics, surface=snowflake_sql())
+    lifted = _spelled(lift(query, upper, semantics, surface=snowflake_sql()), _quoted(query))
     return dataclasses.replace(lifted, plan=_renamed(lifted.plan, names))

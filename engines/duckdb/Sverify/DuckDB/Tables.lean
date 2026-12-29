@@ -68,6 +68,9 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- `CAST` of a double rounds half to even, of a decimal half away from zero
     -- (duckdb-R9): `cast.num` holds both.
     (some "cast.num", "float_to_int", .oneOf ["TIE_TO_EVEN", "TIE_AWAY_FROM_ZERO"]),
+    -- Dates and timestamps go on past 0001-01-01 … 9999-12-31, and raise past the limits of
+    -- DuckDB's own types (duckdb-date-range).
+    (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -176,6 +179,11 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "min_mod_neg_one", (ObsRow.shimmed "MIN % -1 written out"
       "MIN % -1 written out" ["duckdb-R15-int-modulus", "duckdb-int-modulus-min-neg-one"]).proved "Lowering.duckdb_exact"),
   (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64", "duckdb-R15-elementary", "duckdb-float-math-double", "duckdb-stat-arg-types", "duckdb-ulp-arith", "duckdb-ulp-libm"]).tracking 1985),
+  -- Read by days and months added to a date, months added to a timestamp, `date_diff` and
+  -- `date_bin`: a plan is proved to keep them inside the calendar, or the writer checks the
+  -- value. A timestamp plus an interval is integer arithmetic, doesn't read the option and may
+  -- leave the calendar.
+  (none, "date_range", (ObsRow.native ["duckdb-date-range"]).tracking 1985),
   (none, "nan_creation", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-R15-double-modulus",
     "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).proved "Rel.duckdb_shim_sound"),
   -- Values are raw (D31), and the zeros are one at `=`, `<`, keys and
@@ -266,10 +274,11 @@ def Profile.duckdb.obs : ObsTable := [
   -- `round(x, d)` is 2.0.0's `round(x · 10^d) / 10^d`. At 2.0.1 and `1 ≤ d ≤ 22` the
   -- exact product decides a midpoint (duckdb-round-digits-3, #2825), which the profile
   -- does not state yet: the writer writes the formula there (a rendering,
-  -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits.
+  -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits. So
+  -- `Lowering.duckdb_exact`, about 2.0.0's formula, is not this row's theorem (ruling 576).
   (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round",
       "duckdb-round-even"] with
-    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
+    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).tracking 1985),
   -- A double or decimal to integer cast: DuckDB's `CAST` rounds, so the
   -- lowering writes `trunc` first (duckdb-R9, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.shimmed "trunc before the cast"

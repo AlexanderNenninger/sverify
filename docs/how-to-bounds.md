@@ -152,7 +152,7 @@ print(report.details())
 # semantics: portable
 # evidence: duckdb exact, proved on duckdb's model (facts duckdb-R6)
 # evidence: polars exact, proved by Polars.sum_leaves_i64 on polars's model (facts polars-sum-int, polars-decimal-arith)
-# evidence: spark shim, proved by Shim.sum_empty_null on spark's model (facts spark-sum-int, spark-exec-parallel)
+# evidence: spark shim, proved by Spark.partial_sums_fit on spark's model (facts spark-sum-int, spark-exec-parallel)
 # known about the output:
 #   rows: at most 1,000,000,000,000
 # ...

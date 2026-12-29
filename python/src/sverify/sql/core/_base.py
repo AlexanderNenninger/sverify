@@ -31,6 +31,7 @@ from sverify import (
 )
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
+from sverify._threads import holding, locked
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify.black_box import BlackBox
@@ -2409,7 +2410,8 @@ def _declared_double(fns: dict[int, str], j: Any) -> bool:
             return out == "float"
         name = fns.get(f.get("functionReference", 0))
         if name is None or _base_name(name) not in (
-            *_ARITHMETIC_FNS, "coalesce", "nullif", "greatest", "least", "round", "floor",
+            *_ARITHMETIC_FNS, "coalesce", "nullif", "greatest", "least",
+            "greatest_skip_null", "least_skip_null", "round", "floor",
             "ceil",
         ):  # fmt: skip
             return False
@@ -3936,7 +3938,7 @@ class _Parser:
         types = _schema_types(schema)
         # A struct compares as DuckDB's own equality and order
         # (duckdb-struct-equality), which no profile states yet.
-        if any(isinstance(t, dict) and "struct" in t for t in types):
+        if any(map(_plan_read.nested_names, types)):  # also one in a list (#6515)
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
         lean = [_lean_type_kind(t) for t in types]
@@ -7948,10 +7950,8 @@ def to_sql(
         PRUNE_COLUMNS,
         checker_build(),
     )
-    with _WRITTEN_LOCK:
-        if (sql := _WRITTEN.get(key)) is not None:
-            _WRITTEN.move_to_end(key)
-            return sql
+    if (kept := _kept(key)) is not None:
+        return kept
     sql = _write(
         json.loads(text) if isinstance(plan, str) else plan,
         dialect,
@@ -7962,10 +7962,7 @@ def to_sql(
         rows,
         enums or {},
     )
-    with _WRITTEN_LOCK:
-        _WRITTEN[key] = sql
-        if len(_WRITTEN) > WRITTEN_LIMIT:
-            _WRITTEN.popitem(last=False)
+    _keep(key, sql)
     return sql
 
 
@@ -7987,11 +7984,24 @@ _WRITTEN_LOCK = threading.Lock()
 WRITTEN_LIMIT = 256
 
 
+@holding(lambda _: _WRITTEN_LOCK)
+def _kept(key: tuple[Any, ...]) -> str | None:
+    if (sql := _WRITTEN.get(key)) is not None:
+        _WRITTEN.move_to_end(key)
+    return sql
+
+
+@holding(lambda *_: _WRITTEN_LOCK)
+def _keep(key: tuple[Any, ...], sql: str) -> None:
+    _WRITTEN[key] = sql
+    if len(_WRITTEN) > WRITTEN_LIMIT:
+        _WRITTEN.popitem(last=False)
+
+
 def forget_written() -> None:
     """Drop the SQL `to_sql` kept: for a test that patches the writer or a
     dialect's class, which no key can name."""
-    with _WRITTEN_LOCK:
-        _WRITTEN.clear()
+    locked(_WRITTEN_LOCK, _WRITTEN.clear)
 
 
 def _write(

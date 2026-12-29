@@ -35,6 +35,7 @@ import pytest
 from hypothesis import HealthCheck, given, note, seed, settings
 from hypothesis import strategies as st
 
+import _events
 from _events import (
     FIXED,
     HELD,
@@ -54,6 +55,7 @@ from _events import (
     result,
 )
 from _faults import POINTS_BY_KIND, Faults
+from _ledger import Violation
 from _world import SETUPS, World, check, quiet
 
 EXAMPLES = int(os.environ.get("SVERIFY_CHAOS_EXAMPLES", "200"))
@@ -209,6 +211,17 @@ def test_the_events_of_an_open_issue_still_fail(issue, script):
 
 
 @pytest.mark.in_ci
+def test_a_delete_from_final_buckets_needs_its_warning(monkeypatch):
+    """Ruling 621: recorded without a word, it is a wrong table (#5759)."""
+    script = FIXED[5759].script
+    world = play_in("delta", script)
+    assert world.erased and not world.deleted
+    monkeypatch.setattr(_events, "DELETED", "a text that no warning has")
+    with pytest.raises(Violation, match="hourly"):
+        play_in("delta", script)
+
+
+@pytest.mark.in_ci
 def test_a_group_that_stopped_may_have_written_a_changed_table():
     """`kept` is written and sets the bad row aside, and then `hourly` stops at that
     row. The source drops it, and the quarantine table rightly keeps it."""
@@ -249,6 +262,19 @@ def test_a_new_job_cannot_see_that_an_unreadable_sink_alone_has_a_bucket():
     play_in(
         "own", [Change("arrive", 6), Refresh(), Change("expire"), Restart(), Change("arrive", 1)]
     )
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("before", [[], [Meddle("kept")]], ids=["unchanged", "changed"])
+@pytest.mark.parametrize("point", ["quarantine", "cursor"])
+def test_the_quarantine_keeps_the_rows_of_a_refresh_that_never_reached_the_sink(point, before):
+    """The bad row is set aside, and a fault stops the refresh before `kept` is written
+    with the good rows. The source drops the bad row, and the quarantine keeps it."""
+    last = Fault("delta.overwrite", "after") if before else Fault("delta.committed", "before", 3)
+    fault = last if point == "quarantine" else Fault("cursor.record")
+    rows = [Change("arrive", 2), Change("spoil"), Change("arrive", 1)]
+    world = play_in("query", [*rows, *before, Refresh(node="kept", fault=fault)])
+    assert any(k.cpu < 0 for k in world.built_from["kept"].values())
 
 
 @pytest.mark.in_ci

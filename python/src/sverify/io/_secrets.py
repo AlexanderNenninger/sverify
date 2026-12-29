@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError
 
 Value = str | Mapping[str, str]
@@ -420,23 +421,26 @@ class Bao:
                 return tok
             token = Path(self.token_file or "~/.vault-token").expanduser()
             return token.read_text(encoding="utf-8").strip()
-        with self._lock:
-            if self._login is not None and self._login[1] > time.monotonic():
-                return self._login[0]
-            jwt = (
-                Path(self.jwt_file).expanduser().read_text(encoding="utf-8").strip()
-                if self.jwt_file
-                else _github_oidc(self.audience)
-            )
-            got = self._request(
-                f"auth/{self.jwt_mount}/login", None, {"role": self.role, "jwt": jwt}
-            )["auth"]
-            # Renew a minute before the lease ends.
-            self._login = (
-                got["client_token"],
-                time.monotonic() + max(0, got["lease_duration"] - 60),
-            )
+        return self._login_token()
+
+    @holding(lambda self: self._lock)
+    def _login_token(self) -> str:
+        """The token of a login with the job's JWT, kept until its lease ends."""
+        if self._login is not None and self._login[1] > time.monotonic():
             return self._login[0]
+        jwt = (
+            Path(self.jwt_file).expanduser().read_text(encoding="utf-8").strip()
+            if self.jwt_file
+            else _github_oidc(self.audience)
+        )
+        body = {"role": self.role, "jwt": jwt}
+        got = self._request(f"auth/{self.jwt_mount}/login", None, body)["auth"]
+        # Renew a minute before the lease ends.
+        self._login = (
+            got["client_token"],
+            time.monotonic() + max(0, got["lease_duration"] - 60),
+        )
+        return self._login[0]
 
     def get(self, path: str) -> Value:
         mount, _, rest = path.partition("/")
@@ -701,8 +705,7 @@ class Resolver:
         remote = scheme not in ("env", "file")
         now = time.monotonic()
         if remote and self.cache_seconds > 0:
-            with self._lock:
-                hit = self._cache.get(key)
+            hit = locked(self._lock, lambda: self._cache.get(key))
             if hit is not None and hit[0] > now:
                 return ref, hit[1], field
         # Built apart from the read: a built-in backend's configuration error
@@ -735,8 +738,8 @@ class Resolver:
             # backend's own exception, whose text may hold a value.
             raise _fail(name, problem)
         if remote and self.cache_seconds > 0:
-            with self._lock:
-                self._cache[key] = (now + self.cache_seconds, got)
+            kept = {key: (now + self.cache_seconds, got)}
+            locked(self._lock, lambda: self._cache.update(kept))
         return ref, got, field
 
     def value(self, secret: Secret | str) -> str:
@@ -758,8 +761,7 @@ class Resolver:
 
     def clear(self) -> None:
         """Forget the remote answers kept."""
-        with self._lock:
-            self._cache.clear()
+        locked(self._lock, self._cache.clear)
 
 
 def _pick(secret: Secret | str, got: Value, field: str | None) -> str:

@@ -513,8 +513,10 @@ of one of two kinds:
     never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
-  - `no list`: no list or struct occurs, so `list_null_order` never
-    applies.
+  - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that
+    reads `list_null_order` takes a value that may be one (`Rel.listSite`), so
+    the option never applies there. A sort by a list, or a comparison of two,
+    has no basis.
 
 Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
@@ -690,7 +692,7 @@ option the proof depends on. Lean proves the following, the shims in
 [Spark/Shims.lean](../engines/spark/Sverify/Spark/Shims.lean) and the rest
 in the files linked at each item:
 
-- `Shim.sum_empty_null`, with `Spark.partial_sums_fit`. A `BIGINT` `SUM`
+- `Spark.partial_sums_fit`, with `Shim.sum_empty_null`. A `BIGINT` `SUM`
   on Spark raises as soon as a partial sum leaves 64 bits, which depends on
   the order of the rows ([sum-int](../engines/spark/facts/spark-sum-int.json)).
   The writer sums exact `DECIMAL(38,0)` values. No partial sum of fewer
@@ -710,8 +712,8 @@ in the files linked at each item:
   where Spark does not raise (ruling 277). Spark's own values on the error
   side (NaN, a `date_add` wrapped past 2³¹ days, SP-2) are where the
   portable semantics raises. The NaN values are rows of `Profile.spark.table`, and
-  the wrap is `sparkBin`'s `date_add` arm, within the table through the
-  uncharacterized `date_range` option.
+  the wrap is `sparkBin`'s `date_add` arm, within the table, which allows
+  `COMPUTE` at `date_range`.
 - `Spark.decimal_negate_sub`. Spark's `-x` and `abs` round a decimal past
   34 significant digits ([SP-1](upstream/bugs/SP-1.json)). There the writer
   negates as `0 - x`, which is exact where its type keeps the scale (up to
