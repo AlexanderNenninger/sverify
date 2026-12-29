@@ -222,7 +222,7 @@ otherwise.
   off, so that a filter such as `p <= 0.7` lost or kept a row wrongly
   ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a
   node resumes. If Polars stored the table and you now refresh it on another engine, write to a new
-  sink: a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
+  sink: in 0.13, a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
 - A query that divides narrower integers at 64 bits, as in `a::BIGINT // b` over `INTEGER`
   columns, also where its rows were right
   ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)). A Substrait plan

@@ -129,16 +129,33 @@ def test_a_sink_on_duckdb_resumes(nodes: Any, root: Path, name: str) -> None:
         assert stored(sink) == EXACT[name]
 
 
-def test_a_sink_moved_off_polars_stops_at_a_changed_row(nodes: Any, root: Path) -> None:
-    """It resumes with Polars's quotients, and a change to one of them stops before it writes: such
-    a node goes to a new sink (ruling 574, amendment C)."""
-    before = stored(root / "quotient")
-    (done,) = nodes.node("quotient", root).refresh(engine="duckdb").nodes
-    assert str(done.started).startswith("resumed")
-    DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
-    with pytest.raises(ValueError, match="changes delete rows that are not in the inputs"):
-        nodes.node("quotient", root).refresh(engine="duckdb")
-    assert stored(root / "quotient") == before
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_sink_moved_off_polars_is_computed_again_once(
+    nodes: Any, root: Path, changed: bool
+) -> None:
+    """Polars and DuckDB may round a quotient differently, so the node doesn't go on from the
+    reciprocal's (ruling 654). It did, and a change to one of those rows stopped every refresh."""
+    want = dict(EXACT["quotient"])
+    assert stored(root / "quotient") != want
+    if changed:
+        DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
+        want[3] = 2.0
+    for started in ("computed: the engine changed", "resumed"):
+        (done,) = nodes.node("quotient", root).refresh(engine="duckdb").nodes
+        assert str(done.started).startswith(started)
+        assert stored(root / "quotient") == want
+
+
+@pytest.mark.parametrize("lost", [0, 2])
+def test_a_sink_moved_off_polars_stops_over_a_source_that_may_forget(
+    nodes: Any, root: Path, lost: int
+) -> None:
+    """Computed again, the node could lose rows that only the sink has: it goes to a new sink."""
+    before = stored(root / "forgets")
+    for _ in range(2):
+        with pytest.raises(SinkKept, match="the engine changed.*may round a double differently"):
+            nodes.node("forgets", root, held=nodes.IDS[lost:]).refresh(engine="duckdb")
+        assert stored(root / "forgets") == before
 
 
 @pytest.mark.parametrize("below", ["", "WHERE g = 1"])
