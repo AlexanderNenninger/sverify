@@ -4184,7 +4184,8 @@ where
   let widths (j : Json) :=
     (constantType? j).map fun (n, t) => (n, typeKind t, (leafTypes t).map intBits)
   widths (null (list (ty "i32"))) == some (true, .list .int, [32]) &&
-    widths (case_ (null (list (ty "i32"))) (null (list (ty "i64")))) == some (true, .list .int, [64]) &&
+    widths (case_ (null (list (ty "i32"))) (null (list (ty "i64")))) ==
+      some (true, .list .int, [64]) &&
     widths (case_ (null (ty "i32")) (null (ty "string"))) == some (true, .other, [64]) &&
     -- A `NULL` beside a value says nothing.
     widths (case_ (values [o "i8" 1]) (null (list (ty "i64")))) == some (false, .list .int, [8]) &&
