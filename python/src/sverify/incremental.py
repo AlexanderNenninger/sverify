@@ -5911,13 +5911,14 @@ class Pipeline:
         return retired
 
     def _settle(self) -> None:
-        """Before a batch: where the last refresh stopped after its commit landed, the
-        buckets that the commit names are final (ruling 664). The sinks are read before the
-        sources, so a sink that can't be read stops the refresh with nothing applied."""
+        """Before a batch: where the last refresh stopped after its commit landed, in the
+        write or before `retire`, the buckets that the commit names are final (ruling 664).
+        The sinks are read before the sources, so a sink that can't be read stops the refresh
+        with nothing applied."""
         for v in self._views:
-            if not any([s._settle(v) for s in v._sinks]):
-                continue
-            if all(s._holds(v) for s in v._sinks):
+            for s in v._sinks:
+                s._settle(v)
+            if v._sinks and all(s._holds(v) for s in v._sinks):
                 v.committed_latest = v._latest_read()
 
     def _check_batch(

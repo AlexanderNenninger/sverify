@@ -161,6 +161,32 @@ def test_a_delete_in_the_source_alone_follows_the_last_commit(tmp_path, stop) ->
     goes_on(lake, job, {1: 1, 13: 1} | ({10: 2} if final else {}))
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+@pytest.mark.parametrize("where", ["source", "sink", "both"])
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_stop_between_the_commit_and_the_drop(tmp_path, engine, error, where, restart) -> None:
+    """The commit names hour 10 final, and the job stops before it drops the bucket: the
+    source's expiry keeps the row, and one deleted from the sink stays deleted."""
+    lake = Lake(tmp_path, engine)
+    job = lake.job()
+    job()
+    if restart:
+        job = lake.job()
+    lake.arrive(13)
+
+    def stops(self: Pipeline) -> None:
+        raise error("stopped")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Pipeline, "release", stops)
+        with pytest.raises(error, match="stopped"):
+            job()
+    gone(lake, 10, source=where != "sink", sink=where != "source")
+    assert deletes_told(job) == (where != "source")
+    goes_on(lake, job, {1: 1, 13: 1} | ({10: 2} if where == "source" else {}))
+
+
 def test_a_row_deleted_in_the_sink_alone_comes_back_in_an_open_bucket(tmp_path) -> None:
     lake = Lake(tmp_path)
     job = lake.job()

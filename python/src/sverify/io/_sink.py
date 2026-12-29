@@ -755,9 +755,9 @@ class Sink:
         """The rows and the record of the last quarantine write, or None."""
         return None
 
-    def _landed(self, view: IncrementalView, done: Contract | None) -> bool:
-        """Whether the last write raised after its commit landed: the sink's record, `done`,
-        names that state, as a restarted job finds it. Then write on from there."""
+    def _landed(self, view: IncrementalView, done: Contract | None) -> None:
+        """Write on from the last write if it raised after its commit landed: the sink's
+        record, `done`, names that state, as a restarted job finds it."""
         pending = self._pending
         if (
             pending is None
@@ -766,20 +766,18 @@ class Sink:
             != (pending[1].plan, pending[1].epoch, pending[1].digests)
             or not same_cursor(done.cursors, pending[1].cursors)
         ):
-            return False
+            return
         if self._same_rows(view, done, *pending[1:]):
             self._wrote(*pending, done.cursors)
         else:
             self._written, self._seen = None, done.cursors
         self._pending = None
-        return True
 
-    def _settle(self, view: IncrementalView) -> bool:
+    def _settle(self, view: IncrementalView) -> None:
         """`_landed`, before a batch is read; without a write that stopped, nothing is read."""
-        if self._pending is None:
-            return False
-        done = self.contract()
-        return self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
+        if self._pending is not None:
+            done = self.contract()
+            self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
 
     def _holds(self, view: IncrementalView) -> bool:
         """Whether this job's last commit of the sink is of the state that the view has, at
