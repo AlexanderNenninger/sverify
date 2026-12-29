@@ -361,17 +361,18 @@ def test_a_restart_stops_where_a_bucket_may_have_been_final(
         node.refresh(engine=engine)
     if why == "an expiry":
         lake.delete(0)
-    lake.again(5, 6)
+    lake.put(7)
+    lake.vacuum()
     with monkeypatch.context() as m:
         if why == "an old record":  # as 0.13 wrote it
             old = {"column": "hour", "final_through": None, "expired": None}
             m.setattr(_common, "_retention", lambda view: old)
         node.refresh(engine=engine)
     assert retention(lake)["expired"] is None  # unknown
-    lake.put(6, 7)
+    lake.put(8)
     lake.vacuum()
     before = lake.rows()
-    with pytest.raises(SinkKept, match="s no longer keeps v0, which the sink recorded") as stop:
+    with pytest.raises(SinkKept, match=r"s no longer keeps v\d+, which the sink recorded") as stop:
         lake.job(having).refresh(engine=engine)
     says = "may hold final buckets, as its record can't say"
     assert (says in str(stop.value)) == (why == "an old record")

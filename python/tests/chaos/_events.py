@@ -908,7 +908,8 @@ OPEN = {
             and Change("create_again") in script
         ),
     ),
-    # A job that goes on from the other one's record takes purged rows for late ones.
+    # A job that goes on from the other one's record can't tell purged rows from late ones.
+    # It stops and says that a restart does, which this model doesn't try.
     6494: Known(
         "query",
         (
@@ -924,26 +925,8 @@ OPEN = {
         ),
         lambda script, e: (
             isinstance(e, PreconditionError)
-            and "violate arrives_within" in str(e)
-            and Change("expire") in script
+            and "refuses a row only if the source still has it" in str(e)
             and _two_jobs(script)
-        ),
-    ),
-    # The stop names an earlier release, and the source may still have every row.
-    6495: Known(
-        "delta",
-        (
-            Change("create_again"),
-            Change("arrive", 2),
-            Refresh(fault=Fault("delta.merge")),
-            Change("arrive", 1),
-            Change("vacuum"),
-            Restart(),
-        ),
-        lambda script, e: (
-            isinstance(e, SinkKept)
-            and "that an earlier release dropped into it" in str(e)
-            and Change("create_again") in script
         ),
     ),
     6041: Known(
@@ -957,6 +940,18 @@ OPEN = {
 FIXED = {
     6275: Known("own", (Change("create_again"), Refresh())),
     6318: Known("own", (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3)))),
+    # No bucket was final as the source was created again, so the restart goes on.
+    6495: Known(
+        "delta",
+        (
+            Change("create_again"),
+            Change("arrive", 2),
+            Refresh(fault=Fault("delta.merge")),
+            Change("arrive", 1),
+            Change("vacuum"),
+            Restart(),
+        ),
+    ),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
