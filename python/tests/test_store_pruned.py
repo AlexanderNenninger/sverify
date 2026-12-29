@@ -2,12 +2,19 @@
 conditions read (`substrait-check --reads`, `Rel.zeval_prune`); the others are
 NULL in the store, and the view is the one over the whole rows."""
 
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
+from sverify import incremental
 from sverify._state import arrow_of
 from sverify._weighted import WEIGHT
 from sverify.errors import PreconditionError
@@ -46,6 +53,16 @@ class _Copied(StaticSource):
     `_vouches`, as a `VersionedSource` that is not an `sverify.io.Source`."""
 
     _vouches = None
+
+
+def _on(engine: str) -> Any:
+    """What `refresh` takes for the engine."""
+    pytest.importorskip(f"sverify_{engine}")
+    if engine != "spark":
+        return engine
+    from spark_session import session
+
+    return session()  # skips without pyspark or a JVM
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -105,6 +122,169 @@ def test_a_condition_keeps_the_column_it_reads():
     customers.apply(Changes(inserts=bad))
     with pytest.raises(PreconditionError, match="phone"):
         node.refresh()
+
+
+#: Steps for which the checker names no columns.
+WHOLE = {
+    "group": "SELECT g, count(*) AS n FROM w GROUP BY g",
+    "distinct": "SELECT DISTINCT g FROM w",
+    "count": "SELECT count(*) AS n FROM w",
+    "left": "SELECT w.k, v.k AS n FROM w LEFT JOIN w v ON w.k = v.g",
+    "window": "SELECT k, row_number() OVER (PARTITION BY g ORDER BY k) AS n FROM w",
+    "in": "SELECT k FROM w WHERE k IN (SELECT g FROM w)",
+}
+
+
+def _with_a_struct(ks: list[int], x: int = 1) -> pa.Table:
+    struct = pa.array([{"x": x} if k % 2 else None for k in ks], pa.struct([("x", pa.int64())]))
+    gs = pa.array([k % 3 for k in ks], pa.int64())
+    return pa.table({"k": pa.array(ks, pa.int64()), "g": gs, "c": struct})
+
+
+class _Told(_Copied):
+    """Its next change deletes `told`, whatever its table lost."""
+
+    told: pa.Table | None = None
+
+    def changes(self, since, until=None):
+        batch = super().changes(since, until)
+        if self.told is None:
+            return batch
+        return SourceBatch.from_changes(batch.start, batch.end, deletes=self.told, assumes="told")
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("step", WHOLE)
+def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(step, engine):
+    """The plan leaves out a struct that the query doesn't mention, and so does the store, on
+    every engine (#6568, ruling 656). A delete finds its row by the columns kept."""
+    on = _on(engine)
+
+    def rows(node):
+        return sorted(map(str, arrow_of(node._stage.view.state).to_pylist()))
+
+    def job(source):
+        node = source.pipe(sv.sql(WHOLE[step], name="w"))
+        node.refresh(engine=on)
+        return node
+
+    src = _Told(_with_a_struct([1, 2, 3, 4, 5]), name="w")
+    node = job(src)
+    assert node._stage.pipe.kept["w"] == {"k", "g"}
+    for change in (
+        Changes(inserts=_with_a_struct([6, 7])),
+        Changes(deletes=_with_a_struct([2, 3])),
+    ):
+        src.apply(change)
+        node.refresh(engine=on, audit=True)
+        assert rows(node) == rows(job(_Copied(src.table, name="w")))
+    src.apply(Changes(deletes=_with_a_struct([7])))
+    src.told = _with_a_struct([9])
+    with pytest.raises(ValueError, match="no such row"):
+        node.refresh(engine=on)
+    src.told = _with_a_struct([7], x=2)  # wrong only where no view reads
+    node.refresh(engine=on)
+    assert rows(node) == rows(job(_Copied(src.table, name="w")))
+
+
+def _nested_first(ks: list[int], nulls: bool = False) -> pa.Table:
+    w = _with_a_struct(ks).select(["c", "k", "g"])
+    return w.set_column(0, "c", pa.nulls(len(ks), w.schema.field("c").type)) if nulls else w
+
+
+def _unread(form: str, src: Any) -> Any:
+    """A node that reads no column of `src`."""
+    if form == "sql":
+        return src.pipe(sv.sql("SELECT 1 AS one FROM w", name="w"))
+    if form == "input":
+        node = sv.transform()(lambda t, w: sv.sql("SELECT k FROM t", tables={"t": t}))
+        return node(StaticSource(pa.table({"k": [1, 2]}), name="t"), src)
+    requires = {"w": [sv.max_rows(9)]} if form == "max_rows" else {}
+    return sv.transform(requires=requires)(lambda w: w.select(one=ibis.literal(1)))(src)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("nulls", [False, True])
+@pytest.mark.parametrize("form", ["sql", "ibis", "input", "max_rows"])
+def test_a_source_of_which_nothing_is_read_keeps_one_column(form, nulls, engine, tmp_path):
+    """The first that isn't nested, which every engine holds and which carries the count of
+    the rows (#6568, ruling 656 A)."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    on = _on(engine)
+    src = _Told(_nested_first([1, 2, 2], nulls), name="w")
+
+    def job() -> Any:
+        return _unread(form, src).write(DeltaSink(str(tmp_path / "o"), name="o"))
+
+    def check(node: Any, n: int) -> None:
+        node.refresh(engine=on, audit=True)
+        assert node._stage.pipe.kept["w"] == {"k"}
+        assert node.to_arrow().num_rows == (2 if form == "input" else n)
+
+    node = job()
+    check(node, 3)
+    src.apply(Changes(inserts=_nested_first([6, 7], nulls)))
+    check(node, 5)
+    src.apply(Changes(deletes=_nested_first([2, 6], nulls)))
+    check(node, 3)
+    node = job()  # a restart
+    src.apply(Changes(inserts=_nested_first([8], nulls)))
+    check(node, 4)
+    src.apply(Changes(deletes=_nested_first([8], nulls)))
+    src.told = _nested_first([9], nulls)
+    with pytest.raises(ValueError, match="no such row"):
+        node.refresh(engine=on)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_what_an_unread_source_keeps_beside_a_rule(engine):
+    """A condition's column, every column for a quarantine, and every column where each is
+    nested, which Spark refuses by name (`test_spark_unread_columns.py`)."""
+    on = _on(engine)
+
+    def kept(rows: pa.Table, **rules: Any) -> Any:
+        node = sv.transform(**rules)(lambda w: w.select(one=ibis.literal(1)))(
+            _Copied(rows, name="w")
+        )
+        node.refresh(engine=on)
+        assert node._stage is not None and node.to_arrow().num_rows == rows.num_rows
+        return node._stage.pipe.kept.get("w")
+
+    rows = _nested_first([1, 2])
+    assert kept(rows, requires={"w": [_.g >= 0]}) == {"g"}
+    assert kept(rows, requires={"w": [_.g >= 0]}, on_violation="quarantine") is None
+    node = _unread("input", _Copied(rows.select(["c"]), name="w"))
+    node.refresh(engine=on)
+    assert "w" not in node._stage.pipe.kept
+
+
+def test_a_distinct_over_whole_rows_keeps_every_column():
+    """Its plan names the struct. DuckDB and Spark run no plan that does (#94)."""
+    src = _Copied(_with_a_struct([1, 2, 2]), name="w")
+    node = src.pipe(sv.sql("SELECT DISTINCT * FROM w", name="w"))
+    node.refresh(engine=_on("polars"))
+    assert node._stage is not None and not node._stage.pipe.kept
+    assert len(arrow_of(node._stage.view.state)) == 2
+
+
+@pytest.mark.parametrize("answer", [(0, '{"t": "all"}', ""), (2, "", "refused")])
+def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypatch):
+    """Their union, where they name different ones."""
+
+    def view(*reads: list[str]) -> Any:
+        named = [{"namedTable": {"names": ["t"]}, "baseSchema": {"names": r}} for r in reads]
+        return SimpleNamespace(plan=json.dumps({"reads": named}))
+
+    monkeypatch.setattr(incremental, "run_checker", lambda *_: answer)
+    names = ["a", "b", "c", "d"]
+    for reads, want in (
+        ([["a", "c"], ["a", "c"]], {"a", "c"}),
+        ([["a", "c"], ["b", "c"]], {"a", "b", "c"}),
+        ([], set(names)),
+    ):
+        assert set(incremental._reads(view(*reads), "t", names)) == want
 
 
 def test_a_view_added_later_that_reads_a_dropped_column_is_refused():

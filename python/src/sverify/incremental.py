@@ -5054,7 +5054,15 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            try:
+                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            except UnsupportedError as e:
+                if not self._quarantining(t):
+                    raise
+                raise UnsupportedError(
+                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                    'on_violation="error", which leaves out a column that nothing reads'
+                ) from e
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
@@ -5082,10 +5090,10 @@ class Pipeline:
         is fewer than all (#1329, reduction 2): each view's by the checker
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the columns it reads bound over the table's schema, as
-        `contracts._mentioned_names` reads them (#4641, F1). None where some
-        view reads every column (a plan outside the incremental fragment), a
-        condition's columns can't be read, nothing is left out, or `t` sets
-        rows aside: quarantine tells rows apart by every column (#4297)."""
+        `contracts._mentioned_names` reads them (#4641, F1). None where a
+        condition's columns can't be read, nothing is left out, nothing is
+        read of a table whose every column is nested, or `t` sets rows aside:
+        quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
         keep: set[str] = set()
@@ -5096,16 +5104,16 @@ class Pipeline:
             keep.update(others)
             if t not in v.tables:
                 continue
-            if (cols := _reads(v, t, names)) is None:
-                return None
-            keep.update(cols)
+            keep.update(_reads(v, t, names))
         schema = dict(ibis_schema(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
             if (ws := _condition_reads(c, schema)) is None:
                 return None
             keep.update(ws)
-        # A view that reads no column (`SELECT 1`) keeps them all: a state
-        # of weights alone has no columns to write SQL over.
+        if not keep:
+            # Nothing is read (`SELECT 1`). A state of weights alone has no columns to write
+            # SQL over, so one column that every engine holds carries the count of the rows.
+            keep.update([c for c, d in schema.items() if not d.is_nested()][:1])
         return frozenset(keep) if 0 < len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
@@ -5136,8 +5144,7 @@ class Pipeline:
             if t not in view.tables:
                 continue
             names = self.con.schema(t).names
-            need = _reads(view, t, names)
-            if missing := sorted(set(names if need is None else need) - keep):
+            if missing := sorted(set(_reads(view, t, names)) - keep):
                 raise ValueError(
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
@@ -5146,8 +5153,8 @@ class Pipeline:
     def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
         """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
         reads it too, and so does what keeps or compares whole rows of the source: a
-        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
-        `whole` this very step."""
+        quarantine, a view whose plan names every column (`_reads`), and with `whole` this
+        very step."""
         for t, columns in lost.items():
             names = self.con.schema(t).names
             keep = None if whole or not columns else self._kept_columns(t, names)
@@ -6794,20 +6801,22 @@ class Pipeline:
                 self._pin_digest(t, d)
 
 
-def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | None:
+def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str]:
     """The columns of table `t` (named `names`) the view reads, by the checker
-    (`substrait-check --reads`, `Rel.colsOf`); None where it reads them all (a
-    plan outside the incremental fragment)."""
+    (`substrait-check --reads`, `Rel.colsOf`); for a plan outside the incremental
+    fragment, those its reads of `t` name, which leave out a struct that the query
+    doesn't mention (#6568)."""
     # The checker's indices are positions in the plan's reads of `t` (ruling
     # 483, B2). The writer may leave out a column no plan mentions (a struct,
-    # an opaque type), so the plan's reads name them, not `names`; reads that
-    # name them differently keep every column.
+    # an opaque type), so the plan's reads name them, not `names`; where reads
+    # name them differently, a position names no column.
     reads = _read_names(view.plan, t) or [list(names)]
-    if any(r != reads[0] for r in reads):
-        return None
-    code, out, _ = run_checker(("--reads",), view.plan)
-    cols = json.loads(out).get(t) if code == 0 else "all"
-    return [reads[0][i] for i in cols] if isinstance(cols, list) else None
+    if all(r == reads[0] for r in reads):
+        code, out, _ = run_checker(("--reads",), view.plan)
+        cols = json.loads(out).get(t) if code == 0 else "all"
+        if isinstance(cols, list):
+            return [reads[0][i] for i in cols]
+    return list(dict.fromkeys(c for r in reads for c in r))
 
 
 def _read_names(plan: str, t: str) -> list[list[str]]:
