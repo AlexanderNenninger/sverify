@@ -190,7 +190,8 @@ def refuse_lost_in(t: Table, files: Iterable[DataFile]) -> None:
                     f"{'.'.join(t.name())}: the installed pyiceberg reads a NULL list of structs, "
                     f"or a NULL map with struct values, as an empty one ({FIXES}, not in a "
                     f"release yet), and column {field.name!r} may have one: {f.file_path} {why}. "
-                    "Install a pyiceberg release with the fix once there is one; until then a "
-                    "node that doesn't read the column works.",
+                    "Install a pyiceberg release with the fix once there is one. Until then, store "
+                    "a node that selects the other columns, and read that one: an aggregate or a "
+                    "DISTINCT over the table itself counts as reading every column.",
                 )
                 break

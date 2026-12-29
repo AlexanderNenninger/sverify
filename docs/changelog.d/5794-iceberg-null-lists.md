@@ -12,8 +12,10 @@ sverify now refuses instead, with an error that names the column:
 - An `IcebergSink` refuses rows with such a `NULL` before it writes anything. Filter the
   rows out in the query, or use a `DeltaSink`, which keeps the `NULL`.
 - A node that reads such a column of an `IcebergSource` is refused if a data file it needs holds
-  a `NULL` there, even in a deleted row. Nodes that don't read the column go on, and so do
-  tables without such a `NULL`. Polars reads the files of most tables itself and keeps the
+  a `NULL` there, even in a deleted row. An aggregate or a `DISTINCT` over the table counts as
+  reading every column. Store a node that selects the other columns, and aggregate over that
+  one. A node that only selects, filters or joins the other columns goes on, but on Polars it stops at a
+  change that deletes a row with such a `NULL`, as in 0.13. Tables without such a `NULL` aren't affected. Polars reads the files of most tables itself and keeps the
   `NULL`, so a node can load such a table and then stop at the first change whose files hold
   such a `NULL`.
 

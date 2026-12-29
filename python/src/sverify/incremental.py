@@ -5022,12 +5022,14 @@ class Pipeline:
                     "pipeline's store no longer keeps: add every view before the first refresh"
                 )
 
-    def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]]) -> None:
+    def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
         """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
         reads it too, and so does what keeps or compares whole rows of the source: a
-        quarantine, and a view for which the checker names no columns (`_kept_columns`)."""
+        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
+        `whole` this very step."""
         for t, columns in lost.items():
-            keep = self._kept_columns(t, self.con.schema(t).names) if columns else frozenset()
+            names = self.con.schema(t).names
+            keep = None if whole or not columns else self._kept_columns(t, names)
             for c, why in columns.items():
                 if keep is None or c in keep:
                     raise UnsupportedError(why)
@@ -6004,8 +6006,8 @@ class Pipeline:
                 if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
-                        for why in unread[t].values():  # the files' reader kept the NULL
-                            raise UnsupportedError(why)
+                        # The files' reader kept the NULL.
+                        self._refuse_lost({t: unread[t]}, whole=True)
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
             if audit and batch.changes is not None and not gone:
@@ -6014,9 +6016,13 @@ class Pipeline:
                 want = reread(batch.end) if reread else read(src.snapshot, batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                unlike = self._unlike(t, want, applying=ch)
-                if unlike.num_rows and unread[t]:
-                    raise UnsupportedError(next(iter(unread[t].values())))
+                try:
+                    unlike = self._unlike(t, want, applying=ch)
+                except ValueError:  # a delete found no row, as the files' reader kept the NULL
+                    self._refuse_lost({t: unread[t]}, whole=True)
+                    raise
+                if unlike.num_rows:
+                    self._refuse_lost({t: unread[t]}, whole=True)
                 _audit_source(t, src, unlike, start, batch.end)
             if (
                 _in_place(src)

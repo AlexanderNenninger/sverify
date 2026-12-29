@@ -202,6 +202,55 @@ def test_a_first_load_reads_the_null_where_the_engine_reads_the_files(catalog, t
     assert _rows(node.to_arrow()) == [{"id": 0, "v": None}, {"id": 1, "v": []}]
 
 
+@pytest.mark.parametrize("audit", [False, True])
+def test_a_deleted_row_with_the_null_is_refused_by_name(catalog, tmp_path, audit):
+    """Polars loaded the NULL and pyiceberg deletes `[]`, so no row is found, also where the
+    node doesn't read the column. An audit applies the change earlier than the refresh does."""
+    _create(catalog, "db.s", _table(L).schema, ids=True)
+    _add(catalog, "db.s", _table(L, None, [{"a": 1}]), tmp_path / "a.parquet")
+    node = ids(IcebergSource(catalog, "db.s", name="t")).write(DeltaSink(str(tmp_path / "o")))
+    node.refresh(engine="polars")
+    t = catalog.load_table("db.s")
+    (old,) = [task.file for task in t.scan().plan_files()]
+    left = _table(L, [{"a": 1}], start=1).cast(t.schema().as_arrow())
+    pq.write_table(left, tmp_path / "b.parquet")
+    new = projection.parquet_file_to_data_file(t.io, t.metadata, f"file://{tmp_path}/b.parquet")
+    with t.transaction() as tx, tx.update_snapshot().overwrite() as snapshot:
+        snapshot.delete_data_file(old)
+        snapshot.append_data_file(new)
+    with pytest.raises(UnsupportedError, match="column 'v' may have one"):
+        node.refresh(engine="polars", audit=audit)
+    assert DeltaTable(str(tmp_path / "o")).to_pyarrow_table().num_rows == 2
+
+
+@pytest.mark.parametrize(
+    "query",
+    [lambda t: t.group_by("id").aggregate(n=t.count()), lambda t: t.select("id").distinct()],
+    ids=["aggregate", "distinct"],
+)
+def test_an_aggregate_reads_every_column_but_not_over_a_stored_select(catalog, tmp_path, query):
+    """The checker names no columns for these (#6584), and the store compares whole rows."""
+    _create(catalog, "db.s", _table(L).schema, ids=True)
+    _add(catalog, "db.s", _table(L, []), tmp_path / "a.parquet")
+
+    def jobs():
+        source = IcebergSource(catalog, "db.s", name="t")
+        some = ids(source).write(DeltaSink(str(tmp_path / "ids")))
+        return [
+            sv.transform()(lambda t: query(t))(over).write(DeltaSink(str(tmp_path / out)))
+            for over, out in ((source, "direct"), (some, "over"))
+        ]
+
+    direct, over = jobs()
+    for node in (direct, over):
+        node.refresh(engine="polars")
+    _add(catalog, "db.s", _table(L, None, start=1), tmp_path / "b.parquet")
+    with pytest.raises(UnsupportedError, match="an aggregate or a DISTINCT over the table itself"):
+        direct.refresh(engine="polars")
+    over.refresh(engine="polars")
+    assert DeltaTable(str(tmp_path / "over")).to_pyarrow_table().num_rows == 2
+
+
 def test_a_condition_or_a_quarantine_reads_the_column(catalog, tmp_path):
     _create(catalog, "db.s", _table(L).schema, ids=False)
     _add(catalog, "db.s", _table(L, None, []), tmp_path / "a.parquet")
