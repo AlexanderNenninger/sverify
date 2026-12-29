@@ -21,9 +21,14 @@ The directory holds what the demo's repository adds to jaffle_shop:
   ([Versions and pinning](../../../docs/action-check.md#versions-and-pinning));
 - [`profiles.yml`](profiles.yml), a DuckDB profile at its root.
 
-jaffle_shop's seeds declare no column types, so the workflow loads them with
-`dbt seed` and writes dbt's catalog with `dbt docs generate` before the action
-runs. The action's `dbt compile` keeps the catalog.
+jaffle_shop's seeds declare no column types. The overlay gives them, with
+`full_refresh: true`: dbt then makes each seed's table anew in every build, so
+the tests of the models that read it may be skipped
+([materializations](../../../docs/dbt-reference.md#materializations)). The
+release that `check.yml` pins reads the types from dbt's catalog, so the
+workflow loads the seeds with `dbt seed` and writes the catalog with
+`dbt docs generate` before the action runs. The action's `dbt compile` keeps
+the catalog.
 
 The `dbt-demo` job of the [Wheels workflow](../../../.github/workflows/wheels.yml)
 runs the demo from that run's wheels: on releases, on its schedules and when
