@@ -67,7 +67,7 @@ from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._threads import in_threads
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
-from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
+from sverify.incremental import Snapshot, SourceBatch, Stored, first_line, fitted
 from sverify.io._common import (
     ColumnStats,
     Contract,
@@ -84,6 +84,7 @@ from sverify.io._sink import (
     SinkChange,
     _TableSink,
     breaks_constraints,
+    file_leaves,
     row_checks,
 )
 from sverify.io._storage import Options, Storage, resolve
@@ -1099,13 +1100,13 @@ def footer_stats(
     ruling 449). The driver reads no data page."""
     if meta is None:
         meta = pq.ParquetFile(path).metadata
-    leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
+    leaves = file_leaves(meta)
     stats: dict[str, Any] = {"numRecords": meta.num_rows, "minValues": {}, "maxValues": {}}
     nulls: dict[str, int] = {}
     for f in schema:
-        j = leaves.get(f.name)
-        if j is None or pa.types.is_nested(f.type):
+        if f.name not in leaves or pa.types.is_nested(f.type):
             continue
+        j = leaves[f.name].start
         groups = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
         if all(g is not None and g.has_null_count for g in groups):
             nulls[f.name] = sum(g.null_count for g in groups)  # type: ignore[union-attr]
@@ -1726,11 +1727,11 @@ class DeltaSink(_TableSink[DeltaTable]):
     ) -> SinkWrite:
         started = time.monotonic()
         contract, schema, read = change.contract, change.schema, self._read
-        metas = [pq.ParquetFile(f).metadata for f in files]
-        broken = change._checks_broken() | change._nulls_broken(metas, self.location)
+        footers = {f: pq.ParquetFile(f).metadata for f in files}
+        broken = change._checks_broken() | change._nulls_broken(footers, self.location)
         if broken:
             raise breaks_constraints(self.location, contract, broken)
-        rows = sum(m.num_rows for m in metas)
+        rows = sum(m.num_rows for m in footers.values())
         now = int(time.time() * 1000)
         actions: list[AddAction | RemoveAction] = [
             AddAction(
@@ -1741,7 +1742,7 @@ class DeltaSink(_TableSink[DeltaTable]):
                 True,
                 footer_stats(f, schema, change._view.store.footer_bounds, m),
             )
-            for f, m in zip(files, metas, strict=True)
+            for f, m in footers.items()
         ]
         mode: Literal["created", "overwrite"] = "created" if created else "overwrite"
         first = self._replacing(contract)
@@ -1976,9 +1977,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         op = fresh(OP, schema.names)
         source = pa.concat_tables(
             [
-                t.rename_columns(schema.names)
-                .cast(nullable)
-                .append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
+                fitted(t, nullable).append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
                 for t, kind in ((gone, "d"), (came, "i"))
             ]
         )

@@ -1068,6 +1068,25 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [
+     "duckdb-substring-range"
+    ],
+    "group": null,
+    "option": "substring_range",
+    "q": {},
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -1890,16 +1909,6 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR"
-     ],
-     "kind": "oneOf"
-    },
-    "group": "str.sub",
-    "option": "substring_range"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "SAMPLE",
       "POPULATION"
      ],
@@ -1967,17 +1976,6 @@
     },
     "group": null,
     "option": "on_log_zero"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "substring_range"
    },
    {
     "choice": {
@@ -3077,6 +3075,26 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "evidence": "proved",
+    "facts": [
+     "polars-substring-range"
+    ],
+    "group": null,
+    "option": "substring_range",
+    "q": {},
+    "shim": "substring from the slice",
+    "theorem": "Polars.substrWrap_agree",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -4117,17 +4135,6 @@
     },
     "group": null,
     "option": "on_log_zero"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "substring_range"
    },
    {
     "choice": {
@@ -6193,6 +6200,26 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-substring-range"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "substring_range",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -7101,17 +7128,6 @@
     },
     "group": null,
     "option": "on_log_zero"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "substring_range"
    },
    {
     "choice": {
@@ -10452,6 +10468,30 @@
    },
    {
     "group": null,
+    "option": "substring_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-substring-range"
+      ],
+      "proved": "Lowering.duckdb_exact"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -12043,6 +12083,30 @@
       "zeros": "exact"
      },
      "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "substring_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-substring-range"
+      ],
+      "proved": "Polars.substrWrap_agree"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "substring from the slice"
     }
    },
    {
@@ -14546,6 +14610,30 @@
    },
    {
     "group": null,
+    "option": "substring_range",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-substring-range"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -15166,6 +15254,10 @@
     [
      "ERROR",
      "duckdb-substring-range"
+    ],
+    [
+     "COMPUTE",
+     "polars-substring-range"
     ]
    ],
    "id": "substring_range",
@@ -16068,7 +16160,7 @@
    "precondition": "every substring offset is in [-2³², 2³²) (#336)",
    "shims": {
     "duckdb": 0,
-    "polars": 0,
+    "polars": 1,
     "spark": 0
    },
    "tool": "raise"

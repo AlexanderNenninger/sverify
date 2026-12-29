@@ -202,6 +202,8 @@ A node with a time bucket can drop final buckets from its state ([Time buckets](
 
 If a restarted job can't read the sink's rows back ([Resuming after a restart](#resuming-after-a-restart)), it computes the node again and replaces the whole table. It raises `SinkKept` instead if the contract says that the sources have expired rows of final buckets, since the sink then has the only copy. A running job does the same after a refresh that a fault stopped part-way. If no source has a new version since the sink's last commit, restart the job, and the node goes on from there. A vacuum or a compaction makes a new version too. If a source has one, write the node to a new sink. Rows of final buckets that expire after the sink's last commit aren't in the contract: they are lost from the sink then, and the refresh warns. A node that reads the stored one gets its rows from the running job. After a restart its refresh raises an error if the job doesn't have every final bucket, and writes nothing. To let a restarted job go on from the sink, implement `source()` and set `writes_atomically = True`.
 
+Without them, such a sink refuses a node whose doubles may differ between two runs, such as a `SUM` of doubles beside a `MAX`: a restarted job couldn't tell which value the sink holds, and would leave the row in it twice.
+
 ## Resuming after a restart
 
 A sink records each source's version and cursor in its contract. A restarted job builds the same nodes again. For each source that implements `restore(cursor)`, sverify asks it for the whole table as of the recorded cursor, and the next read starts there with `read(cursor)`:

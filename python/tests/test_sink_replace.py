@@ -11,6 +11,7 @@ footer bounds that bound the values."""
 import glob
 import json
 import math
+import os
 import warnings
 
 import pyarrow as pa
@@ -25,7 +26,7 @@ import sverify.errors
 from _engines import PROFILED
 from sverify._state import store_for
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, StaticSource
-from sverify.io._sink import SinkChange
+from sverify.io._sink import SinkChange, _file_nulls, file_leaves
 from sverify.io.delta import _bound, footer_stats
 from test_io_engine_sinks import add_check_unchecked
 
@@ -310,3 +311,171 @@ def test_a_job_goes_on_after_a_refused_null(tmp_path, held, engine):
         assert sorted(table.scan().to_arrow()["x"].to_pylist()) == held
         assert all(f.file.record_count for f in table.scan().plan_files())
     assert table.schema().find_field("x").required
+
+
+INT = pa.int64()
+STRUCT = pa.struct([("a", INT)])
+#: Each nested type, the engines that hold it in a node, and values that aren't NULL but that a
+#: leaf of the file counts as one, beside a filled one.
+NESTED = {
+    "list": (pa.list_(INT), ("duckdb", "polars", "spark"), [[1], [], [None]]),
+    "map": (pa.map_(pa.string(), INT), ("duckdb", "polars"), [[("k", 1)], [], [("k", None)]]),
+    "struct": (STRUCT, ("polars",), [{"a": 1}, {"a": None}]),
+    "list of structs": (
+        pa.list_(STRUCT),
+        ("polars",),
+        [[{"a": 1}], [], [None], [{"a": None}]],
+    ),
+}
+HELD = [(e, kind) for kind, (_t, on, _v) in NESTED.items() for e in on if e in PROFILED]
+
+
+@sv.transform()
+def keep(t):
+    return t.select("id", "v")
+
+
+def _nested(kind: str, *values, start: int = 0, nullable: bool = False) -> pa.Table:
+    schema = pa.schema(
+        [pa.field("id", INT, nullable=False), pa.field("v", NESTED[kind][0], nullable=nullable)]
+    )
+    ids = pa.array(range(start, start + len(values)), INT)
+    return pa.table([ids, pa.array(values, NESTED[kind][0])], schema=schema)
+
+
+def _by_id(path) -> list[dict]:
+    return sorted(DeltaTable(str(path)).to_pyarrow_table().to_pylist(), key=lambda r: r["id"])
+
+
+@pytest.mark.parametrize("before", [False, True], ids=["new", "over a nullable column"])
+@pytest.mark.parametrize(("engine", "kind"), HELD)
+def test_a_nested_column_held_not_null_is_written(tmp_path, monkeypatch, engine, kind, before):
+    """#6592: a nested column has no leaf of its own name, and the sink stopped at its first
+    write, for want of a count."""
+    source, out = tmp_path / "t", tmp_path / "out"
+    values = NESTED[kind][2]
+    if before:  # by a job that read the column as nullable
+        write_deltalake(tmp_path / "old", _nested(kind, *values, nullable=True))
+        keep(DeltaSource(str(tmp_path / "old"), name="t")).write(DeltaSink(str(out))).refresh(
+            engine=engine
+        )
+    write_deltalake(source, _nested(kind, *values))
+    node = keep(DeltaSource(str(source), name="t")).write(DeltaSink(str(out)))
+    with monkeypatch.context() as m, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        no_arrow(m)
+        node.refresh(engine=engine)
+    rows = _nested(kind, *values).to_pylist()
+    assert _by_id(out) == rows
+    assert not DeltaTable(str(out)).to_pyarrow_dataset().schema.field("v").nullable
+    more = _nested(kind, *values, start=10)
+    write_deltalake(source, more, mode="append")
+    node.refresh(engine=engine)
+    assert _by_id(out) == rows + more.to_pylist()
+    DeltaTable(str(source)).delete("id >= 10")
+    node.refresh(engine=engine)
+    assert _by_id(out) == rows
+
+
+@pytest.mark.parametrize(("engine", "kind"), HELD)
+def test_a_null_in_a_nested_column_held_not_null_is_counted(tmp_path, engine, kind):
+    """The check is as strict as for a plain column: the file that the engine writes is read
+    where its footer can't say."""
+    values = NESTED[kind][2]
+    rows = _nested(kind, *values, None, None, nullable=True)
+    store = store_for(engine)
+    state = store.kept(rows.append_column("__weight", pa.array([1] * len(rows), INT)))
+    files = store.write_files(state, rows.schema, str(tmp_path / "w"))
+    assert files
+    metas = {f: pq.ParquetFile(f).metadata for f in files}
+    field = rows.schema.field("v")
+    counts = [_file_nulls(f, m, field, file_leaves(m)) for f, m in metas.items()]
+    assert sum(n or 0 for n in counts) == 2
+
+
+def test_only_the_row_groups_that_may_have_one_are_read(tmp_path, monkeypatch):
+    path = str(tmp_path / "f.parquet")
+    values = [[1], [2], [3], [], None, [4], [5], None]
+    rows = pa.table({"v": pa.array(values, pa.list_(INT))})
+    pq.write_table(rows, path, row_group_size=2)
+    meta, read = pq.ParquetFile(path).metadata, []
+    batches = pq.ParquetFile.iter_batches
+
+    def counted(self, *args, row_groups, **kwargs):
+        read.append(row_groups)
+        return batches(self, *args, row_groups=row_groups, **kwargs)
+
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", counted)
+    assert _file_nulls(path, meta, rows.schema.field("v"), file_leaves(meta)) == 2
+    assert read == [[1, 2, 3]]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_only_the_files_of_the_write_are_read(tmp_path, monkeypatch, engine):
+    """The table's earlier files can hold a NULL list, which the write replaces: the check
+    reads the files that the engine just wrote, and no other."""
+    source, out = tmp_path / "t", tmp_path / "out"
+    write_deltalake(out, _nested("list", [1], None, nullable=True))
+    earlier = set(DeltaTable(str(out)).file_uris())
+    write_deltalake(source, _nested("list", [1], []))
+    read = []
+
+    def counted(path, *args):
+        read.append(path)
+        return _file_nulls(path, *args)
+
+    monkeypatch.setattr("sverify.io._sink._file_nulls", counted)
+    node = keep(DeltaSource(str(source), name="t")).write(DeltaSink(str(out)))
+    assert node.refresh(engine=engine).writes[0].mode == "overwrite"
+    now = {os.path.realpath(f) for f in DeltaTable(str(out)).file_uris()}
+    assert {os.path.realpath(f) for f in read} == now
+    assert not now & {os.path.realpath(f) for f in earlier}
+    assert _by_id(out) == _nested("list", [1], []).to_pylist()
+
+
+def test_a_leaf_is_its_own_columns(tmp_path):
+    """Two leaves can have one path: `a.b` is a column of that name, and a field of `a`."""
+    path = str(tmp_path / "f.parquet")
+    a = pa.array([{"b": None}, None], pa.struct([("b", INT)]))
+    rows = pa.table({"a.b": pa.array([1, 2], INT), "a": a, "c": pa.nulls(2, INT)})
+    pq.write_table(rows, path)
+    meta = pq.ParquetFile(path).metadata
+    schema = rows.schema.append(pa.field("d", INT))
+    leaves = file_leaves(meta)
+    assert [_file_nulls(path, meta, f, leaves) for f in schema] == [0, 1, 2, None]
+    stats = json.loads(footer_stats(path, schema, lambda t: True))
+    assert stats["nullCount"] == {"a.b": 0, "c": 2}
+    assert (stats["minValues"], stats["maxValues"]) == ({"a.b": 1}, {"a.b": 2})
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["at first", "by an insert"])
+@pytest.mark.parametrize("kind", ["plain", "list", "map"])
+def test_a_null_that_breaks_the_sources_word_is_refused(tmp_path, kind, later):
+    """The source says that `v` has no NULL, and a file of it has one: no row is committed,
+    of a nested column as of a plain one."""
+    t, values = (INT, [1]) if kind == "plain" else (NESTED[kind][0], NESTED[kind][2])
+    source, out = tmp_path / "t", tmp_path / "out"
+    # Or the source refuses the NULL that they count.
+    no_stats = {"delta.dataSkippingNumIndexedCols": "0"}
+
+    def put(*vs):
+        rows = pa.table({"id": pa.array(range(len(vs)), INT), "v": pa.array(vs, t)})
+        write_deltalake(source, rows, mode="append", configuration=no_stats)
+
+    put(*values, *([] if later else [None]))
+    add_check_unchecked(source, "known", "v IS NOT NULL")
+    there = sv.transform(requires={"t": [_.v.notnull()]}, ensures=[_.v.notnull()])
+    node = there(lambda t: t.select("id", "v"))(DeltaSource(str(source), name="t"))
+    kept = node.write(DeltaSink(str(out)))
+    if later:
+        kept.refresh(engine="duckdb")
+        # By a writer that doesn't check: delta-rs does.
+        file = source / "null.parquet"
+        pq.write_table(pa.table({"id": pa.array([9], INT), "v": pa.array([None], t)}), file)
+        add = {"path": file.name, "partitionValues": {}, "size": file.stat().st_size}
+        add |= {"modificationTime": 0, "dataChange": True}
+        log = source / "_delta_log" / f"{DeltaTable(str(source)).version() + 1:020}.json"
+        log.write_text(json.dumps({"add": add}))
+    with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break"):
+        kept.refresh(engine="duckdb")
+    assert len(DeltaTable(str(out)).to_pyarrow_table()) == (len(values) if later else 0)
