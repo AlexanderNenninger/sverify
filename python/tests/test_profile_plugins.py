@@ -258,19 +258,24 @@ NEARDUCK = EnginePlugin(
 def test_a_struct_a_step_in_an_outside_dialect_does_not_name(
     install_plugins: Callable[..., None],
 ) -> None:
-    """Left out as under DuckDB's dialect (#6516) where SQLGlot reads the text; kept, and
-    refused by name, where it knows no such dialect."""
+    """Left out of the plan as under DuckDB's dialect (#6516) where SQLGlot reads the text,
+    and kept where it knows no such dialect."""
+    from sverify.ibis_substrait import to_substrait_json
+
     install_plugins(("nearduck", NEARDUCK), ("toy", TOY))
-    t = ibis.table({"a": "int64", "c": "struct<x: int64>"}, name="t")
+    t = ibis.table({"a": "int64", "payload": "struct<x: int64>"}, name="t")
 
-    def verdict(query: str, dialect: str) -> str:
-        step = sv.sql(query, dialect=dialect, tables={"t": t})
-        return sv.verify(step, on_inferred="off", semantics="portable").verdict
+    def step(query: str, dialect: str) -> Any:
+        return sv.sql(query, dialect=dialect, tables={"t": t})
 
-    assert verdict("SELECT a FROM t WHERE a > 0", "nearduck") == "proved"
-    for query, dialect in (("SELECT c FROM t", "nearduck"), ("SELECT a FROM t", "toy")):
-        with pytest.raises(sv.errors.UnsupportedError, match="struct"):
-            verdict(query, dialect)
+    left_out = step("SELECT a FROM t WHERE a > 0", "nearduck")
+    assert '"payload"' not in to_substrait_json(left_out)
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"a": [1, -1], "payload": [{"x": 1}, None]}))
+    report = sv.verify(left_out, on_inferred="off", semantics="portable")
+    assert report.run(con).to_pylist() == [{"a": 1}]
+    for query, dialect in (("SELECT payload FROM t", "nearduck"), ("SELECT a FROM t", "toy")):
+        assert '"payload"' in to_substrait_json(step(query, dialect))
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
