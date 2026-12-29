@@ -95,7 +95,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 - `/`, `%`, `FLOOR` and other number functions but `ROUND`, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
-- window functions other than `ROW_NUMBER`, `LAG` and `LEAD`;
+- window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
 - text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
 - date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
