@@ -4929,8 +4929,7 @@ class Pipeline:
         is fewer than all (#1329, reduction 2): each view's by the checker
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the columns it reads bound over the table's schema, as
-        `contracts._mentioned_names` reads them (#4641, F1). None where some
-        view reads every column (a plan outside the incremental fragment), a
+        `contracts._mentioned_names` reads them (#4641, F1). None where a
         condition's columns can't be read, nothing is left out, or `t` sets
         rows aside: quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
@@ -4943,9 +4942,7 @@ class Pipeline:
             keep.update(others)
             if t not in v.tables:
                 continue
-            if (cols := _reads(v, t, names)) is None:
-                return None
-            keep.update(cols)
+            keep.update(_reads(v, t, names))
         schema = dict(ibis_schema(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
             if (ws := _condition_reads(c, schema)) is None:
@@ -4983,8 +4980,7 @@ class Pipeline:
             if t not in view.tables:
                 continue
             names = self.con.schema(t).names
-            need = _reads(view, t, names)
-            if missing := sorted(set(names if need is None else need) - keep):
+            if missing := sorted(set(_reads(view, t, names)) - keep):
                 raise ValueError(
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
@@ -6611,20 +6607,22 @@ class Pipeline:
                 self._pin_digest(t, d)
 
 
-def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | None:
+def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str]:
     """The columns of table `t` (named `names`) the view reads, by the checker
-    (`substrait-check --reads`, `Rel.colsOf`); None where it reads them all (a
-    plan outside the incremental fragment)."""
+    (`substrait-check --reads`, `Rel.colsOf`); for a plan outside the incremental
+    fragment, those its reads of `t` name, which leave out a struct that the query
+    doesn't mention (#6568)."""
     # The checker's indices are positions in the plan's reads of `t` (ruling
     # 483, B2). The writer may leave out a column no plan mentions (a struct,
-    # an opaque type), so the plan's reads name them, not `names`; reads that
-    # name them differently keep every column.
+    # an opaque type), so the plan's reads name them, not `names`; where reads
+    # name them differently, a position names no column.
     reads = _read_names(view.plan, t) or [list(names)]
-    if any(r != reads[0] for r in reads):
-        return None
-    code, out, _ = run_checker(("--reads",), view.plan)
-    cols = json.loads(out).get(t) if code == 0 else "all"
-    return [reads[0][i] for i in cols] if isinstance(cols, list) else None
+    if all(r == reads[0] for r in reads):
+        code, out, _ = run_checker(("--reads",), view.plan)
+        cols = json.loads(out).get(t) if code == 0 else "all"
+        if isinstance(cols, list):
+            return [reads[0][i] for i in cols]
+    return list(dict.fromkeys(c for r in reads for c in r))
 
 
 def _read_names(plan: str, t: str) -> list[list[str]]:
