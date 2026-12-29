@@ -79,13 +79,14 @@ def test_checklist_options_are_lean() -> None:
 @needs_repo
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_engine_tables(engine: str) -> None:
-    """An engine's table (#444 step 3a) chooses at every option, names the
-    version its facts were probed at, cites facts that exist, and its shim
-    counts are its rows with a shim."""
+    """An engine's table (#444 step 3a) chooses at every option, cites facts that
+    exist, each checked at a version its profile was probed at (Lean's `Evidence`),
+    and its shim counts are its rows with a shim."""
     tables = lean_options()
     options = {o["id"] for o in tables["options"]}
     assert {r["option"] for r in tables["choices"][engine]} == options
-    version = tables["versions"][engine]
+    versions = tables["profiles"][engine]["versions"]
+    assert versions[0] == tables["versions"][engine]
     rows = tables["observations"][engine]
     for r in rows:
         for fact in (r["row"]["evidence"] or {}).get("tested", []):
@@ -93,7 +94,7 @@ def test_engine_tables(engine: str) -> None:
                 continue
             doc = _facts().facts_dir(engine) / f"{fact}.json"
             assert doc.exists(), fact
-            assert json.loads(doc.read_text())["engine_version"].removeprefix("py-") == version
+            assert json.loads(doc.read_text())["engine_version"].removeprefix("py-") in versions
     for t in tables["tools"]:
         shims = sum(1 for r in rows if r["option"] == t["option"] and r["row"]["shim"])
         assert t["shims"][engine] == shims, t["option"]
