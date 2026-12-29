@@ -285,7 +285,7 @@ def rowTheorems : List (String × List String) :=
    ("Polars.round_half_away", ["rounding"]),
    ("Polars.decimal_round_half_away", ["decimal_rescale"]),
    ("Polars.decimal_div_half_away", ["decimal_rescale"]),
-   ("Polars.substrWrap_agree", ["string_positions"]), ("Polars.strpos_agree", ["string_positions"]),
+   ("Polars.substrWrap_agree", ["string_positions", "substring_range"]), ("Polars.strpos_agree", ["string_positions"]),
    ("Polars.corr_degenerate_null", ["stat_degenerate"]), ("Stat.nanGuard_varStat", ["stat_algo"]),
    ("FloatBounds.StdModel.epsilon_sum_cr", ["sum_order", "rounding"]),
    ("FloatBounds.StdModel.core_cov_chan", ["stat_algo"]),

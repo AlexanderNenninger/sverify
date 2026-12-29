@@ -71,6 +71,8 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31, and raise past the limits of
     -- DuckDB's own types (duckdb-date-range).
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- `substring` raises outside `[-2³², 2³²)`, as the reference does (duckdb-substring-range).
+    (none, "substring_range", .oneOf ["ERROR"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -116,11 +118,9 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     (some "dec.arith", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (some "cast.dec", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     -- Options outside the slice that a fact pins at the reference's choice
-    -- (ruling 376): `substring` raises outside `[-2³², 2³²)` as the reference does
-    -- (duckdb-substring-range); `variance` and `stddev` are the sample's, and
+    -- (ruling 376): `variance` and `stddev` are the sample's, and
     -- `var_pop` the population's (duckdb-var-distribution); `ntile` fills the
     -- standard's buckets (duckdb-ntile).
-    (some "str.sub", "substring_range", .oneOf ["ERROR"]),
     (some "agg.var", "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
     -- `||` is NULL where an input is (duckdb-null-concat), the form every writer
     -- emits for `str_concat`; DuckDB's `concat` skips NULLs, and no plan writes it
@@ -297,6 +297,8 @@ def Profile.duckdb.obs : ObsTable := [
   -- The string functions are the reference's in `Profile.duckdb`, as the facts
   -- find DuckDB's (`substring` wraps from the end, `LIKE` is case-sensitive).
   (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
+  (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
+    "Lowering.duckdb_exact"),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
