@@ -6,4 +6,4 @@ select
     product_id,
     qty,
     price
-from {{ source('app', 'order_items') }}
+from {{ ref('order_items') }}

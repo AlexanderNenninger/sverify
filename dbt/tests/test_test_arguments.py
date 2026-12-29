@@ -292,3 +292,132 @@ def test_a_parent_read_through_an_ephemeral_model_is_an_input(make_project) -> N
     assert [c for cs in requires.values() for c in cs if not isinstance(c, str)] == [
         sv.references("r", to=("regions", "r"))
     ]
+
+
+TRUE = "dbt_utils.expression_is_true"
+
+
+@pytest.mark.parametrize("side", ["requires", "ensures"])
+@pytest.mark.parametrize(
+    "test",
+    [
+        _t("not_null"),
+        _t("dbt_utils.accepted_range", min_value=0),
+        _t("dbt_expectations.expect_column_values_to_be_between", min_value=0),
+        _t("dbt_constraints.primary_key"),
+        _t("dbt_expectations.expect_table_row_count_to_be_between", None, max_value=5),
+    ],
+    ids=lambda t: t.kind,
+)
+def test_an_argument_the_mapping_does_not_know_is_refused(test: Test, side: str) -> None:
+    """It may change what the test checks, as `condition` did (#6554)."""
+    given = {"column_name": "c", "name": "x", "config": {}, "severity": "warn", "where": None}
+    assert _conds(dataclasses.replace(test, kwargs={**test.kwargs, **given}), side).conditions
+    got = _conds(dataclasses.replace(test, kwargs={**test.kwargs, "only_new": True}), side)
+    assert got.conditions == [] and "does not read its argument only_new" in (got.reason or "")
+
+
+def test_an_unknown_argument_of_a_test_of_column_names_is_refused() -> None:
+    test = _t("dbt_expectations.expect_table_column_count_to_equal", None, value=2, only_new=1)
+    got = _conds(test, "ensures")
+    assert got.schema is None and "only_new" in (got.reason or "")
+
+
+def test_a_projects_own_test_is_refused_for_its_macro() -> None:
+    test = dataclasses.replace(_t("not_null", only_new=1), macro="macro.shop.test_not_null")
+    assert "dbt runs macro.shop.test_not_null for it" in (_conds(test).reason or "")
+
+
+def test_a_condition_filters_the_rows() -> None:
+    """dbt-utils before 1.0 tests only the rows that meet it (#6554)."""
+    test = _t(TRUE, None, expression="a > 0", condition="paid or b = 1")
+    want = "NOT coalesce((paid or b = 1), FALSE) OR (coalesce((a > 0), TRUE))"
+    assert _conds(test).conditions == [want]
+    both = dataclasses.replace(test, where="b > 1")
+    [cond] = _conds(both).conditions
+    assert "(b > 1) AND (paid or b = 1)" in cond
+    for bad in ("", True, ["paid"]):
+        got = _conds(_t(TRUE, None, expression="a > 0", condition=bad))
+        assert got.conditions == [] and "condition" in (got.reason or "")
+
+
+@pytest.mark.parametrize(
+    ("on_model", "status"),
+    [
+        ({}, "not_proved"),
+        ({"condition": "paid"}, "proved"),
+        ({"condition": "nowhere"}, "not_checked"),
+    ],
+    ids=["the-issue", "same", "no-such-column"],
+)
+def test_a_condition_of_a_source_says_nothing_of_the_other_rows(
+    make_project, on_model: dict[str, str], status: str
+) -> None:
+    import json
+
+    import sverify_dbt
+
+    root = make_project({"models/m.sql": "select 1 as id\n"})
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    src, model = "source.tiny.raw.o", "model.tiny.m"
+
+    def test(on: str, **kwargs: str) -> dict:
+        return {
+            "resource_type": "test",
+            "name": f"expression_is_true_{on.split('.')[-1]}",
+            "attached_node": on,
+            "column_name": None,
+            "depends_on": {"nodes": [on], "macros": ["macro.dbt_utils.test_expression_is_true"]},
+            "test_metadata": {
+                "name": "expression_is_true",
+                "namespace": "dbt_utils",
+                "kwargs": {"expression": "amount > 0", **kwargs},
+            },
+            "config": {},
+        }
+
+    manifest["sources"] = {
+        src: {
+            "resource_type": "source",
+            "name": "o",
+            "source_name": "raw",
+            "relation_name": "o",
+            "columns": {
+                "amount": {"name": "amount", "data_type": "integer"},
+                "paid": {"name": "paid", "data_type": "boolean"},
+            },
+        }
+    }
+    node = manifest["nodes"][model]
+    node["compiled_code"] = "select amount, paid from o"
+    node["depends_on"] = {"nodes": [src], "macros": []}
+    manifest["nodes"] |= {
+        "test.tiny.s": test(src, condition="paid"),
+        "test.tiny.m": test(model, **on_model),
+    }
+    path.write_text(json.dumps(manifest))
+    [m] = sverify_dbt.check(root, counterexamples=0).models
+    assert m.refused is None
+    assert [t.status for t in m.tests] == [status], m.tests
+
+
+@pytest.mark.parametrize("name", ['"ID"', "`ID`", 'a"b'])
+@pytest.mark.parametrize(
+    ("kind", "argument"),
+    [
+        ("dbt_utils.unique_combination_of_columns", "combination_of_columns"),
+        ("dbt_expectations.expect_compound_columns_to_be_unique", "column_list"),
+        ("dbt_constraints.unique_key", "column_names"),
+        ("dbt_constraints.primary_key", "column_name"),
+    ],
+)
+def test_a_name_in_quotes_is_not_quoted_again(kind: str, argument: str, name: str) -> None:
+    """With `quote_columns: true` dbt asks for `""ID""` (#6541)."""
+    value = name if argument == "column_name" else [name]
+    column = name.strip('"`') if argument == "column_name" else None
+    plain = _t(kind, column, **{argument: value})
+    assert _conds(plain, "ensures").conditions
+    quoted = dataclasses.replace(plain, kwargs={**plain.kwargs, "quote_columns": True})
+    got = _conds(quoted, "ensures")
+    assert got.conditions == [] and "in quotes once more" in (got.reason or "")

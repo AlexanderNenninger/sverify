@@ -401,8 +401,7 @@ jobs:
           PY
           # dbt runs the project on DuckDB: the models the checker did not
           # prove build, and the proved ones are tested (as the `dbt` job of
-          # `ci.yml` does from a checkout). The seeds load first: org_depth
-          # reads `employees` as a source, which gives dbt no edge to the seed.
+          # `ci.yml` does from a checkout). The seeds load first.
           dbt --no-use-colors seed --project-dir shop --profiles-dir shop
           dbt --no-use-colors build --project-dir shop --profiles-dir shop --exclude selector:sverify_proved
           dbt --no-use-colors test --project-dir shop --profiles-dir shop --select selector:sverify_proved

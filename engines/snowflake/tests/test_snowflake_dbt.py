@@ -239,6 +239,105 @@ def test_columns_that_differ_in_case_are_refused(tmp_path: Path) -> None:
     assert "differ only in case" in res["stg_orders"].refused
 
 
+@pytest.mark.parametrize("quote", [None, False, True])
+@pytest.mark.parametrize(
+    ("kind", "argument"),
+    [
+        ("dbt_utils.unique_combination_of_columns", "combination_of_columns"),
+        ("dbt_expectations.expect_compound_columns_to_be_unique", "column_list"),
+        ("dbt_constraints.unique_key", "column_names"),
+        ("dbt_constraints.primary_key", "column_name"),
+    ],
+)
+@pytest.mark.parametrize("name", ["k", "K"])
+def test_a_test_with_quote_columns_runs(
+    tmp_path: Path, kind: str, argument: str, quote: bool | None, name: str
+) -> None:
+    """`quote_columns: true` with `[k]` asks for `"k"`, which a model with `K` lacks (#6541)."""
+    kwargs: dict[str, Any] = {argument: name if argument == "column_name" else [name]}
+    if quote is not None:
+        kwargs["quote_columns"] = quote
+    sql = "select id as k, status from RAW.PUBLIC.orders"
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], [*KEYS, _test(STG, kind, **kwargs)]
+    ).values()
+    assert stg.refused is None
+    [t] = stg.tests
+    assert t.skippable is (name == "K" or not quote), t.why
+    if not t.skippable:
+        assert 'keeps the quoted name "k" apart from K' in t.why
+
+
+APART = "select id, status as {} from RAW.PUBLIC.orders where status is not null"
+
+
+@pytest.mark.parametrize(
+    ("made", "read", "skipped"),
+    [
+        ("total", "total", True),
+        ("Total", "TOTAL", True),
+        ('"TOTAL"', "total", True),
+        ("total", '"TOTAL"', True),
+        ('"Total"', "Total", False),
+        ('"Total"', '"TOTAL"', False),
+        ('"Total"', '"Total"', False),
+        ("total", '"Total"', False),
+        ("total", 'to"tal', False),
+    ],
+)
+def test_a_quoted_column_is_left_to_dbt(
+    tmp_path: Path, made: str, read: str, skipped: bool
+) -> None:
+    """0.13.0 took `"Total"` and `TOTAL` for one column, and skipped a test whose query fails."""
+    tests = [
+        *KEYS,
+        _test(STG, "not_null", column_name=read),
+        _test(STG, "dbt_utils.expression_is_true", expression=f"{read} is not null"),
+        _test(STG, "not_null", "id"),
+        _test(STG, "unique", "id", where="id > 0"),
+    ]
+    models = [_model("stg_orders", APART.format(made), SRC)]
+    [stg] = _check(tmp_path, models, tests).values()
+    assert stg.refused is None
+    own, expression, *others = stg.tests
+    if '"tal' not in read:  # one quote: no column at all
+        assert [own.skippable, expression.skippable] == [skipped] * 2, (own.why, expression.why)
+    assert skipped or not (own.skippable or expression.skippable)
+    assert [t.skippable for t in others] == [True, True], "a test of another column"
+
+
+@pytest.mark.parametrize("over", ["with t as ({}) select * from t", "select t.* from ({}) as t"])
+@pytest.mark.parametrize(("made", "skipped"), [("total", True), ('"Total"', False)])
+def test_a_quoted_column_is_seen_through_a_star(
+    tmp_path: Path, over: str, made: str, skipped: bool
+) -> None:
+    models = [
+        _model("stg_orders", over.format(APART.format(made)), SRC),
+        _model("down", "select * from ANALYTICS.PUBLIC.stg_orders", STG),
+    ]
+    both = [_test(on, "not_null", "total") for on in (STG, "model.shop.down")]
+    for m in _check(tmp_path, models, [*KEYS, *both]).values():
+        assert m.refused is None, m.refused
+        assert [t.skippable for t in m.tests] == [skipped], (m.name, m.tests[0].why)
+
+
+@pytest.mark.parametrize(
+    ("quote", "value", "apart"),
+    [(False, '"id"', True), (False, "ID", False), (True, '"id"', False), (None, '"id', False)],
+)
+def test_a_value_is_a_name_only_as_sql(
+    tmp_path: Path, quote: bool | None, value: str, apart: bool
+) -> None:
+    kwargs: dict[str, Any] = {"values": ["a", value] if quote is not False else [value]}
+    if quote is not None:
+        kwargs["quote"] = quote
+    text = "id" if quote is False else "'a'"
+    models = [_model("stg_orders", f"select id, {text} as x from RAW.PUBLIC.orders", SRC)]
+    [stg] = _check(tmp_path, models, [*KEYS, _test(STG, "accepted_values", "x", **kwargs)]).values()
+    [t] = stg.tests
+    assert ("keeps the quoted name" in (t.why or "")) is apart, t.why
+
+
 def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
     sql = 'select id, amount as "amt" from RAW.PUBLIC.orders'
     contract: dict[str, Any] = {

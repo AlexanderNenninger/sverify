@@ -1,0 +1,20 @@
+{
+  "id": "F652",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#6565: in sverify-dbt an enabled node of the manifest whose language is not SQL counts as a hook of that node (F437 H1): in a project with one, a package's included and whether or not the run selects it, no proved test is skippable, whatever the test reads and with no end at an enforced contract. The verdicts stay, the tests are listed as proved of their SELECT, a contract's constraint is no guarantee downstream, and the report lists the model where it lists hooks. A test with this reason carries no note of F640, F645 or F647 beside it.",
+  "issues": [
+    6525
+  ],
+  "prs": [
+    6565
+  ],
+  "amends": [
+    "F437",
+    "F647"
+  ],
+  "source": "fable-ruling-652-6565-an-enabled-python-model-counts-as-a-hook-no-proved-test-of-its-project-is-skippable.md",
+  "note": "Amends F437, which left a Python model that writes to another relation as trusted until a build shows the fault, and amendment A of F647, whose files a Python model may write too. Three dbt builds on DuckDB show it: a file, a source's table, and another model's table under an enforced contract. Declined: a mark on every source, which leaves out other models' tables; keeping it an assumption; reading the Python code. Not covered: a statement a model's Jinja runs, a materialization that writes to another relation, a Python model that changes a session setting, and another job that writes during the build."
+}

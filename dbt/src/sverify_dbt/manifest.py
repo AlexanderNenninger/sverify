@@ -11,6 +11,7 @@ import csv
 import json
 import re
 import warnings
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,8 @@ class Relation:
     external: bool = False
     """A source dbt-duckdb reads from files (`meta.external_location`): its
     `relation_name` is the file's path, quoted."""
+    plugin: bool = False
+    """A source a dbt-duckdb plugin loads (`meta.plugin`), from a file or another system."""
     path: str | None = None
     compiled_code: str | None = None
     language: str = "sql"
@@ -59,6 +62,11 @@ class Relation:
     header: list[str] | None = None
     """A seed's columns, from its CSV's header; None when the file is not
     there."""
+    column_types: dict[str, str] | None = None
+    """A seed's types from its `column_types`, by its CSV's columns; None where a column has
+    none there, so dbt infers one from the values."""
+    full_refresh: bool = False
+    """The config sets `full_refresh: true`, which wins over dbt's flag."""
 
     @property
     def is_model(self) -> bool:
@@ -239,15 +247,25 @@ def _norm(s: str) -> str:
 @dataclass(frozen=True)
 class Hook:
     """A pre-hook or post-hook of a node: SQL dbt runs right before or after
-    the node, which may write to any relation (ruling 437). Or an `on-run-start`
-    or `on-run-end` hook of a project (`Project.run_hooks`)."""
+    the node, which may write to any relation (ruling 437). A Python model counts as one:
+    dbt gives its code the connection, and sverify-dbt doesn't read it (ruling 652). Or an
+    `on-run-start` or `on-run-end` hook of a project (`Project.run_hooks`)."""
 
     node: str
     """The unique id of the node it is configured on, or of its operation."""
     when: str
-    """`pre-hook`, `post-hook`, `on-run-start` or `on-run-end`."""
+    """`pre-hook`, `post-hook`, `on-run-start`, `on-run-end` or, for a model in another
+    language than SQL, `python model`."""
     sql: str
-    """As written, its Jinja unrendered."""
+    """As written, its Jinja unrendered; empty for a Python model."""
+
+
+def writers_named(hooks: Iterable[Hook]) -> str:
+    """What `hooks` are, for a message: `hooks`, `Python models` or both."""
+    whens = {h.when for h in hooks}
+    # A hook's name ends in `-hook`, and a model's in its language and `model`.
+    models = sorted(w.capitalize() + "s" for w in whens if w.endswith(" model"))
+    return " and ".join([*(["hooks"] if len(whens) > len(models) else []), *models])
 
 
 @dataclass
@@ -264,13 +282,14 @@ class Project:
     hooks: list[Hook] = field(default_factory=list)
     """The non-empty hooks of every node, whatever its kind or package, but
     an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
-    and dbt runs no hook of its config."""
+    and dbt runs no hook of its config. The Python models are here too."""
     run_hooks: list[Hook] = field(default_factory=list)
     """The `on-run-start` and `on-run-end` hooks, one operation each."""
     materializations: dict[str, str] = field(default_factory=dict)
     """The materializations a project or an installed package overrides, each
     with the unique id of its macro (`view`: `macro.proj.materialization_view_duckdb`):
-    dbt builds a model so with that macro, not its own."""
+    dbt builds a model so with that macro, not its own. `seed` is also there where one
+    overrides a macro that makes a seed's table."""
 
     @property
     def models(self) -> list[Relation]:
@@ -357,8 +376,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         }
         file = _file(n, install, meta.get("project_name"))
         header = _header(root / (file or ""), config) if kind == "seed" else None
+        column_types = config.get("column_types") or {}
         if kind == "seed":
-            for name, t in (config.get("column_types") or {}).items():
+            for name, t in column_types.items():
                 # dbt's seed macro matches `column_types` by exact name
                 # (`column_override.get(col_name)`): a key that differs from
                 # the CSV's column in case types nothing, and the column keeps
@@ -377,6 +397,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             # dbt-duckdb reads the location from `meta` and from `config`, which wins (Q52).
             external=kind == "source"
             and bool(((n.get("meta") or {}) | config).get("external_location")),
+            plugin=kind == "source" and "plugin" in ((n.get("meta") or {}) | config),
             path=file,
             compiled_code=n.get("compiled_code"),
             language=n.get("language") or "sql",
@@ -394,6 +415,12 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             constraints=list(n.get("constraints") or []),
             version=n.get("version"),
             header=header,
+            column_types=(
+                {c: column_types[c] for c in header}
+                if kind == "seed" and header and all(column_types.get(c) for c in header)
+                else None
+            ),
+            full_refresh=config.get("full_refresh") is True,
         )
     # A generic test's macro dispatches to `<adapter>__test_<name>` or
     # `default__test_<name>`, which dbt looks for in the root project first.
@@ -433,6 +460,13 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         if pkg not in core
         and (m := re.fullmatch(rf"materialization_(\w+?)_(?:default|{adapter})", name))
     }
+    # The macros that dbt's seed materialization makes the table with (#6491).
+    makes_seed = re.compile(
+        rf"(?:(?:default|{adapter})__)?(?:create_csv_table|reset_csv_table|should_full_refresh)"
+    )
+    for pkg, name, uid in macros_:
+        if pkg not in core and makes_seed.fullmatch(name):
+            materializations.setdefault("seed", uid)
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
@@ -503,6 +537,11 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             for when in ("pre-hook", "post-hook")
             for h in (n.get("config") or {}).get(when) or []
             if (sql := (h.get("sql") if isinstance(h, dict) else str(h)) or "").strip()
+        ]
+        + [
+            Hook(uid, f"{language} model", "")
+            for uid, n in manifest["nodes"].items()
+            if (language := n.get("language") or "sql") != "sql"
         ],
     )
 

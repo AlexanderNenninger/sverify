@@ -1,0 +1,3 @@
+### On Snowflake, sverify-dbt leaves a test of a column with a quoted name to dbt
+
+Snowflake keeps `"Total"` and `TOTAL` apart. sverify-dbt took them for one column: for a model with the column `"Total"`, it proved a `not_null` test on `Total` and listed it as safe to skip, though dbt's query ends in an error. 0.13.0 has this bug. Now a test stays unproved if it names a column that the model or its SQL has in quotes and not in upper case, or if it writes such a name itself. The report gives the reason. Names without quotes keep their proofs, in any case. Tests of quoted columns are proved again in 0.14 ([#6559](https://github.com/AlexanderNenninger/sverify/issues/6559)).
