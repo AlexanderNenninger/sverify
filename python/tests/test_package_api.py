@@ -8,6 +8,7 @@ import importlib
 import importlib.util
 import inspect
 import re
+import runpy
 import sys
 from pathlib import Path
 
@@ -48,6 +49,15 @@ def _documented(module, name: str) -> bool:
     if inspect.isclass(obj) or inspect.isfunction(obj):
         return bool(obj.__doc__)
     return f"`{name}`" in (module.__doc__ or "") or _commented(module, name)
+
+
+@needs_repo
+def test_every_released_package_has_a_page():
+    """A package left out of the list has no reference on the site (#6104)."""
+    script = ROOT / "python" / "scripts" / "release" / "check_inventory.py"
+    released = runpy.run_path(str(script))["PACKAGES"].values()
+    names = {name.replace("_", "-") for name, _, _ in released}
+    assert {dist for dist, *_ in _packages()} == names - {"sverify"}
 
 
 @pytest.mark.parametrize(("dist", "name"), MODULES)
