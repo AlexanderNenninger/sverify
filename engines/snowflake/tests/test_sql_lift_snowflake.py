@@ -353,7 +353,7 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT id AS n FROM orders WHERE EXISTS (SELECT name AS n FROM cust WHERE n = 'ann')",
         "a name of the query around it",
     ),
-    "a quoted lower-case name": ('SELECT "id" FROM orders', "differ only in case"),
+    "a quoted lower-case name": ('SELECT "id", ID FROM orders', "differ only in case"),
     "a sort by a double": ("SELECT id FROM raw ORDER BY x, id", "orders float64 values"),
     "a sort by a double in a comparison": (
         "SELECT x < (SELECT r.x FROM raw AS r ORDER BY r.x LIMIT 1) AS a FROM raw",
@@ -536,6 +536,44 @@ def test_every_rule_has_a_query() -> None:
     for query, _ in READ.values():
         used |= {type(n).__name__ for n in sqlglot.parse_one(query, read="snowflake").walk()}
     assert set(RULES) - used == set()
+
+
+@pytest.mark.parametrize(
+    ("query", "names"),
+    [
+        ('SELECT "id", "id" + 1 AS "next", "id" * 2 AS twice FROM t', ["id", "next", "TWICE"]),
+        ('SELECT x."id" FROM t AS x WHERE "id" > 1 ORDER BY "id"', ["id"]),
+        ('WITH "c" AS (SELECT "id" AS k FROM t) SELECT k AS "Key" FROM "c"', ["Key"]),
+        ('SELECT * EXCLUDE ("web") FROM t', ["id"]),
+        ("SELECT * FROM t", ["id", "web"]),
+    ],
+)
+def test_a_quoted_name_is_read(query: str, names: list[str]) -> None:
+    schemas = {"t": ibis.schema({"id": "int64", "web": "string"})}
+    assert list(lift_snowflake(query, schemas, "portable").schema) == names
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        'SELECT "Id", 1 AS "ID" FROM t',
+        'SELECT "Id", 1 AS id FROM t',
+        'SELECT "Id" FROM t WHERE id > 1',
+        'SELECT "ID" FROM t',
+        "SELECT id FROM t",
+        'WITH a AS (SELECT "Id" FROM t) SELECT id FROM a',
+        'WITH "a" AS (SELECT 1 AS k) SELECT k FROM a',
+        'SELECT 1 AS "k", 2 AS "K"',
+        'SELECT "t"."Id" FROM t',
+        "SELECT * FROM t NATURAL JOIN u",
+        'SELECT u.id FROM t JOIN u ON t."Id" = u.id',
+        "SELECT *, 1 AS id FROM t",
+    ],
+)
+def test_names_that_differ_only_in_case_are_never_one(query: str) -> None:
+    schemas = {"t": ibis.schema({"Id": "int64"}), "u": ibis.schema({"ID": "int64"})}
+    with pytest.raises(Unsupported, match="differ only in case"):
+        lift_snowflake(query, schemas, "portable")
 
 
 def test_two_columns_that_differ_in_case_are_refused() -> None:

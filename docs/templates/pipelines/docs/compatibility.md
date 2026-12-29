@@ -11,7 +11,7 @@ CI names its test; a cell checked by hand is on the release checklist
 |---|---|---|
 | Local disk | tested in CI | [`test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_sink_readers.py) |
 | S3 | tested in CI, against a moto server | [`test_io_delta_s3.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_delta_s3.py), moto 5.2.5: writes, maintenance and a restart past another writer's compaction |
-| MinIO | set up by hand on 2026-11-03, no refresh recorded | MinIO with the open-source Unity Catalog, checked by hand before a release once a refresh is recorded; not checked for 0.12.0 |
+| MinIO | checked by hand for 0.13.0 on 2026-12-29, without a catalog service | MinIO RELEASE.2025-10-15 on DuckDB, with `DeltaSink` by path (deltalake 1.7.0) and `IcebergSink` with a SQLite catalog (pyiceberg 0.12.0): refreshes, restarts, a store that goes away during a refresh, and three jobs at once |
 | R2, GCS, Azure | untested | |
 
 ## Catalogs
@@ -19,8 +19,8 @@ CI names its test; a cell checked by hand is on the release checklist
 | Catalog | Status | Tested with |
 |---|---|---|
 | Delta tables by path | tested in CI | [`test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_sink_readers.py), deltalake 1.6.6 |
-| Unity Catalog, open source (`uc://`) | tested in CI against a stand-in for delta-rs's catalog; the check by hand with MinIO has no recorded refresh yet | [`test_io_delta_catalog.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_delta_catalog.py) |
-| Databricks Unity Catalog, AWS Glue, S3 Tables, Snowflake Open Catalog | untested | to be checked by hand before a release (the release checklist); not checked for 0.12.0 |
+| Unity Catalog, open source (`uc://`) | tested in CI against a stand-in for delta-rs's catalog; no check by hand is recorded for any version, 0.13.0 included | [`test_io_delta_catalog.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_delta_catalog.py) |
+| Databricks Unity Catalog, AWS Glue, S3 Tables, Snowflake Open Catalog | untested | to be checked by hand before a release (the release checklist); not checked for 0.13.0 |
 | Iceberg SQL catalog (SQLite) | tested in CI | [`test_io_iceberg.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_iceberg.py), pyiceberg 0.12.0 |
 | Iceberg REST catalogs (Lakekeeper, Polaris), Nessie, Hive Metastore | untested | |
 

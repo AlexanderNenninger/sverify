@@ -26,7 +26,7 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.engines.parts import fresh
+from sverify.engines.parts import fresh, holding
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
@@ -203,6 +203,7 @@ def _conflict(scope: str, storage: object, digest: str) -> str | None:
     return None
 
 
+@holding(lambda *_: _HELD_LOCK)
 def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
     """Hold `scope` under `secret`, or refuse if a scan that is attached holds a scope
     that contains it or that it contains, with other credentials. Scans that share one
@@ -210,23 +211,22 @@ def _claim(secret: str, scope: str, storage: object, credentials: object) -> Non
     A connection that was forgotten holds its scans until Python collects it, so a
     conflict is looked at again after one collection."""
     digest = hashlib.sha256(repr(credentials).encode()).hexdigest()
-    with _HELD_LOCK:
+    other = _conflict(scope, storage, digest)
+    if other is not None:
+        gc.collect()
         other = _conflict(scope, storage, digest)
-        if other is not None:
-            gc.collect()
-            other = _conflict(scope, storage, digest)
-        if other is not None:
-            raise RuntimeError(
-                f"another read of {other} is using other S3 credentials for a directory that "
-                f"contains {scope} or lies in it, and DuckDB would give one read the "
-                "other's: wait until that read ends, or read it with one set of credentials"
-            )
-        _HELD[secret] = (scope, storage, digest)
+    if other is not None:
+        raise RuntimeError(
+            f"another read of {other} is using other S3 credentials for a directory that "
+            f"contains {scope} or lies in it, and DuckDB would give one read the "
+            "other's: wait until that read ends, or read it with one set of credentials"
+        )
+    _HELD[secret] = (scope, storage, digest)
 
 
+@holding(lambda _: _HELD_LOCK)
 def _release(secret: str) -> None:
-    with _HELD_LOCK:
-        _HELD.pop(secret, None)
+    _HELD.pop(secret, None)
 
 
 def attach_secret(
