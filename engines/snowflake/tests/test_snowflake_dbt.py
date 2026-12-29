@@ -239,6 +239,34 @@ def test_columns_that_differ_in_case_are_refused(tmp_path: Path) -> None:
     assert "differ only in case" in res["stg_orders"].refused
 
 
+@pytest.mark.parametrize("quote", [None, False, True])
+@pytest.mark.parametrize(
+    ("kind", "argument"),
+    [
+        ("dbt_utils.unique_combination_of_columns", "combination_of_columns"),
+        ("dbt_expectations.expect_compound_columns_to_be_unique", "column_list"),
+        ("dbt_constraints.unique_key", "column_names"),
+        ("dbt_constraints.primary_key", "column_name"),
+    ],
+)
+def test_a_test_with_quote_columns_runs(
+    tmp_path: Path, kind: str, argument: str, quote: bool | None
+) -> None:
+    """`quote_columns: true` with `[k]` asks for `"k"`, which a model with `K` lacks (#6541)."""
+    kwargs: dict[str, Any] = {argument: "k" if argument == "column_name" else ["k"]}
+    if quote is not None:
+        kwargs["quote_columns"] = quote
+    sql = "select id as k, status from RAW.PUBLIC.orders"
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], [*KEYS, _test(STG, kind, **kwargs)]
+    ).values()
+    assert stg.refused is None
+    [t] = stg.tests
+    assert t.skippable is (not quote), t.why
+    if quote:
+        assert "names the columns in quotes" in t.why
+
+
 def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
     sql = 'select id, amount as "amt" from RAW.PUBLIC.orders'
     contract: dict[str, Any] = {

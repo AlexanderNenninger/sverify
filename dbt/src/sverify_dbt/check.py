@@ -484,6 +484,16 @@ class _Checker:
             out[name] = conds
         return out, skipped
 
+    def _in_quotes(self, t: Test) -> str | None:
+        """Why the engine may find no column by a name of `t`: with `quote_columns: true` dbt
+        writes `"id"`, which Snowflake keeps apart from `ID` (#6541)."""
+        if not (self.engine.upper and t.kwargs.get("quote_columns")):
+            return None
+        return (
+            f"with quote_columns its query names the columns in quotes, and {self.engine.title} "
+            "keeps such a name apart from one in upper case"
+        )
+
     def _refuses(self, conditions: list, columns: dict[str, str]) -> str | None:
         """Why the engine may read one of a test's `conditions` otherwise than sverify."""
         why = next((w for c in conditions if (w := self.engine.refuses(c, columns))), None)
@@ -860,7 +870,7 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                if why := self._refuses(got.conditions, res.types):
+                if why := self._in_quotes(t) or self._refuses(got.conditions, res.types):
                     tr.skip(f"{why}; dbt still runs it")
                     continue
                 conditions = [_recase(k, res.types) for k in got.conditions]
