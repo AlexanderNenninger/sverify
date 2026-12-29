@@ -334,9 +334,10 @@ def test_rows_of_a_lost_null_are_computed_again(
             return sorted(DeltaTable(str(tmp_path / "o")).to_pyarrow_table()["id"].to_pylist())
         return sorted(catalog.load_table("db.o").scan().to_arrow()["id"].to_pylist())
 
+    changes = incremental.MEANING_CHANGES
     with monkeypatch.context() as earlier:
         earlier.setattr(iceberg, "refuse_lost_in", lambda t, files: None)
-        earlier.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
+        earlier.setattr(incremental, "MEANING_CHANGES", changes[: changes.index("#5794")])
         job().refresh(engine="polars")
         # A change is read through pyiceberg, whoever reads the first load.
         _add(catalog, "db.s", _table(L, None), tmp_path / "b.parquet")
