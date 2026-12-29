@@ -331,20 +331,16 @@ def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
     single floats to doubles, a decimal to the plan's precision at the same
     scale, `-0.0` as `0.0`. Anything else that would change
     values is refused."""
-    if want == pl.Float64 and have in (pl.Float64, pl.Float32):
-        return e.cast(pl.Float64)
     if have == want:
         return e
-    if want == pl.Int64 and have.is_integer() and have not in (pl.UInt64, pl.Int128):
-        return e.cast(pl.Int64)
+    if _widens(have, want):
+        return e.cast(want)
     if want == pl.String and have == pl.Categorical:
         raise Unsupported(f"{where}: categorical strings are not supported")
     if have == pl.Null:
         return e.cast(want)
     if positional_type(have) == positional_type(want):
         return relabel(e, have, want)
-    if isinstance(have, (pl.List, pl.Decimal)) and _widens(have, want):
-        return e.cast(want)
     raise Unsupported(f"{where}: column has type {have}, the plan expects {want}")
 
 
