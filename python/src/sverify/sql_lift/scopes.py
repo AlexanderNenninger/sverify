@@ -4,6 +4,7 @@ a subquery's own tables hides."""
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -141,7 +142,11 @@ def _hides(
             if (below := sources(select).get(item.table.lower())) is not None:
                 return _hides(below, item.name.lower(), schemas, catalog, s)
         return True
-    item = annotate_types(item.copy(), schema=catalog, dialect=s.read)
+    # SQLGlot types it within the whole query, whose tables it reads: in a copy, since a type
+    # left on the query would change how it is read.
+    at = next(i for i, node in enumerate(item.root().walk()) if node is item)
+    whole = annotate_types(item.root().copy(), schema=catalog, dialect=s.read)
+    item = next(itertools.islice(whole.walk(), at, None))
     return item.type is None or item.is_type(
         sge.DType.UNKNOWN,
         sge.DType.NULL,
