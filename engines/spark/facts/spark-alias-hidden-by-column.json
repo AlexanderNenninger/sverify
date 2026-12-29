@@ -1,0 +1,50 @@
+{
+  "id": "spark-alias-hidden-by-column",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "In a subquery, a column of the inner table hides an outer table of its name, whatever the column's type",
+  "verdict": "`a.b` in a subquery is first the field or key `b` of an inner column `a`; where that column has no fields, the query raises",
+  "area": "relations",
+  "layer": "frontend",
+  "constructs": [
+    "EXISTS",
+    "table alias",
+    "struct column",
+    "map column"
+  ],
+  "description": [
+    "A qualified name `a.b` in a subquery is looked up in the subquery's own tables first, their columns included: where one of them has a STRUCT or MAP column `a`, `a.b` reads that column, also where `a` is a table outside the subquery. This holds in nested subqueries, a join's ON, a CTE, a derived table and a LATERAL subquery.",
+    "A column `a` of another type hides the table too, and the query raises an AnalysisException: INVALID_EXTRACT_BASE_FIELD_TYPE for a number, DATATYPE_MISMATCH for a list, FIELD_NOT_FOUND for a struct without the field. DuckDB reads the outer table for a number and a list (duckdb-alias-hidden-by-column).",
+    "Within one scope the table comes before a column of its name, and a bare name reads the outer column."
+  ],
+  "reference": "Not part of the reference, which has no names: a plan refers to columns by position. The lift refuses such a name in a user's SQL (`sql_lift/scopes.py`, `Surface.every_column_hides`, #6615).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "SQL lane, #6615",
+      "evidence": [
+        {
+          "sql": "SELECT t.k FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)  -- t(id, k): (1, 10), (2, 20); u(id, t): (2, x), (3, x)",
+          "observed": "no row for x = named_struct('id', 1L) and map('id', 1L); INVALID_EXTRACT_BASE_FIELD_TYPE for 1L; DATATYPE_MISMATCH.UNEXPECTED_INPUT_TYPE for array(1L)"
+        },
+        {
+          "sql": "SELECT t.k FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.k)  -- u.t a struct without a field k",
+          "observed": "FIELD_NOT_FOUND"
+        },
+        {
+          "sql": "SELECT t.k FROM t JOIN u ON u.id = t.id",
+          "observed": "20"
+        }
+      ],
+      "notes": [
+        "Spark 4.3.0 (PySpark, a classic local session), Linux x86_64."
+      ]
+    }
+  ],
+  "issues": [
+    6615
+  ]
+}

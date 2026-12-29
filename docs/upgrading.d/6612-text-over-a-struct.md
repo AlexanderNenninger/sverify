@@ -1,0 +1,3 @@
+#### Names with a dot in a `where` or a condition
+
+A SQL condition in `requires` or `ensures` is refused if a name in it begins with a struct or map column of the table, as in `t.id > 0` over a table with a struct column `t`. Earlier releases read it as the table's column `id`. If you meant that column, write `id > 0`. If you meant the field, no earlier release checked it: select it into a column of its own in an upstream node, and state the condition there. In the `where` of a `DeltaSource` or `IcebergSource`, `t.id` is now always the field, and a name that begins with no struct or map column raises a `ValueError`. A node over a source whose `where` has such a name with `t`, also as the variable of a lambda or a list comprehension, is computed again once.

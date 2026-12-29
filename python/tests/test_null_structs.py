@@ -12,6 +12,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._to_schema import to_schema
+from sverify.incremental import fitted
 from sverify.io import DeltaSource, IcebergSource
 
 INT, TEXT = pa.int64(), pa.string()
@@ -101,6 +102,15 @@ def test_a_real_null_in_a_not_null_field_still_stops(name: str) -> None:
     t, values = FALSE[name]
     with pytest.raises(pa.ArrowInvalid, match=r"NOT NULL and holds a NULL|non-nullable"):
         to_schema(pa.table({"s": marked(t, values)}), pa.schema([("s", t)]))
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_a_sinks_rows_keep_such_values(name: str) -> None:
+    """`fitted`, which also stops a value that would lose digits, casts by the same rule."""
+    t, values = KINDS[name]
+    out = fitted(pa.table({"n": marked(t, values)}), pa.schema([("s", t)]))
+    assert out.schema.field("s").type == t
+    assert out.column("s").to_pylist() == pa.array(values, t).to_pylist()
 
 
 def test_another_failure_of_the_cast_stays_arrows() -> None:

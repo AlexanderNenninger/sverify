@@ -187,7 +187,8 @@ print(big(orders).write(JsonLines("big.jsonl")).refresh().writes[0])  # a restar
 * `sink_from(fn, name=...)` hands the whole table to `fn` whenever it
   changes: `node.write(sink_from(lambda t: t.to_pandas().to_csv("out.csv"),
   name="out"))`.
-* `change.schema` has the columns the node proves NOT NULL as not nullable.
+* `change.schema` has the columns the node proves NOT NULL as not nullable,
+  with the integer and float types in `report.output`.
   Store `change.contract.checks` as constraints where the target has them.
 * Nodes reading a stored node read what this process wrote, with its exact
   changes; override `source()` to have them read the sink instead.

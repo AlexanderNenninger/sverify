@@ -48,7 +48,8 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
-from sverify.sql_lift.parse import INPUT, _names_output, _shown_name, parse
+from sverify.sql_lift.parse import _names_output, _shown_name, parse
+from sverify.sql_lift.scopes import INPUT
 from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     CONTEXT,

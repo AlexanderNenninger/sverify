@@ -1,6 +1,6 @@
 """Ruling 339 (D79): a sink written before an integer literal counted at its own
 digits recomputes once, and keeps its stored column type: the node's narrower
-decimal casts up into it (`_sink.kept_schema`). Ruling 644 C (#6447): so does an integer
+decimal casts up into it (`_sink.sink_types`). Ruling 644 C (#6447): so does an integer
 column whose stored type holds the type the report gives, where the engine returns a wider
 one."""
 
@@ -185,7 +185,7 @@ def test_a_wider_source_column_is_not_kept_at_the_old_type(steps, again, tmp_pat
     wide = 9 if steps == "cast" else 2**40
     write([wide, 8], pa.int64())
     node.refresh(engine="duckdb")
-    assert read().schema.field("x").type == pa.int64()
+    assert read().schema.field("x").type == (pa.int32() if steps == "cast" else pa.int64())
     assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, wide), (2, 8)]
 
 

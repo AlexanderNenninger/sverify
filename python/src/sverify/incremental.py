@@ -165,6 +165,7 @@ from sverify.conditions import (
     condition_text,
     distinct_labels,
     label,
+    qualified_names,
     show_duration,
 )
 from sverify.contracts import (
@@ -335,11 +336,16 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
 def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
     """`table` with the columns of `schema`, by position. A column of only NULLs
     takes its type and isn't cast: an engine gives such a one no type, or an
-    integer's, and Arrow casts no integer to a date (#5452)."""
-    columns = [
-        pa.nulls(len(c), f.type) if c.null_count == len(c) else c.cast(f.type)
-        for c, f in zip(table.columns, schema, strict=True)
-    ]
+    integer's, and Arrow casts no integer to a date (#5452). Raises on a value that the
+    type doesn't hold."""
+    columns = []
+    for c, f in zip(table.columns, schema, strict=True):
+        if c.null_count == len(c):
+            columns.append(pa.nulls(len(c), f.type))
+        else:
+            at = pa.schema([f.with_nullable(True)])
+            columns.append(to_schema(pa.table([c], names=[f.name]), at).column(0))
+            _check_fits(c, columns[-1], f)
     return pa.table(columns, schema=schema)
 
 
@@ -791,6 +797,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5794",
     "#6578",  # and #6595: both of its tests ship in one release, else each needs an entry
     "#6605",
+    "#6612",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1263,6 +1270,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
         for n in objects(plan)
         if isinstance(r := n.get("read"), dict)
     ),
+    "#6612": lambda plan: False,  # the same as #5677: what a source's `where` names
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1284,7 +1292,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578", "#6612")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1293,19 +1301,20 @@ node as if the plan's test had said yes."""
 def known_changes(
     query: ir.Table | str, sources: Iterable[Any], tables: Iterable[pa.Schema] | None = None
 ) -> tuple[str, ...]:
-    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
-    partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
-    path (#5801; a record names only the last engine, so any engine's counts); or a step of
-    the query has a column with the name of a range's bound (#5807); or a source has a
-    `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
-    and a table of the query has a list or map of structs, whose NULL was read as an empty one
-    (#5794), whether the view reads that column or not, or a struct in two of them, whose
-    fields were read by name after a rename (#6578); or the view has a column that an
-    `IcebergSink` stored with a NULL for a field, whatever sink it has (#6595): for a text, whose
-    columns aren't known before it runs, a table of `tables`, which it reads. The names that this
-    release gives the bounds wouldn't do: it may keep a view by another strategy, with no
-    bounds, than the release that stored the rows did. Nor would today's choice of the count
-    per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
+    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is partitioned
+    by a column `file` in any case, which DuckDB read as NULL or as the file's path (#5801; a
+    record names only the last engine, so any engine's counts); or a step of the query has a
+    column with the name of a range's bound (#5807); or a source has a `where`, which is read in
+    UTC on every path since #5677; or a source is an Iceberg table and a table of the query has
+    a list or map of structs, whose NULL was read as an empty one (#5794), whether the view
+    reads that column or not, or a struct in two of them, whose fields were read by name after a
+    rename (#6578); or the view has a column that an `IcebergSink` stored with a NULL for a
+    field, whatever sink it has (#6595): for a text, whose columns aren't known before it runs,
+    a table of `tables`, which it reads; or a source's `where` has a name that some paths read
+    as a column of the table `t` (#6612). The names that this release gives the bounds wouldn't
+    do: it may keep a view by another strategy, with no bounds, than the release that stored the
+    rows did. Nor would today's choice of the count per key for a step's column `__weight`,
+    which stood for the change's weight (#5870)."""
     sources = tuple(sources)  # read twice
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
@@ -1320,6 +1329,7 @@ def known_changes(
         "#5677": where,
         "#5794": lists > 0,
         "#6578": lists > 1 or _loses_a_name(query, tables),
+        "#6612": any(_has_where(s) and _names_a_table(s._given) for s in sources),
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1330,6 +1340,14 @@ def _has_where(source: Any) -> bool:
     else, and a source's `where` is no part of the plan. A plain test on the source's
     definition: it looks at no earlier session's zone, record or stored rows."""
     return getattr(source, "_given", None) is not None
+
+
+def _names_a_table(where: str) -> bool:
+    """Whether a name in `where` has a part `t` before its last, or can't be told. `t` was the
+    name of the source's rows on some paths, so `t.id` was the table's column `id` there and
+    not the field of a column `t`, or of a lambda's or comprehension's variable `t`."""
+    names = qualified_names(where, variables=True)
+    return names is None or any("t" in map(str.lower, name[:-1]) for name in names)
 
 
 def _structs(t: dt.DataType, lists: int = 0) -> Iterator[tuple[int, dt.Struct]]:
@@ -1385,7 +1403,8 @@ def _knowable() -> Iterator[tuple[str, ...]]:
 
 def same_plan(recorded: str, plan: str, semantics: str) -> bool:
     """Whether `recorded` is today's digest of `plan`, whatever the view knew."""
-    return any(recorded == plan_digest(plan, changes_of(plan, k), semantics) for k in _knowable())
+    may = dict.fromkeys(changes_of(plan, k) for k in _knowable())
+    return any(recorded == plan_digest(plan, changes, semantics) for changes in may)
 
 
 def unseen_changes(
@@ -1444,10 +1463,15 @@ def changes_of(plan: str, known: tuple[str, ...] = ()) -> tuple[str, ...]:
     return _changes_of(plan, MEANING_CHANGES, known)
 
 
-@functools.lru_cache(maxsize=64)
 def _changes_of(plan: str, changes: tuple[str, ...], known: tuple[str, ...]) -> tuple[str, ...]:
-    later = (c for c in changes[BEFORE_NARROW:] if c in known or can_move(c, plan))
-    return (*changes[:BEFORE_NARROW], *later)
+    held = _moving(plan, changes).union(known)
+    return (*changes[:BEFORE_NARROW], *(c for c in changes[BEFORE_NARROW:] if c in held))
+
+
+@functools.lru_cache(maxsize=64)
+def _moving(plan: str, changes: tuple[str, ...]) -> frozenset[str]:
+    """The narrow entries of `changes` that can move `plan` by their own tests."""
+    return frozenset(c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
 
 
 def can_move(change: str, plan: str) -> bool:
@@ -5056,7 +5080,15 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            try:
+                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            except UnsupportedError as e:
+                if not self._quarantining(t):
+                    raise
+                raise UnsupportedError(
+                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                    'on_violation="error", which leaves out a column that nothing reads'
+                ) from e
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
@@ -5084,10 +5116,10 @@ class Pipeline:
         is fewer than all (#1329, reduction 2): each view's by the checker
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the columns it reads bound over the table's schema, as
-        `contracts._mentioned_names` reads them (#4641, F1). None where some
-        view reads every column (a plan outside the incremental fragment), a
-        condition's columns can't be read, nothing is left out, or `t` sets
-        rows aside: quarantine tells rows apart by every column (#4297)."""
+        `contracts._mentioned_names` reads them (#4641, F1). None where a
+        condition's columns can't be read, nothing is left out, nothing is
+        read of a table whose every column is nested, or `t` sets rows aside:
+        quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
         keep: set[str] = set()
@@ -5098,16 +5130,16 @@ class Pipeline:
             keep.update(others)
             if t not in v.tables:
                 continue
-            if (cols := _reads(v, t, names)) is None:
-                return None
-            keep.update(cols)
+            keep.update(_reads(v, t, names))
         schema = dict(ibis_schema(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
             if (ws := _condition_reads(c, schema)) is None:
                 return None
             keep.update(ws)
-        # A view that reads no column (`SELECT 1`) keeps them all: a state
-        # of weights alone has no columns to write SQL over.
+        if not keep:
+            # Nothing is read (`SELECT 1`). A state of weights alone has no columns to write
+            # SQL over, so one column that every engine holds carries the count of the rows.
+            keep.update([c for c, d in schema.items() if not d.is_nested()][:1])
         return frozenset(keep) if 0 < len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
@@ -5138,8 +5170,7 @@ class Pipeline:
             if t not in view.tables:
                 continue
             names = self.con.schema(t).names
-            need = _reads(view, t, names)
-            if missing := sorted(set(names if need is None else need) - keep):
+            if missing := sorted(set(_reads(view, t, names)) - keep):
                 raise ValueError(
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
@@ -5148,8 +5179,8 @@ class Pipeline:
     def _refuse_lost(self, lost: Mapping[str, Mapping[str, str]], *, whole: bool = False) -> None:
         """Refuse a view that reads one of the `lost` columns (ruling 653, R4). A condition
         reads it too, and so does what keeps or compares whole rows of the source: a
-        quarantine, a view for which the checker names no columns (`_kept_columns`), and with
-        `whole` this very step."""
+        quarantine, a view whose plan names every column (`_reads`), and with `whole` this
+        very step."""
         for t, columns in lost.items():
             names = self.con.schema(t).names
             keep = None if whole or not columns else self._kept_columns(t, names)
@@ -6796,20 +6827,22 @@ class Pipeline:
                 self._pin_digest(t, d)
 
 
-def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | None:
+def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str]:
     """The columns of table `t` (named `names`) the view reads, by the checker
-    (`substrait-check --reads`, `Rel.colsOf`); None where it reads them all (a
-    plan outside the incremental fragment)."""
+    (`substrait-check --reads`, `Rel.colsOf`); for a plan outside the incremental
+    fragment, those its reads of `t` name, which leave out a struct that the query
+    doesn't mention (#6568)."""
     # The checker's indices are positions in the plan's reads of `t` (ruling
     # 483, B2). The writer may leave out a column no plan mentions (a struct,
-    # an opaque type), so the plan's reads name them, not `names`; reads that
-    # name them differently keep every column.
+    # an opaque type), so the plan's reads name them, not `names`; where reads
+    # name them differently, a position names no column.
     reads = _read_names(view.plan, t) or [list(names)]
-    if any(r != reads[0] for r in reads):
-        return None
-    code, out, _ = run_checker(("--reads",), view.plan)
-    cols = json.loads(out).get(t) if code == 0 else "all"
-    return [reads[0][i] for i in cols] if isinstance(cols, list) else None
+    if all(r == reads[0] for r in reads):
+        code, out, _ = run_checker(("--reads",), view.plan)
+        cols = json.loads(out).get(t) if code == 0 else "all"
+        if isinstance(cols, list):
+            return [reads[0][i] for i in cols]
+    return list(dict.fromkeys(c for r in reads for c in r))
 
 
 def _read_names(plan: str, t: str) -> list[list[str]]:

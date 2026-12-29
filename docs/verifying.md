@@ -67,7 +67,9 @@ the report is the portable route's, and the route to those engines is
 names, DuckDB's by default; sverify-spark adds Spark SQL. The type names in
 `sv.verify`'s `tables` are the dialect's too. A SQL condition in `requires` or
 `ensures` is DuckDB's SQL whatever the query's dialect, so a contract means the
-same beside any query. Sverify verifies the query under the
+same beside any query. It may name its table `t`, as in `t.id > 0`, unless the
+table has a struct or map column `t`: sverify can't read a field in a condition yet, and
+refuses the name. Sverify verifies the query under the
 portable semantics like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
 node as DuckDB computes it.
 

@@ -1563,6 +1563,7 @@ def spark_sql() -> Surface:
         orders=orders,
         case_sensitive=True,
         where_aliases=False,
+        every_column_hides=True,
         alias_names_every_column=True,
         loose=LOOSE,
         decimal_measure=_decimal_measure,

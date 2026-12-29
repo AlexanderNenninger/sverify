@@ -1,0 +1,12 @@
+A sink gives the integer and float columns of a new table, and a column new to a table, the types in `report.output` ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A Delta or Iceberg table that a pipeline wrote before keeps its columns' types, and nothing is computed again.
+
+A new table, a function sink and your own `Sink` get other types than before in these cases:
+
+| The column | Engine | Before | Now |
+|---|---|---|---|
+| A `SMALLINT` or `INTEGER` column of the source, or `min` of one | Polars, Spark | `BIGINT` | the source's type |
+| `CAST(a AS INTEGER)` of a `SMALLINT` `a`, or a constant such as `1::SMALLINT` | every engine | `BIGINT` | the cast's type |
+| A `FLOAT` column of the source | Polars, Spark | `DOUBLE` | `FLOAT` |
+| `COALESCE(a, a)` of a `SMALLINT` `a` | DuckDB | `SMALLINT` | `BIGINT` |
+
+To store a column at another integer type, cast it in the query: the report then gives the cast's type.
