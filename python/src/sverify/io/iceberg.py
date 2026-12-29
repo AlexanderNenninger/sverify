@@ -94,6 +94,7 @@ from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact
 from sverify.incremental import (
+    IncrementalView,
     Snapshot,
     SourceBatch,
     Stored,
@@ -112,7 +113,9 @@ from sverify.io._common import (
     q,
 )
 from sverify.io._credentials import Access, CredentialUse, use
-from sverify.io._iceberg_nulls import loses, refuse_lost, refuse_lost_in
+from sverify.io._iceberg_files import lost_in, refuse_lost_in
+from sverify.io._iceberg_nulls import loses, refuse_lost
+from sverify.io._iceberg_renames import miswritten, refuse_miswritten
 from sverify.io._sink import (
     ROWS_CHANGED,
     SinkChange,
@@ -725,7 +728,7 @@ class IcebergSource(_TableSource):
     """
 
     _by_pyiceberg = True
-    """Its rows may have come through pyiceberg's projection (`known_changes`, #5794)."""
+    """Its rows may have come through pyiceberg's projection (`known_changes`, #5794, #6578)."""
 
     def __init__(
         self,
@@ -1517,11 +1520,48 @@ class _Rewrite(_FastAppendFiles):
         return Summary(Operation.REPLACE, **out.additional_properties)
 
 
+def _picked(group: Sequence[FileScanTask], target: int) -> list[FileScanTask]:
+    """The files of a partition that a compaction rewrites: those with deletes, and those under
+    the size `target` where there are two or more."""
+    small = [x for x in group if x.file.file_size_in_bytes < target]
+    deleted = [x for x in group if x.delete_files]
+    return list({x.file.file_path: x for x in deleted + small * (len(small) > 1)}.values())
+
+
+def _left(t: Table, tasks: Iterable[FileScanTask]) -> set[str]:
+    """The files of `tasks` whose rows pyiceberg would read wrong, or write back wrong: a
+    compaction would store that, and remove the file with the right values, so it leaves them
+    (rulings 653, 657 and 659). What it writes wrong depends on the table alone, so all are left.
+    Warns once, and names them."""
+    files = [x.file for x in tasks]
+    lost: dict[str, str] = {}
+    for column in _arrow_schema(t):
+        if names := miswritten(column):
+            what = (
+                f"would write NULL in column {column.name!r} for a field whose name isn't plain, "
+                f"here {', '.join(map(repr, names))} (#6595)"
+            )
+            lost = {f.file_path: what for f in files}
+            break
+    else:
+        for _column, file, what in lost_in(t, files):
+            lost.setdefault(file, what)
+    if lost:
+        warnings.warn(
+            f"{'.'.join(t.name())}: the compaction leaves {', '.join(sorted(lost))} as they are. "
+            f"The installed pyiceberg {next(iter(lost.values()))}.",
+            SverifyWarning,
+            stacklevel=2,
+        )
+    return set(lost)
+
+
 def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
     """What a compaction of the current snapshot rewrites: in each partition
     of the current spec, the data files with position deletes and, if there
-    are two or more, the files under the target file size; and the delete
-    files that no data file it keeps reads."""
+    are two or more, the files under the target file size, but none that
+    pyiceberg reads or writes wrong (`_left`); and the delete files that no data file
+    it keeps reads."""
     s = t.current_snapshot()
     if s is None:
         return [], []
@@ -1537,16 +1577,17 @@ def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
     for task in tasks:
         if task.file.spec_id == spec.spec_id and task.file.file_format == FileFormat.PARQUET:
             groups.setdefault(task.file.partition, []).append(task)
-    rewrite: list[FileScanTask] = []
-    for group in groups.values():
-        if any(
-            d.content != DataFileContent.POSITION_DELETES for x in group for d in x.delete_files
-        ):
-            continue
-        small = [x for x in group if x.file.file_size_in_bytes < target]
-        deleted = [x for x in group if x.delete_files]
-        picked = {x.file.file_path: x for x in deleted + (small if len(small) > 1 else [])}
-        rewrite += picked.values()
+    whole = [
+        group
+        for group in groups.values()
+        if all(d.content == DataFileContent.POSITION_DELETES for x in group for d in x.delete_files)
+    ]
+    left = _left(t, (x for group in whole for x in _picked(group, target)))
+    rewrite = [
+        x
+        for group in whole
+        for x in _picked([x for x in group if x.file.file_path not in left], target)
+    ]
     chosen = {x.file.file_path for x in rewrite}
     read = {d.file_path for x in tasks if x.file.file_path not in chosen for d in x.delete_files}
     gone: dict[str, DataFile] = {}
@@ -1814,14 +1855,27 @@ class IcebergSink(_TableSink[Table]):
         return IcebergSource(self.catalog, self.identifier, name=self.name)
 
     def _stored(self) -> Stored | None:
-        if not self.catalog.table_exists(self.identifier):
+        table = self._open()
+        if table is None:
             return None
+        refuse_miswritten(_arrow_schema(table), self.identifier)  # with the sink's own way out
         return self.source().stored()
 
     def _open(self) -> Table | None:
         if not self.catalog.table_exists(self.identifier):
             return None
         return self.catalog.load_table(self.identifier)
+
+    def _attach(
+        self,
+        view: IncrementalView,
+        stored: Stored | None = None,
+        base: Contract | Stored | None = None,
+    ) -> None:
+        """Refuse a column that pyiceberg would write wrong before the node goes on, also over
+        rows that an earlier release stored, and where nothing changed (ruling 659)."""
+        refuse_miswritten(view.schema, self.identifier)
+        super()._attach(view, stored, base)
 
     def _quarantine_default(self) -> IcebergSink:
         return IcebergSink(
