@@ -25,12 +25,10 @@
       "checked_by": "store lane, #6605 (polars 2.2.0, Python 3.12, macOS arm64)",
       "evidence": [
         {
-          "code": "pl.LazyFrame({'a': [1, 2, 3]}).select([]).select(pl.len()).collect().item()",
-          "observed": "0"
+          "note": "pl.LazyFrame({'a': [1, 2, 3]}).select([]).select(pl.len()) gives 0"
         },
         {
-          "code": "pl.LazyFrame({'a': [1, 2, 3]}).with_row_index('r').select('r').select(pl.len()).collect().item()",
-          "observed": "3"
+          "note": "pl.LazyFrame({'a': [1, 2, 3]}).with_row_index('r').select('r').select(pl.len()) gives 3"
         },
         {
           "file": "engines/polars/tests/test_polars_bare_reads.py",

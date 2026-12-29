@@ -1221,7 +1221,8 @@ class Translator:
         checks the translation carries, since the run decides that itself."""
         self.bare = False
         """Whether a relation below has no columns: its frame then has the column
-        `_ROWS`, since a Polars frame without columns has no rows (#6605)."""
+        `_ROWS`, since a Polars frame without columns has no rows
+        (polars-frame-without-columns, #6605)."""
         self.asof: dict[int, dict] = {}
         """The plan's as-of joins (`sverify.engines.plan.asof_joins`), by `id`
         of their join's node: `asof_join` runs each as `join_asof`."""
