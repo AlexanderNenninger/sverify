@@ -1,4 +1,5 @@
-"""The nested fields that the installed pyiceberg reads wrong after a rename (`PI-4`, #6578).
+"""The nested fields that the installed pyiceberg loses under another name (`PI-4`): one renamed
+since a file was written (#6578), or one whose name it changes for the file (#6595).
 
 pyiceberg finds the fields of a data file by their ids, except inside a list or map that is
 itself in a list or map, or in the key of a map with a plain value: those it casts by name. A
@@ -8,12 +9,31 @@ installed pyiceberg, not its version (`misreads`), so a release with a fix ends 
 `test_the_pinned_pyiceberg_misreads_a_rename` then fails, and this module goes, with its uses."""
 
 import functools
+import tempfile
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal
 
 import pyarrow as pa
-from pyiceberg.io.pyarrow import _to_requested_schema, schema_to_pyarrow
-from pyiceberg.schema import Schema, index_by_id, prune_columns
+import pyarrow.parquet as pq
+from pyiceberg.io.pyarrow import (
+    PyArrowFileIO,
+    _dataframe_to_data_files,
+    _pyarrow_to_schema_without_ids,
+    _to_requested_schema,
+    pyarrow_to_schema,
+    schema_to_pyarrow,
+)
+from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
+from pyiceberg.schema import (
+    Schema,
+    assign_fresh_schema_ids,
+    index_by_id,
+    prune_columns,
+    sanitize_column_names,
+)
+from pyiceberg.table.metadata import new_table_metadata
+from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.types import (
     IcebergType,
     ListType,
@@ -23,6 +43,7 @@ from pyiceberg.types import (
     StructType,
 )
 
+from sverify._unsupported import UnsupportedError
 from sverify.io._iceberg_nulls import same_values
 
 
@@ -147,3 +168,57 @@ def at_risk(column: NestedField) -> bool:
     except Exception:  # noqa: BLE001 - of any kind: what can't be asked isn't trusted
         return True
     return any(misreads(NestedField(column.field_id, column.name, old), column) for old in olds)
+
+
+def _changed(column: pa.Field) -> tuple[Schema, list[str]]:
+    """A table with `column` alone, and the names of the fields inside it that pyiceberg changes
+    for a data file, since Avro doesn't allow them: `first-name` becomes `first_x2Dname`."""
+    given = _pyarrow_to_schema_without_ids(pa.schema([column]), downcast_ns_timestamp_to_us=True)
+    schema = assign_fresh_schema_ids(given)
+    names = index_by_id(schema)
+    file = index_by_id(sanitize_column_names(schema))
+    return schema, [f.name for i, f in names.items() if file[i].name != f.name and i > 1]
+
+
+@functools.lru_cache(maxsize=256)
+def miswritten(column: pa.Field) -> list[str]:
+    """The fields inside `column` that the installed pyiceberg may write as NULL, since it changes
+    their names for the file; none where it writes the column right. It writes a sample with the
+    function that a sink writes with, and the file is read as it is, by its field ids: a fault of
+    pyiceberg's reader can't hide one of its writer. What can't be asked isn't trusted."""
+    if not pa.types.is_nested(column.type):
+        return []
+    schema, changed = _changed(column)
+    if not changed:
+        return []
+    try:
+        fields = index_by_id(schema)
+        values = _values(fields)
+        rows = pa.table({column.name: _column(schema.fields[0], values, fields)})
+        with tempfile.TemporaryDirectory() as directory:
+            table = new_table_metadata(
+                schema, UNPARTITIONED_PARTITION_SPEC, UNSORTED_SORT_ORDER, f"file://{directory}"
+            )
+            (file,) = _dataframe_to_data_files(table, rows, PyArrowFileIO(), uuid.uuid4())
+            with pq.ParquetFile(file.file_path.removeprefix("file://")) as written:
+                has = pyarrow_to_schema(written.schema_arrow).fields[0]
+                got = written.read().column(0).combine_chunks()
+        return [] if same_values(_column(has, values, fields), got) else changed
+    except Exception:  # noqa: BLE001 - of any kind: what can't be asked isn't trusted
+        return changed
+
+
+def refuse_miswritten(schema: pa.Schema, where: str) -> None:
+    """Refuse a sink for rows of `schema` that pyiceberg would write as others, by the columns'
+    types and not their values (ruling 659)."""
+    for column in schema:
+        if lost := miswritten(column):
+            names = ", ".join(map(repr, lost))
+            raise UnsupportedError(
+                f"{where}: the installed pyiceberg stores NULL in column {column.name!r} "
+                f"({column.type}) for a field whose name isn't plain, here {names}, inside a list "
+                "or map that is in another one, or in a map's key (#6595). Nothing was written. "
+                "Write the node to a DeltaSink. Or leave the column out, or give the field a name "
+                "of letters, digits and underscores in the source, and write the node to a new "
+                "Iceberg table."
+            )

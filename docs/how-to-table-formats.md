@@ -185,6 +185,12 @@ those files again
 compaction of an `IcebergSink` leaves every file that pyiceberg would read wrong as it
 is, and warns with the names.
 
+For the same reason, an `IcebergSink` refuses such a column if a field's name has a character
+that isn't a letter, digit or underscore, or starts with a digit, such as `first-name`
+(#6595): pyiceberg changes the name in the file and would store `NULL`. Write the node to a
+`DeltaSink`. Or leave the column out, or rename the field in the source, and write the node
+to a new Iceberg table.
+
 An Iceberg column dropped and added again under its name, or renamed onto
 another, is another field, and the rows written before have no value in it, or
 the other column's. Nodes reading the table are then computed again, also after

@@ -1280,7 +1280,8 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
     and a table of the query has a list or map of structs, whose NULL was read as an empty one
     (#5794), whether the view reads that column or not, or a struct in two of them, whose
-    fields were read by name after a rename (#6578). The names that this
+    fields were read by name after a rename (#6578); or the view has a column that an
+    `IcebergSink` stored with a NULL for a field, whatever sink it has (#6595). The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
@@ -1297,7 +1298,7 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
         "#5870": weight,
         "#5677": where,
         "#5794": lists > 0,
-        "#6578": lists > 1,
+        "#6578": lists > 1 or _loses_a_name(query),
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1310,21 +1311,43 @@ def _has_where(source: Any) -> bool:
     return getattr(source, "_given", None) is not None
 
 
+def _structs(t: dt.DataType, lists: int = 0) -> Iterator[tuple[int, dt.Struct]]:
+    """The structs in `t`, each with the lists and maps around it that are right inside each
+    other. A map's key counts as two: pyiceberg goes by name in it at once."""
+    if isinstance(t, dt.Struct):
+        yield lists, t
+        for inside in t.values():
+            yield from _structs(inside)
+    elif isinstance(t, dt.Map):
+        yield from _structs(t.value_type, lists + 1)
+        yield from _structs(t.key_type, 2)
+    elif isinstance(t, dt.Array):
+        yield from _structs(t.value_type, lists + 1)
+
+
 def _lists_around_a_struct(query: ir.Table | str) -> float:
     """The most lists and maps, each right inside the last, that a table which `query` reads has
     around a struct; infinite for a text, whose tables aren't known here."""
-
-    def around(t: dt.DataType, lists: int = 0) -> int:
-        if isinstance(t, dt.Struct):
-            return max([lists, *map(around, t.values())])
-        if isinstance(t, dt.Map):  # a key counts as two: pyiceberg goes by name in it at once
-            return max(around(t.value_type, lists + 1), around(t.key_type, 2))
-        return around(t.value_type, lists + 1) if isinstance(t, dt.Array) else 0
-
     if isinstance(query, str):
         return math.inf
     tables = query.op().find(ops.PhysicalTable)
-    return max((around(t) for table in tables for t in table.schema.types), default=0)
+    types = (t for table in tables for t in table.schema.types)
+    return max((lists for t in types for lists, _struct in _structs(t)), default=0)
+
+
+def _loses_a_name(query: ir.Table | str) -> bool:
+    """Whether a column of the view has a struct in two lists or maps with a field whose name
+    pyiceberg changes in a file: it isn't of letters, digits and underscores, or starts with a
+    digit (#6595). False for a text, whose columns aren't known here."""
+
+    def kept(name: str) -> bool:  # as pyiceberg's `make_compatible_name`
+        first, *rest = name or " "
+        return (first.isalpha() or first == "_") and all(c.isalnum() or c == "_" for c in rest)
+
+    if isinstance(query, str):
+        return False
+    found = (x for t in query.schema().types for x in _structs(t))
+    return any(lists > 1 and not all(map(kept, struct.keys())) for lists, struct in found)
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:

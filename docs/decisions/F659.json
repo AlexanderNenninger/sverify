@@ -1,0 +1,13 @@
+{
+  "id": "F659",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An `IcebergSink` is refused for a column whose nested field the installed pyiceberg stores as NULL, since it changes the field's name in the file and then goes by name. The column's type decides, not its rows. sverify writes a sample with the function the sink writes with, and reads the file back by its field ids, not through pyiceberg's projection. The refusal comes where the sink is attached, at the first refresh, and before the sink's own rows are read back, so a node over an affected table stops whether its source changed or not.",
+  "issues": [
+    6595
+  ],
+  "source": "fable-ruling-659-6595-an-iceberg-sink-is-refused-by-its-columns-type-where-pyiceberg-writes-a-renamed-field-as-null-at-the-attachment-and-without-an-entry.md",
+  "note": "Applies F657, F653 and F573. A table that an older release wrote keeps its NULLs until it is written anew (F573 P1). The quarantine table has a schema of its own without such a column."
+}

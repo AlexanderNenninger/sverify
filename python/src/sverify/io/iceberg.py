@@ -94,6 +94,7 @@ from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact
 from sverify.incremental import (
+    IncrementalView,
     Snapshot,
     SourceBatch,
     Stored,
@@ -114,6 +115,7 @@ from sverify.io._common import (
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._iceberg_files import lost_in, refuse_lost_in
 from sverify.io._iceberg_nulls import loses, refuse_lost
+from sverify.io._iceberg_renames import refuse_miswritten
 from sverify.io._sink import (
     ROWS_CHANGED,
     SinkChange,
@@ -1842,14 +1844,27 @@ class IcebergSink(_TableSink[Table]):
         return IcebergSource(self.catalog, self.identifier, name=self.name)
 
     def _stored(self) -> Stored | None:
-        if not self.catalog.table_exists(self.identifier):
+        table = self._open()
+        if table is None:
             return None
+        refuse_miswritten(_arrow_schema(table), self.identifier)  # with the sink's own way out
         return self.source().stored()
 
     def _open(self) -> Table | None:
         if not self.catalog.table_exists(self.identifier):
             return None
         return self.catalog.load_table(self.identifier)
+
+    def _attach(
+        self,
+        view: IncrementalView,
+        stored: Stored | None = None,
+        base: Contract | Stored | None = None,
+    ) -> None:
+        """Refuse a column that pyiceberg would write wrong before the node goes on, also over
+        rows that an earlier release stored, and where nothing changed (ruling 659)."""
+        refuse_miswritten(view.schema, self.identifier)
+        super()._attach(view, stored, base)
 
     def _quarantine_default(self) -> IcebergSink:
         return IcebergSink(
