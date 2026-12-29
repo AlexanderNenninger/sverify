@@ -95,6 +95,9 @@ RULES: Mapping[str, str] = {
     "Mul": "sf-ev-058",
     # `DATEADD` of a constant number of days to a date (`_date_add`)
     "DateAdd": "sf-ev-010",
+    # `ROUND` of a decimal to a constant number of places (`_round`)
+    "Round": "sf-ev-011",
+    "Year": "sf-ev-062",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -544,6 +547,20 @@ def _check_date_add(tree: Any) -> Any:
     return tree
 
 
+def _check_round(tree: Any) -> Any:
+    """Refuse `ROUND` with a rounding mode, and take SQLGlot's mark of Snowflake's `ROUND`
+    away: it is about a number of places with a fraction, which `_round` refuses."""
+    for node in tree.find_all(sge.Round):
+        if node.args.get("truncate") is not None:
+            raise _refuse(
+                f"{_sql(node)}: ROUND with a rounding mode is not read in Snowflake SQL yet",
+                "leave the mode out to round half away from zero",
+                "ROUND",
+            )
+        node.set("casts_non_integer_decimals", None)
+    return tree
+
+
 def _check_windows(tree: Any) -> Any:
     """Read `ROW_NUMBER`, `LAG` and `LEAD` `OVER (… ORDER BY …)` only, and `QUALIFY` only
     beside a window function, without which Snowflake rejects both."""
@@ -751,6 +768,10 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return len(known) == len(operands) and all(map(_number, known))
     if construct == "DateAdd":
         return bool(known) and known[0].is_date()
+    if construct == "Year":
+        return all(t.is_date() or t.is_timestamp() for t in known)
+    if construct == "Round":
+        return bool(known) and _number(known[0])
     if construct == "Neg":
         return all(map(_number, known))
     if construct in ("DPipe", "Trim", "Upper", "Lower"):
@@ -939,6 +960,43 @@ def _date_add(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         )
     plus = sge.Add(this=sge.null(), expression=sge.null())
     return SHARED[sge.Add](lf, plus, lambda e: d if e is plus.this else n, scope)
+
+
+def _round(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`ROUND(x)` and `ROUND(x, k)` of a number, for a constant `k` from 0 to `x`'s scale:
+    the cast to `k` places, which rounds half away from zero too. The result has one digit
+    more than `x`, so it holds what rounding up makes of 9.99."""
+    a = sub(node.this)
+    if a.type.is_null() or not _number(a.type):
+        raise _refuse(
+            f"{_sql(node)}: ROUND of a {a.type} is not read in Snowflake SQL yet, of a NUMBER only",
+            "cast it to a NUMBER, or compute it in Ibis",
+            "ROUND",
+        )
+    k = sub(node.args["decimals"]) if node.args.get("decimals") is not None else None
+    if k is not None and not (k.constant and k.type.is_integer() and k.value is not None):
+        raise _refuse(
+            f"{_sql(node)}: the number of places is read as a constant whole number only",
+            "write a number, such as ROUND(x, 2)",
+            "ROUND",
+        )
+    places = 0 if k is None else k.value
+    e = a if a.type.is_decimal() else lf.to(a, _widened(a))
+    p, s = _digits(e.type)
+    if places < 0:
+        raise _refuse(
+            f"{_sql(node)}: ROUND to tens or hundreds is not read in Snowflake SQL yet",
+            "compute it in Ibis",
+            "ROUND",
+        )
+    if places > s:
+        raise _refuse(
+            f"{_sql(node)}: ROUND to {places} places of a number that has {s} is not read in "
+            "Snowflake SQL yet",
+            "leave ROUND out: it changes no value there",
+            "ROUND",
+        )
+    return lf.to(e, dt.Decimal(min(p + 1, MAX_DIGITS), places, nullable=True), written=True)
 
 
 def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1172,6 +1230,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
+    sge.Round: _round,
     sge.Trim: _trim,
     **dict.fromkeys((*_EQUALITY, *_ORDER, sge.In, sge.Between), _compared),
 }
@@ -1212,6 +1271,7 @@ def snowflake_sql() -> Surface:
             _bind_aliases,
             _check_coalesce,
             _check_date_add,
+            _check_round,
             _check_windows,
             _check_text,
             _not_in,
