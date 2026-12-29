@@ -1,0 +1,13 @@
+{
+  "id": "F650",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6550: before a job writes over a record that is of another table, it reads the live id of each such source, after the record. Where one is no longer the id this refresh read, it raises `ConcurrentWriteError` and writes nothing, and the next try reads the sources again. A read of the id that fails lets the refresh fail with nothing written. A source without an id is as before.",
+  "issues": [
+    6550
+  ],
+  "source": "fable-ruling-650-6550-a-job-replaces-a-record-of-another-table-only-while-its-source-is-still-the-table-it-read.md",
+  "note": "Applies F567 (R2) to two tables under one name, which no version orders: a table id never comes back, so a job whose table is still the source's read the newest one. Beside F649. Declined: comparing with the last record the job knew, which needs that record on every way a job starts and stops the newer job where both moved; and only documenting it."
+}

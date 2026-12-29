@@ -72,6 +72,76 @@ TABLE_LEVEL = {
 }
 
 
+#: The arguments of dbt-expectations' tests of a column's text by patterns.
+_PATTERN = "row_condition is_raw flags"
+
+#: The arguments of each test sverify-dbt maps to a condition, besides `GENERIC`: those of
+#: the macros of dbt, dbt-utils 0.8.6 to 1.4.1, dbt-expectations 0.10.10 and dbt_constraints
+#: 1.0.10. Each is read by the mapping or doesn't change what the test checks (`is_raw`,
+#: `constraint_name`). A test with another one, from a later version say, is refused (#6554).
+ARGUMENTS: dict[str, frozenset[str]] = {
+    kind: frozenset(names.split())
+    for kind, names in {
+        "not_null": "",
+        "unique": "",
+        "accepted_values": "values quote",
+        "relationships": "to field",
+        "dbt_utils.accepted_range": "min_value max_value inclusive",
+        # `condition`: dbt-utils before 1.0
+        "dbt_utils.expression_is_true": "expression condition",
+        "dbt_utils.mutually_exclusive_ranges": "lower_bound_column upper_bound_column "
+        "partition_by gaps zero_length_range_allowed",
+        "dbt_utils.not_accepted_values": "values quote",
+        "dbt_utils.not_empty_string": "trim_whitespace",
+        "dbt_utils.unique_combination_of_columns": "combination_of_columns quote_columns",
+        "dbt_constraints.primary_key": "column_names quote_columns constraint_name",
+        "dbt_constraints.unique_key": "column_names quote_columns constraint_name",
+        "dbt_constraints.foreign_key": "fk_column_name fk_column_names pk_table_name to "
+        "pk_column_name pk_column_names field quote_columns constraint_name",
+        **{
+            f"dbt_expectations.{name}": args
+            for name, args in {
+                "expression_is_true": "expression test_condition group_by_columns row_condition",
+                "expect_column_pair_values_A_to_be_greater_than_B": "column_A column_B or_equal "
+                "row_condition",
+                "expect_column_pair_values_to_be_equal": "column_A column_B row_condition",
+                "expect_column_to_exist": "column_index transform",
+                "expect_column_value_lengths_to_be_between": "min_value max_value row_condition "
+                "strictly",
+                "expect_column_value_lengths_to_equal": "value row_condition",
+                "expect_column_values_to_be_between": "min_value max_value row_condition strictly",
+                "expect_column_values_to_be_in_set": "value_set quote_values row_condition",
+                "expect_column_values_to_not_be_in_set": "value_set quote_values row_condition",
+                "expect_column_values_to_be_null": "row_condition",
+                "expect_column_values_to_not_be_null": "row_condition",
+                "expect_column_values_to_be_unique": "row_condition",
+                "expect_column_values_to_match_regex": f"regex {_PATTERN}",
+                "expect_column_values_to_not_match_regex": f"regex {_PATTERN}",
+                "expect_column_values_to_match_regex_list": f"regex_list match_on {_PATTERN}",
+                "expect_column_values_to_not_match_regex_list": f"regex_list match_on {_PATTERN}",
+                "expect_column_values_to_match_like_pattern": "like_pattern row_condition",
+                "expect_column_values_to_not_match_like_pattern": "like_pattern row_condition",
+                "expect_column_values_to_match_like_pattern_list": "like_pattern_list match_on "
+                "row_condition",
+                "expect_column_values_to_not_match_like_pattern_list": "like_pattern_list "
+                "match_on row_condition",
+                "expect_compound_columns_to_be_unique": "column_list quote_columns ignore_row_if "
+                "row_condition",
+                "expect_table_column_count_to_be_between": "min_value max_value",
+                "expect_table_column_count_to_equal": "value",
+                "expect_table_columns_to_contain_set": "column_list transform",
+                "expect_table_columns_to_match_ordered_list": "column_list transform",
+                "expect_table_columns_to_match_set": "column_list transform",
+                "expect_table_columns_to_not_contain_set": "column_list transform",
+                "expect_table_row_count_to_be_between": "min_value max_value group_by "
+                "row_condition strictly",
+                "expect_table_row_count_to_equal": "value group_by row_condition",
+            }.items()
+        },
+    }.items()
+}
+
+
 def refused(test: Test, kind: str) -> Mapped:
     """A test on the model as a whole, refused with its kind named."""
     why = f"{test.kind}: {sv.DATASET_KINDS[kind].refusal()}; dbt still runs it"

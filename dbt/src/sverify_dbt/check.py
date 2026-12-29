@@ -492,12 +492,22 @@ class _Checker:
         if not self.engine.upper:
             return None
         have = {c.upper(): c for c in columns}
-        for text, quoted in sorted(mapping.names_written(t)):
+        try:
+            names = sorted(mapping.names_written(t))
+        except sg.errors.SqlglotError as e:
+            return f"sverify cannot read its names: {e}"
+        for text, quoted in names:
             name = self.engine.name(text, quoted=quoted)
             if (own := have.get(name.upper(), name)) != name:
+                why = (
+                    f"the test has the name in quotes, so write {own} there"
+                    if quoted
+                    else "`quote: true`, or `quote_columns: true` in a test of several columns, "
+                    "keeps a column's name as it is written"
+                )
                 return (
                     f"it reads the column {name}, and the model has {own}, another name in "
-                    f"{self.engine.title}: `quote: true` keeps a column's name as it is written"
+                    f"{self.engine.title}: {why}"
                 )
         return None
 
