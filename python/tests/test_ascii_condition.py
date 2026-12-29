@@ -302,10 +302,10 @@ def test_an_export_keeps_what_a_text_condition_states(state):
     from sverify.errors import PreconditionError
 
     report = sv.verify(R.select("s"), requires={"t": [state(r"[^\x00-\x7f]")]})
-    assert report._contract["text"] == {"t": {"1": ["ascii"]}}
+    assert (report._contract or {})["text"] == {"t": {"1": ["ascii"]}}
     back = sv.Report.from_substrait(report.to_substrait())
     assert back.verdict == sv.Verdict.PROVED
-    assert back._contract["text"] == {"t": {"1": ["ascii"]}}
+    assert (back._contract or {})["text"] == {"t": {"1": ["ascii"]}}
     con = connect()
     put_table(con, "t", pa.table({"k": [1], "s": ["ab"], "u": ["é"]}))
     assert back.run(con).num_rows == 1
