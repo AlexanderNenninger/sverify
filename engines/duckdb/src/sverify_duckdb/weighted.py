@@ -89,6 +89,24 @@ def _unregister(db: duckdb.DuckDBPyConnection, name: str) -> None:
     db.unregister(name)
 
 
+def _same_rows(keys: Sequence[str], a: str, b: str) -> str:
+    """SQL: rows `a` and `b` are equal as the model compares them, for
+    tables with canonical doubles (NULLs equal, one NaN, one zero; lists and
+    structs by their elements)."""
+    return " AND ".join(f"{a}.{_q(c)} IS NOT DISTINCT FROM {b}.{_q(c)}" for c in keys) or "TRUE"
+
+
+def matched(rows: str, keys: str, cols: Sequence[str], names: Sequence[str], no: str = "") -> str:
+    """What follows `FROM` (or `DELETE FROM`): the rows of `rows` that equal a row
+    of `keys` on `cols`, NULLs equal; with `no="NOT "` the others. `names` are all
+    columns of `keys`: inside the `EXISTS` DuckDB takes a struct or map column of
+    `keys` before a table alias from outside it (duckdb-alias-hidden-by-column),
+    so the alias of `rows` is a name no column of `keys` has (#6604)."""
+    row = fresh("__sverify_r", names)
+    same = _same_rows(cols, row, "k")
+    return f"{rows} {row} WHERE {no}EXISTS (SELECT 1 FROM {keys} k WHERE {same})"
+
+
 def grouped(z: pa.Table, sums: Sequence[str] = (WEIGHT,), *, nonzero: str = WEIGHT) -> pa.Table:
     """The rows of `z`, one per group of equal rows (all columns but `sums`),
     with each of the `sums` columns added up over the group; groups whose
@@ -141,10 +159,8 @@ def duplicate_keys(
     if among is None:
         out = _sql(f"SELECT coalesce(sum(m - 1), 0) AS d FROM (SELECT count(*) AS m {groups})", t=t)
     else:
-        same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM a.{_q(c)}" for c in cols)
         out = _sql(
-            f"SELECT count(*) AS d FROM (SELECT {key} {groups}) d "
-            f"WHERE EXISTS (SELECT 1 FROM a WHERE {same})",
+            f"SELECT count(*) AS d FROM {matched(f'(SELECT {key} {groups})', 'a', cols, cols)}",
             t=t,
             a=among.select(cols),
         )
@@ -159,12 +175,8 @@ def duplicate_key_rows(
     rows). Keys are equal as rows are (NULLs equal)."""
     key = ", ".join(map(_q, cols))
     dup = f"SELECT {key} FROM t GROUP BY {key} HAVING count(*) > 1"
-    same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM r.{_q(c)}" for c in cols)
     rows = "t" if among is None else "a"
-    query = (
-        f"SELECT r.* FROM {rows} r WHERE EXISTS (SELECT 1 FROM ({dup}) d WHERE {same}) "
-        f"LIMIT {limit}"
-    )
+    query = f"SELECT * FROM {matched(rows, f'({dup})', cols, cols)} LIMIT {limit}"
     if among is None:
         return _sql(query, t=table)
     return _sql(query, t=table, a=among)
@@ -181,7 +193,7 @@ def missing(table: pa.Table | Native, change: pa.Table) -> pa.Table:
     row_ = fresh(_ROW, deletes.column_names)
     one_ = fresh(_ONE, deletes.column_names)
     indexed = deletes.append_column(row_, _indices(deletes.num_rows))
-    same = " AND ".join(f"t.{_q(c)} IS NOT DISTINCT FROM d.{_q(c)}" for c in keys)
+    same = _same_rows(keys, "t", "d")
     w, row, one = _q(WEIGHT), _q(row_), _q(one_)
     out = _sql(
         f"SELECT d.{row} AS {row}, -d.{w} - count(t.{one}) AS {w} FROM d "
@@ -194,21 +206,11 @@ def missing(table: pa.Table | Native, change: pa.Table) -> pa.Table:
     return rows.append_column(WEIGHT, out.column(WEIGHT).cast(pa.int64()))
 
 
-def _same_rows(keys: Sequence[str], a: str, b: str) -> str:
-    """SQL: rows `a` and `b` are equal as the model compares them, for
-    tables with canonical doubles (NULLs equal, one NaN, one zero; lists and
-    structs by their elements)."""
-    if not keys:
-        return "TRUE"
-    return " AND ".join(f"{a}.{_q(c)} IS NOT DISTINCT FROM {b}.{_q(c)}" for c in keys)
-
-
 def matching(z: pa.Table | Native, rows: pa.Table) -> pa.Table:
     """The rows of the weighted table `z` equal to some row of `rows` (a
     table with `z`'s row columns, and maybe a weight), with their weights."""
     keys = [c for c in z.schema.names if c != WEIGHT]
-    same = _same_rows(keys, "z", "r")
-    out = _sql(f"SELECT * FROM z WHERE EXISTS (SELECT 1 FROM r WHERE {same})", z=z, r=rows)
+    out = _sql(f"SELECT * FROM {matched('z', 'r', keys, rows.column_names)}", z=z, r=rows)
     return to_schema(out, z.schema)
 
 
@@ -221,9 +223,8 @@ def split_matching(table: pa.Table, rows: pa.Table) -> tuple[pa.Table, pa.Table]
     if not n or not rows.num_rows:
         return table.slice(0, 0), table
     indexed = table.append_column(row_, _indices(n))
-    same = _same_rows(keys, "t", "r")
     hit = _sql(
-        f"SELECT {_q(row_)} FROM t WHERE EXISTS (SELECT 1 FROM r WHERE {same})", t=indexed, r=rows
+        f"SELECT {_q(row_)} FROM {matched('t', 'r', keys, rows.column_names)}", t=indexed, r=rows
     )
     rows_hit = hit.column(row_)
     mask = _is_in(_indices(n), rows_hit)
@@ -270,11 +271,10 @@ def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
     """The positions of the rows of `z` whose `cols` equal a row of `keys`
     (a table with those columns), NULLs equal, in `z`'s order."""
     row_ = fresh(_ROW, cols)
-    same = " AND ".join(f"z.{_q(c)} IS NOT DISTINCT FROM k.{_q(c)}" for c in cols)
     out = _sql(
-        f"SELECT {_q(row_)} FROM z WHERE EXISTS (SELECT 1 FROM k WHERE {same}) ORDER BY 1",
+        f"SELECT {_q(row_)} FROM {matched('z', 'held', cols, cols)} ORDER BY 1",
         z=z.select(list(cols)).append_column(row_, _indices(z.num_rows)),
-        k=keys.select(list(cols)),
+        held=keys.select(list(cols)),
     )
     return out.column(row_).combine_chunks()
 

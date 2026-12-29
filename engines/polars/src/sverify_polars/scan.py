@@ -41,6 +41,7 @@ class _Store:
     of the file's tail per file and run (Q3)."""
 
     def __init__(self, scan: Scan):
+        self._footers: dict[str, pa.Schema] = {}
         options = {} if scan.storage is None else scan.storage.options()
         #: The options as Polars's `storage_options` (object_store's keys).
         self.options = {k.lower(): v for k, v in options.items() if k.startswith("AWS_")} or None
@@ -61,10 +62,14 @@ class _Store:
         )
 
     def footer(self, file: str) -> pa.Schema:
-        """The Parquet schema of `file`, its field ids included."""
-        if Scan.local_path(file) is not None:
-            return pq.read_schema(file)
-        return pq.read_schema(file.split("://", 1)[1], filesystem=self._s3)
+        """The Parquet schema of `file`, its field ids included, read once."""
+        if (held := self._footers.get(file)) is None:
+            if Scan.local_path(file) is not None:
+                held = pq.read_schema(file)
+            else:
+                held = pq.read_schema(file.split("://", 1)[1], filesystem=self._s3)
+            self._footers[file] = held
+        return held
 
 
 def lazy_scan(scan: Scan) -> pl.LazyFrame:
@@ -100,22 +105,15 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
 def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
     """`{physical: logical}` for the columns of `file` (whose Parquet schema is
     `schema`) the scan's schema has, and a refusal where a type does not widen."""
-    by_id = (
-        None
-        if scan.field_ids is None
-        else {i: n for i, n in zip(scan.field_ids, scan.schema.names, strict=True)}
-    )
-    by_name = dict(zip(scan.physical or scan.schema.names, scan.schema.names, strict=True))
-    if by_id is not None and not any(_FIELD_ID in (f.metadata or {}) for f in schema):
+    ids = scan.field_ids is not None
+    if ids and not any(_FIELD_ID in (f.metadata or {}) for f in schema):
         raise without_ids(scan, file)
+    held: Any = scan.field_ids if ids else scan.physical or scan.schema.names
+    names = dict(zip(map(str, held), scan.schema.names, strict=True))
     constant = set(scan.partition_columns())
     out = {}
     for f in schema:
-        if by_id is None:
-            logical = by_name.get(f.name)
-        else:
-            raw = (f.metadata or {}).get(_FIELD_ID)
-            logical = by_id.get(int(raw)) if raw is not None else None
+        logical = names.get((f.metadata or {}).get(_FIELD_ID, b"").decode() if ids else f.name)
         if logical is None or logical in constant:
             continue
         want = scan.schema.field(logical).type
@@ -145,6 +143,9 @@ def _read(
         row_index_name=pos if positions is not None else None,
         storage_options=store.options,
         glob=False,
+        # A column the table dropped, or never had: only some of the files may have it, and
+        # Polars takes the first file's columns (polars-scan-extra-columns, #6606).
+        extra_columns="ignore",
     )
     if positions is not None:
         lf = lf.filter(~pl.col(pos).is_in(positions)).drop(pos)

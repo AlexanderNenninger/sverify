@@ -38,7 +38,7 @@ from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.declared import refuse_base_table
 from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
-from sverify_duckdb.weighted import WeightedSQL, _same_rows
+from sverify_duckdb.weighted import WeightedSQL, matched
 
 
 def _refuse_round_digits(plan: Any) -> None:
@@ -322,11 +322,8 @@ class DuckDBStore(WeightedSQL, Store[Any]):
                     keys = [c for c in state.schema.names if c != WEIGHT]
                     db.register("__sverify_change", change)
                     db.register("__sverify_merged", merged)
-                    same = _same_rows(keys, "s", "c")
-                    db.execute(
-                        f"DELETE FROM {state.ref} s WHERE EXISTS "
-                        f"(SELECT 1 FROM __sverify_change c WHERE {same})"
-                    )
+                    names = change.column_names
+                    db.execute(f"DELETE FROM {matched(state.ref, '__sverify_change', keys, names)}")
                     cols = ", ".join(_q(c) for c in state.schema.names)
                     db.execute(
                         f"INSERT INTO {state.ref} ({cols}) SELECT {cols} FROM __sverify_merged"
@@ -361,7 +358,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         if not isinstance(z, Resident):
             return super().with_keys(z, columns, keys)
         with database.shared_cursor("sverify_duckdb.store") as db, _keys(db, keys):
-            return db.sql(_keyed(z, columns, keys, "EXISTS")).to_arrow_table()
+            return db.sql(_keyed(z, columns)).to_arrow_table()
 
     def without_keys(self, z: State, columns: Sequence[str], keys: pa.Table) -> State:
         """`Store.without_keys` in DuckDB: an anti-join with NULLs equal,
@@ -371,7 +368,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
             return super().without_keys(z, columns, keys)
         with database.shared_cursor("sverify_duckdb.store", sweep=True) as db, _keys(db, keys):
             name = Resident.new_name()
-            db.execute(f"CREATE TABLE main.{_q(name)} AS {_keyed(z, columns, keys, 'NOT EXISTS')}")
+            db.execute(f"CREATE TABLE main.{_q(name)} AS {_keyed(z, columns, 'NOT ')}")
         return Resident(name, z.schema)
 
     def has_negative(self, z: State) -> bool:
@@ -435,11 +432,10 @@ def _keys(db: Any, keys: pa.Table) -> Iterator[None]:
         db.unregister("__sverify_keys")
 
 
-def _keyed(z: Resident, columns: Sequence[str], keys: pa.Table, exists: str) -> str:
-    """The rows of `z` for which a row of the registered keys equal to their
-    `columns`, NULLs equal, `exists` ("EXISTS" or "NOT EXISTS")."""
-    on = " AND ".join(
-        f"s.{_q(c)} IS NOT DISTINCT FROM k.{_q(k)}"
-        for c, k in zip(columns, keys.column_names, strict=True)
-    )
-    return f"SELECT s.* FROM {z.ref} s WHERE {exists} (SELECT 1 FROM __sverify_keys k WHERE {on})"
+def _keyed(z: Resident, columns: Sequence[str], no: str = "") -> str:
+    """The rows of `z` whose `columns` equal a row of the registered keys, NULLs
+    equal; with `no="NOT "` the others."""
+    # The keys under the names of the columns they are compared with, in order.
+    names = ", ".join(map(_q, columns))
+    held = f"(SELECT * FROM __sverify_keys AS k({names}))"
+    return f"SELECT * FROM {matched(z.ref, held, columns, columns, no)}"

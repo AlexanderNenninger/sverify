@@ -425,17 +425,21 @@ class Column:
     """The report gives the column `type`: a table's column, or an output of a
     SELECT that gives it (`E.gives_type`)."""
     range: Range = Range.NONE
-    """What the checker knows of an integer column's values (`range_of`)."""
+    """What the checker knows of an integer column's values, or a list's elements (`range_of`)."""
 
 
 #: The functions whose integer result the checker bounds by the ranges of their arguments:
-#: those that give one of them, and arithmetic. `nullif` gives its first.
-_PICKS = frozenset({"coalesce", "greatest_skip_null", "least_skip_null", "nullif", "negate"})
+#: those that give one of them, or a list of them, and arithmetic. `nullif` gives its first.
+_PICKS = frozenset(
+    {"coalesce", "greatest_skip_null", "least_skip_null", "nullif", "negate"}
+    | {"list_prepend", "list_concat", "flatten"}
+)
 _ARITHMETIC = frozenset({"add", "subtract", "multiply", "abs"})
 
 #: The aggregates and window functions it bounds by the range of their first argument.
 _BOUNDED = frozenset(
     {"min", "max", "any_value", "arg_min", "arg_max", "mode", "quantile_disc", "lag", "lead"}
+    | {"first", "last", "first_value", "last_value", "nth_value", "array_agg"}
 )
 
 
@@ -448,13 +452,20 @@ def joint_range(ranges: Iterable[Range]) -> Range:
 
 
 def range_of(j: Json, scope: Sequence[Column]) -> Range:
-    """What the checker knows of the values of the integer `j` over the columns `scope`.
+    """What the checker knows of the values of the integer `j` over the columns `scope`, or
+    of the elements of the list `j`.
     `NONE` for every form not listed here: a cast the lift adds there would leave a query
     unproved that is proved without it."""
     if (i := column_of(j)) is not None:
         return scope[i].range if i < len(scope) else Range.NONE
-    if "literal" in j:
-        return Range.NULL if "null" in j["literal"] else Range.SOME
+    if (value := j.get("literal")) is not None:
+        if "list" in value:
+            return joint_range(range_of({"literal": v}, ()) for v in value["list"]["values"])
+        return Range.NULL if "null" in value or "emptyList" in value else Range.SOME
+    if (ref := j.get("selection")) is not None and "expression" in ref:
+        element = ref["directReference"].get("listElement")
+        found = element is not None and "child" not in element
+        return range_of(ref["expression"], scope) if found else Range.NONE
     if "cast" in j:
         value = j["cast"]["input"]
         given = value.get("scalarFunction", {}).get("outputType", {})
@@ -474,8 +485,8 @@ def range_of(j: Json, scope: Sequence[Column]) -> Range:
                 args = args[:1]
             else:
                 known = name in _PICKS or name in _ARITHMETIC
-                # `x % 3` by the constant; the checker has no range for a column's.
-                known |= name == "modulus" and "literal" in args[1]
+                # `x % 3` and `x // 3` by the constant; the checker has no range for a column's.
+                known |= name in ("modulus", "divide") and "literal" in args[1]
                 args = args[:1] if name == "nullif" else args
             found = joint_range(range_of(a, scope) for a in args) if known else Range.NONE
             # Of `NULL + NULL` or `max(NULL)` it knows no type either.

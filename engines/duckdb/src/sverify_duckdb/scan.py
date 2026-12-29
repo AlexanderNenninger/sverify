@@ -340,6 +340,9 @@ def scan_sql(
     constant = set(scan.partition_columns())
     stored = scan.physical or tuple(names)
     path = fresh("__sverify_filename", [*names, *stored])
+    # An equality delete names the row and its partition values inside an `EXISTS`, where
+    # a struct or map column of the delete file would hide a table alias of its name (#6604).
+    row, part = (fresh(a, names) for a in ("__sverify_s", "__sverify_p"))
     numbered = scan.deleted is not None or positions is not None
     # The names the reader gives the files' columns.
     if numbered and any(n.lower() == ROW_NUMBER for n in (*names, *stored)):
@@ -375,25 +378,26 @@ def scan_sql(
     values = {}
     for i, (f, t) in enumerate(zip(scan.schema, types, strict=True)):
         if f.name in constant:
-            values[f.name] = _column(t, f"c.{_q(f.name)}", True)
+            values[f.name] = _column(t, f"{part}.{_q(f.name)}", True)
         else:
-            values[f.name] = _column(t, f"s.{_q(read[i])}", read[i] in present)
+            values[f.name] = _column(t, f"{row}.{_q(read[i])}", read[i] in present)
     select = ", ".join(f"{v} AS {_q(n)}" for n, v in values.items())
     if positions:
         file, pos = map(_q, positions)
-        select += f", s.{path} AS {file}, s.{ROW_NUMBER} AS {pos}"
-    sql = f"SELECT {select} FROM {source} s"
+        select += f", {row}.{path} AS {file}, {row}.{ROW_NUMBER} AS {pos}"
+    sql = f"SELECT {select} FROM {source} {row}"
     if constant:
         assert scan.partitions is not None
-        sql += f" LEFT JOIN {partitions} c ON c.{_q(scan.partitions.column_names[0])} = s.{path}"
+        file_name = _q(scan.partitions.column_names[0])
+        sql += f" LEFT JOIN {partitions} {part} ON {part}.{file_name} = {row}.{path}"
     conds = []
     if scan.deleted is not None:
         conds.append(
             f"NOT EXISTS (SELECT 1 FROM {deleted} d"
-            f" WHERE d.file = s.{path} AND d.pos = s.{ROW_NUMBER})"
+            f" WHERE d.file = {row}.{path} AND d.pos = {row}.{ROW_NUMBER})"
         )
     for e in scan.equality:
-        conds.append(_equality(e, scan.schema, types, values, path))
+        conds.append(_equality(e, scan.schema, types, values, f"{row}.{path}"))
     if conds:
         sql += " WHERE " + " AND ".join(conds)
     if scan.where is not None:
@@ -444,7 +448,7 @@ def _equality(
     same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
     return (
-        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(_exact(e.file))}, "
+        f"NOT ({path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(_exact(e.file))}, "
         f"{fields}, can_have_nan = true) d WHERE {same}))"
     )
 

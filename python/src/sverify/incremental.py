@@ -112,7 +112,7 @@ from sverify._plan_read import (
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Scan, ScanSnapshot
+from sverify._scan import Native, Scan, ScanSnapshot, to_schema
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
 from sverify._threads import holding, locked
@@ -287,7 +287,7 @@ def _as_table(
     order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         table = rows.select(schema.names)
-        built = table.cast(schema)
+        built = to_schema(table, schema)
         for col, back, f in zip(table.columns, built.columns, schema, strict=True):
             if pa.types.is_floating(col.type):  # a string column is cast as before
                 try:
@@ -789,6 +789,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5677",
     "#5794",
     "#6578",  # and #6595: both of its tests ship in one release, else each needs an entry
+    "#6605",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1254,6 +1255,13 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5677": lambda plan: False,
     "#5794": lambda plan: False,  # the same: which table format a source reads
     "#6578": lambda plan: False,  # the same, and for #6595 the view's columns
+    # Polars dropped the rows of a relation without columns. Only a read is ever written as
+    # one, where the query uses no column of the table; a plan that kept a column was right.
+    "#6605": lambda plan: any(
+        "namedTable" in r and not r.get("baseSchema", {}).get("struct", {}).get("types")
+        for n in objects(plan)
+        if isinstance(r := n.get("read"), dict)
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1266,7 +1274,7 @@ prefix of its changes has. A correction is a new entry with its own test
 part of a test, since it is hashed into the plan's digest: the engines whose
 results a fix changed are in `MEANING_ENGINES`."""
 
-MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",)}
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",), "#6605": ("polars",)}
 """For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
 one that isn't listed changed every engine's. A view that runs on another
 engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
@@ -3946,7 +3954,7 @@ class IncrementalView:
         a time, k pending parts cost k merges of a growing total."""
         empty = weighted(self.schema.empty_table(), 1)
         schema = empty.schema
-        return arrow_of(self._merge(pa.concat_tables([empty, *(p.cast(schema) for p in parts)])))
+        return arrow_of(self._merge(pa.concat_tables([empty, *(to_schema(p, schema) for p in parts)])))
 
     def _publish(self) -> None:
         put_table(self.con, self.name, self.store.expanded(self.state))
@@ -4087,7 +4095,7 @@ class IncrementalView:
                 after = run(scan, new_tables)
                 schema = pa.schema([*after.schema, pa.field(WEIGHT, pa.int64())])
                 batch = self.store.consolidated(
-                    *(p.rename_columns(schema.names).cast(schema) for p in parts)
+                    *(to_schema(p.rename_columns(schema.names), schema) for p in parts)
                 )
                 was = _apply_change(after, negated(batch), self.name, self.store)
                 given = self._over(view, was)
@@ -4341,13 +4349,13 @@ class IncrementalView:
                 put_table(con, tables["rin"], pa.concat_tables(changed))
                 contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
                 schema = self._group_schema
-                contrib = contrib.rename_columns(schema.names).cast(schema)
+                contrib = to_schema(contrib.rename_columns(schema.names), schema)
                 keys = contrib.select(spec.keys)
                 before = self._groups_of(counts, keys)
                 put_table(con, tables["old"], before)
                 put_table(con, tables["contrib"], contrib)
                 after = _run(con, spec.merge, self.engine, rows=self.lens_rows)
-                after = after.rename_columns(schema.names).cast(schema)
+                after = to_schema(after.rename_columns(schema.names), schema)
                 least = _call("min", after.column(_semi.COUNT)).as_py()
                 if least is not None and least < 0:
                     raise ValueError(
@@ -4370,7 +4378,7 @@ class IncrementalView:
             if not parts:
                 return empty, new_counts
             schema = parts[0].schema
-            put_table(con, tables["rows"], pa.concat_tables([p.cast(schema) for p in parts]))
+            put_table(con, tables["rows"], pa.concat_tables([to_schema(p, schema) for p in parts]))
             out = _run(con, spec.finish, self.engine, rows=self.lens_rows)
         finally:
             for t in tables.values():
@@ -4670,7 +4678,7 @@ def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
     schema = pa.schema([*base, pa.field(WEIGHT, pa.int64())])
     if change is None:
         change = schema.empty_table()
-    put_table(con, t + _DELTA, change.rename_columns(schema.names).cast(schema))
+    put_table(con, t + _DELTA, to_schema(change.rename_columns(schema.names), schema))
 
 
 def _requests_of(
